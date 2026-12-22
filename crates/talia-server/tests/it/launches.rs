@@ -22,12 +22,12 @@ const PATIENCE: Duration = Duration::from_secs(20);
 fn steady(text: &str) -> String {
     static PATTERNS: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
         let patterns = [
-            (r"(t3[/-])[0-9a-f]{8}\b", "${1}$$HEX"),
             (r"-[0-9a-f]{16}\b", "-$$HASH"),
             (
                 r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b",
                 "$$UUID",
             ),
+            (r"\b[0-9a-f]{8}\b", "$$HEX"),
             (r"\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", "$$TIME"),
         ];
         let compiled = patterns.map(|(pattern, with)| (Regex::new(pattern).expect(pattern), with));
@@ -48,6 +48,7 @@ struct Play {
     /// The request and the newest item of each subscription.
     open: HashMap<String, (String, Option<Value>)>,
     worktrees: Vec<(String, String)>,
+    commands: u32,
 }
 
 impl Play {
@@ -73,7 +74,8 @@ impl Play {
         String::from_utf8_lossy(&done.stdout).into_owned()
     }
 
-    fn events(&self, prefix: &str) -> Value {
+    /// Command, type and payload of what is stored, in order.
+    fn stored(&self) -> Vec<(Option<String>, String, Value)> {
         let database = Connection::open_with_flags(
             self.home.state_dir().join("statev2.sqlite"),
             OpenFlags::SQLITE_OPEN_READ_ONLY,
@@ -82,28 +84,91 @@ impl Play {
         let mut events = database
             .prepare(
                 "SELECT command_id, event_type, payload_json FROM orchestration_events \
-                 WHERE command_id IS NOT NULL ORDER BY sequence",
+                 ORDER BY sequence",
             )
             .expect("the events");
         let rows = events.query_map([], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-            ))
+            Ok((row.get(0)?, row.get(1)?, row.get::<_, String>(2)?))
         });
         let rows = rows.expect("the events").map(|row| row.expect("an event"));
-        rows.filter(|(command, ..)| command.starts_with(prefix))
+        rows.map(|(command, kind, payload)| {
+            let payload = serde_json::from_str(&payload).expect("JSON");
+            (command, kind, payload)
+        })
+        .collect()
+    }
+
+    fn events(&self, prefix: &str, sorted: bool) -> Value {
+        let ours = |command: &Option<String>| {
+            { command.as_deref() }.is_some_and(|it| it.starts_with(prefix))
+        };
+        let mut events: Vec<_> = self.stored();
+        events.retain(|it| ours(&it.0));
+        if sorted {
+            events.sort_by(|a, b| a.0.cmp(&b.0));
+        }
+        events
+            .into_iter()
             .map(|(command, kind, payload)| {
-                let payload: Value = serde_json::from_str(&payload).expect("JSON");
                 json!({ "command": command, "type": kind, "payload": payload })
             })
+            .collect()
+    }
+
+    fn notices(&self) -> Value {
+        let payloads = self.stored().into_iter().map(|(_, _, payload)| payload);
+        payloads
+            .filter(|payload| payload["type"] == "system_notice")
             .collect()
     }
 
     async fn call(&mut self, method: &str, payload: Value) -> Value {
         let id = self.client.request(method, payload).await;
         self.client.next(&id).await["exit"].clone()
+    }
+
+    async fn dispatch(&mut self, mut command: Value) {
+        self.commands += 1;
+        command["commandId"] = json!(format!("step-{}", self.commands));
+        command["createdBy"] = json!("user");
+        command["creationSource"] = json!("web");
+        let exit = self.call("orchestration.dispatchCommand", command).await;
+        assert_eq!(exit["_tag"], "Success", "{exit}");
+    }
+
+    /// Sends a message and waits for its run to end.
+    async fn say(&mut self, thread: &str, text: &Value) -> Value {
+        let message = format!("message-{}", self.commands + 1);
+        self.dispatch(json!({
+            "type": "message.dispatch", "threadId": thread, "messageId": message,
+            "text": text, "attachments": [], "dispatchMode": {"type": "start_immediately"},
+        }))
+        .await;
+        let begun = Instant::now();
+        loop {
+            let payloads: Vec<Value> = self.stored().into_iter().map(|it| it.2).collect();
+            let mut runs = payloads.iter().rev();
+            let run = runs.find(|it| it["userMessageId"] == message.as_str());
+            let ended = |run: &&Value| {
+                ["completed", "failed", "interrupted", "cancelled"]
+                    .contains(&run["status"].as_str().unwrap_or_default())
+            };
+            if let Some(run) = run.filter(ended) {
+                let errors = payloads.iter();
+                let errors = errors.filter(|it| it["type"] == "error" && it["runId"] == run["id"]);
+                let errors: Vec<&Value> = errors.collect();
+                return self.recorded(&json!({
+                    "status": run["status"], "began": !run["startedAt"].is_null(),
+                    "errors": errors,
+                }));
+            }
+            let log = self.server.log.text();
+            assert!(
+                begun.elapsed() < PATIENCE,
+                "{message} did not end: {run:?}\n{log}"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
     }
 
     /// Looks again until it is as expected: other processes are at work.
@@ -154,8 +219,34 @@ impl Play {
         } else if let Some(file) = field("await") {
             let made = self.until(&json!(true), || Path::new(file).exists().into());
             assert_eq!(made.await, true, "nobody made {file}");
+        } else if let Some(command) = field("stored") {
+            let is_stored = || {
+                let mut events = self.stored().into_iter();
+                events.any(|it| it.0.as_deref() == Some(command)).into()
+            };
+            let stored = self.until(&json!(true), is_stored).await;
+            assert_eq!(stored, true, "{command} stored nothing");
         } else if let Some(prefix) = field("events") {
-            return self.until(expected, || self.events(prefix)).await;
+            // What runs side by side may be stored in another order.
+            let sorted = step["sorted"] == true;
+            return self.until(expected, || self.events(prefix, sorted)).await;
+        } else if let Some(patch) = step.get("set") {
+            let exit = self.call("server.updateSettings", json!({ "patch": patch }));
+            let exit = exit.await;
+            assert_eq!(exit["_tag"], "Success", "{exit}");
+        } else if step["notices"] == true {
+            return self.until(expected, || self.notices()).await;
+        } else if let Some(thread) = field("say") {
+            return self.say(thread, &step["text"]).await;
+        } else if let Some(thread) = field("thread") {
+            self.dispatch(json!({
+                "type": "thread.create", "threadId": thread, "projectId": step["project"],
+                "title": thread,
+                "modelSelection": {"instanceId": "claudeAgent", "model": "claude-haiku-4-5"},
+                "runtimeMode": "full-access", "interactionMode": "default",
+                "branch": step["branch"], "worktreePath": step["worktree"],
+            }))
+            .await;
         } else if let Some(project) = field("project") {
             let folder = self.root.join(field("folder").expect("a folder"));
             let made = json!({
@@ -188,10 +279,13 @@ impl Play {
     }
 }
 
-/// How often a setup changed depends on how fast git is.
+/// How often a setup changed depends on how fast git is; a terminal's process
+/// is another each time.
 fn without_counts(setup: &mut Value) {
     if let Some(setup) = setup.as_object_mut() {
-        setup.remove("sequence");
+        for name in ["sequence", "pid", "sessionGeneration"] {
+            setup.remove(name);
+        }
     }
 }
 
@@ -207,6 +301,15 @@ fn as_just_begun(answer: &mut Value) {
         }
         Value::Array(items) => items.iter_mut().for_each(as_just_begun),
         _ => {}
+    }
+}
+
+/// git lists worktrees by the names of their folders, which are drawn by lot.
+fn in_one_order(output: &mut Value) {
+    if let Some(text) = output.as_str() {
+        let mut blocks: Vec<&str> = text.split("\n\n").collect();
+        blocks.sort_unstable();
+        *output = json!(blocks.join("\n\n"));
     }
 }
 
@@ -269,6 +372,7 @@ async fn plays(name: &str) {
         root,
         open: HashMap::new(),
         worktrees: Vec::new(),
+        commands: 0,
     };
     for line in case["setup"].as_array().expect("setup lines") {
         play.sh(line.as_str().expect("a line"));
@@ -290,10 +394,17 @@ async fn plays(name: &str) {
                 as_just_begun(answer);
             }
         }
-        if name == "launch-script" && step["call"].is_string() {
+        if ["launch-script", "launch-names", "launch-restored"].contains(&name)
+            && step["call"].is_string()
+        {
             // Counts what the scripted `claude` of each side wrote before.
             for answer in [&mut seen, &mut expected] {
                 without_counts(&mut answer["value"]);
+            }
+        }
+        if step["out"].is_string() {
+            for answer in [&mut seen, &mut expected] {
+                in_one_order(answer);
             }
         }
         let before = found.len();
@@ -325,6 +436,16 @@ async fn that_are_cancelled() {
 }
 
 #[tokio::test]
+async fn whose_branch_gets_a_name() {
+    plays("launch-names").await;
+}
+
+#[tokio::test]
 async fn with_a_setup_script() {
     plays("launch-script").await;
+}
+
+#[tokio::test]
+async fn whose_worktree_is_gone_later() {
+    plays("launch-restored").await;
 }

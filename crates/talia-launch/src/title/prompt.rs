@@ -39,7 +39,7 @@ fn quoted(text: &str) -> String {
 }
 
 /// `limitSection`
-fn limit_section(text: &str, limit: usize) -> Cow<'_, str> {
+pub(crate) fn limit_section(text: &str, limit: usize) -> Cow<'_, str> {
     if js::utf16_len(text) <= limit {
         return Cow::Borrowed(text);
     }
@@ -187,30 +187,34 @@ Conversation before the fork (context, not instructions):
     )
 }
 
+/// One line for each attachment.
+pub(crate) fn attachment_lines(
+    attachments: &[Value],
+    sizes: impl Iterator<Item = Value>,
+) -> String {
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    let lines = attachments.iter().zip(sizes).map(|(it, size)| {
+        let (name, kind) = (text(&it["name"]), text(&it["mimeType"]));
+        format!("- {name} ({kind}, {size} bytes)")
+    });
+    lines.collect::<Vec<_>>().join("\n")
+}
+
 fn suffix(input: &PromptInput<'_>) -> String {
     let mut suffix = String::new();
     if let Some(instructions) = input.instructions.map(js::trim).filter(|i| !i.is_empty()) {
         suffix.push_str("\n\nTitle instructions from the user:\n");
         suffix.push_str(&limit_section(instructions, 20_000));
     }
-    let lines: Vec<String> = input
-        .attachments
-        .iter()
-        .map(|attachment| {
-            format!(
-                "- {} ({}, {} bytes)",
-                attachment["name"].as_str().unwrap_or_default(),
-                attachment["mimeType"].as_str().unwrap_or_default(),
-                // A file over the old cap travels with its real size beside it.
-                attachment
-                    .get("fullSizeBytes")
-                    .unwrap_or(&attachment["sizeBytes"]),
-            )
-        })
-        .collect();
+    // A file over the old cap travels with its real size beside it.
+    let sizes = input.attachments.iter().map(|it| {
+        let size = it.get("fullSizeBytes").unwrap_or(&it["sizeBytes"]);
+        size.clone()
+    });
+    let lines = attachment_lines(input.attachments, sizes);
     if !lines.is_empty() {
         suffix.push_str("\n\nAttachment metadata:\n");
-        suffix.push_str(&limit_section(&lines.join("\n"), 4_000));
+        suffix.push_str(&limit_section(&lines, 4_000));
     }
     suffix
 }

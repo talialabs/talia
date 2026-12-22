@@ -219,13 +219,13 @@ mod tests {
                 "bitbucket": {"accessToken": {"provider": "op", "reference": "op://a/c"}},
             },
             "cloudSpeechCredentials": {"openai": REDACTED, "xai": ""},
-            "projectSettingsOverrides": {"project:1": {"mcpServers": {"tracker": {
+            "projectSettingsOverrides": {"project:1": {"mcpServers": {"tracker": {"transport": {
                 "url": "https://mcp.example",
                 "headers": [{"name": "Authorization", "value": "", "valueRedacted": true,
                              "sensitive": true}],
                 "oauth": {"clientId": "id", "clientSecret":
                     {"value": "typed-secret", "sensitive": true}},
-            }}}},
+            }}}}},
         });
         let changes = separate(&mut settings);
         assert_eq!(
@@ -237,8 +237,8 @@ mod tests {
                 "sourceControlHosts.github.tokens.github.com",
                 "sourceControlHosts.github.tokens.ghe.local",
                 "cloudSpeechCredentials.openai",
-                "projectSettingsOverrides.project:1.mcpServers.tracker.headers.Authorization",
-                "projectSettingsOverrides.project:1.mcpServers.tracker.oauth.clientSecret.value",
+                "projectSettingsOverrides.project:1.mcpServers.tracker.transport.headers.Authorization",
+                "projectSettingsOverrides.project:1.mcpServers.tracker.transport.oauth.clientSecret.value",
             ]
         );
         let text = settings.to_string();

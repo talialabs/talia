@@ -16,9 +16,9 @@ use talia_contracts::{
     OrchestrationV2UserMessageInputIntent as Intent, ThreadTokenUsageSnapshot,
 };
 use talia_kernel::{
-    BaselineInput, Cause, EffectError, Env, EventSink, PolicyAboveCeiling, ReadError, Reads,
-    RecordFilter, RootRun, RunControls, SessionError, SinkError, StartingRun, TurnStartContext,
-    TurnStarter, Write, cause,
+    BaselineInput, Cause, ContextHandoffs, EffectError, Env, EventSink, PolicyAboveCeiling,
+    ReadError, Reads, RecordFilter, RootRun, RunControls, SessionError, SinkError, StartingRun,
+    TurnStartContext, TurnStarter, Write, cause,
 };
 use talia_model::*;
 use talia_provider::*;
@@ -27,6 +27,7 @@ use crate::Services;
 use crate::controls::{Controls, Current};
 use crate::delivery::{DeliverySession, Inline, Prompt};
 use crate::failure::{self, Class};
+use crate::fork::{self, Forked, SideChat};
 use crate::handoff::Recovery;
 use crate::load::Loaded;
 use crate::rewound::Rewound;
@@ -36,7 +37,7 @@ use crate::{checks, notes, prompt, records};
 /// Shown when nothing better is known (`START_GAVE_UP_MESSAGE`).
 const GAVE_UP: &str = "T3 Code could not start this turn. Send the message again; if it keeps failing, check the server logs.";
 /// The web app offers to recreate the folder for this code.
-const WORKSPACE_MISSING: &str = "t3_workspace_missing";
+pub(crate) const WORKSPACE_MISSING: &str = "t3_workspace_missing";
 
 /// Why a start goes no further.
 #[derive(Debug)]
@@ -45,6 +46,8 @@ pub(crate) enum Halt {
     Settled,
     /// Earlier turns were settled as dropped, which changes what a start reads.
     Again,
+    /// The worktree was made and set up again, which can have taken long.
+    SetUp,
     Failed(Cause),
 }
 
@@ -65,6 +68,8 @@ pub(crate) enum StartError {
     NotFound(RunId),
     #[error("Run {0} is missing its execution projection state.")]
     Incomplete(RunId),
+    #[error("Native fork transfer {0} has no source provider execution.")]
+    ForkSource(ContextTransferId),
 }
 
 /// [`TurnStarter`] over the services around it.
@@ -74,7 +79,7 @@ pub struct Starter {
 
 /// One start: the run, what was read about it and whom to call.
 pub(crate) struct Start {
-    services: Services,
+    pub services: Services,
     pub context: TurnStartContext,
     pub starting: Starting,
     pub provider_thread: ProviderThread,
@@ -87,6 +92,9 @@ pub(crate) struct Start {
     /// History that earlier starts prepared and no agent took.
     pub carried: Vec<ContextHandoff>,
     pub rewound: Rewound,
+    /// The native conversation of another thread that this run is to copy.
+    pub fork: Option<ContextTransfer>,
+    pub side_chat: SideChat,
     pub recovery: tokio::sync::OnceCell<Option<Recovery>>,
 }
 
@@ -154,16 +162,17 @@ impl TurnStarter for Starter {
         will_retry: bool,
     ) -> Result<(), EffectError> {
         let captured = OnceLock::new();
-        let mut started = self.run(thread_id, run_id, will_retry, &captured).await;
-        // Upstream starts again at most twice.
-        for _ in 0..2 {
-            if !matches!(started, Err(Halt::Again)) {
-                break;
+        // Upstream starts again at most twice, and as often after each setup.
+        let mut again = 0;
+        let started = loop {
+            match self.run(thread_id, run_id, will_retry, &captured).await {
+                Err(Halt::SetUp) => again = 0,
+                Err(Halt::Again) if again < 2 => again += 1,
+                started => break started,
             }
-            started = self.run(thread_id, run_id, will_retry, &captured).await;
-        }
+        };
         let error = match started {
-            Ok(()) | Err(Halt::Settled | Halt::Again) => return Ok(()),
+            Ok(()) | Err(Halt::Settled | Halt::Again | Halt::SetUp) => return Ok(()),
             Err(Halt::Failed(error)) => error,
         };
         match captured.into_inner() {
@@ -213,7 +222,7 @@ impl TurnStarter for Starter {
         let services = &self.services;
         let (env, sink) = (services.env.get(), services.sink.get());
         match settle(env, &**sink, &state, &records.turn_items, ending).await {
-            Ok(()) | Err(Halt::Settled | Halt::Again) => Ok(()),
+            Ok(()) | Err(Halt::Settled | Halt::Again | Halt::SetUp) => Ok(()),
             Err(Halt::Failed(error)) => Err(failed(run_id, error, true)),
         }
     }
@@ -251,6 +260,8 @@ impl Start {
         let commands = commands.map(|message| message.id.clone()).collect();
         let rewound = Rewound::of(records, run, &provider_thread, &commands);
         Some(Self {
+            fork: fork::pending_native_fork(records, run),
+            side_chat: SideChat::of(records, run, &commands),
             carried: checks::pending_handoffs(records, run, &provider_thread, &commands, &rewound),
             rewound,
             recovery: tokio::sync::OnceCell::new(),
@@ -277,6 +288,10 @@ impl Start {
     }
     pub fn sessions(&self) -> &Arc<dyn talia_kernel::Sessions> {
         self.services.sessions.get()
+    }
+    pub fn handoffs(&self) -> Result<&Arc<dyn ContextHandoffs>, ReadError> {
+        let handoffs = self.services.handoffs.get();
+        handoffs.ok_or(ReadError::NotBuilt("the history of a fork"))
     }
     pub fn records(&self) -> &ThreadRecords {
         &self.context.records
@@ -324,15 +339,6 @@ impl Start {
         let items = &self.records().turn_items;
         let settled = settle(self.env(), &**self.sink(), &self.starting, items, ending);
         settled.await.err().unwrap_or(Halt::Settled)
-    }
-
-    /// Something upstream does and talia does not yet: better a plain error
-    /// than a turn that lacks part of what the user sees.
-    pub async fn refuse(&self, message: &str) -> Halt {
-        let title = "Turn failed to start";
-        let thread = &self.provider_thread;
-        self.settle(Ending::message("not-supported", title, message, thread))
-            .await
     }
 
     pub fn turn_start_error(
@@ -386,8 +392,9 @@ impl Start {
         });
         let message = unsent_message.unwrap_or(&self.message);
 
+        self.retire_side_chat().await?;
         self.check_message(message).await?;
-        self.check_supported().await?;
+        self.restore_worktree(message).await?;
         let policy = self.policy().await?;
         self.still_starting().await?;
         self.end_abandoned_turns().await?;
@@ -665,13 +672,27 @@ impl Start {
                 moved,
                 earlier,
                 item,
+                forked,
             } = loaded;
             let now = self.env().now();
             let running = self.running(&session, &loaded, now);
-            let (run, attempt, root_node, thread) = running;
+            let (run, attempt, root_node, mut thread) = running;
+            if let Some(Forked::Told(handoff)) = &forked {
+                thread.handoff_ids.push(handoff.clone());
+                thread.forked_from = None;
+            }
             let mut events =
                 self.running_events(&session, &run, &attempt, &root_node, &thread, now);
             let mut at_run_start = item.as_ref().map(|_| self.recovered_item_place());
+            if let Some(Forked::Copied(transfer)) = forked
+                && let Some(native) = &thread.native_thread_ref
+            {
+                let consumed = self.consumed_fork(*transfer, native.clone(), now);
+                let body = EventBody::ContextTransferUpdated(Box::new(consumed));
+                let mut draft = self.draft(now, body).run(run.id.clone());
+                draft.driver = Some(session.driver().clone());
+                events.insert(2, draft);
+            }
             if let Some(item) = item {
                 let body = EventBody::TurnItemUpdated(Box::new(item));
                 let draft = self.draft(now, body).run(run.id.clone());

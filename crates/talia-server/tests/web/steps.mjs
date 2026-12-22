@@ -1,5 +1,6 @@
 // What a person does in the web app, step by step.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -29,8 +30,11 @@ const LOOKS = {
       await page.getByRole("option", { name: "New worktree" }).click();
     },
     openTerminal: (page) => page.getByRole("button", { name: "Toggle terminal drawer" }).click(),
+    /** The panel beside the conversation lists the agents of this thread. */
+    openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
   },
   redesign: {
+    openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
     /** The panel is a pane with tabs and goes with the last of them. */
     openThreads: (page) => page.getByRole("button", { name: "Toggle main sidebar" }).click(),
     closePanel: async (page) => {
@@ -589,6 +593,48 @@ async function review(walk) {
   await remember(walk, "review");
 }
 
+/** What the agent wrote is committed from the git menu, with a typed message. */
+async function commit(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  rmSync(join(sandbox.project, "parity.txt"), { force: true });
+  await newThread(walk);
+  await send(page, "PARITY WRITE a file");
+  await said(page, "Wrote parity.txt.").waitFor();
+  await settle();
+  // The card shows the git actions only once asked to.
+  await page.getByRole("button", { name: /^Changes / }).click({ button: "right" });
+  await page.getByRole("menuitemcheckbox", { name: "Git actions" }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Git action options" }).click();
+  await page.getByRole("menuitem", { name: "Commit", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Commit changes" });
+  await dialog.getByRole("textbox").fill("Committed by the walk");
+  await shoot("commit-dialog");
+  await dialog.getByRole("button", { name: "Commit", exact: true }).click();
+  await page.getByText(/^Committed [0-9a-f]{7}$/).waitFor();
+  await shoot("committed");
+  assert.equal(git("log", "-1", "--format=%s"), "Committed by the walk\n", "the commit");
+  assert.equal(git("status", "--porcelain"), "", "nothing is left");
+
+  // The one-click button: a model writes the message.
+  const remote = join(sandbox.dir, "remote.git");
+  git("init", "-q", "--bare", remote);
+  git("remote", "add", "origin", remote);
+  git("push", "-q", "-u", "origin", "HEAD");
+  writeFileSync(join(sandbox.project, "parity.txt"), "parity\nmore\n");
+  // The end of a turn has the app look at the checkout again.
+  await send(page, "Changed");
+  await said(page, "Changed").waitFor();
+  await page.getByRole("button", { name: "Commit & push", exact: true }).click();
+  await page.getByRole("button", { name: "Commit & push to main" }).click();
+  await page.getByText(/^Pushed [0-9a-f]{7} to /).waitFor();
+  await shoot("committed-with-a-written-message");
+  assert.equal(git("log", "-1", "--format=%B").trim(), "Parity subject\n\nParity body", "the written message");
+  assert.equal(git("rev-parse", "origin/main"), git("rev-parse", "HEAD"), "pushed");
+  assert.equal(git("status", "--porcelain"), "", "nothing is left again");
+}
+
 /** The threads of the steps before are the same after another restart, and go on. */
 async function restartAgain(walk) {
   const { page, settle, shoot, kept } = walk;
@@ -606,6 +652,166 @@ async function restartAgain(walk) {
     await settle();
     await shoot(`${name}-after-restart`);
   }
+}
+
+/**
+ * The agent hands `task` to a child thread with the server's own tool and is
+ * woken by its result. The child is no thread of the list: it is found under
+ * its parent, in the panel of the thread's lineage, and opens from there.
+ */
+async function handOver(walk, word, task, picture) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, `PARITY ${word} ${task}`);
+  await said(page, "The task is with another thread.").waitFor({ timeout: 30_000 });
+  await said(page, /came back with: Wrote parity\.txt\./).waitFor({ timeout: 30_000 });
+  await settle();
+  const threads = page.getByRole("navigation", { name: "Threads" });
+  assert.equal(await threads.getByText(task).count(), 0, "the child has no row of its own");
+  await LOOKS[walk.look].openLineage(page);
+  const child = page.getByRole("region", { name: "Lineage" }).getByRole("button", { name: new RegExp(`^${task} `) });
+  await child.waitFor();
+  await shoot(`${picture}-under-its-parent`);
+  // It opens beside its parent, which stays where it is.
+  await child.click();
+  const panel = page.getByRole("region", { name: /^Workspace panel/ });
+  await panel.getByRole("region", { name: "Conversation" }).getByText("Wrote parity.txt.").waitFor();
+  // Its name, and the task as the parent sent it.
+  await panel.getByRole("heading", { name: task, exact: true }).waitFor();
+  await panel.getByRole("region", { name: "Conversation" }).getByText(task, { exact: true }).waitFor();
+  await settle();
+  await shoot(`${picture}-child`);
+  await LOOKS[walk.look].closePanel(page);
+}
+
+/** A task handed over: the child works in the parent's folder. */
+async function delegate(walk) {
+  const { sandbox } = walk;
+  rmSync(join(sandbox.project, "parity.txt"), { force: true });
+  await handOver(walk, "DELEGATE", "PARITY WRITE a file", "delegated");
+  assert.equal(readFileSync(join(sandbox.project, "parity.txt"), "utf8"), "parity\n", "the child works in the project");
+  await remember(walk, "delegate");
+}
+
+/** The same, and the child gets a worktree of its own. */
+async function branchOff(walk) {
+  const { sandbox } = walk;
+  rmSync(join(sandbox.project, "parity.txt"), { force: true });
+  const before = worktrees(walk);
+  await handOver(walk, "BRANCH", "PARITY WRITE a file elsewhere", "branched");
+  const made = worktrees(walk).filter((folder) => !before.includes(folder));
+  assert.equal(made.length, 1, "one worktree more");
+  assert.equal(readFileSync(join(made[0], "parity.txt"), "utf8"), "parity\n", "the child works in the worktree");
+  assert.ok(!existsSync(join(sandbox.project, "parity.txt")), "the project's own folder is untouched");
+  await remember(walk, "branched");
+}
+
+/** A second Claude account beside the default one: the same program, another config folder. */
+async function addAccount(walk) {
+  const { page, sandbox, settle } = walk;
+  const file = join(sandbox.base, "userdata", "settings.json");
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  settings.providerInstances = {
+    ...settings.providerInstances,
+    claude_other: {
+      driver: "claudeAgent",
+      enabled: true,
+      displayName: "Claude (other)",
+      config: { homePath: join(sandbox.dir, "claude-other") },
+    },
+  };
+  writeFileSync(file, JSON.stringify(settings));
+  await walk.restart();
+  await page.reload();
+  await settle();
+}
+
+/** Moves the open thread to the account of that name, keeping the model. */
+async function pickAccount({ page }, account) {
+  await page.getByRole("button", { name: /^Claude Opus/ }).last().click();
+  const picker = page.getByRole("dialog", { name: "Choose model" });
+  await picker.getByRole("button", { name: account, exact: true }).click();
+  await picker.getByRole("option", { name: /^Claude Opus 5\.5/ }).first().click();
+  // The menu stays open for the options of the model.
+  await page.keyboard.press("Escape");
+  await picker.waitFor({ state: "hidden" });
+}
+
+/**
+ * A thread moves to another Claude account and back. Each account is told what
+ * it has missed, and the first one still has what it was told itself.
+ */
+async function otherAccount(walk) {
+  const { page, settle, shoot } = walk;
+  await addAccount(walk);
+  await newThread(walk);
+  const say = async (text, answer) => {
+    await send(page, text);
+    await said(page, answer).waitFor({ timeout: 30_000 });
+    await settle();
+  };
+  await say("The password is PLUM", HELLO);
+
+  await pickAccount(walk, "Claude (other)");
+  await say("PARITY RECALL", "In claude-other I recall PLUM.");
+  await shoot("other-account");
+  await say("The password is FIG", HELLO);
+  await say("PARITY RECALL", "In claude-other I recall PLUM and FIG.");
+
+  await pickAccount(walk, "Claude");
+  await say("PARITY RECALL", "In .claude I recall PLUM and FIG.");
+  await shoot("first-account-again");
+  await remember(walk, "account");
+}
+
+/** Whether the element can be seen without scrolling. */
+const inView = (locator) =>
+  locator.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return box.height > 0 && box.top >= 0 && box.bottom <= window.innerHeight;
+  });
+
+/**
+ * Words from a message far up in a long thread are searched for by somebody who
+ * has not had the thread open: the thread opens there, not at its end.
+ */
+async function find(walk) {
+  const { page, settle, shoot, detail, calls } = walk;
+  const words = "The zebra keeps the ledger";
+  await newThread(walk);
+  const answers = page.getByRole("region", { name: "Conversation" }).getByText(HELLO);
+  for (let turn = 1; turn <= 14; turn += 1) {
+    const message = turn === 2 ? words : `Message ${turn} of a searched thread`;
+    await send(page, message);
+    await said(page, message).waitFor();
+    await page.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+    await answers.last().waitFor();
+    await settle(400);
+  }
+  await newThread(walk);
+
+  const fresh = await walk.open(await page.context().cookies());
+  await fresh.goto(walk.origin);
+  const search = fresh.getByRole("combobox", { name: "Search threads" });
+  await search.waitFor();
+  await settle();
+  await search.click();
+  await search.fill("zebra ledger");
+  const results = fresh.getByRole("listbox", { name: "Thread search results" }).getByRole("option");
+  await results.first().waitFor();
+  await shoot("searched", fresh);
+  assert.equal(await results.count(), 1, "one thread has these words");
+  const from = calls.list.length;
+  await results.first().click();
+  const found = fresh.getByRole("region", { name: "Conversation" }).getByText(words, { exact: false }).first();
+  await found.waitFor();
+  await settle();
+  await shoot("found-message", fresh);
+  detail(`calls after the click: ${calls.list.slice(from).map((call) => call.method)}`);
+  await waitUntil(() => inView(found), "the message with the words is on the screen");
+  const last = fresh.getByRole("region", { name: "Conversation" }).getByText("Message 14 of a searched thread");
+  assert.ok((await last.count()) === 0 || !(await inView(last.first())), "the thread did not open at its end");
+  await fresh.context().close();
 }
 
 /** A shell in a thread's drawer: typing, a running command, resizing, a reload, closing. */
@@ -713,6 +919,11 @@ const STEPS = [
   { name: "a new worktree", run: worktree, needs: ["add a project"] },
   { name: "a terminal", run: terminal, needs: ["add a project"] },
   { name: "a review of the changes", run: review, needs: ["add a project"] },
+  { name: "a commit from the git menu", run: commit, needs: ["add a project"] },
+  { name: "a task handed to another thread", run: delegate, needs: ["add a project"] },
+  { name: "a task in a worktree of its own", run: branchOff, needs: ["add a project"] },
+  { name: "another account", run: otherAccount, needs: ["add a project"] },
+  { name: "a message found by its words", run: find, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
 ];
 

@@ -61,6 +61,19 @@ pub trait ContextHandoffs: Send + Sync {
         thread: &Thread,
     ) -> Result<Vec<TurnItem>, ReadError>;
 
+    /// What a fork from `run` of `source` takes along: what the source
+    /// inherited, then its own (`readForkHistoryItems`). `source` needs its runs
+    /// and attempts.
+    async fn fork_items(
+        &self,
+        _reads: &Arc<dyn Reads>,
+        _source: &ThreadRecords,
+        _run: &Run,
+        _fork: &ThreadId,
+    ) -> Result<Vec<TurnItem>, ReadError> {
+        Err(ReadError::NotBuilt("fork_items"))
+    }
+
     /// How the first run of a fork gets its source's conversation: its agent
     /// copies the native one, or is told.
     async fn plan_fork(

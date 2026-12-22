@@ -44,11 +44,6 @@ async fn check(name: &str) {
             let theirs =
                 json!({ "tag": theirs["tag"], "message": theirs["message"], "cause": cause });
             let mut ours = error_json(error);
-            // The kernel words this one its own way.
-            if ours["cause"] == "Orchestration thread thread:message was not found." {
-                ours["cause"] =
-                    "No orchestration projection exists for thread thread:message.".into();
-            }
             // The engine says so of a refused edit or command with files, once its receipt
             // is stored.
             let files = answer["command"]["attachments"].as_array();

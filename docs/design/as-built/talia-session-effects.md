@@ -23,6 +23,11 @@ What the server does to a live session after a command was stored.
   message instead of running beside it.
 - `runtime-request.respond`: permission answers and questions. When the last
   attempt fails it sends `runtime-request.delivery.fail`.
+- `continuations.rs` (`ProviderContinuationService` without delegated results): an
+  agent that goes on by itself gets a run. Sends `message.dispatch`
+  (`provider-continuation:<message>`, by the agent, from the provider) in order per
+  thread, and drops what the agent said when the thread is archived, deleted or the
+  run ends without having started.
 - `SessionEffects` registers all of it.
 
 ## Who ends a stopped run

@@ -159,6 +159,13 @@ impl ImportedWork for Imported {
             holds(folder, shared) || resolved.is_ok_and(|folder| holds(&folder, shared))
         })
     }
+
+    fn home(&self) -> Option<PathBuf> {
+        match self.known() {
+            Known::These(shared) => Some(shared.source.clone()),
+            Known::Nothing | Known::Everything => None,
+        }
+    }
 }
 
 /// Provides [`ImportedWork`].

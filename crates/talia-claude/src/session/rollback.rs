@@ -29,7 +29,7 @@ fn has_ended(turn: &ProviderTurn) -> bool {
 
 /// `claudeCursorBeforeCompaction`: a compaction can be left out without losing
 /// anything a person wrote, so the turn before it will do.
-fn cursor_before_compaction<'a>(
+pub(super) fn cursor_before_compaction<'a>(
     turns: &'a [ProviderTurn],
     turn: &ProviderTurn,
     message: Option<&Message>,
@@ -78,7 +78,7 @@ fn cursor(input: &RollbackThread) -> Result<Option<&str>, String> {
 }
 
 /// `getNativeConversationHeadId`.
-fn head(thread: &ProviderThread) -> Result<Option<&str>, String> {
+pub(super) fn head(thread: &ProviderThread) -> Result<Option<&str>, String> {
     let Some(head) = thread.native_conversation_head_ref.as_ref() else {
         return Ok(None);
     };
@@ -104,14 +104,7 @@ impl Shared {
             ))));
         }
         let native = required_native_id(thread).map_err(cause)?;
-        let is_live = {
-            let state = self.lock();
-            let known = state.events.native_thread_id(native);
-            { state.live.as_ref() }.is_some_and(|live| live.native == known)
-        };
-        if is_live {
-            self.close_live().await;
-        }
+        self.close_live_of(native).await;
         self.lock().events.app_context_forgotten(native);
 
         let cwd = Path::new(self.session.cwd.as_str());

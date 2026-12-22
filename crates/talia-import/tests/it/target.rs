@@ -131,6 +131,20 @@ async fn a_failed_import_leaves_the_target_as_it_was() {
     let error = home.import_with(true).await.unwrap_err();
     assert!(matches!(error, Error::Park(_)), "{error}");
     assert!(contents(&home.to()) == before, "the target changed");
+    assert!(error.to_string().contains("thread:broken"), "{error}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_killed_import_left_is_not_in_the_way() {
+    let home = Home::at(HEAD).await;
+    home.write(
+        "to/userdata.importing-20261201T000000/statev2.sqlite",
+        "half",
+    );
+    home.import().await.unwrap();
+    let entries = std::fs::read_dir(home.to()).unwrap();
+    let names: Vec<_> = entries.map(|entry| entry.unwrap().file_name()).collect();
+    assert_eq!(names, ["userdata"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
