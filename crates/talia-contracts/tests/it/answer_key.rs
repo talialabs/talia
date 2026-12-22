@@ -166,7 +166,7 @@ fn the_answer_key_survives_a_round_trip() {
         _ => round_trip::<OrchestrationV2StoredEvent>(input),
     };
     let compare = |place: &str, expected: &Value, got: Result<String, String>| match got {
-        Ok(got) if got == expected.to_string() => None,
+        Ok(got) if got == serde_json::to_string(expected).unwrap() => None,
         Ok(got) => {
             let got: Value = serde_json::from_str(&got).unwrap();
             let found =

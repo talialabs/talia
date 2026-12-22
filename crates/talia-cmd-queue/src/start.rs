@@ -566,10 +566,11 @@ impl Queue {
             last_run_ordinal: None,
             handoff_ids: Vec::new(),
             forked_from: None,
-            pending_background_tasks: Vec::new(),
-            context_usage: None,
-            native_metadata: None,
-            goal: None,
+            // Upstream leaves these keys out of a new thread.
+            pending_background_tasks: Default::default(),
+            context_usage: Default::default(),
+            native_metadata: Default::default(),
+            goal: Default::default(),
             created_at: next.now,
             updated_at: next.now,
         })
