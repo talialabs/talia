@@ -2496,6 +2496,7 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "talia-rules",
+ "talia-timeline",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3641,6 +3642,7 @@ dependencies = [
  "talia-reads",
  "talia-rules",
  "talia-run-output",
+ "talia-schema",
  "talia-search",
  "talia-settings",
  "talia-settlement",
@@ -3649,6 +3651,7 @@ dependencies = [
  "talia-themes",
  "talia-timeline",
  "talia-web",
+ "talia-widgets",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3937,6 +3940,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
+ "sha2",
  "talia-contracts",
  "talia-model",
  "talia-prims",
@@ -4299,6 +4303,7 @@ dependencies = [
  "talia-speech",
  "talia-storage",
  "talia-store",
+ "talia-tailscale",
  "talia-telemetry",
  "talia-terminal",
  "talia-themes",
@@ -4591,6 +4596,32 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "url",
+]
+
+[[package]]
+name = "talia-tailscale"
+version = "0.0.0"
+dependencies = [
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "regex",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-json",
+ "talia-prims",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
  "url",
 ]
 
