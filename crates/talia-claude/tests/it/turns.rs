@@ -10,7 +10,7 @@ use talia_claude_cli::fake::{Script, Step};
 use talia_kernel::{ReadError, Reads, RecordFilter};
 use talia_model::{RecordField, Thread, ThreadId, ThreadRecords, TurnItem, TurnItemId};
 use talia_prims::ManualClock;
-use talia_provider::{AdapterError, AwaitTasks, UnmatchedTasks};
+use talia_provider::{AdapterError, AwaitTasks, PreparedCompaction, UnmatchedTasks};
 
 use crate::session::{SHOWN, Scripts, Session, Setup, read, soon, summaries, summary};
 
@@ -26,14 +26,23 @@ fn script(run: &Value, play: &Value) -> Script {
     let mut after_move: Option<&Value> = None;
     let mut after_sleep: Vec<Step> = Vec::new();
     let mut refused: Vec<&str> = Vec::new();
+    // `precomputeCompactionEnabled`, as `get_settings` tells it once it was set.
+    let mut precompute = Value::Null;
     for (index, line) in run["lines"].as_array().unwrap().iter().enumerate() {
         if line["type"] == "control_request" {
             let name = format!("request {index}");
             let subtype = line["request"]["subtype"].as_str().unwrap();
             script = script.expect_request(subtype, &name);
+            let set = &line["request"]["settings"]["precomputeCompactionEnabled"];
+            if !set.is_null() {
+                precompute = set.clone();
+            }
             script = if refused.contains(&subtype) {
                 let error = "Refused".to_owned();
                 script.step(Step::ReplyError { to: name, error })
+            } else if subtype == "get_settings" {
+                let effective = json!({ "precomputeCompactionEnabled": precompute });
+                script.reply(&name, json!({ "effective": effective }))
             } else {
                 script.reply(&name, json!({}))
             };
@@ -205,6 +214,23 @@ fn events_of(outcome: &Value) -> String {
         if step["offer"].is_object() {
             text += &format!("step {at} offer {}\n", timeless(&step["offer"]));
         }
+        if let Some(prepared) = step.get("prepared") {
+            text += &format!("step {at} prepared {}\n", timeless(prepared));
+        }
+        if let Some(applied) = step.get("applied") {
+            for (key, value) in timeless(applied).as_object().into_iter().flatten() {
+                if !value.is_null() && *value != json!([]) {
+                    text += &format!("step {at} applied {key} {value}\n");
+                }
+            }
+            text += &format!("step {at} applied is {}\n", !applied.is_null());
+        }
+        for row in step["rows"].as_array().into_iter().flatten() {
+            text += &format!("step {at} row {}\n", timeless(row));
+        }
+        if let Some(copies) = step.get("copies") {
+            text += &format!("step {at} copies {copies}\n");
+        }
         for part in ["usage", "budgets"] {
             for value in step[part].as_array().into_iter().flatten() {
                 text += &format!("step {at} {part} {}\n", timeless(value));
@@ -257,11 +283,13 @@ async fn play(case: &Value) -> Result<(), String> {
         mcp: case.get("mcp").cloned(),
         imported: None,
         suggestions: case["suggestions"] == true,
+        background_compaction: case["backgroundCompaction"] == true,
         ..Setup::default()
     };
     let mut session = Session::open(&dir, setup, scripts.clone()).await;
     let expected = case["outcome"].as_array().unwrap();
     let mut outcome = Vec::new();
+    let mut copy = Copy::default();
     for step in case["steps"].as_array().unwrap() {
         if let Some(restart) = step.get("restart") {
             let transcript = restart.get("transcript").and_then(Value::as_array);
@@ -287,8 +315,11 @@ async fn play(case: &Value) -> Result<(), String> {
         if step["turn"]["wakes"] == true {
             offer = session.offer().await;
         }
+        let mut compaction = Map::new();
         let result = if let Some(turn) = step.get("turn") {
             turn_of(&mut session, turn, from, case["takesTime"] == true).await
+        } else if ["prepare", "apply", "discard"].iter().any(|it| step.get(it).is_some()) {
+            copy.act(&mut session, case, step, &mut compaction).await
         } else {
             act(&mut session, step).await
         };
@@ -341,6 +372,18 @@ async fn play(case: &Value) -> Result<(), String> {
             });
             done["files"] = files.collect();
         }
+        if case["backgroundCompaction"] == true {
+            let files = std::fs::read_dir(session.transcripts());
+            let files = files.into_iter().flatten().flatten();
+            let transcripts = files.filter(|file| {
+                let path = file.path();
+                path.extension().is_some_and(|it| it == "jsonl")
+            });
+            done["copies"] = json!(transcripts.count());
+        }
+        for (key, value) in compaction {
+            done[key] = value;
+        }
         if let Err(error) = result {
             done["error"] = json!(reason(&error));
         }
@@ -361,6 +404,70 @@ async fn play(case: &Value) -> Result<(), String> {
         outcome.last_mut().unwrap()["late"] = json!(summaries(&session.events[from..]));
     }
     compare(case, &dir, &scripts, &outcome)
+}
+
+/// The compaction in the background of a case.
+#[derive(Default)]
+struct Copy {
+    prepared: Option<PreparedCompaction>,
+}
+
+impl Copy {
+    /// One step of it, with what it answers put into `said`.
+    async fn act(
+        &mut self,
+        session: &mut Session,
+        case: &Value,
+        step: &Value,
+        said: &mut Map<String, Value>,
+    ) -> Result<(), AdapterError> {
+        let thread = session.thread.clone();
+        let saved = |part: &Value| {
+            if let Some(rows) = part["transcript"].as_array() {
+                session.write_transcript(rows);
+            }
+        };
+        if let Some(prepare) = step.get("prepare") {
+            saved(prepare);
+            let selection = prepare.get("select").unwrap_or(&case["selection"]);
+            let selection = crate::session::selection(selection);
+            let preparing = session.runtime.prepare_compaction(&thread, &selection);
+            self.prepared = soon("the copy", preparing).await?;
+            let prepared = self.prepared.as_ref().map(|copy| {
+                json!({
+                    "nativeThreadId": copy.native_thread_id,
+                    "sourceNativeThreadId": copy.source_native_thread_id,
+                    "cutPoint": copy.cut_point,
+                    "afterTokenCount": copy.after_token_count,
+                    "tokensAtCut": copy.tokens_at_cut,
+                })
+            });
+            said.insert("prepared".to_owned(), json!(prepared));
+            return Ok(());
+        }
+        let prepared = self.prepared.clone().expect("a copy was prepared");
+        let Some(apply) = step.get("apply") else {
+            let discarding = session.runtime.discard_prepared_compaction(&prepared);
+            soon("the discard", discarding).await;
+            return Ok(());
+        };
+        saved(apply);
+        let selection = crate::session::selection(&case["selection"]);
+        let applying = session
+            .runtime
+            .apply_prepared_compaction(&thread, &prepared, &selection);
+        let applied = soon("the apply", applying).await?;
+        said.insert("applied".to_owned(), json!(applied));
+        let file = format!("{}.jsonl", prepared.native_thread_id);
+        let text = std::fs::read_to_string(session.transcripts().join(file)).unwrap();
+        let rows = text.lines().map(|row| serde_json::from_str(row).unwrap());
+        said.insert("rows".to_owned(), rows.collect());
+        // A session that opens later resumes what the copy was applied to.
+        if let Some(applied) = applied {
+            session.thread = applied;
+        }
+        Ok(())
+    }
 }
 
 /// The lines upstream sent, without the oracle's own marks.

@@ -3,6 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::result_large_err)]
 
+mod compaction;
 mod elicitation;
 #[path = "../../../talia-claude-events/tests/it/encode.rs"]
 mod encode;

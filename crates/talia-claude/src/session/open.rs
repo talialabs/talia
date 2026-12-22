@@ -17,7 +17,7 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use super::permissions::Handler;
-use super::{Live, Shared, TEN_SECONDS, history, required_native_id};
+use super::{Live, Shared, TEN_SECONDS, compaction, history, required_native_id};
 use crate::adapter::{Adapter, driver};
 use crate::catalog::{Catalog, Selection};
 use crate::chrome;
@@ -224,6 +224,7 @@ impl Shared {
 
         let wanted = permission_mode(&input.runtime_policy);
         let bypass = PermissionMode::BypassPermissions;
+        let may_copy = self.claim_compaction(ready.process, &ready.query).await;
         let turn = Turn {
             input: input.clone(),
             prompt_uuid: prompt_uuid.clone(),
@@ -250,6 +251,7 @@ impl Shared {
             };
             live.thread = input.thread_id.clone();
             let step = state.events.start_turn(turn, now).map_err(turn_error)?;
+            Self::copy_turn(state, &input.attempt_id, may_copy);
             if let (Some(skills), Some((turn, _))) = (skills, state.events.active_turn()) {
                 let thread = input.provider_thread.id.clone();
                 self.adapter.turn_has_skills(thread, turn.clone(), skills);
@@ -556,6 +558,7 @@ impl Shared {
         let mode = options.permission_mode.unwrap_or(policy.permission_mode);
 
         let program = self.program().await;
+        let copied = options.clone();
         let launched = self.launch(options, mcp.as_ref(), phase).await;
         if launched.is_err() && replaced {
             self.update(|state, now| state.events.abandon_background(native, now));
@@ -604,6 +607,7 @@ impl Shared {
                 stopping: false,
                 results: watch::Sender::new(0),
                 closed: closed.clone(),
+                copies: compaction::Source::new(copied),
             });
             Ok::<_, Infallible>((step, live.ready()))
         });

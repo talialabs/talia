@@ -69,7 +69,7 @@ person's message does this, not an agent's or a schedule's.
 
 - History always goes into the prompt; `inject_history` (Codex) is not used.
 - `T3CODE_CONTEXT_HANDOFF_TOKEN_CAP` is not read; the cap is upstream's default.
-- Prepared compactions are not used.
+- A copy compacted in the background is applied for agents that make one (Claude); OpenCode makes none yet.
 - A start waits for an undo of files in its folder (`FolderLeases`), but not yet
   for a branch switch, a pull or a commit there.
 - There are no launch slots for delegated tasks.

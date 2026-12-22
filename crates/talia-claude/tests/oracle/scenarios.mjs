@@ -233,7 +233,59 @@ const compacts = (name, turn, play, more) => ({
   ...more,
 });
 
+/** A line of the session's transcript. */
+const savedLine = (n, parentUuid, type, message, more) => ({
+  type,
+  uuid: `00000000-0000-4000-8000-000000000${n}`,
+  parentUuid,
+  isSidechain: false,
+  cwd: "<dir>/work",
+  timestamp: "2026-01-01T00:00:00.000Z",
+  ...(message && { message }),
+  ...more,
+});
+const uuidOf = (n) => `00000000-0000-4000-8000-000000000${n}`;
+/** One prompt and its answer; the answer has the id that `say` gives it. */
+const exchange = (asked, parent, n, prompt, text) => [
+  savedLine(asked, parent, "user", { role: "user", content: prompt }),
+  savedLine(`1${n}`, uuidOf(asked), "assistant", {
+    id: `msg_${n}`,
+    type: "message",
+    role: "assistant",
+    model: "claude-sonnet-4-6",
+    content: [{ type: "text", text }],
+    stop_reason: "end_turn",
+    usage: { input_tokens: 10, output_tokens: 5 },
+  }),
+];
+const copiedTurn = exchange("801", null, 10, "Hello", "Hi.");
+const laterTurn = exchange("802", uuidOf("110"), 11, "Again", "Hi again.");
+/** What `/compact` writes to the copy. */
+const summaryRows = [
+  savedLine("901", null, "system", undefined, {
+    subtype: "compact_boundary",
+    content: "Conversation compacted",
+    compactMetadata: { trigger: "manual", preTokens: 37296 },
+  }),
+  savedLine("902", uuidOf("901"), "user", { role: "user", content: "Summary: a greeting." }, {
+    isCompactSummary: true,
+  }),
+];
+
 const sonnet = { model: "claude-sonnet-4-6" };
+/** A turn and what follows it, on a CLI for the session and one for its copy. */
+const prepares = (name, steps, more) => ({
+  ...base,
+  name,
+  backgroundCompaction: true,
+  steps,
+  play: [
+    [answer(10, "Hi.")],
+    [[{ rows: summaryRows }, ...compactsWell]],
+    [answer(12, "Going on.")],
+  ],
+  ...more,
+});
 const fellBack = {
   type: "system",
   subtype: "model_refusal_fallback",
@@ -1600,4 +1652,51 @@ export const scenarios = [
     steps: [{ turn: { ...hello.turn, agentFeedback: "auto" } }],
   },
   { ...base, name: "agent feedback without mcp", steps: [{ turn: { ...hello.turn, agentFeedback: "on-request" } }] },
+  // Compaction in the background. The transcript is what Claude Code saved.
+  prepares("a copy compacted in the background and taken", [
+    hello,
+    { prepare: { transcript: copiedTurn } },
+    { apply: { transcript: [...copiedTurn, ...laterTurn] } },
+    { restart: {} },
+    { turn: { text: "Go on" } },
+  ]),
+  prepares("a copy taken without anything new", [
+    hello,
+    { prepare: { transcript: copiedTurn } },
+    { apply: {} },
+  ]),
+  prepares("a copy that is not used", [hello, { prepare: { transcript: copiedTurn } }, { discard: true }]),
+  prepares("no copy while claude compacts by itself", [hello, { prepare: { transcript: copiedTurn } }], {
+    play: [
+      [
+        [
+          init,
+          compacting,
+          compacted({ compact_result: "success" }),
+          boundary({ trigger: "auto" }),
+          summarised,
+          say(10, "Hi."),
+          result(10, "Hi."),
+        ],
+      ],
+    ],
+  }),
+  prepares("no copy with precompute switched off", [hello, { prepare: { transcript: copiedTurn } }], {
+    files: { "work/.claude/settings.json": JSON.stringify({ precomputeCompactionEnabled: false }) },
+  }),
+  prepares("a copy claude does not compact", [hello, { prepare: { transcript: copiedTurn } }], {
+    play: [[answer(10, "Hi.")], [[init, { ...compactResult(""), is_error: true }]]],
+  }),
+  prepares("a copy without its size", [hello, { prepare: { transcript: copiedTurn } }], {
+    play: [[answer(10, "Hi.")], [[{ rows: summaryRows }, init, compactResult("")]]],
+  }),
+  prepares("a copy of a session that compacted since", [
+    hello,
+    { prepare: { transcript: copiedTurn } },
+    { apply: { transcript: [...copiedTurn, ...summaryRows, ...laterTurn] } },
+  ]),
+  prepares("another model than the one that runs", [
+    hello,
+    { prepare: { transcript: copiedTurn, select: { model: "claude-opus-4-6" } } },
+  ]),
 ];

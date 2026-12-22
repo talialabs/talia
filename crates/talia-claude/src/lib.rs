@@ -13,6 +13,7 @@ pub mod approvals;
 mod apps;
 pub mod catalog;
 mod chrome;
+pub mod compaction;
 pub mod elicitation;
 mod exit;
 mod feature;

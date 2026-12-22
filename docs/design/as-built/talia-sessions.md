@@ -57,7 +57,7 @@ failing store.
 ## Missing
 
 - What else keeps an idle process upstream: a server the agent started that listens on a port (needs agent
-  scopes and the port check), a compaction in the background, and for Codex a user who looks at the thread
+  scopes and the port check), and for Codex a user who looks at the thread
   (`viewedIdlePolicy`). An update of the agent that waits for the process to become idle.
 - Agent scopes. MCP credentials are prepared by `talia-session-effects`; here they are kept valid while a
   turn runs, and end with the session.
