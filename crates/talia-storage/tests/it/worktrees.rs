@@ -480,7 +480,7 @@ async fn a_dry_run_gives_the_reason_of_the_rule_about_commits() -> Result<()> {
     );
     assert_eq!(
         outcomes["ahead"],
-        "kept: Has commits beyond the default branch"
+        "kept: Has commits beyond the project branch"
     );
     assert!(server.is_there("same"));
     Ok(())

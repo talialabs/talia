@@ -37,11 +37,13 @@ const LOSSES: &[(&str, &str, &str, &str)] = &[
         "submodule has local files",
     ),
     (
+        // Removed with it, a submodule's commits are nowhere.
         "git init -q ../sub; git -C ../sub commit -q --allow-empty -m 1; \
-         git -c protocol.file.allow=always submodule --quiet add ../sub sub; git commit -q -m sub",
+         git -c protocol.file.allow=always submodule --quiet add ../sub sub; \
+         git -C sub commit -q --allow-empty -m only-here; git add sub; git commit -q -m sub",
         "sub/.git",
         "a submodule that is checked out",
-        "has submodules",
+        "submodule has commits not on a remote-tracking ref",
     ),
     (
         "mkdir ignored; git worktree add -q -b inner ignored/inner; echo work > ignored/inner/a; \

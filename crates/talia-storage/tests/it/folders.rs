@@ -97,8 +97,11 @@ fn other_words<'a>(upstream: &'a str, talia: &str) -> &'a str {
         ("kept: Not merged", "kept: Has uncommitted changes (1 file)") => {
             "kept: Has uncommitted changes (1 file)"
         }
-        // It is not even counted as failed.
         ("failed: git: Git command exited with a non-zero status. (not_a_repository)", _) => {
+            "failed: Git command exited with a non-zero status."
+        }
+        // Git refuses to go through submodules when one is not declared.
+        ("kept: Contains a nested Git repository", "kept: Submodules could not be inspected") => {
             "kept: Submodules could not be inspected"
         }
         // The first says which of git's reasons it was, too.
@@ -170,17 +173,23 @@ async fn compare(group: &Group) -> Result<()> {
         }
     }
     let outcomes = server.outcomes().await?;
+    let mut differ = Vec::new();
     for thread in &group.threads {
         let id = &thread.id;
         let ours = outcomes.get(id).map(String::as_str);
         let theirs = group.outcomes.get(id).map(String::as_str);
         let expected = stricter(&group.name, id)
             .or_else(|| Some(other_words(theirs?, ours.unwrap_or_default())));
-        assert_eq!(ours, expected, "{}: {id}", group.name);
+        if ours != expected {
+            differ.push(format!("{id}: {ours:?}, not {expected:?}"));
+        }
         let is_left = std::fs::symlink_metadata(real(&thread.path)).is_ok();
         let stays = group.left.contains(id) || stricter(&group.name, id).is_some();
-        assert_eq!(is_left, stays, "{}: {id}", group.name);
+        if is_left != stays {
+            differ.push(format!("{id}: is left {is_left}, not {stays}"));
+        }
     }
+    assert!(differ.is_empty(), "{}: {differ:#?}", group.name);
     server.sh("test -e repo/a")
 }
 
