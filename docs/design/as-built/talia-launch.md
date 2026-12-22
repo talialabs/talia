@@ -11,7 +11,7 @@
 - The branch's name (`names.rs`, `rename.rs`): a model is asked at the start of the preparation, beside the checkout and the setup script, for at most 20 s. The agent starts after the rename. All threads in the worktree are told. A name that fails leaves the old one and a notice in the thread.
 - When a launch without a message cannot make its worktree, `WorkspaceHolds::failure` keeps the reason and `talia-cmd-message` refuses the thread's next message.
 - The handlers of `prepared-run.release`, `prepared-run.fail` and `prepared-run.progress`. `CheckpointScopes` and `PolicyResolver` are used when provided.
-- The handler of `thread-title.generate` (`src/title/`), upstream's `ThreadTitleRegenerationService` with `TextGeneration` for Claude: the first title of a new thread and a regeneration, the prompt, the title-writing model (with project overrides, else `claude-haiku-5-5`), images, two retries and the 45 s limit. A title that cannot be written leaves the seed title; only a regeneration records the failure.
+- The handler of `thread-title.generate` (`src/title/`), upstream's `ThreadTitleRegenerationService` with `TextGeneration` for Claude: the first title of a new thread and a regeneration, the prompt, the title-writing model (with project overrides, else `claude-haiku-5-5`), images, two retries and the 45 s limit. The model's id is the one the server's models (`talia_claude::ClaudeModels`) give it, also on Bedrock or Vertex. A title that cannot be written leaves the seed title; only a regeneration records the failure.
 - `SourceControlModel` (`src/texts.rs`): one question to the writer's model for the git menu, with the same CLI call. The prompts are `talia-git-actions`'s.
 
 ## Proof

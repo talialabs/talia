@@ -161,6 +161,8 @@ const play = (scenario, dir, steps, outcome, state) =>
     let compacts = false;
     let history;
     let steered;
+    // The harness builds the turn itself and knows no setting for feedback.
+    let feedback;
     let forked;
     // Only a rollback makes the harness go on with another provider thread.
     let copying;
@@ -189,6 +191,7 @@ const play = (scenario, dir, steps, outcome, state) =>
                 ...turn,
                 ...(resumesTurn && { resume: true }),
                 ...(history !== undefined && { inlineContextLength: history }),
+                ...(feedback !== undefined && { agentFeedback: feedback }),
               }),
             steerTurn: (steer) =>
               session.steerTurn(
@@ -398,6 +401,7 @@ const play = (scenario, dir, steps, outcome, state) =>
       resumesTurn = options.resume === true;
       compacts = compact === true;
       history = options.inlineContextLength;
+      feedback = options.agentFeedback;
       const started = yield* Effect.result(
         thread.startTurn(text, {
           ...options,
