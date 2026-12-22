@@ -8,6 +8,7 @@ use crate::apps::McpApps;
 use crate::error::AdapterError;
 use crate::event::AdapterEvent;
 use crate::input::*;
+use crate::sign_in::McpSignIn;
 
 /// What a session can do beyond the required calls. Upstream asks whether the
 /// optional method exists; here the session says so and the default body of the
@@ -86,6 +87,10 @@ pub trait SessionRuntime: Send + Sync {
     }
     /// None when the agent cannot serve MCP apps.
     fn mcp_apps(&self) -> Option<&dyn McpApps> {
+        None
+    }
+    /// None when the agent has no sign-in of its own for MCP servers.
+    fn mcp_sign_in(&self) -> Option<&dyn McpSignIn> {
         None
     }
 
