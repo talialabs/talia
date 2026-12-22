@@ -141,6 +141,11 @@ pub trait ImportedWork: Send + Sync {
     /// Removing or moving this folder would take one along that the other
     /// server uses.
     fn has_folder(&self, folder: &std::path::Path) -> bool;
+    /// The other server's home. An imported thread whose worktree is gone gets
+    /// it back in the folders there.
+    fn home(&self) -> Option<std::path::PathBuf> {
+        None
+    }
 }
 
 /// Project folders. `talia-projects`.
@@ -388,6 +393,23 @@ pub trait RunPreparations: Send + Sync {
     /// with the reason. `command_id` committed the run and names the commands of
     /// the preparation; a second call with it does nothing.
     async fn prepare_run(&self, command_id: &CommandId, thread_id: &ThreadId, run_id: &RunId);
+}
+
+/// Brings back the worktree of a thread whose folder is gone, say after a cleanup
+/// (`restoreMissingWorktree.ts`). Always `wants`: without it such a thread cannot
+/// go on. `talia-vcs`.
+#[async_trait]
+pub trait WorktreeRestore: Send + Sync {
+    /// The thread's worktree when it is gone or holds only leftovers
+    /// (`findRemovedWorktree`).
+    async fn removed(&self, thread: &Thread) -> Option<String>;
+    /// Checks the thread's branch out again where it was, if that is gone and in
+    /// a folder for worktrees. The message of an error is for the user.
+    async fn restore(&self, thread: &Thread) -> Result<(), Cause>;
+    /// Runs the project's setup script in a restored worktree, again when it
+    /// failed before. False when nothing had to be done. The message of an error
+    /// is for the user.
+    async fn set_up(&self, thread: &Thread) -> Result<bool, Cause>;
 }
 
 /// Makes the worktrees of launched threads and shows clients how far each is

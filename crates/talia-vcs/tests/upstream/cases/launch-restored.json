@@ -1,0 +1,492 @@
+{
+ "setup": [
+  "touch ~/.hushlogin",
+  "for name in repo fails beside far near hook; do git init -q -b main $name; echo one > $name/a.txt; git -C $name add -A; git -C $name commit -qm first; done; git init -q -b main empty",
+  "for name in repo far; do git init -q --bare $name.git; git -C $name remote add origin $ROOT/$name.git; git -C $name push -q origin main; git -C $name remote set-head origin main; done"
+ ],
+ "steps": [
+  {
+   "project": "repo",
+   "folder": "repo",
+   "scripts": [
+    {
+     "id": "setup",
+     "name": "Set up",
+     "command": "echo \"$T3CODE_PROJECT_ROOT\" >> ran.txt",
+     "icon": "configure",
+     "runOnWorktreeCreate": true,
+     "async": false
+    }
+   ]
+  },
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "main",
+    "newRefName": "one",
+    "path": null
+   },
+   "worktree": "$ONE"
+  },
+  {
+   "thread": "one",
+   "project": "repo",
+   "branch": "one",
+   "worktree": "$ONE"
+  },
+  {
+   "sh": "cd $ONE; echo two > b.txt; git add -A; git commit -qm 'work of one'; cd $ROOT; git -C repo worktree remove --force $ONE"
+  },
+  {
+   "say": "one",
+   "text": "hello"
+  },
+  {
+   "out": "cd $ONE; git log --format=%s; git branch --show-current; ls; cat ran.txt"
+  },
+  {
+   "say": "one",
+   "text": "again"
+  },
+  {
+   "out": "cd $ONE; git log --format=%s; git branch --show-current; ls; cat ran.txt; ls $BASE/userdata/pending-worktree-setup | wc -l"
+  },
+  {
+   "sh": "rm -rf $ONE"
+  },
+  {
+   "say": "one",
+   "text": "/compact"
+  },
+  {
+   "out": "ls $ONE 2>&1 | wc -l; test -e $ONE || echo gone"
+  },
+  {
+   "say": "one",
+   "text": "hello"
+  },
+  {
+   "out": "cd $ONE; git log --format=%s; git branch --show-current; ls; cat ran.txt"
+  },
+  {
+   "sh": "rm -rf $ONE"
+  },
+  {
+   "call": "terminal.open",
+   "payload": {
+    "threadId": "one",
+    "terminalId": "mine",
+    "cwd": "$ONE",
+    "worktreePath": "$ONE"
+   }
+  },
+  {
+   "out": "cd $ONE; ls; ls $BASE/userdata/pending-worktree-setup | wc -l"
+  },
+  {
+   "say": "one",
+   "text": "hello"
+  },
+  {
+   "out": "cd $ONE; git log --format=%s; git branch --show-current; ls; cat ran.txt"
+  },
+  {
+   "call": "terminal.open",
+   "payload": {
+    "threadId": "one",
+    "terminalId": "other",
+    "cwd": "$ONE/nowhere",
+    "worktreePath": "$ONE"
+   }
+  },
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "main",
+    "newRefName": "me/two",
+    "path": null
+   },
+   "worktree": "$TWO"
+  },
+  {
+   "thread": "two",
+   "project": "repo",
+   "branch": "me/two",
+   "worktree": "$TWO"
+  },
+  {
+   "sh": "cd $TWO; echo two > c.txt; git add -A; git commit -qm 'work of two'; git push -q origin me/two; cd $ROOT; git -C repo worktree remove --force $TWO; git -C repo branch -qD me/two"
+  },
+  {
+   "say": "two",
+   "text": "hello"
+  },
+  {
+   "out": "cd $TWO; git log --format=%s; git branch --show-current; ls; cat ran.txt; git config --get-regexp 'branch.me/two' | sort"
+  },
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "main",
+    "newRefName": "three",
+    "path": null
+   },
+   "worktree": "$THREE"
+  },
+  {
+   "thread": "three",
+   "project": "repo",
+   "branch": "three",
+   "worktree": "$THREE"
+  },
+  {
+   "sh": "git -C repo worktree remove --force $THREE; git -C repo branch -qD three"
+  },
+  {
+   "say": "three",
+   "text": "hello"
+  },
+  {
+   "out": "cd $THREE; git log --format=%s; git branch --show-current; ls; cat ran.txt; git config --get-regexp 'branch.three' | sort"
+  },
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "main",
+    "newRefName": "four",
+    "path": null
+   },
+   "worktree": "$FOUR"
+  },
+  {
+   "thread": "four",
+   "project": "repo",
+   "branch": "four",
+   "worktree": "$FOUR"
+  },
+  {
+   "sh": "rm -rf $FOUR; mkdir -p $FOUR/node_modules/x $FOUR/.next"
+  },
+  {
+   "say": "four",
+   "text": "hello"
+  },
+  {
+   "out": "cd $FOUR; git log --format=%s; git branch --show-current; ls; cat ran.txt"
+  },
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "main",
+    "newRefName": "kept",
+    "path": null
+   },
+   "worktree": "$KEPT"
+  },
+  {
+   "thread": "kept",
+   "project": "repo",
+   "branch": "kept",
+   "worktree": "$KEPT"
+  },
+  {
+   "sh": "rm -rf $KEPT; mkdir -p $KEPT/node_modules; echo mine > $KEPT/mine.txt"
+  },
+  {
+   "say": "kept",
+   "text": "hello"
+  },
+  {
+   "out": "ls $KEPT"
+  },
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "main",
+    "newRefName": "five",
+    "path": null
+   },
+   "worktree": "$FIVE"
+  },
+  {
+   "thread": "five",
+   "project": "repo",
+   "branch": "five",
+   "worktree": "$FIVE"
+  },
+  {
+   "sh": "git -C repo worktree remove --force $FIVE; git -C repo switch -q five"
+  },
+  {
+   "say": "five",
+   "text": "hello"
+  },
+  {
+   "out": "test -e $FIVE || echo gone"
+  },
+  {
+   "sh": "git -C repo switch -q main"
+  },
+  {
+   "say": "five",
+   "text": "hello"
+  },
+  {
+   "out": "cd $FIVE; git log --format=%s; git branch --show-current; ls; cat ran.txt"
+  },
+  {
+   "thread": "elsewhere",
+   "project": "repo",
+   "branch": "six",
+   "worktree": "$ROOT/elsewhere"
+  },
+  {
+   "say": "elsewhere",
+   "text": "hello"
+  },
+  {
+   "out": "test -e elsewhere || echo gone"
+  },
+  {
+   "thread": "unnamed",
+   "project": "repo",
+   "branch": null,
+   "worktree": "$BASE/worktrees/repo/unnamed"
+  },
+  {
+   "say": "unnamed",
+   "text": "hello"
+  },
+  {
+   "project": "fails",
+   "folder": "fails",
+   "scripts": [
+    {
+     "id": "setup",
+     "name": "Set up",
+     "command": "echo x >> $ROOT/tries; [ -e $ROOT/fixed ]",
+     "icon": "configure",
+     "runOnWorktreeCreate": true,
+     "async": false
+    }
+   ]
+  },
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/fails",
+    "refName": "main",
+    "newRefName": "one",
+    "path": null
+   },
+   "worktree": "$FAILS"
+  },
+  {
+   "thread": "fails",
+   "project": "fails",
+   "branch": "one",
+   "worktree": "$FAILS"
+  },
+  {
+   "sh": "git -C fails worktree remove --force $FAILS"
+  },
+  {
+   "say": "fails",
+   "text": "hello"
+  },
+  {
+   "say": "fails",
+   "text": "hello"
+  },
+  {
+   "out": "wc -l < tries; ls $BASE/userdata/pending-worktree-setup | wc -l"
+  },
+  {
+   "sh": "touch fixed"
+  },
+  {
+   "say": "fails",
+   "text": "hello"
+  },
+  {
+   "say": "fails",
+   "text": "hello"
+  },
+  {
+   "out": "wc -l < tries; ls $BASE/userdata/pending-worktree-setup | wc -l"
+  },
+  {
+   "project": "beside",
+   "folder": "beside",
+   "scripts": [
+    {
+     "id": "setup",
+     "name": "Set up",
+     "command": "until [ -e $ROOT/go ]; do sleep 0.1; done; touch $ROOT/beside-ran",
+     "icon": "configure",
+     "runOnWorktreeCreate": true,
+     "async": true
+    }
+   ]
+  },
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/beside",
+    "refName": "main",
+    "newRefName": "one",
+    "path": null
+   },
+   "worktree": "$BESIDE"
+  },
+  {
+   "thread": "beside",
+   "project": "beside",
+   "branch": "one",
+   "worktree": "$BESIDE"
+  },
+  {
+   "sh": "rm -rf $BESIDE"
+  },
+  {
+   "say": "beside",
+   "text": "hello"
+  },
+  {
+   "sh": "touch go"
+  },
+  {
+   "await": "$ROOT/beside-ran"
+  },
+  {
+   "project": "far",
+   "folder": "far"
+  },
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/far",
+    "refName": "main",
+    "newRefName": "one",
+    "path": null
+   },
+   "worktree": "$FAR"
+  },
+  {
+   "thread": "far",
+   "project": "far",
+   "branch": "one",
+   "worktree": "$FAR"
+  },
+  {
+   "sh": "cd far; git worktree remove --force $FAR; git branch -qD one; echo x > x; git add x; git commit -qm 'only here'; git checkout -q --detach"
+  },
+  {
+   "say": "far",
+   "text": "hello"
+  },
+  {
+   "out": "cd $FAR; git log --format=%s; git config --get-regexp 'branch.one' | sort"
+  },
+  {
+   "project": "near",
+   "folder": "near"
+  },
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/near",
+    "refName": "main",
+    "newRefName": "one",
+    "path": null
+   },
+   "worktree": "$NEAR"
+  },
+  {
+   "thread": "near",
+   "project": "near",
+   "branch": "one",
+   "worktree": "$NEAR"
+  },
+  {
+   "sh": "cd near; git worktree remove --force $NEAR; git branch -qD one; echo x > x; git add x; git checkout -q --detach; git commit -qm 'only here'"
+  },
+  {
+   "say": "near",
+   "text": "hello"
+  },
+  {
+   "out": "cd $NEAR; git log --format=%s; git config --get-regexp 'branch.one' | sort"
+  },
+  {
+   "project": "empty",
+   "folder": "empty"
+  },
+  {
+   "thread": "empty",
+   "project": "empty",
+   "branch": "one",
+   "worktree": "$BASE/worktrees/empty/one"
+  },
+  {
+   "say": "empty",
+   "text": "hello"
+  },
+  {
+   "project": "hook",
+   "folder": "hook",
+   "scripts": [
+    {
+     "id": "setup",
+     "name": "Set up",
+     "command": "echo x >> ran.txt",
+     "icon": "configure",
+     "runOnWorktreeCreate": true,
+     "async": false
+    }
+   ]
+  },
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/hook",
+    "refName": "main",
+    "newRefName": "one",
+    "path": null
+   },
+   "worktree": "$HOOK"
+  },
+  {
+   "thread": "hook",
+   "project": "hook",
+   "branch": "one",
+   "worktree": "$HOOK"
+  },
+  {
+   "sh": "git -C hook worktree remove --force $HOOK; printf '#!/bin/sh\\n[ ! -e $ROOT/stop ]\\n' > hook/.git/hooks/post-checkout; chmod +x hook/.git/hooks/post-checkout; touch stop"
+  },
+  {
+   "say": "hook",
+   "text": "hello"
+  },
+  {
+   "out": "cd $HOOK; ls; ls $(git rev-parse --git-dir) | grep -c t3 || true; ls $BASE/userdata/pending-worktree-setup | wc -l"
+  },
+  {
+   "sh": "rm stop"
+  },
+  {
+   "say": "hook",
+   "text": "hello"
+  },
+  {
+   "out": "cat $HOOK/ran.txt"
+  }
+ ]
+}

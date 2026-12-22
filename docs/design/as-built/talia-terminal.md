@@ -23,7 +23,7 @@
 
 - `has_active_subprocess` has no caller: talia has no automatic settlement.
 - Upstream's `BROWSER` preview command, ACP managed binary folders, AppImage stripping, systemd scope and `oom_score_adj` wrapper, vendor CLI `PATH`, Codex shadow home, port discovery for dev servers.
-- Recovery of a missing worktree on open. Time limits on the shell lookup and the process table.
+- Time limits on the shell lookup and the process table.
 - Not compared with upstream by running it: file names, shell candidates, environment (upstream does not export them), the settle script.
 
 ## Surprises
