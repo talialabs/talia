@@ -1,0 +1,327 @@
+//! `scripts/install` and `scripts/package.sh`, in a home of their own. The
+//! packages hold a script in the place of the program.
+
+// Helpers are not `#[test]` functions, where clippy allows `unwrap`.
+#![allow(clippy::unwrap_used)]
+
+use std::io::{BufRead, BufReader};
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output, Stdio};
+
+use tempfile::TempDir;
+
+/// Answers `--help` and `--version` as talia does, and otherwise runs until its
+/// input ends. One from before `--version` refuses that.
+const PROGRAM: &str = r#"#!/bin/sh
+case "$1" in
+  --help) echo usage ;;
+  --version) [ -z "$OLD" ] || exit 1; cat "$(dirname "$(readlink -f "$0")")/VERSION" ;;
+  *) echo running; read -r _ || true ;;
+esac
+"#;
+
+struct Home(TempDir);
+
+impl Home {
+    fn new() -> Self {
+        Self(tempfile::tempdir().unwrap())
+    }
+
+    fn top(&self) -> PathBuf {
+        self.0.path().canonicalize().unwrap()
+    }
+
+    fn share(&self) -> PathBuf {
+        self.top().join(".local/share")
+    }
+
+    fn link(&self) -> PathBuf {
+        self.share().join("talia-app")
+    }
+
+    fn version(&self, name: &str) -> PathBuf {
+        self.share().join("talia-apps").join(name)
+    }
+
+    fn installed(&self) -> PathBuf {
+        std::fs::read_link(self.link()).unwrap()
+    }
+
+    fn versions(&self) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(self.share().join("talia-apps"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .filter(|name| !name.starts_with('.'))
+            .collect();
+        names.sort();
+        names
+    }
+
+    fn install(&self, package: &Path) -> Output {
+        Command::new(script("install"))
+            .arg(package)
+            .arg("--home")
+            .arg(self.top())
+            .output()
+            .unwrap()
+    }
+
+    /// Installs and gives what it said.
+    fn installs(&self, package: &Path) -> String {
+        let output = self.install(package);
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    }
+
+    fn refuses(&self, package: &Path) -> String {
+        let output = self.install(package);
+        assert!(!output.status.success(), "{output:?}");
+        let said = String::from_utf8(output.stderr).unwrap();
+        assert!(said.starts_with("Not installed: "), "{said}");
+        said
+    }
+}
+
+fn script(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../scripts")
+        .join(name)
+}
+
+fn program(folder: &Path, text: &str) {
+    let path = folder.join("talia");
+    std::fs::write(&path, text).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+fn package(folder: &Path, commit: &str) -> PathBuf {
+    let package = folder.join(format!("package-{commit}"));
+    std::fs::create_dir_all(package.join("web")).unwrap();
+    std::fs::write(package.join("web/index.html"), commit).unwrap();
+    let version = format!("talia {commit}\nweb app e6cb4d2\n");
+    std::fs::write(package.join("VERSION"), version).unwrap();
+    program(&package, PROGRAM);
+    package
+}
+
+/// A server that runs from what it is told, until dropped.
+struct Running(Child);
+
+impl Running {
+    fn start(program: &Path, arguments: &[&str]) -> Self {
+        let mut child = Command::new(program)
+            .arg("serve")
+            .args(arguments)
+            .env_remove("OLD")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut line = String::new();
+        BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        assert_eq!(line, "running\n");
+        Self(child)
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn versions_stand_beside_each_other_and_the_link_moves() {
+    let home = Home::new();
+    let [one, two, three] = ["1111111", "2222222", "3333333"].map(|id| package(&home.top(), id));
+    std::fs::create_dir(one.join("web-redesign")).unwrap();
+
+    let said = home.installs(&one);
+    assert_eq!(home.installed(), Path::new("talia-apps/1111111"));
+    assert!(!said.contains("To go back"), "{said}");
+    let start = format!("{}/talia serve --port 4773", home.link().display());
+    assert!(said.contains(&start), "{said}");
+    assert!(said.contains("Nothing was restarted"), "{said}");
+    assert!(said.contains("web-redesign"), "{said}");
+
+    let said = home.installs(&two);
+    assert_eq!(home.installed(), Path::new("talia-apps/2222222"));
+    assert!(
+        said.contains("talia 1111111, web app e6cb4d2, stays"),
+        "{said}"
+    );
+    assert!(said.contains("has no web-redesign/"), "{said}");
+    assert_eq!(home.versions(), ["1111111", "2222222"]);
+
+    // The command that is printed goes back.
+    let back = said
+        .lines()
+        .find_map(|line| {
+            line.strip_prefix("    ")?
+                .contains("scripts/install")
+                .then_some(line)
+        })
+        .unwrap();
+    let back = Command::new("sh")
+        .args(["-c", back.trim()])
+        .output()
+        .unwrap();
+    assert!(back.status.success(), "{back:?}");
+    assert_eq!(home.installed(), Path::new("talia-apps/1111111"));
+    assert_eq!(home.versions(), ["1111111", "2222222"]);
+
+    // A version that something runs from is not removed.
+    let running = Running::start(&home.version("2222222").join("talia"), &[]);
+    let said = home.installs(&three);
+    assert_eq!(home.versions(), ["1111111", "2222222", "3333333"]);
+    assert!(
+        said.contains(&format!("process {} runs", running.0.id())),
+        "{said}"
+    );
+    drop(running);
+    home.installs(&two);
+    assert_eq!(home.versions(), ["2222222", "3333333"]);
+    assert!(home.installs(&two).contains("installed already"));
+}
+
+#[test]
+fn a_version_that_is_there_is_never_written_to() {
+    let home = Home::new();
+    let package = package(&home.top(), "1111111");
+    home.installs(&package);
+    std::fs::write(package.join("web/index.html"), "other").unwrap();
+    home.installs(&package);
+    assert_eq!(home.installed(), Path::new("talia-apps/1111111-2"));
+    let page = |name: &str| std::fs::read_to_string(home.version(name).join("web/index.html"));
+    assert_eq!(page("1111111").unwrap(), "1111111");
+    assert_eq!(page("1111111-2").unwrap(), "other");
+}
+
+#[test]
+fn what_is_not_a_whole_package_of_a_commit_is_refused() {
+    let home = Home::new();
+    let package = package(&home.top(), "1111111");
+    std::fs::write(
+        package.join("VERSION"),
+        "talia 1111111 with uncommitted changes\n",
+    )
+    .unwrap();
+    assert!(home.refuses(&package).contains("does not name the commit"));
+    std::fs::write(package.join("VERSION"), "talia 1111111\n").unwrap();
+    program(&package, "#!/bin/sh\nexit 1\n");
+    assert!(home.refuses(&package).contains("does not run"));
+    assert_eq!(home.versions(), [""; 0]);
+    std::fs::remove_file(package.join("web/index.html")).unwrap();
+    assert!(home.refuses(&package).contains("web/index.html"));
+    assert!(!home.link().exists());
+}
+
+#[test]
+fn an_installation_that_is_a_folder_moves_only_when_nothing_runs_from_it() {
+    let home = Home::new();
+    let old = package(&home.top(), "0000000");
+    std::fs::create_dir_all(home.share()).unwrap();
+    std::fs::rename(old, home.link()).unwrap();
+    let new = package(&home.top(), "1111111");
+
+    let running = Running::start(&home.link().join("talia"), &[]);
+    let said = home.refuses(&new);
+    assert!(
+        said.contains(&format!("process {} runs from", running.0.id())),
+        "{said}"
+    );
+    assert!(!home.link().is_symlink());
+    drop(running);
+
+    home.installs(&new);
+    assert_eq!(home.installed(), Path::new("talia-apps/1111111"));
+    assert_eq!(home.versions(), ["0000000", "1111111"]);
+}
+
+#[test]
+fn a_server_that_follows_the_link_keeps_it_from_moving() {
+    let home = Home::new();
+    let [one, two] = ["1111111", "2222222"].map(|id| package(&home.top(), id));
+    let web = home.link().join("web");
+    let web = web.to_str().unwrap();
+    // As the programs from before they resolved the folder.
+    program(
+        &one,
+        &PROGRAM.replace(r#"[ -z "$OLD" ] || exit 1;"#, "exit 1;"),
+    );
+    home.installs(&one);
+    let running = Running::start(&home.link().join("talia"), &["--static-dir", web]);
+    let said = home.refuses(&two);
+    assert!(said.contains("follows the talia-app link"), "{said}");
+    assert_eq!(home.installed(), Path::new("talia-apps/1111111"));
+    drop(running);
+    home.installs(&two);
+
+    // A newer one resolves it, so the link may move.
+    let _running = Running::start(&home.link().join("talia"), &["--static-dir", web]);
+    home.installs(&one);
+}
+
+/// A repository with `scripts/package.sh` that stops where it would build.
+fn repository(folder: &Path) -> impl Fn(&[&str]) {
+    std::fs::create_dir_all(folder.join("scripts")).unwrap();
+    std::fs::copy(script("package.sh"), folder.join("scripts/package.sh")).unwrap();
+    std::fs::write(folder.join("scripts/upstream-env.sh"), "exit 7\n").unwrap();
+    let folder = folder.to_owned();
+    move |arguments: &[&str]| {
+        let status = Command::new("git")
+            .args(["-c", "user.name=a", "-c", "user.email=a@example.invalid"])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(arguments)
+            .current_dir(&folder)
+            .env("HOME", &folder)
+            .status()
+            .unwrap();
+        assert!(status.success(), "{arguments:?}");
+    }
+}
+
+#[test]
+fn only_a_commit_is_packed_and_never_over_what_is_installed() {
+    let home = Home::new();
+    let folder = home.top().join("talia");
+    let git = repository(&folder);
+    git(&["init", "--quiet"]);
+    git(&["add", "-A"]);
+    git(&["commit", "--quiet", "-m", "a"]);
+    let pack = |out: &Path| {
+        let output = Command::new("bash")
+            .arg(folder.join("scripts/package.sh"))
+            .arg(out)
+            .env("HOME", home.top())
+            .output()
+            .unwrap();
+        let said = String::from_utf8(output.stderr).unwrap();
+        (output.status.code(), said)
+    };
+    let out = home.top().join("out");
+
+    let (code, said) = pack(&out);
+    assert_eq!(code, Some(7), "{said}");
+    assert!(said.contains("is not on origin/rewrite"), "{said}");
+    git(&["update-ref", "refs/remotes/origin/rewrite", "HEAD"]);
+    let (code, said) = pack(&out);
+    assert_eq!((code, said.as_str()), (Some(7), ""));
+
+    std::fs::write(folder.join("new"), "").unwrap();
+    let (code, said) = pack(&out);
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains("uncommitted changes"), "{said}");
+
+    std::fs::create_dir_all(home.version("1111111")).unwrap();
+    std::os::unix::fs::symlink("talia-apps/1111111", home.link()).unwrap();
+    for installed in [home.link(), home.version("2222222")] {
+        let (code, said) = pack(&installed);
+        assert_eq!(code, Some(1), "{said}");
+        assert!(said.contains("is installed"), "{said}");
+    }
+}
