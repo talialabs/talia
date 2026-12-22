@@ -135,6 +135,20 @@ try {
   await page.getByRole("button", { name: "Start", exact: true }).click();
   await settle();
   await shoot("3-started");
+  await page.getByRole("button", { name: "Add project" }).last().click();
+  await settle(1_500);
+  await shoot("4-add-project");
+  await page.getByRole("option", { name: /^Local folder/ }).click();
+  await settle(1_500);
+  const search = page.getByRole("dialog").getByRole("combobox");
+  await search.fill(sandbox.project);
+  await settle(1_500);
+  await shoot("5-folder");
+  console.log(await page.getByRole("dialog").ariaSnapshot().catch(String));
+  await search.press("Enter");
+  await settle();
+  await shoot("6-project");
+  console.log(await page.locator("body").ariaSnapshot().catch(String));
 } catch (error) {
   problems.push(`the run stopped: ${error.stack}`);
 }
