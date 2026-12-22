@@ -38,4 +38,5 @@ pub use feature::VcsFeature;
 pub use handoff::{HandoffHost, HandoffProject, HandoffThread, Setup, handoff};
 pub use leases::{CheckoutLease, Leases};
 pub use provider::recognize_remote;
+pub use text::cut_graphemes;
 pub use workflow::Workflow;
