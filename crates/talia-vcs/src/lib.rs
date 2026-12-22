@@ -38,7 +38,7 @@ pub use broadcaster::{Broadcaster, Policy};
 pub use error::VcsError;
 pub use feature::VcsFeature;
 pub use handoff::{HandoffHost, HandoffProject, HandoffThread, Setup, handoff};
-pub use leases::{CheckoutLease, Leases};
+pub use leases::Leases;
 pub use provider::recognize_remote;
 pub use tasks::{discover_folders, merge_project_folders, project_folders};
 pub use text::cut_graphemes;
