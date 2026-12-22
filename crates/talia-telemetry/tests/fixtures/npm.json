@@ -1,0 +1,105 @@
+{
+ "script": "#!/bin/sh\necho \"$@\" >> \"$0.asked\"\ncase \"$4\" in\n  t3@latest) printf '%s\\n' '{\"version\":\"1.2.3\",\"t3code\":{\"databaseMigration\":7}}'; exit 0 ;;\n  t3@nightly) printf '%s\\n' '\"1.2.4-nightly.20261222.1\"'; exit 0 ;;\n  t3@1.0.0) printf '%s\\n' '[{\"version\":\"1.0.0\",\"t3code\":{\"databaseMigration\":2.5}}]'; exit 0 ;;\n  t3@2.0.0) printf '%s\\n' '{\"version\":\"9.9.9\"}'; exit 0 ;;\n  t3@3.0.0) printf '%s\\n' '{\"error\":{\"code\":\"E404\",\"summary\":\"No match\"}}'; exit 1 ;;\n  t3@4.0.0) printf '%s\\n' '{\"error\":{\"code\":\"E401\"}}'; exit 1 ;;\n  t3@5.0.0) printf '%s\\n' '<html>'; exit 0 ;;\n  t3@6.0.0) printf '%s\\n' '[{\"version\":\"6.0.0\"},{\"version\":\"6.0.0\"}]'; exit 0 ;;\nesac\n",
+ "argv": "view --global --json t3@latest version t3code",
+ "withNpm": [
+  {
+   "spec": "latest",
+   "success": {
+    "version": "1.2.3",
+    "databaseMigration": 7
+   }
+  },
+  {
+   "spec": "nightly",
+   "success": {
+    "version": "1.2.4-nightly.20261222.1"
+   }
+  },
+  {
+   "spec": "1.0.0",
+   "success": {
+    "version": "1.0.0"
+   }
+  },
+  {
+   "spec": "2.0.0",
+   "failure": {
+    "_tag": "ServerNpmReleaseError",
+    "reason": "npm returned invalid release metadata."
+   }
+  },
+  {
+   "spec": "3.0.0",
+   "success": null
+  },
+  {
+   "spec": "4.0.0",
+   "failure": {
+    "_tag": "ServerNpmReleaseError",
+    "reason": "npm could not read release metadata."
+   }
+  },
+  {
+   "spec": "5.0.0",
+   "failure": {
+    "_tag": "ServerNpmReleaseError",
+    "reason": "npm returned invalid release metadata."
+   }
+  },
+  {
+   "spec": "6.0.0",
+   "failure": {
+    "_tag": "ServerNpmReleaseError",
+    "reason": "npm returned invalid release metadata."
+   }
+  }
+ ],
+ "without": [
+  {
+   "spec": "latest",
+   "success": {
+    "version": "2.0.0",
+    "databaseMigration": 9
+   }
+  },
+  {
+   "spec": "nightly",
+   "success": {
+    "version": "2.0.1-nightly.1"
+   }
+  },
+  {
+   "spec": "1.0.0",
+   "success": null
+  },
+  {
+   "spec": "2.0.0",
+   "failure": {
+    "_tag": "ServerNpmReleaseError",
+    "reason": "npm is not installed and the public npm registry could not be reached."
+   }
+  },
+  {
+   "spec": "3.0.0",
+   "failure": {
+    "_tag": "ServerNpmReleaseError",
+    "reason": "npm returned invalid release metadata."
+   }
+  },
+  {
+   "spec": "4.0.0",
+   "failure": {
+    "_tag": "ServerNpmReleaseError",
+    "reason": "npm is not installed and the public npm registry could not be reached."
+   }
+  }
+ ],
+ "asked": [
+  "https://registry.npmjs.org/t3/latest",
+  "https://registry.npmjs.org/t3/nightly",
+  "https://registry.npmjs.org/t3/1.0.0",
+  "https://registry.npmjs.org/t3/2.0.0",
+  "https://registry.npmjs.org/t3/3.0.0",
+  "https://registry.npmjs.org/t3/4.0.0"
+ ]
+}
