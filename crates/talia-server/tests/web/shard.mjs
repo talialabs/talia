@@ -30,6 +30,7 @@ const SECONDS = {
   "a pull request as a thread": 43,
   "the parts of a pull request page": 16,
   "a thread on Antigravity": 15,
+  "another login for Antigravity": 17,
   "a thread of Codex": 31,
   "the issue trackers": 20,
   "the issues of GitLab": 14,

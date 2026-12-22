@@ -7,8 +7,8 @@ use serde_json::{Map, Value};
 use talia_app::{Need, ServerOptions, Want};
 use talia_contracts::AuthMcpClientAccess as Access;
 use talia_kernel::{
-    AgentCaller, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, LinkedEnvironments,
-    Reads, SettingsReader,
+    AgentCaller, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, EventSink,
+    LinkedEnvironments, Reads, SettingsReader, WorktreeRestore,
 };
 use talia_model::{ClientCommand, Command, ProviderInteractionMode, RuntimeMode, Thread, ThreadId};
 use talia_prims::js;
@@ -33,6 +33,8 @@ pub(crate) struct Services {
     pub options: Need<ServerOptions>,
     pub reads: Want<dyn Reads>,
     pub dispatcher: Want<dyn Dispatcher>,
+    pub sink: Want<dyn EventSink>,
+    pub restore: Want<dyn WorktreeRestore>,
     pub settings: Want<dyn SettingsReader>,
     pub projects: Want<dyn ProjectShells>,
     /// The other machines of the user.
