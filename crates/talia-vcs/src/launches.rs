@@ -24,7 +24,7 @@ use talia_kernel::{
     Cause, MadeWorktree, WantedWorktree, WorkspaceHold, WorkspaceHolds, WorktreeAttempt,
     WorktreeEnd, WorktreeLaunches, WorktreeRefusal, cause,
 };
-use talia_model::{ProjectId, ProviderInteractionMode, RuntimeMode, ThreadId};
+use talia_model::{ProjectId, ProviderInteractionMode, RuntimeMode, Thread, ThreadId};
 use tokio::task::JoinHandle;
 
 use crate::error::defect;
@@ -35,7 +35,7 @@ use crate::scripts::{self, Completion, End, OnLine, ScriptError, SetupScript};
 use crate::settings::{project_scripts, temporary_branch};
 use crate::setup::{Begin, Cancel};
 use crate::tasks::{
-    Asker, Chosen, Creation, Folder, Plan, left_out_detail, require_some_repository,
+    Asker, Chosen, Commands, Creation, Folder, Plan, left_out_detail, require_some_repository,
 };
 
 /// The ref as commands other than `git worktree add` read it, for which `-` is
@@ -85,6 +85,16 @@ async fn commit(git: &GitDriver, folder: &Path, revision: &str) -> Option<String
 /// project's own commands (`linkOriginIsFenced`).
 fn is_fenced(origin: &LinkOrigin) -> bool {
     origin.access.flatten() != Some(Access::FullAccess) && origin.adopted.flatten().is_none()
+}
+
+/// What may run for work of the thread that no agent asked for
+/// (`projectCommandsForLink`).
+pub(crate) fn commands_for_link(thread: &Thread) -> Commands {
+    let origin = thread.link_origin.as_ref().and_then(Option::as_ref);
+    match origin.is_some_and(is_fenced) {
+        true => Commands::RequestNotPermitted,
+        false => Commands::Permitted,
+    }
 }
 
 impl Services {

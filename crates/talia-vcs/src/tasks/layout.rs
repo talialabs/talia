@@ -168,6 +168,58 @@ impl Services {
         }
     }
 
+    /// Runs the project's command for a folder of which something is gone
+    /// (`TaskFolders.restore`). It may rebuild what no plain checkout has. If it may
+    /// not run, or fails, the caller goes on without it.
+    pub(crate) async fn lay_out_again(
+        &self,
+        folder: &Folder,
+        branch: &str,
+        commands: Commands,
+        cancel: &CancellationToken,
+    ) -> std::io::Result<()> {
+        let left_out = |reason: &str| {
+            tracing::info!(
+                root = folder.root,
+                reason,
+                "plain checkouts come back in place of the project's worktree layout"
+            );
+        };
+        let asker = Asker::Request(commands);
+        let command = match self.layout_command(folder, Kind::Create, &asker).await {
+            None => return Ok(()),
+            Some(Cleared::Refused(reason)) => {
+                left_out(reason);
+                return Ok(());
+            }
+            Some(Cleared::Run(command)) => command,
+        };
+        tokio::fs::create_dir_all(&folder.root).await?;
+        let Some(turn) = self.layout_turn(&folder.project_root, cancel).await else {
+            return Ok(());
+        };
+        let cleared = self.still_cleared(folder, Kind::Create, &asker, &command);
+        if let Err(reason) = cleared.await {
+            left_out(reason);
+            return Ok(());
+        }
+        let repositories = folder.repositories.iter();
+        let repositories: Vec<_> = repositories.map(|it| it.repository_path.clone()).collect();
+        let run = LayoutRun {
+            operation: Operation::Create,
+            command: &command,
+            folder,
+            branch,
+            base_branch: None,
+            repositories: &repositories,
+            cancel,
+        };
+        if let Err(error) = self.run_layout(&turn, run).await {
+            tracing::warn!(%error, root = folder.root, "the layout command failed at a restore");
+        }
+        Ok(())
+    }
+
     /// Runs the approved text in the project folder.
     pub(super) async fn run_layout(
         &self,

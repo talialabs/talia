@@ -429,6 +429,67 @@ async fn what_somebody_put_beside_the_worktrees_stays() -> Result<()> {
     Ok(())
 }
 
+#[tokio::test]
+async fn an_undo_where_the_project_lays_its_folder_out() -> Result<()> {
+    plays("an undo where the project lays its folder out by a command").await
+}
+
+/// A link paired below full access grants the server's tools, never a person's
+/// command. Without it the checkouts come back plain.
+#[tokio::test]
+async fn a_restore_runs_the_projects_command_only_for_whom_it_may() -> Result<()> {
+    let link = |access: &str| json!({ "environmentId": "e", "access": access });
+    let ways = [
+        (Value::Null, true),
+        (link("full-access"), true),
+        (link("approval-required"), false),
+        (json!({ "environmentId": "e" }), false),
+    ];
+    for (origin, runs) in ways {
+        for is_undo in [false, true] {
+            let server = Server::new(json!({})).await?;
+            let command = "echo ran >> log.txt";
+            let file = json!({ "worktreeLayout": { "create": command } });
+            server
+                .sh("git init -q shop/api && git -C shop/api commit -q --allow-empty -m first")?;
+            server.project(PROJECT, "shop", &json!([])).await?;
+            let create = json!({
+                "cwd": format!("{}/shop", server.root),
+                "refName": "main", "newRefName": "task", "path": null,
+            });
+            let made = server.call("vcs.createWorktree", create).await;
+            let made = made["value"]["worktree"]["path"].as_str().context("made")?;
+            std::fs::write(format!("{}/shop/t3.json", server.root), file.to_string())?;
+            let approve = json!({
+                "projectId": PROJECT,
+                "approvals": [{ "kind": "create", "command": command }],
+            });
+            let approved = server.call("workspace.approveLayoutCommands", approve);
+            assert_eq!(approved.await["_tag"], "Success");
+            server.sh(&format!("rm -rf '{made}'"))?;
+
+            let mut thread = thread_at("project", Some("task"), made)?;
+            thread.project_id = ProjectId::new(PROJECT)?;
+            if !origin.is_null() {
+                thread.link_origin = Some(Some(serde_json::from_value(origin.clone())?));
+            }
+            let restores = &server.restores;
+            let restored = if is_undo {
+                let missing = MissingWorktree::OfTask { is_own_gone: false };
+                let made = restores.make_again_for_undo(&thread, missing, None).await;
+                made.map(drop)
+            } else {
+                restores.restore(&thread).await
+            };
+            restored.map_err(|error| anyhow!("{error}"))?;
+            assert!(Path::new(made).join("api/.git").exists());
+            let log = Path::new(&server.root).join("shop/log.txt");
+            assert_eq!(log.exists(), runs, "{origin} {is_undo}");
+        }
+    }
+    Ok(())
+}
+
 /// Only then the files that an earlier attempt of the undo put back are gone.
 #[tokio::test]
 async fn an_undo_knows_whether_the_threads_own_checkout_is_gone() -> Result<()> {
