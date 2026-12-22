@@ -14,6 +14,7 @@ pub enum Call {
     SteerTurn(Box<SteerTurn>),
     InterruptTurn(Box<InterruptTurn>),
     Respond(Box<RequestResponse>),
+    RollbackThread(Box<RollbackThread>),
     Close,
 }
 
@@ -27,7 +28,8 @@ pub struct FakeSession {
 }
 
 impl FakeSession {
-    /// `thread` is what `ensure_thread` and `resume_thread` answer.
+    /// `thread` is what `ensure_thread`, `resume_thread` and `rollback_thread`
+    /// answer.
     pub fn new(
         session: ProviderSession,
         thread: ProviderThread,
@@ -106,11 +108,15 @@ impl SessionRuntime for FakeSession {
     ) -> Result<ThreadSnapshot, AdapterError> {
         Err(self.unsupported("read thread snapshot"))
     }
-    async fn rollback_thread(
-        &self,
-        _input: RollbackThread,
-    ) -> Result<ThreadSnapshot, AdapterError> {
-        Err(self.unsupported("rollback"))
+    async fn rollback_thread(&self, input: RollbackThread) -> Result<ThreadSnapshot, AdapterError> {
+        self.record(Call::RollbackThread(Box::new(input)));
+        Ok(ThreadSnapshot {
+            provider_thread: self.thread.clone(),
+            messages: Vec::new(),
+            reasoning_messages: Vec::new(),
+            runtime_requests: Vec::new(),
+            provider_payload: None,
+        })
     }
     async fn fork_thread(&self, _input: ForkThread) -> Result<ProviderThread, AdapterError> {
         Err(self.unsupported("fork"))

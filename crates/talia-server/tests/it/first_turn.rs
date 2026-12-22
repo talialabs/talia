@@ -1016,6 +1016,115 @@ async fn what_a_turn_changed_in_a_repository() {
     assert_eq!(git(&home, &["branch", "-a"]), "* main\n");
 }
 
+#[tokio::test]
+async fn a_rewind_with_and_without_the_files() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    std::fs::write(home.project().join(".gitignore"), "*.log\n").expect("a file");
+    git(&home, &["init", "-q", "-b", "main"]);
+    git(&home, &["add", "-A"]);
+    git(&home, &["commit", "-qm", "base"]);
+    // Files go back only where no other thread works.
+    let tree = home.path().join("tree");
+    let folder = tree.display().to_string();
+    git(&home, &["worktree", "add", "-q", "-b", "feature", &folder]);
+
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project().await;
+    path.dispatch(json!({
+        "type": "thread.create", "createdBy": "user", "creationSource": "web",
+        "commandId": "command-thread", "threadId": THREAD, "projectId": PROJECT,
+        "title": "A thread",
+        "modelSelection": {"instanceId": "claudeAgent", "model": "claude-sonnet-4-6"},
+        "runtimeMode": "full-access", "interactionMode": "default",
+        "branch": "feature", "worktreePath": folder,
+    }))
+    .await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let mut runs = Vec::new();
+    let mut checkpoints = Vec::new();
+    for (name, text) in [
+        ("first", "write first.txt"),
+        ("second", "write second.txt"),
+        ("third", "write third.log"),
+    ] {
+        let run = path.send(name, text).await;
+        let end = watch.ended(&mut path.client, &run).await;
+        assert_eq!(end, "completed", "{}", path.trouble());
+        checkpoints.push(watch.captured(&mut path.client, &run).await);
+        runs.push(run);
+    }
+    let there = |name: &str| tree.join(name).exists();
+    let files = || ["first.txt", "second.txt", "third.log"].map(there);
+    assert_eq!(files(), [true, true, true]);
+
+    let rewind = |name: &str, to: &Value, restore_files: bool| {
+        json!({
+            "type": "checkpoint.rollback", "commandId": format!("command-{name}"),
+            "threadId": THREAD, "scopeId": to["scopeId"], "checkpointId": to["id"],
+            "restoreFiles": restore_files,
+        })
+    };
+    let gone = |run: &str| {
+        let run = run.to_owned();
+        move |items: &[Value]| Watch::run_status(items, &run).as_deref() == Some("rolled_back")
+    };
+    path.dispatch(rewind("back", &checkpoints[0], true)).await;
+    watch
+        .until(&mut path.client, "rewind to the first turn", gone(&runs[2]))
+        .await;
+    // Ignored files are no part of a checkpoint.
+    assert_eq!(files(), [true, false, true]);
+    assert!(gone(&runs[1])(&watch.items), "{}", path.trouble());
+    let after = path.send("after", "write second.txt").await;
+    let end = watch.ended(&mut path.client, &after).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    let checkpoint = watch.captured(&mut path.client, &after).await;
+    assert_eq!(checkpoint["files"][0]["path"], "second.txt");
+
+    // To before the first message: Claude begins a new conversation.
+    let stored = Stored::read(&home).events.into_iter();
+    let start = stored
+        .filter(|(kind, _)| kind == "checkpoint.captured")
+        .map(|(_, checkpoint)| checkpoint)
+        .find(|checkpoint| checkpoint["ordinalWithinScope"] == 0)
+        .expect("the first baseline");
+    path.dispatch(rewind("start", &start, false)).await;
+    watch
+        .until(&mut path.client, "rewind to the start", gone(&after))
+        .await;
+    assert_eq!(files(), [true, true, true]);
+    assert_eq!(
+        Watch::run_status(&watch.items, &runs[0]).as_deref(),
+        Some("rolled_back")
+    );
+    let again = path.send("again", "hello").await;
+    let end = watch.ended(&mut path.client, &again).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    watch.captured(&mut path.client, &again).await;
+
+    let log = server.log.clone();
+    drop(path);
+    server.stop().await;
+    let stored = Stored::read(&home);
+    // The new conversation has no transcript yet, so the turn cannot resume it
+    // and opens one more: as upstream, which warns of it too.
+    let problems = stored.problems(&log.text());
+    let [problem] = problems.as_slice() else {
+        panic!("{problems:?}\n{}", log.text());
+    };
+    assert!(problem.contains("the agent lost its session"), "{problem}");
+    // It is told nothing of what was taken back.
+    let told = stored.events.iter();
+    let told = told.filter(|(kind, _)| kind.starts_with("context-handoff"));
+    assert_eq!(told.count(), 0, "{}", stored.describe());
+}
+
 /// The files a patch names.
 fn changed(patch: &str) -> Vec<&str> {
     patch
