@@ -1,7 +1,7 @@
 //! The state machine against upstream's `providerAuthFlow.ts`: the steps and
 //! what came of them are in `flow.json`, made by `tests/upstream/regenerate.sh`.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -20,6 +20,9 @@ struct Scripted {
     did: Arc<Mutex<Vec<Value>>>,
     finish: Notify,
     held: watch::Sender<bool>,
+    flow: OnceLock<Weak<Flow>>,
+    /// Each time it was told that a change is over: whether one still ran.
+    settled: Mutex<Vec<bool>>,
 }
 
 impl Scripted {
@@ -138,6 +141,11 @@ impl SignIn for Scripted {
             None => Ok(Some("Signed out of the agent.".to_owned())),
         }
     }
+
+    fn settled(&self) {
+        let flow = self.flow.get().and_then(Weak::upgrade).unwrap();
+        self.settled.lock().unwrap().push(flow.is_changing());
+    }
 }
 
 struct World {
@@ -159,19 +167,22 @@ impl World {
             did: Arc::default(),
             finish: Notify::new(),
             held: watch::Sender::new(false),
+            flow: OnceLock::new(),
+            settled: Mutex::default(),
         });
         let env = talia_kernel::Env {
             clock: Arc::new(clock.clone()),
             uuids: Arc::new(CountingUuids::default()),
         };
         let sign_in = Arc::clone(&driver) as _;
-        let flow = Flow::new(id("claudeAgent"), Owner::Provider, sign_in, env);
+        let flow = Arc::new(Flow::new(id("claudeAgent"), Owner::Provider, sign_in, env));
+        let _ = driver.flow.set(Arc::downgrade(&flow));
         Self {
             clock,
             own: flow.subscribe("own").await,
             other: flow.subscribe("other").await,
             driver,
-            flow: Arc::new(flow),
+            flow,
             ids: Vec::new(),
             answers: Vec::new(),
         }
@@ -347,4 +358,24 @@ async fn a_change_withdraws_what_opens() {
         assert!(access.is_cancelled(), "{step:?}");
     }
     assert!(!world.flow.is_changing());
+}
+
+/// Whoever asks for the login when a change is over gets it.
+#[tokio::test]
+async fn a_change_is_over_when_it_is_told() {
+    let mut world = World::new(json!({})).await;
+    for steps in [
+        &[&["start", "own", "broken"][..]][..],
+        &[&["start", "own", "code"], &["cancel", "own"]],
+        &[&["start", "own", "page"], &["finish"]],
+        &[&["logout"]],
+    ] {
+        for step in steps {
+            let step: Vec<_> = step.iter().map(|word| json!(word)).collect();
+            world.step(&step).await;
+            world.drain(&Value::Null).await;
+        }
+        let settled = std::mem::take(&mut *world.driver.settled.lock().unwrap());
+        assert_eq!(settled, [false], "{steps:?}");
+    }
 }

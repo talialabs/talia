@@ -4164,6 +4164,7 @@ dependencies = [
  "notify",
  "regex",
  "ring",
+ "rustix",
  "rustls",
  "serde",
  "serde_json",

@@ -45,6 +45,7 @@ talia-json = { path = "../talia-json" }
 talia-prims = { path = "../talia-prims" }
 talia-store = { path = "../talia-store" }
 tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
 tokio-tungstenite.workspace = true
 
 [[test]]

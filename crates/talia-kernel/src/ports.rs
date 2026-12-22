@@ -395,6 +395,19 @@ pub trait AttachmentTexts: Send + Sync {
 pub trait SignInGate: Send + Sync {
     /// The error is written for the user.
     fn admit(&self, instance: &ProviderInstanceId) -> Result<SignInPass, Cause>;
+
+    /// Signs the instance's account out when that is what a message without
+    /// attachments asks for; `false`: the message is for the agent
+    /// (`tryHandlePromptCommand`). The error is written for the user.
+    /// `talia-turn-start` asks before a turn starts.
+    fn prompt_command<'a>(
+        &'a self,
+        _instance: &'a ProviderInstanceId,
+        _text: &'a str,
+        _sent_by_person: bool,
+    ) -> BoxFuture<'a, Result<bool, String>> {
+        Box::pin(async { Ok(false) })
+    }
 }
 
 /// Lets a session open until the credentials change.

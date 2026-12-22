@@ -30,6 +30,7 @@ pub mod home;
 mod home_tests;
 mod host;
 pub mod limits;
+pub mod managed;
 #[cfg(test)]
 mod oracle_tests;
 pub mod params;
