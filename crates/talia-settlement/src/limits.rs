@@ -299,6 +299,7 @@ impl Step {
                 sender_thread_id: None,
                 linked_sender: None,
                 idle_compaction: None,
+                retry_of_run_id: None,
                 fresh_context: None,
                 output_schema: None,
                 command_id: command_id.clone(),

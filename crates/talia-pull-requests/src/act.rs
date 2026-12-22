@@ -12,7 +12,7 @@ use crate::summary::ReadFailure;
 /// Every other document an action sends, one a line.
 const DOCUMENTS: &str = include_str!("github/queries/actions.graphql");
 
-fn document(name: &str) -> &'static str {
+pub(crate) fn document(name: &str) -> &'static str {
     let found = DOCUMENTS.lines().find(|line| {
         let after = line.split_once(' ').map_or("", |(_, rest)| rest);
         after
@@ -24,13 +24,69 @@ fn document(name: &str) -> &'static str {
 
 /// Whether `expected` names `head`: the full SHA, or a hex prefix of at least
 /// 7 characters.
-fn is_head_sha(head: &str, expected: &str) -> bool {
+pub(crate) fn is_head_sha(head: &str, expected: &str) -> bool {
     let wanted = expected.to_ascii_lowercase();
     if wanted.len() >= 7 && wanted.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         head.to_ascii_lowercase().starts_with(&wanted)
     } else {
         head == expected
     }
+}
+
+/// The refusal when the head is not the one the caller named.
+pub(crate) fn moved(head: Option<&str>, expected: &str) -> String {
+    format!(
+        "The head is now {}, not {expected}. Review the new commits first.",
+        head.unwrap_or("unknown")
+    )
+}
+
+/// The methods the repository (`found`) and the branch's rules both allow.
+pub(crate) fn allowed_methods(found: &Value, linear: bool, applied: &[Value]) -> Vec<&'static str> {
+    let linear = linear
+        || applied
+            .iter()
+            .any(|rule| rule["type"] == "REQUIRED_LINEAR_HISTORY");
+    let allows = |method: &str, repository: &str| {
+        let wanted = method.to_uppercase();
+        found[repository] == true
+            && !(method == "merge" && linear)
+            && applied.iter().all(|rule| {
+                let allowed = rule["parameters"]["allowedMergeMethods"].as_array();
+                allowed.is_none_or(|allowed| allowed.iter().any(|m| *m == wanted))
+            })
+    };
+    [
+        ("merge", "mergeCommitAllowed"),
+        ("squash", "squashMergeAllowed"),
+        ("rebase", "rebaseMergeAllowed"),
+    ]
+    .into_iter()
+    .filter(|(method, repository)| allows(method, repository))
+    .map(|(method, _)| method)
+    .collect()
+}
+
+/// The one asked for, or the first of `allowed`.
+pub(crate) fn chosen_method(
+    allowed: &[&'static str],
+    wanted: Option<&str>,
+    branch: &str,
+) -> Result<&'static str, Refused> {
+    let method = match wanted {
+        None => allowed.first().copied(),
+        Some(wanted) => allowed.iter().find(|method| **method == wanted).copied(),
+    };
+    method.ok_or_else(|| {
+        let detail = match wanted {
+            Some(wanted) if !allowed.is_empty() => format!(
+                "The {wanted} merge method is unavailable for {branch}. Allowed methods: {}.",
+                allowed.join(", ")
+            ),
+            _ => format!("No merge method is allowed for {branch}."),
+        };
+        Refused::say("runAction", detail)
+    })
 }
 
 /// Why an action did not happen.
@@ -306,13 +362,7 @@ impl Listing {
         let head = found["pullRequest"]["headRefOid"].as_str();
         match head {
             Some(head) if is_head_sha(head, expected) => Ok(Some(head.to_owned())),
-            _ => Err(Refused::say(
-                target.operation,
-                format!(
-                    "The head is now {}, not {expected}. Review the new commits first.",
-                    head.unwrap_or("unknown")
-                ),
-            )),
+            _ => Err(Refused::say(target.operation, moved(head, expected))),
         }
     }
 
@@ -403,11 +453,20 @@ impl Listing {
             operation: "runAction",
         };
         let action = input["action"].as_str().unwrap_or_default();
-        if !input["stackNumber"].is_null() {
-            return Err(Refused::say(
-                "runAction",
-                "This stack action is not supported or has no expected head revision.",
-            ));
+        let stack = !input["stackNumber"].is_null();
+        if stack {
+            let pins = input["expectedStackHeads"].is_array();
+            let detail = match action {
+                "merge" | "enable-auto-merge" if pins => None,
+                "disable-auto-merge" => None,
+                "update-branch" if pins && input["updateMethod"] == "rebase" => {
+                    Some("Rebasing a stack is not built on this server yet. Nothing was changed.")
+                }
+                _ => Some("This stack action is not supported or has no expected head revision."),
+            };
+            if let Some(detail) = detail {
+                return Err(Refused::say("runAction", detail));
+            }
         }
         let update = input["updateMethod"].as_str();
         let may = if action == "update-branch" {
@@ -428,6 +487,9 @@ impl Listing {
             return Err(Refused::say("runAction", access_refusal(action)));
         }
         let expected = self.pinned(target, input).await?;
+        if stack {
+            return self.run_stack(target, input, action).await;
+        }
         match action {
             "ready" | "draft" | "close" | "reopen" | "revert" => {
                 let id = self.node_id(target).await?;
@@ -522,45 +584,11 @@ impl Listing {
         let linear = base["refUpdateRule"]["requiresLinearHistory"] == true;
         let applied = base["rules"]["nodes"].as_array();
         let applied = applied.map_or(&[][..], Vec::as_slice);
-        let allows = |method: &str, repository: &str| {
-            let wanted = method.to_uppercase();
-            found[repository] == true
-                && !(method == "merge"
-                    && (linear
-                        || applied
-                            .iter()
-                            .any(|rule| rule["type"] == "REQUIRED_LINEAR_HISTORY")))
-                && applied.iter().all(|rule| {
-                    let allowed = rule["parameters"]["allowedMergeMethods"].as_array();
-                    allowed.is_none_or(|allowed| allowed.iter().any(|m| *m == wanted))
-                })
-        };
-        let allowed: Vec<&str> = [
-            ("merge", "mergeCommitAllowed"),
-            ("squash", "squashMergeAllowed"),
-            ("rebase", "rebaseMergeAllowed"),
-        ]
-        .into_iter()
-        .filter(|(method, repository)| allows(method, repository))
-        .map(|(method, _)| method)
-        .collect();
+        let allowed = allowed_methods(&found, linear, applied);
         // A queue merges its own way.
         let wanted = wanted.filter(|_| !queued);
-        let method = match wanted {
-            None => allowed.first().copied(),
-            Some(wanted) => allowed.iter().find(|method| **method == wanted).copied(),
-        };
-        let Some(method) = method else {
-            let branch = state["baseRefName"].as_str().unwrap_or_default();
-            let detail = match wanted {
-                Some(wanted) if !allowed.is_empty() => format!(
-                    "The {wanted} merge method is unavailable for {branch}. Allowed methods: {}.",
-                    allowed.join(", ")
-                ),
-                _ => format!("No merge method is allowed for {branch}."),
-            };
-            return Err(Refused::say("runAction", detail));
-        };
+        let branch = state["baseRefName"].as_str().unwrap_or_default();
+        let method = chosen_method(&allowed, wanted, branch)?;
         // The message without agents' credits, and the head it was written of.
         let mut body = None;
         let mut written_of = None;

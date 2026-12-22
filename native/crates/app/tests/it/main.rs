@@ -17,10 +17,12 @@ mod places;
 mod requests;
 mod server;
 mod settings;
+mod sign_in;
 mod terminal;
 mod text;
 mod threads;
 mod turns;
+mod walk;
 mod window;
 
 const FRAME: f64 = 1.0 / 60.0;
