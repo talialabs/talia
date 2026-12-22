@@ -184,6 +184,9 @@ mod tests {
         let text = headless_text(Reach::Host(Some("10.0.0.2")), "http://10.0.0.2:1", url).unwrap();
         assert!(text.contains("\nToken: AB+C\n"), "{text}");
         assert!(text.contains(&format!("\nPairing URL: {url}\n")));
+        // What a phone takes in.
+        assert!(text.contains("\nApp link: t3code://pair?pairingUrl=http%3A%2F%2F10.0.0.2"));
+        assert!(text.contains(&qr::terminal(url).unwrap()), "{text}");
         assert!(text.contains("more than this machine: 10.0.0.2"), "{text}");
         let every = beyond_this_machine(Reach::Host(Some("0.0.0.0"))).unwrap();
         assert!(every.contains("every network"), "{every}");
