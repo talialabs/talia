@@ -97,8 +97,19 @@ impl Feature for Around {
     }
 }
 
-/// The newest headless shell of Playwright's cache.
+/// The newest headless shell of Playwright's cache. Without one the tests that
+/// need it do nothing, except where `TALIA_NEEDS_BROWSER` says that there must be one.
 pub fn installed_browser() -> Option<PathBuf> {
+    let found = newest_browser();
+    let needed = std::env::var_os("TALIA_NEEDS_BROWSER").is_some();
+    assert!(
+        found.is_some() || !needed,
+        "no headless shell in Playwright's cache"
+    );
+    found
+}
+
+fn newest_browser() -> Option<PathBuf> {
     let cache = std::env::var_os("PLAYWRIGHT_BROWSERS_PATH")
         .map(PathBuf::from)
         .or_else(|| {
