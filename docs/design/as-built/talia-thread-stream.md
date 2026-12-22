@@ -20,9 +20,10 @@ One thread for a client. Upstream: `ws.ts` (the subscription and
   each running command, kept by a port of upstream's terminal screen, and the
   frames a viewer gets. The session pump feeds it through
   `talia_kernel::CommandOutput`. `commandOutputStreaming` is advertised.
-- `GET /api/orchestration/threads/:id`, `/bounded` (ETag, 304) and `/history`
+- `GET /api/orchestration/threads/:id`, `/bounded` (ETag, 304), `/history`
   (the pages before the window, jumps to an entry or to the start, the
-  conversation view), behind `SessionCheck`. CORS and compression are the
+  conversation view) and `/transcript` (the whole thread uncut, refused past
+  50 MiB), behind `SessionCheck`. CORS and compression are the
   server's `talia_web::around_routes`, as for every feature route.
   `threadSnapshotPagination` is advertised.
 - The scripts in `upstream/` record what upstream's own code answers;
@@ -33,7 +34,7 @@ One thread for a client. Upstream: `ws.ts` (the subscription and
 
 - `deferWork` and `deferTurns` are not looked at: finished work comes in full.
 - Detached pages: a jump with `detach=1` gets every row on the way.
-- The transcript and search routes.
+- The search route.
 - Nothing sends `AdapterEvent::CommandOutput` yet: `talia-claude` has no
   `tailClaudeTaskOutput`, so a Claude command shows its output when it ends.
 - The `cause` field of `OrchestrationV2GetThreadProjectionError`, which both
