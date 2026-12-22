@@ -32,7 +32,7 @@ use crate::fork::{self, Forked, SideChat};
 use crate::handoff::Recovery;
 use crate::load::Loaded;
 use crate::rewound::Rewound;
-use crate::settle::{Ending, Starting, settle};
+use crate::settle::{Ending, Outcome, Starting, settle};
 use crate::{checks, notes, prompt, records};
 
 /// Shown when nothing better is known (`START_GAVE_UP_MESSAGE`).
@@ -217,7 +217,7 @@ impl TurnStarter for Starter {
         let ending = Ending {
             signal: "provider-turn-start-failure",
             title: "Turn failed to start",
-            failure: failure::failure(Class::Unknown, message, None),
+            outcome: Outcome::Failed(failure::failure(Class::Unknown, message, None)),
             item_provider_thread: run.provider_thread_id.clone(),
             instance: None,
             started: false,

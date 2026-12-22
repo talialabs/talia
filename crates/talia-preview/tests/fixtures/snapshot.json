@@ -1,0 +1,232 @@
+{
+ "hiding": [
+  {
+   "values": [
+    "hunter2"
+   ],
+   "text": "- textbox \"Secret\" [ref=e2]: hunter2\n- text: hunter2x, 'hunter2'",
+   "tree": "- textbox \"Secret\" [ref=e2]: ••••••••\n- text: ••••••••x, '••••••••'",
+   "plain": "- textbox \"Secret\" [ref=e2]: ••••••••\n- text: ••••••••x, '••••••••'"
+  },
+  {
+   "values": [
+    "textbox",
+    "ref",
+    "a\"b",
+    "42"
+   ],
+   "text": "  - textbox \"textbox 42\" [ref=e42] [box=42,0,9,9]: a\\\"b 42 x42",
+   "tree": "  - textbox \"•••••••• ••••••••\" [ref=e42] [box=42,0,9,9]: •••••••• •••••••• x42",
+   "plain": "  - •••••••• \"•••••••• ••••••••\" [••••••••=e42] [box=••••••••,0,9,9]: •••••••• •••••••• x42"
+  },
+  {
+   "values": [
+    "it's",
+    "two\nlines",
+    "bell\u0007"
+   ],
+   "text": "- 'textbox \"it''s: a\" [ref=e1]': two\\nlines bell\\x07\n- /it's/ [ref=f1e3]: it''s",
+   "tree": "- 'textbox \"••••••••: a\" [ref=e1]': •••••••• ••••••••\n- /••••••••/ [ref=f1e3]: ••••••••",
+   "plain": "- 'textbox \"••••••••: a\" [ref=e1]': •••••••• ••••••••\n- /••••••••/ [ref=f1e3]: ••••••••"
+  },
+  {
+   "values": [
+    "aa",
+    "aaa bbb",
+    "ü"
+   ],
+   "text": "- generic [active] [ref=e1] [cursor=pointer] [box=-1,2,3,4]: aaa bbb aa aaaa ü üx",
+   "tree": "- generic [active] [ref=e1] [cursor=pointer] [box=-1,2,3,4]: •••••••• •••••••• aaaa •••••••• üx",
+   "plain": "- generic [active] [ref=e1] [cursor=pointer] [box=-1,2,3,4]: •••••••• •••••••• aaaa •••••••• üx"
+  }
+ ],
+ "trees": [
+  {
+   "tree": "- link \"a\" [ref=e1]:\n  - /url: data:text/html,<p>secret</p>\n  - /url: \"data:image/png;base64,AAAA\"",
+   "without": "- link \"a\" [ref=e1]:\n  - /url: data:text/html,…\n  - /url: data:image/png,…"
+  },
+  {
+   "tree": "  - /url: http://x.test/?data:1,2\n- text: data:text/plain,kept",
+   "without": "  - /url: http://x.test/?data:1,2\n- text: data:text/plain,kept"
+  }
+ ],
+ "messages": [
+  {
+   "message": "Refused to load data:image/png;base64,AAAA because of the policy",
+   "text": "Refused to load data:image/png,…"
+  },
+  {
+   "message": "metadata:a,b and data: alone",
+   "text": "metadata:a,b and data: alone"
+  },
+  {
+   "message": "Not allowed to navigate top frame to data URL: DATA:text/html,<b>x",
+   "text": "Not allowed to navigate top frame to data URL: data:text/html,…"
+  }
+ ],
+ "bounds": [
+  {
+   "shape": {
+    "visible": 10,
+    "tree": 10,
+    "logs": 1,
+    "length": 10,
+    "title": 1
+   },
+   "omitted": [],
+   "bytes": 347,
+   "keys": [
+    "url",
+    "title",
+    "loading",
+    "visibleText",
+    "consoleEntries",
+    "networkEntries",
+    "actionTimeline",
+    "screenshot",
+    "accessibilityTree"
+   ],
+   "visible": 10,
+   "tree": 10,
+   "logs": [
+    1,
+    1
+   ]
+  },
+  {
+   "shape": {
+    "visible": 30000,
+    "tree": 30000,
+    "logs": 50,
+    "length": 600,
+    "title": 1
+   },
+   "omitted": [
+    "10 older console entries",
+    "console entries text after 500 characters",
+    "10 older network entries",
+    "network entries text after 500 characters",
+    "visibleText after 2000 characters (use preview_evaluate for more)",
+    "accessibilityTree after 10000 characters",
+    "40 of 40 networkEntries",
+    "40 of 40 consoleEntries"
+   ],
+   "bytes": 14221,
+   "keys": [
+    "url",
+    "title",
+    "loading",
+    "visibleText",
+    "consoleEntries",
+    "networkEntries",
+    "actionTimeline",
+    "screenshot",
+    "accessibilityTree"
+   ],
+   "visible": 2001,
+   "tree": 10001,
+   "logs": [
+    0,
+    0
+   ]
+  },
+  {
+   "shape": {
+    "visible": 9000,
+    "tree": 12000,
+    "logs": 3,
+    "length": 20,
+    "title": 3000
+   },
+   "omitted": [
+    "url or title after 2048 characters",
+    "visibleText after 2000 characters (use preview_evaluate for more)",
+    "accessibilityTree after 6000 characters",
+    "3 of 3 networkEntries",
+    "3 of 3 consoleEntries"
+   ],
+   "bytes": 14318,
+   "keys": [
+    "url",
+    "title",
+    "loading",
+    "visibleText",
+    "consoleEntries",
+    "networkEntries",
+    "actionTimeline",
+    "screenshot",
+    "accessibilityTree"
+   ],
+   "visible": 2001,
+   "tree": 6001,
+   "logs": [
+    0,
+    0
+   ]
+  },
+  {
+   "shape": {
+    "visible": 8000,
+    "tree": 30000,
+    "logs": 0,
+    "length": 0,
+    "title": 1
+   },
+   "omitted": [
+    "visibleText after 2000 characters (use preview_evaluate for more)",
+    "accessibilityTree after 10000 characters"
+   ],
+   "bytes": 14221,
+   "keys": [
+    "url",
+    "title",
+    "loading",
+    "visibleText",
+    "consoleEntries",
+    "networkEntries",
+    "actionTimeline",
+    "screenshot",
+    "accessibilityTree"
+   ],
+   "visible": 2001,
+   "tree": 10001,
+   "logs": [
+    0,
+    0
+   ]
+  },
+  {
+   "shape": {
+    "visible": 2500,
+    "tree": 25000,
+    "logs": 40,
+    "length": 400,
+    "title": 1
+   },
+   "omitted": [
+    "visibleText after 2000 characters (use preview_evaluate for more)",
+    "accessibilityTree after 10000 characters",
+    "40 of 40 networkEntries",
+    "40 of 40 consoleEntries"
+   ],
+   "bytes": 14221,
+   "keys": [
+    "url",
+    "title",
+    "loading",
+    "visibleText",
+    "consoleEntries",
+    "networkEntries",
+    "actionTimeline",
+    "screenshot",
+    "accessibilityTree"
+   ],
+   "visible": 2001,
+   "tree": 10001,
+   "logs": [
+    0,
+    0
+   ]
+  }
+ ]
+}

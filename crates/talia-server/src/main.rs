@@ -7,6 +7,7 @@ use talia_server::logfile::LogFile;
 use talia_server::options::{Command, Options, Surroundings, USAGE, parse};
 use talia_server::shell::leave_agent;
 use talia_server::version;
+use talia_sign_ins::chatgpt::token;
 use tokio::signal::unix::{SignalKind, signal};
 use tracing::{Level, Subscriber};
 use tracing_subscriber::filter::{FilterExt as _, LevelFilter, filter_fn};
@@ -60,6 +61,11 @@ fn start_log(options: &Options, version: &str) {
 }
 
 fn main() -> ExitCode {
+    // `codex` runs this program for its tokens, in an environment of its own.
+    let mut args = std::env::args_os().skip(1);
+    if args.next().is_some_and(|first| first == token::COMMAND) {
+        return token::run(args);
+    }
     // Before anything else reads the environment.
     if let Err(error) = tracing::subscriber::with_default(log(Level::INFO, None), leave_agent) {
         eprintln!(

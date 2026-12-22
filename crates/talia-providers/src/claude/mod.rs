@@ -8,10 +8,12 @@ mod policy;
 pub mod probe;
 
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
+use talia_claude::catalog::Listed;
+use talia_claude::models::Routes;
 use talia_claude::{launch, settings};
 use talia_claude_cli::Env;
 use talia_kernel::{FolderCatalog, ProviderStatus};
@@ -123,15 +125,28 @@ impl Status {
 #[async_trait]
 impl ProviderStatus for Status {
     fn pending(&self, now: i64) -> Value {
-        self.read()
-            .map_or(Value::Null, |claude| pending(&self.instance, &claude, now))
+        let manifest = self.host.models.manifest();
+        self.read().map_or(Value::Null, |claude| {
+            pending(manifest.listed(), &self.instance, &claude, now)
+        })
     }
 
     async fn check(&self, now: i64) -> Value {
+        let routes = self.host.models.routes(self.instance.id.as_str());
+        // However the check ends, turns need not wait for it any more.
+        let _settles = Settles(Arc::clone(&routes));
+        // A download goes on beside the check, which uses what is at hand.
+        let models = Arc::clone(&self.host.models);
+        tokio::spawn(async move {
+            models.refresh().await;
+        });
         let Some(claude) = self.read() else {
             return self.pending(now);
         };
-        let (mut snapshot, reading) = check(&self.host, &self.instance, &claude, now).await;
+        let manifest = self.host.models.manifest();
+        let listed = manifest.listed();
+        let (mut snapshot, reading) =
+            check(&self.host, &self.instance, listed, &routes, &claude, now).await;
         if let Some(reading) = reading {
             snapshot["usageLimits"] = self.learn(reading);
         }
@@ -154,14 +169,22 @@ impl ProviderStatus for Status {
     }
 }
 
+struct Settles(Arc<Routes>);
+
+impl Drop for Settles {
+    fn drop(&mut self) {
+        self.0.settle();
+    }
+}
+
 /// The snapshot of an instance before its first check.
-fn pending(instance: &Instance, claude: &settings::Instance, now: i64) -> Value {
+fn pending(listed: &[Listed], instance: &Instance, claude: &settings::Instance, now: i64) -> Value {
     let message = if instance.enabled() {
         NOT_CHECKED
     } else {
         DISABLED
     };
-    let models = models::with_custom(models::all(now), &claude.settings.custom_models);
+    let models = models::with_custom(models::all(listed, now), &claude.settings.custom_models);
     snapshot(instance, claude, Found::unchecked(models, message))
 }
 
@@ -169,13 +192,15 @@ fn pending(instance: &Instance, claude: &settings::Instance, now: i64) -> Value 
 async fn check(
     host: &Host,
     instance: &Instance,
+    listed: &[Listed],
+    routes: &Routes,
     claude: &settings::Instance,
     now: i64,
 ) -> (Value, Option<Reading>) {
     if !instance.enabled() {
-        return (pending(instance, claude, now), None);
+        return (pending(listed, instance, claude, now), None);
     }
-    let mut found = look(host, claude, now).await;
+    let mut found = look(host, listed, routes, claude, now).await;
     let limits = found.limits.take();
     let checked = snapshot(instance, claude, found);
     (enrich(checked, now), limits)
@@ -242,7 +267,13 @@ fn read_usage(usage: Option<Value>, now: i64) -> Reading {
     }
 }
 
-async fn look(host: &Host, claude: &settings::Instance, now: i64) -> Found {
+async fn look(
+    host: &Host,
+    catalog: &[Listed],
+    routes: &Routes,
+    claude: &settings::Instance,
+    now: i64,
+) -> Found {
     let cli_env = claude.env.clone();
     let executable = claude.settings.binary_path.clone();
     let custom = &claude.settings.custom_models;
@@ -269,7 +300,7 @@ async fn look(host: &Host, claude: &settings::Instance, now: i64) -> Found {
         });
     }
 
-    let all = || models::with_custom(models::all(now), custom);
+    let all = || models::with_custom(models::all(catalog, now), custom);
     let broken = |installed: bool, message: &str| Found {
         installed,
         status: "error",
@@ -297,10 +328,10 @@ async fn look(host: &Host, claude: &settings::Instance, now: i64) -> Found {
     };
 
     let (reported, has_other) = match &answer {
-        Ok(answer) => models::reported(custom, &answer.models),
+        Ok(answer) => models::reported(catalog, custom, &answer.models),
         Err(_) => (Vec::new(), false),
     };
-    let mut runnable = models::for_version(version.as_deref(), now);
+    let mut runnable = models::for_version(catalog, version.as_deref(), now);
     runnable.extend(reported);
     let mut listed = models::with_custom(runnable, custom);
     if let Ok(probe::Answer {
@@ -308,7 +339,7 @@ async fn look(host: &Host, claude: &settings::Instance, now: i64) -> Found {
         ..
     }) = &answer
     {
-        listed = models::cap_efforts(listed, settings);
+        listed = models::cap_efforts(catalog, listed, settings);
     }
     let commands = answer.as_ref().map_or(&[][..], |answer| &answer.commands);
     let mut found = Found {
@@ -319,7 +350,7 @@ async fn look(host: &Host, claude: &settings::Instance, now: i64) -> Found {
         message: None,
         models: listed,
         slash_commands: slash_commands(commands),
-        update_required: models::update_required(version.as_deref(), now),
+        update_required: models::update_required(catalog, version.as_deref(), now),
         models_incomplete: false,
         limits: None,
     };
@@ -337,6 +368,11 @@ async fn look(host: &Host, claude: &settings::Instance, now: i64) -> Found {
             return found;
         }
     };
+    // Turns are sent the ids this CLI lists, in folders whose settings read
+    // them as the probe's folder does.
+    let probed_in = host.state_dir.display().to_string();
+    let key = claude.model_settings_key(Some(&probed_in));
+    routes.record(answer.models.clone(), key);
 
     // The account fields cannot vouch for credentials of another endpoint.
     let base_url = match &answer.settings {
@@ -357,7 +393,7 @@ async fn look(host: &Host, claude: &settings::Instance, now: i64) -> Found {
     found.status = "ready";
     found.limits = Some(read_usage(answer.usage.clone(), now));
     found.auth = account::describe(&answer, endpoint.as_deref());
-    found.message = models::upgrade_message(version.as_deref());
+    found.message = models::upgrade_message(catalog, version.as_deref());
     found.models_incomplete = endpoint.is_some() && !has_other;
     found
 }

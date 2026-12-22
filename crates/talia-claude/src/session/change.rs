@@ -43,7 +43,17 @@ impl Shared {
     /// `applyModelSelection`: the thread got another model or option.
     pub(super) async fn select(&self, thread: &ProviderThread, wanted: &ModelSelection) {
         let _turns = self.turns.lock().await;
-        let next = self.adapter.catalog.compile(wanted);
+        let place = {
+            let mut state = self.lock();
+            let live = state.live_of(thread);
+            live.map(|live| (live.cwd.clone(), live.launch_settings.clone()))
+        };
+        let Some((cwd, launch)) = place else {
+            return;
+        };
+        let next = self
+            .models_for(cwd.as_deref(), launch.as_ref())
+            .compile(wanted);
         let (process, query, current) = {
             let mut state = self.lock();
             let Some(live) = state.live_of(thread) else {

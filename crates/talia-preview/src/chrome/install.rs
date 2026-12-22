@@ -30,6 +30,10 @@ const EXECUTABLE: &str = "chrome-headless-shell";
 /// How long one caller waits. Provider tool calls time out near 60s.
 pub const WAIT: Duration = Duration::from_secs(45);
 const DOWNLOAD_LIMIT: Duration = Duration::from_secs(15 * 60);
+/// How long the server may take to be reached.
+const CONNECT_LIMIT: Duration = Duration::from_secs(30);
+/// How long a download may stand still, before its answer or between chunks.
+const IDLE_LIMIT: Duration = Duration::from_secs(60);
 /// A download this old was left by a server that stopped in the middle of it.
 const STALE_AFTER_MS: i64 = 60 * 60_000;
 
@@ -100,7 +104,7 @@ type Pool = Client<HttpsConnector<HttpConnector>, Empty<Bytes>>;
 
 /// Over HTTPS, with the system's certificates.
 #[derive(Default)]
-pub struct Online(OnceLock<Result<Pool, String>>);
+pub struct Online(OnceLock<Pool>);
 
 #[allow(
     deprecated,
@@ -108,19 +112,29 @@ pub struct Online(OnceLock<Result<Pool, String>>);
 )]
 fn connect() -> Result<Pool, String> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let mut http = HttpConnector::new();
+    http.set_connect_timeout(Some(CONNECT_LIMIT));
+    http.enforce_http(false);
     let connector = HttpsConnectorBuilder::new()
         .with_provider_and_native_roots(provider)
         .map_err(|error| error.to_string())?
         .https_only()
         .enable_http1()
-        .build();
+        .wrap_connector(http);
     Ok(Client::builder(TokioExecutor::new()).build(connector))
 }
 
 #[async_trait]
 impl Archives for Online {
     async fn get(&self, url: &str) -> Result<Download, String> {
-        let pool = self.0.get_or_init(connect).as_ref().map_err(Clone::clone)?;
+        // A certificate store that is not there yet may be by the next try.
+        let pool = match self.0.get() {
+            Some(pool) => pool,
+            None => {
+                let made = connect()?;
+                self.0.get_or_init(|| made)
+            }
+        };
         let request = hyper::Request::get(url)
             .body(Empty::new())
             .map_err(|error| error.to_string())?;
@@ -268,6 +282,24 @@ impl Installer {
     }
 }
 
+/// A staging directory, removed also when the download is given up, as when
+/// the server stops.
+struct Staging(PathBuf);
+
+impl Drop for Staging {
+    fn drop(&mut self) {
+        // Nothing to do when it was removed already.
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Versions in the order a person reads them: their numbers as numbers.
+fn version_order(name: &str) -> Vec<(u64, String)> {
+    name.split('.')
+        .map(|part| (part.parse().unwrap_or_default(), part.to_owned()))
+        .collect()
+}
+
 struct Job {
     /// `tools/chrome-headless-shell/<platform>`.
     root: PathBuf,
@@ -286,12 +318,41 @@ impl Job {
             .await
             .map_err(|_| NO_SAVE.to_owned())?;
         self.sweep().await;
+        // Before the directory, so that no moment has it without.
+        let left = Staging(staging.clone());
         tokio::fs::create_dir(&staging)
             .await
             .map_err(|_| NO_SAVE.to_owned())?;
         let installed = self.stage(&staging).await;
         let _ = tokio::fs::remove_dir_all(&staging).await;
+        drop(left);
+        if installed.is_ok() {
+            self.drop_old_versions().await;
+        }
         installed
+    }
+
+    /// Removes other versions, but for the newest of them: a server that
+    /// shares the home may still run it.
+    async fn drop_old_versions(&self) {
+        let Ok(mut entries) = tokio::fs::read_dir(&self.root).await else {
+            return;
+        };
+        let mut others = Vec::new();
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            // Staging directories are the sweep's.
+            if name != VERSION && !name.starts_with('.') {
+                others.push((version_order(&name), entry.path()));
+            }
+        }
+        others.sort();
+        others.pop();
+        for (_, old) in others {
+            if let Err(error) = tokio::fs::remove_dir_all(&old).await {
+                tracing::warn!(%error, "could not remove an old preview browser");
+            }
+        }
     }
 
     /// Removes what earlier downloads left.
@@ -337,12 +398,18 @@ impl Job {
                 }
             })?;
         let destination = self.root.join(VERSION);
+        let program = destination.join(EXECUTABLE);
+        // Another server that shares the home may have installed it meanwhile,
+        // and be running it.
+        if is_executable(&program) {
+            return Ok(program);
+        }
         // Something there that could not be run.
         let _ = tokio::fs::remove_dir_all(&destination).await;
-        tokio::fs::rename(&unpacked, &destination)
-            .await
-            .map_err(|_| NO_SAVE.to_owned())?;
-        Ok(destination.join(EXECUTABLE))
+        match tokio::fs::rename(&unpacked, &destination).await {
+            Err(_) if !is_executable(&program) => Err(NO_SAVE.to_owned()),
+            _ => Ok(program),
+        }
     }
 
     async fn download(&self, to: &Path) -> Result<(), String> {
@@ -350,7 +417,11 @@ impl Job {
             tracing::warn!(error, url = self.release.url, "the download failed");
             NO_DOWNLOAD.to_owned()
         };
-        let mut download = self.archives.get(&self.release.url).await.map_err(failed)?;
+        let idle = |_| failed(format!("nothing arrived for {}s", IDLE_LIMIT.as_secs()));
+        let mut download = tokio::time::timeout(IDLE_LIMIT, self.archives.get(&self.release.url))
+            .await
+            .map_err(idle)?
+            .map_err(failed)?;
         let pinned = self.release.bytes;
         if download.length.is_some_and(|length| length != pinned) {
             return Err("The download size did not match the pinned release.".to_owned());
@@ -364,7 +435,10 @@ impl Job {
             .map_err(|_| NO_SAVE.to_owned())?;
         let mut hash = Sha256::new();
         let mut received = 0_u64;
-        while let Some(chunk) = download.chunks.next().await {
+        while let Some(chunk) = tokio::time::timeout(IDLE_LIMIT, download.chunks.next())
+            .await
+            .map_err(idle)?
+        {
             let chunk = chunk.map_err(failed)?;
             received += chunk.len() as u64;
             self.progress.downloaded.store(received, Ordering::Relaxed);

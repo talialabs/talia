@@ -268,13 +268,89 @@ fn a_search_for_the_end_of_a_group_looks_at_the_flag() {
     assert_eq!(extract(source, Format::Rtf, &cancel), Err(Error::Cancelled));
 }
 
+const MATHML: &str = "http://www.w3.org/1998/Math/MathML";
+
+/// An `.odt` whose one paragraph draws these objects.
+fn formulas(drawn: &[&str], parts: &[(&str, &str)]) -> Vec<u8> {
+    let objects = drawn.iter().fold(String::new(), |mut all, href| {
+        let _ = write!(all, r#"<draw:object xlink:href="{href}"/>"#);
+        all
+    });
+    let content = format!(
+        r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:body><office:text><text:p>{objects}</text:p></office:text></office:body></office:document-content>"#
+    );
+    let mut all = vec![("content.xml", content.as_str())];
+    all.extend(parts);
+    archive(&all)
+}
+
 #[test]
-fn a_formula_is_said_to_be_left_out() {
-    let content = r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:body><office:text><text:p>Energy is <draw:frame><draw:object xlink:href="./Object 1"/></draw:frame> here.</text:p></office:text></office:body></office:document-content>"#;
-    let formula = r#"<math xmlns="http://www.w3.org/1998/Math/MathML"><mi>E</mi></math>"#;
-    let data = archive(&[("content.xml", content), ("Object 1/content.xml", formula)]);
+fn formulas_share_one_part_of_elements() {
+    let formula = |name: &str| {
+        let empty = "<mrow/>".repeat(150_000);
+        format!(r#"<math xmlns="{MATHML}"><mi>{name}</mi>{empty}</math>"#)
+    };
+    let (first, second) = (formula("E"), formula("F"));
+    let parts = [("A/content.xml", &*first), ("B/content.xml", &*second)];
+    let data = formulas(&["A", "B", "A"], &parts);
     let found = extract(&data, Format::Odt, &Cancel::default());
-    assert_eq!(found.as_deref(), Ok("Energy is [Formula left out] here."));
+    assert_eq!(found.as_deref(), Ok("E[Formula left out]E"));
+}
+
+#[test]
+fn a_formula_drawn_many_times_is_not_searched_without_end() {
+    let pages = "<page/>".repeat(100_000);
+    let formula = format!(r#"<math xmlns="{MATHML}">{pages}</math>"#);
+    let data = formulas(&["A"; 10], &[("A/content.xml", &formula)]);
+    let found = extract(&data, Format::Odp, &Cancel::default()).expect("a notice");
+    assert!(found.contains("truncated"), "{found}");
+}
+
+/// A book of one chapter, with this body.
+fn book(body: &str) -> Vec<u8> {
+    let chapter =
+        format!(r#"<html xmlns="http://www.w3.org/1999/xhtml"><head/><body>{body}</body></html>"#);
+    chapters(
+        r#"<item id="a" href="a.xhtml" media-type="application/xhtml+xml"/>"#,
+        r#"<itemref idref="a"/>"#,
+        &[("a.xhtml", &chapter)],
+    )
+}
+
+fn chapters(manifest: &str, spine: &str, parts: &[(&str, &str)]) -> Vec<u8> {
+    let package =
+        format!("<package><manifest>{manifest}</manifest><spine>{spine}</spine></package>");
+    let container =
+        r#"<container><rootfiles><rootfile full-path="p.opf"/></rootfiles></container>"#;
+    let mut all = vec![("META-INF/container.xml", container), ("p.opf", &package)];
+    all.extend(parts);
+    archive(&all)
+}
+
+#[test]
+fn a_long_chain_of_fallbacks_ends_when_the_time_is_up() {
+    let manifest = (0..20_000).fold(String::new(), |mut all, n| {
+        let _ = write!(all, r#"<item id="i{n}" fallback="i{}"/>"#, n + 1);
+        all
+    });
+    let data = chapters(&manifest, &r#"<itemref idref="i0"/>"#.repeat(20_000), &[]);
+    let cancel = Cancel::default();
+    let remote = cancel.clone();
+    let timer = std::thread::spawn(move || remote.cancel());
+    let found = extract(&data, Format::Epub, &cancel);
+    timer.join().expect("cancelled");
+    assert_eq!(found, Err(Error::Cancelled));
+}
+
+/// Read anew at each name, this would take hours.
+#[test]
+fn a_style_of_many_addresses_is_read_once() {
+    for piece in ["xurl(", "url( '", "url(("] {
+        let style = format!("display:none !important;{}", piece.repeat(200_000));
+        let data = book(&format!(r#"<p style="{style}">shown</p>"#));
+        let found = extract(&data, Format::Epub, &Cancel::default()).expect("text");
+        assert!(found.ends_with("shown"), "{found}");
+    }
 }
 
 /// Parsing runs on a thread of the blocking pool, whose stack is 2 MiB.
@@ -301,8 +377,35 @@ fn deep_text_boxes_and_tables_fit_on_a_parsing_thread() {
         );
         archive(&[("content.xml", &body)])
     };
+    let pages = |levels: usize| {
+        let open = "<nav><table><tr><td>";
+        let close = "</td></tr></table></nav>";
+        book(&format!(
+            "{}deep{}",
+            open.repeat(levels),
+            close.repeat(levels)
+        ))
+    };
+    // A cell that holds a separator is quoted, each quote a call around the
+    // next and twice as long, so the text ends a few levels in.
+    let rows = |levels: usize, text: &str| {
+        let open = format!("<mtable><mtr><mtd><mtext>{text}</mtext>");
+        let close = "</mtd></mtr></mtable>";
+        let math = format!(
+            r#"<math xmlns="{MATHML}">{}{}</math>"#,
+            open.repeat(levels),
+            close.repeat(levels)
+        );
+        book(&math)
+    };
     // As deep as is read, and far deeper, which is cut off.
     let cases = [
+        (Format::Epub, pages(30)),
+        (Format::Epub, pages(1_000)),
+        (Format::Epub, rows(40, "deep")),
+        (Format::Epub, rows(1_000, "deep")),
+        (Format::Epub, rows(12, "deep;")),
+        (Format::Epub, rows(40, "deep;")),
         (Format::Docx, word(15)),
         (Format::Docx, word(1_000)),
         (Format::Odp, slides(24)),

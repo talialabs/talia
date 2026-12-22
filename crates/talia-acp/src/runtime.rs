@@ -808,6 +808,11 @@ impl Runtime {
     pub async fn gone(&self) {
         self.wire.gone().await;
     }
+
+    /// [`Runtime::gone`] for a task that must not keep the agent running.
+    pub fn until_gone(&self) -> impl Future<Output = ()> + Send + 'static + use<> {
+        self.wire.until_gone()
+    }
 }
 
 /// A start or a session that is given up half way takes its agent with it:

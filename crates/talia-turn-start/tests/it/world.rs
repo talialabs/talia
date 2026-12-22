@@ -76,6 +76,8 @@ pub struct Scenario {
     pub stopped_while_opening: bool,
     #[serde(default)]
     pub drops_prompt: bool,
+    /// What `/logout` does: whether it was one, or why it failed.
+    pub sign_out: Option<Value>,
     pub fail: Option<Fail>,
     pub upstream: Value,
 }
@@ -189,6 +191,7 @@ impl World {
             policy: Need::ready(self.clone()),
             runs: Need::ready(self.clone()),
             worktrees: Want::absent(),
+            sign_ins: Want::ready(self.clone()),
             handoffs: Want::ready(Arc::new(talia_cmd_fork::Handoffs {
                 adapters: Want::absent(),
             })),
@@ -891,5 +894,36 @@ impl RunExecutor for World {
             Err(_) => json!("failed"),
         };
         Err(error.into())
+    }
+}
+
+impl SignInGate for World {
+    fn admit(&self, _: &ProviderInstanceId) -> Result<SignInPass, Cause> {
+        Ok(SignInPass::default())
+    }
+
+    fn prompt_command<'a>(
+        &'a self,
+        instance: &'a ProviderInstanceId,
+        text: &'a str,
+        sent_by_person: bool,
+    ) -> BoxFuture<'a, Result<bool, String>> {
+        let Some(answer) = &self.scenario.sign_out else {
+            return Box::pin(async { Ok(false) });
+        };
+        self.call(
+            "promptCommand",
+            json!({
+                "instanceId": instance,
+                "text": text,
+                "hasAttachments": false,
+                "sentByPerson": sent_by_person,
+            }),
+        );
+        Box::pin(async move {
+            answer
+                .as_bool()
+                .ok_or_else(|| answer.as_str().unwrap().to_owned())
+        })
     }
 }
