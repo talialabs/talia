@@ -2997,6 +2997,7 @@ dependencies = [
  "base64",
  "futures-util",
  "hmac",
+ "http-body-util",
  "indexmap",
  "regex",
  "regress",
