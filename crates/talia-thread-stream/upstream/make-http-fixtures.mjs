@@ -803,6 +803,67 @@ await world(
   },
 );
 
+// ---- detached pages ----------------------------------------------------------
+
+/** Many short turns: a jump far back ends its page where a turn starts. */
+function marathon() {
+  const thread = builder("marathon");
+  for (let turn = 1; turn <= 420; turn += 1) {
+    thread.run(`Lap ${turn}`);
+    thread.command(`lap ${turn}`, "ok");
+    thread.answer(`Done ${turn}`);
+  }
+  return thread;
+}
+
+/** One turn so long that the page around a jump ends inside it. No work in
+ * it: upstream folds that away, which talia does not do. With `large`, a page
+ * that long is too heavy to reach back to the target. */
+function grind(name, large) {
+  const thread = builder(name);
+  thread.run("Begin");
+  thread.answer("Begun.");
+  thread.run("Say a great deal");
+  for (let step = 1; step <= 1400; step += 1) {
+    const heavy = large && step > 100 && step <= 104;
+    thread.answer(heavy ? `${step} ${"Z".repeat(300000 + step)}` : `step ${step}`);
+  }
+  return thread;
+}
+
+const far = [marathon(), grind("grind"), grind("heavy", true)];
+await world(
+  "detached",
+  far.flatMap((thread) => thread.events),
+  async (get) => {
+    for (const { threadId } of far) {
+      const name = threadId.split(":").at(-1);
+      const response = await get(`${name} bounded`, route(threadId, `/bounded?${WEB}`));
+      const cursor = JSON.parse(response.body).historyCursor;
+      const jump = async (label, rest) => {
+        const path = `/history?cursor=${cursor}&detach=1${rest}`;
+        const answer = await get(`${name} ${label}`, route(threadId, path));
+        return JSON.parse(answer.body).nextCursor;
+      };
+      const first = `&throughEntryId=message:${name}:run-1`;
+      const before = await jump("start", "&throughStart=1");
+      await jump("first message", first);
+      await jump("first message, compact", `${first}${FLAGS}`);
+      await jump("first message, conversation", `${first}&view=conversation`);
+      await jump("second turn", `&throughEntryId=message:${name}:run-2`);
+      // The pages that leave no gap, for one thread: they are long.
+      if (name === "marathon") {
+        await jump("a row", `&throughEntryId=item:${name}:700`);
+        await jump("a near entry", `&throughEntryId=item:${name}:1200`);
+        await jump("no such entry", "&throughEntryId=nothing");
+        await jump("no target", "");
+      }
+      // What comes before the page around the jump, if anything does.
+      await pages(get, `${name} before the start`, threadId, before, "", 2);
+    }
+  },
+);
+
 // Recorded conversations of the pinned upstream.
 for (const name of [
   "claudeAgent/multi_turn",
