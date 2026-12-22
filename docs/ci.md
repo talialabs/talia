@@ -5,13 +5,15 @@
 commits passed on a `ci/` branch first. Test a commit with `~/talia-restart/bin/away HEAD`.
 A run is seven jobs, three of them on `main` (what saves the caches; the rest passed on `ci/` before);
 the organisation has twenty at once.
+On `ci-ui/**` only the walk and `parity` run: lint and the tests of that commit run on the developer's machine
+(`~/talia-restart/bin/final`). A test or scenario that fails is tried once more and named as `FLAKY`.
 
 | job | what | warm | cold |
 | --- | ---- | ---- | ---- |
 | `lint` | `cargo fmt --check`, clippy | 2 | 2.5 |
 | `test` 1–3 | `cargo nextest run --partition count:n/3` | 6–7 | 6–7 |
 | `walk` 1–2 | `scripts/ci-walk.sh`: the walk in the upstream look in four parts, in a phone's window and on an imported home | 6–7 | 9–10 |
-| `parity` | `parity/run --all --jobs 2 --known`: every scenario against upstream and talia | 5 | 6–8 |
+| `parity` | `scripts/ci-parity.sh`: every scenario against upstream and talia | 5 | 6–8 |
 
 Minutes. Warm, all is done 7 minutes after a push; with upstream to be prepared, 10. Most is
 compiling talia (4 minutes of a `test` job, 2 of a walk), cached or not, as only dependencies are
