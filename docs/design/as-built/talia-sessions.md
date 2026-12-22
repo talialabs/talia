@@ -10,7 +10,9 @@ session (interrupt, steer, respond, detach) and `PolicyResolver` are in `talia-s
   run in reverse, and the runs must stop before their sessions close.
 - `manager.rs`: opens (one at a time per id), attach, detach, release, shutdown. Opens and releases run
   in tasks of their own, so a caller that goes away cannot leave one half done. An open nobody waits
-  for undoes itself; a release always finishes. A thread that leaves a shared process (detach, or an idle
+  for undoes itself; a release always finishes. Before it opens one it asks `SignInGate`
+  (`talia-sign-ins`), and gives up what is opening when the account begins to change. A thread that
+  leaves a shared process (detach, or an idle
   unload) keeps its MCP credential while the process lives; the routes that credential holds through the
   gateway end (`McpLease::end_routes`), unless another lease holds it too.
 - `exposed.rs`: the session its users get. It attaches the thread, skips loading a native thread that is

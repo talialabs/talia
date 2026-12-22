@@ -23,6 +23,8 @@ mod token;
 pub use check::{Connection, SessionCheck, TicketUse};
 pub use feature::AuthFeature;
 pub use files::{FileError, environment_id};
-pub use links::{CodeRefused, LinkCode, LinkRefused, LinkSession, LinkSessions, LinkedCaller};
+pub use links::{
+    CodeRefused, LinkCode, LinkRefused, LinkSession, LinkSessions, LinkedCaller, McpClient,
+};
 pub use request::local_origin;
 pub use service::StartupPairing;

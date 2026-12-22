@@ -2441,6 +2441,7 @@ name = "talia-acp-registry"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "indexmap",
  "regex",
  "serde",
  "serde_json",
@@ -2860,6 +2861,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-editors"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "futures-util",
+ "regex",
+ "rustix",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-contracts-rpc",
+ "talia-kernel",
+ "talia-prims",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "talia-engine"
 version = "0.0.0"
 dependencies = [
@@ -3210,6 +3229,7 @@ dependencies = [
  "sha2",
  "talia-app",
  "talia-auth",
+ "talia-claude",
  "talia-cmd-control",
  "talia-cmd-delegation",
  "talia-cmd-fork",
@@ -3349,6 +3369,7 @@ dependencies = [
  "axum",
  "futures-util",
  "regex",
+ "rustix",
  "serde",
  "serde_json",
  "talia-app",
@@ -3669,6 +3690,7 @@ dependencies = [
  "talia-config",
  "talia-contracts",
  "talia-contracts-rpc",
+ "talia-editors",
  "talia-engine",
  "talia-files",
  "talia-fold",
@@ -3701,6 +3723,7 @@ dependencies = [
  "talia-settings",
  "talia-settlement",
  "talia-shell",
+ "talia-sign-ins",
  "talia-storage",
  "talia-store",
  "talia-telemetry",
@@ -3847,6 +3870,34 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "url",
+]
+
+[[package]]
+name = "talia-sign-ins"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "notify",
+ "regex",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-claude",
+ "talia-claude-cli",
+ "talia-codex",
+ "talia-codex-client",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "talia-providers",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
  "url",
 ]
 

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::time::{Millis, optional};
-use crate::wire::{Location, Project, ShellItem, ShellSnapshot, Thread};
+use crate::wire::{Location, ModelSelection, Project, ShellItem, ShellSnapshot, Thread};
 
 /// What the sidebar shows. A thread that did not change is the same `Arc` as before.
 #[derive(Clone, Debug, Default)]
@@ -32,6 +32,8 @@ pub struct ThreadRow {
     /// `claudeAgent`, `codex`, … or the name of another account.
     pub provider: String,
     pub access: Access,
+    /// What the next turn would run with.
+    pub selection: ModelSelection,
     pub branch: Option<String>,
     /// The folder it works in, empty while unknown.
     pub cwd: String,
@@ -58,6 +60,11 @@ impl ThreadRow {
             model: "Opus 5.5".to_owned(),
             provider: "claudeAgent".to_owned(),
             access: Access::Full,
+            selection: ModelSelection {
+                instance_id: "claudeAgent".to_owned(),
+                model: "claude-opus-5-5".to_owned(),
+                options: Vec::new(),
+            },
             branch: Some("main".to_owned()),
             cwd: String::new(),
             worktree: false,
@@ -198,6 +205,7 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             "auto-accept-edits" => Access::Edits,
             _ => Access::Supervised,
         },
+        selection: thread.model_selection.clone(),
         branch: thread.branch.clone(),
         cwd: thread.worktree_path.clone().unwrap_or_else(|| {
             project.map_or_else(String::new, |project| project.workspace_root.clone())

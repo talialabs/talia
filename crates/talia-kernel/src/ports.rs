@@ -20,6 +20,7 @@ use talia_provider::{
     TurnMessage, Workspace,
 };
 use tokio::sync::OwnedMutexGuard;
+use tokio_util::sync::CancellationToken;
 
 use crate::decide::Decide;
 use crate::effect::EffectError;
@@ -279,6 +280,11 @@ pub trait ProviderSnapshots: Send + Sync {
     fn current(&self) -> Vec<ProviderSnapshot>;
     /// Checks one instance first (`refreshInstance`).
     async fn refresh(&self, instance: &ProviderInstanceId) -> Vec<ProviderSnapshot>;
+    /// Checks one instance whose account has just changed. A check that runs
+    /// already may have asked before the change, so it does not count.
+    async fn account_changed(&self, instance: &ProviderInstanceId) {
+        self.refresh(instance).await;
+    }
     /// Finds out what an instance offers in one folder first, unless that is
     /// known (`refreshWorkspaceSnapshot`).
     async fn refresh_folder(
@@ -287,6 +293,29 @@ pub trait ProviderSnapshots: Send + Sync {
         _cwd: &str,
     ) -> Vec<ProviderSnapshot> {
         self.current()
+    }
+}
+
+/// Keeps sessions from opening while the credentials they would use are being
+/// changed (`ProviderAdapterRegistry.ts`, `withAccess`). Always `wants`.
+/// `talia-sign-ins`; `talia-sessions` asks before it opens one.
+pub trait SignInGate: Send + Sync {
+    /// The error is written for the user.
+    fn admit(&self, instance: &ProviderInstanceId) -> Result<SignInPass, Cause>;
+}
+
+/// Lets a session open until the credentials change.
+#[derive(Clone, Debug, Default)]
+pub struct SignInPass(pub Vec<CancellationToken>);
+
+impl SignInPass {
+    /// Ends when a session that is still opening must not go on.
+    pub async fn withdrawn(&self) {
+        if self.0.is_empty() {
+            return std::future::pending().await;
+        }
+        let tokens = self.0.iter().map(|token| Box::pin(token.cancelled()));
+        futures_util::future::select_all(tokens).await;
     }
 }
 
@@ -1289,6 +1318,23 @@ pub struct LinkedEnvironment {
     pub label: String,
     /// The most that work there may do.
     pub access: talia_contracts::AuthMcpClientAccess,
+}
+
+/// The workflows Claude runs in its own session, for `t3_workflow_stop`.
+/// `talia-claude`. Always `wants`.
+#[async_trait]
+pub trait ClaudeWorkflows: Send + Sync {
+    /// `stopWorkflow`: tells the session's CLI to stop the workflow.
+    async fn stop(&self, thread: &ThreadId, subagent: &NodeId) -> Result<(), WorkflowStopRefusal>;
+}
+
+/// Why a workflow was not stopped: upstream's `reason`s.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorkflowStopRefusal {
+    NotRunning,
+    Unsupported,
+    Unavailable,
+    StopFailed,
 }
 
 /// The other environments of the user that this one is linked to. Always

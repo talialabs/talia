@@ -235,6 +235,8 @@ mod tests {
             exit_code: Some(0),
             args: Vec::new(),
             omitted: false,
+            description: String::new(),
+            declined: false,
         });
         item(id, run, kind)
     }
@@ -256,6 +258,7 @@ mod tests {
             older: Older::None,
             loaded: true,
             problem: None,
+            queued: std::sync::Arc::default(),
         }
     }
 

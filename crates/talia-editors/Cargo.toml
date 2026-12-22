@@ -1,0 +1,32 @@
+[package]
+name = "talia-editors"
+version = "0.0.0"
+description = "Opening a file or folder in an editor or the file manager of the server's machine"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+futures-util.workspace = true
+regex.workspace = true
+rustix = { workspace = true, features = ["fs"] }
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts = { path = "../talia-contracts" }
+talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+talia-kernel = { path = "../talia-kernel" }
+tokio.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+talia-prims = { path = "../talia-prims" }
+tempfile.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[lints]
+workspace = true

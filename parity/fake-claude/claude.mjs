@@ -41,7 +41,14 @@
 // directory, that transcript and the files beside its log; what it talks to is
 // the server's own MCP server, on this machine, and for PARITY SERVERS the
 // programs of the MCP servers it was given.
-import { spawn } from "node:child_process";
+//
+// `claude auth login` prints a link and waits for the code on its input, or,
+// when it could open the browser with a link back to this machine, for the
+// scenario to say that the browser was there (`releaseClaude`). What the code
+// says decides: `good-…` signs `<rest>@localhost` in, `lost-…` ends well but
+// signs nobody in, `slow-…` waits for `releaseClaude` first, any other fails.
+// It is signed in as parity@localhost until something says otherwise.
+import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -67,8 +74,62 @@ if (args.includes("--version") || args[0] === "version") {
   console.log("2.1.300 (Claude Code)");
   process.exit(0);
 }
+const gate = `${process.env.PARITY_CLAUDE_LOG}.go`;
+/** Until the scenario or the walk calls `releaseClaude`. */
+const released = async () => {
+  while (!existsSync(gate)) await delay(20);
+  rmSync(gate, { force: true });
+};
+
+const configDir = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
+const loginFile = join(configDir, ".parity-login");
+/** Who is signed in, or nothing. */
+const login = () => {
+  try {
+    return readFileSync(loginFile, "utf8") || undefined;
+  } catch {
+    return "parity@localhost";
+  }
+};
+const signIn = (email) => {
+  mkdirSync(configDir, { recursive: true });
+  writeFileSync(loginFile, email);
+};
+async function authenticate() {
+  const authorize = "https://claude.ai/oauth/authorize?code=true&state=parity&redirect_uri=";
+  const page = `${authorize}${encodeURIComponent("https://platform.claude.com/oauth/code/callback")}`;
+  console.log("Opening browser to sign in…");
+  const browser = process.env.BROWSER;
+  // Without a display `claude` opens nothing.
+  if (browser && browser !== "true" && !existsSync(join(configDir, ".parity-no-display"))) {
+    const back = `${authorize}${encodeURIComponent("http://localhost:40123/callback")}`;
+    spawnSync(browser, [back], { stdio: "ignore" });
+  }
+  console.log(`\u001b[2mIf the browser didn't open, visit:\u001b[0m \u001b[4m${page}\u001b[0m`);
+  process.stdout.write("Paste code here if prompted > ");
+  const input = createInterface({ input: process.stdin });
+  const pasted = new Promise((done) => input.once("line", done));
+  const back = released();
+  const code = await Promise.race([pasted, back.then(() => "good-browser")]);
+  log({ code, configDir: process.env.CLAUDE_CONFIG_DIR ?? null, entrypoint: process.env.CLAUDE_CODE_ENTRYPOINT ?? null });
+  if (code.startsWith("slow-")) await back;
+  const [, kind, name] = /^(good|slow|lost)-(.*)$/.exec(code) ?? [];
+  if (!kind) {
+    console.error(`OAuth error: Invalid code ${code}`);
+    process.exit(1);
+  }
+  if (kind !== "lost") signIn(`${name}@localhost`);
+  else signIn("");
+  console.log("Login successful.");
+  process.exit(0);
+}
 if (args[0] === "auth") {
-  if (args[1] === "status") console.log(JSON.stringify({ loggedIn: true, authMethod: "claude.ai" }));
+  if (args[1] === "login") await authenticate();
+  if (args[1] === "logout") signIn("");
+  if (args[1] === "status") {
+    console.log(JSON.stringify(login() ? { loggedIn: true, authMethod: "claude.ai" } : { loggedIn: false, authMethod: "none" }));
+    process.exit(login() ? 0 : 1);
+  }
   process.exit(0);
 }
 
@@ -180,10 +241,10 @@ const assistant = (id, content) => {
   // A server names a point of the conversation by this id.
   envelope({ type: "assistant", message, parent_tool_use_id: null, uuid: lastLine });
 };
-const toolResult = (toolUseId, content, isError) => {
+const toolResult = (toolUseId, content, isError, result) => {
   const message = { role: "user", content: [{ type: "tool_result", tool_use_id: toolUseId, content, is_error: isError }] };
   remember("user", message);
-  envelope({ type: "user", message, parent_tool_use_id: null });
+  envelope({ type: "user", message, parent_tool_use_id: null, ...(result && { tool_use_result: result }) });
 };
 
 /** One assistant message with one block, streamed and then whole. */
@@ -217,7 +278,7 @@ function request(body) {
   return new Promise((resolve) => pending.set(request_id, resolve));
 }
 
-async function finish(result, { interrupted = false, own = {} } = {}) {
+async function finish(result, { interrupted = false, own = {}, crons = [] } = {}) {
   if (!interrupted) {
     for (const callback_id of stopHooks) {
       await request({
@@ -230,7 +291,7 @@ async function finish(result, { interrupted = false, own = {} } = {}) {
           stop_hook_active: false,
           last_assistant_message: result,
           background_tasks: [],
-          session_crons: [],
+          session_crons: crons,
         },
       });
     }
@@ -334,7 +395,22 @@ async function compact(trigger, error) {
   await beat();
 }
 
-const gate = `${process.env.PARITY_CLAUDE_LOG}.go`;
+const init = () => {
+  system("init", {
+    cwd: process.cwd(),
+    tools: ["Bash", "Read", "Write"],
+    mcp_servers: mcpServers().map(({ name, status }) => ({ name, status })),
+    model,
+    permissionMode,
+    slash_commands: [],
+    apiKeySource: "none",
+    claude_code_version: "2.1.300",
+    output_style: "default",
+    agents: [],
+    skills: [],
+    plugins: [],
+  });
+};
 
 // The server handles the stream, permission requests and its own bookkeeping
 // side by side. A pause between the phases of a turn lets it finish one before
@@ -348,30 +424,14 @@ const newlySaid = (prompt) =>
 
 async function turn(prompt) {
   const said = newlySaid(prompt);
-  if (/PARITY WAIT\b/.test(said)) {
-    while (!existsSync(gate)) await delay(20);
-    rmSync(gate, { force: true });
-  }
+  if (/PARITY WAIT\b/.test(said)) await released();
   remember("user", { role: "user", content: prompt });
   suggestion = /PARITY SUGGEST ([^\n]+)/.exec(prompt)?.[1];
   // The server is still recording that it sent the prompt.
   await beat();
   system("session_state_changed", { state: "running" });
   if (!initialized) {
-    system("init", {
-      cwd: process.cwd(),
-      tools: ["Bash", "Read", "Write"],
-      mcp_servers: mcpServers().map(({ name, status }) => ({ name, status })),
-      model,
-      permissionMode,
-      slash_commands: [],
-      apiKeySource: "none",
-      claude_code_version: "2.1.300",
-      output_style: "default",
-      agents: [],
-      skills: [],
-      plugins: [],
-    });
+    init();
     initialized = true;
   }
   await beat();
@@ -379,7 +439,7 @@ async function turn(prompt) {
   const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(said);
   const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(said);
   const call = /PARITY CALL (\w+) ([\s\S]*)/.exec(said);
-  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT)\b/.exec(said)?.[1];
+  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT|BACKGROUND|MONITOR|WAKEUP|CRON)\b/.exec(said)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
     const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
@@ -408,8 +468,16 @@ async function turn(prompt) {
     await finish(reply);
   } else if (word === "AGENT") {
     await runAgent();
+  } else if (word === "BACKGROUND") {
+    await runBackground();
+  } else if (word === "MONITOR") {
+    await runMonitor();
+  } else if (word === "WAKEUP") {
+    await runWakeup();
+  } else if (word === "CRON") {
+    await runCron();
   } else if (word === "WORKFLOW") {
-    await runWorkflow(/PARITY HOLD\b/.test(prompt));
+    await runWorkflow(/PARITY HOLD\b/.test(said));
   } else if (word === "RECALL") {
     const folder = basename(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"));
     const words = recalled(prompt).join(" and ") || "nothing";
@@ -509,6 +577,84 @@ async function turn(prompt) {
     await text("Hello from the parity CLI.\n\n", "This is the second paragraph.");
     await finish("Hello from the parity CLI.\n\nThis is the second paragraph.");
   }
+}
+
+const calls = (name, input, id = nextId("toolu")) =>
+  say({ type: "tool_use", id, name, input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use", true).then(() => id);
+
+/** Claude starts a turn by itself and says `reply`. */
+async function wake(reply, { own, crons } = {}) {
+  // The server stores what led to the wake before it hears of the turn.
+  await delay(500);
+  system("session_state_changed", { state: "running" });
+  init();
+  // And it starts the run for the turn before it hears what is said: a server
+  // shows none of what streams before that.
+  await delay(1500);
+  await text(reply);
+  await delay(500);
+  await finish(reply, { own, crons });
+}
+const taskEnded = { origin: { kind: "task-notification" } };
+
+async function answered(reply, options) {
+  await text(reply);
+  await finish(reply, options);
+}
+
+/** A command left in the background, which ends when the test says so. */
+async function runBackground() {
+  const task = nextId("task");
+  const id = await calls("Bash", { command: "make all", description: "Build", run_in_background: true });
+  system("task_started", { task_id: task, tool_use_id: id, description: "Build", task_type: "local_bash" });
+  system("background_tasks_changed", { tasks: [{ task_id: task, task_type: "local_bash", description: "Build" }] });
+  toolResult(id, `Command running in background with ID: ${task}`, false, { stdout: "", stderr: "", interrupted: false, backgroundTaskId: task });
+  await beat();
+  await answered("The build runs.");
+  await released();
+  system("background_tasks_changed", { tasks: [] });
+  await delay(500);
+  system("task_notification", { task_id: task, tool_use_id: id, status: "completed", output_file: "", summary: "Build completed" });
+  await wake("It is built.", { own: taskEnded });
+}
+
+/** A Monitor that prints a line, and later ends. */
+async function runMonitor() {
+  const task = nextId("task");
+  const id = await calls("Monitor", { command: "tail -f log", description: "log lines", persistent: true });
+  system("task_started", { task_id: task, tool_use_id: id, description: "log lines", task_type: "local_bash" });
+  system("background_tasks_changed", { tasks: [{ task_id: task, task_type: "local_bash", description: "log lines" }] });
+  toolResult(id, `Monitor started (task ${task})`, false);
+  await beat();
+  await answered("Watching the log.");
+  await released();
+  await wake("A line came.", { own: taskEnded });
+  await released();
+  system("background_tasks_changed", { tasks: [] });
+  await delay(500);
+  system("task_notification", { task_id: task, tool_use_id: id, status: "completed", output_file: "", summary: "Monitor ended" });
+  await wake("The log ended.", { own: taskEnded });
+}
+
+/** `ScheduleWakeup`: a minute ahead, so that the wake the test asks for is it. */
+async function runWakeup() {
+  const id = await calls("ScheduleWakeup", { delaySeconds: 60, reason: "Look again", prompt: "Look again" });
+  toolResult(id, "Next wakeup scheduled.", false, { scheduledFor: Date.now() + 60_000, clampedDelaySeconds: 60 });
+  await beat();
+  await answered("I will look again.");
+  await released();
+  await wake("Looking again.");
+}
+
+/** A job of `CronCreate`, which the `Stop` hook lists from then on. */
+async function runCron() {
+  const crons = [{ id: "cron_1", schedule: "*/5 * * * *", recurring: true, prompt: "Check the build" }];
+  const id = await calls("CronCreate", { cron: crons[0].schedule, prompt: crons[0].prompt });
+  toolResult(id, "Scheduled recurring job cron_1.", false);
+  await beat();
+  await answered("It is scheduled.", { crons });
+  await released();
+  await wake("The build passes.", { crons });
 }
 
 /** A subagent the CLI runs itself: its lines name the call that started it. */
@@ -637,7 +783,9 @@ async function control(frame) {
         { value: "default", displayName: "Default", description: "Parity default model" },
         { value: "claude-sonnet-4-6", displayName: "Sonnet 4.6", description: "Parity model" },
       ],
-      account: { email: "parity@localhost", subscriptionType: "max", apiProvider: "firstParty" },
+      account: login()
+        ? { email: login(), subscriptionType: "max", apiProvider: "firstParty" }
+        : { tokenSource: "none", apiProvider: "firstParty" },
       pid: process.pid,
     };
   } else if (subtype === "set_permission_mode") {
