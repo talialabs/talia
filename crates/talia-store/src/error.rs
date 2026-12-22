@@ -19,6 +19,10 @@ pub enum Error {
     #[error("{0}")]
     Migration(String),
 
+    /// The copy that is made before migrating could not be.
+    #[error("{0}")]
+    Backup(String),
+
     /// SQLite reports the file as damaged or as not a database.
     #[error(
         "The database at {path} is damaged: {source}. Stop every server that uses it, move \

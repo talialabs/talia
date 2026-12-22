@@ -34,6 +34,8 @@ const RECLAIM_BATCH: i64 = 4;
 type WriteJob = Box<dyn FnOnce(&Connection) + Send>;
 type ReadJob = Box<dyn FnOnce(&Connection) + Send>;
 type Hook = Box<dyn FnOnce()>;
+/// Hears, in words, what happens to the copy made before migrating.
+type BackupNotice = Box<dyn FnMut(&str) + Send>;
 
 /// How to open a [`Store`].
 pub struct Options {
@@ -47,6 +49,9 @@ pub struct Options {
     pub migrate_through: u32,
     /// Hears about each pending migration before it runs.
     pub progress: Box<dyn FnMut(MigrationProgress) + Send>,
+    /// With this, a database that exists and has migrations pending is copied
+    /// beside itself first, and this hears what happens. A server sets it.
+    pub backup: Option<BackupNotice>,
     pub clock: Clock,
 }
 
@@ -59,6 +64,7 @@ impl Options {
             hostname: None,
             migrate_through: migrations::HEAD,
             progress: Box::new(|_| {}),
+            backup: None,
             clock: Arc::new(Instant::now),
         }
     }
@@ -292,7 +298,12 @@ fn open(mut options: Options) -> Result<(Opened, Started)> {
     }
     files::import_legacy_database(state)?;
     let path = state.database();
-    let writer = connection::open_writer(&path, options.migrate_through, &mut options.progress)?;
+    let writer = connection::open_writer(
+        &path,
+        options.migrate_through,
+        &mut options.progress,
+        options.backup.as_deref_mut(),
+    )?;
     let conn = writer.conn;
 
     let checkpoint = match start_checkpoints(&path, options.checkpoint, options.clock) {
