@@ -106,6 +106,8 @@ A result under a schema: `t3_thread_send` and `t3_thread_launch` refuse a schema
 
 `t3_thread_launch` asks `talia-launch` through `ServerLaunches::launch_for_agent`, and `talia-cmd-delegation` through `DelegatedTasks::launch_selection` whether a model and options the caller names may be used.
 
+A caller outside a thread that names no model gets the project's default over the server's (`tools/threads/starting.rs`): a project's own default counts only on a provider the project has on and with a model that is not hidden, and while the default's account is used up the fallback model is taken if its account has room (`resolveNewThreadModelSelection`). `it::threads` compares six such launches with upstream's (`wire/thread-starts*.json`). The other caller of that rule upstream, a workflow's agent step, starts no thread here yet (`talia-workflows.md`).
+
 ## New threads, groups, notices and the queue
 
 `create_threads` asks `DelegatedTasks::created_thread` for each thread's agent, model, options and modes (never more than the caller's), then creates them in the caller's project and folder and sends each its prompt. `t3_thread_group` decodes its tagged `group` argument by hand (`thread_group.rs`) and sends `thread.group.set`. Threads a caller launches or creates join its group, which is made if it has none (`threads/grouping.rs`); only upstream's recorded refusals and the server test cover that, because the recorder's launch service makes no thread.
