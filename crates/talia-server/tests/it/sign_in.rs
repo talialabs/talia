@@ -57,6 +57,16 @@ pub async fn http(
     }
 }
 
+/// The cookie an answer sets.
+pub fn set_cookie(answer: &Answer) -> String {
+    let cookie = answer.head.lines().find_map(|line| {
+        let (name, value) = line.split_once(": ")?;
+        let cookie = name.eq_ignore_ascii_case("set-cookie").then_some(value)?;
+        Some(cookie.split(';').next()?.to_owned())
+    });
+    cookie.expect("a cookie")
+}
+
 /// Starts a server with real sign-in; also gives the code it prints.
 pub async fn start(home: &Home, port: &str) -> (Server, String) {
     let mut command = command_on(home, port);
@@ -109,15 +119,7 @@ async fn the_printed_code_lets_one_browser_in_and_its_cookie_stays_good() {
     )
     .await;
     assert_eq!(paired.status, 200, "{}", paired.head);
-    let cookie = paired
-        .head
-        .lines()
-        .find_map(|line| {
-            let (name, value) = line.split_once(": ")?;
-            let cookie = name.eq_ignore_ascii_case("set-cookie").then_some(value)?;
-            Some(cookie.split(';').next()?.to_owned())
-        })
-        .expect("a cookie");
+    let cookie = set_cookie(&paired);
     let again = http(
         &server,
         "POST /api/auth/browser-session",

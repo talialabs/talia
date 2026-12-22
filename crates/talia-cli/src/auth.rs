@@ -63,9 +63,11 @@ pub(crate) fn ttl(line: &Line) -> Result<Option<i64>, Failure> {
     })
 }
 
+/// `--label`. A blank one counts as none: the clients refuse a link or a session
+/// that has one, and with it the whole list it is in.
 pub(crate) fn label(line: &Line) -> Option<String> {
-    let label = line.get("label").filter(|label| !label.is_empty());
-    label.map(str::to_owned)
+    let label = line.get("label").map(talia_prims::js::trim);
+    label.filter(|label| !label.is_empty()).map(str::to_owned)
 }
 
 /// The `/pair` address of a server that carries `code` (`buildPairingUrl`):

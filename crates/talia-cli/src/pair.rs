@@ -1,8 +1,9 @@
 //! `talia pair` (upstream's `cli/pair.ts`, without Tailscale Serve): a new
 //! pairing code for the running server, as a QR code and an address.
 //!
-//! **What gives access**: the code in what it prints, which is the only place
-//! it goes. It is made only once a server answers for this data.
+//! **What gives access**: the code in what it prints. It also lies in clear in
+//! the server's database until it is used or too old, as upstream's does. It is
+//! made only once a server answers for this data.
 
 use std::time::Duration;
 
@@ -63,7 +64,10 @@ pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
             record.display()
         ))
     };
-    let running = server::running(&base_dir).ok_or_else(none)?;
+    // Without a port the address below would be one nothing listens on.
+    let running = server::running(&base_dir)
+        .filter(|running| running.port != 0)
+        .ok_or_else(none)?;
     let server = describe(around, &running.origin).await.ok_or_else(none)?;
     // Each protocol keeps sign-in in a database of its own.
     let protocol = server.orchestration_protocol_version.unwrap_or(1);
@@ -81,10 +85,15 @@ pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
         running.private_network_only,
     );
     let note = if loopback(&address) {
-        Some(
+        // A server with `--lan` found no address; one with a `--host` of its
+        // own has that instead of `--lan`.
+        Some(if running.private_network_only {
+            "No address for other devices was found, so this URL is only reachable from this \
+             machine."
+        } else {
             "This URL is only reachable from this machine. To reach it from your other devices, \
-             restart the server with --lan.",
-        )
+             restart the server with --lan and without --host."
+        })
     } else if running.private_network_only {
         Some("This URL works only from this machine's local network.")
     } else {

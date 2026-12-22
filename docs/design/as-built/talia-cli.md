@@ -18,7 +18,8 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   so `unsafe` or a helper): a browser it starts survives Ctrl+C and a closed terminal, but not
   what ends the whole session.
 - `pair`: a new pairing code for the running server, as QR code, address and app link.
-  The code goes to standard output and nowhere else. The link, the app link, the QR code and
+  The command prints the code; the server's database also holds it in clear until it is used
+  or too old, as upstream's does. The link, the app link, the QR code and
   the durations of `--ttl` are compared with upstream's own code (`tests/upstream/record.sh`).
 - Compared with upstream's own commands: `talia-server/tests/commands/record.mjs`.
 

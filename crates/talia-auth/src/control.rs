@@ -3,7 +3,8 @@
 //! says who can do this.
 //!
 //! **What gives access**: [`CommandSessions::create_pairing_link`] makes a code
-//! that signs a device in. It is in the answer and nowhere else in clear.
+//! that signs a device in. It is in the answer and, in clear, in the database
+//! (`auth_pairing_links`), as upstream has it: a copy of the database holds it.
 
 use talia_contracts::AuthEnvironmentScope as Scope;
 use talia_prims::DateTimeUtc;

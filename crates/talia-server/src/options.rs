@@ -30,10 +30,13 @@ pub const TEST_SESSION: &str = "TALIA_TEST_SESSION";
 
 pub const USAGE: &str = "\
 Usage: talia [start|serve] [options] [cwd]
+       talia pair [--ttl <time>] [--label <name>] [--base-dir <dir>]
        talia import [--from <dir>] [--to <dir>] [--replace]
        talia methods [--missing] [--placeholder]
 
   start  (default) opens a browser; `serve` does not, and creates no project
+  pair   prints a link and a QR code that let a phone or another computer in to
+         the running server
 
   --base-dir <dir>   data directory; state is stored under userdata. Default:
                      ~/.talia. T3CODE_HOME is not read and ~/.t3 refused
