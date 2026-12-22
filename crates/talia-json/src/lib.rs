@@ -52,6 +52,7 @@ fn append_with<T: Serialize + ?Sized>(
         out,
         pretty,
         depth: 0,
+        limit: usize::MAX,
     })
 }
 
@@ -89,6 +90,31 @@ pub fn to_vec_pretty<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, serde_
     let mut out = Vec::with_capacity(128);
     append_with(&mut out, value, true)?;
     Ok(out)
+}
+
+/// `JSON.stringify(value, null, 2)` that stops soon after `limit` bytes, for a
+/// value whose indented form could be far larger than itself. `Err` holds what
+/// was written by then.
+///
+/// # Errors
+///
+/// When the text grew past `limit`, or `value` cannot be written.
+pub fn to_string_pretty_within<T: Serialize + ?Sized>(
+    value: &T,
+    limit: usize,
+) -> Result<String, String> {
+    let mut out = Vec::with_capacity(128);
+    let written = value.serialize(&mut ser::Writer {
+        out: &mut out,
+        pretty: true,
+        depth: 0,
+        limit,
+    });
+    let text = String::from_utf8_lossy(&out).into_owned();
+    match written {
+        Ok(()) if text.len() <= limit => Ok(text),
+        _ => Err(text),
+    }
 }
 
 fn into_string(out: Vec<u8>) -> Result<String, serde_json::Error> {

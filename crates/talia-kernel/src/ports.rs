@@ -2062,6 +2062,55 @@ pub trait ScheduledTaskTools: Send + Sync {
     async fn run_task_now(&self, task_id: &str) -> Result<ScheduledTaskRan, String>;
 }
 
+/// A request on a webhook URL, as it was received. SECURITY: the URL is open to
+/// anyone, and the token in it is all that says the sender may call it.
+#[derive(Clone)]
+pub struct HookRequest {
+    pub hook_id: String,
+    pub token: String,
+    pub method: String,
+    pub query: String,
+    /// Lower-case names, each once, without cookies.
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+/// Without the token, the headers, the query or the body, which may carry
+/// credentials.
+impl std::fmt::Debug for HookRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HookRequest")
+            .field("hook_id", &self.hook_id)
+            .field("method", &self.method)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What the sender of a webhook is told.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HookAnswer {
+    pub status: u16,
+    pub body: serde_json::Value,
+    /// The `x-t3-hook-outcome` header.
+    pub outcome: &'static str,
+}
+
+/// The webhook URLs of scheduled tasks (`triggerWebhook`). `talia-schedules`;
+/// `talia-workflows`, which owns the route, asks it about every hook that is not
+/// a workflow's.
+#[async_trait]
+pub trait TaskHooks: Send + Sync {
+    async fn deliver(&self, request: HookRequest) -> HookAnswer;
+}
+
+/// A value the user entered for an agent, handed over once
+/// (`SecretRequests.consume`). The error is the sentence the agent reads.
+/// `talia-mcp`.
+#[async_trait]
+pub trait SecretRefs: Send + Sync {
+    async fn consume_secret(&self, reference: &str, project: &ProjectId) -> Result<Secret, String>;
+}
+
 /// What a run asked for by hand left.
 #[derive(Debug, Clone)]
 pub struct ScheduledTaskRan {

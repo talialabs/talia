@@ -17,6 +17,7 @@ fn status(folder: &std::path::Path, agent: &Agent, clock: &ManualClock) -> Arc<S
     let entry = json!({"config": {"source": "local", "commandPath": program}});
     let instance = Instance::read(&entry, &Env::default(), folder).unwrap();
     Arc::new(Status {
+        agents: talia_acp_registry::agents::Shared::absent(),
         id: "mine".to_owned(),
         instance: Arc::new(instance),
         cwd: folder.to_owned(),
