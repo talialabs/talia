@@ -59,6 +59,21 @@ async fn refreshes_at_the_same_time_share_one_check() {
     assert_eq!(machine.version_runs("claudeAgent"), 2);
 }
 
+/// A check that runs may have asked who is signed in before that changed.
+#[tokio::test]
+async fn a_changed_account_is_checked_after_the_check_that_runs() {
+    let (machine, providers) = one_claude();
+    tokio::join!(
+        async {
+            providers.refresh(None).await;
+        },
+        providers.account_changed("claudeAgent"),
+    );
+    assert_eq!(machine.version_runs("claudeAgent"), 2);
+    providers.account_changed("no_such").await;
+    assert_eq!(machine.version_runs("claudeAgent"), 2);
+}
+
 #[tokio::test]
 async fn the_refresh_method_answers_as_upstreams() {
     let (machine, providers) = one_claude();
