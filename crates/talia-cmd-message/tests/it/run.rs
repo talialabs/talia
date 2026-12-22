@@ -237,6 +237,7 @@ pub async fn decide_with(
     let control = Control::new(ControlServices {
         sessions: Want::ready(sessions),
         delegation: Want::absent(),
+        settings: Want::absent(),
     });
     commands.insert("run.interrupt", Arc::new(control));
     let locks = KeyedLocks::default();
