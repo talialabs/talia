@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_prims::{Clock, UuidSource, timeout};
-use tokio::sync::{Notify, OnceCell, mpsc, watch};
+use tokio::sync::{Notify, OnceCell, mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 use super::act::Actions;
@@ -159,6 +159,10 @@ pub struct Tab {
     initial: OnceCell<Result<Navigated, String>>,
     /// Told when a document gets further.
     changed: watch::Sender<()>,
+    /// Whether the main frame was asked to go elsewhere and is not there yet.
+    navigating: watch::Sender<bool>,
+    /// Asks the events' reader to say when it has read what is there.
+    hearing: mpsc::UnboundedSender<oneshot::Sender<()>>,
     viewer_came: Notify,
 }
 
@@ -263,6 +267,7 @@ impl Tab {
             .unwrap_or_default()
             .to_owned();
         let events = connection.events(&session);
+        let (hearing, asked) = mpsc::unbounded_channel();
         let now = clock.now_millis();
         let tab = Arc::new(Self {
             thread_id: snapshot.thread_id.clone(),
@@ -293,13 +298,15 @@ impl Tab {
             },
             initial: OnceCell::new(),
             changed: watch::Sender::new(()),
+            navigating: watch::Sender::new(false),
+            hearing,
             viewer_came: Notify::new(),
         });
         if let Err(error) = tab.set_up(snapshot).await {
             tab.close().await;
             return Err(error);
         }
-        tokio::spawn(Arc::clone(&tab).follow(events));
+        tokio::spawn(Arc::clone(&tab).follow(events, asked));
         if popup {
             // It loads on its own, and may have done so before it was heard.
             tab.catch_up().await;
@@ -548,12 +555,15 @@ impl Tab {
         }
     }
 
-    fn terminate_script(self: &Arc<Self>) {
+    fn terminate_script(&self) {
+        // On its way before anything that follows: the browser holds a
+        // terminate back once a navigation is under way.
+        let answer =
+            self.browser
+                .connection
+                .send(&self.session, "Runtime.terminateExecution", json!({}));
         // Not waited for: a renderer held by something else may never answer.
-        let tab = Arc::clone(self);
-        tokio::spawn(async move {
-            let _ = tab.call("Runtime.terminateExecution", json!({})).await;
-        });
+        tokio::spawn(answer);
     }
 
     /// Stops a script that holds the page, before the page is sent elsewhere.
@@ -864,11 +874,21 @@ impl Tab {
         }
     }
 
-    async fn follow(self: Arc<Self>, mut events: mpsc::UnboundedReceiver<Event>) {
+    async fn follow(
+        self: Arc<Self>,
+        mut events: mpsc::UnboundedReceiver<Event>,
+        mut asked: mpsc::UnboundedReceiver<oneshot::Sender<()>>,
+    ) {
         loop {
             let event = tokio::select! {
-                event = events.recv() => event,
+                biased;
                 () = self.gone.cancelled() => return,
+                event = events.recv() => event,
+                // Only once nothing is left to read.
+                Some(told) = asked.recv() => {
+                    let _ = told.send(());
+                    continue;
+                }
             };
             let Some(event) = event else { return };
             self.receive(&event.method, &event.params).await;
@@ -891,6 +911,7 @@ impl Tab {
                 if frame["parentId"].is_string() {
                     return;
                 }
+                self.navigating.send_replace(false);
                 let loading = {
                     let mut state = self.lock();
                     state.main_frame = frame["id"].as_str().unwrap_or_default().to_owned();
@@ -905,7 +926,21 @@ impl Tab {
             }
             "Page.frameDetached" => self.document_changed(&params["frameId"]),
             "Input.dragIntercepted" => self.lock().drag = Some(params["data"].clone()),
+            "Page.frameRequestedNavigation" => {
+                if params["disposition"] == "currentTab" && self.is_main(&params["frameId"]) {
+                    self.navigating.send_replace(true);
+                }
+            }
+            // Also of a navigation that came to nothing.
+            "Page.frameStoppedLoading" => {
+                if self.is_main(&params["frameId"]) {
+                    self.navigating.send_replace(false);
+                }
+            }
             "Page.navigatedWithinDocument" => {
+                if self.is_main(&params["frameId"]) {
+                    self.navigating.send_replace(false);
+                }
                 self.refs().end();
                 let loading = {
                     let mut state = self.lock();
@@ -1036,6 +1071,37 @@ impl Tab {
         self.actions.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// The main frame's id, once a document was seen in it.
+    pub(crate) fn main_frame(&self) -> Option<String> {
+        let main = self.lock().main_frame.clone();
+        (!main.is_empty()).then_some(main)
+    }
+
+    fn is_main(&self, frame: &Value) -> bool {
+        frame.as_str() == Some(self.lock().main_frame.as_str())
+    }
+
+    /// Returns once the events that have arrived are read.
+    pub(crate) async fn heard(&self) {
+        let (told, answer) = oneshot::channel();
+        if self.hearing.send(told).is_ok() {
+            // Dropped when the tab closes.
+            let _ = answer.await;
+        }
+    }
+
+    /// Forgets what was asked for before an action that may ask the page to go
+    /// elsewhere.
+    pub(crate) fn expect_navigation(&self) {
+        self.navigating.send_replace(false);
+    }
+
+    pub(crate) async fn until_still(&self) {
+        let mut navigating = self.navigating.subscribe();
+        // The sender is the tab's own.
+        let _ = navigating.wait_for(|navigating| !*navigating).await;
+    }
+
     pub(crate) fn take_drag(&self) -> Option<Value> {
         self.lock().drag.take()
     }
@@ -1140,6 +1206,8 @@ impl Tab {
         }
         self.call("Page.handleJavaScriptDialog", params).await?;
         self.lock().dialog = None;
+        // What the dialog held up may change the page.
+        self.refs().end();
         self.broadcast_control();
         Ok(())
     }

@@ -1,6 +1,7 @@
 //! Integration tests of the preview.
 
 mod act;
+mod act_races;
 mod address;
 mod agent;
 mod broker;

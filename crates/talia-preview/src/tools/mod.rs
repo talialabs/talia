@@ -79,6 +79,27 @@ fn told(failure: Failure) -> ToolError {
     }
 }
 
+/// A failed snapshot, as upstream shapes it (`previewSnapshotFailure`): some
+/// clients show only the text and others only what is structured.
+fn snapshot_failed(error: ToolError) -> ToolError {
+    let ToolError::Failure { tag, text } = error else {
+        return error;
+    };
+    // Some failures are written whole; their message is what is told.
+    let written: Value = serde_json::from_str(&text).unwrap_or_default();
+    let message = written["message"].as_str().map_or(text, str::to_owned);
+    let text = format!("Preview snapshot failed: {message}");
+    ToolError::Result(ToolOutput {
+        content: vec![json!({ "type": "text", "text": text })],
+        structured: Some(json!({ "error": {
+            "_tag": tag,
+            "operation": "snapshot",
+            "failureCount": 1,
+            "message": message,
+        }})),
+    })
+}
+
 fn refuse(problem: &str) -> ToolError {
     ToolError::InvalidArguments(problem.to_owned())
 }
@@ -332,7 +353,7 @@ impl Tool for PreviewTool {
             provider_instance_id: grant.instance_id.as_str().to_owned(),
         };
         if !call.caller.may(McpCapability::Preview) {
-            return Err(match self.which {
+            let refused = match self.which {
                 Which::List | Which::Close => ToolError::returned(
                     UNAVAILABLE,
                     &json!({
@@ -348,6 +369,10 @@ impl Tool for PreviewTool {
                     tag: UNAVAILABLE.to_owned(),
                     text: UNAVAILABLE_MESSAGE.to_owned(),
                 },
+            };
+            return Err(match self.which {
+                Which::Snapshot => snapshot_failed(refused),
+                _ => refused,
             });
         }
         let calling = Calling { services, scope };
@@ -403,7 +428,12 @@ impl Tool for PreviewTool {
                 answer.insert("value".to_owned(), result);
                 answer.into()
             }
-            Which::Snapshot => return calling.snapshot(input, tab_id).await,
+            Which::Snapshot => {
+                return calling
+                    .snapshot(input, tab_id)
+                    .await
+                    .map_err(snapshot_failed);
+            }
             Which::WaitFor => {
                 let input = act::check_wait(input).map_err(|problem| refuse(&problem))?;
                 calling.act(Operation::WaitFor, input, tab_id).await?
@@ -452,6 +482,27 @@ mod tests {
             };
             assert_eq!(said.as_deref(), case["message"].as_str(), "{case}");
         }
+    }
+
+    #[test]
+    fn a_failed_snapshot_is_told_in_the_text_and_beside_it() {
+        let written = ToolError::orchestrator("invalid_request", "No pixels.");
+        let ToolError::Result(output) = snapshot_failed(written) else {
+            panic!("not shaped");
+        };
+        assert_eq!(
+            output.content,
+            [json!({ "type": "text", "text": "Preview snapshot failed: No pixels." })]
+        );
+        assert_eq!(
+            output.structured,
+            Some(json!({ "error": {
+                "_tag": "OrchestratorMcpFailure",
+                "operation": "snapshot",
+                "failureCount": 1,
+                "message": "No pixels.",
+            }}))
+        );
     }
 
     #[test]

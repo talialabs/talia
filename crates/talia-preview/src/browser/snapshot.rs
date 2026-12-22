@@ -3,7 +3,7 @@
 //! picture, and what it logged.
 
 use std::collections::HashMap;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -37,6 +37,7 @@ const FRAME_ELEMENT: &str = "function(ref) {
 
 /// The broker waits 15 s for the browser.
 const TIMEOUT: Duration = Duration::from_secs(10);
+const SCREENSHOT_TIMEOUT: Duration = Duration::from_secs(3);
 const MAX_TEXT: usize = 20_000;
 /// The widest picture an agent gets.
 const MAX_WIDTH: f64 = 1280.0;
@@ -69,6 +70,25 @@ impl Refs {
     }
 }
 
+/// The step a capture is at, under the name upstream's timeout gives it.
+struct Stage(Mutex<&'static str>);
+
+impl Stage {
+    fn at(&self, name: &'static str) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = name;
+    }
+
+    fn timed_out(&self) -> HostError {
+        let name = *self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut error = HostError::timed_out(
+            "Snapshot capture timed out after 10000ms. Try the snapshot again.".to_owned(),
+            10_000,
+        );
+        error.detail = Some(json!({ "timeoutMs": 10_000, "pendingStages": [name] }));
+        error
+    }
+}
+
 enum Failed {
     /// The page was not the same from the start to the end.
     Changed,
@@ -82,6 +102,8 @@ impl From<CdpError> for Failed {
 }
 
 const CHANGED: &str = "The page changed while capturing its snapshot. Take another snapshot.";
+const NO_FRAMES: &str = "The browser is not producing screenshot frames. For a desktop tab, show \
+                         or restore the T3 Code window and try again.";
 
 /// The frames of a `Page.getFrameTree`, the main one first.
 fn frames_of(tree: &Value, frames: &mut Vec<String>) {
@@ -252,7 +274,7 @@ impl Tab {
         engine: &Engine,
         full: bool,
         pixels: bool,
-    ) -> Result<(Value, Option<Value>), CdpError> {
+    ) -> Result<(Value, Option<Value>), Failed> {
         let (width, _) = self.layout_size();
         let scale = (MAX_WIDTH / (f64::from(width) * self.device_scale())).min(1.0);
         if !pixels {
@@ -261,7 +283,11 @@ impl Tab {
             let size = json!({ "width": scaled(width, device), "height": scaled(height, device) });
             return Ok((size, None));
         }
-        let data = self.shot(json!({ "format": "png" })).await?;
+        let shot = self.shot(json!({ "format": "png" }));
+        let Some(data) = timeout(&*self.clock, SCREENSHOT_TIMEOUT, shot).await else {
+            return Err(Failed::Host(HostError::execution(NO_FRAMES)));
+        };
+        let data = data?;
         let size = png_size(&data).unwrap_or_default();
         let picture = |data: &str, (width, height): (u32, u32)| json!({ "mimeType": "image/png", "data": data, "width": width, "height": height });
         if scale >= 1.0 {
@@ -274,7 +300,8 @@ impl Tab {
         Ok((small, whole))
     }
 
-    async fn capture(&self, full: bool, pixels: bool) -> Result<Value, Failed> {
+    async fn capture(&self, full: bool, pixels: bool, stage: &Stage) -> Result<Value, Failed> {
+        stage.at("frames");
         let tree = self.call("Page.getFrameTree", json!({})).await?;
         let mut frames = Vec::new();
         frames_of(&tree["frameTree"], &mut frames);
@@ -288,6 +315,7 @@ impl Tab {
         };
         let before = self.hidden(&frames).await?;
         let engine = self.engine(&main).await?;
+        stage.at("page state");
         let mut page = self
             .call(
                 "Runtime.evaluate",
@@ -295,8 +323,11 @@ impl Tab {
             )
             .await?;
         let page = page["result"]["value"].take();
+        stage.at("screenshot");
         let (screenshot, whole) = self.picture(&engine, full, pixels).await?;
+        stage.at("accessibility tree");
         let trees = self.tree(&main, &frames).await?;
+        stage.at("frames");
         let after = self.hidden(&frames).await?;
         if after != before || self.refs().ended != ended {
             return Err(Failed::Changed);
@@ -404,10 +435,12 @@ impl Tab {
     /// What the page holds now; `full` keeps the picture at its full size too,
     /// and without `pixels` there is only its size.
     pub(crate) async fn snapshot(&self, full: bool, pixels: bool) -> Result<Value, HostError> {
+        let stage = Stage(Mutex::new("frames"));
         let captured = async {
-            match self.capture(full, pixels).await {
-                // Once more, while nothing has been given out.
-                Err(Failed::Changed) => self.capture(full, pixels).await,
+            match self.capture(full, pixels, &stage).await {
+                // Once more, while nothing has been given out: a navigation
+                // can fail any step.
+                Err(_) => self.capture(full, pixels, &stage).await,
                 captured => captured,
             }
         };
@@ -415,10 +448,7 @@ impl Tab {
             Some(Ok(snapshot)) => Ok(snapshot),
             Some(Err(Failed::Changed)) => Err(HostError::execution(CHANGED)),
             Some(Err(Failed::Host(error))) => Err(error),
-            None => Err(HostError::timed_out(
-                "Snapshot capture timed out after 10000ms. Try the snapshot again.".to_owned(),
-                10_000,
-            )),
+            None => Err(stage.timed_out()),
         }
     }
 }

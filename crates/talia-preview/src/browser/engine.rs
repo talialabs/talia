@@ -44,6 +44,31 @@ impl Frames {
     pub(crate) fn forget(&mut self, frame: &str) {
         self.engines.remove(frame);
     }
+
+    /// The document the engine was made for is gone.
+    fn drop_engine(&mut self, context: i64) {
+        self.engines.retain(|_, engine| engine.context != context);
+    }
+}
+
+/// Whether the browser refused because the document asked about is not there
+/// any more, as after a navigation.
+pub(crate) fn gone(error: &CdpError) -> bool {
+    let CdpError::Refused { message, .. } = error else {
+        return false;
+    };
+    [
+        "Cannot find context",
+        "Execution context was destroyed",
+        "Cannot find object",
+        "Could not find object",
+        "Inspected target navigated",
+        "No frame for given id",
+        "No frame with given id",
+        "same JavaScript world",
+    ]
+    .iter()
+    .any(|sign| message.contains(sign))
 }
 
 fn thrown(method: &str, answer: &Value) -> Result<(), CdpError> {
@@ -140,7 +165,12 @@ impl Tab {
                     "awaitPromise": true,
                 }),
             )
-            .await?;
+            .await;
+        // An engine cached for a document that has gone would fail every call.
+        if answer.as_ref().is_err_and(gone) {
+            self.frames().drop_engine(engine.context);
+        }
+        let answer = answer?;
         thrown("Runtime.callFunctionOn", &answer)?;
         Ok(answer["result"].clone())
     }
@@ -171,6 +201,20 @@ impl Tab {
         all.extend(values(arguments));
         let mut result = self.on_engine(engine, function, all, true).await?;
         Ok(result["value"].take())
+    }
+
+    /// `hold`, about one of the engine's nodes, as `ask_about` is.
+    pub(crate) async fn hold_about(
+        &self,
+        engine: &Engine,
+        function: &str,
+        node: &str,
+        arguments: &[Value],
+    ) -> Result<Option<String>, CdpError> {
+        let mut all = vec![json!({ "objectId": node })];
+        all.extend(values(arguments));
+        let result = self.on_engine(engine, function, all, false).await?;
+        Ok(result["objectId"].as_str().map(str::to_owned))
     }
 
     /// The object `function`, called on the engine, returns; none for no object.

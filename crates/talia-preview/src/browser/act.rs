@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use talia_prims::timeout;
 
-use super::engine::Engine;
+use super::engine::{Engine, gone};
 use super::keys;
 use super::snapshot::iso;
 use super::tab::Tab;
@@ -27,6 +27,8 @@ const DIALOG_POLL: Duration = Duration::from_millis(20);
 const CURSOR_MOVE: Duration = Duration::from_millis(160);
 const CURSOR_CLICK_LEAD: Duration = Duration::from_millis(40);
 const MAX_TARGET_CHARS: usize = 200;
+/// How long counting what a target still matches may take.
+const COUNT_LIMIT: Duration = Duration::from_millis(250);
 /// How many actions a tab's timeline keeps.
 const TIMELINE_LIMIT: usize = 50;
 
@@ -45,11 +47,29 @@ const STATES: &str = "async function(node, states) {
   const missing = await this.checkElementStates(node, states, true);
   return missing === undefined ? null : missing.missingState ?? 'attached';
 }";
-const HIT: &str = "function(node, point) {
-  const hit = this.expectHitTarget(point, node);
-  return hit === 'done' ? null : `${hit.hitTargetDescription} intercepts pointer events`;
+// What is over an element can be a password field with its value, so only
+// whether something is leaves the page.
+const HIT: &str = "function(node, point) { return this.expectHitTarget(point, node) === 'done'; }";
+// Playwright's `fill`: the field has to be there to see, enabled and editable.
+const FILL: &str = "async function(node, value) {
+  const missing = await this.checkElementStates(node, ['visible', 'enabled', 'editable'], true);
+  if (missing === 'error:notconnected') return missing;
+  if (missing) return `element is not ${missing.missingState}`;
+  return this.fill(node, value);
 }";
-const FILL: &str = "function(node, value) { return this.fill(node, value); }";
+// What Playwright checks before it gives a file input its files.
+const FILE_INPUT: &str = "function(node, multiple, directory) {
+  const element = this.retarget(node, 'follow-label');
+  const refuse = (message) => { throw this.createStacklessError(message); };
+  if (element?.tagName !== 'INPUT') refuse('Node is not an HTMLInputElement');
+  if (multiple && !element.multiple && !element.webkitdirectory)
+    refuse('Non-multiple file input can only accept single file');
+  if (directory && !element.webkitdirectory)
+    refuse('File input does not support directories, pass individual files instead');
+  if (!directory && element.webkitdirectory)
+    refuse('[webkitdirectory] input requires passing a path to a directory');
+  return element;
+}";
 const SELECT_TEXT: &str = "function(node) { return this.selectText(node); }";
 const SELECT: &str = "function(node, options) { return this.selectOptions(node, options); }";
 const FOCUSED_FRAME: &str = "(() => {
@@ -65,6 +85,33 @@ static ARIA_ENGINE: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"(?:^|>>)\s*\*?aria-ref\s*=").ok());
 static ARIA_ONLY: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r"^\s*aria-ref\s*=\s*(\S+)\s*$").ok());
+
+/// A step into a frame (`frameLocator`), which Playwright's server takes and
+/// its page-side engine cannot. Quoted text is passed over.
+static ENTER_FRAME: LazyLock<Option<Regex>> = LazyLock::new(|| {
+    Regex::new(
+        r#""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?<enter>>>\s*internal:control=enter-frame\s*>>)"#,
+    )
+    .ok()
+});
+
+/// The selectors of the frames on the way, and what is looked up in the last.
+fn steps(selector: &str) -> (Vec<&str>, &str) {
+    let mut frames = Vec::new();
+    let mut start = 0;
+    let found = ENTER_FRAME
+        .as_ref()
+        .map(|enter| enter.captures_iter(selector));
+    for step in found
+        .into_iter()
+        .flatten()
+        .filter_map(|found| found.name("enter"))
+    {
+        frames.push(selector[start..step.start()].trim());
+        start = step.end();
+    }
+    (frames, selector[start..].trim())
+}
 
 static POINTED: AtomicU64 = AtomicU64::new(0);
 
@@ -118,6 +165,28 @@ struct Target {
     selector: String,
     /// As the agent wrote it.
     asked: String,
+}
+
+/// Calls that end what an action began, made even when it is given up.
+struct Undo<'a> {
+    tab: &'a Tab,
+    calls: Vec<(&'static str, Value)>,
+}
+
+impl Drop for Undo<'_> {
+    fn drop(&mut self) {
+        let connection = &self.tab.browser.connection;
+        for (method, params) in self.calls.drain(..).rev() {
+            // Sent at once; nobody waits for the answers.
+            drop(connection.send(&self.tab.session, method, params));
+        }
+    }
+}
+
+enum Chosen {
+    Selected(Value),
+    NotYet(&'static str),
+    NotASelect,
 }
 
 /// How long an action may take.
@@ -184,6 +253,10 @@ fn named(asked: &str) -> String {
 
 impl Tab {
     async fn main_frame_id(&self) -> Result<String, HostError> {
+        // Asking a page that is busy would wait for it.
+        if let Some(known) = self.main_frame() {
+            return Ok(known);
+        }
         let tree = self.call("Page.getFrameTree", json!({})).await;
         let tree = tree.map_err(HostError::execution)?;
         Ok(tree["frameTree"]["frame"]["id"]
@@ -225,23 +298,38 @@ impl Tab {
         }))
     }
 
-    /// How many elements the target matches now.
-    async fn matching(&self, target: &Target) -> Result<u64, CdpError> {
-        let engine = self.engine(&target.frame).await?;
-        let count = self
-            .ask(&engine, COUNT, &[target.selector.as_str().into()])
-            .await?;
-        Ok(count.as_u64().unwrap_or_default())
+    /// Where the target is looked up: the engine of its frame and the selector
+    /// there. None while a frame on the way is not there.
+    async fn scope<'a>(&self, target: &'a Target) -> Result<Option<(Engine, &'a str)>, CdpError> {
+        let (frames, selector) = steps(&target.selector);
+        let mut engine = self.engine(&target.frame).await?;
+        for step in frames {
+            let Some(element) = self.hold(&engine, ONE, &[step.into()]).await? else {
+                return Ok(None);
+            };
+            let params = json!({ "objectId": element });
+            let node = self.call("DOM.describeNode", params).await?;
+            let Some(frame) = node["node"]["frameId"].as_str() else {
+                return Err(CdpError::Refused {
+                    method: "DOM.describeNode".to_owned(),
+                    message: format!(
+                        "Selector {} resolved to an element, <iframe> was expected",
+                        named(step)
+                    ),
+                });
+            };
+            engine = self.engine(frame).await?;
+        }
+        Ok(Some((engine, selector)))
     }
 
-    /// The one element the target names, if there is one now.
-    async fn one(&self, target: &Target) -> Result<Option<(Engine, String)>, HostError> {
-        let engine = self.engine(&target.frame).await.map_err(refused)?;
-        let object = self
-            .hold(&engine, ONE, &[target.selector.as_str().into()])
-            .await
-            .map_err(refused)?;
-        Ok(object.map(|object| (engine, object)))
+    /// How many elements the target matches now.
+    async fn matching(&self, target: &Target) -> Result<u64, CdpError> {
+        let Some((engine, selector)) = self.scope(target).await? else {
+            return Ok(0);
+        };
+        let count = self.ask(&engine, COUNT, &[selector.into()]).await?;
+        Ok(count.as_u64().unwrap_or_default())
     }
 
     /// Why an element could not be acted on in time.
@@ -262,7 +350,8 @@ impl Tab {
             return too_late(message, deadline.ms);
         }
         let asked = named(&target.asked);
-        let matches = match self.matching(target).await {
+        let count = timeout(&*self.clock, COUNT_LIMIT, self.matching(target)).await;
+        let matches = match count.unwrap_or(Err(CdpError::Closed)) {
             Ok(0) => format!(
                 "The click may have happened and removed its target or navigated; check the page before retrying. No element matches {asked} after the timeout; take a fresh snapshot and use its locator."
             ),
@@ -281,7 +370,45 @@ impl Tab {
         )
     }
 
-    /// The element once it is there and `states` hold.
+    /// The element as it is now: it, once `states` hold, or why not.
+    async fn look(
+        &self,
+        target: &Target,
+        states: &[&str],
+    ) -> Result<Result<(Engine, String), String>, CdpError> {
+        let Some((engine, selector)) = self.scope(target).await? else {
+            return Ok(Err(String::new()));
+        };
+        let Some(object) = self.hold(&engine, ONE, &[selector.into()]).await? else {
+            return Ok(Err(String::new()));
+        };
+        let missing = self
+            .ask_about(&engine, STATES, &object, &[json!(states)])
+            .await?;
+        Ok(match missing.as_str() {
+            None => Ok((engine, object)),
+            Some("attached") => Err(String::new()),
+            Some(state) => Err(format!("element is not {state}")),
+        })
+    }
+
+    /// Waits a moment before another try, or says why there was no time left.
+    async fn again(
+        &self,
+        action: &str,
+        target: &Target,
+        reason: &str,
+        deadline: Deadline,
+    ) -> Result<(), HostError> {
+        if self.clock.monotonic() >= deadline.end {
+            return Err(self.not_in_time(action, target, reason, deadline).await);
+        }
+        self.clock.sleep(POLL).await;
+        Ok(())
+    }
+
+    /// The element once it is there and `states` hold. A navigation on the way
+    /// means looking again in the new document.
     async fn ready(
         &self,
         action: &str,
@@ -290,24 +417,13 @@ impl Tab {
         deadline: Deadline,
     ) -> Result<(Engine, String), HostError> {
         loop {
-            let reason = match self.one(target).await? {
-                None => String::new(),
-                Some((engine, object)) => {
-                    let missing = self
-                        .ask_about(&engine, STATES, &object, &[json!(states)])
-                        .await
-                        .map_err(refused)?;
-                    match missing.as_str() {
-                        None => return Ok((engine, object)),
-                        Some("attached") => String::new(),
-                        Some(state) => format!("element is not {state}"),
-                    }
-                }
+            let reason = match self.look(target, states).await {
+                Ok(Ok(found)) => return Ok(found),
+                Ok(Err(reason)) => reason,
+                Err(error) if gone(&error) => String::new(),
+                Err(error) => return Err(refused(error)),
             };
-            if self.clock.monotonic() >= deadline.end {
-                return Err(self.not_in_time(action, target, &reason, deadline).await);
-            }
-            self.clock.sleep(POLL).await;
+            self.again(action, target, &reason, deadline).await?;
         }
     }
 
@@ -319,35 +435,36 @@ impl Tab {
         target: &Target,
         deadline: Deadline,
     ) -> Result<(f64, f64), HostError> {
-        let states: &[&str] = match action {
-            "click" => &["visible", "enabled", "stable"],
-            _ => &["visible", "stable"],
+        // What upstream's engine says it saw last of a covered element.
+        let (states, seen): (&[&str], &str) = match action {
+            "click" => (
+                &["visible", "enabled", "stable"],
+                "element is visible, enabled and stable",
+            ),
+            _ => (&["visible", "stable"], "element is visible and stable"),
         };
         loop {
             let (engine, object) = self.ready(action, target, states, deadline).await?;
             let reason = match self.centre(&object).await {
-                None => "element is not visible".to_owned(),
+                None => "element is not visible",
                 Some((x, y)) => {
                     // The hit test reads the points of its own frame, which
                     // are the page's only in the main one.
-                    let main = self.main_frame_id().await?;
-                    let covered = if target.frame == main {
-                        self.ask_about(&engine, HIT, &object, &[json!({ "x": x, "y": y })])
-                            .await
-                            .map_err(refused)?
-                    } else {
-                        Value::Null
-                    };
-                    match covered.as_str() {
-                        None => return Ok((x, y)),
-                        Some(covered) => covered.to_owned(),
+                    if target.frame != self.main_frame_id().await?
+                        || !steps(&target.selector).0.is_empty()
+                    {
+                        return Ok((x, y));
+                    }
+                    let point = [json!({ "x": x, "y": y })];
+                    match self.ask_about(&engine, HIT, &object, &point).await {
+                        Ok(Value::Bool(true)) => return Ok((x, y)),
+                        Ok(_) => seen,
+                        Err(error) if gone(&error) => "",
+                        Err(error) => return Err(refused(error)),
                     }
                 }
             };
-            if self.clock.monotonic() >= deadline.end {
-                return Err(self.not_in_time(action, target, &reason, deadline).await);
-            }
-            self.clock.sleep(POLL).await;
+            self.again(action, target, reason, deadline).await?;
         }
     }
 
@@ -414,42 +531,123 @@ impl Tab {
         Ok(())
     }
 
+    async fn move_to(&self, (x, y): (f64, f64)) -> Result<(), HostError> {
+        self.mouse(json!({ "type": "mouseMoved", "x": x, "y": y }))
+            .await
+    }
+
+    /// Moves the pointer to the target, and again while that changes where the
+    /// target is: showing the pointer to watchers takes a while, and a page
+    /// can answer a pointer over it.
+    async fn move_onto(
+        &self,
+        action: &str,
+        target: &Target,
+        mut at: (f64, f64),
+        deadline: Deadline,
+    ) -> Result<(f64, f64), HostError> {
+        loop {
+            self.move_to(at).await?;
+            let now = self.point(action, target, deadline).await?;
+            if now == at {
+                return Ok(at);
+            }
+            at = now;
+            self.again(action, target, "element is not stable", deadline)
+                .await?;
+        }
+    }
+
+    /// Waits for a navigation that was just asked for to get there.
+    async fn arrived(&self) -> Result<(), HostError> {
+        // The answer comes after the events sent before it, which then are
+        // read.
+        self.call("Page.enable", json!({}))
+            .await
+            .map_err(HostError::execution)?;
+        self.heard().await;
+        self.until_still().await;
+        Ok(())
+    }
+
     async fn click(&self, input: &Input, deadline: Deadline) -> Result<(), HostError> {
         let target = self.target(asked(input)).await?;
-        let (x, y) = match &target {
+        let at = match &target {
             Some(target) => self.point("click", target, deadline).await?,
             None => (input.x.unwrap_or_default(), input.y.unwrap_or_default()),
         };
-        self.show_pointer((x, y), true).await;
+        self.show_pointer(at, true).await;
+        let (x, y) = match &target {
+            Some(target) => self.move_onto("click", target, at, deadline).await?,
+            None => {
+                self.move_to(at).await?;
+                at
+            }
+        };
         let button = input.button.as_deref().unwrap_or("left");
         let held = match button {
             "right" => 2,
             "middle" => 4,
             _ => 1,
         };
-        self.mouse(json!({ "type": "mouseMoved", "x": x, "y": y }))
-            .await?;
+        let mut events = Vec::new();
         for count in 1..=input.click_count.unwrap_or(1) {
             for (kind, buttons) in [("mousePressed", held), ("mouseReleased", 0)] {
-                self.mouse(json!({
+                events.push(json!({
                     "type": kind, "x": x, "y": y,
                     "button": button, "buttons": buttons, "clickCount": count,
-                }))
-                .await?;
+                }));
             }
         }
-        Ok(())
+        self.expect_navigation();
+        // Apart from the call: a dialog holds these up, and what is then still
+        // to send is sent once it is answered.
+        let (connection, session) = (self.browser.connection.clone(), self.session.clone());
+        let sending = tokio::spawn(async move {
+            for event in events {
+                connection
+                    .send(&session, "Input.dispatchMouseEvent", event)
+                    .await?;
+            }
+            Ok::<(), CdpError>(())
+        });
+        let clicked = async {
+            sending
+                .await
+                .map_err(HostError::execution)?
+                .map_err(HostError::execution)?;
+            match &target {
+                Some(_) => self.arrived().await,
+                None => Ok(()),
+            }
+        };
+        let left = deadline.end.saturating_sub(self.clock.monotonic());
+        match timeout(&*self.clock, left, self.until_dialog(clicked)).await {
+            Some(done) => done.unwrap_or(Ok(())),
+            None => match &target {
+                Some(target) => Err(self.not_in_time("click", target, "", deadline).await),
+                None => Err(too_late(
+                    format!("The page did not answer within {}ms.", deadline.ms),
+                    deadline.ms,
+                )),
+            },
+        }
     }
 
     async fn hover(&self, input: &Input, deadline: Deadline) -> Result<(), HostError> {
         let target = self.target(asked(input)).await?;
-        let (x, y) = match &target {
+        let at = match &target {
             Some(target) => self.point("hover", target, deadline).await?,
             None => (input.x.unwrap_or_default(), input.y.unwrap_or_default()),
         };
-        self.show_pointer((x, y), false).await;
-        self.mouse(json!({ "type": "mouseMoved", "x": x, "y": y }))
-            .await
+        self.show_pointer(at, false).await;
+        match &target {
+            Some(target) => {
+                self.move_onto("hover", target, at, deadline).await?;
+                Ok(())
+            }
+            None => self.move_to(at).await,
+        }
     }
 
     /// The frame that has the focus, looking into the frames of frames.
@@ -489,36 +687,79 @@ impl Tab {
         clear: bool,
         deadline: Deadline,
     ) -> Result<(Engine, String), HostError> {
-        let (engine, params) = match target {
-            Some(target) => {
-                let (engine, object) = self.ready("fill", target, &[], deadline).await?;
-                let params = json!({
-                    "objectId": object,
-                    "functionDeclaration": TEXT_TARGET,
-                    "arguments": [{ "value": clear }],
-                });
-                (engine, params)
+        loop {
+            let (engine, params) = match target {
+                Some(target) => {
+                    let (engine, object) = self.ready("fill", target, &[], deadline).await?;
+                    let params = json!({
+                        "objectId": object,
+                        "functionDeclaration": TEXT_TARGET,
+                        "arguments": [{ "value": clear }],
+                    });
+                    (engine, params)
+                }
+                None => {
+                    let frame = self.focused_frame().await?;
+                    let engine = self.engine(&frame).await.map_err(refused)?;
+                    let params = json!({
+                        "executionContextId": engine.context,
+                        "functionDeclaration": TEXT_TARGET,
+                        "arguments": [{ "value": false }],
+                    });
+                    (engine, params)
+                }
+            };
+            match self.call("Runtime.callFunctionOn", params).await {
+                Ok(answer) => {
+                    return match answer["result"]["objectId"].as_str() {
+                        Some(field) => Ok((engine, field.to_owned())),
+                        None => Err(not_editable(
+                            "The target is not an enabled text field, so no text was typed.",
+                        )),
+                    };
+                }
+                Err(error) if gone(&error) => match target {
+                    Some(target) => self.again("fill", target, "", deadline).await?,
+                    None => return Err(refused(error)),
+                },
+                Err(error) => return Err(refused(error)),
             }
-            None => {
-                let frame = self.focused_frame().await?;
-                let engine = self.engine(&frame).await.map_err(refused)?;
-                let params = json!({
-                    "executionContextId": engine.context,
-                    "functionDeclaration": TEXT_TARGET,
-                    "arguments": [{ "value": false }],
-                });
-                (engine, params)
+        }
+    }
+
+    /// Playwright's `fill`: puts `value` into the field once it takes one.
+    async fn fill(
+        &self,
+        engine: &Engine,
+        field: &str,
+        value: &str,
+        deadline: Deadline,
+    ) -> Result<(), HostError> {
+        loop {
+            let answer = self
+                .ask_about(engine, FILL, field, &[value.into()])
+                .await
+                .map_err(refused)?;
+            let reason = match answer.as_str() {
+                Some("done") => return Ok(()),
+                // The field is selected and focused; the keys do the rest.
+                Some("needsinput") if value.is_empty() => return self.key_press("Delete").await,
+                Some("needsinput") => {
+                    return self.insert_text(value).await.map_err(HostError::execution);
+                }
+                Some("error:notconnected") | None => {
+                    return Err(HostError::execution("Element is not attached to the DOM"));
+                }
+                Some(reason) => reason,
+            };
+            if self.clock.monotonic() >= deadline.end {
+                let message = format!(
+                    "elementHandle.fill: Timeout {}ms exceeded. Playwright last saw: {reason}.",
+                    deadline.ms
+                );
+                return Err(too_late(message, deadline.ms));
             }
-        };
-        let answer = self
-            .call("Runtime.callFunctionOn", params)
-            .await
-            .map_err(refused)?;
-        match answer["result"]["objectId"].as_str() {
-            Some(field) => Ok((engine, field.to_owned())),
-            None => Err(not_editable(
-                "The target is not an enabled text field, so no text was typed.",
-            )),
+            self.clock.sleep(POLL).await;
         }
     }
 
@@ -554,10 +795,7 @@ impl Tab {
                 )
                 .await?;
             if whole == true {
-                self.ask_about(&engine, FILL, &field, &[text.into()])
-                    .await
-                    .map_err(refused)?;
-                return Ok(());
+                return self.fill(&engine, &field, &text, deadline).await;
             }
         }
         let left = deadline.end.saturating_sub(self.clock.monotonic());
@@ -608,18 +846,23 @@ impl Tab {
             Value::Bool(true) => Ok(()),
             _ => Err(HostError::execution(lost_focus(text, sent))),
         };
-        if let Some(named) = clear {
-            require(0).await?;
-            // Its keys select nothing on a Mac.
-            if named || cfg!(target_os = "macos") {
-                self.ask_about(engine, SELECT_TEXT, field, &[])
-                    .await
-                    .map_err(refused)?;
-            } else {
-                self.key_press("ControlOrMeta+A").await?;
+        match clear {
+            // A named field is emptied as it is, focused or not.
+            Some(true) => self.fill(engine, field, "", deadline).await?,
+            Some(false) => {
                 require(0).await?;
+                // Its keys select nothing on a Mac.
+                if cfg!(target_os = "macos") {
+                    self.ask_about(engine, SELECT_TEXT, field, &[])
+                        .await
+                        .map_err(refused)?;
+                } else {
+                    self.key_press("ControlOrMeta+A").await?;
+                    require(0).await?;
+                }
+                self.key_press("Delete").await?;
             }
-            self.key_press("Delete").await?;
+            None => {}
         }
         let mut sent = 0;
         let mut rest = text;
@@ -671,17 +914,23 @@ impl Tab {
             input.delta_y.unwrap_or_default(),
         );
         match self.target(asked(input)).await? {
-            Some(target) => {
+            Some(target) => loop {
                 let (engine, object) = self.ready("evaluate", &target, &[], deadline).await?;
-                self.ask_about(
+                let by = [x.into(), y.into()];
+                let scrolling = self.ask_about(
                     &engine,
                     "function(node, x, y) { node.scrollBy(x, y); }",
                     &object,
-                    &[x.into(), y.into()],
-                )
-                .await
-                .map_err(refused)?;
-            }
+                    &by,
+                );
+                match scrolling.await {
+                    Ok(_) => break,
+                    Err(error) if gone(&error) => {
+                        self.again("evaluate", &target, "", deadline).await?;
+                    }
+                    Err(error) => return Err(refused(error)),
+                }
+            },
             None => {
                 let expression = format!("scrollBy({x}, {y})");
                 self.call("Runtime.evaluate", json!({ "expression": expression }))
@@ -692,46 +941,62 @@ impl Tab {
         Ok(())
     }
 
+    async fn choose(
+        &self,
+        engine: &Engine,
+        object: &str,
+        values: &[String],
+    ) -> Result<Chosen, CdpError> {
+        let options = self
+            .ask_about(
+                engine,
+                "function(node) { return node.tagName === 'SELECT' \
+                 ? Array.from(node.options, ({ value, label }) => ({ value, label })) : null; }",
+                object,
+                &[],
+            )
+            .await?;
+        let Some(options) = options.as_array() else {
+            return Ok(Chosen::NotASelect);
+        };
+        let wanted: Vec<Value> = values.iter().map(|entry| choice(options, entry)).collect();
+        let selected = self
+            .ask_about(engine, SELECT, object, &[json!(wanted)])
+            .await?;
+        Ok(match selected.as_str() {
+            None => Chosen::Selected(selected),
+            Some("error:optionnotenabled") => {
+                Chosen::NotYet("option being selected is not enabled")
+            }
+            Some(_) => Chosen::NotYet("did not find some options"),
+        })
+    }
+
     async fn select(&self, input: &Input, deadline: Deadline) -> Result<Value, HostError> {
         let Some(target) = self.target(asked(input)).await? else {
             return Err(HostError::execution(
                 "Provide exactly one of selector or locator.",
             ));
         };
-        let (engine, object) = self.ready("selectOption", &target, &[], deadline).await?;
-        let options = self
-            .on(
-                &object,
-                "function() { return this.tagName === 'SELECT' \
-                 ? Array.from(this.options, ({ value, label }) => ({ value, label })) : null; }",
-            )
-            .await?;
-        let Some(options) = options.as_array() else {
-            return Err(not_editable(
-                "This element is not a <select>. Click a custom dropdown, then click its option.",
-            ));
-        };
-        let wanted: Vec<Value> = input
-            .values
-            .iter()
-            .map(|entry| choice(options, entry))
-            .collect();
         loop {
-            let selected = self
-                .ask_about(&engine, SELECT, &object, &[json!(wanted)])
-                .await
-                .map_err(refused)?;
-            let reason = match selected.as_str() {
-                None => return Ok(json!({ "selected": selected })),
-                Some("error:optionnotenabled") => "option being selected is not enabled",
-                Some(_) => "did not find some options",
+            let (engine, object) = self.ready("selectOption", &target, &[], deadline).await?;
+            self.expect_navigation();
+            let reason = match self.choose(&engine, &object, &input.values).await {
+                Ok(Chosen::Selected(selected)) => {
+                    self.arrived().await?;
+                    return Ok(json!({ "selected": selected }));
+                }
+                Ok(Chosen::NotASelect) => {
+                    return Err(not_editable(
+                        "This element is not a <select>. Click a custom dropdown, then click its option.",
+                    ));
+                }
+                Ok(Chosen::NotYet(reason)) => reason,
+                Err(error) if gone(&error) => "",
+                Err(error) => return Err(refused(error)),
             };
-            if self.clock.monotonic() >= deadline.end {
-                return Err(self
-                    .not_in_time("selectOption", &target, reason, deadline)
-                    .await);
-            }
-            self.clock.sleep(POLL).await;
+            self.again("selectOption", &target, reason, deadline)
+                .await?;
         }
     }
 
@@ -750,14 +1015,46 @@ impl Tab {
                 "No file picker is open. Click the page's upload control first, or pass the file input's locator.",
             ));
         };
-        let (_, object) = self.ready("setInputFiles", &target, &[], deadline).await?;
-        self.call(
-            "DOM.setFileInputFiles",
-            json!({ "files": input.paths, "objectId": object }),
-        )
-        .await
-        .map_err(refused)?;
-        Ok(())
+        // The browser would attach an empty file for one that is not there.
+        let (mut files, mut directories) = (0, 0);
+        for path in &input.paths {
+            let Ok(found) = tokio::fs::metadata(path).await else {
+                return Err(HostError::execution(format!(
+                    "ENOENT: no such file or directory, stat '{path}'"
+                )));
+            };
+            if found.is_dir() {
+                directories += 1;
+            } else {
+                files += 1;
+            }
+        }
+        if directories > 1 {
+            return Err(HostError::execution(
+                "Multiple directories are not supported",
+            ));
+        }
+        if directories > 0 && files > 0 {
+            return Err(HostError::execution(
+                "File paths must be all files or a single directory",
+            ));
+        }
+        let kind = [(files > 1).into(), (directories > 0).into()];
+        loop {
+            let (engine, object) = self.ready("setInputFiles", &target, &[], deadline).await?;
+            let set = async {
+                let input_element = self.hold_about(&engine, FILE_INPUT, &object, &kind).await?;
+                let params = json!({ "files": input.paths, "objectId": input_element });
+                self.call("DOM.setFileInputFiles", params).await
+            };
+            match set.await {
+                Ok(_) => return Ok(()),
+                Err(error) if gone(&error) => {
+                    self.again("setInputFiles", &target, "", deadline).await?;
+                }
+                Err(error) => return Err(refused(error)),
+            }
+        }
     }
 
     async fn drag(&self, input: &Input, deadline: Deadline) -> Result<(), HostError> {
@@ -766,42 +1063,39 @@ impl Tab {
         let (Some(from), Some(to)) = (from, to) else {
             return Err(HostError::execution("Provide a source and a target."));
         };
-        let (x, y) = self.point("hover", &from, deadline).await?;
-        self.show_pointer((x, y), false).await;
-        self.mouse(json!({ "type": "mouseMoved", "x": x, "y": y }))
-            .await?;
+        let at = self.point("hover", &from, deadline).await?;
+        self.show_pointer(at, false).await;
+        let at = self.move_onto("hover", &from, at, deadline).await?;
+        let mut undo = Undo {
+            tab: self,
+            calls: Vec::new(),
+        };
         // A drag of the page's own is handed to us, to drop it ourselves.
         self.take_drag();
         self.call("Input.setInterceptDrags", json!({ "enabled": true }))
             .await
             .map_err(HostError::execution)?;
-        let dragged = self.drag_from((x, y), &to, deadline).await;
-        let _ = self
-            .call("Input.setInterceptDrags", json!({ "enabled": false }))
-            .await;
-        dragged
-    }
-
-    async fn drag_from(
-        &self,
-        (x, y): (f64, f64),
-        to: &Target,
-        deadline: Deadline,
-    ) -> Result<(), HostError> {
-        let left = |x, y, kind: &str| {
+        undo.calls
+            .push(("Input.setInterceptDrags", json!({ "enabled": false })));
+        let left = |(x, y): (f64, f64), kind: &str| {
             json!({
                 "type": kind, "x": x, "y": y,
                 "button": "left", "buttons": 1, "clickCount": 1,
             })
         };
-        self.mouse(left(x, y, "mousePressed")).await?;
-        let (end_x, end_y) = self.point("hover", to, deadline).await?;
-        self.show_pointer((end_x, end_y), false).await;
+        self.mouse(left(at, "mousePressed")).await?;
+        // Given up, the button is let go outside the page, where it clicks
+        // nothing.
+        let mut outside = left((-1.0, -1.0), "mouseReleased");
+        outside["buttons"] = 0.into();
+        undo.calls.push(("Input.dispatchMouseEvent", outside));
+        let end = self.point("hover", &to, deadline).await?;
+        self.show_pointer(end, false).await;
         // Moves on the way, so that the page sees the drag.
         for step in 1..=5 {
             let part = f64::from(step) / 5.0;
-            let at = (x + (end_x - x) * part, y + (end_y - y) * part);
-            self.mouse(left(at.0, at.1, "mouseMoved")).await?;
+            let on_the_way = (at.0 + (end.0 - at.0) * part, at.1 + (end.1 - at.1) * part);
+            self.mouse(left(on_the_way, "mouseMoved")).await?;
         }
         // The drag is told of a moment after the move that started it.
         self.clock.sleep(POLL).await;
@@ -809,14 +1103,15 @@ impl Tab {
             for kind in ["dragEnter", "dragOver", "drop"] {
                 self.call(
                     "Input.dispatchDragEvent",
-                    json!({ "type": kind, "x": end_x, "y": end_y, "data": data }),
+                    json!({ "type": kind, "x": end.0, "y": end.1, "data": data }),
                 )
                 .await
                 .map_err(HostError::execution)?;
             }
         }
-        let mut release = left(end_x, end_y, "mouseReleased");
+        let mut release = left(end, "mouseReleased");
         release["buttons"] = 0.into();
+        undo.calls.pop();
         self.mouse(release).await
     }
 
@@ -915,10 +1210,8 @@ impl Tab {
         self.recorded(action, async {
             // A page that stops answering must not hold the tab.
             let limit = Duration::from_millis(ms.saturating_add(1_000));
-            match timeout(&*self.clock, limit, self.until_dialog(done)).await {
-                Some(Some(done)) => done,
-                // A dialog it opened is for `preview_dialog` to answer.
-                Some(None) => Ok(Value::Object(serde_json::Map::new())),
+            match timeout(&*self.clock, limit, done).await {
+                Some(done) => done,
                 None => Err(too_late(
                     format!("The page did not answer within {ms}ms."),
                     ms,
@@ -931,8 +1224,8 @@ impl Tab {
     /// Waits until every condition of a `preview_wait_for` holds.
     pub(crate) async fn wait_until(&self, input: &Input) -> Result<Value, HostError> {
         let ms = input.limit();
-        let target = self.target(asked(input)).await?;
         let holds = async {
+            let target = self.target(asked(input)).await?;
             loop {
                 let mut all = true;
                 if let Some(target) = &target {

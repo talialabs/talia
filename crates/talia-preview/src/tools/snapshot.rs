@@ -248,8 +248,9 @@ pub(super) async fn answer(
     page.shift_remove("toolIcon");
     let png = if include_image || keep {
         let Some(png) = pixels(&screenshot) else {
-            return Err(ToolError::InvalidArguments(
-                "Preview snapshot did not contain requested PNG pixels.".to_owned(),
+            return Err(ToolError::orchestrator(
+                "invalid_request",
+                "Preview snapshot did not contain requested PNG pixels.",
             ));
         };
         Some(png)

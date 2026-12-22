@@ -51,6 +51,11 @@ Playwright's own page-side engine (`data/playwright/`, copied from the pinned pl
 tree and the selector language are upstream's. Passwords and hidden values are masked in what is
 read (`browser/masking.rs`, `browser/snapshot.rs`). Keys are pressed from Playwright's US layout.
 
+As Playwright does, a click waits for the page it asks for, looks again once the pointer is over
+its target, and a target is looked for again after a navigation. A click that opens a dialog
+returns at once and ends when the dialog is answered; anything else waits out its time, as
+upstream. What covers a target is never told: it can be a password field with its value.
+
 Less than upstream:
 
 - A frame of another site (out of process) is left empty in a snapshot and cannot be acted in.
@@ -58,6 +63,4 @@ Less than upstream:
 - `upload` needs the file input's locator: no file picker is intercepted, so `preview_status`
   never reports one.
 - The covering element is checked for in the main frame only.
-- A click or a key that opens a dialog returns at once; what was still held down then is not
-  released.
 - Recordings (`preview_recording_start`, `_stop`), downloads and HTTP sign-in are not built.
