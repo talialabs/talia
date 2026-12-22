@@ -11,10 +11,12 @@ use http_body_util::{BodyExt as _, Full, Limited};
 use hyper::body::Bytes;
 use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE};
 use hyper::{Method, Request};
+use hyper_rustls::builderstates::WantsSchemes;
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioExecutor;
+use rustls::crypto::CryptoProvider;
 use talia_prims::{Clock, timeout};
 use url::Url;
 
@@ -51,13 +53,29 @@ pub(crate) struct Http(OnceLock<Option<Pool>>);
 )]
 fn connect() -> Option<Pool> {
     let provider = Arc::new(rustls::crypto::ring::default_provider());
-    let connector = HttpsConnectorBuilder::new()
-        .with_provider_and_native_roots(provider)
-        .map_err(|error| tracing::warn!(%error, "no TLS for the usage limit sources"))
-        .ok()?
-        .https_or_http()
-        .enable_http1()
-        .build();
+    let native = HttpsConnectorBuilder::new().with_provider_and_native_roots(Arc::clone(&provider));
+    pool(native, provider)
+}
+
+/// On a machine with no certificates of its own `http://` still works, and
+/// `https://` finds nothing to trust.
+fn pool(
+    native: io::Result<HttpsConnectorBuilder<WantsSchemes>>,
+    provider: Arc<CryptoProvider>,
+) -> Option<Pool> {
+    let builder = match native {
+        Ok(builder) => builder,
+        Err(error) => {
+            tracing::warn!(%error, "no certificates to trust for the usage limit sources");
+            let config = rustls::ClientConfig::builder_with_provider(provider)
+                .with_safe_default_protocol_versions()
+                .ok()?
+                .with_root_certificates(rustls::RootCertStore::empty())
+                .with_no_client_auth();
+            HttpsConnectorBuilder::new().with_tls_config(config)
+        }
+    };
+    let connector = builder.https_or_http().enable_http1().build();
     Some(Client::builder(TokioExecutor::new()).build(connector))
 }
 
@@ -148,5 +166,33 @@ impl Http {
         timeout(clock, ask.limit, answer)
             .await
             .unwrap_or(Err(Failure::Timeout))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+
+    #[tokio::test]
+    #[allow(deprecated, reason = "as `connect` does")]
+    async fn without_the_system_s_certificates_plain_addresses_are_still_asked() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let _ = socket.read(&mut [0; 1024]).await.unwrap();
+            let answer = b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok";
+            socket.write_all(answer).await.unwrap();
+        });
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let none = io::Error::other("no native root CA certificates found");
+        let pool = pool(Err(none), provider).unwrap();
+        let request = Request::get(format!("http://{address}/"));
+        let request = request.body(Full::new(Bytes::new())).unwrap();
+        let response = pool.request(request).await.unwrap();
+        assert!(response.status().is_success());
     }
 }
