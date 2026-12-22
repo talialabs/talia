@@ -130,6 +130,8 @@ try {
   await send(a, asked, "PARITY HOLD");
   await watched.until("the turn holds", ({ messages }) => messages.some((message) => message.text === "Holding until interrupted."));
   step("asked: accepted mid-turn", await a.call("threadHandoff.start", { threadId: asked, environmentId, turnItemId: card?.id }));
+  // The event can reach a watcher after the call that made it has answered.
+  await watched.until("the request is accepted", ({ thread }) => thread.handoff?.acceptedAt !== undefined);
   step("asked: while it waits", handoffEvents(watched.events()));
   const run = watched.now().runs.find((found) => found.status === "running");
   await dispatch(a, { type: "run.interrupt", threadId: asked, runId: run?.id });
