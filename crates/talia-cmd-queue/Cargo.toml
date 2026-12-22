@@ -20,7 +20,7 @@ talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
 talia-rules = { path = "../talia-rules" }
 tokio.workspace = true
-tokio-util.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 
 [dev-dependencies]

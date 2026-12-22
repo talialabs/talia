@@ -59,22 +59,20 @@ async fn the_queue_goes_on_when_the_checkpoint_cannot_be_captured() {
     assert_eq!(world.writes().len(), 1);
 }
 
-/// The database closes next, and what waits must not look at it any more.
+/// The capture settles while the server stops; the log may be closed already.
 #[tokio::test]
-async fn nothing_waits_for_a_checkpoint_once_the_server_stops() {
+async fn a_stop_ends_the_wait_for_a_checkpoint() {
     let answer = answer("completed");
     let world = World::of(&answer);
     world.log.stored.forget_recorded();
     let event = ended_without_checkpoint(&answer);
     world.queue.handle(&event).await.unwrap();
-    tokio::task::yield_now().await;
-    world.queue.stop();
+
+    world.queue.stop().await;
     let capture = format!("effect:checkpoint.capture:{RUN_1}");
     world.log.settle(&capture, "failed");
-    for _ in 0..20 {
-        tokio::task::yield_now().await;
-    }
-    assert!(world.writes().is_empty(), "started while stopping");
+    tokio::task::yield_now().await;
+    assert!(world.writes().is_empty(), "the queue moved after the stop");
 }
 
 /// `completed`, where the queued run is on another provider thread than the

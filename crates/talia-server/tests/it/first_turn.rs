@@ -8,11 +8,14 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_contracts::OrchestrationV2ThreadStreamItem;
-use talia_contracts_rpc::{OrchestrationDispatchCommandRpc, ProjectsMutateRpc};
+use talia_contracts_rpc::{
+    OrchestrationDispatchCommandRpc, OrchestrationGetFullThreadDiffRpc,
+    OrchestrationGetTurnDiffRpc, ProjectsMutateRpc,
+};
 use talia_store::rusqlite::{Connection, OpenFlags};
 
 use crate::client::Client;
-use crate::server::{Home, Server};
+use crate::server::{Home, Server, command};
 
 /// Shorter than the client's patience, to say what is stored instead.
 const LONGEST_WAIT: Duration = Duration::from_secs(15);
@@ -258,6 +261,39 @@ impl<'a> Watch<'a> {
         .await;
         over(&self.items).expect("an end")
     }
+
+    /// Waits until the checkpoint of a run that has ended is stored.
+    async fn captured(&mut self, client: &mut Client, run: &str) -> Value {
+        let checkpoint = |items: &[Value]| {
+            // Stored records come first, later ones as events.
+            let sent = items.iter().map(|item| match &item["event"]["type"] {
+                Value::String(kind) if kind == "checkpoint.captured" => {
+                    vec![item["event"]["payload"].clone()]
+                }
+                _ => match find(item, "checkpoints") {
+                    Some(Value::Array(stored)) => stored.clone(),
+                    _ => Vec::new(),
+                },
+            });
+            sent.flatten().find(|checkpoint| checkpoint["runId"] == run)
+        };
+        self.until(client, &format!("checkpoint of {run}"), |items| {
+            checkpoint(items).is_some()
+        })
+        .await;
+        checkpoint(&self.items).expect("a checkpoint")
+    }
+}
+
+/// The first value of that name anywhere in a JSON value.
+fn find<'a>(value: &'a Value, name: &str) -> Option<&'a Value> {
+    match value {
+        Value::Object(fields) => fields
+            .get(name)
+            .or_else(|| fields.values().find_map(|value| find(value, name))),
+        Value::Array(items) => items.iter().find_map(|value| find(value, name)),
+        _ => None,
+    }
 }
 
 struct Steps<'a> {
@@ -290,7 +326,7 @@ impl Steps<'_> {
         }
     }
 
-    async fn create_project_and_thread(&mut self) {
+    async fn create_project(&mut self) {
         let project = self
             .client
             .call::<ProjectsMutateRpc>(json!({
@@ -305,6 +341,10 @@ impl Steps<'_> {
             self.client.report,
             self.trouble()
         );
+    }
+
+    async fn create_project_and_thread(&mut self) {
+        self.create_project().await;
         self.dispatch(json!({
             "type": "thread.create", "createdBy": "user", "creationSource": "web",
             "commandId": "command-thread", "threadId": THREAD, "projectId": PROJECT,
@@ -434,11 +474,17 @@ async fn a_thread_from_the_first_message_to_a_restart() {
     for text in ["You said: Hello", "It said hi.", "You said: Are you there?"] {
         assert!(shown.contains(text), "{text} is not in {shown}");
     }
+    for run in [&hello, &tool, &wait, &after] {
+        // The project is not a repository.
+        let checkpoint = watch.captured(&mut path.client, run).await;
+        assert_eq!(checkpoint["status"], "missing", "{checkpoint}");
+    }
     let again = path.send("again", "After the restart").await;
     let end = watch.ended(&mut path.client, &again).await;
     assert_eq!(end, "completed", "{}", path.trouble());
     let shown = talia_json::stringify(&json!(watch.items));
     assert!(shown.contains("You said: After the restart"), "{shown}");
+    watch.captured(&mut path.client, &again).await;
     let log = server.log.clone();
     drop(path);
     server.stop().await;
@@ -650,4 +696,211 @@ async fn a_turn_cut_off_by_a_killed_server() {
 #[tokio::test]
 async fn a_turn_cut_off_by_an_orderly_stop() {
     restart_in_the_middle_of_a_turn(false).await;
+}
+
+/// Runs git as its user would, with nothing of the machine's configuration.
+fn git(home: &Home, args: &[&str]) -> String {
+    let done = std::process::Command::new("git")
+        .args(["-c", "user.name=Test", "-c", "user.email=test@example.com"])
+        .args(args)
+        .current_dir(home.project())
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        .env("HOME", home.path().join("home"))
+        .output()
+        .expect("git");
+    assert!(
+        done.status.success(),
+        "{args:?}: {}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+    String::from_utf8(done.stdout).expect("text")
+}
+
+#[tokio::test]
+async fn what_a_turn_changed_in_a_repository() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let project = home.project();
+    std::fs::write(project.join("mine.txt"), "mine\n").expect("a file");
+    std::fs::write(project.join(".gitignore"), "*.log\n").expect("a file");
+    git(&home, &["init", "-q", "-b", "main"]);
+    git(&home, &["add", "-A"]);
+    git(&home, &["commit", "-qm", "base"]);
+    // The user's own work, not committed and staged in part.
+    std::fs::write(project.join("mine.txt"), "mine\nmore\n").expect("a file");
+    git(&home, &["add", "mine.txt"]);
+    let status = git(&home, &["status", "--porcelain=v2"]);
+
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let files = |checkpoint: &Value| {
+        assert_eq!(checkpoint["status"], "ready", "{checkpoint}");
+        let files = checkpoint["files"].as_array().expect("files").iter();
+        files
+            .map(|file| {
+                format!(
+                    "{} +{} -{}",
+                    file["path"].as_str().unwrap_or("?"),
+                    file["additions"],
+                    file["deletions"]
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+
+    // The second is sent while the first may still be captured.
+    let first = path.send("first", "write first.txt").await;
+    let end = watch.ended(&mut path.client, &first).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    let second = path.send("second", "write second.txt").await;
+    let end = watch.ended(&mut path.client, &second).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    let ignored = path.send("ignored", "write noise.log").await;
+    let checkpoint = watch.captured(&mut path.client, &first).await;
+    assert_eq!(files(&checkpoint), ["first.txt +1 -0"]);
+    let checkpoint = watch.captured(&mut path.client, &second).await;
+    assert_eq!(files(&checkpoint), ["second.txt +1 -0"]);
+    let checkpoint = watch.captured(&mut path.client, &ignored).await;
+    assert_eq!(files(&checkpoint), Vec::<String>::new());
+
+    for (from, to, wanted) in [
+        (0, 1, vec!["first.txt"]),
+        (1, 2, vec!["second.txt"]),
+        (2, 3, vec![]),
+    ] {
+        let input = json!({"threadId": THREAD, "fromTurnCount": from, "toTurnCount": to});
+        let answer = path.client.call::<OrchestrationGetTurnDiffRpc>(input).await;
+        let diff = answer.unwrap_or_else(|| panic!("no diff:\n{}", path.trouble()));
+        assert_eq!(changed(&diff.diff), wanted);
+    }
+    let input = json!({"threadId": THREAD, "toTurnCount": 3});
+    let answer = path
+        .client
+        .call::<OrchestrationGetFullThreadDiffRpc>(input)
+        .await;
+    let diff = answer.unwrap_or_else(|| panic!("no diff:\n{}", path.trouble()));
+    assert_eq!(changed(&diff.diff), ["first.txt", "second.txt"]);
+
+    let log = server.log.clone();
+    drop(path);
+    server.stop().await;
+    let problems = Stored::read(&home).problems(&log.text());
+    assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
+    // The user's index, branch and files are as they were.
+    let after = git(&home, &["status", "--porcelain=v2"]);
+    let added = "? first.txt\n? second.txt\n";
+    assert_eq!(after, format!("{status}{added}"));
+    assert_eq!(git(&home, &["stash", "list"]), "");
+    assert_eq!(git(&home, &["branch", "-a"]), "* main\n");
+}
+
+/// The files a patch names.
+fn changed(patch: &str) -> Vec<&str> {
+    patch
+        .lines()
+        .filter_map(|line| line.strip_prefix("diff --git a/")?.split(" b/").next())
+        .collect()
+}
+
+/// A `git` that does not name the branch while the file `HOLD_GIT` names
+/// exists, so that a workspace stays in preparation.
+const HELD_GIT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/held-git");
+
+/// Ends the server while a new thread's first run is being prepared, and looks
+/// at the thread in the next one.
+async fn restart_during_preparation(killed: bool) {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let hold = home.path().join("hold-git");
+    let reached = home.path().join("hold-git.reached");
+    let mut held = command(&home);
+    let real = std::env::var("PATH").unwrap_or_default();
+    held.env("PATH", format!("{HELD_GIT}:{real}"))
+        .env("HOLD_GIT", &hold);
+    let server = Server::spawn(held).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project().await;
+    let repository = std::process::Command::new("git")
+        .args(["init", "--quiet"])
+        .current_dir(home.project())
+        .status();
+    assert!(repository.is_ok_and(|status| status.success()));
+    std::fs::write(&hold, "").expect("the hold");
+    let launch = json!({
+        "commandId": "command-launch", "projectId": PROJECT, "threadId": THREAD,
+        "title": "A thread",
+        "modelSelection": {"instanceId": "claudeAgent", "model": "claude-sonnet-4-6"},
+        "runtimeMode": "full-access", "interactionMode": "default",
+        "workspaceStrategy": {"type": "root"},
+        "initialMessage": {"messageId": "message-first", "text": "Hello", "attachments": []},
+    });
+    let id = path
+        .client
+        .request("orchestration.launchThread", launch)
+        .await;
+    let answer = path.client.next(&id).await;
+    assert_eq!(answer["exit"]["_tag"], "Success", "{answer}");
+    let waited = tokio::time::timeout(LONGEST_WAIT, async {
+        while !reached.exists() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    });
+    assert!(waited.await.is_ok(), "no git:\n{}", path.trouble());
+    let run = Stored::read(&home)
+        .events
+        .iter()
+        .find(|(kind, _)| kind == "run.created")
+        .and_then(|(_, payload)| payload["id"].as_str().map(str::to_owned))
+        .expect("a run");
+
+    drop(path);
+    if killed {
+        server.kill().await;
+        assert_eq!(Stored::read(&home).run(&run), ["preparing"]);
+    } else {
+        server.stop().await;
+    }
+    // The held `git` of a killed server ends by itself once nothing holds it.
+    std::fs::remove_file(&hold).expect("the hold");
+
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    let stored = Stored::read(&home);
+    assert_eq!(
+        stored.run(&run),
+        ["preparing", "cancelled"],
+        "{}",
+        path.trouble()
+    );
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let after = path.send("after", "Are you there?").await;
+    let end = watch.ended(&mut path.client, &after).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    drop(path);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_preparation_cut_off_by_a_killed_server() {
+    restart_during_preparation(true).await;
+}
+
+#[tokio::test]
+async fn a_preparation_cut_off_by_an_orderly_stop() {
+    restart_during_preparation(false).await;
 }

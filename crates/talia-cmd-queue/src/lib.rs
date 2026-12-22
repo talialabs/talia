@@ -17,6 +17,7 @@ use talia_kernel::{
 use talia_model::*;
 use talia_provider::AdapterCatalog;
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 
 mod commit;
 mod common;
@@ -57,8 +58,9 @@ struct Shared {
     rewinds: Mutex<HashMap<ThreadId, Arc<RewindStart>>>,
     /// Completed runs whose checkpoint capture is being waited for.
     captures: Mutex<HashSet<RunId>>,
-    /// Ends what still waits. The next server starts the queues again.
-    stopping: CancellationToken,
+    /// What waits for an effect, until the server stops.
+    waits: TaskTracker,
+    stop: CancellationToken,
 }
 
 /// The queue of every thread. Clones share it.
@@ -75,25 +77,9 @@ impl Queue {
             services,
             rewinds: Mutex::default(),
             captures: Mutex::default(),
-            stopping: CancellationToken::new(),
+            waits: TaskTracker::new(),
+            stop: CancellationToken::new(),
         }))
-    }
-
-    /// Nothing starts by itself any more.
-    pub fn stop(&self) {
-        self.0.stopping.cancel();
-    }
-
-    /// Work that waits for an effect to end, until the server stops.
-    fn wait(&self, work: impl Future<Output = ()> + Send + 'static) {
-        let stopping = self.0.stopping.clone();
-        tokio::spawn(async move {
-            tokio::select! {
-                biased;
-                () = stopping.cancelled() => {}
-                () = work => {}
-            }
-        });
     }
 
     fn services(&self) -> &Services {
@@ -106,6 +92,22 @@ impl Queue {
 
     fn captures(&self) -> MutexGuard<'_, HashSet<RunId>> {
         locked(&self.0.captures)
+    }
+
+    /// Work that goes on after the call, until [`Self::stop`].
+    fn later(&self, work: impl Future<Output = ()> + Send + 'static) {
+        let stop = self.0.stop.clone();
+        self.0.waits.spawn(async move {
+            stop.run_until_cancelled(work).await;
+        });
+    }
+
+    /// Ends what waits for an effect, as the end of upstream's scope does. What
+    /// is still queued is for the recovery at the next start.
+    pub async fn stop(&self) {
+        self.0.stop.cancel();
+        self.0.waits.close();
+        self.0.waits.wait().await;
     }
 }
 
@@ -164,11 +166,12 @@ impl Feature for CmdQueue {
             delegation: app.wants::<dyn DelegationHooks>(),
         });
         app.reactor(Arc::new(queue.clone()));
-        app.on_stop({
-            let queue = queue.clone();
-            move || {
-                queue.stop();
-                async { Ok(()) }
+        let waits = queue.clone();
+        app.on_stop(move || {
+            let waits = waits.clone();
+            async move {
+                waits.stop().await;
+                Ok(())
             }
         });
         app.provides::<dyn QueueControl>(Arc::new(queue));

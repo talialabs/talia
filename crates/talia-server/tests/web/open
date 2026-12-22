@@ -4,6 +4,11 @@
 #
 #   scripts/heavy crates/talia-server/tests/web/open <talia binary | upstream> [--out <directory>]
 #
+# `--real-claude <program>` holds the conversation with the installed `claude`
+# instead of the scripted one: real answers of a small model, which cost a little,
+# with the login of the folder TALIA_REAL_CLAUDE_CONFIG_DIR and none of its
+# settings, hooks, plugins or MCP servers (`real-claude.mjs` checks that).
+#
 # With `upstream` it does the same on upstream's own server, to compare with.
 # Pictures and the calls (JSON) go to the directory, by default a temporary one.
 set -euo pipefail
