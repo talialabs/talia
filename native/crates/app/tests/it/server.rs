@@ -3,7 +3,7 @@
 use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
-use talia_native::app::conversation::Loaded;
+use talia_native::app::conversation::{Loaded, Opened};
 use talia_native::app::{App, Main, Screen};
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
@@ -310,6 +310,21 @@ fn pictures_access_the_queue_and_branches() {
     until(&mut runtime, "the sent picture", |runtime| {
         let main = runtime.state.main().expect("the main screen");
         { main.sent_pictures().values() }.any(|one| matches!(one, Loaded::Ready(_)))
+    });
+    // A link to a file of the project reads it.
+    std::fs::write(home.path().join("project/notes.txt"), "one\ntwo\n").expect("a file");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        assert!(main.open_link("notes.txt:2"));
+    });
+    until(&mut runtime, "the file", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        let opened = main.opened_file("notes.txt");
+        matches!(opened, Some(Opened::Ready { lines, .. }) if lines.len() == 2)
+    });
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.close_surface("file:notes.txt");
     });
 
     // While a turn runs, Ctrl with Return queues; what waits is listed and can be removed.
