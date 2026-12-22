@@ -28,8 +28,9 @@ use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::AcpError;
-use crate::flavor::{Flavor, Outliving, Rewrite, Start};
+use crate::flavor::{Flavor, Outliving, Rewrite, Start, SubagentReport, SubagentStatus};
 use crate::js::Object;
+use crate::model::{CallStatus, ToolCall};
 use crate::session::{AcpAdapter, Host, Instance};
 
 /// Fails a test that waits for something which does not come.
@@ -476,6 +477,24 @@ impl Flavor for Plain {
 
     async fn outliving_subagents(&self, _native: &str) -> Vec<Outliving> {
         self.outliving.clone()
+    }
+
+    /// A call whose input names a session of a subagent is that subagent.
+    fn subagent(&self, call: &ToolCall) -> Option<SubagentReport> {
+        let input = call.data.get("rawInput")?;
+        let session = input.get("subagentSession")?.as_str()?;
+        Some(SubagentReport {
+            task: call.id.clone(),
+            prompt: "Read".to_owned(),
+            title: None,
+            model: None,
+            status: match call.status {
+                Some(CallStatus::Completed) => SubagentStatus::Completed,
+                _ => SubagentStatus::Running,
+            },
+            session: Some(session.to_owned()),
+            result: None,
+        })
     }
 
     fn steers_with_prompt(&self, _initialized: &Value) -> bool {
