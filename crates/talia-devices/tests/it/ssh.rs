@@ -118,6 +118,7 @@ impl World {
                 })
             }),
             working_directory: base,
+            expo_url: String::new(),
         };
         let app =
             assemble(&[&around, &devices]).map_err(|problems| anyhow::anyhow!("{problems:?}"))?;

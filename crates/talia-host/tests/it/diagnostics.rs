@@ -8,6 +8,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_app::{App, RpcError, RpcRequest};
 use talia_contracts_rpc as contract;
+use talia_store::rusqlite::Connection;
+use talia_store::{StateDir, Store};
 
 use crate::app;
 
@@ -84,9 +86,16 @@ async fn the_answers_upstream_gives_from_its_machine_have_its_form() {
     assert!(ours["databaseBytes"].as_u64() > Some(0));
     assert_eq!(ours["incrementalVacuumEnabled"], true);
 
+    assert_eq!(ours["canReclaim"], false);
     let request = RpcRequest::local("server.reclaimDatabaseSpace", json!({}));
     match app.rpc.call(request).await {
-        Err(RpcError::Fail(error)) => fits::<contract::DatabaseReclaimError>(&error),
+        Err(RpcError::Fail(error)) => {
+            fits::<contract::DatabaseReclaimError>(&error);
+            assert_eq!(
+                error["reason"],
+                "This database already shrinks on its own. Nothing to reclaim."
+            );
+        }
         other => panic!("{other:?}"),
     }
 }
@@ -127,6 +136,72 @@ async fn what_this_server_cannot_do_is_refused_in_upstreams_form() {
     assert_eq!(status, json!({"status": "missing", "version": "2026.12.2"}));
     let install = refused_stream(&app, "cloud.installRelayClient").await;
     fits::<contract::RelayClientInstallFailedError>(&install);
+}
+
+#[tokio::test]
+async fn an_old_database_is_rewritten_when_asked_and_the_status_says_so() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let state = StateDir::new(folder.path().join("userdata"));
+    let store = Store::open(talia_store::Options::new(state.clone())).await;
+    store.expect("a database").close().await;
+    let database = Connection::open(state.database()).expect("the database");
+    for pragma in [
+        "PRAGMA journal_mode = DELETE",
+        "PRAGMA auto_vacuum = NONE",
+        "VACUUM",
+        "PRAGMA journal_mode = WAL",
+    ] {
+        let mut statement = database.prepare(pragma).expect("a pragma");
+        let mut rows = statement.query([]).expect("run");
+        while rows.next().expect("a row").is_some() {}
+    }
+    let running = "INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, \
+                   provider, status, requested_at, payload_json) VALUES \
+                   ('r', 't', 1, 'codex', 'running', 'now', '{}')";
+    database.execute_batch(running).expect("a run");
+    let failure = state.path().join("reclaim-failed");
+    std::fs::write(&failure, "an earlier failure").expect("a file");
+    let app = app(folder.path(), json!({}), &[]).await;
+    let request = RpcRequest::local("server.getDatabaseStorage", json!({}));
+    let stop = request.cancelled.clone();
+    let (sender, mut items) = tokio::sync::mpsc::unbounded_channel();
+    let rpc = app.rpc.clone();
+    let watching = tokio::spawn(async move { rpc.stream(request, &mut Sink(sender)).await });
+    let before = items.recv().await.expect("a status");
+    assert_eq!(before["canReclaim"], true);
+    assert_eq!(before["incrementalVacuumEnabled"], false);
+    assert_eq!(before["reclaimFailure"], "an earlier failure");
+
+    let reclaim = RpcRequest::local("server.reclaimDatabaseSpace", json!({}));
+    match app.rpc.call(reclaim).await {
+        Err(RpcError::Fail(error)) => assert_eq!(
+            error["reason"],
+            "Wait until no agent works, then try again."
+        ),
+        other => panic!("{other:?}"),
+    }
+    let ended = "UPDATE orchestration_v2_projection_runs SET status = 'completed'";
+    database.execute_batch(ended).expect("the run ends");
+
+    let answered = answer(&app, "server.reclaimDatabaseSpace", json!({})).await;
+    assert_eq!(answered, Value::Null);
+
+    let after = loop {
+        let status = items.recv().await.expect("a status");
+        if status["canReclaim"] == false {
+            break status;
+        }
+    };
+    assert_eq!(after["incrementalVacuumEnabled"], true);
+    assert!(after.get("reclaimFailure").is_none(), "{after}");
+
+    // One left by an attempt before the database was repaired goes too.
+    std::fs::write(&failure, "an earlier failure").expect("a file");
+    let again = RpcRequest::local("server.reclaimDatabaseSpace", json!({}));
+    assert!(app.rpc.call(again).await.is_err());
+    assert!(!failure.exists());
+    stop.cancel();
+    assert!(watching.await.expect("joined").is_err());
 }
 
 #[tokio::test]
