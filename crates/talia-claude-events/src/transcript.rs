@@ -2,6 +2,8 @@
 //! in their threads (`workflowAgentTranscript.ts`, `workflowAgentAnswers.ts`
 //! and `projectSubagentTranscriptLine`).
 
+use std::collections::HashSet;
+
 use indexmap::IndexMap;
 use serde_json::Value;
 use talia_claude_cli::Message;
@@ -14,14 +16,80 @@ use crate::items::Status;
 use crate::output::{Output, non_execution_kind, tool_results};
 use crate::present::{mcp_presentation, tool_use_meta};
 use crate::session::ClaudeEvents;
-use crate::subagents::Said;
+use crate::subagents::{Change, Said};
 use crate::tools::{ToolCall, tool_uses};
+use crate::turn::TurnState;
 
 /// How long Claude may take to write the last lines of an agent that ended.
 pub(crate) const FLUSH_MS: i64 = 500;
 
 /// How often the transcripts of running agents are read.
 pub(crate) const POLL_MS: i64 = 1_000;
+
+/// How many times a subagent's transcript is looked for before giving up.
+const LOCATE_ATTEMPTS: u32 = 10;
+
+/// The transcripts of subagents that are read while they run.
+#[derive(Default)]
+pub(crate) struct Follows {
+    /// By task: until the first reply says the effort.
+    efforts: IndexMap<String, Effort>,
+    /// By task: `context: fork` skills, whose report only the file has.
+    forks: IndexMap<String, Fork>,
+}
+
+/// Where a subagent's transcript is, and how far it was read.
+struct Place {
+    native_thread_id: String,
+    cwd: Option<String>,
+    folder: Option<String>,
+    cursor: TranscriptCursor,
+}
+
+struct Effort {
+    place: Place,
+    run: Option<RunId>,
+    metadata: Metadata,
+    attempts: u32,
+    due: i64,
+}
+
+struct Fork {
+    place: Place,
+    /// The lines that showed, which the stream must not show again.
+    shown: HashSet<String>,
+    turn_ended: bool,
+    due: i64,
+}
+
+impl Follows {
+    pub fn due(&self) -> Option<i64> {
+        let efforts = self.efforts.values().map(|it| it.due);
+        efforts.chain(self.forks.values().map(|it| it.due)).min()
+    }
+
+    pub fn shows(&self, task: &str, uuid: &str) -> bool {
+        self.forks
+            .get(task)
+            .is_some_and(|fork| fork.shown.contains(uuid))
+    }
+
+    /// The fork reported: its lines come from the stream alone again.
+    pub fn end_fork(&mut self, task: &str) {
+        self.forks.shift_remove(task);
+    }
+}
+
+impl Place {
+    fn new(turn: &TurnState) -> Self {
+        Self {
+            native_thread_id: turn.native_thread_id.clone(),
+            cwd: turn.input().runtime_policy.cwd.clone(),
+            folder: None,
+            cursor: TranscriptCursor::default(),
+        }
+    }
+}
 
 /// The lines that are a message of the conversation; the harness's own notes
 /// and lines without an id, which could not be shown twice alike, are not.
@@ -138,6 +206,204 @@ impl Target<'_> {
 }
 
 impl ClaudeEvents {
+    fn locate(&self, place: &mut Place, task: &str) -> bool {
+        if place.folder.is_none()
+            && let Some(cwd) = &place.cwd
+        {
+            let found =
+                self.config
+                    .lookup
+                    .subagent_transcripts(Some(cwd), &place.native_thread_id, task);
+            place.folder = found;
+        }
+        place.folder.is_some()
+    }
+
+    /// `readSubagentTranscriptMetadata`: reads on to the first reply or to the
+    /// end of what is written. `false` if the file cannot be read.
+    fn read_metadata(&mut self, place: &mut Place, task: &str, known: &mut Metadata) -> bool {
+        let Some(folder) = place.folder.clone() else {
+            return false;
+        };
+        let lookup = std::sync::Arc::clone(&self.config.lookup);
+        while known.message.is_none() {
+            let cwd = place.cwd.as_deref();
+            let Some(read) = lookup.agent_transcript(cwd, &folder, task, place.cursor) else {
+                return false;
+            };
+            let advanced = read.cursor.offset != place.cursor.offset;
+            place.cursor = read.cursor;
+            for line in lines(&read.contents) {
+                metadata(known, &line);
+            }
+            if !read.truncated || !advanced {
+                break;
+            }
+        }
+        true
+    }
+
+    /// The effort a subagent's transcript says it ran with.
+    pub(crate) fn transcript_effort(&mut self, turn: &TurnState, task: &str) -> Option<String> {
+        let mut place = Place::new(turn);
+        let mut known = Metadata::default();
+        (self.locate(&mut place, task) && self.read_metadata(&mut place, task, &mut known))
+            .then_some(known.effort)
+            .flatten()
+    }
+
+    /// `followSubagentTranscriptEffort`: Claude writes the effort with the
+    /// first reply, so that a running subagent shows it before it ends.
+    pub(crate) fn follow_effort(&mut self, turn: &mut TurnState, task: &str) {
+        if !self.subagents.lacks_effort(task) || self.subagents.follows.efforts.contains_key(task) {
+            return;
+        }
+        let follow = Effort {
+            place: Place::new(turn),
+            run: self.subagents.run_of(task).flatten(),
+            metadata: Metadata::default(),
+            attempts: 0,
+            due: 0,
+        };
+        self.look_for_effort(turn, task, follow);
+    }
+
+    fn look_for_effort(&mut self, turn: &mut TurnState, task: &str, mut follow: Effort) {
+        let running =
+            self.subagents.is_running(task) && self.subagents.run_of(task).flatten() == follow.run;
+        if !running {
+            return;
+        }
+        follow.attempts += 1;
+        let located = self.locate(&mut follow.place, task);
+        if !located && follow.attempts >= LOCATE_ATTEMPTS {
+            return;
+        }
+        if located && !self.read_metadata(&mut follow.place, task, &mut follow.metadata) {
+            return;
+        }
+        if follow.metadata.message.is_none() {
+            follow.due = self.now.epoch_millis() + POLL_MS;
+            self.subagents
+                .follows
+                .efforts
+                .insert(task.to_owned(), follow);
+            return;
+        }
+        if let Some(effort) = follow.metadata.effort {
+            let change = Change {
+                effort: Some(effort),
+                only_if_running_in: Some(follow.run),
+                ..Change::new(task, Status::Running)
+            };
+            self.update_subagent(turn, change);
+        }
+    }
+
+    /// `followForkedSkillTranscript`: a `context: fork` skill's report is only
+    /// in its transcript, the stream never sends it.
+    pub(crate) fn follow_fork(&mut self, turn: &TurnState, task: &str) {
+        let follow = Fork {
+            place: Place::new(turn),
+            shown: HashSet::new(),
+            turn_ended: false,
+            due: self.now.epoch_millis() + POLL_MS,
+        };
+        self.subagents.follows.forks.insert(task.to_owned(), follow);
+    }
+
+    /// Shows what a forked skill's transcript gained.
+    pub(crate) fn read_fork(&mut self, task: &str) {
+        if !self.subagents.is_running(task) {
+            return;
+        }
+        let Some(mut fork) = self.subagents.follows.forks.shift_remove(task) else {
+            return;
+        };
+        if self.locate(&mut fork.place, task)
+            && let Some(folder) = fork.place.folder.clone()
+        {
+            let Fork {
+                place,
+                shown,
+                turn_ended,
+                ..
+            } = &mut fork;
+            self.read_transcript(&folder, task, &mut place.cursor, |events, line| {
+                let Some(line) = line else { return };
+                let Some(uuid) = str_of(&line, "uuid").map(js::trim) else {
+                    return;
+                };
+                if !shown.contains(uuid) {
+                    events.fork_line(task, &line);
+                    shown.insert(uuid.to_owned());
+                    *turn_ended = ends_turn(&line);
+                }
+            });
+        }
+        fork.due = self.now.epoch_millis() + POLL_MS;
+        self.subagents.follows.forks.insert(task.to_owned(), fork);
+    }
+
+    fn fork_line(&mut self, task: &str, line: &Value) {
+        let Some((thread, root, mut ordinal)) = self.subagents.thread_end(task) else {
+            return;
+        };
+        let mut calls = std::mem::take(&mut self.subagent_calls);
+        let mut target = Target {
+            thread: &thread,
+            root: &root,
+            ordinal: &mut ordinal,
+            calls: &mut calls,
+            stopped_at: None,
+        };
+        let replied = self.project_line(&mut target, line);
+        self.subagent_calls = calls;
+        self.subagents.set_thread_end(task, ordinal);
+        if replied {
+            let message = line.get("message");
+            let id = message.and_then(|it| str_of(it, "id")).map(str::to_owned);
+            let text = content(line).map(frames::text_of).unwrap_or_default();
+            self.subagents.replied(task, id, &text);
+        }
+    }
+
+    /// The follows that are due; `active` is the turn that runs.
+    pub(crate) fn run_follow_timers(&mut self, active: &mut Option<Box<TurnState>>) {
+        let now = self.now.epoch_millis();
+        let forks = self.subagents.follows.forks.iter();
+        let due: Vec<_> = forks
+            .filter(|(_, fork)| fork.due <= now)
+            .map(|(task, _)| task.clone())
+            .collect();
+        for task in due {
+            self.read_fork(&task);
+            if !self.subagents.is_running(&task) {
+                self.subagents.follows.forks.shift_remove(&task);
+            }
+        }
+        let efforts = self.subagents.follows.efforts.iter();
+        let due: Vec<_> = efforts
+            .filter(|(_, effort)| effort.due <= now)
+            .map(|(task, _)| task.clone())
+            .collect();
+        for task in due {
+            let Some(follow) = self.subagents.follows.efforts.shift_remove(&task) else {
+                continue;
+            };
+            let native = &follow.place.native_thread_id;
+            if let Some(turn) = active
+                .as_mut()
+                .filter(|turn| turn.native_thread_id == *native)
+            {
+                self.look_for_effort(turn, &task, follow);
+            } else if let Some(mut turn) = self.take_ended(native) {
+                self.look_for_effort(&mut turn, &task, follow);
+                self.keep_ended(turn);
+            }
+        }
+    }
+
     /// Reads what the file holds after `cursor`. `each` gets every line, and
     /// `None` where a replaced or shortened file is read again from the start.
     /// `None` if nothing could be read, else whether the end was reached.
