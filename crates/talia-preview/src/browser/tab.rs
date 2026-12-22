@@ -42,6 +42,8 @@ const TITLE_CHANGE: &str = include_str!("../../data/title_change.js");
 const MARK_LIMIT: usize = 256;
 /// How long a page may take to answer before its script counts as stuck.
 const PROBE: Duration = Duration::from_secs(1);
+/// How long a browser has to close a page (`PAGE_CLOSE_GRACE_MS`).
+pub(crate) const CLOSE_GRACE: Duration = Duration::from_secs(5);
 /// The longest result an agent's script may have.
 const MAX_EVALUATION_BYTES: usize = 64_000;
 
@@ -1294,27 +1296,31 @@ impl Tab {
             viewer.push(Output::Gone);
         }
         let recording = self.recording().take();
-        if let Some(recording) = recording {
-            self.discard(recording).await;
-        }
         let connection = &self.browser.connection;
         connection.forget(&self.session);
-        let closing = connection.send(
-            BROWSER,
-            "Target.closeTarget",
-            json!({ "targetId": self.target }),
-        );
-        let _ = closing.await;
-        if let Some(context) = &self.context
-            && context.pages.fetch_sub(1, Ordering::SeqCst) == 1
-        {
-            let disposing = connection.send(
+        let closed = async {
+            if let Some(recording) = recording {
+                self.discard(recording).await;
+            }
+            let closing = connection.send(
                 BROWSER,
-                "Target.disposeBrowserContext",
-                json!({ "browserContextId": context.id }),
+                "Target.closeTarget",
+                json!({ "targetId": self.target }),
             );
-            let _ = disposing.await;
-        }
+            let _ = closing.await;
+            if let Some(context) = &self.context
+                && context.pages.fetch_sub(1, Ordering::SeqCst) == 1
+            {
+                let disposing = connection.send(
+                    BROWSER,
+                    "Target.disposeBrowserContext",
+                    json!({ "browserContextId": context.id }),
+                );
+                let _ = disposing.await;
+            }
+        };
+        // A browser that does not answer must not hold whoever closes the tab.
+        let _ = timeout(&*self.clock, CLOSE_GRACE, closed).await;
     }
 
     pub(crate) fn console_entries(&self) -> Vec<ConsoleEntry> {

@@ -25,10 +25,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use talia_prims::{Clock, UuidSource};
+use talia_prims::{Clock, UuidSource, timeout};
 use tokio::sync::{OnceCell, mpsc};
 
-use self::tab::{Context, Place, Tab};
+use self::tab::{CLOSE_GRACE, Context, Place, Tab};
 use self::viewer::Output;
 use crate::cdp::{self, BROWSER, CdpError};
 use crate::chrome::install::{Archives, Installer, Release, WAIT};
@@ -778,9 +778,13 @@ impl ServerBrowser {
     pub async fn shutdown(&self) {
         self.stopped.store(true, Ordering::SeqCst);
         let keys: Vec<Key> = self.tabs().keys().cloned().collect();
-        for key in keys {
-            self.drop_tab(&key).await;
-        }
+        let dropped = async {
+            for key in keys {
+                self.drop_tab(&key).await;
+            }
+        };
+        // However many there are: the browsers are ended next.
+        let _ = timeout(&*self.clock, CLOSE_GRACE, dropped).await;
         let mut browsers = self.browsers.lock().await;
         for (_, held) in browsers.drain() {
             held.browser.close().await;

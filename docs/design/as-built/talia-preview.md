@@ -95,5 +95,4 @@ Less than upstream:
 - Cookies that last a session go with the last tab of a profile; upstream keeps a profile's
   context until the server stops, and closes only the incognito browser after 5 idle minutes.
 - A crashed page is not noticed.
-- Closing has no time limit (upstream: 5 s).
 - No smaller pictures during motion, no close code 4503, no badge for service workers.
