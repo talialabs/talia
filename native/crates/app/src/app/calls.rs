@@ -21,6 +21,7 @@ use super::{Main, Server};
 
 type Then = Box<dyn FnOnce(&mut Main, Result<Value, Refusal>)>;
 type Hear = Box<dyn FnMut(&mut Main, News)>;
+type Got = Box<dyn FnOnce(&mut Main, Result<Vec<u8>, String>)>;
 
 #[derive(Default)]
 pub(super) struct Waiting {
@@ -28,6 +29,7 @@ pub(super) struct Waiting {
     calls: HashMap<u64, Then>,
     /// None while its own news are being heard.
     streams: HashMap<u64, Option<Hear>>,
+    files: HashMap<u64, Got>,
     ids: u64,
 }
 
@@ -49,6 +51,17 @@ impl Main {
         let number = self.waiting.next();
         self.waiting.calls.insert(number, Box::new(then));
         self.act(Action::Call { number, call });
+    }
+
+    /// Gets a file of the server's by the path it gave for it.
+    pub fn fetch(
+        &mut self,
+        path: String,
+        then: impl FnOnce(&mut Self, Result<Vec<u8>, String>) + 'static,
+    ) {
+        let number = self.waiting.next();
+        self.waiting.files.insert(number, Box::new(then));
+        self.act(Action::Fetch { number, path });
     }
 
     /// Follows a stream until [`Main::unfollow`] or its end. The number is for [`Main::unfollow`].
@@ -78,6 +91,12 @@ impl Main {
     pub(super) fn answered(&mut self, number: u64, answer: Result<Value, Refusal>) {
         if let Some(then) = self.waiting.calls.remove(&number) {
             then(self, answer);
+        }
+    }
+
+    pub(super) fn fetched(&mut self, number: u64, bytes: Result<Vec<u8>, String>) {
+        if let Some(then) = self.waiting.files.remove(&number) {
+            then(self, bytes);
         }
     }
 

@@ -92,7 +92,12 @@ pub struct Item {
 pub enum Kind {
     User {
         text: String,
-        attachments: usize,
+        /// Its pictures and files, as the server stores them.
+        attachments: Vec<Value>,
+        /// As the server stores it, `null` for a message without one.
+        context: Value,
+        /// It is a failed run's message sent again, which the conversation does not show twice.
+        retried: bool,
     },
     /// Markdown.
     Assistant {
@@ -241,7 +246,9 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
     match item.kind.as_str() {
         "user_message" => Some(Kind::User {
             text: text(&mut item.text),
-            attachments: item.attachments.as_ref().map_or(0, Vec::len),
+            attachments: item.attachments.take().unwrap_or_default(),
+            context: item.context.take(),
+            retried: item.retry_of_run_id.is_some(),
         }),
         "assistant_message" => Some(Kind::Assistant {
             text: text(&mut item.text),
