@@ -22,9 +22,7 @@ use talia_kernel::{
 use crate::branch::BranchLookup;
 use crate::clone::Repositories;
 use crate::discovery::Discovery;
-use crate::github::{
-    EndpointsFor, GhProcess, GitHub, GitHubConfig, HostSettings, api_endpoints,
-};
+use crate::github::{EndpointsFor, GhProcess, GitHub, GitHubConfig, HostSettings, api_endpoints};
 use crate::links::{self, PullRequestCommands};
 use crate::settlement::Settlement;
 use crate::summary::Summaries;

@@ -42,15 +42,20 @@ pub(crate) async fn read(reads: &dyn Reads, thread: &str, settings: &Value) -> T
     };
     let mut items = handoff::visible_items(&records.runs, &records.attempts, records.turn_items);
     items.sort_by(|a, b| (a.ordinal(), a.id()).cmp(&(b.ordinal(), b.id())));
-    let said = items
-        .iter()
-        .filter_map(|item| history::historical_message(&history::with_context_sources(item), false));
+    let said = items.iter().filter_map(|item| {
+        history::historical_message(&history::with_context_sources(item), false)
+    });
     let picked = history::select(said.collect(), COVERAGE, &Default::default(), BYTES);
-    let digest = (!picked.messages.is_empty())
-        .then(|| history::render(&picked.messages, &picked.context));
+    let digest =
+        (!picked.messages.is_empty()).then(|| history::render(&picked.messages, &picked.context));
     ThreadContext {
         digest,
-        producers: producers(&records.runs, &items, &records.thread.model_selection, settings),
+        producers: producers(
+            &records.runs,
+            &items,
+            &records.thread.model_selection,
+            settings,
+        ),
     }
 }
 

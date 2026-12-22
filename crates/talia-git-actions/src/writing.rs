@@ -115,7 +115,9 @@ impl Writing {
     /// Whether a pull request's description follows the repository's template.
     pub fn follows_templates(&self) -> bool {
         let style = self.setting("sourceControlWritingStyle");
-        style["followChangeRequestTemplates"].as_bool().unwrap_or(true)
+        style["followChangeRequestTemplates"]
+            .as_bool()
+            .unwrap_or(true)
     }
 
     /// `generatePrContent`: the title and the description.
