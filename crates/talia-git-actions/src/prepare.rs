@@ -209,7 +209,7 @@ impl Checkouts {
         let cwd = Path::new(&self.cwd);
         let provider = self.provider(cwd, reference).await?;
         let found = provider.pull_request(&self.cwd, reference).await;
-        found.map_err(|failure| forge_failed(cwd, failure))
+        found.map_err(|failure| forge_failed(cwd, "github", failure))
     }
 
     /// The remote of the repository the pull request comes from, added when
@@ -225,7 +225,7 @@ impl Checkouts {
         let urls = provider
             .clone_urls(&folder, &host_of(&pull.url), repository)
             .await
-            .map_err(|failure| forge_failed(cwd, failure))?;
+            .map_err(|failure| forge_failed(cwd, "github", failure))?;
         // Like `origin`: whoever fetches over SSH may have no password to give.
         let origin = provider.remote_url(&folder, "origin").await;
         let url = match origin.is_some_and(|url| provider.is_ssh(&url)) {
@@ -280,7 +280,7 @@ impl Checkouts {
         let urls = provider
             .clone_urls(&folder, &host_of(&pull.url), &repository)
             .await
-            .map_err(|failure| forge_failed(cwd, failure))?;
+            .map_err(|failure| forge_failed(cwd, "github", failure))?;
         let owner = repository.split('/').next().unwrap_or_default();
         let preferred = if owner.is_empty() {
             "pull-request"
@@ -456,7 +456,7 @@ impl Preparation {
         provider
             .check_out(&self.checkouts.cwd, &self.reference)
             .await
-            .map_err(|failure| forge_failed(cwd, failure))?;
+            .map_err(|failure| forge_failed(cwd, "github", failure))?;
         let options = LocalStatusOptions::default();
         let status = self.git().status_details_local(cwd, options).await?;
         let branch = status.branch.unwrap_or_else(|| pull.head.clone());

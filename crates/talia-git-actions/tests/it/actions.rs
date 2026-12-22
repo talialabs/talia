@@ -290,6 +290,51 @@ async fn a_thread_is_linked_to_the_pull_request_it_opened() -> Result<()> {
     Ok(())
 }
 
+/// A checkout of `gitlab.com:acme/group/app` with a new branch, and a `glab`
+/// which lists a merge request once one was posted.
+const ON_GITLAB: &str = r#"git init -q --bare app.git
+printf '#!/bin/sh\nfor last; do :; done\nexec ${last%%%% *} "%s"\n' "$PWD/app.git" > app.ssh
+cat > "$PATH/glab" <<'GLAB'
+#!/bin/sh
+here=${0%/*}
+case "$*" in
+  "mr list"*)
+    if [ -f "$here/opened" ]; then
+      echo '[{"iid":4,"title":"More","web_url":"https://gitlab.com/acme/group/app/-/merge_requests/4","source_branch":"topic","target_branch":"main","state":"opened","source_project_id":7,"target_project_id":7}]'
+    else echo '[]'; fi ;;
+  "api projects/:fullpath") echo '{"id":7,"path":"app","default_branch":"main"}' ;;
+  "api --method POST"*) cat > "$here/description"; touch "$here/opened"; echo '{}' ;;
+  *) echo "no such command: $*" >&2; exit 1 ;;
+esac
+GLAB
+chmod +x app.ssh "$PATH/glab"
+git init -q app && cd app
+git config core.sshCommand "$PWD/../app.ssh"
+git config ssh.variant simple
+echo a > a && git add -A && git commit -qm Start
+git remote add origin git@gitlab.com:acme/group/app.git
+git push -qu origin main
+git remote set-head origin main
+git switch -qc topic && echo b >> a && git commit -qam More"#;
+
+#[tokio::test]
+async fn a_merge_request_is_opened_on_gitlab() -> Result<()> {
+    let server = Server::with_github(&[]).await?;
+    server.sh(ON_GITLAB)?;
+    let done = server
+        .run(json!({
+            "actionId": "a",
+            "cwd": format!("{}/app", server.root),
+            "action": "create_pr",
+        }))
+        .await;
+    ensure!(done["exit"]["_tag"] == "Success", "{done}");
+    let said = done["items"].to_string();
+    ensure!(said.contains("/-/merge_requests/4"), "{said}");
+    server.sh("test -f \"$PATH/description\"")?;
+    Ok(())
+}
+
 /// `HOSTED`, and its new branch as pull request 3, gone from here.
 fn propose(server: &Server) -> Result<()> {
     server.sh(HOSTED)?;

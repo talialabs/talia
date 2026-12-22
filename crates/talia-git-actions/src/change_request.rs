@@ -173,8 +173,8 @@ impl Forge {
     }
 }
 
-/// GitHub's refusal or silence as the client hears it.
-pub(crate) fn forge_failed(cwd: &Path, failure: ForgeFailure) -> Failed {
+/// The refusal or silence of GitHub or GitLab as the client hears it.
+pub(crate) fn forge_failed(cwd: &Path, provider: &str, failure: ForgeFailure) -> Failed {
     let ForgeFailure {
         operation,
         reference,
@@ -182,10 +182,10 @@ pub(crate) fn forge_failed(cwd: &Path, failure: ForgeFailure) -> Failed {
         reason,
         cause,
     } = failure;
-    let message = format!("Source control provider github failed in {operation}: {detail}");
+    let message = format!("Source control provider {provider} failed in {operation}: {detail}");
     let mut error = json!({
         "_tag": "SourceControlProviderError",
-        "provider": "github",
+        "provider": provider,
         "operation": operation,
         "cwd": cwd.to_string_lossy(),
         "detail": detail,
@@ -270,8 +270,14 @@ pub(crate) struct ChangeRequests<'a> {
 impl<'a> ChangeRequests<'a> {
     /// What opens pull requests of this checkout, if they can be.
     pub fn pull_requests(&self, forge: &Forge) -> Option<PullRequests<'a>> {
-        let creation = self.creation.filter(|_| forge.is_github())?;
+        let provider = match forge.kind.as_str() {
+            "github" => "github",
+            "gitlab" => "gitlab",
+            _ => return None,
+        };
+        let creation = self.creation?;
         Some(PullRequests {
+            provider,
             git: self.git,
             cwd: self.cwd,
             creation,
