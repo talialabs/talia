@@ -7,6 +7,7 @@
 //! its caller without the lock ([`crate::rpc`]).
 
 mod finalize;
+mod fork;
 mod items;
 mod native;
 mod prompts;
@@ -15,6 +16,7 @@ mod runtime;
 
 use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 
 use indexmap::IndexMap;
@@ -22,7 +24,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use talia_model::*;
 use talia_provider::{AdapterError, AdapterEvent, McpSession, SteerStatus};
-use tokio::sync::{Mutex, Notify, mpsc, watch};
+use tokio::sync::{Mutex, Notify, mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::adapter::Instance;
@@ -233,6 +235,8 @@ struct State {
     stop_requested: bool,
     unsolicited: bool,
     closed: bool,
+    /// A rollback waits for the pump to get through what Pi wrote before it.
+    barrier: Option<oneshot::Sender<()>>,
     registration_attempted: bool,
     last_file: Option<String>,
     out_of_turn_errors: Vec<Value>,
@@ -404,6 +408,8 @@ struct Shared {
     activating: watch::Sender<bool>,
     /// Held while the thread is registered, which may replace a Pi that fails.
     lifecycle: Mutex<()>,
+    /// A rollback is changing Pi's session.
+    rolling_back: AtomicBool,
     /// Every sent prompt has been acknowledged.
     drained: Notify,
     ended: CancellationToken,

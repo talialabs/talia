@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 use std::time::Duration;
 
@@ -70,7 +71,7 @@ impl Start<'_> {
 
 /// Whether Pi may be started on `file` here: a workspace handoff moves the
 /// thread, and the file's header still names the old folder.
-fn header_names(file: &str, cwd: &str) -> bool {
+pub(super) fn header_names(file: &str, cwd: &str) -> bool {
     let Ok(opened) = std::fs::File::open(file) else {
         return true;
     };
@@ -200,6 +201,7 @@ pub(crate) async fn open(
         stop_requested: false,
         unsolicited: false,
         closed: false,
+        barrier: None,
         registration_attempted: false,
         last_file: None,
         out_of_turn_errors: Vec::new(),
@@ -219,6 +221,7 @@ pub(crate) async fn open(
         state: Mutex::new(state),
         activating: watch::Sender::new(session_path.is_some()),
         lifecycle: Mutex::new(()),
+        rolling_back: AtomicBool::new(false),
         drained: Notify::new(),
         ended: CancellationToken::new(),
         instance: Arc::clone(&instance),
@@ -337,8 +340,12 @@ impl Shared {
         Ok(())
     }
 
-    /// Switches or starts Pi's native session.
-    async fn lifecycle_request(self: &Arc<Self>, command: Value) -> Result<(), AdapterError> {
+    /// Switches, starts or forks Pi's native session. True if an extension
+    /// cancelled it.
+    pub(super) async fn lifecycle_request(
+        self: &Arc<Self>,
+        command: Value,
+    ) -> Result<bool, AdapterError> {
         let before = {
             let mut state = self.state.lock().await;
             let before = state.statuses();
@@ -363,9 +370,9 @@ impl Shared {
                 kept.extend(added.cloned());
                 kept.truncate(32);
                 state.set_statuses(kept);
-                Err(self.protocol("A Pi extension cancelled the session switch"))
+                Ok(true)
             }
-            Ok(_) => Ok(()),
+            Ok(_) => Ok(false),
             Err(error) => {
                 // The failed request can leave Pi's session disposed of.
                 let over = {
@@ -396,7 +403,11 @@ impl Shared {
         self: &Arc<Self>,
         app_thread: ThreadId,
         existing: Option<&ProviderThread>,
+        publish: bool,
     ) -> Result<ProviderThread, AdapterError> {
+        if self.rolling_back.load(Ordering::SeqCst) {
+            return Err(self.protocol("Cannot register a Pi thread during rollback"));
+        }
         let Ok(_lifecycle) = self.lifecycle.try_lock() else {
             return Err(self.protocol("Cannot register a Pi thread during registration"));
         };
@@ -424,10 +435,11 @@ impl Shared {
         if resume.is_some() || activating {
             let get = json!({ "type": "get_state" });
             let mut first = self.request_within(get.clone(), SESSION_TIMEOUT).await;
+            let stopping = self.state.lock().await.stop_requested;
             if let Err(error) = &first
                 && activating
                 && matches!(error.operation(), "read" | "write")
-                && !self.state.lock().await.stop_requested
+                && !stopping
             {
                 first = match self.replace_connection().await {
                     Ok(()) => self.request_within(get, SESSION_TIMEOUT).await,
@@ -466,15 +478,18 @@ impl Shared {
                     ..Choices::default()
                 };
             }
-            if let Some(resume) = &resume {
+            let cancelled = if let Some(resume) = &resume {
                 self.state.lock().await.set_startup_phase(Some("resume"));
                 let command = json!({ "type": "switch_session", "sessionPath": resume });
                 let switched = self.lifecycle_request(command).await;
                 self.state.lock().await.set_startup_phase(None);
-                switched?;
+                switched?
             } else {
                 self.lifecycle_request(json!({ "type": "new_session" }))
-                    .await?;
+                    .await?
+            };
+            if cancelled {
+                return Err(self.protocol("A Pi extension cancelled the session switch"));
             }
             live = None;
         }
@@ -574,12 +589,14 @@ impl Shared {
             .and_then(|it| text(it, "leafId"))
             .map(str::to_owned);
         state.leaf_stale = entries.is_none();
-        state.emit(AdapterEvent::ThreadUpdated {
-            thread: Box::new(thread.clone()),
-            pending_background_work: None,
-            session_scoped: false,
-            retained_native_turn_ids: None,
-        });
+        if publish {
+            state.emit(AdapterEvent::ThreadUpdated {
+                thread: Box::new(thread.clone()),
+                pending_background_work: None,
+                session_scoped: false,
+                retained_native_turn_ids: None,
+            });
+        }
         Ok(thread)
     }
 

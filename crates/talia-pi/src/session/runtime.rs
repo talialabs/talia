@@ -1,6 +1,7 @@
 //! The session as the orchestrator uses it: turns, steering, Stop and answers.
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -12,8 +13,8 @@ use talia_contracts::ChatAttachment;
 use talia_model::*;
 use talia_provider::{
     AdapterError, AdapterEvent, EnsureThread, ForkThread, InterruptTurn, RequestResponse,
-    ResumeThread, RollbackThread, SessionFeatures, SessionRuntime, StartTurn, SteerTurn,
-    ThreadSnapshot,
+    ResumeThread, RollbackTarget, RollbackThread, SessionFeatures, SessionRuntime, StartTurn,
+    SteerTurn, ThreadSnapshot,
 };
 
 use super::{Kind, Prompt, Shared, State, Turn, Usage, record};
@@ -165,6 +166,9 @@ impl Shared {
     async fn start(&self, input: &StartTurn) -> Result<(), AdapterError> {
         if json!(input.runtime_policy.interaction_mode) == "plan" {
             return Err(self.protocol("Pi does not support dedicated Plan mode"));
+        }
+        if self.rolling_back.load(Ordering::SeqCst) {
+            return Err(self.protocol("Cannot start a Pi turn during rollback"));
         }
         if self.lifecycle.try_lock().is_err() {
             return Err(self.protocol("Cannot start a Pi turn during registration"));
@@ -594,6 +598,7 @@ impl Shared {
             let mut state = self.state.lock().await;
             state.closed = true;
             state.generation += 1;
+            state.barrier = None;
             state.out = None;
         }
         self.drained.notify_waiters();
@@ -635,7 +640,7 @@ impl SessionRuntime for Session {
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
         let existing = input.existing.as_ref().filter(|_| !input.force_new);
         self.shared
-            .register_thread(input.thread_id.clone(), existing)
+            .register_thread(input.thread_id.clone(), existing, true)
             .await
             .map_err(|error| AdapterError::EnsureThread {
                 driver: self.shared.driver().clone(),
@@ -651,7 +656,7 @@ impl SessionRuntime for Session {
             .or_else(|| input.provider_thread.app_thread_id.clone())
             .unwrap_or_else(|| self.shared.thread_id.clone());
         self.shared
-            .register_thread(thread, Some(&input.provider_thread))
+            .register_thread(thread, Some(&input.provider_thread), true)
             .await
             .map_err(|error| AdapterError::ResumeThread {
                 driver: self.shared.driver().clone(),
@@ -715,15 +720,26 @@ impl SessionRuntime for Session {
         })
     }
 
-    async fn rollback_thread(
-        &self,
-        _input: RollbackThread,
-    ) -> Result<ThreadSnapshot, AdapterError> {
-        Err(self.unsupported("rollback"))
+    async fn rollback_thread(&self, input: RollbackThread) -> Result<ThreadSnapshot, AdapterError> {
+        let result = self.shared.rollback(&input).await;
+        result.map_err(|error| AdapterError::RollbackThread {
+            driver: self.shared.driver().clone(),
+            thread: input.provider_thread.id.clone(),
+            checkpoint: Some(match &input.target {
+                RollbackTarget::ThreadStart { checkpoint }
+                | RollbackTarget::Turn { checkpoint, .. } => checkpoint.clone(),
+            }),
+            cause: cause(error),
+        })
     }
 
-    async fn fork_thread(&self, _input: ForkThread) -> Result<ProviderThread, AdapterError> {
-        Err(self.unsupported("fork"))
+    async fn fork_thread(&self, input: ForkThread) -> Result<ProviderThread, AdapterError> {
+        let result = self.shared.fork(&input).await;
+        result.map_err(|error| AdapterError::ForkThread {
+            driver: self.shared.driver().clone(),
+            thread: input.source.id.clone(),
+            cause: cause(error),
+        })
     }
 
     async fn close(&self) {

@@ -9,9 +9,77 @@ use std::ffi::OsString;
 use std::path::Path;
 
 use serde_json::{Value, json};
+use talia_model::{ProviderTurn, Timestamp};
+use talia_pi::history::{self, Listing};
 use talia_pi::launch::{Env, Launch, build, resolve_launch_args};
 use talia_pi::{commands, models, tool_items};
 use talia_provider::{McpCapability, McpSession, McpTools, Secret};
+
+#[test]
+fn session_trees_are_read_and_cut_as_upstream_does() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/history.json")).unwrap();
+    assert!(cases.len() > 100);
+    let id = |value: &Value| value.as_str().map(str::to_owned);
+    for case in &cases {
+        let listing = Listing::from_data(&case["data"]);
+        assert_eq!(listing.is_some(), case["listed"] == true, "{case}");
+        let Some(listing) = listing else {
+            continue;
+        };
+
+        let walk = &case["walk"];
+        let found = listing.walk(id(&walk["from"]).as_deref(), id(&walk["stop"]).as_deref());
+        let found = found.map_or(
+            Value::Null,
+            |walk| json!({ "users": walk.users, "reachedStop": walk.reached_stop }),
+        );
+        assert_eq!(found, walk["result"], "walk of {case}");
+
+        let retained = &case["retained"];
+        let target = retained["target"].as_str().unwrap();
+        let ours = listing.retained(target, retained["completed"].as_i64());
+        let ours = ours.map_or(Value::Null, |it| match it.fork {
+            Some(fork) => json!({ "headId": it.head, "forkEntryId": fork }),
+            None => json!({ "headId": it.head }),
+        });
+        assert_eq!(ours, retained["result"], "retained of {case}");
+
+        if let Some(same) = case.get("same") {
+            let other = Listing::from_data(&same["other"]).unwrap();
+            let head = id(&same["head"]);
+            let other_head = id(&same["otherHead"]);
+            let ours = listing.same_history(head.as_deref(), &other, other_head.as_deref());
+            assert_eq!(json!(ours), same["result"], "histories of {case}");
+        }
+
+        let cut = &case["boundary"];
+        let turns: Vec<ProviderTurn> = serde_json::from_value(cut["turns"].clone()).unwrap();
+        let target = cut["target"]
+            .as_u64()
+            .map(|at| &turns[usize::try_from(at).unwrap()]);
+        let boundary = history::boundary(target, &turns, cut["file"].as_str());
+        let kind = match &boundary {
+            None => "nothing",
+            Some(boundary) if boundary.entry.is_some() => "entry",
+            Some(_) => "uncaptured",
+        };
+        assert_eq!(cut["type"], kind, "boundary of {case}");
+        let Some(boundary) = boundary else {
+            continue;
+        };
+        assert_eq!(cut["ordinal"], boundary.turn.ordinal, "{case}");
+        assert_eq!(cut["entry"].as_str(), boundary.entry, "{case}");
+        if boundary.entry.is_none() {
+            let created = Timestamp::parse(cut["created"].as_str().unwrap()).unwrap();
+            let found = boundary.uncaptured(&listing, created.epoch_millis());
+            assert_eq!(
+                cut["found"].as_str(),
+                found.as_deref(),
+                "uncaptured of {case}"
+            );
+        }
+    }
+}
 
 fn rules() -> Value {
     serde_json::from_str(include_str!("../fixtures/rules.json")).unwrap()

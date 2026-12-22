@@ -18,6 +18,7 @@ macro_rules! regex {
 mod adapter;
 pub mod commands;
 mod feature;
+pub mod history;
 mod host;
 pub mod launch;
 pub mod models;
@@ -25,6 +26,7 @@ pub mod rpc;
 mod session;
 mod settings;
 mod status;
+mod text;
 pub mod tool_items;
 mod version;
 

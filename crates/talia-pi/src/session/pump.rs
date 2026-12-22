@@ -297,6 +297,12 @@ impl Shared {
             }
             "agent_settled" => self.agent_settled(state, event).await,
             "response" => self.response(state, event).await,
+            "t3.rollback_barrier" => {
+                if let Some(passed) = state.barrier.take() {
+                    // The rollback gave up: nobody waits.
+                    let _ = passed.send(());
+                }
+            }
             "t3.flush" => Self::flush(state, event),
             "t3.ui_request_expired" => {
                 let pending = text(event, "requestId")
@@ -965,6 +971,7 @@ impl Shared {
             && !state.compacting
             && state.awaiting.is_empty();
         state.closed = true;
+        state.barrier = None;
         let interrupted = state.turn().is_some_and(|turn| turn.interrupted);
         if let Some(turn) = state.turn_mut() {
             turn.failure = (!interrupted).then(|| {
