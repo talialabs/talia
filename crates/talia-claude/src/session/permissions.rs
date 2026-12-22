@@ -36,7 +36,8 @@ pub(super) enum Pending {
 pub(super) struct Handler(pub Weak<Shared>);
 
 /// The three records of one card.
-struct Card {
+#[derive(Clone)]
+pub(super) struct Card {
     node: Node,
     request: RuntimeRequest,
     item: TurnItem,
@@ -220,7 +221,8 @@ impl Shared {
         let uuid = self.adapter.host.env.uuids.v4();
         let card = card(&mut state, native, ask, now, &uuid)?;
         let pending = pending(&card);
-        state.requests.insert(card.request.id.clone(), pending);
+        let waits = (card.clone(), pending);
+        state.requests.insert(card.request.id.clone(), waits);
         card.emit(&state);
         Ok(card)
     }
@@ -239,17 +241,10 @@ impl Shared {
             () = cancel.cancelled() => None,
         };
         let mut state = self.lock();
-        state.requests.remove(&card.request.id);
+        state.requests.shift_remove(&card.request.id);
         if answered.is_none() {
             let now = self.adapter.host.env.now();
-            if let Ok(card) = card.cancelled(now) {
-                state.emit(AdapterEvent::RuntimeRequestUpdated {
-                    thread: None,
-                    request: Box::new(card.request),
-                });
-                state.emit(AdapterEvent::NodeUpdated(Box::new(card.node)));
-                state.emit(item_event(card.item));
-            }
+            card.cancel(&state, now);
         }
         answered
     }
@@ -269,8 +264,8 @@ impl Shared {
                     input.request_id
                 )));
             }
-            Some(Pending::Approval { kind, .. }) => Some(*kind),
-            Some(Pending::Questions(_)) => None,
+            Some((_, Pending::Approval { kind, .. })) => Some(*kind),
+            Some((_, Pending::Questions(_))) => None,
         };
         if let (Some(kind), None) = (kind, &input.decision) {
             return Err(failed(format!(
@@ -279,11 +274,14 @@ impl Shared {
             )));
         }
         // Whoever waits may be gone already; then the card is closed too.
-        match (state.requests.remove(&input.request_id), input.decision) {
-            (Some(Pending::Approval { answer, .. }), Some(decision)) => {
+        match (
+            state.requests.shift_remove(&input.request_id),
+            input.decision,
+        ) {
+            (Some((_, Pending::Approval { answer, .. })), Some(decision)) => {
                 let _ = answer.send((decision, input.feedback));
             }
-            (Some(Pending::Questions(answer)), _) => {
+            (Some((_, Pending::Questions(answer))), _) => {
                 let _ = answer.send(input.answers.unwrap_or_else(|| json!({})));
             }
             _ => {}
@@ -331,6 +329,13 @@ impl Shared {
 }
 
 impl State {
+    /// The session ends. Dropping the answers' senders ends the waits.
+    pub(super) fn cancel_requests(&mut self, now: Timestamp) {
+        for (_, (card, _)) in std::mem::take(&mut self.requests) {
+            card.cancel(self, now);
+        }
+    }
+
     fn requires_approval(&self) -> bool {
         self.live
             .as_ref()
@@ -462,6 +467,18 @@ fn item_event(item: TurnItem) -> AdapterEvent {
 }
 
 impl Card {
+    /// Closes the card: nobody waits for an answer.
+    fn cancel(self, state: &State, now: Timestamp) {
+        if let Ok(card) = self.cancelled(now) {
+            state.emit(AdapterEvent::RuntimeRequestUpdated {
+                thread: None,
+                request: Box::new(card.request),
+            });
+            state.emit(AdapterEvent::NodeUpdated(Box::new(card.node)));
+            state.emit(item_event(card.item));
+        }
+    }
+
     fn emit(&self, state: &State) {
         state.emit(AdapterEvent::NodeUpdated(Box::new(self.node.clone())));
         state.emit(AdapterEvent::RuntimeRequestUpdated {

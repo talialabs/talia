@@ -398,6 +398,13 @@ impl ClaudeEvents {
         }
     }
 
+    /// The conversation goes back to an earlier turn, which may not have the
+    /// notes: they are offered again.
+    pub fn app_context_forgotten(&mut self, native_thread_id: &str) {
+        let native = self.native_thread_id(native_thread_id).to_owned();
+        self.delivered.insert(native, IndexMap::new());
+    }
+
     /// Which notes this conversation already has, by key.
     pub fn app_context_delivered(
         &self,
@@ -407,18 +414,13 @@ impl ClaudeEvents {
     }
 
     /// The session's title was set in the CLI; `None` when that failed, so the
-    /// next turn tries again.
-    pub fn title_applied(
-        &mut self,
-        native_thread_id: &str,
-        title: Option<&str>,
-        now: Timestamp,
-    ) -> Step {
-        self.now = now;
+    /// next turn tries again. The next update of the thread carries it.
+    pub fn title_applied(&mut self, native_thread_id: &str, title: Option<&str>) {
         let native = self.native_thread_id(native_thread_id).to_owned();
         self.titles.insert(native.clone(), title.map(str::to_owned));
-        self.publish_thread(&native);
-        self.take()
+        if let Some(thread) = self.threads.get(&native).cloned() {
+            self.remember_thread(thread);
+        }
     }
 
     /// The title the CLI knows for this session.

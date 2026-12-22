@@ -1528,6 +1528,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-provider",
+ "talia-rules",
  "tempfile",
  "thiserror",
  "tokio",
