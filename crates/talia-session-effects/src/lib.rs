@@ -9,8 +9,10 @@
 //! - `apply`: a new model or title for a live session.
 //! - `detach`: a thread leaves its session.
 //! - `effects`: the effects, with the commands that follow them.
+//! - `continuations`: a run for an agent that goes on by itself.
 
 mod apply;
+mod continuations;
 mod control;
 mod detach;
 mod effects;
@@ -19,13 +21,15 @@ mod steer;
 
 use std::sync::Arc;
 
-use talia_app::{Feature, Need, Registry, Want};
+use talia_app::{Feature, Need, Phase, Registry, Want};
 use talia_kernel::{
     Dispatcher, Env, EventSink, ForgeEnvironment, InstanceModes, ManagedCeiling, McpCredentials,
     OrchestrationRegistry, PolicyResolver, ProjectFolders, Reads, Sessions, SettingsReader,
     ThreadFolders, TurnStarter,
 };
+use talia_provider::Continuations;
 
+pub use continuations::ContinuationService;
 pub use effects::Effects;
 pub use policy::{Policy, PolicyError, PolicySources};
 
@@ -70,6 +74,15 @@ impl Feature for SessionEffects {
             turns: app.needs::<dyn TurnStarter>(),
             credentials: app.wants::<dyn McpCredentials>(),
         };
+        let requests = Arc::new(Continuations::default());
+        app.provides::<Continuations>(Arc::clone(&requests));
+        let continuations = Arc::new(ContinuationService::new(services.clone(), requests));
+        app.reactor(continuations.clone());
+        app.on_start(Phase::StartWorkers, move |stop| {
+            let continuations = continuations.clone();
+            tokio::spawn(async move { stop.run_until_cancelled(continuations.run()).await });
+            async { Ok(()) }
+        });
         for (kind, handler) in effects::handlers(services) {
             app.effect(kind, handler);
         }
