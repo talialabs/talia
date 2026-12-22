@@ -972,11 +972,11 @@ const providers = [
   },
 ];
 /** What the provider list says. A recording with accounts of its own sets it. */
-let listed: ReadonlyArray<unknown> = providers;
+let accounts: ReadonlyArray<unknown> = providers;
 const launchLayers = Layer.mergeAll(
   launchService,
   Layer.mock(ProviderRegistry)({
-    getProviders: Effect.suspend(() => Effect.succeed(listed as never)),
+    getProviders: Effect.suspend(() => Effect.succeed(accounts as never)),
     refreshWorkspaceSnapshot: () => Effect.succeed(providers as never),
     refreshInstance: () => Effect.succeed(providers as never),
   }),
@@ -1332,7 +1332,7 @@ const record = (
               },
             }
           : {}),
-        providers: listed,
+        providers: accounts,
         seed: seeded.map((one) => encode(one)),
         projects: PROJECTS,
         calls: recorded,
@@ -1810,7 +1810,7 @@ const recordStarts = (
   settings: Parameters<typeof ServerSettings.layerTest>[0],
 ) =>
   Effect.suspend(() => {
-    listed = [
+    accounts = [
       account("claudeAgent", "claudeAgent", "claude-x", 100),
       account("claude_work", "claudeAgent", "claude-x", 20),
       account("codex", "codex", "gpt-5.4", codexUsed),
@@ -1823,7 +1823,7 @@ const recordStarts = (
       }),
     );
     return record(file, settings, clientScope(environmentId, "full-access", false), starts);
-  }).pipe(Effect.ensuring(Effect.sync(() => (listed = providers))));
+  }).pipe(Effect.ensuring(Effect.sync(() => (accounts = providers))));
 
 it.live(
   "talia: starts with room on the fallback",
