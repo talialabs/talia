@@ -1,0 +1,467 @@
+[
+ {
+  "name": "open-in-a-stack",
+  "host": "github.com",
+  "answer": {
+   "data": {
+    "rateLimit": {
+     "cost": 1
+    },
+    "_0_repository": {
+     "pullRequest": {
+      "number": 7,
+      "title": "Add the thing",
+      "url": "https://github.com/example/repo/pull/7",
+      "state": "OPEN",
+      "isDraft": false,
+      "mergeable": "MERGEABLE",
+      "reviewDecision": "REVIEW_REQUIRED",
+      "additions": 12,
+      "deletions": 3,
+      "changedFiles": 2,
+      "updatedAt": "2026-01-02T03:04:05Z",
+      "mergedAt": null,
+      "closedAt": null,
+      "headRefName": "feature/one",
+      "baseRefName": "main",
+      "author": {
+       "__typename": "User",
+       "login": "author-one",
+       "avatarUrl": "https://example.test/a.png",
+       "name": "Author One"
+      },
+      "latestReviews": {
+       "nodes": [
+        {
+         "state": "COMMENTED",
+         "isMinimized": false,
+         "author": {
+          "__typename": "User",
+          "login": "reviewer0"
+         }
+        },
+        {
+         "state": "APPROVED",
+         "isMinimized": false,
+         "author": {
+          "__typename": "User",
+          "login": "reviewer1"
+         }
+        }
+       ]
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "statusCheckRollup": {
+           "state": "SUCCESS"
+          }
+         }
+        }
+       ]
+      },
+      "stack": {
+       "number": 4,
+       "size": 3,
+       "baseRefName": "main"
+      },
+      "stackEntry": {
+       "position": 2
+      }
+     }
+    }
+   }
+  },
+  "request": [
+   {
+    "query": "query PullRequestSummaryWithStacks($_0_owner:String!$_0_name:String!$_0_number:Int!){rateLimit{cost} _0_repository:repository(owner:$_0_owner name:$_0_name){pullRequest(number:$_0_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}}fragment PullRequestSummaryFields on PullRequest{number title url state isDraft mergeable reviewDecision additions deletions changedFiles updatedAt mergedAt closedAt headRefName baseRefName author{__typename login avatarUrl...on User{name}}latestReviews(first:20){nodes{state isMinimized author{__typename login}}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}",
+    "operationName": "PullRequestSummaryWithStacks",
+    "variables": {
+     "_0_owner": "example",
+     "_0_name": "repo",
+     "_0_number": 7
+    }
+   }
+  ],
+  "result": {
+   "ok": {
+    "number": 7,
+    "title": "Add the thing",
+    "url": "https://github.com/example/repo/pull/7",
+    "headBranch": "feature/one",
+    "baseBranch": "main",
+    "state": "open",
+    "isDraft": false,
+    "closedAt": null,
+    "mergedAt": null,
+    "updatedAt": "2026-01-02T03:04:05Z",
+    "author": {
+     "login": "author-one",
+     "name": "Author One",
+     "avatarUrl": "https://example.test/a.png"
+    },
+    "additions": 12,
+    "deletions": 3,
+    "changedFiles": 2,
+    "reviewDecision": "review-required",
+    "checksState": "passing",
+    "mergeability": "mergeable",
+    "stack": {
+     "number": 4,
+     "size": 3,
+     "base": "main",
+     "position": 2
+    }
+   }
+  }
+ },
+ {
+  "name": "merged-by-a-bot",
+  "host": "github.com",
+  "answer": {
+   "data": {
+    "rateLimit": {
+     "cost": 1
+    },
+    "_0_repository": {
+     "pullRequest": {
+      "number": 7,
+      "title": "Add the thing",
+      "url": "https://github.com/example/repo/pull/7",
+      "state": "MERGED",
+      "isDraft": false,
+      "mergeable": "UNKNOWN",
+      "reviewDecision": null,
+      "additions": 12,
+      "deletions": 3,
+      "changedFiles": 2,
+      "updatedAt": "2026-01-02T03:04:05Z",
+      "mergedAt": "2026-01-03T00:00:00Z",
+      "closedAt": "2026-01-03T00:00:00Z",
+      "headRefName": "feature/one",
+      "baseRefName": "main",
+      "author": {
+       "__typename": "Bot",
+       "login": "helper-bot",
+       "avatarUrl": ""
+      },
+      "latestReviews": {
+       "nodes": [
+        {
+         "state": "APPROVED",
+         "isMinimized": false,
+         "author": {
+          "__typename": "User",
+          "login": "reviewer0"
+         }
+        }
+       ]
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "statusCheckRollup": {
+           "state": "FAILURE"
+          }
+         }
+        }
+       ]
+      },
+      "stack": null,
+      "stackEntry": null
+     }
+    }
+   }
+  },
+  "request": [
+   {
+    "query": "query PullRequestSummaryWithStacks($_0_owner:String!$_0_name:String!$_0_number:Int!){rateLimit{cost} _0_repository:repository(owner:$_0_owner name:$_0_name){pullRequest(number:$_0_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}}fragment PullRequestSummaryFields on PullRequest{number title url state isDraft mergeable reviewDecision additions deletions changedFiles updatedAt mergedAt closedAt headRefName baseRefName author{__typename login avatarUrl...on User{name}}latestReviews(first:20){nodes{state isMinimized author{__typename login}}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}",
+    "operationName": "PullRequestSummaryWithStacks",
+    "variables": {
+     "_0_owner": "example",
+     "_0_name": "repo",
+     "_0_number": 7
+    }
+   }
+  ],
+  "result": {
+   "ok": {
+    "number": 7,
+    "title": "Add the thing",
+    "url": "https://github.com/example/repo/pull/7",
+    "headBranch": "feature/one",
+    "baseBranch": "main",
+    "state": "merged",
+    "isDraft": false,
+    "closedAt": "2026-01-03T00:00:00Z",
+    "mergedAt": "2026-01-03T00:00:00Z",
+    "updatedAt": "2026-01-02T03:04:05Z",
+    "author": {
+     "login": "helper-bot",
+     "name": null,
+     "avatarUrl": "https://github.com/helper-bot.png?size=80",
+     "isBot": true
+    },
+    "additions": 12,
+    "deletions": 3,
+    "changedFiles": 2,
+    "reviewDecision": "approved",
+    "checksState": "failing",
+    "mergeability": "unknown",
+    "stack": null
+   }
+  }
+ },
+ {
+  "name": "closed-conflicting",
+  "host": "github.com",
+  "answer": {
+   "data": {
+    "rateLimit": {
+     "cost": 1
+    },
+    "_0_repository": {
+     "pullRequest": {
+      "number": 7,
+      "title": "Add the thing",
+      "url": "https://github.com/example/repo/pull/7",
+      "state": "CLOSED",
+      "isDraft": false,
+      "mergeable": "CONFLICTING",
+      "reviewDecision": "APPROVED",
+      "additions": 12,
+      "deletions": 3,
+      "changedFiles": 2,
+      "updatedAt": "2026-01-02T03:04:05Z",
+      "mergedAt": null,
+      "closedAt": "2026-01-03T00:00:00Z",
+      "headRefName": "feature/one",
+      "baseRefName": "main",
+      "author": null,
+      "latestReviews": {
+       "nodes": [
+        {
+         "state": "CHANGES_REQUESTED",
+         "isMinimized": false,
+         "author": {
+          "__typename": "User",
+          "login": "reviewer0"
+         }
+        }
+       ]
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "statusCheckRollup": {
+           "state": "PENDING"
+          }
+         }
+        }
+       ]
+      },
+      "stack": null,
+      "stackEntry": null
+     }
+    }
+   }
+  },
+  "request": [
+   {
+    "query": "query PullRequestSummaryWithStacks($_0_owner:String!$_0_name:String!$_0_number:Int!){rateLimit{cost} _0_repository:repository(owner:$_0_owner name:$_0_name){pullRequest(number:$_0_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}}fragment PullRequestSummaryFields on PullRequest{number title url state isDraft mergeable reviewDecision additions deletions changedFiles updatedAt mergedAt closedAt headRefName baseRefName author{__typename login avatarUrl...on User{name}}latestReviews(first:20){nodes{state isMinimized author{__typename login}}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}",
+    "operationName": "PullRequestSummaryWithStacks",
+    "variables": {
+     "_0_owner": "example",
+     "_0_name": "repo",
+     "_0_number": 7
+    }
+   }
+  ],
+  "result": {
+   "ok": {
+    "number": 7,
+    "title": "Add the thing",
+    "url": "https://github.com/example/repo/pull/7",
+    "headBranch": "feature/one",
+    "baseBranch": "main",
+    "state": "closed",
+    "isDraft": false,
+    "closedAt": "2026-01-03T00:00:00Z",
+    "mergedAt": null,
+    "updatedAt": "2026-01-02T03:04:05Z",
+    "author": null,
+    "additions": 12,
+    "deletions": 3,
+    "changedFiles": 2,
+    "reviewDecision": "approved",
+    "checksState": "pending",
+    "mergeability": "conflicting",
+    "stack": null
+   }
+  }
+ },
+ {
+  "name": "draft-without-checks",
+  "host": "git.example.com",
+  "answer": {
+   "data": {
+    "rateLimit": {
+     "cost": 1
+    },
+    "_0_repository": {
+     "pullRequest": {
+      "number": 7,
+      "title": "Add the thing",
+      "url": "https://github.com/example/repo/pull/7",
+      "state": "OPEN",
+      "isDraft": true,
+      "mergeable": "MERGEABLE",
+      "reviewDecision": null,
+      "additions": 12,
+      "deletions": 3,
+      "changedFiles": 2,
+      "updatedAt": "2026-01-02T03:04:05Z",
+      "mergedAt": null,
+      "closedAt": null,
+      "headRefName": "feature/one",
+      "baseRefName": "main",
+      "author": {
+       "__typename": "User",
+       "login": "a b",
+       "avatarUrl": "",
+       "name": ""
+      },
+      "latestReviews": {
+       "nodes": [
+        {
+         "state": "CHANGES_REQUESTED",
+         "isMinimized": false,
+         "author": {
+          "__typename": "User",
+          "login": "reviewer0"
+         }
+        },
+        {
+         "state": "APPROVED",
+         "isMinimized": false,
+         "author": {
+          "__typename": "User",
+          "login": "reviewer1"
+         }
+        }
+       ]
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "statusCheckRollup": null
+         }
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  "request": [
+   {
+    "query": "query PullRequestSummary($_0_owner:String!$_0_name:String!$_0_number:Int!){rateLimit{cost} _0_repository:repository(owner:$_0_owner name:$_0_name){pullRequest(number:$_0_number){...PullRequestSummaryFields}}}fragment PullRequestSummaryFields on PullRequest{number title url state isDraft mergeable reviewDecision additions deletions changedFiles updatedAt mergedAt closedAt headRefName baseRefName author{__typename login avatarUrl...on User{name}}latestReviews(first:20){nodes{state isMinimized author{__typename login}}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}",
+    "operationName": "PullRequestSummary",
+    "variables": {
+     "_0_owner": "example",
+     "_0_name": "repo",
+     "_0_number": 7
+    }
+   }
+  ],
+  "result": {
+   "ok": {
+    "number": 7,
+    "title": "Add the thing",
+    "url": "https://github.com/example/repo/pull/7",
+    "headBranch": "feature/one",
+    "baseBranch": "main",
+    "state": "open",
+    "isDraft": true,
+    "closedAt": null,
+    "mergedAt": null,
+    "updatedAt": "2026-01-02T03:04:05Z",
+    "author": {
+     "login": "a b",
+     "name": null,
+     "avatarUrl": null
+    },
+    "additions": 12,
+    "deletions": 3,
+    "changedFiles": 2,
+    "reviewDecision": "changes-requested",
+    "checksState": null,
+    "mergeability": "mergeable"
+   }
+  }
+ },
+ {
+  "name": "no-such-pull-request",
+  "host": "github.com",
+  "answer": {
+   "data": {
+    "rateLimit": {
+     "cost": 1
+    },
+    "_0_repository": {
+     "pullRequest": null
+    }
+   }
+  },
+  "request": [
+   {
+    "query": "query PullRequestSummaryWithStacks($_0_owner:String!$_0_name:String!$_0_number:Int!){rateLimit{cost} _0_repository:repository(owner:$_0_owner name:$_0_name){pullRequest(number:$_0_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}}fragment PullRequestSummaryFields on PullRequest{number title url state isDraft mergeable reviewDecision additions deletions changedFiles updatedAt mergedAt closedAt headRefName baseRefName author{__typename login avatarUrl...on User{name}}latestReviews(first:20){nodes{state isMinimized author{__typename login}}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}",
+    "operationName": "PullRequestSummaryWithStacks",
+    "variables": {
+     "_0_owner": "example",
+     "_0_name": "repo",
+     "_0_number": 7
+    }
+   }
+  ],
+  "result": {
+   "error": {
+    "tag": "PullRequestProviderError",
+    "message": "github failed in getChangeRequestSummary: GitHub could not find the requested resource."
+   }
+  }
+ },
+ {
+  "name": "no-such-repository",
+  "host": "github.com",
+  "answer": {
+   "data": {
+    "rateLimit": {
+     "cost": 1
+    },
+    "_0_repository": null
+   }
+  },
+  "request": [
+   {
+    "query": "query PullRequestSummaryWithStacks($_0_owner:String!$_0_name:String!$_0_number:Int!){rateLimit{cost} _0_repository:repository(owner:$_0_owner name:$_0_name){pullRequest(number:$_0_number){...PullRequestSummaryFields stack{number size baseRefName}stackEntry{position}}}}fragment PullRequestSummaryFields on PullRequest{number title url state isDraft mergeable reviewDecision additions deletions changedFiles updatedAt mergedAt closedAt headRefName baseRefName author{__typename login avatarUrl...on User{name}}latestReviews(first:20){nodes{state isMinimized author{__typename login}}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}",
+    "operationName": "PullRequestSummaryWithStacks",
+    "variables": {
+     "_0_owner": "example",
+     "_0_name": "repo",
+     "_0_number": 7
+    }
+   }
+  ],
+  "result": {
+   "error": {
+    "tag": "PullRequestProviderError",
+    "message": "github failed in getChangeRequestSummary: GitHub could not find the requested resource, or the credential cannot see it. If another GitHub account can see it, pick that account in Settings → Source control & issues. Until then T3 Code's own features stay broken for this repository, even if gh in a shell works, so the user needs to know."
+   }
+  }
+ }
+]

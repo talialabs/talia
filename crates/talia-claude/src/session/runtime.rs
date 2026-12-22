@@ -211,6 +211,7 @@ impl SessionRuntime for ClaudeSession {
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
             resume_turn: true,
+            compact: true,
             apply_model_selection: true,
             apply_thread_title: true,
             reports_steer_acceptance: true,
@@ -376,11 +377,9 @@ impl SessionRuntime for ClaudeSession {
         }))
     }
 
-    async fn compact_thread(&self, input: StartTurn) -> Result<(), AdapterError> {
-        Err(AdapterError::CompactionUnsupported {
-            driver: driver(),
-            thread: input.provider_thread.id,
-        })
+    async fn compact_thread(&self, mut input: StartTurn) -> Result<(), AdapterError> {
+        input.message.text = "/compact".to_owned();
+        self.0.start_turn(input).await
     }
 
     async fn close(&self) {

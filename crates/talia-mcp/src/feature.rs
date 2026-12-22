@@ -5,8 +5,11 @@ use std::sync::Arc;
 use axum::extract::Request;
 use axum::http::Method;
 use axum::routing::any;
-use talia_app::{Feature, Registry, ServerOptions};
-use talia_kernel::{Env, McpCredentials, ProjectFolders, Reads, SettingsReader};
+use talia_app::{ConfigParts, Feature, FixedConfig, Phase, Registry, RpcRequest, ServerOptions};
+use talia_kernel::{
+    Dispatcher, Env, McpCredentials, OrchestrationRegistry as _, ProjectFolders, Reads,
+    SettingsReader,
+};
 use talia_prims::{Random, SystemRandom};
 use talia_provider::{AdapterCatalog, McpSessions};
 use tokio::sync::broadcast;
@@ -15,6 +18,7 @@ use tokio_util::sync::CancellationToken;
 use crate::credentials::{Credentials, Deps};
 use crate::exposure::Loaded;
 use crate::http::Endpoint;
+use crate::secrets::{self, Secrets};
 use crate::tool::Tools;
 
 /// The version upstream's MCP server says it has: the server's own.
@@ -64,6 +68,7 @@ impl Feature for McpFeature {
         ));
         app.provides::<McpSessions>(sessions);
         app.provides::<dyn McpCredentials>(credentials.clone());
+        register_secrets(app, &self.random);
 
         let stop = CancellationToken::new();
         let endpoint = Arc::new(Endpoint {
@@ -88,4 +93,33 @@ impl Feature for McpFeature {
             async { Ok(()) }
         });
     }
+}
+
+/// The values of `request_secret`: the card's command, what the web app sends
+/// back, and the sweep of what nobody used.
+fn register_secrets(app: &mut Registry, random: &Arc<dyn Random>) {
+    let secrets = Arc::new(Secrets::new(
+        app.needs::<Env>(),
+        app.needs::<ServerOptions>(),
+        app.needs::<dyn Reads>(),
+        app.wants::<dyn Dispatcher>(),
+        Arc::clone(random),
+    ));
+    app.provides::<Secrets>(Arc::clone(&secrets));
+    app.command(secrets::COMMAND, Arc::new(secrets::Card));
+    let own = Arc::clone(&secrets);
+    app.unary("secrets.answerRequest", move |request: RpcRequest| {
+        secrets::answer_rpc(Arc::clone(&own), request)
+    });
+    let own = Arc::clone(&secrets);
+    app.unary("secrets.storePasted", move |request: RpcRequest| {
+        secrets::pasted_rpc(Arc::clone(&own), request)
+    });
+    let flags = FixedConfig::flags(&["pastedSecretFiles"]);
+    app.slot::<ConfigParts>().0.push(Arc::new(flags));
+    app.on_start(Phase::Background, move |stop| {
+        let secrets = Arc::clone(&secrets);
+        tokio::spawn(async move { secrets.sweep_until(stop).await });
+        async { Ok(()) }
+    });
 }

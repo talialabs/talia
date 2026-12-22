@@ -6,3 +6,4 @@ mod feature;
 mod machine;
 mod refresh;
 mod upstream;
+mod usage;

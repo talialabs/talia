@@ -105,6 +105,42 @@
         "settings.json": {
           "effective": {},
           "sources": []
+        },
+        "usage.json": {
+          "rate_limits_available": true,
+          "rate_limits": {
+            "five_hour": {
+              "utilization": 42,
+              "resets_at": "2026-12-22T05:00:00.123456+00:00"
+            },
+            "seven_day": {
+              "utilization": 7.25,
+              "resets_at": "2026-12-27T12:00:00+02:00"
+            },
+            "model_scoped": [
+              {
+                "display_name": "Opus  5 (1M)",
+                "utilization": 130,
+                "resets_at": "2026-12-28T00:00:00Z"
+              },
+              {
+                "display_name": "Fable",
+                "utilization": null,
+                "resets_at": null
+              },
+              {
+                "display_name": "Sonnet",
+                "utilization": 0,
+                "resets_at": ""
+              }
+            ],
+            "extra_usage": {
+              "is_enabled": true,
+              "monthly_limit": 5000,
+              "used_credits": 1234,
+              "utilization": 99
+            }
+          }
         }
       }
     },
@@ -220,6 +256,10 @@
         "settings.json": {
           "effective": {},
           "sources": []
+        },
+        "usage.json": {
+          "rate_limits_available": false,
+          "rate_limits": null
         }
       },
       "home": true
@@ -246,6 +286,29 @@
         "settings.json": {
           "effective": {},
           "sources": []
+        },
+        "usage.json": {
+          "rate_limits_available": true,
+          "rate_limits": {
+            "five_hour": {
+              "utilization": null,
+              "resets_at": null
+            },
+            "seven_day": null,
+            "spend": {
+              "enabled": true,
+              "used": {
+                "amount_minor": 150,
+                "currency": "EUR",
+                "exponent": 2
+              },
+              "limit": {
+                "amount_minor": 1000,
+                "currency": "EUR",
+                "exponent": 2
+              }
+            }
+          }
         }
       },
       "home": true
@@ -272,6 +335,17 @@
         "settings.json": {
           "effective": {},
           "sources": []
+        },
+        "usage.json": {
+          "rate_limits_available": true,
+          "rate_limits": {
+            "extra_usage": {
+              "is_enabled": true,
+              "monthly_limit": 0,
+              "used_credits": 0,
+              "utilization": null
+            }
+          }
         }
       },
       "home": true
@@ -298,6 +372,10 @@
         "settings.json": {
           "effective": {},
           "sources": []
+        },
+        "usage.json": {
+          "rate_limits_available": true,
+          "rate_limits": null
         }
       },
       "home": true

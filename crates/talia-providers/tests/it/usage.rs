@@ -1,0 +1,72 @@
+//! What an instance shows after checks and turn reports, against what
+//! upstream's own code made of the same steps (`tests/oracle/usage-limits.mjs`).
+
+use serde_json::{Value, json};
+use talia_providers::usage::{self, Published, Reason};
+
+#[test]
+fn checks_and_reports_come_to_what_upstream_shows() {
+    let cases: Value = serde_json::from_str(include_str!("../fixtures/usage-limits.json")).unwrap();
+    for case in cases.as_array().unwrap() {
+        let mut published = Published::default();
+        let mut overage_included = None;
+        for (at, step) in case["steps"].as_array().unwrap().iter().enumerate() {
+            let time = step["at"].as_str().unwrap();
+            if let Some(info) = step.get("event") {
+                if let Some(window) = usage::event_window(info, overage_included.as_deref()) {
+                    published.report(&[window], time);
+                }
+            } else {
+                let (limits, name) = match step.get("probe") {
+                    Some(response) => usage::response_limits(response, time),
+                    None => (usage::failed(time), None),
+                };
+                let failed = limits
+                    .unavailable
+                    .as_ref()
+                    .is_some_and(|unavailable| unavailable.reason == Reason::ProbeFailed);
+                if !failed {
+                    overage_included = name;
+                }
+                published.checked(Some(limits));
+            }
+            assert_eq!(
+                json!(published.limits()),
+                step["shown"],
+                "{} at step {at}",
+                case["name"]
+            );
+        }
+    }
+}
+
+#[test]
+fn the_command_is_offered_where_a_driver_has_limits() {
+    let provider = |id: &str, driver: &str, limits: bool| {
+        let mut provider = json!({
+            "instanceId": id,
+            "driver": driver,
+            "enabled": true,
+            "installed": true,
+            "slashCommands": [{"name": "usage-limits", "description": "old"}, {"name": "compact"}],
+        });
+        if limits {
+            provider["usageLimits"] = json!({"checkedAt": "", "windows": []});
+        }
+        provider
+    };
+    let mut providers = [
+        provider("one", "claudeAgent", true),
+        provider("two", "claudeAgent", false),
+        provider("other", "codex", false),
+    ];
+    let untouched = providers[2].clone();
+    usage::add_command(&mut providers);
+    let commands = json!([
+        {"name": "compact"},
+        {"name": "usage-limits", "description": "Show this provider's usage limits"},
+    ]);
+    assert_eq!(providers[0]["slashCommands"], commands);
+    assert_eq!(providers[1]["slashCommands"], commands);
+    assert_eq!(providers[2], untouched);
+}
