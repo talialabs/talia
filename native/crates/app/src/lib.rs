@@ -37,6 +37,8 @@ pub mod scenes;
 pub mod settings_scenes;
 pub mod sidebar;
 mod tables;
+pub mod terminal_scenes;
+pub mod terminal_view;
 pub mod thread;
 
 use app::{App, Screen};
@@ -134,4 +136,5 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(right.map(|wide| right_panel::column(app, main, dark, wide)))
         .children(details.then(|| panel::column(app, main, dark)))
         .children(offered.then(|| panel::toggle(look, width, details)))
+        .children(terminal_view::layers(app, main, dark))
 }

@@ -23,6 +23,7 @@ use talia_native_client::{View, wire};
 use crate::app::right::Surface;
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::settings_scenes;
+use crate::terminal_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -41,6 +42,8 @@ pub const ALL: &[(&str, Scene)] = &[
     }),
     ("panel", |app| panel(app, false)),
     ("panel-dark", |app| panel(app, true)),
+    ("terminal", |app| terminal_scenes::terminal(app, false)),
+    ("terminal-dark", |app| terminal_scenes::terminal(app, true)),
     ("tools", |app| {
         let mut items = work("r1");
         items.push(answer(
