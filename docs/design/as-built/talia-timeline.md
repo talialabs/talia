@@ -6,11 +6,14 @@ One thread as a client reads it. Upstream: `ProjectionStore.ts` (reads),
 ## What exists
 
 - `read.rs`, `records.rs`, `window.rs`, `visibility.rs`: the whole and the
-  windowed reads of one thread, fork history included. The SQL is upstream's.
+  windowed reads of one thread, fork history included, and `thread_records`
+  for the lists a caller names. The SQL is upstream's.
 - `wire.rs`, `tool_output.rs`, `dedupe.rs`: what is cut before the wire, and
   the compact forms a client opts into.
 - `bounded.rs`, `paging.rs`: the bounded projection, page selection, cursors.
 - `response.rs`: `bounded_snapshot` and `full_snapshot`, the encoded items.
+- `detail.rs`: one item as it is when opened (`getTurnItem`): bodies bounded
+  at 256 KiB, and the command of an old background notice found again.
 
 `Item` is an `Arc`: `turnItems` and `visibleTurnItems` share one, which
 omitting the local rows relies on, as upstream relies on object identity.
@@ -23,7 +26,7 @@ Compared with upstream through `talia-thread-stream`'s fixtures.
   are there; reading the older rows and the jump and detached pages are not.
 - Deferred work and deferred turns: left out by the task. A client that
   accepts them gets the plain window.
-- `getTurnItem` detail bounding, search, transcript export.
+- Search, transcript export.
 - Hydrating a migrated (V1) thread's transcript before the first read.
 
 ## What surprised

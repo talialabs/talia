@@ -259,7 +259,7 @@ impl Inner {
     }
 
     async fn write_attached(&self, live: &Live, thread_id: &ThreadId) -> Result<(), Cause> {
-        let session = Box::new(live.runtime.provider_session().clone());
+        let session = Box::new(live.runtime.shown_session());
         let body = EventBody::ProviderSessionAttached(session);
         let write = Write {
             events: vec![self.session_event(live, thread_id, body)],

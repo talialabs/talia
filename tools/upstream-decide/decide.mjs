@@ -141,6 +141,7 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
         config: {
           driver,
           capabilities,
+          reportsSteerAcceptance: config.reportsSteerAcceptance === true,
           planSelectionTransition: () =>
             Effect.succeed(config.selectionTransition ?? turnScopedSelectionTransition()),
           ...(config.needsOwnTurn === undefined

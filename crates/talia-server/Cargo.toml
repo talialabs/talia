@@ -7,6 +7,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+default-run = "talia"
 
 [lints]
 workspace = true
@@ -14,6 +15,16 @@ workspace = true
 [[bin]]
 name = "talia"
 path = "src/main.rs"
+
+# For the tests only. A program of this package is built by the same call that
+# builds them, and `CARGO_BIN_EXE_fake-claude` names it.
+[[bin]]
+name = "fake-claude"
+path = "tests/programs/fake-claude.rs"
+test = false
+bench = false
+doc = false
+
 [dependencies]
 anyhow.workspace = true
 async-trait.workspace = true
@@ -26,6 +37,7 @@ talia-app = { path = "../talia-app" }
 talia-auth = { path = "../talia-auth" }
 talia-checkpoints = { path = "../talia-checkpoints" }
 talia-claude = { path = "../talia-claude" }
+talia-claude-cli = { path = "../talia-claude-cli" }
 talia-cmd-control = { path = "../talia-cmd-control" }
 talia-cmd-delegation = { path = "../talia-cmd-delegation" }
 talia-cmd-message = { path = "../talia-cmd-message" }
@@ -66,9 +78,9 @@ tracing-subscriber = { workspace = true, features = ["env-filter"] }
 url.workspace = true
 
 [dev-dependencies]
+flate2.workspace = true
 futures-util.workspace = true
 rustix = { workspace = true, features = ["process"] }
-talia-claude-cli = { path = "../talia-claude-cli" }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 talia-schema = { path = "../talia-schema" }
 tokio-tungstenite.workspace = true

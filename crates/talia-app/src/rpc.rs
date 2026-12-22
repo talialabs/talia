@@ -122,6 +122,12 @@ pub enum Placeholder {
     Value(Value),
     /// A stream sends these items, then stays open and silent.
     ThenOpen(Vec<Value>),
+    /// The same with the items chosen by a text field of the payload; any other
+    /// text gets a silent stream.
+    ThenOpenBy {
+        field: &'static str,
+        items: Vec<(&'static str, Vec<Value>)>,
+    },
 }
 
 /// Every method a client can call and what answers it.
@@ -151,7 +157,9 @@ impl RpcTable {
             return Some(MethodKind::Unary);
         }
         match self.placeholders.get(method) {
-            Some(Placeholder::ThenOpen(_)) => Some(MethodKind::Stream),
+            Some(Placeholder::ThenOpen(_) | Placeholder::ThenOpenBy { .. }) => {
+                Some(MethodKind::Stream)
+            }
             Some(Placeholder::Value(_)) => Some(MethodKind::Unary),
             None => self.known.get(method).copied(),
         }
@@ -220,6 +228,11 @@ impl RpcTable {
         }
         let items = match self.placeholders.get(&request.method) {
             Some(Placeholder::ThenOpen(items)) => items.clone(),
+            Some(Placeholder::ThenOpenBy { field, items }) => items
+                .iter()
+                .find(|(text, _)| request.payload[*field] == **text)
+                .map(|(_, items)| items.clone())
+                .unwrap_or_default(),
             _ if self.known.contains_key(&request.method) => Vec::new(),
             _ => return Err(Self::unknown(&request.method)),
         };

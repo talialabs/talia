@@ -20,7 +20,7 @@ use talia_model::*;
 
 use crate::support::{Place, Server, env, records};
 
-const SCOPE: &str = "checkpoint-scope:thread:thread%3At:name:root";
+pub const SCOPE: &str = "checkpoint-scope:thread:thread%3At:name:root";
 
 /// The records after the first run of a case ended, in this place's folder.
 fn after_the_run(place: &Place) -> ThreadRecords {
@@ -30,7 +30,7 @@ fn after_the_run(place: &Place) -> ThreadRecords {
     records(&case["answers"][1]["records"])
 }
 
-fn server(place: &Place) -> Server {
+pub fn server(place: &Place) -> Server {
     let (env, _) = env();
     let checkpoints = place.checkpoints(&env, None);
     Server::new(env, checkpoints, after_the_run(place))

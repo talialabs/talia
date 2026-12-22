@@ -10,6 +10,7 @@ use talia_contracts::{
 };
 use talia_model::*;
 use talia_prims::js;
+use talia_rules::project_composer_context_for_provider;
 
 /// `PROVIDER_SEND_TURN_MAX_INPUT_CHARS`, in UTF-16 units.
 pub(crate) const MAX_INPUT: usize = 120_000;
@@ -184,11 +185,11 @@ pub(crate) fn quote_slash_commands(text: &str) -> String {
     quoted
 }
 
-/// References that upstream expands into text for the agent
-/// (`projectComposerContextForProvider`). This is not built, and without it
-/// the agent would see a link it cannot follow.
-pub(crate) fn has_references(text: &str) -> bool {
-    text.contains("](t3-context://v1/") || text.contains("[Assistant quote](t3-citation://v1/")
+/// The message's words with its chips and quoted answers written out.
+pub(crate) fn provider_text(message: &Message) -> String {
+    let context = message.context.as_ref().and_then(Option::as_ref);
+    let records = context.map_or(&[][..], |context| &context.records[..]);
+    project_composer_context_for_provider(&message.text, records)
 }
 
 /// Whether the agent may offer a next prompt after this turn
