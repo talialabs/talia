@@ -192,9 +192,30 @@ fn kind_order(kind: &str) -> u8 {
     }
 }
 
+/// `JSON.parse` of the output: of a key said twice the last value counts, and
+/// a fraction too large for a number is left out, as `Infinity` is.
+fn parsed(text: &str) -> Option<Value> {
+    if let Ok(value) = serde_json::from_str(text) {
+        return Some(value);
+    }
+    let mut value = talia_json::parse(text).ok()?;
+    let groups = value.pointer_mut("/command/data/groups");
+    for group in groups.and_then(Value::as_array_mut).into_iter().flatten() {
+        let buckets = group.get_mut("buckets").and_then(Value::as_array_mut);
+        for bucket in buckets.into_iter().flatten() {
+            if let Some(bucket) = bucket.as_object_mut()
+                && bucket.get("remaining_fraction") == Some(&Value::Null)
+            {
+                bucket.shift_remove("remaining_fraction");
+            }
+        }
+    }
+    Some(value)
+}
+
 /// What the output of `agy usage --json` comes to, and whether it has windows.
 pub(crate) fn of_output(stdout: &str, checked_at: &str) -> (Value, bool) {
-    let decoded: Option<Output> = serde_json::from_str(js::trim(stdout)).ok();
+    let decoded = parsed(js::trim(stdout)).and_then(|value| Output::deserialize(value).ok());
     let decoded = decoded.filter(|it| it.status == "SUCCESS" && it.command.name == "usage");
     let Some(decoded) = decoded else {
         return (unavailable(checked_at, "probeFailed", Some(FAILED)), false);

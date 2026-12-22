@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use serde_json::Value;
 use talia_acp::session::{AcpAdapter, Host, Instance as Adapter};
-use talia_app::{Feature, Need, Registry, ServerOptions, Want};
+use talia_app::{Feature, Need, Phase, Registry, ServerOptions, Want};
 use talia_claude_cli::process_env;
 use talia_kernel::{Cause, DriverFactory, DriverList, Env, ProviderSnapshots, ProviderStatus};
 use talia_model::ProviderInstanceId;
@@ -19,7 +19,7 @@ use crate::links::SignedIn;
 use crate::managed::{self, Runtimes};
 use crate::spawner::{Leasing, Marked};
 use crate::status::Status;
-use crate::usage::Account;
+use crate::usage::{Account, Readings};
 use crate::usage_probe::Probe;
 
 /// Adds Antigravity to the [`DriverList`].
@@ -42,7 +42,21 @@ impl Feature for AntigravityFeature {
             host: OnceLock::new(),
             catalogs: Arc::clone(&catalogs),
             runtimes: Arc::default(),
+            readings: Arc::default(),
         };
+        let options = app.needs::<ServerOptions>();
+        app.on_start(Phase::Recover, move |_| {
+            Readings::sweep(&options.get().state_dir);
+            async { Ok(()) }
+        });
+        let readings = Arc::clone(&driver.readings);
+        app.on_stop(move || {
+            let readings = Arc::clone(&readings);
+            async move {
+                readings.stop().await;
+                Ok(())
+            }
+        });
         // `talia-install` asks what of the managed runtime is in use.
         app.provides::<Runtimes>(Arc::clone(&driver.runtimes));
         app.slot::<DriverList>().0.push(Arc::new(driver));
@@ -58,6 +72,7 @@ struct Driver {
     host: OnceLock<Host>,
     catalogs: Arc<Catalogs>,
     runtimes: Arc<Runtimes>,
+    readings: Arc<Readings>,
 }
 
 impl Driver {
@@ -136,7 +151,19 @@ impl DriverFactory for Driver {
             probe,
             Arc::clone(&catalog),
             self.snapshots.clone(),
+            Arc::clone(&self.readings),
         );
+        // A session that finds the login no good has the instance checked.
+        let (snapshots, id) = (self.snapshots.clone(), instance.clone());
+        catalog.on_lost_login(Arc::new(move || {
+            let (Some(snapshots), Ok(runtime)) =
+                (snapshots.get(), tokio::runtime::Handle::try_current())
+            else {
+                return;
+            };
+            let (snapshots, id) = (Arc::clone(snapshots), id.clone());
+            runtime.spawn(async move { snapshots.refresh(&id).await });
+        }));
         Ok(Some(Arc::new(Status {
             id: instance.to_string(),
             instance: own,

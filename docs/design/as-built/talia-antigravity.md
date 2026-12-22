@@ -31,9 +31,11 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
   is nothing else.
 - `usage_probe.rs`, `usage_limits.rs`, `usage.rs`: what the Google account has left and whose
   it is, by `agy usage --json` with a copy of the profile's login in a folder of its own that is
-  removed after the run. Only with usage access; a key or an Agent Platform has no quota. A check
+  removed once `agy` has ended: also on a timeout, a sign-in, changed settings or a server stop,
+  and at the next start after a kill. Only with usage access; a key or an Agent Platform has no quota. A check
   does not wait: it shows the last reading and the list is restated when the next ends, at most
-  every five minutes, at once for another account or a person who asks. `usage_probe.rs` alone
+  every five minutes, at once for another account or a person who asks. A client that asks of
+  itself (`fresh: false`) starts such a reading and does not wait. `usage_probe.rs` alone
   opens the login.
 - `status.rs`: its place in the provider list. `catalog.rs`: models, modes and commands
   learnt from sessions, kept in `<profile>/talia-catalog.json`.
@@ -47,8 +49,11 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
   "not checked yet" and has none. No such session opens while somebody signs in or out
   (`Catalog::look`, `Catalog::setting_up`). Such a session also opens once after the
   server's own runtime has been installed or updated, to learn its models.
-- A session that starts does not read the limits; the next check does. A person who asks reads
-  them each time (upstream throttles what the web app asks by itself).
+- A session that starts does not read the limits; the next check does.
+- The folder with the copy of the login is `<profile>/talia-usage/…`, not in the temporary
+  directory, so that a start can remove what a killed server left.
+- A pre-release such as `1.5.22-rc.1` counts as 1.5.22; upstream refuses it, here `agy` answers
+  for itself.
 - `agy usage` runs without `DISPLAY`, so that no browser can open on the server's machine.
 - A version that is too old is refused in the provider list, not when a session starts.
 - MCP servers of the profile and its plugins: their names are not given again

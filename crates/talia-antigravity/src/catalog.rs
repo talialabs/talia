@@ -33,12 +33,15 @@ pub struct Known {
 }
 
 type Heard = Box<dyn Fn() + Send + Sync>;
+type Lost = Arc<dyn Fn() + Send + Sync>;
 
 pub struct Catalog {
     file: PathBuf,
     known: Mutex<Known>,
     /// Told of each session that opens.
     heard: Mutex<Option<Heard>>,
+    /// Told when a session finds the login no good.
+    lost: Mutex<Option<Lost>>,
     /// How many sign-ins and sign-outs run.
     setups: watch::Sender<usize>,
     /// How often the profile's login was replaced or removed.
@@ -120,6 +123,7 @@ impl Catalog {
             file,
             known: Mutex::new(known),
             heard: Mutex::default(),
+            lost: Mutex::default(),
             setups: watch::Sender::new(0),
             logins: AtomicU64::new(0),
             looking: tokio::sync::Mutex::default(),
@@ -258,6 +262,30 @@ impl Catalog {
     #[must_use]
     pub fn logins(&self) -> u64 {
         self.logins.load(Ordering::Acquire)
+    }
+
+    /// Somebody has authenticated: what was read of an account before may be
+    /// another one's.
+    pub fn new_login(&self) {
+        self.logins.fetch_add(1, Ordering::Release);
+    }
+
+    /// Who is told when a session finds the login no good.
+    pub(crate) fn on_lost_login(&self, told: Lost) {
+        *self.lost.lock().unwrap_or_else(PoisonError::into_inner) = Some(told);
+    }
+
+    /// [`Self::signed_out`], found by a session.
+    pub(crate) fn lost_login(&self) {
+        self.signed_out();
+        let told = self
+            .lost
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        if let Some(told) = told {
+            told();
+        }
     }
 
     /// Another login may be in the profile by now: a check finds out.

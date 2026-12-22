@@ -59,6 +59,8 @@ const cases = [
   test("no JSON", { agy: agy({ stdout: "Usage:" }) }),
   test("a null where a text belongs", { agy: agy({ stdout: usage([{ name: null, buckets: [] }]) }) }),
   test("odd windows", { agy: agy({ stdout: odd }) }),
+  test("a number too large for one", { agy: agy({ stdout: two.replace('"remaining_fraction":0.25', '"remaining_fraction":1e999') }) }),
+  test("a key said twice", { agy: agy({ stdout: two.replace('"remaining_fraction":0.25', '"remaining_fraction":0.25,"remaining_fraction":0.5') }) }),
   test("the login is replaced during every reading", { agy: agy({ during: change }) }),
   test("the login is replaced during one reading", { agy: agy({ during: `if [ ! -f "$AGY_FAKE/changed" ]; then ${change}; : > "$AGY_FAKE/changed"; fi` }) }),
   test("an API key", { method: "gemini-api-key" }),

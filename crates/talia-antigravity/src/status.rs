@@ -102,6 +102,14 @@ impl Status {
         Some(text.to_owned())
     }
 
+    /// The `agy` that sessions run, if there is one.
+    async fn program(&self) -> Option<Program> {
+        self.instance.probe_path(true).await;
+        let program = self.instance.executable().ok()?;
+        let version = self.version(&program).await;
+        Some((program, version))
+    }
+
     /// `renewed`: what is known may be out of date, so it is learnt again.
     async fn look(&self, renewed: bool) -> Result<(), AcpError> {
         let folder = self.instance.profile.join("talia-probe");
@@ -340,15 +348,22 @@ impl ProviderStatus for Status {
         if !self.instance.may_read_usage() {
             return Some(self.account.refresh(None).await);
         }
-        self.instance.probe_path(true).await;
-        let program = match self.instance.executable() {
-            Ok(program) => {
-                let version = self.version(&program).await;
-                Some((program, version))
-            }
-            Err(_) => None,
-        };
+        let program = self.program().await;
         Some(self.account.refresh(program).await)
+    }
+
+    /// Nobody waits for this one: it starts a reading if one is due, and the
+    /// list is told when that ends.
+    async fn recent_limits(&self, now: i64) -> Option<Value> {
+        if !self.instance.enabled || !self.instance.uses_browser() {
+            return None;
+        }
+        if !self.instance.may_read_usage() {
+            return self.limits(now).await;
+        }
+        let program = self.program().await;
+        self.account.check(program);
+        None
     }
 
     fn restate(&self, shown: &mut Value) {
