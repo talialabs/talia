@@ -150,6 +150,7 @@ async function turn(text) {
       rawInput: { CommandLine: command, Cwd: process.cwd() },
     };
     say("I run a command.");
+    await delay(20);
     update({ sessionUpdate: "tool_call", ...call, status: "pending" });
     const answer = await permitted({ ...call, status: "pending" }, "Run run_command?");
     if (answer?.startsWith("allow")) {

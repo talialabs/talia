@@ -1,0 +1,341 @@
+//! One row of a thread. A row is built from its [`Row`] alone, so that `memo` can keep it: what else
+//! it depends on belongs into the version in `thread.rs`.
+
+use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
+use rune_kit::Markdown;
+use talia_native_client::thread::{Item, Kind, Older, Status, Tool, ToolKind};
+use talia_native_client::time::{Millis, duration};
+use talia_native_client::timeline::Row;
+
+use crate::app::App;
+use crate::icons;
+use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
+
+/// What a row needs besides itself.
+pub struct Shown<'a> {
+    pub look: &'a Look,
+    pub open: bool,
+    pub now: Millis,
+}
+
+pub fn view(row: &Row, shown: &Shown) -> El {
+    let look = shown.look;
+    match row {
+        Row::Older(older) => earlier(look, *older),
+        Row::Item(item) => item_row(item, shown),
+        Row::Fold { key, label, open } => fold(look, key, label, *open),
+        Row::Working(since) => {
+            let words = since.map_or_else(
+                || "Working".to_owned(),
+                |since| {
+                    // Whole seconds: a tenth would ask for ten frames a second.
+                    let seconds = (shown.now - since).max(0) / 1_000;
+                    format!("Working for {}", duration(seconds.max(1) * 1_000))
+                },
+            );
+            col().py(10.0).role("status").child(
+                text(words)
+                    .font(SMALL_MEDIUM)
+                    .color(look.muted)
+                    .font_features([(*b"tnum", 1)]),
+            )
+        }
+    }
+}
+
+fn earlier(look: &Look, older: Older) -> El {
+    let words = match older {
+        Older::Failed => "Earlier messages could not be loaded. Try again",
+        Older::Loading => "Loading earlier messages…",
+        Older::More | Older::None => "Load earlier messages",
+    };
+    row().h(44.0).center().child(
+        text(words)
+            .key("earlier")
+            .font(SMALL)
+            .color(look.muted)
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.load_older();
+                }
+            }),
+    )
+}
+
+fn fold(look: &Look, key: &str, label: &str, open: bool) -> El {
+    let toggles = key.to_owned();
+    col().pt(20.0).pb(8.0).child(
+        row()
+            .key("fold")
+            .h(32.0)
+            .gap(6.0)
+            .items_center()
+            .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+            .expanded(open)
+            .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &toggles))
+            .child(text(label).font(SMALL_MEDIUM).color(look.muted))
+            .child(chevron(look, open)),
+    )
+}
+
+fn chevron(look: &Look, open: bool) -> El {
+    let way = if open {
+        &icons::CHEVRON_DOWN
+    } else {
+        &icons::CHEVRON
+    };
+    icon(way, 14.0).color(look.muted)
+}
+
+/// The row stays where it is; what it shows comes under it.
+fn toggle(app: &mut App, tx: &mut Tx, key: &str) {
+    tx.release_stick_bottom(crate::thread::SCROLL);
+    if let Some(main) = app.main_mut() {
+        main.toggle(key);
+    }
+}
+
+fn item_row(item: &Item, shown: &Shown) -> El {
+    let look = shown.look;
+    match &item.kind {
+        Kind::User { text, attachments } => user(look, text, *attachments),
+        Kind::Assistant { text, streaming } => markdown(look, &item.id, text, *streaming),
+        Kind::Plan { text, streaming } => col().py(6.0).child(
+            col()
+                .padding(14.0)
+                .gap(4.0)
+                .radius(12.0)
+                .border(1.0, look.line)
+                .child(rune::text("Plan").font(SMALL_MEDIUM).color(look.muted))
+                .child(markdown(look, &item.id, text, *streaming)),
+        ),
+        Kind::Reasoning { text, streaming } => {
+            let words = if *streaming { "Thinking" } else { "Thought" };
+            let detail = (!text.is_empty()).then_some(text.as_str());
+            let line = Line {
+                icon: &icons::THOUGHT,
+                title: words,
+                subject: "",
+                failed: false,
+            };
+            work(item, shown, &line, detail.map(|text| prose(look, text)))
+        }
+        Kind::Tool(tool) => tool_row(item, tool, shown),
+        Kind::Todo(steps) => todo(look, steps),
+        Kind::Stopped(text) => notice(look, &icons::STOPPED, "Run interrupted", text, look.muted),
+        Kind::Error(text) => notice(
+            look,
+            &icons::ERROR,
+            "Something went wrong",
+            text,
+            look.failed,
+        ),
+        Kind::Notice(text) => notice(look, &icons::NOTICE, "", text, look.muted),
+    }
+}
+
+fn user(look: &Look, words: &str, attachments: usize) -> El {
+    let files = match attachments {
+        0 => None,
+        1 => Some("1 attachment".to_owned()),
+        many => Some(format!("{many} attachments")),
+    };
+    col().pt(28.0).pb(24.0).items_end().child(
+        col()
+            .role("article")
+            .label("You")
+            .max_w_frac(0.8)
+            .px(14.0)
+            .py(11.0)
+            .gap(6.0)
+            .radius(14.0)
+            .fill(look.raised)
+            .child(
+                text(words)
+                    .font(BODY.lh(22.0))
+                    .color(look.text)
+                    .wrap_anywhere()
+                    .selectable(true),
+            )
+            .children(files.map(|files| text(files).font(TINY).color(look.muted))),
+    )
+}
+
+fn markdown(look: &Look, id: &str, words: &str, streaming: bool) -> El {
+    col().py(4.0).role("article").label("Answer").child(
+        Markdown::new(words)
+            .key(format!("text:{id}"))
+            .style(look.markdown.clone())
+            .streaming(streaming)
+            .selectable(true)
+            .on_link_tx(|app: &mut App, url: &str, tx: &mut Tx| {
+                // Files and the like open in the system once this app knows where they are.
+                let opens = url.starts_with("http://") || url.starts_with("https://");
+                let opened = opens && tx.open_url(url).is_ok();
+                if let (false, Some(main)) = (opened, app.main_mut()) {
+                    main.notice = Some(format!("This link cannot be opened here: {url}"));
+                }
+            })
+            .build(&look.kit)
+            // It makes itself a group, and a selection would end with the message.
+            .selection_group(false),
+    )
+}
+
+struct Line<'a> {
+    icon: &'static Icon,
+    title: &'a str,
+    subject: &'a str,
+    failed: bool,
+}
+
+/// One thing the agent did: a line, and under it on request what came of it.
+fn work(item: &Item, shown: &Shown, line: &Line, detail: Option<El>) -> El {
+    let look = shown.look;
+    let ink = if line.failed { look.failed } else { look.muted };
+    let head = row()
+        .key("work")
+        .h(28.0)
+        .gap(8.0)
+        .items_center()
+        .child(icon(line.icon, 16.0).color(ink))
+        .child(text(line.title).font(SMALL_MEDIUM).color(ink))
+        .children((!line.subject.is_empty()).then(|| {
+            text(line.subject)
+                .font(SMALL.mono())
+                .color(look.muted)
+                .truncate()
+        }));
+    let Some(detail) = detail else {
+        return col().child(head);
+    };
+    let key = item.id.clone();
+    let head = head
+        .expanded(shown.open)
+        .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &key))
+        .child(chevron(look, shown.open));
+    let detail = shown
+        .open
+        .then(|| col().pl(24.0).pt(2.0).pb(8.0).child(detail));
+    col().child(head).children(detail)
+}
+
+fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
+    let look = shown.look;
+    let failed = item.status == Status::Failed || tool.exit_code.is_some_and(|code| code != 0);
+    let line = Line {
+        icon: match tool.kind {
+            ToolKind::Command => &icons::TERMINAL,
+            ToolKind::Edit => &icons::PENCIL,
+            ToolKind::Search => &icons::SEARCH,
+            ToolKind::Web => &icons::GLOBE,
+            ToolKind::Agent => &icons::AGENT,
+            ToolKind::Other => &icons::TOOL,
+        },
+        title: &tool.title,
+        // A command can have many lines; the box below has them all.
+        subject: tool.subject.lines().next().unwrap_or_default(),
+        failed,
+    };
+    let long = tool.subject.contains('\n');
+    let detail = (long || !tool.output.is_empty()).then(|| {
+        let exit = tool.exit_code.filter(|code| *code != 0);
+        col()
+            .gap(6.0)
+            .children(long.then(|| code(look, &tool.subject)))
+            .children((!tool.output.is_empty()).then(|| code(look, &tool.output)))
+            .children(exit.map(|exit| {
+                text(format!("Exit code {exit}"))
+                    .font(TINY)
+                    .color(look.failed)
+            }))
+    });
+    let mut row = work(item, shown, &line, detail);
+    if let Some((added, removed)) = tool.lines {
+        row = row.child(
+            self::row()
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h(28.0)
+                .gap(6.0)
+                .items_center()
+                .justify_end()
+                .child(text(format!("+{added}")).font(TINY).color(look.done))
+                .child(text(format!("−{removed}")).font(TINY).color(look.failed)),
+        );
+    }
+    row
+}
+
+/// Output as it was printed, in a box of its own that scrolls sideways.
+fn code(look: &Look, words: &str) -> El {
+    col()
+        .radius(8.0)
+        .fill(look.code)
+        .px(12.0)
+        .py(10.0)
+        .max_h(320.0)
+        .scroll(rune::ScrollSpec {
+            stick_bottom: false,
+        })
+        .child(
+            text(words)
+                .font(TINY.mono().lh(18.0))
+                .color(look.text)
+                .wrap_anywhere()
+                .selectable(true),
+        )
+}
+
+fn prose(look: &Look, words: &str) -> El {
+    text(words)
+        .font(SMALL.lh(20.0))
+        .color(look.muted)
+        .wrap()
+        .selectable(true)
+}
+
+fn todo(look: &Look, steps: &[(String, Status)]) -> El {
+    let done = { steps.iter() }.filter(|(_, status)| *status == Status::Done);
+    let head = format!("{} of {} done", done.count(), steps.len());
+    let steps = steps.iter().map(|(words, status)| {
+        let (mark, ink) = match status {
+            Status::Done => ("✓", look.muted),
+            Status::Running => ("→", look.text),
+            Status::Failed | Status::Cancelled => ("·", look.muted),
+        };
+        row()
+            .gap(8.0)
+            .child(text(mark).font(SMALL).color(ink).w(12.0))
+            .child(text(words.as_str()).font(SMALL).color(ink).grow(1.0).wrap())
+    });
+    col()
+        .py(4.0)
+        .gap(4.0)
+        .child(
+            row()
+                .gap(8.0)
+                .items_center()
+                .child(icon(&icons::TODO, 16.0).color(look.muted))
+                .child(text(head).font(SMALL_MEDIUM).color(look.muted)),
+        )
+        .child(col().pl(24.0).gap(3.0).children(steps))
+}
+
+fn notice(look: &Look, sign: &'static Icon, title: &str, words: &str, ink: Color) -> El {
+    let title = (!title.is_empty()).then(|| text(title).font(SMALL_MEDIUM).color(ink));
+    let words = (!words.is_empty()).then(|| {
+        text(words)
+            .font(SMALL)
+            .color(look.muted)
+            .grow(1.0)
+            .wrap_anywhere()
+            .selectable(true)
+    });
+    row()
+        .py(6.0)
+        .gap(8.0)
+        .child(el().pt(1.0).child(icon(sign, 16.0).color(ink)))
+        .children(title)
+        .children(words)
+}
