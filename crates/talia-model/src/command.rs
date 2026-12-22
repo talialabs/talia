@@ -1,9 +1,10 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use talia_contracts::{
-    OrchestrationV2RemoteTaskChild, OrchestrationV2SecretRequestDelivery,
-    OrchestrationV2SecretRequestField, OrchestrationV2SecretRequestStatus,
-    OrchestrationV2ThreadHandoff, TrimmedNonEmptyString,
+    AuthMcpClientAccess, EnvironmentId, OrchestrationV2LinkRequestStatus,
+    OrchestrationV2Notification, OrchestrationV2RemoteTaskChild,
+    OrchestrationV2SecretRequestDelivery, OrchestrationV2SecretRequestField,
+    OrchestrationV2SecretRequestStatus, OrchestrationV2ThreadHandoff, TrimmedNonEmptyString,
 };
 
 use crate::records::*;
@@ -267,6 +268,47 @@ internal_commands! {
         fields: Option<Vec<OrchestrationV2SecretRequestField>>,
         secret_status: OrchestrationV2SecretRequestStatus,
     },
+    /// The card of `t3_environment_link` and how it ended. It never holds a
+    /// pairing code.
+    LinkRequestRecord(thread_id) = "link_request.record" {
+        run_id: RunId,
+        node_id: NodeId,
+        turn_item_id: TurnItemId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        url: Option<TrimmedNonEmptyString>,
+        reason: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        environment_id: Option<EnvironmentId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hint: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        requested_access: Option<AuthMcpClientAccess>,
+        link_status: OrchestrationV2LinkRequestStatus,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        linked_environment_id: Option<EnvironmentId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        linked_label: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        linked_access: Option<AuthMcpClientAccess>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        failure: Option<String>,
+        /// Cards that are being answered while this one links. A link ends the
+        /// older cards that ask for the same, but not these.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        answering_turn_item_ids: Option<Vec<TurnItemId>>,
+        /// Tells the agent how the card ended, in the same commit.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        wake: Option<Box<LinkRequestWake>>,
+    },
+}
+
+/// The message that tells an agent how its link request ended.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkRequestWake {
+    pub message_id: MessageId,
+    pub text: String,
+    pub notification: OrchestrationV2Notification,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -2312,6 +2312,7 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
+ "talia-acp",
  "talia-claude",
  "talia-claude-cli",
  "talia-contracts",
@@ -2335,6 +2336,8 @@ dependencies = [
  "async-trait",
  "base64",
  "indexmap",
+ "rusqlite",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",
@@ -3058,6 +3061,48 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-peers"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64",
+ "futures-util",
+ "hmac",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "regex",
+ "rusqlite",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-app",
+ "talia-auth",
+ "talia-contracts",
+ "talia-contracts-rpc",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-rules",
+ "talia-schema",
+ "talia-settings",
+ "talia-store",
+ "talia-thread-stream",
+ "talia-timeline",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+]
+
+[[package]]
 name = "talia-placeholders"
 version = "0.0.0"
 dependencies = [
@@ -3428,6 +3473,7 @@ dependencies = [
  "talia-log",
  "talia-mcp",
  "talia-memory",
+ "talia-peers",
  "talia-placeholders",
  "talia-prims",
  "talia-projects",

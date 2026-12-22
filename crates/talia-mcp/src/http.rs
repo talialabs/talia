@@ -15,13 +15,15 @@ use base64::engine::general_purpose::STANDARD;
 use futures_util::{StreamExt as _, stream};
 use serde_json::{Map, Value, json};
 use talia_app::{Need, Want};
+use talia_auth::LinkSessions;
 use talia_kernel::{Env, SettingsReader};
 use tokio::sync::broadcast::{self, error::RecvError};
 use tokio_util::sync::CancellationToken;
 
-use crate::caller::Caller;
+use crate::caller::{Caller, Who};
 use crate::credentials::Credentials;
 use crate::exposure::{Exposure, Loaded};
+use crate::linked;
 use crate::methods::{self, Methods, Protocol, VERSIONS};
 use crate::rpc::{self, HEADER_MISMATCH, INVALID_PARAMS, RpcFailure};
 use crate::sessions::Sessions;
@@ -29,6 +31,8 @@ use crate::tool::Tools;
 
 /// Keeps proxies from closing a silent stream.
 const KEEPALIVE: Duration = Duration::from_secs(15);
+/// How often a stream to a linked environment looks whether it still may.
+const RECHECK: Duration = Duration::from_secs(30);
 const SESSION_HEADER: &str = "mcp-session-id";
 const VERSION_HEADER: &str = "mcp-protocol-version";
 const VERSION_META: &str = "io.modelcontextprotocol/protocolVersion";
@@ -42,6 +46,8 @@ pub struct Endpoint {
     pub settings: Want<dyn SettingsReader>,
     pub tools: Need<Tools>,
     pub credentials: Arc<Credentials>,
+    /// Lets linked environments in. Without it only agents here may call.
+    pub links: Want<dyn LinkSessions>,
     pub sessions: Arc<Sessions>,
     pub loaded: Loaded,
     /// Tells the open subscriptions that somebody's list of tools changed.
@@ -139,6 +145,15 @@ fn unauthorized(headers: &HeaderMap, token: &str) -> Response {
         headers.insert(header::WWW_AUTHENTICATE, challenge);
     }
     response
+}
+
+fn invalid_mode_limit() -> Response {
+    let body = json!({
+        "error": "invalid_mode_limit",
+        "message": "T3-Mode-Limit must be <runtimeMode>/<interactionMode>, e.g. auto/default.",
+    });
+    let response = rpc::json(StatusCode::BAD_REQUEST, talia_json::stringify(&body));
+    with_header(response, "cache-control", "no-store")
 }
 
 fn is_json(headers: &HeaderMap) -> bool {
@@ -287,24 +302,67 @@ fn in_session(response: Response) -> Response {
 impl Endpoint {
     pub async fn handle(&self, request: Request) -> Response {
         let (parts, body) = request.into_parts();
-        let answer = match self.caller(&parts.headers) {
-            Err(refused) => Err(refused),
-            Ok(caller) => self.transport(&parts, body, &caller).await,
+        let (caller, expires_at) = match self.caller(&parts).await {
+            Err(Refused(response)) => return *response,
+            Ok(caller) => caller,
         };
-        answer.unwrap_or_else(|Refused(response)| *response)
+        let answer = self.transport(&parts, body, &caller).await;
+        let answer = answer.unwrap_or_else(|Refused(response)| *response);
+        match expires_at {
+            // Using a link keeps it for longer, and the other side is told.
+            Some(at) => self.while_linked(with_header(answer, linked::EXPIRES_AT, &at), parts),
+            None => answer,
+        }
     }
 
-    fn caller(&self, headers: &HeaderMap) -> Result<Arc<Caller>, Refused> {
+    /// Ends a stream when the link it goes to is revoked: who may read it was
+    /// only checked once (`endWithSession`).
+    fn while_linked(&self, response: Response, parts: request::Parts) -> Response {
+        let streams = text(response.headers(), "content-type") == Some(rpc::EVENT_STREAM);
+        let (true, Some(links)) = (streams, self.links.get().cloned()) else {
+            return response;
+        };
+        let clock = Arc::clone(&self.env.get().clock);
+        let revoked = async move {
+            loop {
+                clock.sleep(RECHECK).await;
+                if links.authenticate(&parts).await.is_err() {
+                    return;
+                }
+            }
+        };
+        response
+            .map(|body| Body::from_stream(body.into_data_stream().take_until(Box::pin(revoked))))
+    }
+
+    /// Who sends a request, and for a link when its session now ends.
+    async fn caller(
+        &self,
+        parts: &request::Parts,
+    ) -> Result<(Arc<Caller>, Option<String>), Refused> {
+        let headers = &parts.headers;
         // A browser page is never a client; this ends DNS rebinding.
         if headers.contains_key(header::ORIGIN) {
             return Err(rpc::empty(StatusCode::FORBIDDEN).into());
         }
         let token = bearer(headers);
-        let grant = self.credentials.registry().resolve(token);
-        let grant = grant.ok_or_else(|| unauthorized(headers, token))?;
+        let mut expires_at = None;
+        let who = match self.credentials.registry().resolve(token) {
+            Some(grant) => Who::Agent(grant),
+            None => {
+                let session = match self.links.get() {
+                    Some(links) if !token.is_empty() => links.authenticate(parts).await.ok(),
+                    _ => None,
+                };
+                let session = session.ok_or_else(|| unauthorized(headers, token))?;
+                expires_at = Some(session.expires_at.to_string());
+                let client = linked::client(headers, session);
+                Who::Link(Arc::new(client.ok_or_else(invalid_mode_limit)?))
+            }
+        };
         let settings = self.settings.get().map(|reader| reader.current());
-        Ok(Arc::new(Caller {
-            grant,
+        let caller = Arc::new(Caller {
+            who,
             thread_groups: settings
                 .as_ref()
                 .is_some_and(|settings| settings.thread_groups_enabled),
@@ -313,7 +371,8 @@ impl Endpoint {
                 .is_some_and(|settings| settings.agent_feedback.mode.as_str() != "off"),
             origin: origin(headers),
             exposure: Exposure::read(headers),
-        }))
+        });
+        Ok((caller, expires_at))
     }
 
     /// The session a request names, if it is one it may use.

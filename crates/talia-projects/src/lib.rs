@@ -33,7 +33,7 @@ use talia_app::{
     ConfigParts, EnvironmentCapabilities, Feature, HookError, Phase, Registry, ServerOptions,
 };
 use talia_auth::SessionCheck;
-use talia_contracts::OrchestrationProjectShell;
+use talia_contracts::{OrchestrationProjectShell, Project};
 use talia_kernel::{Cause, OrchestrationRegistry, ProjectFolders, ScratchFolders, SettingsReader};
 use talia_model::ProjectId;
 use talia_shell::{ProjectChange, ProjectShells};
@@ -67,6 +67,21 @@ impl ProjectFolders for Projects {
             .await
             .map_err(talia_kernel::cause)?;
         Ok(row.is_some_and(|row| row.archived_at.is_some()))
+    }
+
+    async fn page(
+        &self,
+        cursor: usize,
+        limit: usize,
+    ) -> Result<(Vec<Project>, Option<usize>), Cause> {
+        self.page_of(cursor, limit)
+            .await
+            .map_err(talia_kernel::cause)
+    }
+
+    async fn repository_key(&self, folder: &str) -> Option<String> {
+        let identity = self.identities.read(folder).await?;
+        Some(identity.canonical_key.to_string())
     }
 }
 

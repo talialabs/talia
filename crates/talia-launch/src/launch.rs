@@ -369,6 +369,9 @@ impl Launcher {
                 if let Some(sender) = &server.sender_thread_id {
                     fields.insert("senderThreadId".into(), json!(sender));
                 }
+                if let Some(sender) = &server.link.sender {
+                    fields.insert("linkedSender".into(), sender.clone());
+                }
             }
             fields
         });
@@ -395,6 +398,17 @@ impl Launcher {
                 "createdBy": created_by,
                 "creationSource": creation_source,
             });
+            if let Some(link) = server.as_ref().map(|server| &server.link) {
+                // The command keeps `delegatedFrom` only beside `linkOrigin`.
+                for (field, value) in [
+                    ("linkOrigin", &link.origin),
+                    ("delegatedFrom", &link.delegated_from),
+                ] {
+                    if let Some(value) = value {
+                        command[field] = value.clone();
+                    }
+                }
+            }
             // A task's title is one its owner chose.
             if server.as_ref().is_some_and(|server| server.title_renamed) {
                 command["titleRenamed"] = json!(true);

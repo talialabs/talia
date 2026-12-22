@@ -7,11 +7,13 @@ use serde_json::{Map, Value, json};
 use talia_contracts::{
     OrchestrationV2AppThreadForkedFrom as ForkedFrom,
     OrchestrationV2DelegatedCompletionTaskDeliveryState as Delivery,
+    OrchestrationV2RuntimeRequestKind as RequestKind,
+    OrchestrationV2RuntimeRequestKindVariant1 as OtherKind,
     OrchestrationV2RuntimeRequestResponseCapability as Capability,
     OrchestrationV2RuntimeRequestStatus as RequestStatus, OrchestrationV2SubagentOrigin as Origin,
 };
 use talia_kernel::{DelegatedTasks, RecordFilter};
-use talia_model::{RecordField, Run, RunId, RunStatus, Thread, ThreadId};
+use talia_model::{NodeId, RecordField, Run, RunId, RunStatus, Thread, ThreadId};
 use talia_prims::clock;
 
 use super::{Services, output};
@@ -30,7 +32,9 @@ fn refused(code: &str, message: String) -> ToolError {
 }
 
 /// `validateThreadWaitTimeoutMs`.
-fn timeout(arguments: &Map<String, Value>) -> Result<Duration, ToolError> {
+pub(in crate::tools) fn wait_timeout(
+    arguments: &Map<String, Value>,
+) -> Result<Duration, ToolError> {
     let Some(asked) = arguments.get("timeoutMs").and_then(Value::as_f64) else {
         return Ok(Duration::from_millis(DEFAULT_TIMEOUT_MS));
     };
@@ -46,6 +50,14 @@ fn timeout(arguments: &Map<String, Value>) -> Result<Duration, ToolError> {
         ));
     }
     Ok(Duration::from_secs_f64(asked / 1000.0))
+}
+
+/// A linked environment's wait. Older ones ask for longer than is allowed, and
+/// take a refusal for the end of the task.
+fn linked_timeout(arguments: &Map<String, Value>) -> Duration {
+    let asked = arguments.get("timeoutMs").and_then(Value::as_f64);
+    let asked = asked.unwrap_or(DEFAULT_TIMEOUT_MS as f64);
+    Duration::from_secs_f64(asked.clamp(1.0, MAX_TIMEOUT_MS as f64) / 1000.0)
 }
 
 /// `runOutcome`: a run that ended while a restart took its awaited background
@@ -66,6 +78,17 @@ fn outcome(run: &Run) -> RunStatus {
     }
 }
 
+fn has_ended(status: RunStatus) -> bool {
+    matches!(
+        status,
+        RunStatus::Completed
+            | RunStatus::Failed
+            | RunStatus::Cancelled
+            | RunStatus::Interrupted
+            | RunStatus::RolledBack
+    )
+}
+
 /// What a run's work came to.
 struct Look {
     run: Option<Run>,
@@ -73,6 +96,8 @@ struct Look {
     settled: bool,
     /// The run whose reply answers, for a wait on delegated work.
     result: Option<Run>,
+    /// The open questions, when they are others than the caller knows of.
+    questions: Option<Vec<String>>,
 }
 
 struct Waited<'a> {
@@ -82,6 +107,8 @@ struct Waited<'a> {
     thread: ThreadId,
     named: Option<RunId>,
     until_output: bool,
+    /// The digest of the open questions a linked environment knows of.
+    question_cursor: Option<&'a str>,
     /// The run that is followed, once one is chosen.
     chosen: Option<RunId>,
     /// How often it looks.
@@ -119,14 +146,7 @@ impl Waited<'_> {
             }
         }
         self.chosen = Some(found.id.clone());
-        let ended = matches!(
-            found.status,
-            RunStatus::Completed
-                | RunStatus::Failed
-                | RunStatus::Cancelled
-                | RunStatus::Interrupted
-                | RunStatus::RolledBack
-        );
+        let ended = has_ended(found.status);
         let run = talia_contracts::stored::to_value(found).unwrap_or_default();
         let owes_output = self.until_output
             && found.status == RunStatus::Completed
@@ -142,14 +162,62 @@ impl Waited<'_> {
             run,
             settled,
             result: None,
+            questions: None,
         };
+        let mut runs: Vec<Run> = look.run.iter().cloned().collect();
         if let (true, Some(delegated), Some(run)) = (look.settled, self.delegated, &look.run) {
             let anchor = self.named.is_some().then_some(run);
-            let result = delegated.work_result(&self.thread, run, anchor).await;
-            look.result = result.map_err(unavailable)?;
+            let work = delegated.work_result(&self.thread, run, anchor).await;
+            let work = work.map_err(unavailable)?;
+            look.result = work.result;
             look.settled = look.result.is_some();
+            runs = work.runs;
+        }
+        // Without a run upstream does not look at questions.
+        if let (Some(cursor), Some(_)) = (self.question_cursor, &look.run) {
+            let questions = self.blocking_questions(&runs).await?;
+            if talia_json::canonical_digest(&json!(questions)) != cursor {
+                look.settled = true;
+                look.result = None;
+                look.questions = Some(questions);
+            }
         }
         Ok(look)
+    }
+
+    /// The questions the work of `runs` waits on (`blockingQuestions`).
+    async fn blocking_questions(&self, runs: &[Run]) -> Result<Vec<String>, ToolError> {
+        let active: Vec<&RunId> = { runs.iter() }
+            .filter(|run| !has_ended(run.status) && run.status != RunStatus::Queued)
+            .map(|run| &run.id)
+            .collect();
+        if active.is_empty() {
+            return Ok(Vec::new());
+        }
+        let reads = self.services.reads()?;
+        let filter = RecordFilter {
+            runtime_request_statuses: Some(vec!["pending"]),
+            ..RecordFilter::default()
+        };
+        let fields = [RecordField::RuntimeRequests, RecordField::Nodes];
+        let found = reads.thread_records(&self.thread, &fields, filter);
+        let found = found.await.map_err(failed)?;
+        let asked_by_active = |node: &NodeId| {
+            let node = found.nodes.iter().find(|it| it.id == *node);
+            let run = node.and_then(|node| node.run_id.as_ref());
+            run.is_some_and(|run| active.contains(&run))
+        };
+        let mut questions: Vec<String> = { found.runtime_requests.iter() }
+            .filter(|request| {
+                request.kind == RequestKind::Variant1(OtherKind::UserInput)
+                    && request.status == RequestStatus::Pending
+                    && matches!(request.response_capability, Capability::Live(_))
+                    && asked_by_active(&request.node_id)
+            })
+            .map(|request| request.id.to_string())
+            .collect();
+        questions.sort_by(|left, right| left.encode_utf16().cmp(right.encode_utf16()));
+        Ok(questions)
     }
 
     async fn settled(&mut self, services: &Services) -> Result<Look, ToolError> {
@@ -224,6 +292,7 @@ impl Services {
             thread,
             named: Some(run),
             until_output: false,
+            question_cursor: None,
             chosen: None,
             every,
         };
@@ -237,7 +306,6 @@ impl Services {
         arguments: &Map<String, Value>,
         delegated: Option<&Arc<dyn DelegatedTasks>>,
     ) -> Result<ToolOutput, ToolError> {
-        self.only_here(arguments).await?;
         self.caller(caller).await?;
         let named = id_argument(arguments, "threadId").unwrap_or_default();
         let found = match ThreadId::try_from(named.to_owned()) {
@@ -246,9 +314,13 @@ impl Services {
         };
         let Some(target) = found.filter(|thread| thread.deleted_at.is_none()) else {
             let message = format!("Thread {named} was not found.");
-            return Err(self.not_found(named, &message).await);
+            return Err(self.not_found(caller, named, &message).await);
         };
-        let limit = timeout(arguments)?;
+        let link = caller.link();
+        let limit = match link {
+            Some(_) => linked_timeout(arguments),
+            None => wait_timeout(arguments)?,
+        };
         let asks_work = arguments.get("untilDelegatedWorkSettled") == Some(&Value::Bool(true));
         if asks_work && delegated.is_none() {
             return Err(refused(
@@ -263,6 +335,7 @@ impl Services {
             thread: target.id.clone(),
             named: run_id.and_then(|id| RunId::new(id).ok()),
             until_output: arguments.get("untilOutput") == Some(&Value::Bool(true)),
+            question_cursor: link.and_then(|link| link.question_cursor.as_deref()),
             chosen: None,
             every: POLL,
         };
@@ -279,6 +352,9 @@ impl Services {
             "status": run.as_ref().map_or("idle", |run| outcome(run).as_str()),
             "timedOut": timed_out,
         });
+        if let Some(questions) = &look.questions {
+            result["pendingQuestionRequestIds"] = json!(questions);
+        }
         let stored = run
             .as_ref()
             .and_then(|run| talia_contracts::stored::to_value(run).ok());
@@ -296,9 +372,8 @@ impl Services {
         }
         if timed_out
             && let Some(run) = &run
-            && self
-                .wakes_caller(&caller.grant.thread_id, &target, run)
-                .await?
+            && let Some(own) = caller.thread_id()
+            && self.wakes_caller(own, &target, run).await?
         {
             result["next"] = json!(WAKES);
         }

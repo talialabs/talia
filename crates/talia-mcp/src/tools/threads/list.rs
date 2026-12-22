@@ -84,7 +84,7 @@ impl Candidate {
 /// The id a launch by this caller with this key gives its thread
 /// (`launchCommandId`).
 fn launched_id(caller: &Caller, key: &str) -> String {
-    let namespace = caller.grant.credential_id.as_str();
+    let namespace = caller.namespace();
     let pair = talia_json::stringify(&json!([namespace, key]));
     let digest = Sha256::digest(pair.as_bytes());
     let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
@@ -185,9 +185,8 @@ impl Services {
         arguments: &Map<String, Value>,
     ) -> Result<ToolOutput, ToolError> {
         let _turn = self.history_read().await?;
-        self.only_here(arguments).await?;
         let calling = self.caller(caller).await?;
-        let own_project = text(&calling.shell, "projectId").map(str::to_owned);
+        let own_project = calling.own("projectId").map(str::to_owned);
         let filters = Filters {
             arguments,
             now: self.env.get().clock.now_millis(),
@@ -246,7 +245,7 @@ impl Services {
         let mut result = Fields::default();
         result
             .set("projectId", project)
-            .set("currentThreadId", caller.grant.thread_id.as_str())
+            .set("currentThreadId", caller.thread_id().map(|id| id.as_str()))
             .set("threads", Vec::<Value>::new())
             .set("nextCursor", Value::Null)
             .set("total", total);

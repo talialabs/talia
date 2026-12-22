@@ -149,3 +149,13 @@ write("lenient.jsonl", Array.from({ length: 900 }, () => {
   const result = lenient(text);
   return [text, Exit.isSuccess(result) ? JSON.stringify(result.value) : null];
 }));
+
+// Digests: [text, canonicalJsonDigest(value)].
+const { canonicalJsonDigest } = await import(`${upstream}/packages/contracts/src/canonicalDigest.ts`);
+const digested = [[], ["runtime-request:a"], { b: 1, a: [null, { "\u{10000}": 1, "\uffff": 2 }] }, "\u{1f600}é"];
+while (digested.length < 200) {
+  try {
+    digested.push(JSON.parse(document(0)));
+  } catch {}
+}
+write("digests.jsonl", digested.map((value) => [JSON.stringify(value), canonicalJsonDigest(value)]));

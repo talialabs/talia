@@ -14,6 +14,9 @@
 //   PARITY DELEGATE <task>  hand the task to a child thread with the server's
 //                  own `delegate_task`; PARITY BRANCH <task> gives the child a
 //                  worktree of its own
+//   PARITY CALL <tool> <JSON>  call that tool of the server and answer with
+//                  what it gave
+//   PARITY ASK     ask the user which colour, and answer with it
 //   PARITY RECALL  name the passwords (`The password is <word>`) it was told,
 //                  in this prompt or its transcript, and its config folder
 //   PARITY COMPACT  compact the conversation before it answers; with `PARITY
@@ -258,9 +261,10 @@ async function callServer(name, input) {
   const { answer } = await mcp(tools, call);
   const failed = !answer.result || answer.result.isError === true;
   log({ tool: name, failed, answer });
-  toolResult(id, answer.result?.content ?? [{ type: "text", text: JSON.stringify(answer) }], failed);
+  const content = answer.result?.content ?? [{ type: "text", text: JSON.stringify(answer) }];
+  toolResult(id, content, failed);
   await beat();
-  return !failed;
+  return { failed, content };
 }
 
 /** Every `The password is <word>` this agent was told: in its conversation up to now, or in this prompt. */
@@ -327,7 +331,8 @@ async function turn(prompt) {
   // A result quotes the task, which may hold a word of its own.
   const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(prompt);
   const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(prompt);
-  const word = /PARITY (HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT)\b/.exec(prompt)?.[1];
+  const call = /PARITY CALL (\w+) ([\s\S]*)/.exec(prompt);
+  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT)\b/.exec(prompt)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
     const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
@@ -342,11 +347,16 @@ async function turn(prompt) {
     const reply = `The task ${result[1]} and came back with: ${result[2].trim().split("\n")[0]}`;
     await text(reply);
     await finish(reply);
+  } else if (call) {
+    const { content } = await callServer(call[1], JSON.parse(call[2]));
+    const reply = content.find(({ type }) => type === "text")?.text ?? "It gave nothing.";
+    await text(reply);
+    await finish(reply);
   } else if (delegated) {
     const [, kind, task] = delegated;
     const input = kind === "BRANCH" ? { task, isolation: "worktree" } : { task };
-    const taken = await callServer("delegate_task", input);
-    const reply = taken ? "The task is with another thread." : "The task was not taken.";
+    const { failed } = await callServer("delegate_task", input);
+    const reply = !failed ? "The task is with another thread." : "The task was not taken.";
     await text(reply);
     await finish(reply);
   } else if (word === "RECALL") {
@@ -385,6 +395,19 @@ async function turn(prompt) {
     toolResult(id, allowed ? "parity" : (answer.response?.message ?? "refused"), !allowed);
     await beat();
     const reply = allowed ? "The command ran." : "The command was refused.";
+    await text(reply);
+    await finish(reply);
+  } else if (word === "ASK") {
+    const id = nextId("toolu");
+    const options = ["Red", "Blue"].map((label) => ({ label, description: `The ${label.toLowerCase()} one` }));
+    const input = { questions: [{ question: "Which colour?", header: "Colour", options, multiSelect: false }] };
+    await say({ type: "tool_use", id, name: "AskUserQuestion", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
+    const answer = await request({ subtype: "can_use_tool", tool_name: "AskUserQuestion", display_name: "AskUserQuestion", input, tool_use_id: id });
+    await beat();
+    const chosen = Object.values(answer.response?.updatedInput?.answers ?? {}).join(", ");
+    toolResult(id, chosen ? `User has answered your questions: ${chosen}` : "refused", !chosen);
+    await beat();
+    const reply = chosen ? `The colour is ${chosen}.` : "Nobody chose a colour.";
     await text(reply);
     await finish(reply);
   } else if (word === "WRITE") {

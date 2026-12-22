@@ -1,0 +1,692 @@
+[
+ {
+  "step": "register",
+  "status": 201,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"client_id\":\"<client>\",\"client_name\":\"T3 Code · left\",\"redirect_uris\":[\"http://127.0.0.1/t3code-peer-link\"],\"grant_types\":[\"authorization_code\"],\"response_types\":[\"code\"],\"token_endpoint_auth_method\":\"none\"}"
+ },
+ {
+  "step": "register without a name",
+  "status": 201,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"client_id\":\"<token>\",\"client_name\":\"MCP client\",\"redirect_uris\":[\"http://127.0.0.1/t3code-peer-link\"],\"grant_types\":[\"authorization_code\"],\"response_types\":[\"code\"],\"token_endpoint_auth_method\":\"none\"}"
+ },
+ {
+  "step": "register with a long name of spaces and letters",
+  "status": 201,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"client_id\":\"<token>\",\"client_name\":\"ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää\",\"redirect_uris\":[\"http://127.0.0.1/t3code-peer-link\"],\"grant_types\":[\"authorization_code\"],\"response_types\":[\"code\"],\"token_endpoint_auth_method\":\"none\"}"
+ },
+ {
+  "step": "register no address",
+  "status": 400,
+  "type": "application/json",
+  "body": "{\"error\":\"invalid_redirect_uri\",\"error_description\":\"Register between 1 and 10 redirect URIs.\"}"
+ },
+ {
+  "step": "register without the addresses",
+  "status": 400,
+  "type": "application/json",
+  "body": "{\"error\":\"invalid_redirect_uri\",\"error_description\":\"Register between 1 and 10 redirect URIs.\"}"
+ },
+ {
+  "step": "register too many addresses",
+  "status": 400,
+  "type": "application/json",
+  "body": "{\"error\":\"invalid_redirect_uri\",\"error_description\":\"Register between 1 and 10 redirect URIs.\"}"
+ },
+ {
+  "step": "register http elsewhere",
+  "status": 400,
+  "type": "application/json",
+  "body": "{\"error\":\"invalid_redirect_uri\",\"error_description\":\"Redirect URIs must be https, or http on localhost, 127.0.0.1 or [::1].\"}"
+ },
+ {
+  "step": "register an address with a fragment",
+  "status": 400,
+  "type": "application/json",
+  "body": "{\"error\":\"invalid_redirect_uri\",\"error_description\":\"Redirect URIs must be https, or http on localhost, 127.0.0.1 or [::1].\"}"
+ },
+ {
+  "step": "register an address with a user",
+  "status": 400,
+  "type": "application/json",
+  "body": "{\"error\":\"invalid_redirect_uri\",\"error_description\":\"Redirect URIs must be https, or http on localhost, 127.0.0.1 or [::1].\"}"
+ },
+ {
+  "step": "register another scheme",
+  "status": 400,
+  "type": "application/json",
+  "body": "{\"error\":\"invalid_redirect_uri\",\"error_description\":\"Redirect URIs must be https, or http on localhost, 127.0.0.1 or [::1].\"}"
+ },
+ {
+  "step": "register https and [::1]",
+  "status": 201,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"client_id\":\"<token>\",\"client_name\":\"T3 Code · left\",\"redirect_uris\":[\"https://example.com/cb\",\"http://[::1]:99/cb\"],\"grant_types\":[\"authorization_code\"],\"response_types\":[\"code\"],\"token_endpoint_auth_method\":\"none\"}"
+ },
+ {
+  "step": "register no JSON",
+  "status": 400,
+  "type": "application/json",
+  "body": "{\"error\":\"invalid_client_metadata\",\"error_description\":\"Invalid client metadata: Expected a valid JSON string\"}"
+ },
+ {
+  "step": "register a list",
+  "status": 400,
+  "type": "application/json",
+  "body": "{\"error\":\"invalid_client_metadata\",\"error_description\":\"Invalid client metadata: Expected object\"}"
+ },
+ {
+  "step": "register from a page",
+  "status": 201,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"client_id\":\"<client>\",\"client_name\":\"T3 Code · left\",\"redirect_uris\":[\"http://127.0.0.1/t3code-peer-link\"],\"grant_types\":[\"authorization_code\"],\"response_types\":[\"code\"],\"token_endpoint_auth_method\":\"none\"}"
+ },
+ {
+  "step": "decide with an unknown client",
+  "status": 400,
+  "type": "application/json",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"This T3 Code server doesn't recognize the app. If your agent runs on another computer, open this link on that computer.\"}"
+ },
+ {
+  "step": "decide with a changed client",
+  "status": 400,
+  "type": "application/json",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"This T3 Code server doesn't recognize the app. If your agent runs on another computer, open this link on that computer.\"}"
+ },
+ {
+  "step": "decide without a client",
+  "status": 400,
+  "type": "application/json",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"This T3 Code server doesn't recognize the app. If your agent runs on another computer, open this link on that computer.\"}"
+ },
+ {
+  "step": "decide with an address that is not registered",
+  "status": 400,
+  "type": "application/json",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"This sign-in link sends you to an address the app did not register.\"}"
+ },
+ {
+  "step": "decide with another port",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"redirectTo\":\"http://127.0.0.1:81/t3code-peer-link?error=access_denied&state=s&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "decide with localhost for 127.0.0.1",
+  "status": 400,
+  "type": "application/json",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"This sign-in link sends you to an address the app did not register.\"}"
+ },
+ {
+  "step": "decide with another response type",
+  "status": 200,
+  "type": "application/json",
+  "body": "{\"redirectTo\":\"http://127.0.0.1/t3code-peer-link?error=unsupported_response_type&error_description=Only+response_type%3Dcode+is+supported.&state=s&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "decide with a plain challenge",
+  "status": 200,
+  "type": "application/json",
+  "body": "{\"redirectTo\":\"http://127.0.0.1/t3code-peer-link?error=invalid_request&error_description=PKCE+with+code_challenge_method%3DS256+is+required.&state=s&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "decide with a short challenge",
+  "status": 200,
+  "type": "application/json",
+  "body": "{\"redirectTo\":\"http://127.0.0.1/t3code-peer-link?error=invalid_request&error_description=PKCE+with+code_challenge_method%3DS256+is+required.&state=s&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "decide without a challenge",
+  "status": 200,
+  "type": "application/json",
+  "body": "{\"redirectTo\":\"http://127.0.0.1/t3code-peer-link?error=invalid_request&error_description=PKCE+with+code_challenge_method%3DS256+is+required.&state=s&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "decide for a server elsewhere",
+  "status": 200,
+  "type": "application/json",
+  "body": "{\"redirectTo\":\"http://127.0.0.1/t3code-peer-link?error=invalid_target&error_description=This+server+only+issues+tokens+for+http%3A%2F%2F127.0.0.1%3A<port>%2Fmcp.&state=s&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "decide for the bare origin",
+  "status": 200,
+  "type": "application/json",
+  "body": "{\"redirectTo\":\"http://127.0.0.1/t3code-peer-link?error=invalid_target&error_description=This+server+only+issues+tokens+for+http%3A%2F%2F127.0.0.1%3A<port>%2Fmcp.&state=s&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "decide with a null state",
+  "status": 400,
+  "body": ""
+ },
+ {
+  "step": "decide deny",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"redirectTo\":\"http://127.0.0.1/t3code-peer-link?error=access_denied&state=s&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "decide an unknown decision",
+  "status": 400,
+  "body": ""
+ },
+ {
+  "step": "decide an unknown access",
+  "status": 400,
+  "body": ""
+ },
+ {
+  "step": "decide an empty code",
+  "status": 400,
+  "body": ""
+ },
+ {
+  "step": "decide an unknown code",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"That pairing code is unknown, expired, or already used.\"}"
+ },
+ {
+  "step": "decide with an approval code",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"Linking needs a plain pairing code, not an app approval code.\"}"
+ },
+ {
+  "step": "decide with a click and no session",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"Your session cannot approve this request. Enter a pairing code instead.\"}"
+ },
+ {
+  "step": "decide as text",
+  "status": 415,
+  "type": "text/plain",
+  "body": "Unsupported content-type: text/plain"
+ },
+ {
+  "step": "decide an array",
+  "status": 400,
+  "body": ""
+ },
+ {
+  "step": "decide with a code of another access",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"That pairing code is unknown, expired, or already used.\"}"
+ },
+ {
+  "step": "decide",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"redirectTo\":\"http://127.0.0.1/t3code-peer-link?code=<grant>&state=s&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "decide again with that code",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"That pairing code is unknown, expired, or already used.\"}"
+ },
+ {
+  "step": "exchange as JSON",
+  "status": 415,
+  "type": "text/plain",
+  "body": "Unsupported content-type: application/json"
+ },
+ {
+  "step": "exchange nothing",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"unsupported_grant_type\",\"error_description\":\"Only authorization_code is supported.\"}"
+ },
+ {
+  "step": "exchange another kind",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"unsupported_grant_type\",\"error_description\":\"Only authorization_code is supported.\"}"
+ },
+ {
+  "step": "exchange an unknown grant",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"invalid_grant\",\"error_description\":\"The authorization code is invalid or expired.\"}"
+ },
+ {
+  "step": "exchange a field given twice",
+  "status": 400,
+  "body": ""
+ },
+ {
+  "step": "exchange with the wrong proof",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"invalid_grant\",\"error_description\":\"The authorization code is invalid or expired.\"}"
+ },
+ {
+  "step": "exchange after the wrong proof",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"invalid_grant\",\"error_description\":\"The authorization code is invalid or expired.\"}"
+ },
+ {
+  "step": "decide for another client",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"redirectTo\":\"http://127.0.0.1/t3code-peer-link?code=<grant>&state=s&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "exchange with another client",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"invalid_client\",\"error_description\":\"The client is unknown.\"}"
+ },
+ {
+  "step": "exchange after another client",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"access_token\":\"<token>\",\"token_type\":\"Bearer\",\"expires_in\":0,\"scope\":\"orchestration:read orchestration:operate settings:write source-control:write\"}"
+ },
+ {
+  "step": "decide for another address",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"redirectTo\":\"http://127.0.0.1/t3code-peer-link?code=<grant>&state=s&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "exchange with another address",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"invalid_grant\",\"error_description\":\"The authorization code is invalid or expired.\"}"
+ },
+ {
+  "step": "exchange after another address",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"invalid_grant\",\"error_description\":\"The authorization code is invalid or expired.\"}"
+ },
+ {
+  "step": "decide for another server",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"redirectTo\":\"http://127.0.0.1/t3code-peer-link?code=<grant>&state=s&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "exchange with another server",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"invalid_grant\",\"error_description\":\"The authorization code is invalid or expired.\"}"
+ },
+ {
+  "step": "exchange after another server",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"invalid_grant\",\"error_description\":\"The authorization code is invalid or expired.\"}"
+ },
+ {
+  "step": "decide for no address",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"redirectTo\":\"http://127.0.0.1/t3code-peer-link?code=<grant>&state=s&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "exchange with no address",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"invalid_request\",\"error_description\":\"code, redirect_uri, client_id and code_verifier are required.\"}"
+ },
+ {
+  "step": "exchange after no address",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"access_token\":\"<token>\",\"token_type\":\"Bearer\",\"expires_in\":0,\"scope\":\"orchestration:read orchestration:operate settings:write source-control:write\"}"
+ },
+ {
+  "step": "decide for no client",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"redirectTo\":\"http://127.0.0.1/t3code-peer-link?code=<grant>&state=s&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "exchange with no client",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"invalid_request\",\"error_description\":\"code, redirect_uri, client_id and code_verifier are required.\"}"
+ },
+ {
+  "step": "exchange after no client",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"access_token\":\"<token>\",\"token_type\":\"Bearer\",\"expires_in\":0,\"scope\":\"orchestration:read orchestration:operate settings:write source-control:write\"}"
+ },
+ {
+  "step": "decide for no proof",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"redirectTo\":\"http://127.0.0.1/t3code-peer-link?code=<grant>&state=s&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "exchange with no proof",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"invalid_request\",\"error_description\":\"code, redirect_uri, client_id and code_verifier are required.\"}"
+ },
+ {
+  "step": "exchange after no proof",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"access_token\":\"<token>\",\"token_type\":\"Bearer\",\"expires_in\":0,\"scope\":\"orchestration:read orchestration:operate settings:write source-control:write\"}"
+ },
+ {
+  "step": "decide for no resource",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"redirectTo\":\"http://127.0.0.1/t3code-peer-link?code=<grant>&state=s&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "exchange with no resource",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"access_token\":\"<token>\",\"token_type\":\"Bearer\",\"expires_in\":0,\"scope\":\"orchestration:read orchestration:operate settings:write source-control:write\"}"
+ },
+ {
+  "step": "decide for the link",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"redirectTo\":\"http://127.0.0.1/t3code-peer-link?code=<grant>&state=s&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "exchange",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"access_token\":\"<token>\",\"token_type\":\"Bearer\",\"expires_in\":0,\"scope\":\"orchestration:read orchestration:operate settings:write source-control:write\"}"
+ },
+ {
+  "step": "exchange once more",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"invalid_grant\",\"error_description\":\"The authorization code is invalid or expired.\"}"
+ },
+ {
+  "step": "decide for reading",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"redirectTo\":\"http://127.0.0.1/t3code-peer-link?code=<grant>&state=s&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "exchange for reading",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"access_token\":\"<reader>\",\"token_type\":\"Bearer\",\"expires_in\":0,\"scope\":\"orchestration:read\"}"
+ },
+ {
+  "step": "the token: session",
+  "status": 200,
+  "type": "application/json",
+  "body": "{\"authenticated\":false,\"auth\":{\"policy\":\"loopback-browser\",\"bootstrapMethods\":[\"one-time-token\"],\"sessionMethods\":[\"browser-session-cookie\",\"bearer-access-token\",\"dpop-access-token\"],\"sessionCookieName\":\"<cookie>\",\"serverUpdateScope\":\"environment:maintain\"}}"
+ },
+ {
+  "step": "the token: a pairing code",
+  "status": 401,
+  "type": "application/json",
+  "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+ },
+ {
+  "step": "the token: a ticket",
+  "status": 401,
+  "type": "application/json",
+  "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+ },
+ {
+  "step": "the token: the clients",
+  "status": 503,
+  "type": "text/plain",
+  "body": "No static directory configured and no dev URL set."
+ },
+ {
+  "step": "the token: ending the others",
+  "status": 401,
+  "type": "application/json",
+  "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+ },
+ {
+  "step": "the token as a cookie",
+  "status": 200,
+  "type": "application/json",
+  "body": "{\"authenticated\":false,\"auth\":{\"policy\":\"loopback-browser\",\"bootstrapMethods\":[\"one-time-token\"],\"sessionMethods\":[\"browser-session-cookie\",\"bearer-access-token\",\"dpop-access-token\"],\"sessionCookieName\":\"<cookie>\",\"serverUpdateScope\":\"environment:maintain\"}}"
+ },
+ {
+  "step": "the token as a code",
+  "status": 401,
+  "type": "application/json",
+  "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+ },
+ {
+  "step": "a client's code",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"credential\":\"<code>\",\"expiresAt\":\"<time>\"}"
+ },
+ {
+  "step": "a client's code without a token",
+  "status": 401,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"EnvironmentHttpUnauthorizedError\",\"message\":\"Only a linked environment's session is accepted here.\"}"
+ },
+ {
+  "step": "a client's code with half a token",
+  "status": 401,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"EnvironmentHttpUnauthorizedError\",\"message\":\"Only a linked environment's session is accepted here.\"}"
+ },
+ {
+  "step": "a client's code from a page",
+  "status": 403,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"EnvironmentHttpForbiddenError\",\"message\":\"This route does not accept browser requests.\"}"
+ },
+ {
+  "step": "a client's code of a link that reads",
+  "status": 403,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"EnvironmentHttpForbiddenError\",\"message\":\"Only a full-access link may pair a client here.\"}"
+ },
+ {
+  "step": "a client's code with every scope",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"credential\":\"<wide>\",\"expiresAt\":\"<time>\"}"
+ },
+ {
+  "step": "what that code gives",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"authenticated\":true,\"scopes\":[\"orchestration:read\",\"orchestration:operate\",\"terminal:operate\",\"relay:read\",\"access:read\",\"access:write\"],\"permissions\":[\"orchestration:read\",\"orchestration:operate\",\"terminal:operate\",\"relay:read\",\"access:read\",\"access:write\"],\"sessionMethod\":\"browser-session-cookie\",\"expiresAt\":\"<time>\"}"
+ },
+ {
+  "step": "a client's code without scopes",
+  "status": 403,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"EnvironmentHttpForbiddenError\",\"message\":\"The client holds no access a pairing could carry.\"}"
+ },
+ {
+  "step": "a client's code with an unknown scope",
+  "status": 400,
+  "body": ""
+ },
+ {
+  "step": "a client's code without a name",
+  "status": 400,
+  "body": ""
+ },
+ {
+  "step": "a client's code, no object",
+  "status": 400,
+  "body": ""
+ },
+ {
+  "step": "a code for a third one",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"credential\":\"<third>\",\"expiresAt\":\"<time>\"}"
+ },
+ {
+  "step": "which signs in no browser",
+  "status": 401,
+  "type": "application/json",
+  "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"invalid_credential\",\"traceId\":\"<trace>\"}"
+ },
+ {
+  "step": "nor a link with more",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"AuthMcpApprovalError\",\"message\":\"That pairing code cannot grant this access. It has not been used, so choose an access level it grants, or create a code with the standard scopes.\"}"
+ },
+ {
+  "step": "but the link it is for",
+  "status": 200,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"redirectTo\":\"http://127.0.0.1/t3code-peer-link?code=<grant>&state=s&iss=http%3A%2F%2F127.0.0.1%3A<port>\"}"
+ },
+ {
+  "step": "a thread without a token",
+  "status": 401,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"unauthorized\"}"
+ },
+ {
+  "step": "a thread from a page",
+  "status": 403,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"origin_not_allowed\"}"
+ },
+ {
+  "step": "no thread",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"invalid_request\"}"
+ },
+ {
+  "step": "an unknown thread",
+  "status": 404,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"thread_not_found\"}"
+ },
+ {
+  "step": "an unknown thread's history",
+  "status": 404,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"thread_not_found\"}"
+ },
+ {
+  "step": "an unknown thread's item",
+  "status": 404,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"thread_not_found\"}"
+ },
+ {
+  "step": "no thread's item",
+  "status": 400,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"error\":\"invalid_request\"}"
+ },
+ {
+  "step": "revoke nothing",
+  "status": 200,
+  "cache": "no-store",
+  "body": ""
+ },
+ {
+  "step": "revoke no token",
+  "status": 200,
+  "cache": "no-store",
+  "body": ""
+ },
+ {
+  "step": "revoke as JSON",
+  "status": 415,
+  "type": "text/plain",
+  "body": "Unsupported content-type: application/json"
+ },
+ {
+  "step": "revoke",
+  "status": 200,
+  "cache": "no-store",
+  "body": ""
+ },
+ {
+  "step": "a client's code after the end",
+  "status": 401,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"EnvironmentHttpUnauthorizedError\",\"message\":\"Only a linked environment's session is accepted here.\"}"
+ },
+ {
+  "step": "the reader still stands",
+  "status": 403,
+  "type": "application/json",
+  "cache": "no-store",
+  "body": "{\"_tag\":\"EnvironmentHttpForbiddenError\",\"message\":\"Only a full-access link may pair a client here.\"}"
+ }
+]
