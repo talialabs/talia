@@ -1738,6 +1738,23 @@ pub trait ProviderStatus: Send + Sync {
     async fn limits(&self, _now: i64) -> Option<serde_json::Value> {
         None
     }
+    /// The periodic [`check`](Self::check) of a ready entry. A failure of it
+    /// is not shown until a check soon after has found it too, so it is not to
+    /// be recorded either (`DeferringFailedCheck`).
+    async fn check_deferring(&self, now: i64) -> serde_json::Value {
+        self.check(now).await
+    }
+    /// Whether the periodic check asks the agent again about an entry that
+    /// shows `shown` (`refreshOnInterval`).
+    fn checks_on_interval(&self, _shown: &serde_json::Value) -> bool {
+        true
+    }
+    /// Whether the periodic check reads the limits alone instead, of a ready,
+    /// signed-in entry that shows windows of them or whose last reading of them
+    /// failed (`refreshUsageOnInterval`, `recoverUsageOnInterval`).
+    fn rereads_limits(&self) -> bool {
+        false
+    }
     /// The windows of the limits that a turn's report changes, as an array of
     /// `ServerProviderUsageWindow`. The default takes the report for just that.
     fn reported(&self, info: &serde_json::Value) -> Option<serde_json::Value> {
