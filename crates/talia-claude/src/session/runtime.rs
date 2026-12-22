@@ -178,7 +178,7 @@ impl SessionRuntime for ClaudeSession {
         let native = session.adapter.host.env.uuids.v4();
         let now = session.adapter.host.env.now();
         let mut thread = json!({
-            "id": derive::provider_thread(&driver(), Some(&session.adapter.id), &native),
+            "id": derive::provider_thread(&driver(), None, &native),
             "driver": DRIVER,
             "providerInstanceId": session.adapter.id,
             "providerSessionId": session.session_id,

@@ -7,12 +7,13 @@ use serde_json::{Map, Value, json};
 use talia_claude_cli::fake::{Script, Step};
 use talia_provider::AdapterError;
 
-use crate::session::{Scripts, Session, Setup, summaries, summary};
+use crate::session::{SHOWN, Scripts, Session, Setup, summaries, summary};
 
 /// Answers as the oracle's fake did, in the order upstream asked.
 fn script(run: &Value, play: &Value) -> Script {
     let mut prompts = play.as_array().into_iter().flatten();
     let mut script = Script::new();
+    let mut asked = 0;
     for (index, line) in run["lines"].as_array().unwrap().iter().enumerate() {
         if line["type"] == "control_request" {
             let name = format!("request {index}");
@@ -22,6 +23,9 @@ fn script(run: &Value, play: &Value) -> Script {
                 .reply(&name, json!({}));
             continue;
         }
+        if line["type"] == "control_response" {
+            continue;
+        }
         script = script.expect_user();
         for step in prompts
             .next()
@@ -29,6 +33,22 @@ fn script(run: &Value, play: &Value) -> Script {
             .into_iter()
             .flatten()
         {
+            if let Some(request) = step.get("ask") {
+                let id = format!("ask-{asked}");
+                asked += 1;
+                script = script.ask(&id, request.clone());
+                script = if step["wait"] == false {
+                    script.step(Step::Wait(SHOWN.to_owned()))
+                } else {
+                    script.expect_answer(&id)
+                };
+                continue;
+            }
+            if let Some(number) = step.get("withdraw") {
+                let id = format!("ask-{number}");
+                script = script.send(json!({"type": "control_cancel_request", "request_id": id}));
+                continue;
+            }
             script = script.step(if let Some(code) = step.get("exit") {
                 Step::Exit(i32::try_from(code.as_i64().unwrap()).unwrap())
             } else if step.get("kill").is_some() {
@@ -88,11 +108,39 @@ fn readable(run: &Value) -> String {
     format!("{text}cwd {}\nenv {:#}\n", run["cwd"], run["env"])
 }
 
+/// What a person is asked, and what became of it.
+fn is_card(event: &Value) -> bool {
+    let kind = [&event["turnItem"]["type"], &event["node"]["kind"]];
+    let kind = kind.into_iter().find_map(Value::as_str);
+    event["type"] == "runtime_request.updated"
+        || matches!(kind, Some("approval_request" | "user_input_request"))
+}
+
+/// With the keys in order and without the times.
+fn timeless(value: &Value) -> Value {
+    let time = regex::Regex::new(r"^\d{4}-\d\d-\d\dT[\d:.]+Z$").unwrap();
+    match value {
+        Value::String(text) if time.is_match(text) => json!("<time>"),
+        Value::Array(items) => items.iter().map(timeless).collect(),
+        Value::Object(fields) => {
+            let sorted: std::collections::BTreeMap<_, _> = fields
+                .iter()
+                .map(|(key, item)| (key.clone(), timeless(item)))
+                .collect();
+            json!(sorted)
+        }
+        other => other.clone(),
+    }
+}
+
 fn events_of(outcome: &Value) -> String {
     let mut text = String::new();
     for (at, step) in outcome.as_array().unwrap().iter().enumerate() {
         for event in step["events"].as_array().unwrap() {
             text += &format!("step {at} {event}\n");
+        }
+        for card in step["cards"].as_array().into_iter().flatten() {
+            text += &format!("step {at} card {}\n", timeless(card));
         }
         text += &format!("step {at} error {}\n", step["error"]);
     }
@@ -145,7 +193,13 @@ async fn play(case: &Value) -> Result<(), String> {
             .get(outcome.len())
             .map_or(0, |step| step["events"].as_array().unwrap().len());
         session.settle(from, count).await;
-        let mut done = json!({"events": summaries(&session.events[from..])});
+        let events = &session.events[from..];
+        let cards: Vec<Value> = events
+            .iter()
+            .filter(|it| is_card(it))
+            .map(timeless)
+            .collect();
+        let mut done = json!({"events": summaries(events), "cards": cards});
         if let Err(error) = result {
             done["error"] = json!(reason(&error));
         }
@@ -165,19 +219,24 @@ fn reason(error: &dyn std::error::Error) -> String {
 }
 
 async fn act(session: &mut Session, step: &Value) -> Result<(), AdapterError> {
+    if let Some(answer) = step.get("respond") {
+        return session.respond(answer).await;
+    }
     let interrupt = step.get("interrupt").unwrap();
     session.interrupt(interrupt["restart"] == true).await
 }
 
-async fn turn_of(session: &mut Session, turn: &Value, from: usize) -> Result<(), AdapterError> {
+async fn turn_of(session: &mut Session, turn: &Value, mut from: usize) -> Result<(), AdapterError> {
     session.try_start(turn).await?;
     let mut result = Ok(());
     for action in turn["during"].as_array().into_iter().flatten() {
-        let after = &action["after"];
-        let seen = |event: &Value| *after == summary(event);
-        if !session.events[from..].iter().any(seen) {
-            session.until(seen).await;
+        if let Some(after) = action.get("after") {
+            let seen = |event: &Value| *after == summary(event);
+            if !session.events[from..].iter().any(seen) {
+                session.until(seen).await;
+            }
         }
+        from = session.events.len();
         result = result.and(act(session, action).await);
     }
     session.terminal().await;

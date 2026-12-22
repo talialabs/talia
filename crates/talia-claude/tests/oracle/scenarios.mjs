@@ -98,6 +98,90 @@ const resumed = (name, transcript) => ({
   play: restarted,
 });
 
+const supervised = { ...fullAccess, runtimeMode: "approval-required" };
+const bash = { command: "rm -r build", description: "Remove the build" };
+const wants = (name, input, more = {}) => ({
+  subtype: "can_use_tool",
+  tool_name: name,
+  input,
+  tool_use_id: "toolu_1",
+  ...more,
+});
+const uses = (name, input) => [
+  init,
+  assistant(20, [{ type: "tool_use", id: "toolu_1", name, input }]),
+];
+const outcomeOf = (content, failed = false) => [
+  {
+    type: "user",
+    uuid: "00000000-0000-4000-8000-000000000301",
+    parent_tool_use_id: null,
+    message: {
+      role: "user",
+      content: [{ type: "tool_result", tool_use_id: "toolu_1", content, is_error: failed }],
+    },
+  },
+  say(21, "Done."),
+  result(20, "Done."),
+];
+const pending = "runtime_request.updated pending";
+/** Claude asks for a tool. `during` is what the person does. */
+const asks = (name, request, during, more = {}) => ({
+  ...base,
+  policy: supervised,
+  name,
+  steps: [{ turn: { text: "Hello", during } }],
+  play: [
+    [
+      [
+        ...uses(request.tool_name, request.input),
+        { ask: request },
+        ...outcomeOf("ok", during[0]?.respond?.decision !== "accept"),
+      ],
+    ],
+  ],
+  ...more,
+});
+const answered = (name, request, respond, more) =>
+  asks(name, request, [{ after: pending, respond }], more);
+const suggestions = [
+  {
+    type: "addRules",
+    rules: [{ toolName: "Bash", ruleContent: "rm:*" }],
+    behavior: "allow",
+    destination: "localSettings",
+  },
+  { type: "setMode", mode: "acceptEdits", destination: "session" },
+];
+const question = {
+  questions: [
+    {
+      question: "Which one?",
+      header: "Choice",
+      multiSelect: true,
+      options: [
+        { label: "Red", description: "Like a rose" },
+        { label: " Blue ", preview: "sky" },
+        { description: "no label" },
+      ],
+    },
+    { question: " And why? ", options: [] },
+    { header: "nothing asked" },
+  ],
+};
+const resumeDialog = {
+  subtype: "request_user_dialog",
+  dialog_kind: "resume_return",
+  payload: { sessionAgeMinutes: 135.7, estimatedTokens: 123456.9 },
+};
+const dialog = (name, ask, during, settings = {}) => ({
+  ...base,
+  name,
+  settings,
+  steps: [{ turn: { text: "Hello", during } }],
+  play: [[[{ ask }, ...answer(10, "Hi.")]]],
+});
+
 export const scenarios = [
   { ...base, name: "text" },
   { ...base, name: "tool", play: [[tool]] },
@@ -365,4 +449,130 @@ export const scenarios = [
     ],
     play: [[[init, say(10, "Let me"), { exit: 1 }]], [answer(11, "Hi again.")]],
   },
+  answered("approval accepted", wants("Bash", bash, { title: "Claude wants to run rm" }), {
+    decision: "accept",
+  }),
+  answered(
+    "approval for the session",
+    wants("Bash", bash, { permission_suggestions: suggestions, description: "Removes files" }),
+    { decision: "acceptForSession" },
+  ),
+  answered("approval for the session, no suggestions", wants("Write", { file_path: "a.txt", content: "x" }), {
+    decision: "acceptForSession",
+  }),
+  answered(
+    "approval declined",
+    wants("Edit", { file_path: "a.txt", old_string: "a", new_string: "b" }, {
+      decision_reason: "\u001b[1mOutside\u001b[0m the folder",
+      suppress_always_allow_rule: true,
+    }),
+    { decision: "decline" },
+  ),
+  answered("approval declined with words", wants("Read", { file_path: "/etc/hosts" }), {
+    decision: "decline",
+    feedback: " Use the other file. ",
+  }),
+  answered("approval cancelled", wants("mcp__files__list", { path: "" }), { decision: "cancel" }),
+  answered("approval without a decision", wants("Bash", bash), {}, {
+    steps: [
+      {
+        turn: {
+          text: "Hello",
+          during: [
+            { after: pending, respond: {} },
+            { respond: { decision: "accept" } },
+          ],
+        },
+      },
+      { respond: { decision: "accept" } },
+    ],
+  }),
+  {
+    ...asks("approval withdrawn", wants("Bash", bash), []),
+    // The lines after the withdrawal overtake what it leads to.
+    anyOrder: true,
+    play: [
+      [
+        [
+          ...uses("Bash", bash),
+          { ask: wants("Bash", bash), wait: false },
+          { withdraw: 0 },
+          ...outcomeOf("gone", true),
+        ],
+      ],
+    ],
+  },
+  {
+    ...asks("interrupt while a person is asked", wants("Bash", bash), [
+      { after: pending, interrupt: {} },
+    ]),
+    // Whether the denial is still written depends on how fast the CLI ends.
+    anyOrder: true,
+    play: [[[...uses("Bash", bash), { ask: wants("Bash", bash), wait: false }]]],
+  },
+  {
+    ...asks("dies while a person is asked", wants("Bash", bash), []),
+    anyOrder: true,
+    play: [[[...uses("Bash", bash), { ask: wants("Bash", bash), wait: false }, { exit: 1 }]]],
+  },
+  asks("asked in full access", wants("Bash", bash), [{ after: pending, respond: { decision: "accept" } }], { policy: fullAccess }),
+  asks("asked in full access by a rule", wants("Bash", bash, { matched_ask_rule: { source: "userSettings", ruleContent: "rm:*" } }), [{ after: pending, respond: { decision: "accept" } }], { policy: fullAccess }),
+  asks(
+    "a removal in full access",
+    wants("Bash", bash, { decision_reason: "Dangerous rm operation: build" }),
+    [],
+    { policy: fullAccess },
+  ),
+  asks("asked in plan mode", wants("Bash", bash), [{ after: pending, respond: { decision: "accept" } }], {
+    policy: { ...supervised, interactionMode: "plan" },
+  }),
+  asks("asked in plan mode with full access", wants("Bash", bash), [{ after: pending, respond: { decision: "accept" } }], {
+    policy: { ...fullAccess, interactionMode: "plan" },
+  }),
+  asks("asked in plan mode without approvals", wants("Bash", bash), [], {
+    policy: { ...fullAccess, interactionMode: "plan", approvalPolicy: "never" },
+  }),
+  asks("asked with accept edits", wants("Bash", bash), [{ after: pending, respond: { decision: "accept" } }], {
+    policy: { ...fullAccess, runtimeMode: "auto-accept-edits" },
+  }),
+  asks("a plan", wants("ExitPlanMode", { plan: "1. Do it\n" }), [], {
+    policy: { ...fullAccess, interactionMode: "plan" },
+  }),
+  answered(
+    "questions",
+    wants("AskUserQuestion", question),
+    { answers: { "Which one?": ["Red", "Blue"], "And why?": "Because" } },
+    { policy: fullAccess },
+  ),
+  answered("questions without answers", wants("AskUserQuestion", question), {}),
+  {
+    ...asks("questions withdrawn", wants("AskUserQuestion", question), []),
+    anyOrder: true,
+    play: [
+      [
+        [
+          ...uses("AskUserQuestion", question),
+          { ask: wants("AskUserQuestion", question), wait: false },
+          { withdraw: 0 },
+          ...outcomeOf("gone", true),
+        ],
+      ],
+    ],
+  },
+  dialog("resume dialog: compact", resumeDialog, [
+    {
+      after: pending,
+      respond: {
+        answers: {
+          "This session is 2h 15m old and uses 123,456 tokens. Compact it before continuing?":
+            "Compact and continue",
+        },
+      },
+    },
+  ]),
+  dialog("resume dialog: no answer", { ...resumeDialog, payload: {} }, [
+    { after: pending, respond: { answers: {} } },
+  ]),
+  dialog("resume dialog turned off", resumeDialog, [], { idleCompaction: "off" }),
+  dialog("another dialog", { ...resumeDialog, dialog_kind: "other" }, []),
 ];
