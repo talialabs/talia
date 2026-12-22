@@ -29,6 +29,7 @@ pub fn features(private_network_only: bool) -> Vec<Box<dyn Feature>> {
         Box::new(talia_mcp::McpFeature::default()),
         Box::new(talia_mcp::McpSignInFeature::default()),
         Box::new(talia_mcp::AgentToolsFeature),
+        Box::new(talia_mcp::WidgetToolsFeature::default()),
         Box::new(talia_sessions::SessionsFeature),
         Box::new(talia_sign_ins::SignInsFeature),
         Box::new(talia_install::InstallFeature),

@@ -12,6 +12,7 @@ mod event;
 pub mod failure;
 mod input;
 mod mcp;
+mod pages;
 mod session;
 mod sign_in;
 
