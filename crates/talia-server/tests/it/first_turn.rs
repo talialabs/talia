@@ -26,6 +26,7 @@ mod accounts;
 mod delegated;
 mod installed;
 mod search;
+mod tools;
 mod wakes;
 mod worktree;
 

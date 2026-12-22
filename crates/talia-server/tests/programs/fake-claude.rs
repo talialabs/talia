@@ -258,7 +258,12 @@ impl Cli {
         self.record(&stored);
         let prompt = prompt.rsplit("User message:\n").next().unwrap_or_default();
         self.init();
-        if let Some(task) = prompt.strip_prefix("delegate ") {
+        if let Some((tool, arguments)) =
+            { prompt.strip_prefix("call ") }.and_then(|rest| rest.split_once(' '))
+        {
+            let arguments = talia_json::parse(arguments).expect("the arguments of a call");
+            self.call_server(tool, arguments);
+        } else if let Some(task) = prompt.strip_prefix("delegate ") {
             self.call_server("delegate_task", json!({"task": task}));
         } else if let Some(task) = prompt.strip_prefix("branch off ") {
             let input = json!({"task": task, "isolation": "worktree"});
