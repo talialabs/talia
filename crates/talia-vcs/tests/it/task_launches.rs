@@ -72,7 +72,7 @@ async fn a_child_takes_the_repositories_its_parent_chose() -> Result<()> {
 
 #[tokio::test]
 async fn nobody_is_there_to_choose_so_all_repositories_are_taken() -> Result<()> {
-    let (server, shop) = plain_folder(9).await?;
+    let (server, _) = plain_folder(9).await?;
     let project = ProjectId::new(PROJECT)?;
     let child = server.launches.child_worktree(&project, None, None);
     let child = child.await.map_err(|it| anyhow::anyhow!("{it}"))?;

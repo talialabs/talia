@@ -267,10 +267,10 @@ impl Services {
         if let Some(claimed) = &creation.on_claimed {
             claimed(&folder, &branch);
         }
-        let mut made = Made::default();
-        let built = self.build(&creation, &mut folder, &branch, &missing_in, &mut made);
+        let mut taken = Made::default();
+        let built = self.build(&creation, &mut folder, &branch, &missing_in, &mut taken);
         let built = built.await;
-        let Made { made_in, laid_out } = made;
+        let Made { made_in, laid_out } = taken;
         match built {
             Ok(skipped) => Ok(Created {
                 folder,
@@ -300,7 +300,7 @@ impl Services {
         folder: &mut Folder,
         branch: &str,
         missing_in: &[String],
-        made: &mut Made,
+        taken: &mut Made,
     ) -> Result<Vec<(String, String)>, TaskError> {
         let plan = &creation.plan;
         let go_on = || match creation.cancel.is_cancelled() {
@@ -315,7 +315,7 @@ impl Services {
             }
             Some(Cleared::Run(command)) => {
                 return self
-                    .lay_out(creation, folder, branch, &command, made)
+                    .lay_out(creation, folder, branch, &command, taken)
                     .await
                     .map(|()| Vec::new());
             }
@@ -339,7 +339,7 @@ impl Services {
                 .await;
             let ours = missing_in.contains(&plan.project_root);
             if ours && !refused_branch(&made) {
-                made.made_in.push(plan.project_root.clone());
+                taken.made_in.push(plan.project_root.clone());
             }
             made.map_err(|error| create_failed(detail_of(&error)))?;
         } else {
@@ -381,7 +381,7 @@ impl Services {
             match made {
                 Ok(()) => {
                     if missing_in.contains(&repository.path) {
-                        made.made_in.push(repository.path.clone());
+                        taken.made_in.push(repository.path.clone());
                     }
                     folder.repositories.push(Repository {
                         repository_path: repository.path.clone(),
@@ -406,7 +406,7 @@ impl Services {
                     if !optional || occupied(Path::new(&worktree)) {
                         let ours = ours && missing_in.contains(&repository.path);
                         if removed && ours {
-                            made.made_in.push(repository.path.clone());
+                            taken.made_in.push(repository.path.clone());
                         }
                         return Err(TaskError::new(Operation::Create, detail));
                     }
@@ -480,7 +480,7 @@ impl Services {
         folder: &mut Folder,
         branch: &str,
         command: &str,
-        made: &mut Made,
+        taken: &mut Made,
     ) -> Result<(), TaskError> {
         let plan = &creation.plan;
         let project = plan.project_is_repository.then_some(&plan.project_root);
@@ -513,10 +513,10 @@ impl Services {
             repositories: &chosen,
             cancel: &creation.cancel,
         };
-        made.laid_out = true;
+        taken.laid_out = true;
         let ran = self.run_layout(&turn, run).await;
         drop(turn);
-        made.made_in.extend(new_in);
+        taken.made_in.extend(new_in);
         let mut refused = Vec::new();
         for repository in &plan.tracked {
             let worktree = folder.mapped(repository);
