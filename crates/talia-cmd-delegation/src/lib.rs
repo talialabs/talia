@@ -9,8 +9,10 @@ use talia_kernel::{CommandHandler, Decide, DispatchError, OrchestrationRegistry}
 use talia_model::{ClientCommand, Command};
 use talia_provider::AdapterCatalog;
 
+mod progress;
 mod records;
 mod request;
+mod result;
 mod support;
 
 /// What delegated tasks ask other crates for.
