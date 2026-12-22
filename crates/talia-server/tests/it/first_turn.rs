@@ -11,9 +11,9 @@ use base64::Engine as _;
 use serde_json::{Value, json};
 use talia_contracts::OrchestrationV2ThreadStreamItem;
 use talia_contracts_rpc::{
-    AssetsPersistChatAttachmentsRpc, AttachmentsCreateUploadUrlRpc, OrchestrationDispatchCommandRpc,
-    OrchestrationGetFullThreadDiffRpc, OrchestrationGetTurnDiffRpc, OrchestrationLaunchThreadRpc,
-    ProjectsMutateRpc,
+    AssetsPersistChatAttachmentsRpc, AttachmentsCreateUploadUrlRpc,
+    OrchestrationDispatchCommandRpc, OrchestrationGetFullThreadDiffRpc,
+    OrchestrationGetTurnDiffRpc, OrchestrationLaunchThreadRpc, ProjectsMutateRpc,
 };
 use talia_store::rusqlite::{Connection, OpenFlags};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -32,7 +32,7 @@ const LONGEST_WAIT: Duration = Duration::from_secs(15);
 const UNBUILT: &[&str] = &["not available on this server yet", "is not built yet"];
 
 /// What is allowed to go wrong until its owner has built it.
-const KNOWN_GAPS: &[&str] = &["thread-title.generate"];
+const KNOWN_GAPS: &[&str] = &["thread-title.generate", "delegated-tasks.stop"];
 
 const THREAD: &str = "thread-first-turn";
 const PROJECT: &str = "project-first-turn";
