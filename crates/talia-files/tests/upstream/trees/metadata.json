@@ -1,0 +1,203 @@
+[
+ {
+  "path": "project/bin/png",
+  "base64": "iVBORw0KGgouLi4u"
+ },
+ {
+  "path": "project/bin/jpeg",
+  "base64": "/9j/4A=="
+ },
+ {
+  "path": "project/bin/gif7",
+  "base64": "R0lGODdhLi4="
+ },
+ {
+  "path": "project/bin/gif9",
+  "base64": "R0lGODlhLi4="
+ },
+ {
+  "path": "project/bin/webp",
+  "base64": "UklGRgAAAABXRUJQVlA4IA=="
+ },
+ {
+  "path": "project/bin/riff",
+  "base64": "UklGRgAAAABXQVZF"
+ },
+ {
+  "path": "project/bin/zip",
+  "base64": "UEsDBHJlc3Q="
+ },
+ {
+  "path": "project/bin/empty-zip",
+  "base64": "UEsFBnJlc3Q="
+ },
+ {
+  "path": "project/bin/pdf",
+  "base64": "JVBERi0xLjcK"
+ },
+ {
+  "path": "project/bin/bom-pdf",
+  "base64": "77u/JVBERi0xLjcK"
+ },
+ {
+  "path": "project/bin/sqlite",
+  "base64": "U1FMaXRlIGZvcm1hdCAzAG1vcmU="
+ },
+ {
+  "path": "project/bin/text",
+  "base64": "anVzdCB0ZXh0Cg=="
+ },
+ {
+  "path": "project/bin/short",
+  "base64": "UA=="
+ },
+ {
+  "path": "project/bin/sh",
+  "base64": "IyEvYmluL3NoCmVjaG8K"
+ },
+ {
+  "path": "project/bin/bash-crlf",
+  "base64": "IyEgL3Vzci9iaW4vYmFzaA0KZWNobw0K"
+ },
+ {
+  "path": "project/bin/bash-args",
+  "base64": "IyEvYmluL2Jhc2ggLWUK"
+ },
+ {
+  "path": "project/bin/dash",
+  "base64": "IyEvYmluL2Rhc2gK"
+ },
+ {
+  "path": "project/bin/ksh93",
+  "base64": "IyEvYmluL2tzaDkzCg=="
+ },
+ {
+  "path": "project/bin/tcsh",
+  "base64": "IyEvYmluL3Rjc2gK"
+ },
+ {
+  "path": "project/bin/python",
+  "base64": "IyEvdXNyL2Jpbi9weXRob24zLjExCg=="
+ },
+ {
+  "path": "project/bin/env-python",
+  "base64": "IyEvdXNyL2Jpbi9lbnYgcHl0aG9uCg=="
+ },
+ {
+  "path": "project/bin/env-split",
+  "base64": "IyEvdXNyL2Jpbi9lbnYgLVMgcHl0aG9uMyAtdQo="
+ },
+ {
+  "path": "project/bin/env-split-joined",
+  "base64": "IyEvdXNyL2Jpbi9lbnYgLVNub2RlIC0tbm8td2FybmluZ3MK"
+ },
+ {
+  "path": "project/bin/env-split-quoted",
+  "base64": "IyEvdXNyL2Jpbi9lbnYgLVMicnVieSAtdyIK"
+ },
+ {
+  "path": "project/bin/env-long-split",
+  "base64": "IyEvdXNyL2Jpbi9lbnYgLS1zcGxpdC1zdHJpbmc9enNoIC14Cg=="
+ },
+ {
+  "path": "project/bin/env-unset",
+  "base64": "IyEvdXNyL2Jpbi9lbnYgLXUgUEFUSCBub2RlCg=="
+ },
+ {
+  "path": "project/bin/env-flags",
+  "base64": "IyEvdXNyL2Jpbi9lbnYgLWkgLTAgLXZ1IEhPTUUgRk9PPWJhciBydWJ5My4yCg=="
+ },
+ {
+  "path": "project/bin/env-chdir",
+  "base64": "IyEvdXNyL2Jpbi9lbnYgLS1jaGRpciAvdG1wIGZpc2gK"
+ },
+ {
+  "path": "project/bin/env-nothing",
+  "base64": "IyEvdXNyL2Jpbi9lbnYK"
+ },
+ {
+  "path": "project/bin/node",
+  "base64": "IyEvdXNyL2xvY2FsL2Jpbi9ub2RlanMK"
+ },
+ {
+  "path": "project/bin/nodemon",
+  "base64": "IyEvdXNyL2Jpbi9ub2RlbW9uCg=="
+ },
+ {
+  "path": "project/bin/ipython",
+  "base64": "IyEvdXNyL2Jpbi9pcHl0aG9uCg=="
+ },
+ {
+  "path": "project/bin/python-config",
+  "base64": "IyEvdXNyL2Jpbi9weXRob24tY29uZmlnCg=="
+ },
+ {
+  "path": "project/bin/my_python",
+  "base64": "IyEvdXNyL2Jpbi9teV9weXRob24K"
+ },
+ {
+  "path": "project/bin/hash-only",
+  "base64": "IyBjb21tZW50Cg=="
+ },
+ {
+  "path": "project/bin/bang-only",
+  "base64": "IyEK"
+ },
+ {
+  "path": "project/bin/none",
+  "text": ""
+ },
+ {
+  "path": "project/script.py",
+  "text": "#!/bin/sh\n"
+ },
+ {
+  "path": "project/.hidden",
+  "text": "#!/bin/sh\n"
+ },
+ {
+  "path": "project/dot.",
+  "text": "#!/bin/sh\n"
+ },
+ {
+  "path": "project/folder",
+  "dir": true
+ },
+ {
+  "path": "project/pipe",
+  "fifo": true
+ },
+ {
+  "path": "project/link-to-folder",
+  "link": "folder"
+ },
+ {
+  "path": "project/link-to-sh",
+  "link": "bin/sh"
+ },
+ {
+  "path": "project/link.txt",
+  "link": "bin/sh"
+ },
+ {
+  "path": "project/dangling",
+  "link": "nope"
+ },
+ {
+  "path": "project/locked",
+  "text": "#!/bin/sh\n",
+  "mode": 0
+ },
+ {
+  "path": "home/note",
+  "text": "%PDF-"
+ },
+ {
+  "path": "base/userdata/secrets/made-up-key",
+  "text": "not a key\n"
+ },
+ {
+  "path": "base/userdata/notes.sqlite",
+  "text": "SQLite format 3\u0000"
+ }
+]

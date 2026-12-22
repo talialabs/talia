@@ -1,0 +1,575 @@
+//! The worktree of a thread that is launched: what is refused before the
+//! thread exists, and the git steps behind it (`ThreadLaunchService.ts`:
+//! `checkWorktreeBase`, the worktree part of `prepareInBackground`).
+//!
+//! A project of several repositories gets a folder with a worktree of each
+//! upstream (`TaskFolders.ts`); here such a launch is refused.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use async_trait::async_trait;
+use talia_contracts_rpc::{
+    WorktreeSetupPhase as Phase, WorktreeSetupStageId as StageId,
+    WorktreeSetupStageStatus as Status,
+};
+use talia_git::{
+    GitDriver, GitFailureReason, NewWorktree, RemoveWorktree, WorktreeEvent, WorktreeProgress,
+    flatten_temporary_worktree_branch_name, is_temporary_worktree_branch,
+};
+use talia_kernel::{
+    Cause, MadeWorktree, SetupScriptState, WantedWorktree, WorkspaceHold, WorkspaceHolds,
+    WorktreeAttempt, WorktreeEnd, WorktreeLaunches, WorktreeRefusal, cause,
+};
+use talia_model::{ProjectId, ThreadId};
+
+use crate::error::defect;
+use crate::feature::{Services, Shared};
+use crate::places::threads_in;
+use crate::records::{self, ProjectPlace};
+use crate::settings::temporary_branch;
+use crate::setup::{Begin, Cancel};
+
+const SEVERAL_REPOSITORIES: &str = "New worktrees of a project with several repositories are not available on this server yet. Choose the project folder.";
+
+/// The ref as commands other than `git worktree add` read it, for which `-` is
+/// the branch that was checked out before.
+fn as_revision(name: &str) -> &str {
+    if name == "-" { "@{-1}" } else { name }
+}
+
+fn refusal(name: &'static str, message: String) -> WorktreeRefusal {
+    WorktreeRefusal {
+        name,
+        message,
+        cause: None,
+    }
+}
+
+fn no_such_base(project: &ProjectPlace, base_ref: &str) -> WorktreeRefusal {
+    refusal(
+        "ThreadLaunchBaseRefError",
+        format!(
+            "Base ref \"{base_ref}\" does not resolve to a commit in project \"{}\" ({}).",
+            project.title, project.workspace_root
+        ),
+    )
+}
+
+/// Whether the project tracks a repository beside its own.
+async fn has_more_repositories(project: &ProjectPlace) -> bool {
+    for folder in &project.tracked_folders {
+        // A submodule has a file there and comes with its repository.
+        let own = Path::new(folder) == Path::new(&project.workspace_root);
+        let git = tokio::fs::metadata(Path::new(folder).join(".git")).await;
+        if !own && git.is_ok_and(|git| git.is_dir()) {
+            return true;
+        }
+    }
+    false
+}
+
+impl Services {
+    async fn project(&self, id: &ProjectId) -> Option<ProjectPlace> {
+        let found = records::project(&self.store, id.as_str()).await;
+        found.unwrap_or_else(|error| {
+            tracing::warn!(%error, "could not read a project");
+            None
+        })
+    }
+
+    /// Whether the base is on the remote, or some ref has its name. Also true
+    /// in a repository without a commit, where git has the better words.
+    async fn base_may_resolve(
+        &self,
+        cwd: &Path,
+        wanted: &WantedWorktree,
+    ) -> talia_git::Result<bool> {
+        let git = &self.workflow.git;
+        if wanted.start_from_origin
+            && let Some(remote) = git.resolve_worktree_base_remote(cwd, &wanted.base_ref).await?
+            // The remote may have deleted the branch; ask it.
+            && git
+                .fetch_worktree_base_commit(cwd, &wanted.base_ref, Some(remote))
+                .await?
+                .is_some()
+        {
+            return Ok(true);
+        }
+        Ok(git.has_ref_named(cwd, &wanted.base_ref).await? || !git.has_commit(cwd, "HEAD").await?)
+    }
+
+    async fn check_worktree(
+        &self,
+        project: &ProjectPlace,
+        wanted: &WantedWorktree,
+    ) -> Result<(), WorktreeRefusal> {
+        if !wanted.repositories.is_empty() || has_more_repositories(project).await {
+            return Err(refusal("TaskFolderError", SEVERAL_REPOSITORIES.to_owned()));
+        }
+        let git = &self.workflow.git;
+        let cwd = Path::new(&project.workspace_root);
+        let base = wanted.base_ref.as_str();
+        let (repository, has_base, branches) = tokio::join!(
+            git.detect_repository(cwd),
+            async {
+                // `:/text` searches for a commit and cannot be asked for its type.
+                base.starts_with(':')
+                    || git.has_commit(cwd, as_revision(base)).await.unwrap_or(true)
+            },
+            async {
+                match wanted.branch {
+                    Some(_) => git.list_local_branch_names(cwd).await.unwrap_or_default(),
+                    None => Vec::new(),
+                }
+            },
+        );
+        let place = format!("\"{}\" ({})", project.title, project.workspace_root);
+        match repository {
+            Ok(Some(_)) => {}
+            Ok(None) => {
+                return Err(refusal(
+                    "ThreadLaunchNotRepositoryError",
+                    format!("Project {place} is not a Git repository."),
+                ));
+            }
+            Err(error) => {
+                return Err(WorktreeRefusal {
+                    cause: Some(defect(error.tag(), &error)),
+                    ..refusal(
+                        "ThreadLaunchRepositoryUnusableError",
+                        format!(
+                            "Git cannot use the repository of project {place}, so it cannot get a worktree. Check the repository's Git configuration, such as a core.worktree that points outside the project folder."
+                        ),
+                    )
+                });
+            }
+        }
+        if !has_base && !self.base_may_resolve(cwd, wanted).await.unwrap_or(true) {
+            return Err(no_such_base(project, base));
+        }
+        let Some(branch) = &wanted.branch else {
+            return Ok(());
+        };
+        if branches.contains(branch) {
+            return Err(refusal(
+                "ThreadLaunchBranchExistsError",
+                format!(
+                    "Branch \"{branch}\" already exists in project \"{}\".",
+                    project.title
+                ),
+            ));
+        }
+        // A temporary name that collides is made flat later.
+        if is_temporary_worktree_branch(branch) {
+            return Ok(());
+        }
+        let under = |name: &str, folder: &str| {
+            name.strip_prefix(folder)
+                .is_some_and(|rest| rest.starts_with('/'))
+        };
+        let conflict = branches
+            .iter()
+            .find(|other| under(other, branch) || under(branch, other));
+        match conflict {
+            Some(other) => Err(refusal(
+                "ThreadLaunchBranchConflictError",
+                format!(
+                    "Branch \"{branch}\" cannot be created in project \"{}\": branch \"{other}\" exists.",
+                    project.title
+                ),
+            )),
+            None => Ok(()),
+        }
+    }
+}
+
+#[async_trait]
+impl WorkspaceHolds for Shared {
+    fn is_held(&self, thread_id: &ThreadId) -> bool {
+        self.get().setups.is_held(thread_id)
+    }
+
+    async fn released(&self, thread_id: &ThreadId) {
+        self.get().setups.released(thread_id).await;
+    }
+
+    fn failure(&self, thread_id: &ThreadId) -> Option<String> {
+        self.get().setups.failure(thread_id)
+    }
+}
+
+#[async_trait]
+impl WorktreeLaunches for Shared {
+    async fn is_plain_folder(&self, project_id: &ProjectId) -> bool {
+        let services = self.get();
+        let Some(project) = services.project(project_id).await else {
+            return false;
+        };
+        let folder = Path::new(&project.workspace_root);
+        let found = services.workflow.git.detect_repository(folder).await;
+        matches!(found, Ok(None))
+    }
+
+    async fn check(
+        &self,
+        project_id: &ProjectId,
+        wanted: &WantedWorktree,
+    ) -> Result<(), WorktreeRefusal> {
+        match self.get().project(project_id).await {
+            Some(project) => self.get().check_worktree(&project, wanted).await,
+            // The launch says that there is no such project.
+            None => Ok(()),
+        }
+    }
+
+    fn hold(&self, thread_id: &ThreadId) -> WorkspaceHold {
+        self.get().setups.hold(thread_id)
+    }
+
+    fn fail(&self, thread_id: &ThreadId, detail: &str) {
+        self.get().setups.fail(thread_id, detail);
+    }
+
+    fn begin(
+        &self,
+        thread_id: &ThreadId,
+        project_id: &ProjectId,
+        wanted: WantedWorktree,
+    ) -> Arc<dyn WorktreeAttempt> {
+        let cancel = Cancel::default();
+        self.get().setups.begin(
+            thread_id,
+            Begin {
+                branch: wanted.branch.clone(),
+                base_ref: wanted.base_ref.clone(),
+                project_check_started_at: wanted.project_check_started_at.map(|at| at.to_string()),
+                cancel: cancel.clone(),
+            },
+        );
+        Arc::new(Attempt {
+            services: self.clone(),
+            thread: thread_id.clone(),
+            project_id: project_id.clone(),
+            wanted,
+            cancel,
+            made: Arc::default(),
+        })
+    }
+}
+
+struct Attempt {
+    services: Shared,
+    thread: ThreadId,
+    project_id: ProjectId,
+    wanted: WantedWorktree,
+    cancel: Cancel,
+    /// Set as soon as the folder is ours, for the cleanup.
+    made: Arc<Mutex<Option<MadeWorktree>>>,
+}
+
+impl Drop for Attempt {
+    fn drop(&mut self) {
+        self.cancel.ended.cancel();
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The submodule a line of git's output is about.
+fn submodule_path(line: &str) -> Option<&str> {
+    let rest = line.trim_start().strip_prefix("Submodule path '")?;
+    // The path itself may contain quotes.
+    let end = rest.rfind("': ").filter(|end| *end > 0)?;
+    Some(&rest[..end])
+}
+
+/// Whether git counts something in this line (`parseGitCloneProgressLine`).
+fn is_transfer_progress(line: &str) -> bool {
+    const PREFIXES: [&str; 8] = [
+        "remote: Enumerating objects",
+        "remote: Counting objects",
+        "remote: Compressing objects",
+        "Receiving objects",
+        "Resolving deltas",
+        "Updating files",
+        "Checking out files",
+        "Filtering content",
+    ];
+    let line = line.trim();
+    PREFIXES.iter().any(|prefix| line.starts_with(prefix))
+}
+
+impl Attempt {
+    fn stage(&self, id: StageId, status: Status) {
+        let setups = &self.services.get().setups;
+        setups.status(&self.thread, id, status, None);
+    }
+
+    /// The name the new branch gets. `t3/…` is made flat when a branch `t3`
+    /// blocks it.
+    async fn branch(&self, git: &GitDriver, cwd: &Path) -> talia_git::Result<String> {
+        let services = self.services.get();
+        let (name, generated) = match &self.wanted.branch {
+            Some(name) => (name.clone(), false),
+            None => {
+                let hex = services.env.uuids.v4();
+                let settings = services.settings.current();
+                let name = temporary_branch(&settings, self.project_id.as_str(), &hex);
+                (name, true)
+            }
+        };
+        if !generated && !is_temporary_worktree_branch(&name) {
+            return Ok(name);
+        }
+        for (end, _) in name.match_indices('/') {
+            if git
+                .has_commit(cwd, &format!("refs/heads/{}", &name[..end]))
+                .await?
+            {
+                return Ok(match generated {
+                    true => name.replace('/', "-"),
+                    false => flatten_temporary_worktree_branch_name(&name),
+                });
+            }
+        }
+        Ok(name)
+    }
+
+    /// The commit to start from and the ref to remember as its base.
+    async fn start(&self, git: &GitDriver, cwd: &Path) -> talia_git::Result<(String, String)> {
+        let base = &self.wanted.base_ref;
+        let remote = match self.wanted.start_from_origin {
+            true => git.resolve_worktree_base_remote(cwd, base).await?,
+            false => None,
+        };
+        let remote_name = remote.as_ref().map(|remote| remote.remote.clone());
+        if remote.is_some() {
+            self.stage(StageId::Fetch, Status::Running);
+            let fetched = git.fetch_worktree_base_commit(cwd, base, remote).await?;
+            self.stage(StageId::Fetch, Status::Done);
+            if let Some(fetched) = fetched {
+                let base = format!("refs/remotes/{}", fetched.remote_ref_name);
+                return Ok((fetched.commit_sha, base));
+            }
+        } else {
+            self.stage(StageId::Fetch, Status::Skipped);
+        }
+        if !base.starts_with(':') && !git.has_commit(cwd, as_revision(base)).await? {
+            let fallback = git
+                .worktree_fallback_base(cwd, remote_name.as_deref())
+                .await;
+            if let Ok(Some(fallback)) = fallback {
+                let name = fallback.base_ref_name.clone();
+                self.services.get().setups.update(&self.thread, |snapshot| {
+                    snapshot.base_ref = name.try_into().ok();
+                });
+                return Ok((fallback.start_ref, fallback.base_ref_name));
+            }
+        }
+        Ok((base.clone(), base.clone()))
+    }
+
+    fn progress(&self, branch: &str) -> WorktreeProgress {
+        let (services, thread) = (self.services.clone(), self.thread.clone());
+        let (made, branch) = (Arc::clone(&self.made), branch.to_owned());
+        let reported = Mutex::new(None);
+        Arc::new(move |event| {
+            let setups = &services.get().setups;
+            let status = |id, status, detail: Option<&str>| {
+                setups.status(&thread, id, status, detail);
+            };
+            match event {
+                WorktreeEvent::BranchCreated => {}
+                WorktreeEvent::Claimed(path) => {
+                    *lock(&made) = Some(MadeWorktree {
+                        path: path.to_owned(),
+                        branch: branch.clone(),
+                    });
+                }
+                WorktreeEvent::Checkout { percent, .. } => {
+                    setups.percent(&thread, StageId::Checkout, percent);
+                }
+                WorktreeEvent::SubmodulesStarted => {
+                    status(StageId::Checkout, Status::Done, None);
+                    status(StageId::Submodules, Status::Running, None);
+                }
+                WorktreeEvent::SubmodulesDisabled { by_project_file } => {
+                    let place = if by_project_file {
+                        "t3.json"
+                    } else {
+                        "settings"
+                    };
+                    let detail = format!("disabled in {place}");
+                    status(StageId::Submodules, Status::Skipped, Some(&detail));
+                }
+                WorktreeEvent::SubmoduleLine(line) => {
+                    if let Some(path) = submodule_path(line) {
+                        setups.detail(&thread, StageId::Submodules, path);
+                    } else if is_transfer_progress(line) {
+                        // Git draws every percent; clients get one a second.
+                        let now = services.get().env.clock.now_millis();
+                        let mut reported = lock(&reported);
+                        if reported.is_none_or(|last| now - last >= 1000) {
+                            *reported = Some(now);
+                            let words: Vec<&str> = line.split_whitespace().collect();
+                            setups.detail(&thread, StageId::Submodules, &words.join(" "));
+                        }
+                    }
+                }
+                WorktreeEvent::SubmodulesFinished { ok: true, .. } => {
+                    status(StageId::Submodules, Status::Done, None);
+                }
+                WorktreeEvent::SubmodulesFinished { ok: false, detail } => {
+                    let detail = detail.unwrap_or("submodule checkout failed");
+                    status(StageId::Submodules, Status::Warning, Some(detail));
+                }
+            }
+        })
+    }
+
+    async fn check_out(&self, project: &ProjectPlace) -> Result<MadeWorktree, Cause> {
+        let services = self.services.get();
+        let git = services.workflow.git.with_cancel(self.cancel.asked.clone());
+        let cwd = Path::new(&project.workspace_root);
+        let (start_ref, base_ref_name) = self.start(&git, cwd).await.map_err(cause)?;
+        let branch = self.branch(&git, cwd).await.map_err(cause)?;
+        self.stage(StageId::Checkout, Status::Running);
+        let request = NewWorktree {
+            cwd: cwd.into(),
+            ref_name: start_ref,
+            new_ref_name: Some(branch.clone()),
+            base_ref_name: Some(base_ref_name),
+            path: None,
+        };
+        let settings = services.worktree_settings(&project.workspace_root).await;
+        let progress = self.progress(&branch);
+        let made = git.create_worktree(&request, &settings, Some(&progress));
+        let made = made.await.map_err(|error| match &error {
+            talia_git::Error::Git(git) if git.reason == Some(GitFailureReason::RefNotFound) => {
+                cause(no_such_base(project, &self.wanted.base_ref))
+            }
+            _ => cause(error),
+        })?;
+        Ok(MadeWorktree {
+            path: made.path,
+            branch: made.ref_name,
+        })
+    }
+
+    async fn remove(&self, made: &MadeWorktree) -> Result<(), Cause> {
+        let services = self.services.get();
+        let project = records::project(&services.store, self.project_id.as_str());
+        let project = project.await.map_err(cause)?;
+        let project = project.ok_or_else(|| cause("the project is gone"))?;
+        let git = &services.workflow.git;
+        let request = RemoveWorktree {
+            cwd: project.workspace_root.into(),
+            path: made.path.as_str().into(),
+            force: true,
+            allow_untracked: false,
+        };
+        git.remove_worktree(&request).await.map_err(cause)?;
+        let deleted = git.delete_local_branch(&request.cwd, &made.branch, true);
+        if let Err(error) = deleted.await {
+            tracing::warn!(%error, "could not delete the branch of an abandoned worktree");
+        }
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl WorktreeAttempt for Attempt {
+    fn cancel(&self) {
+        self.cancel.asked.cancel();
+    }
+
+    fn is_cancelled(&self) -> bool {
+        self.cancel.asked.is_cancelled()
+    }
+
+    async fn create(&self) -> Result<MadeWorktree, Cause> {
+        let services = self.services.get();
+        let project = records::project(&services.store, self.project_id.as_str());
+        let project = project.await.map_err(cause)?;
+        let project = project.ok_or_else(|| cause("Project no longer exists."))?;
+        let made = self.check_out(&project).await?;
+        *lock(&self.made) = Some(made.clone());
+        services.setups.update(&self.thread, |snapshot| {
+            snapshot.worktree_path = made.path.clone().try_into().ok();
+            snapshot.branch = made.branch.clone().try_into().ok();
+            for stage in &mut snapshot.stages {
+                if stage.id == StageId::Submodules && stage.status == Status::Pending {
+                    stage.status = Status::Skipped;
+                    stage.detail = Some("none".to_owned());
+                }
+            }
+        });
+        self.stage(StageId::Checkout, Status::Done);
+        Ok(made)
+    }
+
+    fn setup_script(&self, state: SetupScriptState) {
+        let status = match state {
+            SetupScriptState::Running => Status::Running,
+            SetupScriptState::Skipped => Status::Skipped,
+        };
+        self.stage(StageId::SetupScript, status);
+    }
+
+    fn starting_agent(&self) {
+        self.services.get().setups.mark_uncancellable(&self.thread);
+        self.stage(StageId::Agent, Status::Running);
+    }
+
+    fn finish(&self, end: WorktreeEnd<'_>) {
+        let (phase, error) = match end {
+            WorktreeEnd::Done => {
+                self.stage(StageId::Agent, Status::Done);
+                (Phase::Done, None)
+            }
+            WorktreeEnd::Cancelled => (Phase::Cancelled, None),
+            WorktreeEnd::Failed(error) => (Phase::Failed, Some(error)),
+        };
+        self.services
+            .get()
+            .setups
+            .finish(&self.thread, phase, error);
+    }
+
+    async fn discard(&self) -> bool {
+        let Some(made) = lock(&self.made).clone() else {
+            return false;
+        };
+        let removed = async {
+            let users = threads_in(&self.services.get().store, &made.path);
+            let users = users.await.map_err(cause)?;
+            if users.iter().any(|user| *user != self.thread.as_str()) {
+                return Ok(false);
+            }
+            self.remove(&made).await.map(|()| true)
+        };
+        removed.await.unwrap_or_else(|error: Cause| {
+            tracing::warn!(%error, thread = %self.thread, path = made.path, "could not remove an abandoned worktree");
+            false
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lines_of_git_submodule_update() {
+        let line = "  Submodule path 'it's': checked out 'abc'";
+        assert_eq!(submodule_path(line), Some("it's"));
+        assert_eq!(submodule_path("Cloning into '/a/b'..."), None);
+        assert!(is_transfer_progress(
+            "Receiving objects:  42% (42/100), 1.00 MiB"
+        ));
+        assert!(!is_transfer_progress("Submodule 'a' registered"));
+    }
+}

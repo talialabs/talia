@@ -40,6 +40,15 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("app_owned_children"))
     }
 
+    /// The thread with the server's task of this id, whichever that is
+    /// (`findAppOwnedTaskThreadId`).
+    async fn app_owned_task_thread(
+        &self,
+        _task_id: &NodeId,
+    ) -> Result<Option<ThreadId>, ReadError> {
+        Err(ReadError::NotBuilt("app_owned_task_thread"))
+    }
+
     /// Whether a record of this provider thread is stored for any thread, also
     /// a deleted one. `thread_id` is the reader, named in errors.
     async fn has_provider_thread(

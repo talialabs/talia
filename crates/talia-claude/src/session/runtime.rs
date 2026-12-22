@@ -5,15 +5,17 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
+use talia_claude_cli::Query;
 use talia_claude_cli::transcripts::TranscriptState;
 use talia_claude_events::TurnError;
 use talia_kernel::cause;
 use talia_model::*;
 use talia_prims::js;
 use talia_provider::*;
+use tokio_util::sync::CancellationToken;
 
 use super::open::turn_error;
-use super::{Shared, TEN_SECONDS, native_id, record};
+use super::{Shared, native_id, record};
 use crate::adapter::{DRIVER, driver, protocol};
 
 pub(super) struct ClaudeSession(Arc<Shared>);
@@ -37,7 +39,8 @@ fn stored_title(title: &str) -> Option<&str> {
 
 impl Shared {
     /// Ends the stream of events and closes the CLI.
-    fn end(&self) {
+    /// Returns the CLI that is told to close here.
+    fn end(&self) -> Option<(Query, CancellationToken)> {
         self.ended.cancel();
         let live = {
             let mut state = self.lock();
@@ -48,9 +51,9 @@ impl Shared {
             state.out = None;
             state.mark_stopping()
         };
-        if let Some((_, query, _)) = live {
-            query.close();
-        }
+        let (_, query, closed) = live?;
+        query.close();
+        Some((query, closed))
     }
 
     async fn resume(&self, input: &ResumeThread) -> Result<ProviderThread, AdapterError> {
@@ -171,8 +174,7 @@ impl Shared {
         let live = self.lock().mark_stopping();
         if let Some((_, query, closed)) = live {
             query.close();
-            let clock = &self.adapter.host.env.clock;
-            talia_prims::clock::timeout(&**clock, TEN_SECONDS, closed.cancelled()).await;
+            self.gone(&query, &closed).await;
         }
     }
 }
@@ -202,6 +204,7 @@ impl SessionRuntime for ClaudeSession {
             resume_turn: true,
             apply_model_selection: true,
             apply_thread_title: true,
+            reports_steer_acceptance: true,
             background_tasks_end_with_process: true,
             ..SessionFeatures::default()
         }
@@ -233,13 +236,13 @@ impl SessionRuntime for ClaudeSession {
         self.0.start_turn(input).await
     }
 
-    /// Not built yet. For this error alone the caller sends the message as a
-    /// turn of its own.
     async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
-        Err(AdapterError::SteerDeclined {
+        let steered = self.0.steer(&input).await;
+        steered.map_err(|error| AdapterError::Steer {
             driver: driver(),
             thread: input.provider_thread.id,
             turn: input.provider_turn_id,
+            cause: Some(error),
         })
     }
 
@@ -328,14 +331,8 @@ impl SessionRuntime for ClaudeSession {
     }
 
     async fn close(&self) {
-        self.0.end();
-        let live = {
-            let state = self.0.lock();
-            state.live.as_ref().map(|live| live.closed.clone())
-        };
-        if let Some(closed) = live {
-            let clock = &self.0.adapter.host.env.clock;
-            talia_prims::clock::timeout(&**clock, TEN_SECONDS, closed.cancelled()).await;
+        if let Some((query, closed)) = self.0.end() {
+            self.0.gone(&query, &closed).await;
         }
     }
 }

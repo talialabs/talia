@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used)]
 
 mod compare;
+mod queued;
 mod refuse;
 mod run;
 mod sessions;

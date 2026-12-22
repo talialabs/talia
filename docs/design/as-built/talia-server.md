@@ -10,9 +10,6 @@ One line in `features()`, one dependency in `Cargo.toml`. The test
 that somebody `needs` and nobody provides stops the start with both names; so
 does a method the contract does not have, or has as the other kind.
 
-`talia-auth` is not in the list yet, so without `TALIA_TEST_SESSION` the server
-does not start ("/ws needs … SessionCheck").
-
 ## What exists
 
 - **Start** (`run.rs`): folders; the store, which takes the ownership lock and
@@ -51,20 +48,30 @@ the port methods whose service still keeps the trait's default. One test uses
 the installed `claude` and runs by hand only; `TALIA_TEST_CLAUDE_CONFIG_DIR`
 names the folder with the login, and nothing else of its owner is loaded.
 
-By hand, with the web app (`scripts/build-upstream-web.sh` prints its folder):
+`tests/web/walk` goes through the real, unmodified web app in a headless browser,
+step by step, on talia, on upstream (`--upstream`) or with the installed `claude`
+(`--real-claude`), and ends in PASS or FAIL. Its head says what it takes and leaves.
+Every step passes on upstream; a new one belongs in `steps.mjs` once it does. With
+the real agent, `real-claude.mjs` stands between server and CLI and kills the CLI if
+an MCP server, a plugin that does not ship with it, a hook, another model or another
+command turns up. It sees a command when it is asked for, so it detects and does not
+prevent.
 
-    talia serve --base-dir <tmp> --port 0 --static-dir <web>
+How to run talia for use: `docs/running.md`; `scripts/package.sh` builds the folder.
 
 `TALIA_TEST_SESSION=<secret>` replaces sign-in for whoever sends
 `Authorization: Bearer <secret>` or `?wsTicket=<secret>`; loopback only.
 
 ## Where it differs from upstream
 
-- `--base-dir` is required and `T3CODE_HOME` is not read: a shell of an agent has
-  it set to a live server's home. To be lifted when talia is ready for real data.
+- Data is in `~/.talia` and `T3CODE_HOME` is not read: a shell of an agent has it set
+  to a live server's home. The first port tried is 4773, not 3773, so that talia
+  never sits where the clients of an installed T3 Code connect.
+- The token is printed to standard output only and never logged.
 - When the ownership lock file is replaced the server stops; upstream logs an
   error and goes on.
-- `--port 0` takes a free port; `--static-dir` is talia's own.
+- `--port 0` takes a free port; `--static-dir` is talia's own, by
+  default the folder `web` beside the program.
 - The automatic port is tried only on the address to listen on, not on the other
   loopback family.
 - `server-runtime.json` has no `serverVersion` and no `managedPolicy`.
@@ -73,7 +80,13 @@ By hand, with the web app (`scripts/build-upstream-web.sh` prints its folder):
 
 - `--mode desktop`, `--dev-url`, `--bootstrap-fd`, `--lan`, Tailscale: refused by
   name. No subcommands but `start` and `serve`.
-- CORS and response compression for HTTP (T22).
+- Capabilities stay unannounced until they work in the app. Announced: threadStop,
+  threadSettlement, threadSnooze, threadPinning, threadPinReorder,
+  threadActiveReorder, threadAutoSettleOptOut, threadVisitedTracking,
+  projectOrganization, shellThreadFamilies, shellOlderSettled; each by the crate
+  that serves it. The log's last line names the methods nobody answers.
+- An unbuilt stream stays open and silent, so the app waits instead of retrying;
+  it is logged as missing.
 - The login shell's `PATH` (upstream's `fixPath`): a `claude` that only the
   shell's profile puts on `PATH` is not found.
 - Log and trace files; the check for servers older than the ownership lock.

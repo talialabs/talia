@@ -2,5 +2,6 @@
 //! answers and rows.
 
 mod fixture;
+mod http;
 mod scenario;
 mod service;

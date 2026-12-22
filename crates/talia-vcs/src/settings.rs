@@ -7,8 +7,9 @@ use std::time::Duration;
 use async_trait::async_trait;
 use talia_contracts::{
     BackgroundActivityProfile as Profile, BackgroundActivityProfileSelection as Selection,
-    ServerSettings, ServerSettingsFullWireProjectSettingsOverridesValue,
+    BranchNamingMode, ServerSettings, ServerSettingsFullWireProjectSettingsOverridesValue,
 };
+use talia_git::BranchNaming;
 use talia_kernel::SettingsReader;
 use talia_store::Store;
 
@@ -67,6 +68,25 @@ pub(crate) async fn for_project_at(
             None
         }
     }
+}
+
+/// The name of a branch that waits for a better one, from random hex. A project
+/// with a prefix of its own gets the same letters under that prefix.
+pub(crate) fn temporary_branch(settings: &ServerSettings, project: &str, hex: &str) -> String {
+    let mut overrides = settings.project_settings_overrides.iter();
+    let own = overrides.find(|(id, _)| id.as_str() == project);
+    let own = own.map(|(_, own)| own);
+    let mode = own.and_then(|own| own.branch_naming_mode);
+    let prefix = own.and_then(|own| own.branch_name_prefix.as_ref());
+    let prefix = prefix.map_or(settings.branch_name_prefix.as_str(), |it| it.as_str());
+    let naming = match mode.unwrap_or(settings.branch_naming_mode) {
+        BranchNamingMode::Semantic => return talia_git::temporary_worktree_branch_name(hex),
+        BranchNamingMode::Static => BranchNaming::Static { prefix },
+        BranchNamingMode::Custom => BranchNaming::Custom,
+    };
+    let name = talia_git::temporary_worktree_branch_name(hex);
+    let token = name.rsplit('/').next().unwrap_or(&name);
+    talia_git::format_generated_branch_name(token, naming)
 }
 
 pub(crate) struct ServerPolicy {

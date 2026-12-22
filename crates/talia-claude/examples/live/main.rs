@@ -4,13 +4,15 @@
 //! ```sh
 //! cargo run -p talia-claude --example live -- <empty folder> [prompt]
 //! cargo run -p talia-claude --example live -- <empty folder> --stop
+//! cargo run -p talia-claude --example live -- <empty folder> --steer
 //! cargo run -p talia-claude --example live -- <empty folder> --ask
 //! cargo run -p talia-claude --example live -- <empty folder> --back
 //! ```
 //!
 //! The first form runs one turn. `--stop` interrupts a turn during a command,
 //! asks about it in the next one, leaves a third one behind as a server that
-//! restarts does, and lets a new session resume it. `--ask` lets Claude
+//! restarts does, and lets a new session resume it. `--steer` sends a message
+//! and a new title into a turn whose command runs. `--ask` lets Claude
 //! ask before two commands, allows the first and denies the second. `--back` takes
 //! the second of two turns back and asks what was said, then takes all back.
 //!
@@ -87,9 +89,15 @@ impl Live {
             process_env: bare.env(),
             spawners: {
                 let bare = bare.clone();
-                Arc::new(move |_| Arc::new(bare.clone()))
+                Arc::new(move |marker| Arc::new(bare.marked(marker)))
             },
-            ..Host::new(ids, Arc::new(SystemRandom), places, attachments)
+            ..Host::new(
+                ids,
+                Arc::new(SystemRandom),
+                places,
+                attachments,
+                Arc::default(),
+            )
         };
         Ok(Self {
             adapter: ClaudeFactory::new(host).adapter(&read(json!("claudeAgent"))?, &json!({}))?,
@@ -249,6 +257,11 @@ impl Open {
                     let turn = serde_json::to_value(turn)?;
                     println!("turn: {} {}", turn["status"], turn["turnTokenUsage"]);
                 }
+                AdapterEvent::SteerUpdated {
+                    status,
+                    at_prompt_start,
+                    ..
+                } => println!("steer: {status:?}, at the start of an answer: {at_prompt_start}"),
                 AdapterEvent::RuntimeRequestUpdated { request, .. } => {
                     let shown = serde_json::to_value(&request)?;
                     println!("request: {} {}", shown["kind"], shown["status"]);
@@ -287,6 +300,7 @@ async fn run(bare: &Bare, model: &str, what: &str) -> Result<(), Failure> {
     let mut live = Live::new(bare, model)?;
     match what {
         "--stop" => stop(&mut live).await,
+        "--steer" => steer(&mut live).await,
         "--back" => back(&mut live).await,
         "--ask" => {
             live.policy.runtime_mode = read(json!("approval-required"))?;
@@ -300,6 +314,45 @@ async fn run(bare: &Bare, model: &str, what: &str) -> Result<(), Failure> {
             Ok(())
         }
     }
+}
+
+async fn steer(live: &mut Live) -> Result<(), Failure> {
+    let mut open = live.open(None).await?;
+    let sleep =
+        "Run `sleep 30 && echo pear` in the foreground with your shell tool, then say done.";
+    live.start(&open, sleep, false).await?;
+    let turn = open.follow(Until::Command).await?;
+    let title = "Another name".to_owned();
+    open.runtime.apply_thread_title(&open.thread, title).await?;
+    let began = std::time::Instant::now();
+    let message = "Never mind the command: answer now with the word plum only.";
+    println!("--- steer: {message:?}");
+    let steer = SteerTurn {
+        thread_id: read(json!("live-thread"))?,
+        run_id: read(json!("live-run-1"))?,
+        provider_thread: open.thread.clone(),
+        provider_turn_id: turn.ok_or("no turn")?,
+        message: TurnMessage {
+            message_id: read(json!("live-steer"))?,
+            text: message.to_owned(),
+            attachments: Vec::new(),
+            created_by: "user".into(),
+            creation_source: "web".into(),
+            scheduled_task_id: None,
+            sender_thread_id: None,
+            carried_steers: Vec::new(),
+        },
+        model_selection: None,
+        app_context: Vec::new(),
+        requeued_if_unread: false,
+    };
+    open.runtime.steer_turn(steer).await?;
+    open.follow(Until::End).await?;
+    println!("the turn ended {:?} after the steer", began.elapsed());
+    let metadata = open.thread.native_metadata.as_ref();
+    println!("title: {:?}", metadata.and_then(|it| it.title.clone()));
+    open.runtime.close().await;
+    Ok(())
 }
 
 async fn ask(live: &mut Live, bare: &Bare) -> Result<(), Failure> {

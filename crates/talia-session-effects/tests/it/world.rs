@@ -472,6 +472,10 @@ impl TurnStarter for World {
 /// call before".
 #[async_trait]
 impl McpCredentials for World {
+    async fn prepare(&self, _: &ThreadId, _: &ProviderInstanceId) -> McpLease {
+        unreachable!("no effect prepares credentials")
+    }
+    fn touch(&self, _: &ThreadId) {}
     async fn revoke_thread(&self, thread_id: &ThreadId) {
         let mut calls = lock(&self.calls);
         let detach = calls.last_mut().expect("a call");

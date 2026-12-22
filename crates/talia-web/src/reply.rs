@@ -250,6 +250,11 @@ pub(crate) fn add_cors(headers: &mut HeaderMap) {
     );
 }
 
+pub(crate) fn remove_cors(headers: &mut HeaderMap) {
+    headers.remove(header::ACCESS_CONTROL_ALLOW_ORIGIN);
+    headers.remove(header::ACCESS_CONTROL_EXPOSE_HEADERS);
+}
+
 /// The answer to any `OPTIONS` request.
 pub(crate) fn preflight() -> Response {
     let mut response = Response::new(AxumBody::empty());

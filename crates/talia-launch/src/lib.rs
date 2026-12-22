@@ -1,8 +1,8 @@
 //! What the web app calls when the user sends the first message of a new
-//! thread: upstream's `ThreadLaunchService` for a thread in the project's own
-//! folder. New worktrees are refused.
+//! thread: upstream's `ThreadLaunchService`. The git work of a new worktree is
+//! behind the kernel's `WorktreeLaunches`. It also writes the thread's title
+//! ([`title`]), which upstream does beside it.
 
-mod attachments;
 mod error;
 mod intake;
 mod launch;
@@ -10,6 +10,8 @@ mod prepare;
 mod prepared_run;
 mod projection;
 mod rpc;
+mod strategy;
+pub mod title;
 
 use talia_app::{Feature, Registry};
 use talia_kernel::{CommandGate, OrchestrationRegistry};
@@ -36,16 +38,19 @@ impl Feature for LaunchFeature {
             settings: app.wants(),
             policy: app.wants(),
             scopes: app.wants(),
+            worktrees: app.wants(),
         };
         let launcher = Launcher::new(services.clone());
         let gate = app.wants::<dyn CommandGate>();
         let handler = PreparedRuns::handler(services);
+        app.command("prepared-run.progress", handler.clone());
         app.command("prepared-run.release", handler.clone());
         app.command("prepared-run.fail", handler);
         let rpc_launcher = launcher.clone();
         app.unary("orchestration.launchThread", move |request| {
             rpc::launch_thread(rpc_launcher.clone(), gate.clone(), request)
         });
+        title::register(app);
         app.on_stop(move || {
             let launcher = launcher.clone();
             async move {

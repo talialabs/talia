@@ -54,8 +54,9 @@ pub(crate) async fn queue(
     }
     let new = NewRun {
         message,
-        text: message.text.clone(),
+        text: send.text(),
         notification: None,
+        wake: send.wake.clone(),
         follows_thread_selection: delivery.follows_thread_selection,
         ordinal,
         attempt_id: derive::run_attempt(&run_id, 1),
@@ -186,7 +187,7 @@ pub(crate) async fn queue(
         return Ok(());
     };
     let records = load_runs(cx, &message.thread_id, None, false).await?;
-    put_first(cx, command, &records, &new.run_id, now);
+    put_first(cx, &records, &new.run_id, now);
     stop_run(cx, command, &stop).await;
     Ok(())
 }
@@ -232,11 +233,20 @@ fn steered_position(records: &ThreadRecords, after: u64, own: Option<&UserMessag
     before.map(queue_position).max().unwrap_or(0) + 1
 }
 
+/// A `run.updated` at the run's own node and instance.
+pub(crate) fn run_updated(run: Run, now: Timestamp) -> EventDraft {
+    let (thread_id, id) = (run.thread_id.clone(), run.id.clone());
+    let (node, instance) = (run.root_node_id.clone(), run.provider_instance_id.clone());
+    let body = EventBody::RunUpdated(Box::new(run));
+    let mut event = EventDraft::new(thread_id, now, body);
+    event.node_id = node;
+    event.run(id).instance(instance)
+}
+
 /// Moves every other queued message behind `first`. Automatic completions have
 /// their own order (`stopRunForQueuedCommand`, `Orchestrator.ts:16888`).
 pub(crate) fn put_first(
     cx: &mut Decide<'_>,
-    command: &Command,
     records: &ThreadRecords,
     first: &RunId,
     now: Timestamp,
@@ -250,15 +260,7 @@ pub(crate) fn put_first(
         }
         let mut run = run.clone();
         run.queue_position = Some(Some(position));
-        let (id, node, instance) = (
-            run.id.clone(),
-            run.root_node_id.clone(),
-            run.provider_instance_id.clone(),
-        );
-        let body = EventBody::RunUpdated(Box::new(run));
-        let mut event = EventDraft::new(command.thread_id().clone(), now, body);
-        event.node_id = node;
-        cx.emit(event.run(id).instance(instance));
+        cx.emit(run_updated(run, now));
     }
 }
 

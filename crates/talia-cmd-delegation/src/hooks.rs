@@ -7,9 +7,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use talia_contracts::OrchestrationV2CommandThreadUserInputDismiss as Dismiss;
 use talia_contracts::OrchestrationV2PendingBackgroundTask as PendingTask;
-use talia_kernel::{
-    Cause, Decide, DelegationHooks, DispatchError, Reactor, ThreadGuard,
-};
+use talia_kernel::{Cause, Decide, DelegationHooks, DispatchError, Reactor, ThreadGuard};
 use talia_model::*;
 use talia_prims::random::SystemRandom;
 use talia_rules::{self as rules, WorkStatus};
@@ -156,9 +154,7 @@ impl Reactor for Delegation {
             },
             // A child whose run ended before its background work has no result yet.
             EventBody::SubagentUpdated(task) => !task.status.is_work_active(),
-            EventBody::ProviderThreadUpdated(thread) => {
-                self.lost_holding_task(thread)
-            }
+            EventBody::ProviderThreadUpdated(thread) => self.lost_holding_task(thread),
             _ => false,
         }
     }

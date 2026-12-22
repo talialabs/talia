@@ -25,6 +25,7 @@ use talia_provider::{SelectionTransition, SessionRuntime};
 use talia_rules::{self as rules, CapabilityCheck, SteeringExecution};
 
 use crate::ask::{self, adapter, next_item_ordinal, stop_reached};
+use crate::dispatch::wake_tasks;
 use crate::records::root_scope;
 use crate::refuse::{failed, unbuilt, value};
 use crate::{Services, guards};
@@ -88,6 +89,25 @@ pub(crate) fn can_steer(
             "{what} must run as a separate turn. Queue it or wait for the active turn to finish."
         ),
     ))
+}
+
+/// Refuses to leave a message for the turn of an agent that takes none.
+pub(crate) async fn ensure_steers(
+    services: &Services,
+    cx: &Decide<'_>,
+    command: &Command,
+    instance: &ProviderInstanceId,
+) -> Result<(), DispatchError> {
+    let adapter = ask::dispatch_adapter(services, cx, command, instance).await?;
+    let capabilities = adapter.capabilities().await;
+    let check = CapabilityCheck {
+        command_id: command.command_id(),
+        thread_id: command.thread_id(),
+        provider_instance_id: instance,
+        capabilities: &capabilities.map_err(|error| failed(cx, command, error))?,
+    };
+    let steers = check.decide_steering_execution(false);
+    steers.map(drop).map_err(|error| failed(cx, command, error))
 }
 
 /// A parked steer is delivered later without its sender's limit, into a turn
@@ -314,7 +334,8 @@ impl<'a> Steer<'a, '_> {
                     .unwrap_or(0),
             ),
         };
-        self.append(&place, ordinal, awaits_receipt, None, now);
+        self.append(&place, ordinal, awaits_receipt, None, now)
+            .await?;
         let what = format!("provider-turn.steer:{}", target.turn.id);
         self.cx.effect(self.command, &what, request);
         Ok(())
@@ -435,20 +456,22 @@ impl<'a> Steer<'a, '_> {
     }
 
     /// The message and its card (`appendSteeringMessage`).
-    fn append(
+    async fn append(
         &mut self,
         place: &Place<'_>,
         ordinal: u64,
         awaits_receipt: bool,
         model_switch: Option<ModelSwitch>,
         now: Timestamp,
-    ) {
+    ) -> Result<(), DispatchError> {
         let mut message = self.message.clone();
         message.run_id = Some(place.run_id.clone());
         message.node_id = Some(place.node_id.clone());
         message.created_at = now;
         message.updated_at = now;
-        let item = TurnItem::UserMessage(Box::new(UserMessage {
+        let wake = value(&message.delegated_completion);
+        let tasks = wake_tasks(self.cx, &message.thread_id, wake).await?;
+        let item = UserMessage {
             deferred_work: None,
             tool_non_execution_kind: None,
             tool_surface: None,
@@ -492,9 +515,11 @@ impl<'a> Steer<'a, '_> {
             context: message.context.clone(),
             attachments: message.attachments.clone(),
             model_switch: model_switch.map(Some),
-        }));
+        };
+        let item = rules::notification_turn_item(item, &message, &tasks);
         self.emit(place, EventBody::MessageUpdated(Box::new(message)), now);
         self.emit(place, EventBody::TurnItemUpdated(Box::new(item)), now);
+        Ok(())
     }
 
     fn emit(&mut self, place: &Place<'_>, body: EventBody, now: Timestamp) {
@@ -650,7 +675,7 @@ impl<'a> Steer<'a, '_> {
         self.dismiss_secret_requests(old, now).await?;
         // Measured before the restart, so the run is not its own baseline.
         let switch = rules::model_switch_since(records, selection, None);
-        self.append(&place, ordinal, false, switch, now);
+        self.append(&place, ordinal, false, switch, now).await?;
         let Some(interrupted) = &old.active_attempt_id else {
             return Err(self.fail(format!(
                 "Active run {} has no attempt to interrupt.",

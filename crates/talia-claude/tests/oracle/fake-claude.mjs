@@ -100,11 +100,15 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   if (message.type === "control_request") {
     const { request_id } = message;
     const { subtype } = message.request;
+    const answer =
+      subtype === "mcp_set_servers"
+        ? { added: Object.keys(message.request.servers), removed: [], errors: {} }
+        : {};
     write({
       type: "control_response",
       response: refused.has(subtype)
         ? { subtype: "error", request_id, error: "Refused" }
-        : { subtype: "success", request_id, response: {} },
+        : { subtype: "success", request_id, response: answer },
     });
     if (subtype === "interrupt") perform(afterInterrupt, "");
     if (subtype === "background_tasks") perform(afterMove, latest);

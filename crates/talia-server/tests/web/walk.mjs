@@ -25,7 +25,7 @@ import { REAL, stepsFor } from "./steps.mjs";
 const { values } = parseArgs({
   options: {
     binary: { type: "string" },
-    only: { type: "string" },
+    only: { type: "string", multiple: true },
     out: { type: "string" },
     "real-claude": { type: "boolean", default: false },
     upstream: { type: "boolean", default: false },
@@ -234,7 +234,15 @@ try {
       server = await startServer({ command, upstream, sandbox, port });
     },
   };
-  for (const step of stepsFor({ real, only: values.only })) {
+  const steps = stepsFor({ real, only: values.only });
+  if (steps.length === 0) throw new Error(`no step has ${values.only} in its name`);
+  for (const step of steps) {
+    const unmet = (step.needs ?? []).filter((name) => failed.includes(name));
+    if (unmet.length > 0) {
+      failed.push(step.name);
+      console.log(`FAIL  ${step.name}  (not tried: it needs "${unmet[0]}")`);
+      continue;
+    }
     const started = Date.now();
     detail(`\n===== ${step.name}`);
     try {
@@ -245,8 +253,9 @@ try {
       detail(error.stack);
       const place = /(steps|walk)\.mjs:\d+/.exec(error.stack)?.[0] ?? "";
       console.log(`FAIL  ${step.name}  (${place})\n      ${error.message.split("\n").slice(0, 3).join("\n      ")}`);
+      // What a locator could have found instead.
+      detail(await walk.page.locator("body").ariaSnapshot().catch(() => ""));
       await shoot(`FAILED-${step.name.replaceAll(/\W+/g, "-")}`).catch(() => {});
-      if (step.needed) break;
     }
   }
 } catch (error) {

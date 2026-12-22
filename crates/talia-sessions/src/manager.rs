@@ -16,7 +16,7 @@
 //!   task that throws them away. Its channel is bounded, and a process that
 //!   cannot deliver an event may not close.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -28,7 +28,7 @@ use talia_app::{Need, Want};
 use talia_kernel::*;
 use talia_model::*;
 use talia_provider::*;
-use tokio_util::sync::CancellationToken;
+use tokio_util::sync::{CancellationToken, DropGuard};
 use tokio_util::task::TaskTracker;
 
 use crate::exposed::{Exposed, LoadKey};
@@ -41,6 +41,7 @@ use crate::subscribers::{Ending, Subscribers};
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(30);
 const RETRY_FIRST: Duration = Duration::from_secs(1);
 const RETRY_MOST: Duration = Duration::from_secs(30);
+const MCP_TOUCH: Duration = Duration::from_secs(60 * 60);
 
 /// What the manager calls.
 #[derive(Clone)]
@@ -52,6 +53,7 @@ pub struct SessionDeps {
     pub dispatcher: Need<dyn Dispatcher>,
     pub settings: Want<dyn SettingsReader>,
     pub session_events: Want<dyn SessionEventStore>,
+    pub mcp: Want<dyn McpCredentials>,
     pub command_output: Want<dyn CommandOutput>,
 }
 
@@ -86,9 +88,13 @@ pub(crate) struct Entry {
     /// What each thread was last loaded with, so that resuming it again with
     /// the same settings does not reach the agent.
     pub loaded: HashMap<ThreadId, LoadKey>,
-    busy: HashSet<TurnKey>,
+    /// Running turns, each with what stops keeping its credential valid.
+    busy: HashMap<TurnKey, Option<DropGuard>>,
     /// By number, because one turn can be held by a caller and be running.
     holds: HashMap<u64, TurnKey>,
+    /// What lets the agent call this server's tools, for each thread. A thread
+    /// that detached keeps it while the process lives.
+    mcp: HashMap<ThreadId, McpLease>,
     /// Runs while no turn does, and ends the process.
     pub idle: Option<Timer>,
     /// Since when work in the background has kept an idle process alive.
@@ -99,7 +105,7 @@ pub(crate) struct Entry {
 
 impl Entry {
     fn turns(&self) -> impl Iterator<Item = &TurnKey> {
-        self.busy.iter().chain(self.holds.values())
+        self.busy.keys().chain(self.holds.values())
     }
 
     pub fn is_busy(&self) -> bool {
@@ -246,7 +252,7 @@ impl Inner {
     /// False when the process was released: its turn must not start.
     pub fn mark_busy(&self, live: &Live, turn: TurnKey) -> bool {
         let marked = self.entry(live, |entry| {
-            entry.busy.insert(turn);
+            entry.busy.entry(turn).or_default();
             entry.stop_idling();
         });
         marked.is_some()
@@ -318,6 +324,47 @@ impl Inner {
         self.write(write).await.map(drop)
     }
 
+    async fn mcp_lease(
+        &self,
+        thread_id: &ThreadId,
+        instance: &ProviderInstanceId,
+    ) -> Option<McpLease> {
+        let credentials = self.deps.mcp.get()?;
+        Some(credentials.prepare(thread_id, instance).await)
+    }
+
+    /// Keeps the thread's credential valid while the turn runs, however long
+    /// the agent calls no tool (`touchMcpCredential`).
+    pub fn keep_mcp_alive(
+        self: &Arc<Self>,
+        live: &Arc<Live>,
+        thread_id: &ThreadId,
+        turn: &TurnKey,
+    ) {
+        let Some(credentials) = self.deps.mcp.get().cloned() else {
+            return;
+        };
+        credentials.touch(thread_id);
+        let ended = CancellationToken::new();
+        let guard = ended.clone().drop_guard();
+        self.entry(live, |entry| {
+            if let Some(kept) = entry.busy.get_mut(turn) {
+                *kept = Some(guard);
+            }
+        });
+        let (inner, thread_id) = (Arc::clone(self), thread_id.clone());
+        tokio::spawn(async move {
+            loop {
+                tokio::select! {
+                    () = ended.cancelled() => return,
+                    () = inner.finished.cancelled() => return,
+                    () = inner.env().clock.sleep(MCP_TOUCH) => {}
+                }
+                credentials.touch(&thread_id);
+            }
+        });
+    }
+
     /// Lets a thread use the process. Nothing happens when it already does, or
     /// when the process is gone.
     pub async fn attach(
@@ -343,8 +390,12 @@ impl Inner {
             self.entry(live, |entry| {
                 entry.attached.shift_remove(thread_id);
                 entry.loaded.remove(thread_id);
+                entry.mcp.remove(thread_id)
             });
         }));
+        if let Some(lease) = self.mcp_lease(thread_id, live.runtime.instance_id()).await {
+            self.entry(live, |entry| entry.mcp.insert(thread_id.clone(), lease));
+        }
         self.write_attached(live, thread_id).await?;
         undo.0 = None;
         Ok(())
@@ -401,11 +452,16 @@ impl Inner {
             )));
         };
         let thread_id = input.thread_id.clone();
-        let opened = tokio::select! {
+        // The adapter may read the credential as soon as it opens.
+        let opening = async {
+            let lease = self.mcp_lease(&thread_id, &instance).await;
+            Ok::<_, AdapterError>((lease, adapter.open_session(input).await?))
+        };
+        let (lease, opened) = tokio::select! {
             biased;
             () = given_up.cancelled() => return Err(fail(INTERRUPTED.into())),
             () = self.stopping.cancelled() => return Err(fail(STOPPING.into())),
-            opened = adapter.open_session(input) => opened?,
+            opened = opening => opened?,
         };
         let OpenAdapterSession { runtime, events } = opened;
         let sessions = &runtime.provider_session().capabilities.sessions;
@@ -435,8 +491,12 @@ impl Inner {
                         attached: IndexSet::from([thread_id.clone()]),
                         last_detached: None,
                         loaded: HashMap::new(),
-                        busy: HashSet::new(),
+                        busy: HashMap::new(),
                         holds: HashMap::new(),
+                        mcp: lease
+                            .map(|lease| (thread_id.clone(), lease))
+                            .into_iter()
+                            .collect(),
                         idle: None,
                         pinned_since: None,
                         idle_threads: IndexMap::new(),
@@ -561,7 +621,7 @@ impl Inner {
                 let others = |turn: &TurnKey| !own.includes(turn);
                 if entry.turns().any(others) {
                     // The end of the caller's own turns may never arrive.
-                    entry.busy.retain(others);
+                    entry.busy.retain(|turn, _| others(turn));
                     return None;
                 }
             }
@@ -578,6 +638,8 @@ impl Inner {
             live,
             attached,
             last_detached,
+            // Revoked at the end, when the process is gone.
+            mcp: _mcp,
             ..
         } = entry;
         let mut threads = attached.clone();

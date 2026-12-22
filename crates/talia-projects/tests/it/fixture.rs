@@ -8,10 +8,15 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use anyhow::{Result, anyhow, ensure};
 use async_trait::async_trait;
+use axum::http::StatusCode;
+use axum::http::request::Parts;
+use axum::response::{IntoResponse, Response};
 use serde_json::{Map, Value};
 use talia_app::{
-    App, Feature, Phase, Registry, RpcError, RpcRequest, ServerOptions, Want, assemble,
+    App, ClientSession, Feature, Phase, Registry, RpcError, RpcRequest, ServerOptions, Want,
+    assemble,
 };
+use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
     Cause, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, KeyedLocks, ProjectFolders,
@@ -147,6 +152,41 @@ fn log_thread_event(
     Ok(sequence)
 }
 
+/// Names the scopes of a request's session; without it there is none.
+pub const SCOPES: &str = "x-test-scopes";
+
+struct Scopes;
+
+#[async_trait]
+impl SessionCheck for Scopes {
+    async fn authenticate(&self, parts: &Parts) -> Result<ClientSession, Response> {
+        let scopes = parts.headers.get(SCOPES).and_then(|v| v.to_str().ok());
+        let Some(scopes) = scopes else {
+            return Err(StatusCode::UNAUTHORIZED.into_response());
+        };
+        Ok(ClientSession {
+            scopes: scopes.split(' ').map(str::to_owned).collect(),
+            ..ClientSession::default()
+        })
+    }
+
+    async fn authenticate_upgrade(
+        &self,
+        parts: &Parts,
+        _: TicketUse,
+    ) -> Result<ClientSession, Response> {
+        self.authenticate(parts).await
+    }
+
+    fn authorize(&self, _: &ClientSession, _: &str, _: &Value) -> Result<(), RpcError> {
+        Ok(())
+    }
+
+    async fn connected(&self, _: &ClientSession) -> Connection {
+        Connection::new(Default::default(), ())
+    }
+}
+
 /// Provides what the project feature needs and takes what it provides.
 struct Around {
     store: Store,
@@ -175,6 +215,7 @@ impl Feature for Around {
         app.provides::<ServerOptions>(Arc::new(self.options.clone()));
         app.provides::<dyn ProjectSettings>(Arc::clone(&self.settings) as _);
         app.provides::<dyn Dispatcher>(Arc::clone(&self.threads) as _);
+        app.provides::<dyn SessionCheck>(Arc::new(Scopes));
         *locked(&self.taken) = Some(Taken {
             projects: app.wants(),
             folders: app.wants(),
