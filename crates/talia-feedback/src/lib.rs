@@ -1,0 +1,50 @@
+//! The cards that ask a user to approve a feedback report about T3 Code which
+//! an agent wrote for them (`apps/server/src/feedback` of upstream).
+//!
+//! talia has no tool that makes such a report, so its cards come with an
+//! imported thread. It sends nothing to anybody either: an approved report is
+//! kept in the database, and its card says that it was not sent, as upstream's
+//! does when telemetry is off.
+
+mod answer;
+mod card;
+
+use std::sync::Arc;
+
+use serde_json::Value;
+use talia_app::{Feature, Registry, RpcError};
+use talia_contracts_rpc::AgentFeedbackAnswerInput;
+
+pub struct FeedbackFeature;
+
+impl Feature for FeedbackFeature {
+    fn name(&self) -> &'static str {
+        "feedback"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        app.command(card::COMMAND, Arc::new(card::Record));
+        let reports = Arc::new(answer::Reports {
+            env: app.needs(),
+            store: app.needs(),
+            reads: app.needs(),
+            dispatcher: app.needs(),
+            settings: app.needs(),
+            answering: tokio::sync::Mutex::default(),
+        });
+        app.unary("agentFeedback.answerRequest", move |request| {
+            let reports = Arc::clone(&reports);
+            async move {
+                let input: AgentFeedbackAnswerInput = serde_json::from_value(request.payload)
+                    .map_err(|error| RpcError::Die(error.to_string()))?;
+                // Runs to its end if the client leaves, so that a stored
+                // report does not leave its card open.
+                match tokio::spawn(async move { reports.answer(input).await }).await {
+                    Ok(Ok(())) => Ok(Value::Null),
+                    Ok(Err(refused)) => Err(refused.rpc()),
+                    Err(error) => Err(RpcError::Die(error.to_string())),
+                }
+            }
+        });
+    }
+}

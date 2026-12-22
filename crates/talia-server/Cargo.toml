@@ -52,6 +52,7 @@ talia-config = { path = "../talia-config" }
 talia-contracts = { path = "../talia-contracts" }
 talia-engine = { path = "../talia-engine" }
 talia-editors = { path = "../talia-editors" }
+talia-feedback = { path = "../talia-feedback" }
 talia-files = { path = "../talia-files" }
 talia-fold = { path = "../talia-fold" }
 talia-git-actions = { path = "../talia-git-actions" }
