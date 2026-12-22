@@ -20,6 +20,11 @@ fn runtime() -> u64 {
     }
 }
 
+/// A download's size with this machine's engine in it.
+pub fn word_timing_size(recorded: &Value) -> Option<u64> {
+    Some(recorded.as_u64()? - RECORDED_RUNTIME + runtime())
+}
+
 /// Upstream's answer as it would be on this machine.
 fn here(value: &mut Value) {
     match value {
@@ -39,7 +44,7 @@ fn here(value: &mut Value) {
     }
 }
 
-/// Upstream's steps that need a provider, or a sign-in.
+/// Upstream's steps that need a provider, which `cloud` has, or a sign-in.
 const LATER: [&str; 6] = [
     "synthesis openrouter",
     "dictation catalog",

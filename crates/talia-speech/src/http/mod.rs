@@ -21,6 +21,8 @@ use talia_auth::SessionCheck;
 use talia_contracts::AuthEnvironmentScope as Scope;
 use talia_kernel::{Env, SettingsReader, SettingsWriter};
 
+use crate::cloud::catalog::Catalogs;
+use crate::cloud::net::Net;
 use crate::store::Store;
 
 /// The most a request that is JSON may be.
@@ -33,6 +35,8 @@ pub(crate) struct Speech {
     pub options: Need<ServerOptions>,
     pub settings: Need<dyn SettingsReader>,
     pub writer: Want<dyn SettingsWriter>,
+    pub net: Net,
+    pub catalogs: Catalogs,
 }
 
 /// Why a request is not answered with what it asked for.

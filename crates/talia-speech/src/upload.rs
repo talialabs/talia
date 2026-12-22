@@ -29,10 +29,10 @@ pub(crate) struct CustomWord {
 
 /// `SpeechTranscriptionOptions`.
 #[derive(Debug, Deserialize)]
-#[expect(dead_code, reason = "cloud speech reads these")]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Options {
     pub speech_language: String,
+    #[expect(dead_code, reason = "only a model on this machine translates")]
     pub speech_translate_to_english: bool,
     pub speech_custom_words: Vec<CustomWord>,
     #[serde(default, deserialize_with = "present")]
@@ -91,7 +91,6 @@ impl Options {
 }
 
 #[derive(Debug)]
-#[expect(dead_code, reason = "cloud speech reads these")]
 pub(crate) struct Upload<'a> {
     pub audio: &'a [u8],
     pub encoding: Encoding,
@@ -137,7 +136,6 @@ pub(crate) fn decode(body: &[u8]) -> Option<Upload<'_>> {
 }
 
 /// Whether the bytes begin as an M4A file does (`hasM4aHeader`).
-#[expect(dead_code, reason = "cloud speech calls it")]
 pub(crate) fn has_m4a_header(audio: &[u8]) -> bool {
     audio.len() >= 12 && &audio[4..8] == b"ftyp"
 }

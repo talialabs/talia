@@ -7,6 +7,7 @@ use axum::http::{Method, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::MethodFilter;
 use serde::Deserialize;
+use serde_json::Value;
 use talia_app::Registry;
 use talia_contracts::AuthEnvironmentScope as Scope;
 use talia_prims::js;
@@ -45,11 +46,30 @@ async fn catalog(speech: Arc<Speech>, call: Call) -> Answered {
     match voice {
         Voice::Local => ok(&local::catalog()),
         Voice::Cloud(provider) => {
-            let settings = speech.settings.get().current();
-            let keyed = cloud::credential(&settings, provider).is_some();
-            ok(&cloud::catalog_without_models(provider, keyed))
+            let models = voices(&speech, provider).await;
+            let models = models.as_ref().map(|models| models.as_slice());
+            ok(&cloud::synthesis_catalog(
+                provider,
+                models.map_err(|reason| *reason),
+            ))
         }
     }
+}
+
+/// The provider's models, with the key where it takes one to list them.
+async fn voices(speech: &Speech, provider: Provider) -> Result<Arc<Vec<Value>>, &'static str> {
+    let key = match provider {
+        Provider::Openrouter => None,
+        _ => {
+            let settings = speech.settings.get().current();
+            Some(cloud::resolve_key(cloud::credential(&settings, provider))?)
+        }
+    };
+    let clock = Arc::clone(&speech.env.get().clock);
+    let listed = speech
+        .catalogs
+        .voices(&speech.net, clock.as_ref(), provider, key.as_deref());
+    listed.await
 }
 
 async fn local_catalog(speech: Arc<Speech>, call: Call) -> Answered {

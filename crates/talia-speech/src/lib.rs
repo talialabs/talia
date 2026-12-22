@@ -14,6 +14,7 @@ mod platform;
 mod socket;
 mod status;
 mod store;
+mod text;
 mod upload;
 
 pub use feature::SpeechFeature;

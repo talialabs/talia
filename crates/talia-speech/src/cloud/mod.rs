@@ -1,6 +1,10 @@
 //! The providers of cloud speech (`CloudSpeech.ts`) and their keys, which are
 //! settings.
 
+pub(crate) mod catalog;
+pub(crate) mod net;
+pub(crate) mod transcribe;
+
 use serde_json::{Value, json};
 use talia_contracts::{
     ServerSettings, ServerSettingsFullWireCloudSpeechCredentialsOpenai as Credential,
@@ -73,6 +77,18 @@ pub(crate) fn api_key(text: &str) -> Option<&str> {
     (!key.is_empty() && key.len() <= 4096 && visible && !scheme).then_some(key)
 }
 
+/// The key itself. `Err` is upstream's reason. A secret named in a vault is
+/// not read here.
+pub(crate) fn resolve_key(credential: Option<&Credential>) -> Result<String, &'static str> {
+    match credential {
+        None => Err("missing-key"),
+        Some(Credential::TrimmedString(text)) => api_key(text.as_str())
+            .map(str::to_owned)
+            .ok_or("unreadable-key"),
+        Some(Credential::SecretReference(_)) => Err("unreadable-key"),
+    }
+}
+
 /// `CloudSpeechModelId`, OpenRouter's `author/model` names; its own router is
 /// not a model.
 pub(crate) fn is_model_id(text: &str) -> bool {
@@ -88,15 +104,28 @@ pub(crate) fn is_model_id(text: &str) -> bool {
         })
 }
 
-/// A provider's catalog for reading aloud before its models are known: what it
-/// can do, and why there are none.
-pub(crate) fn catalog_without_models(provider: Provider, keyed: bool) -> Value {
+/// A catalog for reading aloud: what the provider can do, then its models or
+/// why there are none.
+pub(crate) fn synthesis_catalog(
+    provider: Provider,
+    models: Result<&[Value], &'static str>,
+) -> Value {
     let elevenlabs = provider == Provider::Elevenlabs;
-    let default = match provider {
+    let mut default = match provider {
         Provider::Xai => "grok-tts",
         Provider::Elevenlabs => "eleven_multilingual_v2",
         Provider::Openai | Provider::Openrouter => "",
-    };
+    }
+    .to_owned();
+    if let Ok(models) = models {
+        let has = |id| models.iter().any(|model| model["id"] == id);
+        if provider == Provider::Openrouter && has(OPENROUTER_DEFAULT_MODEL) {
+            OPENROUTER_DEFAULT_MODEL.clone_into(&mut default);
+        } else if default.is_empty() {
+            let first = models.first().and_then(|model| model["id"].as_str());
+            first.unwrap_or_default().clone_into(&mut default);
+        }
+    }
     let mut catalog = json!({
         "defaultModel": default,
         "apiKeyProvider": provider.as_str(),
@@ -109,15 +138,31 @@ pub(crate) fn catalog_without_models(provider: Provider, keyed: bool) -> Value {
     } else if let Some(timing) = local::word_timing() {
         catalog["wordTimingModel"] = timing;
     }
-    catalog["error"] = if keyed || provider == Provider::Openrouter {
-        format!(
-            "{} could not generate speech. Try again later.",
-            provider.label()
-        )
-        .into()
-    } else {
-        format!("Add your {} API key in Settings → Voice.", provider.label()).into()
-    };
-    catalog["models"] = json!([]);
+    match models {
+        Ok(models) => catalog["models"] = models.into(),
+        Err(reason) => {
+            catalog["error"] = error_message(provider, reason).into();
+            catalog["models"] = json!([]);
+        }
+    }
     catalog
 }
+
+/// `SpeechSynthesisError.message`.
+fn error_message(provider: Provider, reason: &str) -> String {
+    let name = provider.label();
+    match reason {
+        "missing-key" => format!("Add your {name} API key in Settings → Voice."),
+        "key-changed" => format!("The {name} API key changed. Start reading again."),
+        "unreadable-key" => format!(
+            "Unlock the API key vault on the selected environment. No text was sent to {name}."
+        ),
+        "rejected-key" => {
+            format!("{name} rejected the API key. Check its permissions and billing.")
+        }
+        "rate-limit" => format!("{name} reached a usage limit. Try again later."),
+        _ => format!("{name} could not generate speech. Try again later."),
+    }
+}
+
+const OPENROUTER_DEFAULT_MODEL: &str = "qwen/qwen-audio-3.0-tts-flash";

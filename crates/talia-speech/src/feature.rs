@@ -7,12 +7,28 @@ use talia_app::{EnvironmentCapabilities, Feature, Registry, ServerOptions};
 use talia_auth::SessionCheck;
 use talia_kernel::{Env, SettingsReader, SettingsWriter};
 
+use crate::cloud::catalog::Catalogs;
+use crate::cloud::net::Net;
 use crate::http::{self, Speech};
 use crate::platform;
 use crate::socket;
 
 /// Dictation and reading aloud.
-pub struct SpeechFeature;
+#[derive(Default)]
+pub struct SpeechFeature {
+    providers: Option<String>,
+}
+
+impl SpeechFeature {
+    /// For tests: what would go to a provider goes to `origin` instead, as
+    /// `<origin>/<host><path>`. Nothing else sets it: it would receive keys.
+    #[must_use]
+    pub fn with_providers_at(origin: String) -> Self {
+        Self {
+            providers: Some(origin),
+        }
+    }
+}
 
 impl Feature for SpeechFeature {
     fn name(&self) -> &'static str {
@@ -26,6 +42,8 @@ impl Feature for SpeechFeature {
             options: app.needs::<ServerOptions>(),
             settings: app.needs::<dyn SettingsReader>(),
             writer: app.wants::<dyn SettingsWriter>(),
+            net: Net::faked(self.providers.clone()),
+            catalogs: Catalogs::default(),
         });
         let capabilities = &mut app.slot::<EnvironmentCapabilities>().0;
         let flags = [

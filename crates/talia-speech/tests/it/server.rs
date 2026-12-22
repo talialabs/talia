@@ -91,6 +91,11 @@ pub struct Server {
 
 impl Server {
     pub fn new() -> anyhow::Result<Self> {
+        Self::with_providers(None)
+    }
+
+    /// A server whose providers are at `providers`.
+    pub fn with_providers(providers: Option<String>) -> anyhow::Result<Self> {
         let home = tempfile::tempdir()?;
         let base = home.path().to_path_buf();
         let state = base.join("userdata");
@@ -107,7 +112,11 @@ impl Server {
                 auto_bootstrap_project_from_cwd: false,
             }),
         };
-        let app = assemble(&[&host, &Settings, &SpeechFeature])
+        let speech = match providers {
+            Some(origin) => SpeechFeature::with_providers_at(origin),
+            None => SpeechFeature::default(),
+        };
+        let app = assemble(&[&host, &Settings, &speech])
             .map_err(|problems| anyhow::anyhow!("{problems:?}"))?;
         let mut router = Router::new();
         for route in app.http {
