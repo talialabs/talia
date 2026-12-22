@@ -54,4 +54,4 @@ command of their own (`source: "local"`). The protocol and the sessions are
 `tests/it`: what the crate makes of sessions, commands, ways to sign in and of a
 whole entry, against upstream's own functions (`tests/oracle/regenerate.sh`), and
 the test session against a scripted agent with a manual clock. `parity/run`
-30-acp-replay-turn runs upstream's replay agent against both servers.
+31-acp-replay-turn runs upstream's replay agent against both servers.
