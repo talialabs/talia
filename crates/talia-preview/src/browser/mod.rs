@@ -6,6 +6,7 @@ mod act;
 mod automation;
 mod clipboard;
 pub mod control;
+mod downloads;
 mod engine;
 mod keys;
 mod masking;
@@ -16,6 +17,7 @@ mod snapshot;
 pub mod tab;
 mod text;
 pub mod viewer;
+mod windows;
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -26,11 +28,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use talia_prims::{Clock, UuidSource, timeout};
+use talia_prims::{Clock, DateTimeUtc, UuidSource, timeout};
 use tokio::sync::{OnceCell, mpsc};
 
+use self::downloads::Downloads;
 use self::tab::{CLOSE_GRACE, CRASHED, Context, Place, Tab};
 use self::viewer::Output;
+use self::windows::Waiting;
 use crate::cdp::{self, BROWSER, CdpError};
 use crate::chrome::install::{Archives, Installer, Release, WAIT};
 use crate::chrome::launch::{Launch, LaunchError, Running, launch, sandbox_wanted};
@@ -158,6 +162,9 @@ pub struct ServerBrowser {
     stopped: AtomicBool,
     me: Weak<Self>,
     tabs_made: AtomicU64,
+    downloads: Downloads,
+    /// The windows that are not tabs yet.
+    waiting: Waiting,
 }
 
 impl ServerBrowser {
@@ -180,8 +187,11 @@ impl ServerBrowser {
         );
         let (pages, heard) = mpsc::unbounded_channel();
         let profiles = reported::Reported::load(&config.state_dir);
+        let downloads = Downloads::new(&config.state_dir);
         Arc::new_cyclic(|me| Self {
             profiles,
+            downloads,
+            waiting: Waiting::default(),
             me: me.clone(),
             pages,
             heard: Mutex::new(Some(heard)),
@@ -312,9 +322,24 @@ impl ServerBrowser {
         };
         match event.method.as_str() {
             "Target.targetCreated" if event.params["targetInfo"]["type"] == "page" => {
-                let server = Arc::clone(self);
-                let info = event.params["targetInfo"].clone();
-                tokio::spawn(async move { server.popup(browser, info).await });
+                self.window_opened(&browser, &event.params["targetInfo"]);
+            }
+            "Target.targetInfoChanged" => {
+                self.window_shows(&browser, &event.params["targetInfo"]);
+            }
+            "Browser.downloadWillBegin" => {
+                // A window whose first page is a file: the file is its opener's.
+                let frame = event.params["frameId"].as_str();
+                let window = frame.and_then(|target| self.waiting.take(target));
+                let opener =
+                    window.and_then(|window| Some(window.info["openerId"].as_str()?.to_owned()));
+                self.downloads.begin(&browser, &event.params, opener);
+            }
+            "Browser.downloadProgress" => {
+                if let Some(ended) = self.downloads.progress(&event.params) {
+                    let server = Arc::clone(self);
+                    tokio::spawn(async move { server.download_ended(ended).await });
+                }
             }
             "Target.targetCrashed" => {
                 if let Some(target) = event.params["targetId"].as_str() {
@@ -323,10 +348,107 @@ impl ServerBrowser {
             }
             "Target.targetDestroyed" => {
                 if let Some(target) = event.params["targetId"].as_str() {
+                    self.waiting.take(target);
                     self.page_gone(&browser, target);
                 }
             }
             _ => {}
+        }
+    }
+
+    /// A page of `browser` opened another, which waits for a page of its own.
+    fn window_opened(self: &Arc<Self>, browser: &Arc<Running>, info: &Value) {
+        if info["openerId"].as_str().is_none_or(str::is_empty) {
+            return;
+        }
+        if let Some(oldest) = self.waiting.hold(browser, info.clone())
+            && let Some(browser) = oldest.browser.upgrade()
+        {
+            tokio::spawn(async move {
+                if let Some(target) = oldest.info["targetId"].as_str() {
+                    Self::close_target(&browser, target).await;
+                }
+            });
+        }
+        self.window_shows(browser, info);
+    }
+
+    /// Makes a tab of a waiting window once it has an address.
+    fn window_shows(self: &Arc<Self>, browser: &Arc<Running>, info: &Value) {
+        let (Some(target), Some(url)) = (info["targetId"].as_str(), info["url"].as_str()) else {
+            return;
+        };
+        if url.is_empty() {
+            return;
+        }
+        let Some(mut window) = self.waiting.take(target) else {
+            return;
+        };
+        // The rest is as it was opened: its opener may have closed since.
+        window.info["url"] = url.into();
+        let server = Arc::clone(self);
+        let browser = Arc::clone(browser);
+        tokio::spawn(async move { server.popup(browser, window.info).await });
+    }
+
+    async fn download_ended(&self, ended: downloads::Ended) {
+        if let Some(finished) = ended.finished {
+            self.downloaded(finished).await;
+        }
+        if let Some((browser, window)) = ended.window {
+            Self::close_target(&browser, &window).await;
+        }
+    }
+
+    /// Without it a page's downloads fail, which is no reason to have no page.
+    async fn accept_downloads(&self, browser: &Running, context: Option<&str>) {
+        let accepting = self.downloads.accept(browser, context);
+        match timeout(&*self.clock, ANSWER_LIMIT, accepting).await {
+            Some(Ok(())) => {}
+            Some(Err(error)) => tracing::warn!(%error, "the preview takes no downloads"),
+            None => tracing::warn!("the preview takes no downloads: the browser does not answer"),
+        }
+    }
+
+    /// The tab whose page, or a frame in it, asked.
+    async fn tab_of_frame(&self, browser: &Arc<Running>, frame: &str) -> Option<Arc<Tab>> {
+        let tabs: Vec<Arc<Tab>> = self
+            .tabs()
+            .values()
+            .filter_map(|slot| slot.tab.get())
+            .filter(|(tab, _)| Arc::ptr_eq(&tab.browser, browser))
+            .map(|(tab, _)| Arc::clone(tab))
+            .collect();
+        // A page's main frame is known by its target's id.
+        if let Some(tab) = tabs.iter().find(|tab| tab.target == frame) {
+            return Some(Arc::clone(tab));
+        }
+        for tab in tabs {
+            if tab.has_frame(frame).await {
+                return Some(tab);
+            }
+        }
+        None
+    }
+
+    async fn downloaded(&self, finished: downloads::Finished) {
+        let Some(tab) = self.tab_of_frame(&finished.browser, &finished.frame).await else {
+            downloads::discard(finished.file);
+            return;
+        };
+        let stamp = (self.uuids.v4(), DateTimeUtc::now(&*self.clock).format_iso());
+        let owner = (tab.thread_id.as_str(), tab.tab_id.as_str());
+        match self
+            .downloads
+            .keep(&finished, owner, &tab.kept, stamp)
+            .await
+        {
+            Ok(Some(saved)) => tab.offer_download(&saved).await,
+            Ok(None) => {}
+            Err(error) => {
+                tracing::warn!(%error, "server preview download failed");
+                downloads::discard(finished.file);
+            }
         }
     }
 
@@ -464,7 +586,11 @@ impl ServerBrowser {
                 .connection
                 .send(BROWSER, "Target.createBrowserContext", json!({}))
                 .await?;
-            made["browserContextId"].as_str().map(Context::new)
+            let context = made["browserContextId"].as_str();
+            if let Some(context) = context {
+                self.accept_downloads(browser, Some(context)).await;
+            }
+            context.map(Context::new)
         } else {
             None
         };
@@ -548,6 +674,7 @@ impl ServerBrowser {
             .await
             .ok_or_else(|| failed("the browser does not answer"))?
             .map_err(failed)?;
+        self.accept_downloads(&browser, None).await;
         tokio::spawn(forward(
             self.pages.clone(),
             Arc::downgrade(&browser),
@@ -605,6 +732,9 @@ impl ServerBrowser {
             return;
         }
         tab.close().await;
+        self.downloads
+            .forget((&tab.thread_id, &tab.tab_id), &tab.kept)
+            .await;
         self.let_go(&home, &tab.browser).await;
     }
 

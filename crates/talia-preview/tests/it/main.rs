@@ -6,6 +6,7 @@ mod address;
 mod agent;
 mod broker;
 mod calls;
+mod downloads;
 mod install;
 mod lifetimes;
 mod open_route;

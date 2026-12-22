@@ -49,6 +49,7 @@ use talia_model::ChatAttachment;
 use talia_prims::{Random, SystemRandom};
 use tokio::sync::OnceCell;
 
+pub use assets::content_disposition;
 pub use environment::{HostFacts, SERVER_VERSION};
 pub use intake::IntakeFeature;
 

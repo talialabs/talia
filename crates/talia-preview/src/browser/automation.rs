@@ -314,7 +314,21 @@ impl ServerBrowser {
         let (width, height) = tab.layout_size();
         put("viewport", json!({ "width": width, "height": height }));
         put("fileChooser", Value::Null);
-        put("downloads", json!([]));
+        let downloads: Vec<Value> = tab
+            .kept
+            .list()
+            .iter()
+            .map(|saved| {
+                json!({
+                    "fileName": saved.file_name,
+                    "path": saved.path.to_string_lossy(),
+                    "sizeBytes": saved.size_bytes,
+                    "url": text::cut(&text::without_data_payload(&saved.url), 2048),
+                    "completedAt": saved.completed_at,
+                })
+            })
+            .collect();
+        put("downloads", downloads.into());
         let tabs: Vec<Value> = self
             .tabs_of(&tab.thread_id)
             .iter()
@@ -452,6 +466,11 @@ impl ServerBrowser {
             ));
         };
         let answer = answer.map_err(HostError::execution)?;
+        if answer.download {
+            return Err(HostError::execution(format!(
+                "{url} is a file this browser cannot show, so it was downloaded instead. preview_status lists it under downloads."
+            )));
+        }
         if let Some(error) = &answer.error {
             // So that what is read next is the failed address, not the last one.
             if !error.contains("ERR_ABORTED") {
@@ -476,8 +495,17 @@ impl ServerBrowser {
                 limit,
             ));
         };
-        let Navigated { loader, error } = loaded.map_err(HostError::execution)?;
+        let Navigated {
+            loader,
+            error,
+            download,
+        } = loaded.map_err(HostError::execution)?;
         let url = url.unwrap_or_default();
+        if download {
+            return Err(HostError::execution(format!(
+                "{url} is a file this browser cannot show, so it was downloaded instead. preview_status lists it under downloads."
+            )));
+        }
         if let Some(error) = error {
             return Err(HostError::execution(format!("page.goto: {error} at {url}")));
         }

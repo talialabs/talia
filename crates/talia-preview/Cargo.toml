@@ -33,6 +33,7 @@ talia-mcp = { path = "../talia-mcp" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
+talia-web = { path = "../talia-web" }
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true

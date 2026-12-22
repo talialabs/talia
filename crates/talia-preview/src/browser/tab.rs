@@ -14,6 +14,7 @@ use tokio_util::sync::CancellationToken;
 use super::act::Actions;
 use super::clipboard::Copying;
 use super::control::Control;
+use super::downloads::{Kept, Saved};
 use super::engine::Frames;
 use super::profiles;
 use super::recording::Recording;
@@ -23,7 +24,7 @@ use super::viewer::{Output, Viewer};
 use crate::cdp::{BROWSER, CdpError, Event};
 use crate::chrome;
 use crate::chrome::launch::Running;
-use crate::model::{ColorScheme, NavStatus, Snapshot, Viewport};
+use crate::model::{ColorScheme, Download, NavStatus, Snapshot, Viewport};
 use crate::sessions::{Sessions, Status};
 use crate::tools::broker::HostError;
 
@@ -55,6 +56,8 @@ pub struct Navigated {
     pub loader: Option<String>,
     /// The browser's word for why there is no page.
     pub error: Option<String>,
+    /// The address is a file, which was downloaded instead.
+    pub download: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -98,6 +101,9 @@ struct State {
     navigation: Option<(String, String)>,
     /// Whether a person stopped that navigation.
     stopped: bool,
+    /// Where a blank tab was going when the browser gave the load up, as it
+    /// does for a download.
+    aborted: Option<String>,
     generation: u64,
     load_error: Option<NavStatus>,
     /// Why this page took over from one that crashed, until it goes anywhere.
@@ -160,6 +166,8 @@ pub struct Tab {
     actions: Mutex<Actions>,
     recording: Mutex<Option<Recording>>,
     pub(crate) copying: Copying,
+    /// What the page downloaded.
+    pub(crate) kept: Kept,
     /// Cancelled when the tab closes.
     pub(crate) gone: CancellationToken,
     pub(crate) created: u64,
@@ -213,6 +221,20 @@ pub fn net_error(error_text: &str) -> (i64, String) {
 
 fn shown_url(url: &str) -> String {
     text::cut(&text::without_data_payload(url), 2048).to_owned()
+}
+
+/// A blank tab whose load the browser gave up, with the file it saved instead.
+fn aborted(url: &str, saved: Option<&Saved>) -> NavStatus {
+    NavStatus::LoadFailed {
+        url: shown_url(url),
+        title: String::new(),
+        code: -3,
+        description: "ERR_ABORTED".to_owned(),
+        download: saved.map(|saved| Download {
+            id: saved.id.clone(),
+            file_name: saved.file_name.clone(),
+        }),
+    }
 }
 
 /// What a crashed page's tab says went wrong.
@@ -310,6 +332,7 @@ impl Tab {
             actions: Mutex::default(),
             recording: Mutex::default(),
             copying: Copying::default(),
+            kept: Kept::default(),
             gone: CancellationToken::new(),
             created: place.created,
             used_at: AtomicI64::new(now),
@@ -520,6 +543,7 @@ impl Tab {
         Ok(Navigated {
             loader: text("loaderId"),
             error: text("errorText"),
+            download: answer["isDownload"] == true,
         })
     }
 
@@ -1175,6 +1199,7 @@ impl Tab {
             if main {
                 state.generation += 1;
                 state.navigation = Some((request.to_owned(), url.clone()));
+                state.aborted = None;
                 // A stop can be read before the first request it was for.
                 state.stopped &= state.generation == 1;
                 state.loading = true;
@@ -1223,13 +1248,10 @@ impl Tab {
             if error_text.contains("ERR_ABORTED") && (state.stopped || !blank) {
                 None
             } else if error_text.contains("ERR_ABORTED") {
-                Some(NavStatus::LoadFailed {
-                    url: shown_url(&url),
-                    title: String::new(),
-                    code: -3,
-                    description: "ERR_ABORTED".to_owned(),
-                    download: None,
-                })
+                // A file already saved from there is offered with the failure.
+                let saved = self.kept.from(&url);
+                state.aborted = Some(url.clone());
+                Some(aborted(&url, saved.as_ref()))
             } else {
                 let (code, description) = net_error(error_text);
                 let failed = NavStatus::LoadFailed {
@@ -1246,6 +1268,56 @@ impl Tab {
         match outcome {
             Some(failed) => self.report(failed).await,
             None => self.settle().await,
+        }
+    }
+
+    /// Whether one of the page's frames is this.
+    pub(crate) async fn has_frame(&self, frame: &str) -> bool {
+        let Ok(tree) = self.call("Page.getFrameTree", json!({})).await else {
+            return false;
+        };
+        let mut nodes = vec![&tree["frameTree"]];
+        while let Some(node) = nodes.pop() {
+            if node["frame"]["id"] == frame {
+                return true;
+            }
+            if let Some(children) = node["childFrames"].as_array() {
+                nodes.extend(children);
+            }
+        }
+        false
+    }
+
+    /// Tells of a saved download: in the panel when it is what the blank tab
+    /// was opening, else as a file offered to whoever holds the tab.
+    pub(crate) async fn offer_download(&self, saved: &Saved) {
+        let (instead_of_page, failed) = {
+            let state = self.lock();
+            let blank = state.url.is_empty() || state.url == "about:blank";
+            let opening = state.navigation.as_ref().map(|(_, url)| url);
+            let failed = state.aborted.as_deref() == Some(saved.url.as_str());
+            (blank && (failed || opening == Some(&saved.url)), failed)
+        };
+        if instead_of_page {
+            // A failure not read yet finds the file itself.
+            if failed {
+                self.report(aborted(&saved.url, Some(saved))).await;
+            }
+            return;
+        }
+        let Some(holder) = self.control.viewer() else {
+            return;
+        };
+        let message = json!({
+            "type": "download",
+            "id": saved.id,
+            "fileName": saved.file_name,
+            "sizeBytes": saved.size_bytes,
+        });
+        for viewer in self.viewers() {
+            if viewer.id == holder {
+                viewer.push(Output::Message(message.clone()));
+            }
         }
     }
 

@@ -80,7 +80,20 @@ script (`data/recording_encoder.js`), so the agent's cursor and clicks are in th
 becomes the thread's attachment. Unlike upstream it always comes out of the encoder's page in
 pieces over the protocol, also when large, and a crashed encoder is noticed only at the stop.
 
-## The download
+## Files pages download
+
+Chromium saves them under `<state>/server-browser/downloads/` by its own ids
+(`browser/downloads.rs`); a finished one moves to a directory of its tab, mode 0600, under an id of
+ours with the file's extension. A tab keeps 20, of 1 GiB at most each, and they are deleted when it
+closes; what an earlier server left is deleted when the first browser starts. `preview_status`
+lists them for the agent, the viewer who holds the tab is offered each as it is saved, and
+`GET /api/preview-stream/download` (`stream/files.rs`) serves one to a session with
+`orchestration:read`, always as an attachment.
+
+A window that only downloads a file never becomes a tab: every window waits for an address before
+it does (`browser/windows.rs`), which is when upstream's `popup` event fires.
+
+## The browser's download
 
 The browser is checked against upstream's size and SHA-256 before anything is unpacked. Beyond
 upstream's 15 minutes for it all, the server has 30 s to be reached and the download may stand
@@ -90,14 +103,14 @@ still for 60 s. After an install, other versions go, but for the newest of them.
 
 Not built:
 
-- Downloads and uploads by the person, with their two HTTP routes; an address that is a download
-  is a failed load (-3, `ERR_ABORTED`), with no file offered.
+- Uploads by the person, with their HTTP route.
 - HTTP sign-in, PDF pages.
 - Copying from a frame of another site that Chromium runs in a process of its own: copy and cut
   reach the person's clipboard from the other frames (upstream gives each such frame a session).
 
 Less than upstream:
 
+- A download's size is checked when it has been written, not while it is.
 - The browser of incognito and agents' own tabs closes with its last tab, not after 5 idle
   minutes. A profile's stays until the server stops, as upstream's context does.
 - A crashed page's tab gets its new page when somebody next looks, not at once.
