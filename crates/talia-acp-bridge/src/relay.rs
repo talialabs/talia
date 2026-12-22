@@ -210,7 +210,7 @@ impl Dispatch {
         if line.trim().is_empty() {
             return;
         }
-        let Ok(message) = serde_json::from_str::<Value>(&line) else {
+        let Ok(message) = talia_json::parse(&line) else {
             self.relay.fail(&Value::Null, "Parse error", -32700);
             return;
         };

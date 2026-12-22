@@ -28,7 +28,7 @@ pub enum Error {
     #[error(transparent)]
     Body(#[from] hyper::Error),
     #[error(transparent)]
-    Json(#[from] serde_json::Error),
+    Json(#[from] talia_json::SyntaxError),
 }
 
 /// This server's endpoint, with the session's bearer.
@@ -180,7 +180,7 @@ impl Payloads {
             Body::Done => Ok(None),
             Body::Stream(body, events) => loop {
                 if let Some(data) = events.ready.pop_front() {
-                    return Ok(Some(serde_json::from_str(&data)?));
+                    return Ok(Some(talia_json::parse(&data)?));
                 }
                 let Some(frame) = body.frame().await else {
                     return Ok(None);
@@ -197,7 +197,7 @@ impl Payloads {
                 if text.trim().is_empty() {
                     return Ok(None);
                 }
-                Ok(Some(serde_json::from_str(text)?))
+                Ok(Some(talia_json::parse(text)?))
             }
         }
     }

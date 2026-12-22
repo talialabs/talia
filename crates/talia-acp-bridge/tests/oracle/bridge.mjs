@@ -75,6 +75,10 @@ const hello = [
   '{"jsonrpc":"2.0","method":"notifications/initialized"}',
 ];
 const claim = { "io.modelcontextprotocol/protocolVersion": "2026-07-28" };
+// What JSON.parse takes and a stricter reader refuses: half of a pair, a number
+// beyond a double, and deep nesting.
+const odd = `"text":"cut \\ud83d","n":1e999,"deep":${"[".repeat(200)}${"]".repeat(200)}`;
+const oddResult = result(`{"content":[{"type":"text",${odd}}]}`);
 
 const bridged = [
   {
@@ -141,6 +145,19 @@ const bridged = [
       '{"jsonrpc":"2.0","id":4,"method":"resources/list"}',
       '{"jsonrpc":"2.0","id":5,"method":"prompts/list"}',
       '{"jsonrpc":"2.0","id":6,"method":"resources/read","params":{"uri":"a"}}',
+    ],
+  },
+  {
+    name: "what JSON.parse takes",
+    replies: {
+      initialize: initialized,
+      "tools/call": json(oddResult),
+      "tools/list": sse(event(oddResult)),
+    },
+    lines: [
+      ...hello,
+      `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"x","arguments":{${odd}}}}`,
+      `{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{${odd}}}`,
     ],
   },
   {
@@ -229,6 +246,7 @@ const called = [
       ),
     ),
   },
+  { name: "what JSON.parse takes", args: ["x", `{${odd}}`], replies: session(json(oddResult)) },
   { name: "unknown tool", args: ["nope", "{}"], replies: session(failure(`{"code":-32602,"message":"Tool 'nope' not found"}`)) },
   { name: "refused", args: ["x", "{}"], replies: session(failure('{"code":-32000,"message":"Not\\n  allowed","data":{"a":1}}')) },
   { name: "no answer", args: ["x", "{}"], replies: session(json("")) },

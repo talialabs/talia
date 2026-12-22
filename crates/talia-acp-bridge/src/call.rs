@@ -206,7 +206,7 @@ pub async fn run(
     } else {
         arguments.clone()
     };
-    let Ok(arguments) = serde_json::from_str::<Value>(&arguments) else {
+    let Ok(arguments) = talia_json::parse(&arguments) else {
         return refused(2, &format!("{CALL} arguments must be valid JSON."));
     };
     if !arguments.is_object() {

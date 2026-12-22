@@ -87,7 +87,7 @@ async fn answer(
     body: Bytes,
 ) -> Response {
     let body = String::from_utf8_lossy(&body).into_owned();
-    let message: Value = serde_json::from_str(&body).unwrap_or_default();
+    let message = talia_json::parse(&body).unwrap_or_default();
     let sent = SENT.iter().filter_map(|name| {
         let value = headers.get(*name)?.to_str().ok()?;
         Some(((*name).to_owned(), value.to_owned()))
@@ -198,7 +198,7 @@ async fn bridged(case: &Value) {
 async fn the_bridge_relays_as_upstream_does() {
     let fixture: Value = serde_json::from_str(FIXTURE).unwrap();
     let cases = list(&fixture["bridges"]);
-    assert_eq!(cases.len(), 5);
+    assert_eq!(cases.len(), 6);
     for case in cases {
         bridged(case).await;
     }
@@ -208,7 +208,7 @@ async fn the_bridge_relays_as_upstream_does() {
 async fn one_call_goes_as_upstream_does() {
     let fixture: Value = serde_json::from_str(FIXTURE).unwrap();
     let cases = list(&fixture["calls"]);
-    assert_eq!(cases.len(), 14);
+    assert_eq!(cases.len(), 15);
     for case in cases {
         let name = text(&case["name"]);
         let (url, asked) = serve(&case["replies"]).await;
