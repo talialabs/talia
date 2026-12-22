@@ -167,6 +167,7 @@ pub async fn ask(
     let question = TextQuestion {
         instance: writer.instance,
         selection: writer.selection,
+        project: Some(request.project_id.as_str().to_owned()),
         cwd: request.cwd,
         prompt: prompt(naming, &request.message, &request.attachments),
         attachments: request.attachments,

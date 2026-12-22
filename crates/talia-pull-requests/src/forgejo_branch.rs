@@ -1,11 +1,13 @@
 //! A checkout's pull requests on Forgejo and Gitea, for the git menu and for
-//! opening one as a thread (`ForgejoSourceControlProvider`), over `gt`.
+//! opening one as a thread (`ForgejoSourceControlProvider`).
 
 use serde_json::{Value, json};
 use talia_kernel::CloneUrls;
 use talia_prims::DateTimeUtc;
 
-use crate::forgejo::{ForgejoError, Gt, Target, encoded};
+use crate::forgejo::{
+    Account, ForgejoCli, ForgejoError, Reach, Target, encoded, ssh_host, web_address,
+};
 use crate::github::{HeadPullRequest, State};
 use crate::remote;
 
@@ -28,6 +30,20 @@ fn text(value: &Value) -> Option<&str> {
 fn is_wip(title: &str) -> bool {
     let start = talia_prims::js::trim(title).to_ascii_lowercase();
     start.starts_with("wip:") || start.starts_with("[wip]")
+}
+
+/// What is left of a checkout.
+#[derive(Debug)]
+pub(crate) enum CheckedOut {
+    /// `gt` did it.
+    Done,
+    /// `fj` cannot check out a repository that is not a remote of the folder:
+    /// git fetches the pull request's head from `url` into `branch`.
+    Fetch {
+        url: String,
+        head: String,
+        branch: String,
+    },
 }
 
 /// A pull request to open.
@@ -103,7 +119,7 @@ fn number_of(reference: &str) -> Option<u64> {
     named[..end].parse().ok().filter(|number| *number > 0)
 }
 
-impl Gt {
+impl ForgejoCli {
     /// The repository a remote's address names, as `gt` reaches it.
     pub(crate) async fn target_at(
         &self,
@@ -112,7 +128,20 @@ impl Gt {
     ) -> Result<Target, ForgejoError> {
         let normalized = remote::normalize_url(remote_url);
         let (host, name) = normalized.split_once('/').ok_or(ForgejoError::NoLogin)?;
-        self.target(cwd, host, name).await
+        // The port and whether it is plain HTTP are only in an HTTP address.
+        match web_address(remote_url) {
+            Some((authority, plain)) => {
+                let reach = Reach::Web { plain };
+                self.target_over(cwd, &authority, name, reach).await
+            }
+            None => {
+                let reach = match ssh_host(remote_url) {
+                    Some(_) => Reach::Ssh,
+                    None => Reach::Web { plain: false },
+                };
+                self.target_over(cwd, host, name, reach).await
+            }
+        }
     }
 
     async fn value(&self, cwd: &str, target: &Target, path: &str) -> Result<Value, ForgejoError> {
@@ -247,29 +276,44 @@ impl Gt {
         Ok(())
     }
 
-    /// `gt pr checkout`, with the account the reads go to.
+    /// `gt pr checkout` with the account the reads go to; with `fj`'s, what
+    /// git is to fetch.
     pub(crate) async fn check_out(
         &self,
         cwd: &str,
         remote_url: &str,
         reference: &str,
-    ) -> Result<(), ForgejoError> {
+    ) -> Result<CheckedOut, ForgejoError> {
         let target = self.target_at(cwd, remote_url).await?;
         let number = self
             .pull_request_named(cwd, remote_url, reference)
             .await?
-            .number
-            .to_string();
+            .number;
+        let Account::Gt { user } = &target.account else {
+            let repository = self.value(cwd, &target, &target.repository).await?;
+            // As the checkout's remote is reached.
+            let secure = web_address(remote_url).is_some();
+            let key = if secure { "clone_url" } else { "ssh_url" };
+            let url = text(&repository[key])
+                .filter(|url| !url.starts_with('-'))
+                .ok_or_else(|| failed("Forgejo returned an invalid response."))?;
+            return Ok(CheckedOut::Fetch {
+                url: url.to_owned(),
+                head: format!("refs/pull/{number}/head"),
+                branch: format!("pulls/{number}"),
+            });
+        };
+        let number = number.to_string();
         let repository: Vec<&str> = target.repository.splitn(2, '/').collect();
         let repository = repository.last().copied().unwrap_or_default();
         let mut args = vec!["pr", "checkout", &number, "--host", &target.base_url];
-        if !target.user.is_empty() {
-            args.extend(["--user", &target.user]);
+        if !user.is_empty() {
+            args.extend(["--user", user]);
         }
         args.extend(["--repo", repository]);
-        let ran = self.run(cwd, &args, None).await?;
+        let ran = self.run("gt", cwd, &args, None).await?;
         match ran.status {
-            Some(0) => Ok(()),
+            Some(0) => Ok(CheckedOut::Done),
             _ => Err(failed("Forgejo CLI command failed.")),
         }
     }

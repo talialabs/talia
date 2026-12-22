@@ -57,6 +57,7 @@ impl Texts {
         let asked = TextQuestion {
             instance: writer.instance,
             selection: writer.selection,
+            project: question.project_id,
             cwd: question.cwd,
             prompt: question.prompt,
             attachments: Vec::new(),
@@ -78,6 +79,7 @@ impl Texts {
         let asked = TextQuestion {
             instance: writer.instance,
             selection: writer.selection,
+            project: None,
             cwd,
             prompt,
             attachments: Vec::new(),
