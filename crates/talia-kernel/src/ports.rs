@@ -701,6 +701,8 @@ pub enum WorktreePlace {
     OffLimits(String),
     /// Its real path, the same for every name of the folder.
     Ours(PathBuf),
+    /// The same for the folder of a thread without a project, which no git knows.
+    Scratch(PathBuf),
 }
 
 /// Asked again right before the removal; an answer is why the worktree stays.
@@ -711,7 +713,8 @@ pub struct UnneededWorktree {
     pub path: String,
     /// The project's folder, whose repository the worktree belongs to.
     pub project_root: String,
-    /// The branch the threads are on. The worktree stays on any other.
+    /// The branch the threads are on. The worktree stays on any other. Empty for
+    /// [`WorktreePlace::Scratch`].
     pub branch: String,
     /// The threads that may have this worktree. It stays if another one does.
     pub threads: Vec<ThreadId>,

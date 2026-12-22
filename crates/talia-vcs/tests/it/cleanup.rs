@@ -89,7 +89,7 @@ async fn nothing_outside_the_servers_own_folder_goes() -> Result<()> {
          git worktree add -q -b beside {1}/beside",
         server.root, server.base
     ))?;
-    let outside = "outside this server's own folder for worktrees";
+    let outside = "outside the managed worktree folder";
     let places = [
         (format!("{}/outside", server.root), outside),
         (own(&server, "link"), "worktree is a symbolic link"),

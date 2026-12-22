@@ -1,0 +1,877 @@
+[
+ {
+  "name": "folders without a project, any local file keeps",
+  "rules": {
+   "worktreeKeepWhen": "any-local-files"
+  },
+  "threads": [
+   {
+    "id": "empty",
+    "path": "$BASE/scratch/empty",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/empty; cd $BASE/scratch/empty; :"
+   },
+   {
+    "id": "gone-empty",
+    "path": "$BASE/scratch/gone-empty",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-empty; cd $BASE/scratch/gone-empty; :",
+    "deleted": true
+   },
+   {
+    "id": "modules",
+    "path": "$BASE/scratch/modules",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/modules; cd $BASE/scratch/modules; mkdir -p node_modules/x; echo x > node_modules/x/index.js; ln -s $ROOT node_modules/linked"
+   },
+   {
+    "id": "gone-modules",
+    "path": "$BASE/scratch/gone-modules",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-modules; cd $BASE/scratch/gone-modules; mkdir -p node_modules/x; echo x > node_modules/x/index.js; ln -s $ROOT node_modules/linked",
+    "deleted": true
+   },
+   {
+    "id": "file",
+    "path": "$BASE/scratch/file",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/file; cd $BASE/scratch/file; echo x > notes.md"
+   },
+   {
+    "id": "gone-file",
+    "path": "$BASE/scratch/gone-file",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-file; cd $BASE/scratch/gone-file; echo x > notes.md",
+    "deleted": true
+   },
+   {
+    "id": "hidden",
+    "path": "$BASE/scratch/hidden",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/hidden; cd $BASE/scratch/hidden; echo x > .env"
+   },
+   {
+    "id": "gone-hidden",
+    "path": "$BASE/scratch/gone-hidden",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-hidden; cd $BASE/scratch/gone-hidden; echo x > .env",
+    "deleted": true
+   },
+   {
+    "id": "folder",
+    "path": "$BASE/scratch/folder",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/folder; cd $BASE/scratch/folder; mkdir out"
+   },
+   {
+    "id": "gone-folder",
+    "path": "$BASE/scratch/gone-folder",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-folder; cd $BASE/scratch/gone-folder; mkdir out",
+    "deleted": true
+   },
+   {
+    "id": "repository",
+    "path": "$BASE/scratch/repository",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/repository; cd $BASE/scratch/repository; git init -q ."
+   },
+   {
+    "id": "gone-repository",
+    "path": "$BASE/scratch/gone-repository",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-repository; cd $BASE/scratch/gone-repository; git init -q .",
+    "deleted": true
+   },
+   {
+    "id": "nested",
+    "path": "$BASE/scratch/nested",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/nested; cd $BASE/scratch/nested; git init -q node_modules/x"
+   },
+   {
+    "id": "gone-nested",
+    "path": "$BASE/scratch/gone-nested",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-nested; cd $BASE/scratch/gone-nested; git init -q node_modules/x",
+    "deleted": true
+   },
+   {
+    "id": "scheduled",
+    "path": "$BASE/scratch/scheduled",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/scheduled; cd $BASE/scratch/scheduled; :",
+    "schedule": true
+   },
+   {
+    "id": "gone-scheduled",
+    "path": "$BASE/scratch/gone-scheduled",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-scheduled; cd $BASE/scratch/gone-scheduled; :",
+    "schedule": true,
+    "deleted": true
+   },
+   {
+    "id": "paused",
+    "path": "$BASE/scratch/paused",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/paused; cd $BASE/scratch/paused; :",
+    "schedule": false
+   },
+   {
+    "id": "gone-paused",
+    "path": "$BASE/scratch/gone-paused",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-paused; cd $BASE/scratch/gone-paused; :",
+    "schedule": false,
+    "deleted": true
+   },
+   {
+    "id": "named",
+    "path": "$BASE/scratch/named",
+    "days": 9,
+    "branch": "main",
+    "setup": "mkdir -p $BASE/scratch/named; cd $BASE/scratch/named; :"
+   },
+   {
+    "id": "gone-named",
+    "path": "$BASE/scratch/gone-named",
+    "days": 9,
+    "branch": "main",
+    "setup": "mkdir -p $BASE/scratch/gone-named; cd $BASE/scratch/gone-named; :",
+    "deleted": true
+   },
+   {
+    "id": "young",
+    "path": "$BASE/scratch/young",
+    "days": 1,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/young; cd $BASE/scratch/young; :"
+   },
+   {
+    "id": "archived",
+    "path": "$BASE/scratch/archived",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/archived; cd $BASE/scratch/archived; :",
+    "archived": true
+   },
+   {
+    "id": "settled",
+    "path": "$BASE/scratch/settled",
+    "days": 90,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/settled; cd $BASE/scratch/settled; :",
+    "settled": 50
+   },
+   {
+    "id": "away",
+    "path": "$BASE/scratch/away",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p elsewhere $BASE/scratch; ln -s $ROOT/elsewhere $BASE/scratch/away"
+   },
+   {
+    "id": "deeper",
+    "path": "$BASE/scratch/deeper/inner",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/deeper/inner"
+   }
+  ],
+  "outcomes": {
+   "empty": "removed: Inactive for 9 days",
+   "modules": "removed: Inactive for 9 days",
+   "paused": "removed: Inactive for 9 days",
+   "settled": "removed: Inactive for 90 days",
+   "archived": "removed: Inactive for 9 days",
+   "gone-empty": "removed: Thread was deleted",
+   "gone-modules": "removed: Thread was deleted",
+   "gone-scheduled": "removed: Thread was deleted",
+   "gone-paused": "removed: Thread was deleted",
+   "file": "kept: Has local files (notes.md)",
+   "hidden": "kept: Has local files (.env)",
+   "folder": "kept: Has local files (out)",
+   "repository": "kept: Has local files (.git)",
+   "nested": "kept: Contains a nested Git repository",
+   "scheduled": "kept: Thread has a scheduled task",
+   "named": "kept: Outside the managed worktree folder",
+   "young": "kept: Inactive for 1 of 7 days",
+   "away": "kept: Thread has no branch",
+   "deeper": "kept: Thread has no branch",
+   "gone-file": "kept: Has local files (notes.md)",
+   "gone-hidden": "kept: Has local files (.env)",
+   "gone-folder": "kept: Has local files (out)",
+   "gone-repository": "kept: Has local files (.git)",
+   "gone-nested": "kept: Contains a nested Git repository",
+   "gone-named": "kept: Outside the managed worktree folder"
+  },
+  "left": [
+   "file",
+   "gone-file",
+   "hidden",
+   "gone-hidden",
+   "folder",
+   "gone-folder",
+   "repository",
+   "gone-repository",
+   "nested",
+   "gone-nested",
+   "scheduled",
+   "named",
+   "gone-named",
+   "young",
+   "away",
+   "deeper"
+  ]
+ },
+ {
+  "name": "folders without a project, tracked changes keep",
+  "rules": {
+   "worktreeKeepWhen": "tracked-changes"
+  },
+  "threads": [
+   {
+    "id": "empty",
+    "path": "$BASE/scratch/empty",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/empty; cd $BASE/scratch/empty; :"
+   },
+   {
+    "id": "gone-empty",
+    "path": "$BASE/scratch/gone-empty",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-empty; cd $BASE/scratch/gone-empty; :",
+    "deleted": true
+   },
+   {
+    "id": "modules",
+    "path": "$BASE/scratch/modules",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/modules; cd $BASE/scratch/modules; mkdir -p node_modules/x; echo x > node_modules/x/index.js; ln -s $ROOT node_modules/linked"
+   },
+   {
+    "id": "gone-modules",
+    "path": "$BASE/scratch/gone-modules",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-modules; cd $BASE/scratch/gone-modules; mkdir -p node_modules/x; echo x > node_modules/x/index.js; ln -s $ROOT node_modules/linked",
+    "deleted": true
+   },
+   {
+    "id": "file",
+    "path": "$BASE/scratch/file",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/file; cd $BASE/scratch/file; echo x > notes.md"
+   },
+   {
+    "id": "gone-file",
+    "path": "$BASE/scratch/gone-file",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-file; cd $BASE/scratch/gone-file; echo x > notes.md",
+    "deleted": true
+   },
+   {
+    "id": "hidden",
+    "path": "$BASE/scratch/hidden",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/hidden; cd $BASE/scratch/hidden; echo x > .env"
+   },
+   {
+    "id": "gone-hidden",
+    "path": "$BASE/scratch/gone-hidden",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-hidden; cd $BASE/scratch/gone-hidden; echo x > .env",
+    "deleted": true
+   },
+   {
+    "id": "folder",
+    "path": "$BASE/scratch/folder",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/folder; cd $BASE/scratch/folder; mkdir out"
+   },
+   {
+    "id": "gone-folder",
+    "path": "$BASE/scratch/gone-folder",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-folder; cd $BASE/scratch/gone-folder; mkdir out",
+    "deleted": true
+   },
+   {
+    "id": "repository",
+    "path": "$BASE/scratch/repository",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/repository; cd $BASE/scratch/repository; git init -q ."
+   },
+   {
+    "id": "gone-repository",
+    "path": "$BASE/scratch/gone-repository",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-repository; cd $BASE/scratch/gone-repository; git init -q .",
+    "deleted": true
+   },
+   {
+    "id": "nested",
+    "path": "$BASE/scratch/nested",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/nested; cd $BASE/scratch/nested; git init -q node_modules/x"
+   },
+   {
+    "id": "gone-nested",
+    "path": "$BASE/scratch/gone-nested",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-nested; cd $BASE/scratch/gone-nested; git init -q node_modules/x",
+    "deleted": true
+   },
+   {
+    "id": "scheduled",
+    "path": "$BASE/scratch/scheduled",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/scheduled; cd $BASE/scratch/scheduled; :",
+    "schedule": true
+   },
+   {
+    "id": "gone-scheduled",
+    "path": "$BASE/scratch/gone-scheduled",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-scheduled; cd $BASE/scratch/gone-scheduled; :",
+    "schedule": true,
+    "deleted": true
+   },
+   {
+    "id": "paused",
+    "path": "$BASE/scratch/paused",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/paused; cd $BASE/scratch/paused; :",
+    "schedule": false
+   },
+   {
+    "id": "gone-paused",
+    "path": "$BASE/scratch/gone-paused",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-paused; cd $BASE/scratch/gone-paused; :",
+    "schedule": false,
+    "deleted": true
+   },
+   {
+    "id": "named",
+    "path": "$BASE/scratch/named",
+    "days": 9,
+    "branch": "main",
+    "setup": "mkdir -p $BASE/scratch/named; cd $BASE/scratch/named; :"
+   },
+   {
+    "id": "gone-named",
+    "path": "$BASE/scratch/gone-named",
+    "days": 9,
+    "branch": "main",
+    "setup": "mkdir -p $BASE/scratch/gone-named; cd $BASE/scratch/gone-named; :",
+    "deleted": true
+   },
+   {
+    "id": "young",
+    "path": "$BASE/scratch/young",
+    "days": 1,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/young; cd $BASE/scratch/young; :"
+   },
+   {
+    "id": "archived",
+    "path": "$BASE/scratch/archived",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/archived; cd $BASE/scratch/archived; :",
+    "archived": true
+   },
+   {
+    "id": "settled",
+    "path": "$BASE/scratch/settled",
+    "days": 90,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/settled; cd $BASE/scratch/settled; :",
+    "settled": 50
+   },
+   {
+    "id": "away",
+    "path": "$BASE/scratch/away",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p elsewhere $BASE/scratch; ln -s $ROOT/elsewhere $BASE/scratch/away"
+   },
+   {
+    "id": "deeper",
+    "path": "$BASE/scratch/deeper/inner",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/deeper/inner"
+   }
+  ],
+  "outcomes": {
+   "empty": "removed: Inactive for 9 days",
+   "modules": "removed: Inactive for 9 days",
+   "file": "removed: Inactive for 9 days",
+   "hidden": "removed: Inactive for 9 days",
+   "folder": "removed: Inactive for 9 days",
+   "paused": "removed: Inactive for 9 days",
+   "settled": "removed: Inactive for 90 days",
+   "archived": "removed: Inactive for 9 days",
+   "gone-empty": "removed: Thread was deleted",
+   "gone-modules": "removed: Thread was deleted",
+   "gone-file": "removed: Thread was deleted",
+   "gone-hidden": "removed: Thread was deleted",
+   "gone-folder": "removed: Thread was deleted",
+   "gone-scheduled": "removed: Thread was deleted",
+   "gone-paused": "removed: Thread was deleted",
+   "repository": "kept: Contains a nested Git repository",
+   "nested": "kept: Contains a nested Git repository",
+   "scheduled": "kept: Thread has a scheduled task",
+   "named": "kept: Outside the managed worktree folder",
+   "young": "kept: Inactive for 1 of 7 days",
+   "away": "kept: Thread has no branch",
+   "deeper": "kept: Thread has no branch",
+   "gone-repository": "kept: Contains a nested Git repository",
+   "gone-nested": "kept: Contains a nested Git repository",
+   "gone-named": "kept: Outside the managed worktree folder"
+  },
+  "left": [
+   "repository",
+   "gone-repository",
+   "nested",
+   "gone-nested",
+   "scheduled",
+   "named",
+   "gone-named",
+   "young",
+   "away",
+   "deeper"
+  ]
+ },
+ {
+  "name": "folders without a project, rules about commits",
+  "rules": {
+   "worktreeAfterDays": null,
+   "worktreeOnDelete": false,
+   "worktreeOnMerge": true,
+   "worktreeUnchanged": true
+  },
+  "threads": [
+   {
+    "id": "empty",
+    "path": "$BASE/scratch/empty",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/empty; cd $BASE/scratch/empty; :"
+   },
+   {
+    "id": "gone-empty",
+    "path": "$BASE/scratch/gone-empty",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-empty; cd $BASE/scratch/gone-empty; :",
+    "deleted": true
+   },
+   {
+    "id": "modules",
+    "path": "$BASE/scratch/modules",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/modules; cd $BASE/scratch/modules; mkdir -p node_modules/x; echo x > node_modules/x/index.js; ln -s $ROOT node_modules/linked"
+   },
+   {
+    "id": "gone-modules",
+    "path": "$BASE/scratch/gone-modules",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-modules; cd $BASE/scratch/gone-modules; mkdir -p node_modules/x; echo x > node_modules/x/index.js; ln -s $ROOT node_modules/linked",
+    "deleted": true
+   },
+   {
+    "id": "file",
+    "path": "$BASE/scratch/file",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/file; cd $BASE/scratch/file; echo x > notes.md"
+   },
+   {
+    "id": "gone-file",
+    "path": "$BASE/scratch/gone-file",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-file; cd $BASE/scratch/gone-file; echo x > notes.md",
+    "deleted": true
+   },
+   {
+    "id": "hidden",
+    "path": "$BASE/scratch/hidden",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/hidden; cd $BASE/scratch/hidden; echo x > .env"
+   },
+   {
+    "id": "gone-hidden",
+    "path": "$BASE/scratch/gone-hidden",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-hidden; cd $BASE/scratch/gone-hidden; echo x > .env",
+    "deleted": true
+   },
+   {
+    "id": "folder",
+    "path": "$BASE/scratch/folder",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/folder; cd $BASE/scratch/folder; mkdir out"
+   },
+   {
+    "id": "gone-folder",
+    "path": "$BASE/scratch/gone-folder",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-folder; cd $BASE/scratch/gone-folder; mkdir out",
+    "deleted": true
+   },
+   {
+    "id": "repository",
+    "path": "$BASE/scratch/repository",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/repository; cd $BASE/scratch/repository; git init -q ."
+   },
+   {
+    "id": "gone-repository",
+    "path": "$BASE/scratch/gone-repository",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-repository; cd $BASE/scratch/gone-repository; git init -q .",
+    "deleted": true
+   },
+   {
+    "id": "nested",
+    "path": "$BASE/scratch/nested",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/nested; cd $BASE/scratch/nested; git init -q node_modules/x"
+   },
+   {
+    "id": "gone-nested",
+    "path": "$BASE/scratch/gone-nested",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-nested; cd $BASE/scratch/gone-nested; git init -q node_modules/x",
+    "deleted": true
+   },
+   {
+    "id": "scheduled",
+    "path": "$BASE/scratch/scheduled",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/scheduled; cd $BASE/scratch/scheduled; :",
+    "schedule": true
+   },
+   {
+    "id": "gone-scheduled",
+    "path": "$BASE/scratch/gone-scheduled",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-scheduled; cd $BASE/scratch/gone-scheduled; :",
+    "schedule": true,
+    "deleted": true
+   },
+   {
+    "id": "paused",
+    "path": "$BASE/scratch/paused",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/paused; cd $BASE/scratch/paused; :",
+    "schedule": false
+   },
+   {
+    "id": "gone-paused",
+    "path": "$BASE/scratch/gone-paused",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/gone-paused; cd $BASE/scratch/gone-paused; :",
+    "schedule": false,
+    "deleted": true
+   },
+   {
+    "id": "named",
+    "path": "$BASE/scratch/named",
+    "days": 9,
+    "branch": "main",
+    "setup": "mkdir -p $BASE/scratch/named; cd $BASE/scratch/named; :"
+   },
+   {
+    "id": "gone-named",
+    "path": "$BASE/scratch/gone-named",
+    "days": 9,
+    "branch": "main",
+    "setup": "mkdir -p $BASE/scratch/gone-named; cd $BASE/scratch/gone-named; :",
+    "deleted": true
+   },
+   {
+    "id": "young",
+    "path": "$BASE/scratch/young",
+    "days": 1,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/young; cd $BASE/scratch/young; :"
+   },
+   {
+    "id": "archived",
+    "path": "$BASE/scratch/archived",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/archived; cd $BASE/scratch/archived; :",
+    "archived": true
+   },
+   {
+    "id": "settled",
+    "path": "$BASE/scratch/settled",
+    "days": 90,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/settled; cd $BASE/scratch/settled; :",
+    "settled": 50
+   },
+   {
+    "id": "away",
+    "path": "$BASE/scratch/away",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p elsewhere $BASE/scratch; ln -s $ROOT/elsewhere $BASE/scratch/away"
+   },
+   {
+    "id": "deeper",
+    "path": "$BASE/scratch/deeper/inner",
+    "days": 9,
+    "branch": null,
+    "setup": "mkdir -p $BASE/scratch/deeper/inner"
+   }
+  ],
+  "outcomes": {
+   "empty": "kept: No rules apply",
+   "modules": "kept: No rules apply",
+   "file": "kept: No rules apply",
+   "hidden": "kept: No rules apply",
+   "folder": "kept: No rules apply",
+   "repository": "kept: No rules apply",
+   "nested": "kept: No rules apply",
+   "scheduled": "kept: No rules apply",
+   "paused": "kept: No rules apply",
+   "named": "kept: Outside the managed worktree folder",
+   "young": "kept: No rules apply",
+   "settled": "kept: No rules apply",
+   "away": "kept: Thread has no branch",
+   "deeper": "kept: Thread has no branch",
+   "archived": "kept: No rules apply",
+   "gone-empty": "kept: No rules apply",
+   "gone-modules": "kept: No rules apply",
+   "gone-file": "kept: No rules apply",
+   "gone-hidden": "kept: No rules apply",
+   "gone-folder": "kept: No rules apply",
+   "gone-repository": "kept: No rules apply",
+   "gone-nested": "kept: No rules apply",
+   "gone-scheduled": "kept: No rules apply",
+   "gone-paused": "kept: No rules apply",
+   "gone-named": "kept: No rules apply"
+  },
+  "left": [
+   "empty",
+   "gone-empty",
+   "modules",
+   "gone-modules",
+   "file",
+   "gone-file",
+   "hidden",
+   "gone-hidden",
+   "folder",
+   "gone-folder",
+   "repository",
+   "gone-repository",
+   "nested",
+   "gone-nested",
+   "scheduled",
+   "gone-scheduled",
+   "paused",
+   "gone-paused",
+   "named",
+   "gone-named",
+   "young",
+   "archived",
+   "settled",
+   "away",
+   "deeper"
+  ]
+ },
+ {
+  "name": "folders for worktrees that the settings name",
+  "settings": {
+   "worktreesDirectory": "~/now",
+   "previousWorktreesDirectories": [
+    "~/before"
+   ]
+  },
+  "threads": [
+   {
+    "id": "usual",
+    "path": "$BASE/worktrees/repo/usual",
+    "days": 9,
+    "branch": "usual",
+    "setup": "git -C repo worktree add -q -b usual $BASE/worktrees/repo/usual"
+   },
+   {
+    "id": "gone-usual",
+    "path": "$BASE/worktrees/repo/gone-usual",
+    "days": 9,
+    "branch": "gone-usual",
+    "setup": "git -C repo worktree add -q -b gone-usual $BASE/worktrees/repo/gone-usual",
+    "deleted": true
+   },
+   {
+    "id": "now",
+    "path": "$HOME/now/repo/now",
+    "days": 9,
+    "branch": "now",
+    "setup": "git -C repo worktree add -q -b now $HOME/now/repo/now"
+   },
+   {
+    "id": "gone-now",
+    "path": "$HOME/now/repo/gone-now",
+    "days": 9,
+    "branch": "gone-now",
+    "setup": "git -C repo worktree add -q -b gone-now $HOME/now/repo/gone-now",
+    "deleted": true
+   },
+   {
+    "id": "before",
+    "path": "$HOME/before/repo/before",
+    "days": 9,
+    "branch": "before",
+    "setup": "git -C repo worktree add -q -b before $HOME/before/repo/before"
+   },
+   {
+    "id": "gone-before",
+    "path": "$HOME/before/repo/gone-before",
+    "days": 9,
+    "branch": "gone-before",
+    "setup": "git -C repo worktree add -q -b gone-before $HOME/before/repo/gone-before",
+    "deleted": true
+   },
+   {
+    "id": "dirty",
+    "path": "$HOME/now/repo/dirty",
+    "days": 9,
+    "branch": "dirty",
+    "setup": "git -C repo worktree add -q -b dirty $HOME/now/repo/dirty; echo new > $HOME/now/repo/dirty/new"
+   },
+   {
+    "id": "elsewhere",
+    "path": "$HOME/elsewhere/repo/elsewhere",
+    "days": 9,
+    "branch": "elsewhere",
+    "setup": "git -C repo worktree add -q -b elsewhere $HOME/elsewhere/repo/elsewhere"
+   },
+   {
+    "id": "gone-elsewhere",
+    "path": "$HOME/elsewhere/repo/gone-elsewhere",
+    "days": 9,
+    "branch": "gone-elsewhere",
+    "setup": "git -C repo worktree add -q -b gone-elsewhere $HOME/elsewhere/repo/gone-elsewhere",
+    "deleted": true
+   },
+   {
+    "id": "flat",
+    "path": "$HOME/now/flat",
+    "days": 9,
+    "branch": "flat",
+    "setup": "git -C repo worktree add -q -b flat $HOME/now/flat"
+   },
+   {
+    "id": "deep",
+    "path": "$HOME/now/repo/some/deep",
+    "days": 9,
+    "branch": "deep",
+    "setup": "git -C repo worktree add -q -b deep $HOME/now/repo/some/deep"
+   },
+   {
+    "id": "plain",
+    "path": "$HOME/now/repo/plain",
+    "days": 9,
+    "branch": "plain",
+    "setup": "mkdir -p $HOME/now/repo/plain"
+   },
+   {
+    "id": "no-branch",
+    "path": "$HOME/now/repo/no-branch",
+    "days": 9,
+    "branch": null,
+    "setup": "git -C repo worktree add -q -b no-branch $HOME/now/repo/no-branch"
+   },
+   {
+    "id": "gone-no-branch",
+    "path": "$HOME/now/repo/gone-no-branch",
+    "days": 9,
+    "branch": null,
+    "setup": "git -C repo worktree add -q -b gone-no-branch $HOME/now/repo/gone-no-branch",
+    "deleted": true
+   }
+  ],
+  "outcomes": {
+   "usual": "removed: Inactive for 9 days",
+   "now": "removed: Inactive for 9 days",
+   "before": "removed: Inactive for 9 days",
+   "flat": "removed: Inactive for 9 days",
+   "deep": "removed: Inactive for 9 days",
+   "gone-usual": "removed: Thread was deleted",
+   "gone-now": "removed: Thread was deleted",
+   "gone-before": "removed: Thread was deleted",
+   "dirty": "kept: Has uncommitted changes (1 file)",
+   "elsewhere": "kept: Outside the managed worktree folder",
+   "plain": "kept: Not a linked worktree",
+   "no-branch": "kept: Thread has no branch",
+   "gone-elsewhere": "kept: Outside the managed worktree folder"
+  },
+  "left": [
+   "dirty",
+   "elsewhere",
+   "gone-elsewhere",
+   "plain",
+   "no-branch",
+   "gone-no-branch"
+  ]
+ }
+]

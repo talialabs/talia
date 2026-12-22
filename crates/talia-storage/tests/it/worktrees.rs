@@ -177,7 +177,7 @@ async fn what_another_server_has_stays_under_every_rule() -> Result<()> {
     server.delete("deleted").await?;
     server.pass(30);
     let outcomes = server.outcomes().await?;
-    let outside = "kept: Outside this server's own folder for worktrees";
+    let outside = "kept: Outside the managed worktree folder";
     assert_eq!(outcomes["live"], outside);
     assert_eq!(outcomes["deleted"], outside);
     assert_eq!(outcomes["linked"], "kept: Worktree is a symbolic link");
@@ -354,4 +354,127 @@ async fn a_projects_null_is_a_choice_too() -> Result<()> {
     assert_eq!(report["entries"][0]["outcome"], "removed", "{report}");
     assert!(!server.is_there("old"));
     server.stop().await
+}
+
+/// Threads without a project, each with a folder of its own in `$BASE/scratch`.
+async fn without_project(server: &Server, id: &str, days: i64, mut own: Value) -> Result<()> {
+    server.sh(&format!("mkdir -p $BASE/scratch/{id}"))?;
+    own["worktreePath"] = json!(server.base.join("scratch").join(id));
+    if own.get("branch").is_none() {
+        own["branch"] = Value::Null;
+    }
+    server.thread(id, days, own).await
+}
+
+pub async fn schedule(server: &Server, thread: &str, is_enabled: bool) -> Result<()> {
+    let sql = format!(
+        "INSERT INTO scheduled_tasks
+           (task_id, title, prompt, project_id, thread_id, enabled, schedule_json,
+            workspace_strategy_json, model_selection_json, runtime_mode, interaction_mode,
+            created_by, creation_source, created_at, updated_at, last_run_status, run_count)
+         VALUES (?1, 'x', 'x', 'repo', ?1, {}, '{{}}', '{{}}', '{{}}', 'x', 'x', 'user', 'web',
+           'x', 'x', 'never', 0)",
+        u8::from(is_enabled)
+    );
+    server.sql(&sql, thread).await
+}
+
+#[tokio::test]
+async fn folders_of_threads_without_a_project() -> Result<()> {
+    let server = Server::new(rules(json!({
+        "worktreeAfterDays": 7, "worktreeOnDelete": true,
+        "worktreeKeepWhen": "tracked-changes",
+    })))
+    .await?;
+    let settled = json!({ "settledAt": server.iso(50), "settledOverride": "settled" });
+    without_project(&server, "old", 9, json!({})).await?;
+    without_project(&server, "settled", 90, settled).await?;
+    without_project(&server, "young", 1, json!({})).await?;
+    without_project(&server, "file", 9, json!({})).await?;
+    without_project(&server, "scheduled", 9, json!({})).await?;
+    without_project(&server, "paused", 9, json!({})).await?;
+    without_project(&server, "named", 9, json!({ "branch": "main" })).await?;
+    without_project(&server, "terminal", 9, json!({})).await?;
+    for id in ["gone", "gone-file", "gone-named"] {
+        let own = match id {
+            "gone-named" => json!({ "branch": "main" }),
+            _ => json!({}),
+        };
+        without_project(&server, id, 9, own).await?;
+        server.delete(id).await?;
+    }
+    schedule(&server, "scheduled", true).await?;
+    schedule(&server, "paused", false).await?;
+    server.terminals.run("terminal", 0);
+    server.sh("cd $BASE/scratch; echo x > file/notes.md; echo x > gone-file/notes.md")?;
+
+    let outcomes = server.outcomes().await?;
+    let outside = "kept: Outside the managed worktree folder";
+    let expected = [
+        ("old", "removed: Inactive for 9 days"),
+        ("settled", "removed: Inactive for 90 days"),
+        ("paused", "removed: Inactive for 9 days"),
+        ("gone", "removed: Thread was deleted"),
+        ("young", "kept: Inactive for 1 of 7 days"),
+        // No turn brings it back, so it stays whatever the setting says.
+        ("file", "kept: Has local files (notes.md)"),
+        ("gone-file", "kept: Has local files (notes.md)"),
+        ("scheduled", "kept: Thread has a scheduled task"),
+        ("named", outside),
+        ("gone-named", outside),
+        ("terminal", "kept: Open terminal"),
+    ];
+    for (id, outcome) in expected {
+        assert_eq!(outcomes[id], outcome, "{id}");
+        let folder = server.base.join("scratch").join(id);
+        assert_eq!(folder.exists(), outcome.starts_with("kept"), "{id}");
+    }
+    assert_eq!(outcomes.len(), expected.len());
+    Ok(())
+}
+
+/// Two rules ask git, which knows nothing of such a folder.
+#[tokio::test]
+async fn rules_about_commits_do_not_reach_them() -> Result<()> {
+    let rule = json!({ "worktreeOnMerge": true, "worktreeUnchanged": true });
+    let server = Server::new(rules(rule.clone())).await?;
+    without_project(&server, "old", 9, json!({})).await?;
+    without_project(&server, "gone", 9, json!({})).await?;
+    server.delete("gone").await?;
+    let outcomes = server.outcomes().await?;
+    assert_eq!(outcomes["old"], "kept: No rules apply");
+    assert_eq!(outcomes["gone"], "kept: No rules apply");
+    let mut timed = rule;
+    timed["worktreeAfterDays"] = json!(20);
+    server.set(rules(timed))?;
+    let outcomes = server.outcomes().await?;
+    assert_eq!(outcomes["old"], "kept: Inactive for 9 of 20 days");
+    server.sh("test -d $BASE/scratch/old; test -d $BASE/scratch/gone")
+}
+
+#[tokio::test]
+async fn a_dry_run_leaves_the_folders_and_says_which() -> Result<()> {
+    let server = Server::with(weekly(), true).await?;
+    without_project(&server, "old", 9, json!({})).await?;
+    server.thread("tree", 9, json!({})).await?;
+    let outcomes = server.outcomes().await?;
+    let would = "kept: Would be removed: inactive for 9 days";
+    assert_eq!(outcomes["old"], would);
+    assert_eq!(outcomes["tree"], would);
+    assert!(server.is_there("tree"));
+    server.sh("test -d $BASE/scratch/old")
+}
+
+/// A thread without a branch that named another folder never had it.
+#[tokio::test]
+async fn a_deleted_thread_without_a_branch_has_no_worktree() -> Result<()> {
+    let server = Server::new(rules(json!({ "worktreeOnDelete": true }))).await?;
+    server.thread("gone", 9, json!({})).await?;
+    let payload = "UPDATE orchestration_v2_projection_threads
+        SET deleted_at = 'x', payload_json = json_set(payload_json, '$.branch', NULL)
+        WHERE thread_id = ?1";
+    server.sql(payload, "gone").await?;
+    assert_eq!(server.outcomes().await?.len(), 0);
+    assert!(server.is_there("gone"));
+    Ok(())
 }

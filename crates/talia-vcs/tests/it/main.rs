@@ -1,5 +1,6 @@
 mod agent_folders;
 mod cleanup;
+mod cleanup_folders;
 mod fixture;
 mod guard;
 mod handoff;

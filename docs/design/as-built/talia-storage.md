@@ -26,7 +26,9 @@ user's rules. It deletes only this server's own things, and all rules are off un
 
 A worktree goes only if a rule that is on says so and all of this holds, twice:
 
-- it is really inside `<home>/worktrees`, links resolved; the import does not list it, nor is it below that server's home;
+- it is really inside `<home>/worktrees`, or exactly at `<folder>/<repository>/<name>` in a folder that the settings name
+  or named before (none of these from a home inside a git worktree, whose settings are a copy), links resolved; the
+  import does not list it, nor is it below that server's home, nor, for a named folder, may T3 Code have it too;
 - no project, task or other thread uses it; its threads are idle, no session, setup or queued message;
 - no terminal of any thread is open that was started in it, wherever its shell is now;
 - no program has its current folder in it (`/proc`; on a system without it everything stays);
@@ -36,6 +38,11 @@ A worktree goes only if a rule that is on says so and all of this holds, twice:
   `node_modules` folders. This is
   `what_would_be_lost` of `talia-vcs`, the same function that answers "Delete the worktree too?";
 - on a detached `HEAD` it stays. Commits of the branch are no reason, pushed or not: the branch is never deleted.
+
+A thread without a project has a folder directly in `<home>/scratch` instead, which no git knows. It goes by the rules
+about time and deletion, never by those about commits, and only if it is empty or has nothing but `node_modules` without
+a repository inside; a thread with a schedule that is on keeps it. The other points above hold for it too. The next turn
+of the thread makes it again (`restore.rs` of `talia-vcs`), empty.
 
 An undo snapshot goes only if its thread is deleted, no live thread was forked from it (also through other forks), waits
 to merge back from it or for its task, none of its effects waits or runs, and all of that still holds under the thread's
@@ -49,8 +56,10 @@ enough, in a folder that is no link and really inside the home, and the setting 
 
 ## Differences from upstream
 
-- Worktrees in a custom folder or one from an earlier setting are not cleaned ("Outside this server's own folder for
-  worktrees"), nor are folders shared with the server that the data was imported from.
+- Of a folder that the settings name upstream cleans worktrees at any depth, talia only where a server makes them, and
+  none that T3 Code on this machine may use too. Folders shared with the server that the data was imported from stay.
+- With "Keep when tracked files changed" upstream deletes a folder without a project with all its files; talia keeps it
+  for any file, because nothing brings that back.
 - "Keep when tracked files changed" also keeps new files, as "uncommitted changes" does.
 - The programs, hidden files, nested repositories, mounts and unfinished merges above are talia's own reasons.
 - A thread that stopped at a usage limit keeps its worktree for up to 8 days, or while its retry is planned.
@@ -66,7 +75,9 @@ enough, in a folder that is no link and really inside the home, and the setting 
 ## Proof
 
 `tests/upstream/record.sh` runs upstream's cleanup of undo snapshots on 70 made-up threads and real refs;
-`tests/it/snapshots.rs` compares every ref and row that is left. `tests/it` runs the rules against real repositories. The walk step "worktrees that a rule cleans up" passes on talia in
+`tests/it/snapshots.rs` compares every ref and row that is left. It also runs upstream's cleanup of worktrees and of folders
+without a project on some 90 made-up ones; `tests/it/folders.rs` compares each reason and what is left, and names where
+talia keeps more. `tests/it` runs the rules against real repositories. The walk step "worktrees that a rule cleans up" passes on talia in
 both looks and on upstream's server (`--upstream`), so the page and the report's words are the same for it. There is
 no recording of upstream's sweep of worktrees: every other rule is compared with its code by reading only.
 

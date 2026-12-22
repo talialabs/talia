@@ -3,15 +3,22 @@
 //! checked here, twice: once before the slow walk through its files, and once
 //! right before it goes.
 //!
-//! Stricter than upstream: only what lies in the server's own folder for
-//! worktrees is ever removed, whatever folder the settings name, and nothing
-//! that the server uses which the data was imported from, that has submodules,
-//! or in which any program runs.
+//! A worktree lies in the server's own folder for worktrees or in one that the
+//! settings name or named before (`managedWorktreesDirectories`). Stricter than
+//! upstream: in the latter only at `<repository>/<branch>`, where the server
+//! makes them and can make them again, and not if T3 Code on the same machine
+//! has that folder too. Nothing goes that the server uses which the data was
+//! imported from, that has submodules, or in which any program runs.
+
+mod scratch;
 
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
-use talia_git::{RemoteStatusOptions, RemoveWorktree, UnsavedWork, WorktreeState, resolve_path};
+use talia_git::{
+    RemoteStatusOptions, RemoveWorktree, UnsavedWork, WorktreeState, resolve_path,
+    worktrees_directory,
+};
 use talia_kernel::{
     Cause, ShippedRule, UnneededWorktree, UnusedFolder, WorktreeCleanup, WorktreePlace,
     WorktreeRemoval,
@@ -24,7 +31,7 @@ use crate::measure::Keep;
 use crate::places::threads_in;
 use crate::records;
 
-const OUTSIDE: &str = "outside this server's own folder for worktrees";
+const OUTSIDE: &str = "outside the managed worktree folder";
 const CHANGED: &str = "repository or branch changed";
 
 /// Why a removal ends before anything is removed.
@@ -85,6 +92,40 @@ impl Services {
         inside.into_iter().collect()
     }
 
+    /// The folders for worktrees that the settings name or named before, as they
+    /// are named and really.
+    pub(crate) async fn named_worktree_roots(&self) -> Vec<PathBuf> {
+        // Data in a worktree of the server's own code is a copy of real data,
+        // whose settings lead to real worktrees.
+        let home = self.worktrees.parent();
+        let around = home.and_then(|home| home.parent());
+        if around.is_none_or(|around| around.join(".git").is_file()) {
+            return Vec::new();
+        }
+        let earlier = self
+            .settings
+            .current()
+            .previous_worktrees_directories
+            .clone();
+        let mut settings = self.worktree_settings("").await;
+        let mut roots = Vec::new();
+        roots.extend(worktrees_directory(&settings));
+        for setting in earlier {
+            settings.directory = setting.to_string();
+            roots.extend(worktrees_directory(&settings));
+        }
+        let mut real = Vec::new();
+        for root in roots.into_iter().filter(|root| *root != self.worktrees) {
+            if let Ok(root) = tokio::fs::canonicalize(&root).await
+                && root.parent().is_some()
+                && !real.contains(&root)
+            {
+                real.push(root);
+            }
+        }
+        real
+    }
+
     async fn place_of(&self, worktree: &str) -> WorktreePlace {
         let off_limits = |reason: &str| WorktreePlace::OffLimits(reason.to_owned());
         let path = Path::new(worktree);
@@ -107,10 +148,23 @@ impl Services {
         let Ok(real) = tokio::fs::canonicalize(&path).await else {
             return off_limits("worktree could not be fully inspected");
         };
+        let scratch = self.scratch_root().await;
+        let is_scratch = scratch.is_some() && real.parent() == scratch.as_deref();
         let roots = self.own_worktree_roots().await;
         let is_below = |root: &PathBuf| real != *root && real.starts_with(root);
-        if !roots.iter().any(is_below) {
-            return off_limits(OUTSIDE);
+        if !is_scratch && !roots.iter().any(is_below) {
+            let roots = self.named_worktree_roots().await;
+            let is_made_there = |root: &PathBuf| {
+                let below = real.strip_prefix(root);
+                below.is_ok_and(|below| below.components().count() == 2)
+            };
+            if !roots.iter().any(is_made_there) {
+                return off_limits(OUTSIDE);
+            }
+            let names = [path.as_path(), real.as_path()];
+            if self.neighbours.worktree_of_theirs(&names).await.is_some() {
+                return off_limits("in a folder that T3 Code may use too");
+            }
         }
         let shared = self
             .imported
@@ -119,7 +173,11 @@ impl Services {
         if shared {
             return off_limits("also used by the server that this data was imported from");
         }
-        WorktreePlace::Ours(real)
+        if is_scratch {
+            WorktreePlace::Scratch(real)
+        } else {
+            WorktreePlace::Ours(real)
+        }
     }
 
     /// Projects, threads and tasks that have the folder or one inside it.
@@ -224,10 +282,16 @@ impl Services {
     }
 
     async fn remove_unneeded(&self, request: &UnneededWorktree) -> Result<WorktreeRemoval, Stop> {
-        let _one = self.restores.hold(Path::new(&request.path)).await;
         let real = match self.place_of(&request.path).await {
             WorktreePlace::Missing => return Ok(WorktreeRemoval::Missing),
             WorktreePlace::OffLimits(reason) => return Err(Stop::Kept(reason)),
+            WorktreePlace::Scratch(real) if request.branch.is_empty() => {
+                return self.remove_scratch(real, request).await;
+            }
+            WorktreePlace::Scratch(_) => return Err(kept(OUTSIDE)),
+            WorktreePlace::Ours(_) if request.branch.is_empty() => {
+                return Err(kept("thread has no branch"));
+            }
             WorktreePlace::Ours(real) => real,
         };
         self.users_of(&real, request).await?;
@@ -242,7 +306,11 @@ impl Services {
         let git = &self.workflow.git;
         what_would_be_lost(git, &real).await.map_err(at_risk)?;
 
-        // That took its time. From here on everything is looked at again.
+        // That took its time. From here on no turn starts in it, and everything
+        // is looked at again. A turn holds the first of these when it asks for
+        // the second.
+        let _lease = self.leases.undo(&request.path).await;
+        let _one = self.restores.hold(Path::new(&request.path)).await;
         if let Some(reason) = (request.kept_since)().await {
             return Err(Stop::Kept(reason));
         }

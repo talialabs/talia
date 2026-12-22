@@ -8,5 +8,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 home=$(mktemp -d)
 trap 'rm -rf "$home"' EXIT
 cd "$TALIA_UPSTREAM/apps/server"
-env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS HOME="$home" TZ=UTC \
-  node --no-warnings --input-type=module - "$here/expected/snapshots.json" < "$here/snapshots.mjs"
+for name in ${1:-snapshots folders}; do
+  env -u XDG_RUNTIME_DIR -u DBUS_SESSION_BUS_ADDRESS HOME="$home" TZ=UTC \
+    node --no-warnings --input-type=module - "$here/expected/$name.json" < "$here/$name.mjs"
+done

@@ -257,6 +257,7 @@ pub struct Server {
     _directory: tempfile::TempDir,
     pub root: PathBuf,
     pub base: PathBuf,
+    pub home: PathBuf,
     pub state: PathBuf,
     pub store: Store,
     pub app: Arc<App>,
@@ -295,7 +296,7 @@ impl Server {
             [("GIT_CONFIG_NOSYSTEM", "1"), ("LANG", "C.UTF-8")]
                 .map(|(name, value)| (name.into(), value.into()))
                 .into();
-        environment.insert("HOME".into(), home.into());
+        environment.insert("HOME".into(), home.clone().into());
         environment.insert("GIT_CONFIG_GLOBAL".into(), config.into());
         if let Some(path) = std::env::var_os("PATH") {
             environment.insert("PATH".into(), path);
@@ -338,6 +339,7 @@ impl Server {
             _directory: directory,
             root,
             base,
+            home,
             state,
             store,
             app: Arc::new(app),

@@ -172,8 +172,12 @@ async fn candidates(ports: &Ports, cleanup: &dyn WorktreeCleanup) -> Result<Vec<
         let key = match &place {
             WorktreePlace::Missing => continue,
             WorktreePlace::OffLimits(_) => PathBuf::from(&bound.path),
-            WorktreePlace::Ours(real) => real.clone(),
+            WorktreePlace::Ours(real) | WorktreePlace::Scratch(real) => real.clone(),
         };
+        // A deleted thread without a branch has at most a folder of its own.
+        if deleted && bound.branch.is_none() && !matches!(place, WorktreePlace::Scratch(_)) {
+            continue;
+        }
         let (_, threads) = folders.entry(key).or_insert_with(|| (place, Vec::new()));
         threads.push(bound);
     }
@@ -324,11 +328,15 @@ async fn judge(ports: &Ports, candidate: &Candidate) -> Result<Verdict, Cause> {
     if first.deleted && !rules.worktree_on_delete {
         return Ok(keep("no rules apply"));
     }
-    if first.branch.is_none() {
+    let is_scratch = matches!(candidate.place, WorktreePlace::Scratch(_));
+    if first.branch.is_none() && !is_scratch {
         return Ok(keep("thread has no branch"));
     }
+    if first.branch.is_some() && is_scratch {
+        return Ok(keep("outside the managed worktree folder"));
+    }
     let real = match &candidate.place {
-        WorktreePlace::Ours(real) => real,
+        WorktreePlace::Ours(real) | WorktreePlace::Scratch(real) => real,
         WorktreePlace::OffLimits(reason) => return Ok(keep(reason.clone())),
         WorktreePlace::Missing => return Ok(keep("worktree is missing")),
     };
@@ -356,8 +364,10 @@ async fn judge(ports: &Ports, candidate: &Candidate) -> Result<Verdict, Cause> {
     let Some(root) = project_root(ports, &thread.project_id).await? else {
         return Ok(keep("project is unavailable"));
     };
-    let Some(branch) = thread.branch.as_ref().map(ToString::to_string) else {
-        return Ok(keep("thread has no branch"));
+    let branch = match &thread.branch {
+        Some(branch) => branch.to_string(),
+        None if is_scratch => String::new(),
+        None => return Ok(keep("thread has no branch")),
     };
     if shells.iter().any(|it| it.branch != thread.branch) {
         return Ok(keep(
@@ -389,8 +399,21 @@ async fn judge(ports: &Ports, candidate: &Candidate) -> Result<Verdict, Cause> {
         settled_at,
     };
     let due = rules::due(&rules, &facts);
-    if let Due::NotYet(reason) = due {
-        return Ok(keep(reason));
+    match &due {
+        Due::NotYet(reason) => return Ok(keep(reason.clone())),
+        // Those rules ask git, which knows nothing of such a folder.
+        Due::IfShipped { otherwise, .. } if is_scratch => {
+            let is_timed =
+                rules.worktree_after_days.is_some() || rules.worktree_settled_after_days.is_some();
+            return Ok(keep(match is_timed {
+                true => otherwise,
+                false => "no rules apply",
+            }));
+        }
+        Due::Now(_) | Due::IfShipped { .. } => {}
+    }
+    if is_scratch && has_schedule(ports, &ids).await? {
+        return Ok(keep("thread has a scheduled task"));
     }
     if let Some(verdict) = session_in(ports, real).await? {
         return Ok(verdict);
@@ -439,9 +462,10 @@ async fn judge_deleted(
     if let Some(verdict) = session_in(ports, worktree).await? {
         return Ok(verdict);
     }
-    let (Some(branch), Some(root)) = (thread.branch.clone(), thread.root.clone()) else {
+    let Some(root) = thread.root.clone() else {
         return Ok(keep("project is unavailable"));
     };
+    let branch = thread.branch.clone().unwrap_or_default();
     Ok(Verdict::Due {
         branch,
         root,
@@ -483,6 +507,21 @@ async fn held(
         }
     }
     Ok(None)
+}
+
+/// Each run of a schedule works on what the ones before left in the folder.
+async fn has_schedule(ports: &Ports, threads: &[ThreadId]) -> Result<bool, Cause> {
+    let read = ports.store.read(|conn| {
+        let sql = "SELECT thread_id FROM scheduled_tasks
+                   WHERE enabled = 1 AND thread_id IS NOT NULL";
+        let mut statement = conn.prepare(sql)?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        Ok::<_, talia_store::Error>(rows.collect::<Result<Vec<_>, _>>()?)
+    });
+    let scheduled = read.await.map_err(cause)?;
+    Ok(threads
+        .iter()
+        .any(|id| scheduled.iter().any(|it| it == id.as_str())))
 }
 
 /// An agent can outlive its run and work for several threads.
