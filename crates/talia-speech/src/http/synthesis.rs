@@ -164,7 +164,7 @@ async fn prepare(speech: Arc<Speech>, call: Call) -> Answered {
     if js::utf16_len(&request.model) > 160 {
         return Err(Refusal::Undecodable);
     }
-    require(&session, Scope::SettingsWrite)?;
+    require(&session, Scope::OrchestrationOperate)?;
     no_content()
 }
 
