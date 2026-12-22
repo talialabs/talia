@@ -21,6 +21,8 @@ pub mod ask;
 pub mod attachments;
 pub mod choose;
 pub mod clipboard;
+mod code_blocks_scenes;
+mod code_blocks_view;
 pub mod composer;
 mod diff_base;
 mod diff_panel;
@@ -30,7 +32,13 @@ mod diff_tree;
 pub mod failed;
 pub mod field;
 mod file_view;
+mod find_scenes;
+pub mod find_view;
+mod forks_scenes;
+mod forks_view;
+pub mod git_actions;
 pub mod icons;
+pub mod keyboard_view;
 pub mod keys;
 pub mod kit;
 pub mod limits;
@@ -43,10 +51,14 @@ pub mod pairing;
 pub mod panel;
 pub mod plan;
 pub mod printed;
+pub mod project_menu;
 pub mod right_panel;
 mod row_menu;
 pub mod rows;
 pub mod scenes;
+mod schedule_form_view;
+pub mod scheduled_scenes;
+mod scheduled_view;
 pub mod settings_page;
 pub mod settings_scenes;
 mod setup_card;
@@ -105,6 +117,7 @@ fn host_in(store: Store, clock: fn() -> Millis, downloads: Option<PathBuf>) -> H
         app.downloads = downloads;
         app
     })
+    .on_key_capture(keyboard_view::capture)
     .titlebar(Titlebar::new(44.0));
     // A picture of a real server waits until the server has said what there is.
     #[cfg(feature = "tooling")]
@@ -187,8 +200,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(plan::overlays(app, main, dark))
         .children(media::preview(look, main))
         .children(add_project::overlay(look, main))
+        .children(find_view::scope_menu(app, main, dark))
+        .children(project_menu::dialog(look, main))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(menus)
         .children(terminal_view::layers(app, main, dark))
+        .children(git_actions::layers(app, main, dark))
 }

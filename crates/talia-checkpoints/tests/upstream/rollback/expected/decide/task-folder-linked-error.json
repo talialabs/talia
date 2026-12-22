@@ -1,0 +1,1013 @@
+{
+ "name": "task-folder-linked-error",
+ "now": "1970-01-01T00:00:02.000Z",
+ "providers": {
+  "claudeAgent": {
+   "driver": "claudeAgent",
+   "capabilities": {
+    "sessions": {
+     "supportsMultipleProviderThreadsPerSession": false,
+     "supportsModelSwitchInSession": true,
+     "supportsProviderSwitchingViaHandoff": true,
+     "supportsRuntimeModeSwitchInSession": false,
+     "pendingRequestsSurviveRestart": false
+    },
+    "threads": {
+     "canCreateEmptyThread": true,
+     "canReadThreadSnapshot": false,
+     "canRollbackThread": true,
+     "canForkThread": true,
+     "canForkFromTurn": true,
+     "canForkWhileSourceRunning": true,
+     "canForkFromSubagentThread": false,
+     "exposesNativeThreadId": true
+    },
+    "turns": {
+     "exposesNativeTurnId": false,
+     "emitsTurnStarted": true,
+     "emitsTurnCompleted": true,
+     "supportsInterrupt": true,
+     "supportsNativeResume": true,
+     "supportsActiveSteering": true,
+     "activeSteeringInterruptsTools": false,
+     "activeSteeringDuringCompaction": true,
+     "supportsSteeringByInterruptRestart": false,
+     "supportsQueuedMessages": true,
+     "terminalStatusQuality": "strong"
+    },
+    "streaming": {
+     "streamsAssistantText": true,
+     "streamsReasoning": true,
+     "streamsToolOutput": false,
+     "streamsPlanText": false,
+     "emitsMessageCompleted": true
+    },
+    "tools": {
+     "exposesToolItemIds": true,
+     "emitsToolStarted": true,
+     "emitsToolCompleted": true,
+     "emitsToolOutput": true,
+     "supportsMcpTools": true,
+     "supportsDynamicToolCallbacks": true,
+     "supportsBackgroundWait": true
+    },
+    "approvals": {
+     "supportsCommandApproval": true,
+     "supportsFileReadApproval": true,
+     "supportsFileChangeApproval": true,
+     "supportsApplyPatchApproval": false,
+     "approvalsHaveNativeRequestIds": true,
+     "approvalCallbacksAreLiveOnly": true,
+     "approvalsCanOriginateFromSubagents": false
+    },
+    "planning": {
+     "emitsPlanUpdated": true,
+     "emitsTodoList": true,
+     "emitsProposedPlan": true,
+     "supportsStructuredQuestions": true,
+     "planDeltasHaveItemIds": false
+    },
+    "subagents": {
+     "supportsSubagents": true,
+     "exposesSubagentThreadIds": false,
+     "emitsSubagentLifecycle": true,
+     "canWaitForSubagents": false,
+     "canCloseSubagents": false,
+     "canForkSubagentThread": false
+    },
+    "context": {
+     "acceptsSystemContext": true,
+     "acceptsDeveloperContext": true,
+     "acceptsSyntheticUserContext": true,
+     "canGenerateSummaries": true,
+     "canConsumeHandoffSummaries": true,
+     "supportsDeltaHandoff": true,
+     "supportsFullThreadHandoff": true,
+     "maxRecommendedHandoffChars": null
+    },
+    "checkpointing": {
+     "appCanCheckpointFilesystem": true,
+     "supportsNestedCheckpointScopes": true,
+     "providerCanRollbackConversation": true,
+     "providerRollbackReturnsSnapshot": true,
+     "providerCanReadConversationSnapshot": false
+    },
+    "identity": {
+     "nativeThreadIds": "strong",
+     "nativeTurnIds": "weak",
+     "nativeItemIds": "strong",
+     "nativeRequestIds": "strong"
+    },
+    "runtimePolicy": {
+     "enforcement": "native"
+    }
+   }
+  }
+ },
+ "command": {
+  "type": "checkpoint.rollback",
+  "commandId": "command:rollback",
+  "threadId": "thread:t",
+  "scopeId": "checkpoint-scope:thread:thread%3At:name:root",
+  "checkpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:1"
+ },
+ "before": {
+  "sequence": 46,
+  "threads": {
+   "thread:t": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:t",
+     "projectId": "project:p",
+     "title": "Title",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "/worktrees/task/shop",
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:t"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:02.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": "1970-01-01T00:00:00.999Z",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:thread:thread%3At:ordinal:1",
+      "threadId": "thread:t",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "userMessageId": "message:thread:t:1",
+      "rootNodeId": "node:run:EaE2LxWp_x7i-O3evelPJh",
+      "activeAttemptId": "run-attempt:EaE2LxWp_x7i-O3evelPJh:1",
+      "status": "completed",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:01.000Z",
+      "startedAt": "1970-01-01T00:00:01.000Z",
+      "completedAt": "1970-01-01T00:00:01.000Z",
+      "checkpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:1",
+      "contextHandoffId": null
+     },
+     {
+      "id": "run:thread:thread%3At:ordinal:2",
+      "threadId": "thread:t",
+      "ordinal": 2,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "userMessageId": "message:thread:t:2",
+      "rootNodeId": "node:run:tKwvCq3We_eRIc4nK_yMFm",
+      "activeAttemptId": "run-attempt:tKwvCq3We_eRIc4nK_yMFm:1",
+      "status": "completed",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:02.000Z",
+      "startedAt": "1970-01-01T00:00:02.000Z",
+      "completedAt": "1970-01-01T00:00:02.000Z",
+      "checkpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:2",
+      "contextHandoffId": null
+     }
+    ],
+    "attempts": [
+     {
+      "id": "run-attempt:EaE2LxWp_x7i-O3evelPJh:1",
+      "nativeThreadId": "native:claudeAgent:thread:t",
+      "runId": "run:thread:thread%3At:ordinal:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:run:EaE2LxWp_x7i-O3evelPJh",
+      "providerInstanceId": "claudeAgent",
+      "providerThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "providerTurnId": null,
+      "reason": "initial",
+      "status": "completed",
+      "startedAt": "1970-01-01T00:00:01.000Z",
+      "completedAt": "1970-01-01T00:00:01.000Z",
+      "startedModes": {
+       "runtimeMode": "full-access",
+       "interactionMode": "default"
+      }
+     },
+     {
+      "id": "run-attempt:tKwvCq3We_eRIc4nK_yMFm:1",
+      "nativeThreadId": "native:claudeAgent:thread:t",
+      "runId": "run:thread:thread%3At:ordinal:2",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:run:tKwvCq3We_eRIc4nK_yMFm",
+      "providerInstanceId": "claudeAgent",
+      "providerThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "providerTurnId": null,
+      "reason": "initial",
+      "status": "completed",
+      "startedAt": "1970-01-01T00:00:02.000Z",
+      "completedAt": "1970-01-01T00:00:02.000Z",
+      "startedModes": {
+       "runtimeMode": "full-access",
+       "interactionMode": "default"
+      }
+     }
+    ],
+    "nodes": [
+     {
+      "id": "node:run:EaE2LxWp_x7i-O3evelPJh",
+      "threadId": "thread:t",
+      "runId": "run:thread:thread%3At:ordinal:1",
+      "parentNodeId": null,
+      "rootNodeId": "node:run:EaE2LxWp_x7i-O3evelPJh",
+      "kind": "root_turn",
+      "status": "completed",
+      "countsForRun": true,
+      "providerThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "runtimeRequestId": null,
+      "checkpointScopeId": "checkpoint-scope:thread:thread%3At:name:root",
+      "startedAt": "1970-01-01T00:00:01.000Z",
+      "completedAt": "1970-01-01T00:00:01.000Z"
+     },
+     {
+      "id": "node:run:tKwvCq3We_eRIc4nK_yMFm",
+      "threadId": "thread:t",
+      "runId": "run:thread:thread%3At:ordinal:2",
+      "parentNodeId": null,
+      "rootNodeId": "node:run:tKwvCq3We_eRIc4nK_yMFm",
+      "kind": "root_turn",
+      "status": "completed",
+      "countsForRun": true,
+      "providerThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "runtimeRequestId": null,
+      "checkpointScopeId": "checkpoint-scope:thread:thread%3At:name:root",
+      "startedAt": "1970-01-01T00:00:02.000Z",
+      "completedAt": "1970-01-01T00:00:02.000Z"
+     }
+    ],
+    "subagents": [],
+    "providerSessions": [
+     {
+      "id": "provider-session:provider-instance:claudeAgent:thread:thread%3At:f2604e9d-55b7-45de-a716-838867faae7e",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "status": "ready",
+      "cwd": "/workspace",
+      "model": "claude-opus-5-5",
+      "capabilities": {
+       "sessions": {
+        "supportsMultipleProviderThreadsPerSession": false,
+        "supportsModelSwitchInSession": true,
+        "supportsProviderSwitchingViaHandoff": true,
+        "supportsRuntimeModeSwitchInSession": false,
+        "pendingRequestsSurviveRestart": false
+       },
+       "threads": {
+        "canCreateEmptyThread": true,
+        "canReadThreadSnapshot": false,
+        "canRollbackThread": true,
+        "canForkThread": true,
+        "canForkFromTurn": true,
+        "canForkWhileSourceRunning": true,
+        "canForkFromSubagentThread": false,
+        "exposesNativeThreadId": true
+       },
+       "turns": {
+        "exposesNativeTurnId": false,
+        "emitsTurnStarted": true,
+        "emitsTurnCompleted": true,
+        "supportsInterrupt": true,
+        "supportsNativeResume": true,
+        "supportsActiveSteering": true,
+        "activeSteeringInterruptsTools": false,
+        "activeSteeringDuringCompaction": true,
+        "supportsSteeringByInterruptRestart": false,
+        "supportsQueuedMessages": true,
+        "terminalStatusQuality": "strong"
+       },
+       "streaming": {
+        "streamsAssistantText": true,
+        "streamsReasoning": true,
+        "streamsToolOutput": false,
+        "streamsPlanText": false,
+        "emitsMessageCompleted": true
+       },
+       "tools": {
+        "exposesToolItemIds": true,
+        "emitsToolStarted": true,
+        "emitsToolCompleted": true,
+        "emitsToolOutput": true,
+        "supportsMcpTools": true,
+        "supportsDynamicToolCallbacks": true,
+        "supportsBackgroundWait": true
+       },
+       "approvals": {
+        "supportsCommandApproval": true,
+        "supportsFileReadApproval": true,
+        "supportsFileChangeApproval": true,
+        "supportsApplyPatchApproval": false,
+        "approvalsHaveNativeRequestIds": true,
+        "approvalCallbacksAreLiveOnly": true,
+        "approvalsCanOriginateFromSubagents": false
+       },
+       "planning": {
+        "emitsPlanUpdated": true,
+        "emitsTodoList": true,
+        "emitsProposedPlan": true,
+        "supportsStructuredQuestions": true,
+        "planDeltasHaveItemIds": false
+       },
+       "subagents": {
+        "supportsSubagents": true,
+        "exposesSubagentThreadIds": false,
+        "emitsSubagentLifecycle": true,
+        "canWaitForSubagents": false,
+        "canCloseSubagents": false,
+        "canForkSubagentThread": false
+       },
+       "context": {
+        "acceptsSystemContext": true,
+        "acceptsDeveloperContext": true,
+        "acceptsSyntheticUserContext": true,
+        "canGenerateSummaries": true,
+        "canConsumeHandoffSummaries": true,
+        "supportsDeltaHandoff": true,
+        "supportsFullThreadHandoff": true,
+        "maxRecommendedHandoffChars": null
+       },
+       "checkpointing": {
+        "appCanCheckpointFilesystem": true,
+        "supportsNestedCheckpointScopes": true,
+        "providerCanRollbackConversation": true,
+        "providerRollbackReturnsSnapshot": true,
+        "providerCanReadConversationSnapshot": false
+       },
+       "identity": {
+        "nativeThreadIds": "strong",
+        "nativeTurnIds": "weak",
+        "nativeItemIds": "strong",
+        "nativeRequestIds": "strong"
+       },
+       "runtimePolicy": {
+        "enforcement": "native"
+       }
+      },
+      "extensionStatuses": [],
+      "createdAt": "1970-01-01T00:00:01.000Z",
+      "updatedAt": "1970-01-01T00:00:01.000Z",
+      "lastError": null
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": "provider-session:provider-instance:claudeAgent:thread:thread%3At:f2604e9d-55b7-45de-a716-838867faae7e",
+      "appThreadId": "thread:t",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native:claudeAgent:thread:t",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 2,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "contextUsage": null,
+      "nativeMetadata": null,
+      "goal": null,
+      "createdAt": "1970-01-01T00:00:01.000Z",
+      "updatedAt": "1970-01-01T00:00:02.000Z"
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:run-attempt:EaE2LxWp_x7i-O3evelPJh:1",
+      "providerThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "nodeId": "node:run:EaE2LxWp_x7i-O3evelPJh",
+      "runAttemptId": "run-attempt:EaE2LxWp_x7i-O3evelPJh:1",
+      "nativeTurnRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native:run-attempt:EaE2LxWp_x7i-O3evelPJh:1",
+       "strength": "strong"
+      },
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "1970-01-01T00:00:01.000Z",
+      "completedAt": "1970-01-01T00:00:01.000Z"
+     },
+     {
+      "id": "provider-turn:run-attempt:tKwvCq3We_eRIc4nK_yMFm:1",
+      "providerThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "nodeId": "node:run:tKwvCq3We_eRIc4nK_yMFm",
+      "runAttemptId": "run-attempt:tKwvCq3We_eRIc4nK_yMFm:1",
+      "nativeTurnRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native:run-attempt:tKwvCq3We_eRIc4nK_yMFm:1",
+       "strength": "strong"
+      },
+      "ordinal": 2,
+      "status": "completed",
+      "startedAt": "1970-01-01T00:00:02.000Z",
+      "completedAt": "1970-01-01T00:00:02.000Z"
+     }
+    ],
+    "runtimeRequests": [],
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "message:thread:t:1",
+      "threadId": "thread:t",
+      "runId": "run:thread:thread%3At:ordinal:1",
+      "nodeId": "node:run:EaE2LxWp_x7i-O3evelPJh",
+      "role": "user",
+      "text": "Message 1",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:01.000Z",
+      "updatedAt": "1970-01-01T00:00:01.000Z"
+     },
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "message:thread:t:2",
+      "threadId": "thread:t",
+      "runId": "run:thread:thread%3At:ordinal:2",
+      "nodeId": "node:run:tKwvCq3We_eRIc4nK_yMFm",
+      "role": "user",
+      "text": "Message 2",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:02.000Z",
+      "updatedAt": "1970-01-01T00:00:02.000Z"
+     }
+    ],
+    "plans": [],
+    "turnItems": [
+     {
+      "id": "turn-item:message:message%3Athread%3At%3A1",
+      "threadId": "thread:t",
+      "runId": "run:thread:thread%3At:ordinal:1",
+      "nodeId": "node:run:EaE2LxWp_x7i-O3evelPJh",
+      "providerThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000001,
+      "status": "completed",
+      "title": null,
+      "startedAt": "1970-01-01T00:00:01.000Z",
+      "completedAt": "1970-01-01T00:00:01.000Z",
+      "updatedAt": "1970-01-01T00:00:01.000Z",
+      "createdBy": "user",
+      "creationSource": "web",
+      "type": "user_message",
+      "messageId": "message:thread:t:1",
+      "inputIntent": "turn_start",
+      "text": "Message 1",
+      "attachments": []
+     },
+     {
+      "id": "turn-item:provider:claudeAgent:native-item:checkpoint%3Acheckpoint%3Ascope%3Acheckpoint-scope%253Athread%253Athread%25253At%253Aname%253Aroot%3Aname%3A1",
+      "threadId": "thread:t",
+      "runId": "run:thread:thread%3At:ordinal:1",
+      "nodeId": "node:run:EaE2LxWp_x7i-O3evelPJh",
+      "providerThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000002,
+      "status": "completed",
+      "title": null,
+      "startedAt": "1970-01-01T00:00:01.000Z",
+      "completedAt": "1970-01-01T00:00:01.000Z",
+      "updatedAt": "1970-01-01T00:00:01.000Z",
+      "type": "checkpoint",
+      "checkpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:1",
+      "scopeId": "checkpoint-scope:thread:thread%3At:name:root",
+      "files": []
+     },
+     {
+      "id": "turn-item:message:message%3Athread%3At%3A2",
+      "threadId": "thread:t",
+      "runId": "run:thread:thread%3At:ordinal:2",
+      "nodeId": "node:run:tKwvCq3We_eRIc4nK_yMFm",
+      "providerThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 2000001,
+      "status": "completed",
+      "title": null,
+      "startedAt": "1970-01-01T00:00:02.000Z",
+      "completedAt": "1970-01-01T00:00:02.000Z",
+      "updatedAt": "1970-01-01T00:00:02.000Z",
+      "createdBy": "user",
+      "creationSource": "web",
+      "type": "user_message",
+      "messageId": "message:thread:t:2",
+      "inputIntent": "turn_start",
+      "text": "Message 2",
+      "attachments": []
+     },
+     {
+      "id": "turn-item:provider:claudeAgent:native-item:checkpoint%3Acheckpoint%3Ascope%3Acheckpoint-scope%253Athread%253Athread%25253At%253Aname%253Aroot%3Aname%3A2",
+      "threadId": "thread:t",
+      "runId": "run:thread:thread%3At:ordinal:2",
+      "nodeId": "node:run:tKwvCq3We_eRIc4nK_yMFm",
+      "providerThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 2000002,
+      "status": "completed",
+      "title": null,
+      "startedAt": "1970-01-01T00:00:02.000Z",
+      "completedAt": "1970-01-01T00:00:02.000Z",
+      "updatedAt": "1970-01-01T00:00:02.000Z",
+      "type": "checkpoint",
+      "checkpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:2",
+      "scopeId": "checkpoint-scope:thread:thread%3At:name:root",
+      "files": []
+     }
+    ],
+    "checkpointScopes": [
+     {
+      "id": "checkpoint-scope:thread:thread%3At:name:root",
+      "threadId": "thread:t",
+      "runId": "run:thread:thread%3At:ordinal:2",
+      "nodeId": "node:run:tKwvCq3We_eRIc4nK_yMFm",
+      "parentScopeId": null,
+      "providerThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "kind": "root_run",
+      "ordinalWithinParent": 0,
+      "advancesAppRunCount": true,
+      "cwd": "/worktrees/task/shop",
+      "createdAt": "1970-01-01T00:00:02.000Z"
+     },
+     {
+      "id": "checkpoint-scope:thread:thread%3At:name:repository%3A%2Fapi",
+      "threadId": "thread:t",
+      "runId": "run:thread:thread%3At:ordinal:2",
+      "nodeId": "node:run:tKwvCq3We_eRIc4nK_yMFm",
+      "parentScopeId": "checkpoint-scope:thread:thread%3At:name:root",
+      "providerThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "kind": "manual",
+      "ordinalWithinParent": 0,
+      "advancesAppRunCount": true,
+      "cwd": "/worktrees/task/api",
+      "label": "api",
+      "repositoryPath": "/api",
+      "createdAt": "1970-01-01T00:00:02.000Z"
+     }
+    ],
+    "checkpoints": [
+     {
+      "id": "checkpoint:api:1",
+      "threadId": "thread:t",
+      "scopeId": "checkpoint-scope:thread:thread%3At:name:repository%3A%2Fapi",
+      "runId": null,
+      "nodeId": "node:run:EaE2LxWp_x7i-O3evelPJh",
+      "parentCheckpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:0",
+      "ordinalWithinScope": 1,
+      "appRunOrdinal": null,
+      "ref": "refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/1",
+      "status": "ready",
+      "files": [],
+      "capturedAt": "1970-01-01T00:00:01.000Z"
+     },
+     {
+      "id": "checkpoint:api:2",
+      "threadId": "thread:t",
+      "scopeId": "checkpoint-scope:thread:thread%3At:name:repository%3A%2Fapi",
+      "runId": "run:thread:thread%3At:ordinal:2",
+      "nodeId": "node:run:tKwvCq3We_eRIc4nK_yMFm",
+      "parentCheckpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:1",
+      "ordinalWithinScope": 2,
+      "appRunOrdinal": null,
+      "ref": "refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/2",
+      "status": "ready",
+      "files": [],
+      "capturedAt": "1970-01-01T00:00:02.000Z"
+     },
+     {
+      "id": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:0",
+      "threadId": "thread:t",
+      "scopeId": "checkpoint-scope:thread:thread%3At:name:root",
+      "runId": null,
+      "nodeId": "node:run:EaE2LxWp_x7i-O3evelPJh",
+      "parentCheckpointId": null,
+      "ordinalWithinScope": 0,
+      "appRunOrdinal": null,
+      "ref": "refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/0",
+      "status": "ready",
+      "files": [],
+      "capturedAt": "1970-01-01T00:00:01.000Z"
+     },
+     {
+      "id": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:1",
+      "threadId": "thread:t",
+      "scopeId": "checkpoint-scope:thread:thread%3At:name:root",
+      "runId": "run:thread:thread%3At:ordinal:1",
+      "nodeId": "node:run:EaE2LxWp_x7i-O3evelPJh",
+      "parentCheckpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:0",
+      "ordinalWithinScope": 1,
+      "appRunOrdinal": 1,
+      "ref": "refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/1",
+      "status": "error",
+      "files": [],
+      "capturedAt": "1970-01-01T00:00:01.000Z"
+     },
+     {
+      "id": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:2",
+      "threadId": "thread:t",
+      "scopeId": "checkpoint-scope:thread:thread%3At:name:root",
+      "runId": "run:thread:thread%3At:ordinal:2",
+      "nodeId": "node:run:tKwvCq3We_eRIc4nK_yMFm",
+      "parentCheckpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:1",
+      "ordinalWithinScope": 2,
+      "appRunOrdinal": 2,
+      "ref": "refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/2",
+      "status": "ready",
+      "files": [],
+      "capturedAt": "1970-01-01T00:00:02.000Z"
+     }
+    ],
+    "contextHandoffs": [],
+    "contextTransfers": []
+   }
+  },
+  "tables": {
+   "task_folders": [
+    {
+     "root": "/worktrees/task",
+     "real_root": "/worktrees/task",
+     "project_id": "project:p",
+     "project_root": "/shop",
+     "anchor": "/shop",
+     "project_path": "/worktrees/task/shop",
+     "project_is_worktree": 0,
+     "repositories_json": "[{\"name\":\"api\",\"repositoryPath\":\"/api\",\"worktreePath\":\"/worktrees/task/api\"}]",
+     "created_at": "1970-01-01T00:00:00.000Z",
+     "base_branch": null
+    }
+   ]
+  }
+ },
+ "reads": [
+  {
+   "method": "getThreadRecords",
+   "args": [
+    "thread:t",
+    [
+     "providerThreads",
+     "checkpoints",
+     "checkpointScopes",
+     "runs",
+     "providerTurns",
+     "attempts"
+    ],
+    {
+     "turnItemTypes": [],
+     "messageRoles": [
+      "user"
+     ]
+    }
+   ],
+   "result": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:t",
+     "projectId": "project:p",
+     "title": "Title",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "/worktrees/task/shop",
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:t"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:02.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": "1970-01-01T00:00:00.999Z",
+     "deletedAt": null
+    },
+    "providerThreads": [
+     {
+      "id": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": "provider-session:provider-instance:claudeAgent:thread:thread%3At:f2604e9d-55b7-45de-a716-838867faae7e",
+      "appThreadId": "thread:t",
+      "ownerNodeId": null,
+      "nativeThreadRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native:claudeAgent:thread:t",
+       "strength": "strong"
+      },
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 2,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "contextUsage": null,
+      "nativeMetadata": null,
+      "goal": null,
+      "createdAt": "1970-01-01T00:00:01.000Z",
+      "updatedAt": "1970-01-01T00:00:02.000Z"
+     }
+    ],
+    "checkpoints": [
+     {
+      "id": "checkpoint:api:1",
+      "threadId": "thread:t",
+      "scopeId": "checkpoint-scope:thread:thread%3At:name:repository%3A%2Fapi",
+      "runId": null,
+      "nodeId": "node:run:EaE2LxWp_x7i-O3evelPJh",
+      "parentCheckpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:0",
+      "ordinalWithinScope": 1,
+      "appRunOrdinal": null,
+      "ref": "refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/1",
+      "status": "ready",
+      "files": [],
+      "capturedAt": "1970-01-01T00:00:01.000Z"
+     },
+     {
+      "id": "checkpoint:api:2",
+      "threadId": "thread:t",
+      "scopeId": "checkpoint-scope:thread:thread%3At:name:repository%3A%2Fapi",
+      "runId": "run:thread:thread%3At:ordinal:2",
+      "nodeId": "node:run:tKwvCq3We_eRIc4nK_yMFm",
+      "parentCheckpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:1",
+      "ordinalWithinScope": 2,
+      "appRunOrdinal": null,
+      "ref": "refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/2",
+      "status": "ready",
+      "files": [],
+      "capturedAt": "1970-01-01T00:00:02.000Z"
+     },
+     {
+      "id": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:0",
+      "threadId": "thread:t",
+      "scopeId": "checkpoint-scope:thread:thread%3At:name:root",
+      "runId": null,
+      "nodeId": "node:run:EaE2LxWp_x7i-O3evelPJh",
+      "parentCheckpointId": null,
+      "ordinalWithinScope": 0,
+      "appRunOrdinal": null,
+      "ref": "refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/0",
+      "status": "ready",
+      "files": [],
+      "capturedAt": "1970-01-01T00:00:01.000Z"
+     },
+     {
+      "id": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:1",
+      "threadId": "thread:t",
+      "scopeId": "checkpoint-scope:thread:thread%3At:name:root",
+      "runId": "run:thread:thread%3At:ordinal:1",
+      "nodeId": "node:run:EaE2LxWp_x7i-O3evelPJh",
+      "parentCheckpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:0",
+      "ordinalWithinScope": 1,
+      "appRunOrdinal": 1,
+      "ref": "refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/1",
+      "status": "error",
+      "files": [],
+      "capturedAt": "1970-01-01T00:00:01.000Z"
+     },
+     {
+      "id": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:2",
+      "threadId": "thread:t",
+      "scopeId": "checkpoint-scope:thread:thread%3At:name:root",
+      "runId": "run:thread:thread%3At:ordinal:2",
+      "nodeId": "node:run:tKwvCq3We_eRIc4nK_yMFm",
+      "parentCheckpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:1",
+      "ordinalWithinScope": 2,
+      "appRunOrdinal": 2,
+      "ref": "refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/2",
+      "status": "ready",
+      "files": [],
+      "capturedAt": "1970-01-01T00:00:02.000Z"
+     }
+    ],
+    "checkpointScopes": [
+     {
+      "id": "checkpoint-scope:thread:thread%3At:name:root",
+      "threadId": "thread:t",
+      "runId": "run:thread:thread%3At:ordinal:2",
+      "nodeId": "node:run:tKwvCq3We_eRIc4nK_yMFm",
+      "parentScopeId": null,
+      "providerThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "kind": "root_run",
+      "ordinalWithinParent": 0,
+      "advancesAppRunCount": true,
+      "cwd": "/worktrees/task/shop",
+      "createdAt": "1970-01-01T00:00:02.000Z"
+     },
+     {
+      "id": "checkpoint-scope:thread:thread%3At:name:repository%3A%2Fapi",
+      "threadId": "thread:t",
+      "runId": "run:thread:thread%3At:ordinal:2",
+      "nodeId": "node:run:tKwvCq3We_eRIc4nK_yMFm",
+      "parentScopeId": "checkpoint-scope:thread:thread%3At:name:root",
+      "providerThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "kind": "manual",
+      "ordinalWithinParent": 0,
+      "advancesAppRunCount": true,
+      "cwd": "/worktrees/task/api",
+      "label": "api",
+      "repositoryPath": "/api",
+      "createdAt": "1970-01-01T00:00:02.000Z"
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread:thread%3At:ordinal:1",
+      "threadId": "thread:t",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "userMessageId": "message:thread:t:1",
+      "rootNodeId": "node:run:EaE2LxWp_x7i-O3evelPJh",
+      "activeAttemptId": "run-attempt:EaE2LxWp_x7i-O3evelPJh:1",
+      "status": "completed",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:01.000Z",
+      "startedAt": "1970-01-01T00:00:01.000Z",
+      "completedAt": "1970-01-01T00:00:01.000Z",
+      "checkpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:1",
+      "contextHandoffId": null
+     },
+     {
+      "id": "run:thread:thread%3At:ordinal:2",
+      "threadId": "thread:t",
+      "ordinal": 2,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      },
+      "providerThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "userMessageId": "message:thread:t:2",
+      "rootNodeId": "node:run:tKwvCq3We_eRIc4nK_yMFm",
+      "activeAttemptId": "run-attempt:tKwvCq3We_eRIc4nK_yMFm:1",
+      "status": "completed",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:02.000Z",
+      "startedAt": "1970-01-01T00:00:02.000Z",
+      "completedAt": "1970-01-01T00:00:02.000Z",
+      "checkpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:2",
+      "contextHandoffId": null
+     }
+    ],
+    "providerTurns": [
+     {
+      "id": "provider-turn:run-attempt:EaE2LxWp_x7i-O3evelPJh:1",
+      "providerThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "nodeId": "node:run:EaE2LxWp_x7i-O3evelPJh",
+      "runAttemptId": "run-attempt:EaE2LxWp_x7i-O3evelPJh:1",
+      "nativeTurnRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native:run-attempt:EaE2LxWp_x7i-O3evelPJh:1",
+       "strength": "strong"
+      },
+      "ordinal": 1,
+      "status": "completed",
+      "startedAt": "1970-01-01T00:00:01.000Z",
+      "completedAt": "1970-01-01T00:00:01.000Z"
+     },
+     {
+      "id": "provider-turn:run-attempt:tKwvCq3We_eRIc4nK_yMFm:1",
+      "providerThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "nodeId": "node:run:tKwvCq3We_eRIc4nK_yMFm",
+      "runAttemptId": "run-attempt:tKwvCq3We_eRIc4nK_yMFm:1",
+      "nativeTurnRef": {
+       "driver": "claudeAgent",
+       "nativeId": "native:run-attempt:tKwvCq3We_eRIc4nK_yMFm:1",
+       "strength": "strong"
+      },
+      "ordinal": 2,
+      "status": "completed",
+      "startedAt": "1970-01-01T00:00:02.000Z",
+      "completedAt": "1970-01-01T00:00:02.000Z"
+     }
+    ],
+    "attempts": [
+     {
+      "id": "run-attempt:EaE2LxWp_x7i-O3evelPJh:1",
+      "nativeThreadId": "native:claudeAgent:thread:t",
+      "runId": "run:thread:thread%3At:ordinal:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:run:EaE2LxWp_x7i-O3evelPJh",
+      "providerInstanceId": "claudeAgent",
+      "providerThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "providerTurnId": null,
+      "reason": "initial",
+      "status": "completed",
+      "startedAt": "1970-01-01T00:00:01.000Z",
+      "completedAt": "1970-01-01T00:00:01.000Z",
+      "startedModes": {
+       "runtimeMode": "full-access",
+       "interactionMode": "default"
+      }
+     },
+     {
+      "id": "run-attempt:tKwvCq3We_eRIc4nK_yMFm:1",
+      "nativeThreadId": "native:claudeAgent:thread:t",
+      "runId": "run:thread:thread%3At:ordinal:2",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:run:tKwvCq3We_eRIc4nK_yMFm",
+      "providerInstanceId": "claudeAgent",
+      "providerThreadId": "provider-thread:iSrxVY1mouo5O3B4vb2ZEx",
+      "providerTurnId": null,
+      "reason": "initial",
+      "status": "completed",
+      "startedAt": "1970-01-01T00:00:02.000Z",
+      "completedAt": "1970-01-01T00:00:02.000Z",
+      "startedModes": {
+       "runtimeMode": "full-access",
+       "interactionMode": "default"
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "result": {
+  "error": {
+   "tag": "OrchestratorDispatchError",
+   "message": "Failed to dispatch orchestration command checkpoint.rollback (command:rollback).",
+   "cause": "Checkpoint checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:1 is error and cannot be restored.",
+   "fields": {
+    "commandId": "command:rollback",
+    "commandType": "checkpoint.rollback"
+   }
+  }
+ },
+ "plan": null,
+ "events": [],
+ "effects": [],
+ "cancelled": [],
+ "receipt": {
+  "command_id": "command:rollback",
+  "aggregate_kind": "thread",
+  "aggregate_id": "thread:t",
+  "accepted_at": "1970-01-01T00:00:02.000Z",
+  "result_sequence": 46,
+  "status": "rejected",
+  "error": "Checkpoint checkpoint:scope:checkpoint-scope%3Athread%3Athread%253At%3Aname%3Aroot:name:1 is error and cannot be restored.",
+  "command_type": "checkpoint.rollback"
+ },
+ "later": {
+  "events": [],
+  "effects": []
+ }
+}

@@ -208,6 +208,7 @@ impl Events {
     pub(super) fn start_again(&mut self, now: Timestamp, step: &mut Step) {
         let due: Vec<String> = { self.turns.iter() }
             .filter(|(_, turn)| turn.phase == Phase::Active && !turn.interrupting)
+            .filter(|(_, turn)| !self.goals.is_stopping(&turn.native_thread))
             .filter(|(_, turn)| {
                 { turn.again.as_ref() }.is_some_and(|again| again.due <= now.epoch_millis())
             })

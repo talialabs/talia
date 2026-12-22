@@ -629,7 +629,7 @@ const deleted = [
   "home/muse-home/sessions/ms-2/session.jsonl",
   "home/.gemini/antigravity-cli/conversations/s2.db",
 ];
-const keptAccounts = Object.fromEntries(["claudeAgent", "second", "codex", "pi", "grok", "muse", "antigravity"].map((name) => [name, accounts[name]]));
+const keptAccounts = Object.fromEntries(["claudeAgent", "second", "codex", "pi", "grok", "muse", "antigravity", "opencode"].map((name) => [name, accounts[name]]));
 const year = { sinceDay: "2026-08-01", untilDay: "2026-12-31", timeZone: "UTC" };
 
 /** `days` of retention on the test's clock, on this one. */
@@ -652,7 +652,7 @@ async function kept() {
   const all = await restarted("unlimited", { ...year, awaitRefresh: true });
   const saved = {};
   // What changed since the last full write is in a second file.
-  for (const name of ["usage-scan-cache-v21.json", "usage-scan-cache-v21.json.changes", "usage-antigravity-cache-v1.json"]) {
+  for (const name of ["usage-scan-cache-v21.json", "usage-scan-cache-v21.json.changes", "usage-antigravity-cache-v1.json", "usage-opencode-cache-v1.json"]) {
     const file = path.join(base, "userdata", name);
     if (fs.existsSync(file)) saved[name] = blank(JSON.parse(fs.readFileSync(file, "utf8")));
   }
@@ -675,6 +675,122 @@ async function kept() {
   return { files: old, oldDays: OLD, deleted, accounts: keptAccounts, saved, answers };
 }
 
+/**
+ * Codex requests whose rollout says no speed, and the turns in the server's own
+ * history that may tell it: the selection of the attempt's first running event.
+ */
+const asked = (options, model = "gpt-speedy") => ({ instanceId: "codex", model, options });
+const fast = [{ id: "serviceTier", value: "fast" }];
+/** name, what the first running event asked, and what differs from the plain case. */
+const turns = [
+  ["fast", asked(fast)],
+  ["mode", asked([{ id: "fastMode", value: true }])],
+  ["ultra", asked([{ id: "serviceTier", value: "ultrafast" }])],
+  ["other-model", asked(fast, "gpt-test")],
+  ["twice", asked(fast), { copies: 2 }],
+  ["other-thread", asked(fast), { native: "someone-else" }],
+  ["later", asked([]), { later: asked(fast) }],
+  ["no-selection", undefined, { later: asked(fast) }],
+  ["not-text", asked([{ id: "serviceTier", value: true }, { id: "fastMode", value: true }])],
+  ["told", asked(fast), { rollout: "default" }],
+  ["elsewhere", asked(fast), { provider: "azure" }],
+  ["unknown", undefined, { absent: true }],
+];
+
+function history() {
+  const rollouts = {};
+  const statements = [];
+  const text = (value) => `'${JSON.stringify(value).replaceAll("'", "''")}'`;
+  turns.forEach(([name, selection, more = {}], index) => {
+    const session = `own-${name}`;
+    const size = 1000 * 2 ** index;
+    rollouts[`home/codex-own/sessions/2026/12/11/${name}.jsonl`] = lines(
+      meta("12:00:00", session, { model_provider: more.provider ?? "openai" }),
+      { timestamp: at("12:00:01"), type: "turn_context", payload: { model: "gpt-speedy", turn_id: `turn-${name}` } },
+      ...(more.rollout ? [tier("12:00:02", more.rollout)] : []),
+      count("12:00:03", used3(size, size / 10), used3(size, size / 10)),
+    );
+    if (more.absent) return;
+    for (let copy = 0; copy < (more.copies ?? 1); copy++) {
+      const id = `${name}-${copy}`;
+      statements.push(
+        `INSERT INTO orchestration_v2_projection_provider_turns (provider_turn_id, thread_id, provider_thread_id, node_id, run_attempt_id, ordinal, status, payload_json) VALUES ('pt-${id}', 'th-${id}', 'pth-${id}', 'n-${id}', 'a-${id}', 1, 'completed', ${text({ nativeTurnRef: { driver: "codex", nativeId: `turn-${name}` } })})`,
+        `INSERT INTO orchestration_v2_projection_run_attempts (attempt_id, thread_id, run_id, attempt_ordinal, root_node_id, provider, provider_thread_id, provider_turn_id, status, payload_json) VALUES ('a-${id}', 'th-${id}', 'r-${id}', 1, 'n-${id}', 'codex', 'pth-${id}', 'pt-${id}', 'completed', ${text({ nativeThreadId: more.native ?? session })})`,
+      );
+      [selection, more.later].forEach((modelSelection, version) => {
+        if (version === 1 && more.later === undefined) return;
+        const payload = { id: `r-${id}`, status: "running", activeAttemptId: `a-${id}`, ...(modelSelection ? { modelSelection } : {}) };
+        statements.push(
+          `INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id, stream_version, event_type, occurred_at, actor_kind, payload_json, metadata_json, application_event_version) VALUES ('e-${id}-${version}', 'thread', 'th-${id}', ${version + 1}, 'run.updated', '${at("12:00:00")}', 'server', ${text(payload)}, '{}', 2)`,
+        );
+      });
+    }
+  });
+  return { rollouts, statements };
+}
+
+async function speeds() {
+  const { rollouts, statements } = history();
+  for (const [name, text] of Object.entries(rollouts)) write(name, text);
+  const accounts = { "codex-own": { driver: "codex", usageAccess: "allowed", config: { homePath: "~/codex-own" } } };
+  write("base/userdata/settings.json", JSON.stringify({ enableProviderUpdateChecks: false, providerInstances: fill(accounts), ...settings }));
+  const call = await start();
+  // Written once the server runs: it must not try to project these events.
+  const database = new DatabaseSync(path.join(base, "userdata/statev2.sqlite"));
+  database.exec("PRAGMA busy_timeout = 5000");
+  for (const statement of statements) database.exec(statement);
+  database.close();
+  const input = { sinceDay: "2026-12-11", untilDay: "2026-12-11", timeZone: "UTC", awaitRefresh: true };
+  const exit = await call("server.getUsageSummary", input);
+  if (exit._tag !== "Success") throw new Error(`speeds: ${JSON.stringify(exit)}`);
+  await stop();
+  return { files: rollouts, statements, accounts, input, exit: settled(blank(exit)) };
+}
+
+/**
+ * Upstream's names for folders of a Windows drive, seen from WSL: a folder here
+ * stands for the drive's mount point.
+ */
+async function physical() {
+  const { readPhysicalSourceId } = await import(path.join(upstream, "apps/server/src/usage/usageTranscriptReader.ts"));
+  const drive = path.join(root, "drive c");
+  const folders = [
+    "drive c/Users/User/.claude/projects",
+    "drive c/Twice/a",
+    "drive c/twice/a",
+    "drive c/Linux/disk/a",
+    "one/Users",
+    "share/Users",
+    "rootless/a",
+  ].map((name) => path.join(root, name));
+  for (const folder of folders) fs.mkdirSync(folder, { recursive: true });
+  const escaped = (name) => path.join(root, name).replaceAll(" ", "\\040");
+  const drvfs = (id, mountRoot, name, source, letters) =>
+    `${id} 24 0:61 ${mountRoot} ${escaped(name)} rw,noatime shared:2 - 9p ${source} rw,dirsync,aname=drvfs;path=${letters};uid=1000,trans=fd`;
+  const mounts = [
+    "24 1 8:32 / / rw,relatime shared:1 - ext4 /dev/sdc rw,discard",
+    drvfs(81, "/", "drive c", "C:\\134", "C:\\"),
+    `82 81 8:48 / ${escaped("drive c/Linux")} rw - ext4 /dev/sdd rw`,
+    `83 24 0:62 / ${escaped("one")} rw - drvfs d: rw`,
+    drvfs(84, "/", "share", "server", "\\\\server\\share"),
+    drvfs(85, "/deep/er", "rootless", "E:\\134", "e:"),
+  ].join("\n");
+  const scope = "0123456789abcdef0123456789abcdef";
+  const info = path.join(root, "mountinfo");
+  fs.writeFileSync(info, mounts);
+  const asked = [
+    ...folders,
+    `${drive}/users/user/.CLAUDE/projects`,
+    `${drive}/TWICE/a`,
+    `${drive}/nothing/here`,
+    drive,
+    path.join(root, "base"),
+  ];
+  const cases = [];
+  for (const dir of asked) cases.push([dir, (await readPhysicalSourceId(dir, scope, "linux", info)) ?? null]);
+  return blank({ folders, mounts, scope, cases });
+}
+
 async function main() {
   const call = await start();
 
@@ -687,7 +803,8 @@ async function main() {
     if (again.value.notModified !== true || again.value.buckets.length > 0) throw new Error(`${name}: no revision`);
   }
   await stop();
-  const recorded = { files, programs, compressed, databases, prices, accounts, settings, answers, kept: await kept() };
+  const overRestarts = await kept();
+  const recorded = { files, programs, compressed, databases, prices, accounts, settings, answers, kept: overRestarts, speeds: await speeds(), physical: await physical() };
   fs.writeFileSync(path.join(import.meta.dirname, "../fixtures/usage.json"), `${JSON.stringify(recorded, null, 1)}\n`);
 }
 

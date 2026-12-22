@@ -8,10 +8,11 @@ use std::rc::Rc;
 
 use rune::{Key, KeyEvent};
 use serde_json::{Value, json};
+use talia_native_client::connection::State as Connection;
 use talia_native_client::terminal::{
     self as wire, Heard, Input, Listed, Mods, Place, Pointer, Screen, Select, Size, Status, Vt,
 };
-use talia_native_client::{Call, Follow, News, Refusal};
+use talia_native_client::{Call, Follow, NOT_REACHED, News, Refusal};
 
 use super::Main;
 use super::right::Surface;
@@ -160,7 +161,18 @@ impl Main {
     /// What a terminal's tab says: the program that runs in it, or its number.
     #[must_use]
     pub fn terminal_title(&self, terminal: &str) -> String {
-        let thread = self.thread_id().unwrap_or_default();
+        self.title_of(self.thread_id().unwrap_or_default(), terminal)
+    }
+
+    /// What the terminal that the question is about is called. It can be of another thread than
+    /// the open one.
+    #[must_use]
+    pub fn closing_title(&self) -> Option<String> {
+        let (thread, terminal) = self.terminal.closing.as_ref()?;
+        Some(self.title_of(thread, terminal))
+    }
+
+    fn title_of(&self, thread: &str, terminal: &str) -> String {
         let listed = { self.terminal.listed.iter() }
             .find(|one| one.thread_id == thread && one.terminal_id == terminal);
         wire::label(terminal, listed)
@@ -327,11 +339,20 @@ impl Main {
             }
             News::Ended(Some(refusal)) => main.terminal_failed(&of, &refusal),
             // The server does not open again what was closed.
-            News::Ended(None) => main.drop_surface(&of.0, &Surface::Terminal(of.1.clone()).id()),
+            News::Ended(None) => main.terminal_gone(&of),
         });
         if let Some(term) = self.term_mut(&id) {
             term.stream = Some(number);
         }
+    }
+
+    /// The server closed the shell itself, as it does when a thread is settled. It keeps the
+    /// history then, so it is not told to close it.
+    fn terminal_gone(&mut self, id: &Id) {
+        if let Some(term) = self.term_mut(id) {
+            term.opened = false;
+        }
+        self.drop_surface(&id.0, &Surface::Terminal(id.1.clone()).id());
     }
 
     fn terminal_failed(&mut self, id: &Id, refusal: &Refusal) {
@@ -373,8 +394,12 @@ impl Main {
             }
             Heard::Output(data) => reply = term.vt.feed(&data),
             Heard::Cleared(pending) => term.vt.restart(&pending),
+            Heard::Closed => {
+                self.terminal_gone(id);
+                return;
+            }
             // As in the web app, the tab of a shell that ended goes.
-            Heard::Exited | Heard::Closed => {
+            Heard::Exited => {
                 self.drop_surface(&id.0, &Surface::Terminal(id.1.clone()).id());
                 return;
             }
@@ -745,22 +770,41 @@ impl Main {
         }
     }
 
-    /// Closing this tab of the panel would end a shell: it is asked first. True when it is asked.
-    pub(super) fn asks_before_closing(&mut self, thread: &str, surface: &str) -> bool {
+    /// Closing this tab of the panel would end a shell, or one that is being opened, and clear its
+    /// history: it is asked first. Without a connection it is refused, as the shell could not be
+    /// ended and the tab is the way back to it. True when the tab is to stay.
+    pub(super) fn keeps_tab(&mut self, thread: &str, surface: &str) -> bool {
         let mut held = self.terminal.terms.iter();
         let open = held.find(|((of, id), term)| {
-            of == thread && term.opened && Surface::Terminal(id.clone()).id() == surface
+            let ends = term.opened || term.problem.is_none();
+            of == thread && ends && Surface::Terminal(id.clone()).id() == surface
         });
         let Some((id, _)) = open else {
             return false;
         };
-        self.terminal.closing = Some(id.clone());
+        let id = id.clone();
+        if !self.refuses_close() {
+            self.terminal.closing = Some(id);
+        }
         true
+    }
+
+    /// Says why, when a shell cannot be ended now.
+    fn refuses_close(&mut self) -> bool {
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        if !connected {
+            self.notice = Some(
+                "Not connected: the terminal stays open until its shell can be ended.".to_owned(),
+            );
+        }
+        !connected
     }
 
     /// "Confirm" of the question whether to close a terminal.
     pub fn confirm_close_terminal(&mut self) {
-        if let Some((thread, terminal)) = self.terminal.closing.take() {
+        if let Some((thread, terminal)) = self.terminal.closing.take()
+            && !self.refuses_close()
+        {
             self.drop_surface(&thread, &Surface::Terminal(terminal).id());
         }
     }
@@ -785,9 +829,15 @@ impl Main {
 
     fn end_shell(&mut self, id: &Id) {
         let payload = wire::close(&id.0, &id.1);
-        self.call(Call::read("terminal.close", payload), |main, answer| {
+        // Never sent twice: by then the id can be another client's new shell.
+        self.call(Call::change("terminal.close", payload), |main, answer| {
             if let Err(refusal) = answer {
-                main.notice = Some(refusal.text);
+                main.notice = Some(if refusal.tag == NOT_REACHED {
+                    "The server did not answer: the terminal's shell may still be running."
+                        .to_owned()
+                } else {
+                    refusal.text
+                });
             }
         });
     }

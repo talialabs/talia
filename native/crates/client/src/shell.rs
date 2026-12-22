@@ -16,6 +16,8 @@ pub struct ShellView {
     pub threads: Vec<Arc<ThreadRow>>,
     /// The whole list has arrived.
     pub loaded: bool,
+    /// How far into the server's events this is.
+    pub sequence: Option<i64>,
 }
 
 impl ShellView {
@@ -106,6 +108,8 @@ pub struct ThreadRow {
     /// It works in a worktree of its own, not in the project's folder.
     pub worktree: bool,
     pub project_id: String,
+    /// The lists show it: not a subagent, a side chat or a workflow's step.
+    pub listed: bool,
     /// The project's folder.
     pub root: String,
     /// The project's actions.
@@ -119,6 +123,8 @@ pub struct ThreadRow {
     /// When the running turn began.
     pub since: Option<Millis>,
     pub marks: Watermarks,
+    /// The pull request its card names.
+    pub pull: Option<crate::commits::pulls::PullRef>,
     /// Listed first, apart from how it is doing.
     pub pinned: bool,
     /// The user has it settled (`settledOverride`), so that it offers "Un-settle".
@@ -154,6 +160,7 @@ impl ThreadRow {
             cwd: String::new(),
             worktree: false,
             project_id: "p".to_owned(),
+            listed: true,
             root: String::new(),
             actions: Arc::default(),
             state,
@@ -162,6 +169,7 @@ impl ThreadRow {
             at,
             since: (state == ThreadState::Working).then_some(at),
             marks: Watermarks::default(),
+            pull: None,
             pinned: false,
             settled: false,
             can_archive: !matches!(state, ThreadState::Working | ThreadState::Starting),
@@ -300,7 +308,13 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             .unwrap_or_default(),
         Section::Settled => optional(thread.settled_at.as_ref()).unwrap_or(at),
     };
+    let pull = crate::commits::pulls::of_thread(
+        &thread.pull_requests,
+        thread.linked_pull_request.as_ref(),
+        thread.branch_pull_request.as_ref(),
+    );
     ThreadRow {
+        pull,
         id: thread.id.clone(),
         title: thread.title.clone(),
         project: project.map_or_else(String::new, |project| project.title.clone()),
@@ -319,6 +333,9 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             project.map_or_else(String::new, |project| project.workspace_root.clone())
         }),
         worktree: thread.worktree_path.is_some(),
+        listed: thread.lineage.relationship_to_parent.as_deref() != Some("subagent")
+            && thread.lineage.side_chat != Some(true)
+            && thread.lineage.workflow_step != Some(true),
         project_id: thread.project_id.clone(),
         root: project.map_or_else(String::new, |project| project.workspace_root.clone()),
         actions: project.map_or_else(Arc::default, |project| {
@@ -378,6 +395,8 @@ fn model_name(model: &str) -> String {
 #[derive(Default)]
 pub struct ShellFold {
     sequence: Option<i64>,
+    /// The sequence before the first item that could not be read, since the last snapshot.
+    unread: Option<i64>,
     projects: Vec<Arc<Project>>,
     threads: HashMap<String, Thread>,
     rows: HashMap<String, Arc<ThreadRow>>,
@@ -447,6 +466,21 @@ impl ShellFold {
         }
     }
 
+    /// An item of the stream could not be read: what comes after it may be incomplete. True for
+    /// the first one since the last snapshot, on which the list is asked for anew.
+    pub fn unread(&mut self) -> bool {
+        let first = self.unread.is_none();
+        self.unread.get_or_insert(self.sequence.unwrap_or(0));
+        first
+    }
+
+    /// Where a new subscription goes on from. A list with a hole in it is asked for whole, so
+    /// that a snapshot mends it.
+    #[must_use]
+    pub fn resume_after(&self) -> Option<i64> {
+        self.sequence.filter(|_| self.unread.is_none())
+    }
+
     fn is_new(&mut self, sequence: i64) -> bool {
         let new = self.sequence.is_none_or(|known| sequence > known);
         if new {
@@ -457,6 +491,7 @@ impl ShellFold {
 
     fn restore(&mut self, snapshot: ShellSnapshot) {
         self.sequence = Some(snapshot.snapshot_sequence);
+        self.unread = None;
         self.projects = snapshot.projects.into_iter().map(Arc::new).collect();
         self.threads = snapshot
             .threads
@@ -512,6 +547,8 @@ impl ShellFold {
             projects: self.projects.clone(),
             threads,
             loaded: self.sequence.is_some(),
+            // As far as everything is known: the server then refuses to delete what was not.
+            sequence: self.unread.or(self.sequence),
         }
     }
 }
@@ -547,6 +584,36 @@ mod tests {
             "latestUserMessageAt": format!("2026-12-21T10:{minute:02}:00.000Z"),
             "latestRunRequestedAt": format!("2026-12-21T10:{minute:02}:00.000Z"),
         })
+    }
+
+    #[test]
+    fn what_could_not_be_read_is_not_counted_as_seen() {
+        let snapshot = |sequence| {
+            item(json!({"kind": "snapshot", "snapshot": {
+                "schemaVersion": 1, "snapshotSequence": sequence, "archivedThreads": [],
+                "projects": [], "threads": [],
+            }}))
+        };
+        let update = |sequence| {
+            item(
+                json!({"kind": "thread.updated", "sequence": sequence, "location": "active",
+                "thread": thread("one", 1, "idle")}),
+            )
+        };
+        let mut fold = ShellFold::default();
+        fold.apply(snapshot(10));
+        assert_eq!(fold.resume_after(), Some(10));
+        // Asked for anew once, and from the start.
+        assert!(fold.unread());
+        assert_eq!(fold.resume_after(), None);
+        assert!(fold.apply(update(12)));
+        assert!(!fold.unread());
+        // The list goes on from 12, and vouches only for what came before the gap.
+        assert_eq!(fold.sequence(), Some(12));
+        assert_eq!(fold.view().sequence, Some(10));
+        fold.apply(snapshot(20));
+        assert_eq!(fold.view().sequence, Some(20));
+        assert_eq!(fold.resume_after(), Some(20));
     }
 
     #[test]

@@ -19,11 +19,16 @@ use tokio_util::sync::CancellationToken;
 
 const RECORDED: &str = include_str!("../upstream/expected/purge.json");
 
-async fn store_with(rows: &Value) -> (Store, TempDir) {
+pub(crate) async fn store_with(rows: &Value) -> (Store, TempDir) {
     let directory = TempDir::new().unwrap();
     let store = Store::open(Options::new(StateDir::new(directory.path())))
         .await
         .unwrap();
+    insert(&store, rows).await;
+    (store, directory)
+}
+
+pub(crate) async fn insert(store: &Store, rows: &Value) {
     let rows = rows.as_array().unwrap().clone();
     store
         .write(move |tx| -> Result<(), talia_store::Error> {
@@ -46,11 +51,10 @@ async fn store_with(rows: &Value) -> (Store, TempDir) {
         })
         .await
         .unwrap();
-    (store, directory)
 }
 
 /// Every table's rows, as the recorder selects them.
-async fn dump(store: &Store, tables: &Map<String, Value>) -> Map<String, Value> {
+pub(crate) async fn dump(store: &Store, tables: &Map<String, Value>) -> Map<String, Value> {
     let tables = tables.clone();
     store
         .read(move |conn| -> Result<_, talia_store::Error> {
@@ -154,10 +158,10 @@ async fn a_fork_and_an_open_task_keep_what_they_show() {
 }
 
 /// The store and the clock, for the feature, and what it registered.
-struct Host {
-    store: Store,
-    env: Env,
-    effects: Mutex<Option<Need<EffectTable>>>,
+pub(crate) struct Host {
+    pub store: Store,
+    pub env: Env,
+    pub effects: Mutex<Option<Need<EffectTable>>>,
 }
 
 impl Feature for Host {
@@ -209,12 +213,13 @@ async fn the_feature_purges_on_request_and_by_itself() {
             hook(stop.clone()).await.unwrap();
         }
     }
-    while clock.sleepers() == 0 {
+    // One for the log, one for the effects.
+    while clock.sleepers() < 2 {
         tokio::task::yield_now().await;
     }
     clock.advance(Duration::from_secs(60)).await;
     // It sleeps again once the sweep is done.
-    while clock.sleepers() == 0 {
+    while clock.sleepers() < 2 {
         tokio::task::yield_now().await;
     }
     assert_eq!(messages(&store, "thread:done").await, 0);
