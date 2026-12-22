@@ -301,8 +301,14 @@ const gate = `${process.env.PARITY_CLAUDE_LOG}.go`;
 // the next arrives, so both servers record them in the same order.
 const beat = () => delay(Number(process.env.PARITY_BEAT_MS ?? 150));
 
+// A moved thread's history is quoted above its new message: only what is new
+// says what the turn does.
+const newlySaid = (prompt) =>
+  prompt.includes("item=thread-import:v1:") ? prompt.slice(prompt.lastIndexOf("\nUser message:\n") + 1) : prompt;
+
 async function turn(prompt) {
-  if (/PARITY WAIT\b/.test(prompt)) {
+  const said = newlySaid(prompt);
+  if (/PARITY WAIT\b/.test(said)) {
     while (!existsSync(gate)) await delay(20);
     rmSync(gate, { force: true });
   }
@@ -329,10 +335,10 @@ async function turn(prompt) {
   }
   await beat();
   // A result quotes the task, which may hold a word of its own.
-  const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(prompt);
-  const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(prompt);
-  const call = /PARITY CALL (\w+) ([\s\S]*)/.exec(prompt);
-  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT)\b/.exec(prompt)?.[1];
+  const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(said);
+  const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(said);
+  const call = /PARITY CALL (\w+) ([\s\S]*)/.exec(said);
+  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT)\b/.exec(said)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
     const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
@@ -340,7 +346,7 @@ async function turn(prompt) {
     const none = { input_tokens: 0, output_tokens: 0 };
     await finish("", { own: { local_command: "compact", num_turns: 0, stop_reason: null, usage: none } });
   } else if (word === "COMPACT") {
-    await compact("auto", /PARITY REFUSED\b/.test(prompt) ? "too_few_groups" : undefined);
+    await compact("auto", /PARITY REFUSED\b/.test(said) ? "too_few_groups" : undefined);
     await text("Going on.");
     await finish("Going on.");
   } else if (result) {
@@ -417,7 +423,7 @@ async function turn(prompt) {
     writeFileSync(input.file_path, input.content);
     toolResult(id, "File created successfully", false);
     await beat();
-    if (/PARITY HOLD\b/.test(prompt)) {
+    if (/PARITY HOLD\b/.test(said)) {
       held = true;
       await text("Holding until interrupted.");
       return;

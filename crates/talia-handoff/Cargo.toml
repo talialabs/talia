@@ -1,0 +1,13 @@
+[package]
+name = "talia-handoff"
+version = "0.0.0"
+description = "Moving a thread to a linked environment, with its history and its uncommitted work"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
