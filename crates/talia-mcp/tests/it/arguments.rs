@@ -108,3 +108,26 @@ fn a_models_options_are_a_list_of_choices() {
     assert_eq!(accepted["modelSelection"]["options"], choices);
     assert!(send(serde_json::json!([{ "id": "effort" }])).is_err());
 }
+
+/// The app shows no thread that holds an attachment beyond these limits.
+#[test]
+fn an_attachment_keeps_to_the_limits_of_its_kind() {
+    let send = DEFINITIONS
+        .iter()
+        .find(|it| it.name == "t3_thread_send_attachments")
+        .unwrap();
+    let check = |kind: &str, name: &str, mime: &str, size: u64| {
+        let arguments = serde_json::json!({ "attachments": [{
+            "type": kind, "id": "pending-1", "name": name, "mimeType": mime, "sizeBytes": size,
+        }] });
+        send.check(arguments.as_object().cloned().unwrap())
+    };
+    assert!(check("image", "x.png", "IMAGE/png", 10 << 20).is_ok());
+    assert!(check("image", "x.png", "png", 1).is_err());
+    assert!(check("image", "x.png", "image/png", (10 << 20) + 1).is_err());
+    assert!(check("file", &"n".repeat(255), "text/plain", 20 << 20).is_ok());
+    assert!(check("file", &"n".repeat(256), "text/plain", 1).is_err());
+    assert!(check("file", "x", &"m".repeat(101), 1).is_err());
+    assert!(check("file", "x", "text/plain", 0).is_err());
+    assert!(check("file", "x", "text/plain", (50 << 20) + 1).is_err());
+}
