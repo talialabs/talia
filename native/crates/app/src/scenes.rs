@@ -20,7 +20,9 @@ use talia_native_client::vcs::Changes;
 use talia_native_client::wire::ContextUsage;
 use talia_native_client::{View, wire};
 
+use crate::app::right::Surface;
 use crate::app::{App, Main, Pairing, Screen, Server};
+use crate::settings_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -32,6 +34,13 @@ pub type Scene = fn(&mut App);
 pub const ALL: &[(&str, Scene)] = &[
     ("light", |app| tools(app, false)),
     ("dark", |app| tools(app, true)),
+    ("limits", |app| settings_scenes::limits(app, false, 46)),
+    ("limits-low", |app| settings_scenes::limits(app, false, 86)),
+    ("limits-low-dark", |app| {
+        settings_scenes::limits(app, true, 86)
+    }),
+    ("panel", |app| panel(app, false)),
+    ("panel-dark", |app| panel(app, true)),
     ("tools", |app| {
         let mut items = work("r1");
         items.push(answer(
@@ -235,6 +244,7 @@ fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
         loaded: true,
         problem: None,
         queued: Arc::default(),
+        turns: Arc::default(),
     }
 }
 
@@ -361,10 +371,18 @@ fn work(run: &str) -> Vec<Arc<Item>> {
     ]
 }
 
-fn tools(app: &mut App, dark: bool) {
+pub(crate) fn tools(app: &mut App, dark: bool) {
     let mut items = work("r1");
     items.push(answer("answer", "r1", FIXED));
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+}
+
+/// The panel beside the thread, at the changes.
+fn panel(app: &mut App, dark: bool) {
+    tools(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_surface(Surface::Diff);
+    }
 }
 
 /// The card with the project's actions, one of them run.

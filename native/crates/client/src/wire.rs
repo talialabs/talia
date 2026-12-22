@@ -219,6 +219,8 @@ pub struct Projection {
     #[serde(default)]
     pub provider_turns: Vec<ProviderTurn>,
     #[serde(default)]
+    pub checkpoints: Vec<crate::changes::Checkpoint>,
+    #[serde(default)]
     pub runtime_requests: Vec<RuntimeRequest>,
 }
 

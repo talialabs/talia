@@ -4,8 +4,9 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use crate::changes;
 use crate::requests::Reply;
-use crate::thread::{Item, Kind, Older, RunStatus, RunTimes, ThreadView};
+use crate::thread::{Item, Kind, Older, RunStatus, RunTimes, ThreadView, Tool};
 use crate::time::{Millis, duration};
 use crate::work::{self, Sign};
 
@@ -38,6 +39,8 @@ pub enum Row {
         key: String,
         label: String,
         open: bool,
+        /// The lines the turn added and removed.
+        diff: Option<(u64, u64)>,
     },
     /// A turn runs; since when, and since when it has waited for the user.
     Working {
@@ -110,7 +113,11 @@ pub fn rows(thread: &ThreadView, open: &HashSet<String>, asks: bool) -> Vec<Row>
             }
             _ => false,
         });
-        segment_rows(&mut rows, segment, run, latest, continued, open);
+        // The turn's lines stand at its first fold.
+        let diff = run.filter(|_| !continued).and_then(|run| {
+            changes::lines(&thread.turns, &run.id).or_else(|| edited(thread, &run.id))
+        });
+        segment_rows(&mut rows, segment, run, latest, continued, open, diff);
     }
     if let Some(run) = latest.filter(|run| run.status == RunStatus::Running) {
         // It heads the turn: under the message that began it, above the work, as in the web app.
@@ -210,6 +217,23 @@ fn push_steps(rows: &mut Vec<Row>, steps: &mut Vec<Arc<Item>>, live: bool, open:
     steps.clear();
 }
 
+/// What the provider says its edits of a run changed, for a turn without a checkpoint.
+fn edited(thread: &ThreadView, run: &str) -> Option<(u64, u64)> {
+    let mut total = (0, 0);
+    let items = thread.items.iter();
+    for item in items.filter(|item| item.run.as_deref() == Some(run)) {
+        if let Kind::Tool(Tool {
+            lines: Some((added, removed)),
+            ..
+        }) = item.kind
+        {
+            total.0 += u64::try_from(added).unwrap_or(0);
+            total.1 += u64::try_from(removed).unwrap_or(0);
+        }
+    }
+    (total != (0, 0)).then_some(total)
+}
+
 /// The last thing the agent said in each turn, once the turn no longer runs
 /// (`deriveTerminalAssistantMessageIds`).
 fn mark_answers(rows: &mut [Row], thread: &ThreadView) {
@@ -249,6 +273,7 @@ fn segment_rows(
     latest: Option<&RunTimes>,
     continued: bool,
     open: &HashSet<String>,
+    diff: Option<(u64, u64)>,
 ) {
     let all = |rows: &mut Vec<Row>| rows.extend(segment.iter().cloned().map(Row::Item));
     let is_latest = run.is_some() && run.map(|run| &run.id) == latest.map(|run| &run.id);
@@ -293,6 +318,7 @@ fn segment_rows(
         key,
         label,
         open: is_open,
+        diff,
     });
     for (index, item) in segment.iter().enumerate() {
         if is_open || !hides(index) {
@@ -328,7 +354,7 @@ fn fold_label(segment: &[Arc<Item>], run: Option<&RunTimes>, continued: bool) ->
 mod tests {
     use super::*;
     use crate::requests::{Approval, Waiting};
-    use crate::thread::{Status, Tool, ToolKind};
+    use crate::thread::{Status, ToolKind};
 
     fn item(id: &str, run: &str, kind: Kind) -> Arc<Item> {
         Arc::new(Item {
@@ -376,6 +402,7 @@ mod tests {
     fn thread(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
         ThreadView {
             context: None,
+            turns: Arc::default(),
             id: "t".into(),
             items: items.into(),
             runs: runs
