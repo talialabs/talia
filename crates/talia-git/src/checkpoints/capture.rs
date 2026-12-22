@@ -2,6 +2,37 @@
 
 use super::*;
 
+const GITLINK: &str = "160000";
+
+/// A path of a commit that an index lacks or has as something else.
+struct Missing {
+    mode: String,
+    oid: String,
+    /// Relative to the folder.
+    name: String,
+    is_gone: bool,
+}
+
+/// What a restore of `missing` removes to make room: a folder in the place of the
+/// file, or something else in the place of a folder above it.
+fn in_the_way(cwd: &Path, missing: &Missing) -> Option<String> {
+    let name = missing.name.as_str();
+    let ends = name.match_indices('/').map(|(at, _)| at);
+    for end in ends.chain([name.len()]) {
+        let kind = std::fs::symlink_metadata(cwd.join(&name[..end])).ok()?;
+        // A submodule goes into the folder that is there.
+        let has_room = if end == name.len() && missing.mode != GITLINK {
+            !kind.is_dir()
+        } else {
+            kind.is_dir()
+        };
+        if !has_room {
+            return Some(name[..end].to_owned());
+        }
+    }
+    None
+}
+
 impl GitDriver {
     async fn capture_config(&self, cwd: &Path) -> Result<Done> {
         self.vcs
@@ -212,7 +243,12 @@ impl GitDriver {
         let mark = mark_of(&all_moves, repo.head.as_deref());
         self.stage_with_recovery(&staging, &exclusions).await?;
         let ignored = match before {
-            Some(_) => self.ignored(&staging).await?,
+            Some(before) => {
+                if let Some(target) = &before.target {
+                    self.check_room(&staging, target, &exclusions).await?;
+                }
+                self.ignored(&staging).await?
+            }
             None => HashSet::new(),
         };
 
@@ -323,48 +359,63 @@ impl GitDriver {
         })
     }
 
+    /// What `target` has and the index lacks or has as something else.
+    async fn missing_of(
+        &self,
+        staging: &Staging<'_>,
+        target: &str,
+        exclusions: &[String],
+    ) -> Result<Vec<Missing>> {
+        let diff = [
+            "diff-index",
+            "--cached",
+            "--raw",
+            "--no-abbrev",
+            "--no-renames",
+            "--diff-filter=DT",
+            "--relative",
+            "-z",
+            target,
+            "--",
+            ".",
+        ];
+        let mut command = args([&INDEX_CONFIG, &diff]);
+        command.extend(exclusions.iter().map(OsString::from));
+        let missing = Invoke::new(CAPTURE, staging.cwd, command).env(&staging.env);
+        let missing = self.vcs.run(missing.max_output(usize::MAX)).await?;
+        // `:oldmode newmode oldoid newoid status` and the path, by turns.
+        let records = split_nul(&missing.stdout, false);
+        let missing = records
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .filter_map(|[head, name]| {
+                let fields: Vec<_> = head.trim_start_matches(':').split(' ').collect();
+                let [mode, _, oid, _, status] = fields[..] else {
+                    return None;
+                };
+                Some(Missing {
+                    mode: mode.to_owned(),
+                    oid: oid.to_owned(),
+                    name: name.clone(),
+                    is_gone: status == "D",
+                })
+            });
+        Ok(missing.collect())
+    }
+
     /// Adds the files of `target` that are there and that the index lacks. Git
     /// can ignore them by now, and `add` stages only tracked ones of those.
     async fn seed_target(&self, staging: &Staging<'_>, target: &str) -> Result<()> {
-        let missing = self
-            .vcs
-            .run(
-                Invoke::new(
-                    CAPTURE,
-                    staging.cwd,
-                    args([
-                        &INDEX_CONFIG,
-                        &[
-                            "diff-index",
-                            "--cached",
-                            "--raw",
-                            "--no-abbrev",
-                            "--no-renames",
-                            "--diff-filter=D",
-                            "--relative",
-                            "-z",
-                            target,
-                            "--",
-                            ".",
-                        ],
-                    ]),
-                )
-                .env(&staging.env)
-                .max_output(usize::MAX),
-            )
-            .await?;
-        // `:oldmode 000000 oldoid 0000 D` and the path, by turns.
-        let records = split_nul(&missing.stdout, false);
+        let missing = self.missing_of(staging, target, &[]).await?;
         let mut names = Vec::new();
-        for [head, name] in records.as_chunks::<2>().0 {
-            let mut fields = head.trim_start_matches(':').split(' ');
-            let (mode, oid) = (fields.next(), fields.nth(1));
-            let (Some(mode), Some(oid)) = (mode, oid) else {
-                continue;
-            };
+        for Missing {
+            mode, oid, name, ..
+        } in missing.into_iter().filter(|it| it.is_gone)
+        {
             // In place of a folder it would drop what the index has below it.
-            let there = tokio::fs::symlink_metadata(staging.cwd.join(name)).await;
-            if mode != "160000" && there.is_ok_and(|there| !there.is_dir()) {
+            let there = tokio::fs::symlink_metadata(staging.cwd.join(&name)).await;
+            if mode != GITLINK && there.is_ok_and(|there| !there.is_dir()) {
                 names.push(format!("{mode} {oid}\t{name}"));
             }
         }
@@ -377,6 +428,58 @@ impl GitDriver {
             .collect();
         self.index_info(CAPTURE, staging.cwd, &staging.env, input.as_bytes())
             .await
+    }
+
+    /// Fails when something that the snapshot lacks is where `target` has a file,
+    /// or a file where it has a folder. Git removes it to make room, also what it
+    /// ignores and whole repositories, and nothing could bring it back.
+    async fn check_room(
+        &self,
+        staging: &Staging<'_>,
+        target: &str,
+        exclusions: &[String],
+    ) -> Result<()> {
+        let missing = self.missing_of(staging, target, exclusions).await?;
+        let cwd = staging.cwd.to_owned();
+        let places = blocking(move || {
+            let places = missing.iter().filter_map(|it| in_the_way(&cwd, it));
+            Ok(places.collect::<BTreeSet<_>>())
+        });
+        let places = places
+            .await
+            .map_err(|source| storage(staging.cwd, "look at", source))?;
+        let places: Vec<_> = places.into_iter().collect();
+        for places in places.chunks(500) {
+            let of_places = |options: &[&str]| {
+                let mut command = args([&INDEX_CONFIG, &["ls-files", "-z"], options, &["--"]]);
+                command.extend(places.iter().map(|it| format!(":(literal){it}").into()));
+                command
+            };
+            let list = async |options: &[&str]| {
+                self.names(CAPTURE, staging.cwd, of_places(options), &staging.env)
+                    .await
+            };
+            let unsaved = list(&["--others"]).await?.into_iter().next();
+            // The snapshot has only the commit of a repository.
+            let repository = |entry: Vec<u8>| {
+                let name = entry.strip_prefix(b"160000 ")?;
+                let name = name.splitn(2, |byte| *byte == b'\t').last();
+                name.map(<[u8]>::to_vec)
+            };
+            let unsaved = match unsaved {
+                Some(name) => Some(name),
+                None => { list(&["--stage"]).await?.into_iter() }.find_map(repository),
+            };
+            if let Some(name) = unsaved {
+                let name = String::from_utf8_lossy(&name);
+                let detail = format!(
+                    "{} is in the way of what the checkpoint has there, and git does not track it. Move it to another place first",
+                    name.trim_end_matches('/')
+                );
+                return Err(Error::exit(CAPTURE, "git ls-files", staging.cwd, 1, detail));
+            }
+        }
+        Ok(())
     }
 
     pub(super) async fn prefix(&self, operation: &'static str, cwd: &Path) -> Result<String> {

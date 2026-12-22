@@ -8,7 +8,7 @@ use talia_contracts::{
     OrchestrationV2CheckpointStatus as Status, ThreadTurnRepositoryDiff as RepositoryDiff,
     TrimmedNonEmptyString,
 };
-use talia_git::{CheckpointDiff, DiffFormat, GitDriver, turn_start_ref};
+use talia_git::{CheckpointDiff, DiffFormat, GitDriver};
 use talia_model::*;
 
 use crate::Checkpoints;
@@ -92,22 +92,6 @@ impl OfRepositories<'_> {
         (from.id != to.id).then_some((from, to))
     }
 
-    /// One turn starts from the folder its agent saw, which an undo can have left
-    /// different from the turn before it.
-    async fn after_undo(&self, comparison: CheckpointDiff) -> CheckpointDiff {
-        if self.turns.to != self.turns.from + 1 {
-            return comparison;
-        }
-        let start = turn_start_ref(&comparison.to_ref);
-        match self.git.has_checkpoint_ref(&comparison.cwd, &start).await {
-            Ok(true) => CheckpointDiff {
-                from_ref: start,
-                ..comparison
-            },
-            _ => comparison,
-        }
-    }
-
     async fn is_empty(&self, comparison: &CheckpointDiff) -> Result<bool, DiffError> {
         let numstat = CheckpointDiff {
             format: DiffFormat::Numstat,
@@ -136,7 +120,6 @@ impl OfRepositories<'_> {
                 ..CheckpointDiff::default()
             };
             Some(async move {
-                let comparison = self.after_undo(comparison).await;
                 match self.is_empty(&comparison).await {
                     Ok(empty) => Ok((!empty).then_some((scope, comparison))),
                     Err(error) => unless_cancelled(scope, error).map(|()| None),

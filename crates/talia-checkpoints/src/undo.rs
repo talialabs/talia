@@ -79,7 +79,14 @@ fn of_scope<'a>(checkpoints: &'a [Checkpoint], scope: &CheckpointScopeId) -> Vec
 /// Whether a discarded run changed the repository, or can have: its snapshot
 /// failed. A baseline alone is what somebody else did before the run.
 fn changed_after(recorded: &[&Checkpoint], ordinal: u64) -> bool {
-    recorded.iter().any(|it| {
+    changes_after(recorded, ordinal).next().is_some()
+}
+
+fn changes_after<'a>(
+    recorded: &[&'a Checkpoint],
+    ordinal: u64,
+) -> impl Iterator<Item = &'a Checkpoint> {
+    recorded.iter().copied().filter(move |it| {
         it.ordinal_within_scope > ordinal && it.status != Status::Stale && it.run_id.is_some()
     })
 }
@@ -95,6 +102,10 @@ pub struct Folders {
     exclude_paths: Vec<String>,
     /// The repositories that discarded runs changed.
     changed: Vec<CheckpointScope>,
+    /// Those with a record of a later run, also of one that an earlier undo
+    /// discarded, and the first run that changed it among those discarded now.
+    later: Vec<(CheckpointScope, Option<u64>)>,
+    ordinal: u64,
 }
 
 impl Folders {
@@ -136,12 +147,23 @@ impl Folders {
             scope.repository_path.is_some() && changed_after(&recorded(scope), ordinal)
         });
         let changed = changed.cloned().collect();
+        let later = records.checkpoint_scopes.iter().filter_map(|scope| {
+            scope.repository_path.as_ref()?;
+            let recorded = recorded(scope);
+            { recorded.iter() }.find(|it| it.ordinal_within_scope > ordinal)?;
+            let changes = changes_after(&recorded, ordinal);
+            let first = changes.map(|it| it.ordinal_within_scope).min();
+            Some((scope.clone(), first))
+        });
+        let later = later.collect();
         let all = std::iter::once(root).chain(&reached);
         let mut nested = checkpoints.nested_scope_paths(all).await;
         Ok(Self {
             own: is_ready.then(|| (root.clone(), checkpoint.clone())),
             exclude_paths: nested.remove(&root.id).unwrap_or_default(),
             changed,
+            later,
+            ordinal,
         })
     }
 
@@ -152,6 +174,12 @@ impl Folders {
         checkpoints: &Checkpoints,
         request_id: &CommandId,
     ) -> Result<Option<Unrestored>, RestoreError> {
+        for (scope, first_change) in &self.later {
+            let kept = checkpoints.keep_state(scope, self.ordinal, *first_change);
+            if let Err(error) = kept.await {
+                tracing::warn!(cwd = %scope.cwd, %error, "how a repository was before these turns is not kept");
+            }
+        }
         let mut left = Vec::new();
         match &self.own {
             None => left.extend(&self.changed),
@@ -177,35 +205,11 @@ impl Folders {
                 "a rewind leaves a repository as it is"
             );
         }
-        let mut names: Vec<_> = left.into_iter().filter_map(name_of).collect();
-        names.dedup();
+        let names: Vec<_> = left.into_iter().filter_map(name_of).collect();
         Ok((!names.is_empty()).then(|| Unrestored {
             request_id: request_id.clone(),
             repositories: names,
         }))
-    }
-
-    /// Drops the repositories' snapshots of the discarded runs. The next run
-    /// starts from how the repositories were left.
-    pub async fn discard(
-        &self,
-        checkpoints: &Checkpoints,
-        thread: &Thread,
-        root: &CheckpointScope,
-        ordinals: &[u64],
-    ) {
-        let thread = Whereabouts::of(thread);
-        let discard =
-            checkpoints.discard_repository_snapshots(root, thread, ordinals, &self.changed);
-        discard.await;
-    }
-
-    /// To call when the rewind is in the thread's history.
-    pub(crate) async fn recorded(&self, checkpoints: &Checkpoints, request_id: &CommandId) {
-        if let Some((scope, _)) = &self.own {
-            let request = request_id.as_str();
-            checkpoints.restore_recorded(request, scope).await;
-        }
     }
 }
 

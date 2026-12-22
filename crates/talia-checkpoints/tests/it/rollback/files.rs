@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{Feature, Registry, ServerOptions, Want, assemble};
 use talia_checkpoints::CheckpointsFeature;
-use talia_contracts::stored;
+use talia_contracts::{OrchestrationV2CheckpointStatus as Status, stored};
 use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::testing::{FakeSession, id};
 use talia_kernel::{
@@ -263,6 +263,68 @@ async fn an_undo_that_is_cancelled_while_it_waits_for_a_turn_changes_nothing() {
     drop(folders.0.undo(repo.to_str().unwrap(), true).await);
 }
 
+/// The server stopped after the commit and before the end of the effect, which
+/// runs again when it starts. The person worked in the folder meanwhile.
+#[tokio::test]
+async fn an_undo_that_is_recorded_only_cleans_up_when_it_runs_again() {
+    let case = Accepted::new("restores-files");
+    case.run(true).await.unwrap();
+    assert_ne!(case.a_txt(), "hand\n");
+    let events = case.written().len();
+    let last = case.threads.main().checkpoints;
+    let last = { last.iter() }.find(|it| it.ordinal_within_scope == 3);
+    let name = last.unwrap().r#ref.to_string();
+    case.threads.change(|records| {
+        for run in records.runs.iter_mut().filter(|run| run.ordinal > 1) {
+            run.status = RunStatus::RolledBack;
+        }
+        for checkpoint in &mut records.checkpoints {
+            if checkpoint.ordinal_within_scope > 1 {
+                checkpoint.status = Status::Stale;
+            }
+        }
+    });
+    let work = format!("echo since > a.txt; echo new > new.txt; git update-ref {name} HEAD");
+    case.place.sh("repo", &work);
+    case.run(true).await.unwrap();
+    assert_eq!(case.a_txt(), "since\n");
+    assert!(case.place.repo().join("new.txt").exists());
+    // The next turn's baseline would be that of the discarded one.
+    assert_eq!(case.refs(), [0, 1]);
+    assert_eq!(case.agent.opened.lock().unwrap().len(), 1);
+    assert_eq!(case.written().len(), events);
+}
+
+/// An earlier attempt was killed in the middle, and this one does not come as far.
+#[tokio::test]
+async fn an_undo_that_fails_later_says_what_an_earlier_attempt_left() {
+    let case = Accepted::with(
+        "restores-files",
+        |agent| agent.on_open = Box::new(no_agent),
+        None,
+    );
+    let first = case.threads.main().checkpoints[0].r#ref.to_string();
+    let before = talia_git::pre_rewind_ref(&first);
+    let leave = format!("git update-ref {before} HEAD; git update-ref {before}-2 HEAD");
+    case.place.sh("repo", &leave);
+    case.run(false).await.unwrap_err();
+    let told = case.told().unwrap();
+    let expected = format!("{FAILED} An earlier attempt was interrupted");
+    assert!(told.starts_with(&expected), "{told}");
+    assert!(
+        told.contains(&format!(" under {before} and {before}-2, here")),
+        "{told}"
+    );
+
+    case.commands.sent.lock().unwrap().clear();
+    let done = talia_git::rewound_ref(&first, "command:rollback");
+    case.place
+        .sh("repo", &format!("git update-ref {done} HEAD"));
+    case.run(false).await.unwrap_err();
+    let expected = format!("{FAILED} The files are already back as they were then.");
+    assert_eq!(case.told().unwrap(), expected);
+}
+
 async fn until(is_so: impl Fn() -> bool) {
     while !is_so() {
         tokio::task::yield_now().await;
@@ -384,8 +446,9 @@ async fn an_undo_in_a_server_that_stops_is_finished_and_not_done_twice() {
     case.run(true).await.unwrap();
     assert_eq!(case.a_txt(), "since\n");
     assert!(!case.written().is_empty());
-    case.place
-        .sh("repo", "! git for-each-ref | grep pre-rewind");
+    // Only the mark.
+    let others = "! git for-each-ref | grep pre-rewind | grep -v -- -done-";
+    case.place.sh("repo", others);
 }
 
 /// Before: that the provider could not do it, and to look into the logs.

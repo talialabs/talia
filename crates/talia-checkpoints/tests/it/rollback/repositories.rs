@@ -185,7 +185,7 @@ async fn a_repository_that_a_discarded_run_changed_stays_and_is_named() {
     assert_eq!(task.api_files(), ("hand\n".to_owned(), true));
     assert_eq!(task.unrestored(), ["api"]);
     // Later turns get refs of the same names, which must not be found.
-    assert_eq!(task.api_refs(), ["1", "2-start"]);
+    assert_eq!(task.api_refs(), ["1"]);
     assert_eq!(task.discarded(), [2, 3]);
 }
 
@@ -294,5 +294,5 @@ async fn a_repository_that_came_in_a_discarded_run_has_a_baseline_in_the_next() 
     assert_eq!(task.api_refs(), ["3"]);
     task.case.run(false).await.unwrap();
     start().await.unwrap();
-    assert_eq!(task.api_refs(), ["1", "2-start"]);
+    assert_eq!(task.api_refs(), ["1"]);
 }

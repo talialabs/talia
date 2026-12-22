@@ -17,7 +17,7 @@ use talia_kernel::{
 use talia_model::*;
 use tokio_util::sync::CancellationToken;
 
-use crate::records::{Place, turn_item};
+use crate::records::{Place, checkpoint, turn_item};
 use crate::refresh::AfterCapture;
 use crate::repositories::{
     AT_ONCE, CapturedRun, Nested, RepositoryCapture, Whereabouts, recorded_scope,
@@ -202,9 +202,39 @@ impl CaptureEffect {
             worktree_path: target.worktree_path.as_deref(),
         };
         let repositories = match target.side_chat {
-            true => Vec::new(),
-            false => checkpoints.repository_scopes(scope, thread).await,
+            true => None,
+            false => {
+                checkpoints
+                    .repository_scopes_if_readable(scope, thread)
+                    .await
+            }
         };
+        // The run removed them. Upstream says nothing of it, and neither would an
+        // undo.
+        let before = run.ordinal.saturating_sub(1);
+        let removed = repositories.as_ref().map(|reached| {
+            let removed = checkpoints.removed_since_start(&run.thread_id, before, reached);
+            let removed = removed.into_iter().map(|prepared| {
+                let recorded = target.repositories.iter().find(|it| it.id == prepared.id);
+                let (scope, is_new) = recorded_scope(prepared, recorded);
+                let place = Place {
+                    scope: &scope,
+                    ordinal: run.ordinal,
+                    run_id: Some(&run.id),
+                    node_id: &target.root_node.id,
+                    app_run_ordinal: None,
+                    captured_at,
+                };
+                let name = checkpoints.ref_of(&scope, run.ordinal);
+                let captured = RepositoryCapture {
+                    baseline: None,
+                    checkpoint: checkpoint(place, name, Status::Missing, Vec::new()),
+                };
+                (is_new.then_some(scope), captured)
+            });
+            removed.collect::<Vec<_>>()
+        });
+        let repositories = repositories.unwrap_or_default();
         let nested = match repositories.is_empty() {
             true => Nested::new(),
             false => {
@@ -238,6 +268,8 @@ impl CaptureEffect {
             self.own(checkpoints, target, captured_at, excluded(&scope.id)),
             of_repositories
         )?;
+        let mut repositories: Vec<_> = repositories;
+        repositories.extend(removed.into_iter().flatten());
         Ok(Captured {
             repositories,
             ..own

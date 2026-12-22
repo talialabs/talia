@@ -168,7 +168,7 @@ async fn a_restore_that_fails_does_not_put_back_what_an_earlier_one_left() {
                  test $(git for-each-ref | grep -c pre-rewind) = 1"
             )
         } else {
-            // Only the mark that the files are back, until that is recorded.
+            // Only the mark that the files are back.
             "test $(git for-each-ref | grep pre-rewind | grep -vc -- -done-) = 0
              test $(git for-each-ref | grep -c -- -done-) = 1"
                 .to_owned()
@@ -176,11 +176,6 @@ async fn a_restore_that_fails_does_not_put_back_what_an_earlier_one_left() {
         folder.place.sh("repo", &refs);
     }
     assert_eq!(folder.a_txt(), "by the turn\n");
-    let checkpoints = &folder.checkpoints;
-    checkpoints.restore_recorded(UNDO, &folder.scope).await;
-    folder
-        .place
-        .sh("repo", "! git for-each-ref | grep pre-rewind");
 }
 
 /// The repository `sub` is in it, and the turn changed a file there.
@@ -419,7 +414,75 @@ async fn a_folder_with_a_file_that_git_cannot_read_is_not_restored() {
     assert!(!place.repo().join("locked.txt").exists());
 }
 
-/// The server can stop before it has recorded the rewind.
+/// Git makes room for a file or folder of the checkpoint, whatever is there: no
+/// snapshot has what it ignores, nor what is in another repository.
+#[tokio::test]
+async fn a_restore_that_would_remove_what_no_snapshot_has_is_refused() {
+    let cases = [
+        // In the place of a file.
+        (
+            "rm a.txt; mkdir a.txt; echo mine > a.txt/secret; echo a.txt/ > .gitignore",
+            "a.txt/secret",
+        ),
+        (
+            "rm a.txt; git clone -q . a.txt; echo mine > a.txt/secret",
+            "a.txt",
+        ),
+        // Git itself does not take one without a commit.
+        ("rm a.txt; git init -q a.txt; echo mine > a.txt/secret", ""),
+        // In the place of a folder.
+        ("rm -r dir; echo mine > dir; echo dir > .gitignore", "dir"),
+        // Below a file that the turn deleted itself.
+        (
+            "rm dir/b.txt; mkdir dir/b.txt; echo mine > dir/b.txt/secret; echo secret > .gitignore",
+            "dir/b.txt/secret",
+        ),
+    ];
+    let saved = [
+        // Git does not ignore it, so the snapshot has it.
+        "rm a.txt; mkdir a.txt; echo mine > a.txt/new",
+        "rm -r dir; echo mine > dir",
+        // Nothing of the checkpoint is there.
+        "echo mine > dir/secret; echo dir/secret > .gitignore",
+    ];
+    let place = || async {
+        let place = Place::with_commit();
+        place.sh(
+            "repo",
+            "mkdir dir; echo b > dir/b.txt; git add -A; git commit -qm dir",
+        );
+        let (scope, checkpoint) = captured(&place).await;
+        (place, scope, checkpoint)
+    };
+    for (work, named) in cases {
+        let (place, scope, checkpoint) = place().await;
+        place.sh("repo", work);
+        let before = place.files(&place.repo());
+        let checkpoints = place.checkpoints(&env().0, None);
+        let done = checkpoints.restore(UNDO, &scope, &checkpoint, &[]).await;
+        let RestoreFailure::NotSaved(why) = done.expect_err(work).source else {
+            panic!("it was saved: {work}")
+        };
+        let talia_git::Error::Exit(why) = *why else {
+            panic!("{why}")
+        };
+        let start = format!("{named} is in the way");
+        let is_named = named.is_empty() || why.detail.starts_with(&start);
+        assert!(is_named, "{work}: {}", why.detail);
+        // Files, index and refs.
+        assert_eq!(place.files(&place.repo()), before, "{work}");
+    }
+    for work in saved {
+        let (place, scope, checkpoint) = place().await;
+        place.sh("repo", work);
+        let checkpoints = place.checkpoints(&env().0, None);
+        let done = checkpoints.restore(UNDO, &scope, &checkpoint, &[]).await;
+        done.expect(work);
+        place.sh("repo", "test $(cat a.txt) = one; test $(cat dir/b.txt) = b");
+    }
+}
+
+/// The server can stop before the effect has ended.
 #[tokio::test]
 async fn a_restore_that_is_done_is_not_done_again_for_the_same_request() {
     let place = Place::with_commit();
@@ -434,9 +497,13 @@ async fn a_restore_that_is_done_is_not_done_again_for_the_same_request() {
     // Another one is.
     restore("command:other").await.unwrap();
     place.sh("repo", "test $(cat a.txt) = one; echo since > a.txt");
-    // And the same, if it was recorded: it cannot come again then.
-    checkpoints.restore_recorded(UNDO, &scope).await;
-    restore(UNDO).await.unwrap();
+    // One mark stays, of the last.
+    place.sh("repo", "test $(git for-each-ref | grep -c -- -done-) = 1");
+    restore("command:other").await.unwrap();
+    place.sh("repo", "test $(cat a.txt) = since");
+    // In a folder that was made anew the files are not back.
+    checkpoints.forget_restore("command:other", &scope).await;
+    restore("command:other").await.unwrap();
     place.sh("repo", "test $(cat a.txt) = one");
 }
 
@@ -463,7 +530,7 @@ async fn a_snapshot_never_takes_the_name_of_one_that_is_left() {
         .unwrap();
     let names = std::fs::read_to_string(names).unwrap();
     assert!(names.contains(&format!("{first}-4\n")), "{names}");
-    checkpoints.restore_recorded(UNDO, &scope).await;
+    checkpoints.forget_restore(UNDO, &scope).await;
     let gone = "! git for-each-ref | grep pre-rewind; ! git -C sub for-each-ref | grep pre-rewind";
     place.sh("repo", gone);
 }

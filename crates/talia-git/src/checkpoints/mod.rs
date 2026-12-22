@@ -9,7 +9,7 @@ mod authored;
 mod capture;
 mod restore;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ffi::OsString;
 use std::future::Future;
 use std::io;
@@ -856,6 +856,23 @@ impl GitDriver {
     pub async fn mark_checkpoint(&self, cwd: &Path, from: &str, to: &str) -> Result<()> {
         let update = args([DURABLE_WRITE, &["update-ref", to, from]]);
         self.git(RESTORE, cwd, update).await?;
+        Ok(())
+    }
+
+    /// Names the commit of the checkpoint `from` `to` too, in the submodules that
+    /// have it as well. One that is there stays.
+    pub async fn keep_checkpoint(&self, cwd: &Path, from: &str, to: &str) -> Result<()> {
+        let mut folders = vec![cwd.to_owned()];
+        let submodules = self.list_submodules(cwd).await;
+        folders.extend(submodules.or_else(ignore_unless_cancelled)?);
+        for folder in folders {
+            let commit = self.resolve_checkpoint_commit(&folder, from).await?;
+            let there = self.has_checkpoint_ref(&folder, to).await?;
+            if let (Some(commit), false) = (commit, there) {
+                let update = args([DURABLE_WRITE, &["update-ref", to, &commit, ""]]);
+                self.git(RESTORE, &folder, update).await?;
+            }
+        }
         Ok(())
     }
 

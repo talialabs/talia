@@ -137,7 +137,7 @@ async fn replay(name: &str) {
                 serde_json::from_value(answer["checkpoints"].clone()).unwrap();
             let error = if step.get("restore").is_some() {
                 let done = checkpoints.restore(UNDO, &scope, &chosen[0], &[]).await;
-                checkpoints.restore_recorded(UNDO, &scope).await;
+                checkpoints.forget_restore(UNDO, &scope).await;
                 done.err().map(|error| messages(&error))
             } else {
                 let done = checkpoints.delete_stale_refs(&scope, &chosen).await;
@@ -366,7 +366,16 @@ fn compare_files(place: &Place, names: &Names, cwd: &Path, answer: &Value, what:
         assert_eq!(ours, expected, "{what}, in {path}");
     }
     let expected = answer["files"].as_str().map(str::to_owned);
-    let expected = expected.map(|text| text.replace(place.root.to_str().unwrap(), "$ROOT"));
+    let mut expected = expected.map(|text| text.replace(place.root.to_str().unwrap(), "$ROOT"));
+    if what.starts_with("restore_with_a_locked_index") {
+        // Upstream leaves the snapshot, though nothing was changed.
+        expected = expected.map(|text| {
+            let lines = text.split_inclusive('\n');
+            lines
+                .filter(|line| !line.contains("/pre-rewind "))
+                .collect()
+        });
+    }
     assert_eq!(place.files(cwd), expected, "{what}");
 }
 

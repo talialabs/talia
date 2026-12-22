@@ -57,9 +57,18 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
   sentence for them ("had no snapshot from before these turns") is upstream's.
   Whether a rewind is accepted is as upstream. A project folder that is only linked
   has no checkpoint of its own; there the conversation alone goes back.
-  What the discarded turns left in a repository is no work of the next one: the undo
-  takes a snapshot of it as that turn's start (`…/ordinal/<n>-start`), which the
-  capture and the diff of that turn compare with.
+  How such a repository was before the discarded turns can be in no snapshot but
+  theirs: it came later, with uncommitted work in it. Before their refs go, that one
+  is kept as `…/ordinal/<the turn that stays>`, if there is none. No record names it.
+  Every ref of a later turn goes, also one that an undo which was stopped left.
+- An undo that is done leaves the mark `…/pre-rewind-done-<request>`, one per folder,
+  until the next one is done. The server can stop before the effect has ended, which
+  then runs again after the person has worked in the folder: with the mark the files
+  stay, and when the undo is recorded too, only the refs are cleaned up. A worktree
+  that was made anew needs `forget_restore`.
+- An undo is refused before anything is touched when something that no snapshot has
+  stands where the checkpoint has a file: ignored files, or another repository
+  (`check_room` in `talia-git`). Upstream deletes it without a word.
 - Repositories that somebody checked out in a task folder later
   (`checkedOutSince`) count like the others from the start of the next turn on.
   One that came during a turn is recorded without a baseline, so an undo names it.
@@ -67,7 +76,8 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
   it was clean or committed, when a steered turn starts again (upstream then takes the middle of
   the turn for its start), and when the repository was removed again later. What
   was there at the start is known in memory only: after a restart in the middle of
-  that turn talia is as upstream.
+  that turn talia is as upstream. One that a turn removed gets a `missing`
+  checkpoint of that turn, so an undo names it too.
 - `Isolation` (`isolation.rs`): files go back only in a worktree where no other
   thread works. Side chats that only answered and tasks that ended do not count.
 
@@ -132,11 +142,9 @@ with the scripted `claude`.
 
 - A plain worktree's tracked folders are neither captured nor taken back, and
   its submodules go back with it without a word when one fails: as upstream.
-- An ignored folder in the place of a file of the checkpoint (or an ignored file in
-  the place of a folder) is replaced by an undo, and is lost when that undo fails.
-- A server that is killed in the middle of an undo does it again when it starts,
+- A server that is killed while an undo changes the files does it again when it starts,
   with what was done in between; the snapshots of both stay until it succeeds, and
-  then go.
+  then go. If it fails, the message names them.
 - The other repositories of a thread do not go back (`undo.rs`, above).
 - For rollback also:
   - **A removed worktree is not made again** (`restoreMissingWorktree`, shared with

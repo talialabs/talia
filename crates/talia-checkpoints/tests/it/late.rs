@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 use talia_checkpoints::{Checkpoints, Folders, RollbackError};
+use talia_contracts::OrchestrationV2CheckpointStatus as Status;
 use talia_kernel::testing::id;
 use talia_kernel::{BaselineInput, CheckpointScopes, ThreadTaskFolder};
 use talia_model::*;
@@ -126,30 +127,34 @@ impl Late {
             .collect()
     }
 
-    /// What a rewind with files to run `to`, after `last` runs, could not take back.
-    async fn undo(&self, to: u64, last: u64) -> Result<Vec<String>, RollbackError> {
-        Ok(self.undone(to, last).await?.1)
-    }
-
-    /// The same, and the runs are gone.
+    /// The same as [`Self::undo`], and the runs are gone. The next one has the number after `last`.
     async fn rewind(&mut self, to: u64, last: u64) -> Vec<String> {
-        let (folders, left) = self.undone(to, last).await.unwrap();
+        let left = self.undo(to, last).await.unwrap();
         let records = self.records(last);
         let root = &records.checkpoint_scopes[0];
-        let gone: Vec<_> = (to + 1..=last).collect();
-        folders
-            .discard(&self.checkpoints, &records.thread, root, &gone)
-            .await;
-        let own = { self.captured.iter() }
-            .filter(|it| it.scope_id == root.id && it.ordinal_within_scope > to);
-        let own: Vec<_> = own.cloned().collect();
-        let deleted = self.checkpoints.delete_stale_refs(root, &own).await;
-        deleted.unwrap();
-        self.captured.retain(|it| it.ordinal_within_scope <= to);
+        let discard = { &self.checkpoints }.discard_repository_snapshots(root, &records.thread, to);
+        discard.await;
+        for checkpoint in &mut self.captured {
+            if checkpoint.ordinal_within_scope > to {
+                checkpoint.status = Status::Stale;
+            }
+        }
         left
     }
 
-    async fn undone(&self, to: u64, last: u64) -> Result<(Folders, Vec<String>), RollbackError> {
+    /// The snapshots of a repository, by their ordinals, with its `file.txt`.
+    fn snapshots(&self, name: &str) -> Vec<(String, String)> {
+        let list = "for ref in $(git for-each-ref --format='%(refname)' refs/t3); do
+            echo \"${ref##*/} $(git show $ref:file.txt | tr '\\n' ' ')\"; done > ../refs";
+        self.place.sh(name, list);
+        let refs = self.file("refs");
+        let refs = refs.lines().map(|line| line.split_once(' ').unwrap());
+        refs.map(|(name, file)| (name.to_owned(), file.trim().to_owned()))
+            .collect()
+    }
+
+    /// What a rewind with files to run `to`, after `last` runs, could not take back.
+    async fn undo(&self, to: u64, last: u64) -> Result<Vec<String>, RollbackError> {
         let records = self.records(last);
         let thread = records.thread.clone();
         let root = records.checkpoint_scopes[0].clone();
@@ -165,10 +170,9 @@ impl Late {
         let folders = Folders::choose(&self.checkpoints, &reads, &thread, own, to, Some(&task));
         let folders = folders.await?;
         let left = folders.restore(&self.checkpoints, &id(UNDO)).await?;
-        self.checkpoints.restore_recorded(UNDO, &root).await;
+        self.checkpoints.forget_restore(UNDO, &root).await;
         let left = left.into_iter().flat_map(|it| it.repositories);
-        let left = left.map(|name| name.to_string()).collect();
-        Ok((folders, left))
+        Ok(left.map(|name| name.to_string()).collect())
     }
 
     fn file(&self, name: &str) -> String {
@@ -232,23 +236,88 @@ async fn the_run_after_an_undo_shows_only_its_own_work() {
         let mut thread = Late::new();
         thread.turn(1, "echo 1 >> api/file.txt").await;
         thread.turn(2, "echo 2 >> api/file.txt").await;
-        for _ in 0..2 {
-            assert_eq!(thread.rewind(1, 2).await, ["api"], "{work}");
-            thread.turn(2, work).await;
-            let diffs = thread.diffs(1, 2, 2).await;
-            assert_eq!(diffs.len(), 1, "{work}");
-            assert!(diffs[0].1.contains("+next"), "{work}");
-            assert!(!diffs[0].1.contains("file.txt"), "{}", diffs[0].1);
-            let of_run = thread.captured.iter().rfind(|it| !it.files.is_empty());
-            let paths: Vec<_> = of_run.unwrap().files.iter().map(|it| &it.path).collect();
-            assert_eq!(paths, ["next.txt"], "{work}");
-        }
-
         assert_eq!(thread.rewind(1, 2).await, ["api"], "{work}");
-        thread.turn(2, "echo 2 >> repo/a.txt").await;
-        assert!(thread.diffs(1, 2, 2).await.is_empty(), "{work}");
-        assert!(thread.rewind(1, 2).await.is_empty(), "{work}");
+        thread.turn(3, work).await;
+        let diffs = thread.diffs(2, 3, 3).await;
+        assert_eq!(diffs.len(), 1, "{work}");
+        assert!(diffs[0].1.contains("+next"), "{work}");
+        assert!(!diffs[0].1.contains("file.txt"), "{}", diffs[0].1);
+        let of_run = thread.captured.iter().rfind(|it| !it.files.is_empty());
+        let paths: Vec<_> = of_run.unwrap().files.iter().map(|it| &it.path).collect();
+        assert_eq!(paths, ["next.txt"], "{work}");
+
+        assert_eq!(thread.rewind(1, 3).await, ["api"], "{work}");
+        thread.turn(4, "echo 2 >> repo/a.txt").await;
+        assert!(thread.diffs(3, 4, 4).await.is_empty(), "{work}");
+        assert!(thread.rewind(1, 4).await.is_empty(), "{work}");
     }
+}
+
+/// The repository came with somebody's work in it, and a run wrote over that. The
+/// undo leaves the repository as it is, so the snapshot is the only copy.
+#[tokio::test]
+async fn an_undo_keeps_the_snapshot_of_what_was_there_before_the_runs() {
+    let mut thread = Late::new();
+    thread.turn(1, "echo 1 >> repo/a.txt").await;
+    thread.turn(2, "echo 2 >> repo/a.txt").await;
+    thread.check_out();
+    thread.place.sh(".", "echo mine > late/file.txt");
+    thread.turn(3, "echo 3 > late/file.txt").await;
+    let of_run = [("2", "mine"), ("3", "3")].map(|(a, b)| (a.to_owned(), b.to_owned()));
+    assert_eq!(thread.snapshots("late"), of_run);
+
+    assert_eq!(thread.rewind(1, 3).await, ["late"]);
+    assert_eq!(thread.file("late/file.txt"), "3\n");
+    let mine = |ordinal: &str| [(ordinal.to_owned(), "mine".to_owned())];
+    assert_eq!(thread.snapshots("late"), mine("1"));
+    // Another one right after it, and no record names the snapshot.
+    assert!(thread.rewind(0, 3).await.is_empty());
+    assert_eq!(thread.snapshots("late"), mine("0"));
+}
+
+/// How it was before is not known then, and nobody may take it for that.
+#[tokio::test]
+async fn an_undo_keeps_no_snapshot_with_the_work_of_a_run_in_it() {
+    let mut thread = Late::new();
+    thread.turn(1, "echo 1 >> repo/a.txt").await;
+    thread.start(2).await;
+    thread.check_out();
+    thread.place.sh(".", "echo 2 > late/file.txt");
+    thread.end(2).await;
+    thread.turn(3, "echo 3 > late/file.txt").await;
+    assert_eq!(thread.rewind(1, 3).await, ["late"]);
+    assert!(thread.snapshots("late").is_empty());
+}
+
+#[tokio::test]
+async fn an_undo_drops_the_snapshots_of_every_later_run() {
+    let mut thread = Late::new();
+    for run in 1..=3 {
+        let work = format!("echo {run} >> api/file.txt");
+        thread.turn(run, &work).await;
+    }
+    // What an undo that was stopped left.
+    let scope = { thread.scopes.iter() }.find(|it| it.label.as_deref() == Some("api"));
+    let name = talia_git::checkpoint_ref(scope.unwrap().id.as_str(), 9);
+    let leave = format!("git update-ref {name} HEAD; git update-ref {name}-start HEAD");
+    thread.place.sh("api", &leave);
+    thread.rewind(2, 3).await;
+    thread.rewind(1, 3).await;
+    let left = thread.snapshots("api").into_iter().map(|(name, _)| name);
+    assert_eq!(left.collect::<Vec<_>>(), ["0", "1"]);
+}
+
+#[tokio::test]
+async fn two_repositories_of_one_name_are_both_named() {
+    let mut thread = Late::new();
+    thread.place.sh(".", "git clone -q late-source late");
+    let folders = ["api", "late"].map(|path| json!({"name": "lib", "path": path}));
+    let folders = json!({ "folders": folders });
+    thread.reached.set(&thread.place, &folders);
+    thread.turn(1, "echo 1 >> repo/a.txt").await;
+    let work = "echo 2 | tee -a api/file.txt >> late/file.txt";
+    thread.turn(2, work).await;
+    assert_eq!(thread.undo(1, 2).await.unwrap(), ["lib", "lib"]);
 }
 
 /// A message to a working agent starts its run again. How the repository is
@@ -278,8 +347,9 @@ async fn one_that_was_removed_again_is_named_too() {
     thread.reach(&["api"]);
     thread.end(3).await;
     assert_eq!(thread.undo(1, 3).await.unwrap(), ["late"]);
-    // Nothing of it was discarded.
-    assert!(thread.undo(2, 3).await.unwrap().is_empty());
+    // Run 3 removed it.
+    assert_eq!(thread.undo(2, 3).await.unwrap(), ["late"]);
+    assert!(thread.diffs(2, 3, 3).await.is_empty());
 }
 
 /// A submodule has checkpoints of its own, and those of the folder around it.

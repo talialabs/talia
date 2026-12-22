@@ -9,19 +9,23 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{MutexGuard, PoisonError};
+use std::time::Duration;
 
 use futures_util::{StreamExt as _, stream};
 use talia_contracts::{
     NonBlankString, OrchestrationV2CheckpointScopeKind as ScopeKind,
     OrchestrationV2CheckpointStatus as Status, TrimmedNonEmptyString,
 };
-use talia_git::{Capture, gitmodules_paths, resolve_path, turn_start_ref};
+use talia_git::{Capture, gitmodules_paths, resolve_path};
 use talia_kernel::ThreadRepository;
 use talia_model::*;
 use tokio::task::spawn_blocking;
 
 use crate::records::Place;
 use crate::service::{BASELINE_BUDGET, CheckpointError, Checkpoints, RunCapture, folder};
+
+/// How long an undo waits until the discarded snapshots are gone.
+const DISCARD_BUDGET: Duration = Duration::from_secs(10);
 
 /// One thread must not take every slot for git (`REPOSITORY_SCOPE_CONCURRENCY`).
 pub(crate) const AT_ONCE: usize = 6;
@@ -59,7 +63,7 @@ pub(crate) struct RepositoryState {
 /// none. Unknown after a restart.
 pub(crate) struct AtStart {
     ordinal: u64,
-    scopes: HashSet<CheckpointScopeId>,
+    scopes: HashMap<CheckpointScopeId, CheckpointScope>,
 }
 
 /// Per scope the folders of other scopes below its own, relative.
@@ -238,10 +242,13 @@ impl Checkpoints {
         match at_start.get(thread) {
             Some(first) if first.ordinal == ordinal => {
                 let there = found.into_iter();
-                there.filter(|it| first.scopes.contains(&it.id)).collect()
+                there
+                    .filter(|it| first.scopes.contains_key(&it.id))
+                    .collect()
             }
             _ => {
-                let scopes = found.iter().map(|it| it.id.clone()).collect();
+                let scopes = { found.iter() }.map(|it| (it.id.clone(), it.clone()));
+                let scopes = scopes.collect();
                 at_start.insert(thread.clone(), AtStart { ordinal, scopes });
                 found
             }
@@ -251,7 +258,7 @@ impl Checkpoints {
     fn came_during_run(&self, scope: &CheckpointScope, before: u64) -> bool {
         let at_start = self.at_start();
         let first = at_start.get(&scope.thread_id);
-        first.is_some_and(|it| it.ordinal == before && !it.scopes.contains(&scope.id))
+        first.is_some_and(|it| it.ordinal == before && !it.scopes.contains_key(&scope.id))
     }
 
     /// Also what an undo makes untrue.
@@ -442,62 +449,109 @@ impl Checkpoints {
         Ok((true, clean_head))
     }
 
-    /// Drops the snapshots of these runs in every repository the thread reaches.
-    /// The next runs take the same ordinals, and one left behind would pass for
-    /// a baseline. Most have no record (`discardRepositorySnapshots`).
-    ///
-    /// Those of `left` keep what the runs changed, so the next run starts from
-    /// that: compared with the last run that is left it would be its work.
-    pub(crate) async fn discard_repository_snapshots(
+    /// Drops every snapshot from after run `last` in the thread's folder and in the
+    /// repositories it reaches: the one of the last discarded run would pass for the next run's
+    /// baseline. Most have no record (`discardRepositorySnapshots`). They are found
+    /// by their names, so that an undo that runs again after a stop ends this too.
+    pub async fn discard_repository_snapshots(
         &self,
         root: &CheckpointScope,
-        thread: Whereabouts<'_>,
-        ordinals: &[u64],
-        left: &[CheckpointScope],
+        thread: &Thread,
+        last: u64,
     ) {
-        // The next run can have the number of a discarded one.
         self.at_start().remove(&root.thread_id);
-        let Some(next) = ordinals.iter().min() else {
-            return;
-        };
-        let scopes = self.repository_scopes(root, thread).await;
-        let nested = if left.is_empty() {
-            Nested::new()
-        } else {
-            let all = std::iter::once(root).chain(&scopes);
-            self.nested_scope_paths(all).await
-        };
-        let nested = &nested;
-        let all = scopes.iter().map(|scope| async move {
-            let _writer = self.writer(scope).await;
-            self.forget(&scope.id);
-            let refs = ordinals.iter().flat_map(|ordinal| {
-                let name = self.ref_of(scope, *ordinal);
-                [turn_start_ref(&name), name]
-            });
-            let refs: Vec<_> = refs.collect();
-            let deleted = self.git.delete_checkpoint_refs(folder(scope), &refs).await;
-            if let Err(error) = deleted {
-                tracing::warn!(scope = %scope.id, %error, "stale snapshots of a repository stay");
-            }
-            if left.iter().any(|it| it.id == scope.id) {
-                let start = Capture {
-                    cwd: folder(scope).to_owned(),
-                    checkpoint_ref: turn_start_ref(&self.ref_of(scope, *next)),
-                    exclude_paths: nested.get(&scope.id).cloned().unwrap_or_default(),
-                    ..Capture::default()
+        let scopes = { self.repository_scopes(root, Whereabouts::of(thread)) }.await;
+        let stop = self.cancel.child_token();
+        let limited = self.with_cancel(stop.clone());
+        // After a stop those of the thread's own folder can still be there too.
+        let all = std::iter::once(root).chain(&scopes).map(|scope| {
+            let limited = &limited;
+            async move {
+                limited.forget(&scope.id);
+                let writer = limited.cancel.run_until_cancelled(limited.writer(scope));
+                let Some(_writer) = writer.await else {
+                    return;
                 };
-                let made = self.snapshot(scope.cwd.as_str(), start, false).await;
-                if let Err(error) = made {
-                    tracing::warn!(scope = %scope.id, %error, "the next run shows what a repository was left with");
+                if let Err(error) = limited.discard_after(scope, last).await {
+                    tracing::warn!(scope = %scope.id, %error, "stale snapshots of a repository stay");
                 }
             }
         });
         let all: Vec<_> = all.map(Box::pin).collect();
-        stream::iter(all)
-            .buffer_unordered(AT_ONCE)
-            .collect::<()>()
-            .await;
+        let mut all = std::pin::pin!(stream::iter(all).buffer_unordered(AT_ONCE).collect::<()>());
+        tokio::select! {
+            biased;
+            () = all.as_mut() => return,
+            () = self.env.clock.sleep(DISCARD_BUDGET) => stop.cancel(),
+        }
+        tracing::warn!("dropping the stale snapshots of a thread's repositories ran out of time");
+        // Until the commands have ended.
+        all.await;
+    }
+
+    async fn discard_after(&self, scope: &CheckpointScope, last: u64) -> talia_git::Result<()> {
+        let refs = self.ordinals(scope).await?.into_iter();
+        let refs = refs.filter(|(ordinal, _)| *ordinal > last);
+        let refs: Vec<_> = refs.map(|(_, name)| name).collect();
+        self.git.delete_checkpoint_refs(folder(scope), &refs).await
+    }
+
+    /// The refs of the scope's checkpoints and of the starts of its turns.
+    async fn ordinals(&self, scope: &CheckpointScope) -> talia_git::Result<Vec<(u64, String)>> {
+        let first = self.ref_of(scope, 0);
+        let prefix = first.strip_suffix('0').unwrap_or(&first);
+        let names = self.git.list_checkpoint_refs(folder(scope), prefix).await?;
+        let names = names.into_iter().filter_map(|name| {
+            let ordinal = name.strip_prefix(prefix)?;
+            let ordinal = ordinal.strip_suffix("-start").unwrap_or(ordinal);
+            Some((ordinal.parse().ok()?, name))
+        });
+        Ok(names.collect())
+    }
+
+    /// How a repository was after run `last` can be only in the baseline of a
+    /// later run, for example of the one after it was checked out. Names it as the
+    /// snapshot of `last`, because the later ones go, and an undo that leaves the
+    /// repository as it is must not take the only copy of somebody's work.
+    /// `first_change`: the first later run that changed it, or can have.
+    pub(crate) async fn keep_state(
+        &self,
+        scope: &CheckpointScope,
+        last: u64,
+        first_change: Option<u64>,
+    ) -> talia_git::Result<()> {
+        let refs = self.ordinals(scope).await?;
+        let snapshots =
+            { refs.iter() }.filter(|(ordinal, name)| *ordinal >= last && !name.ends_with("-start"));
+        match snapshots.min_by_key(|(ordinal, _)| *ordinal) {
+            Some((ordinal, name))
+                if *ordinal > last && first_change.is_none_or(|first| *ordinal < first) =>
+            {
+                let (git, to) = (&self.git, self.ref_of(scope, last));
+                git.keep_checkpoint(folder(scope), name, &to).await
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Those that were there when the run after `before` started and whose folder
+    /// is gone. `reached`: what the thread reaches now.
+    pub(crate) fn removed_since_start(
+        &self,
+        thread: &ThreadId,
+        before: u64,
+        reached: &[CheckpointScope],
+    ) -> Vec<CheckpointScope> {
+        let at_start = self.at_start();
+        let first = at_start.get(thread).filter(|it| it.ordinal == before);
+        let there = first.into_iter().flat_map(|it| it.scopes.values());
+        let mut gone: Vec<_> = there
+            .filter(|scope| !reached.iter().any(|it| it.id == scope.id))
+            .filter(|scope| matches!(folder(scope).try_exists(), Ok(false)))
+            .cloned()
+            .collect();
+        gone.sort_by(|a, b| a.cwd.as_str().cmp(b.cwd.as_str()));
+        gone
     }
 }
 
