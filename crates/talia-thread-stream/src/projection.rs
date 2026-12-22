@@ -5,15 +5,16 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde::Deserialize;
-use serde_json::Value;
-use talia_app::{Need, RpcError, RpcRequest, Unary};
+use serde_json::{Value, json};
+use talia_app::{Need, RpcError, RpcRequest, Unary, Want};
+use talia_kernel::LegacyTranscripts;
 use talia_model::{NodeId, RecordField, ThreadId};
 use talia_store::Store;
 use talia_store::rusqlite::Connection;
 use talia_timeline::{Projection, SnapshotOptions, policy, snapshot_window, thread_records, wire};
 
 use crate::StreamError;
-use crate::subscribe::{failure, missing_cause, read_cause};
+use crate::subscribe::{failure, missing_cause, read_cause, unconverted_cause};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -168,6 +169,7 @@ fn load(conn: &Connection, input: &Input) -> Result<Value, StreamError> {
 /// The handler of `orchestration.getThreadProjection`.
 pub struct GetThreadProjection {
     pub(crate) store: Need<Store>,
+    pub(crate) transcripts: Want<dyn LegacyTranscripts>,
 }
 
 /// The service a test or another crate builds directly.
@@ -175,6 +177,7 @@ impl GetThreadProjection {
     pub fn new(store: Arc<Store>) -> Self {
         Self {
             store: Need::ready(store),
+            transcripts: Want::absent(),
         }
     }
 }
@@ -185,6 +188,23 @@ impl Unary for GetThreadProjection {
         let input: Input = serde_json::from_value(request.payload)
             .map_err(|error| RpcError::Die(error.to_string()))?;
         let thread_id = input.thread_id.clone();
+        if let Some(transcripts) = self.transcripts.get() {
+            let ensured = transcripts.ensure_transcript(&thread_id).await;
+            ensured.map_err(|_| {
+                let cause = json!({
+                    "name": "OrchestratorProjectionError",
+                    "message": format!(
+                        "Failed to load orchestration projection for thread {thread_id}."
+                    ),
+                    "cause": unconverted_cause(&thread_id),
+                });
+                failure(
+                    &thread_id,
+                    format!("Failed to load orchestration V2 thread {thread_id}"),
+                    cause,
+                )
+            })?;
+        }
         self.store
             .get()
             .read(move |conn| load(conn, &input))

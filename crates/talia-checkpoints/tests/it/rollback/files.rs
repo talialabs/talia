@@ -87,6 +87,30 @@ async fn only_the_last_attempt_tells_the_client() {
     case.is_untouched();
 }
 
+/// What the person had is only in the ref then. Another try would save the folder
+/// as it is now, and one that works would drop both.
+#[tokio::test]
+async fn an_undo_that_cannot_put_the_files_back_is_not_tried_again() {
+    let mut case = Accepted::new("restores-files");
+    let done = case.place.root.join("restored");
+    let done = done.display();
+    let script = format!(
+        "case \" $* \" in *\" restore \"*) [ ! -e {done} ] || exit 1; touch {done};; \
+         *\" clean \"*) exit 1;; esac"
+    );
+    let git = git_that(&case.place, &script);
+    let checkpoints = case.place.checkpoints(&case.env, Some(git));
+    case.checkpoints = Arc::new(checkpoints.into());
+    let error = case.run(true).await.unwrap_err();
+    assert!(!error.retry);
+    assert_ne!(case.a_txt(), "hand\n", "it is not half done");
+    let told = case.told().unwrap();
+    let mut words = told.split([' ', ',']);
+    let before = words.find(|word| word.starts_with("refs/")).unwrap();
+    let is_kept = format!("test \"$(git show {before}:a.txt)\" = hand");
+    case.place.sh("repo", &is_kept);
+}
+
 #[tokio::test]
 async fn a_forbidden_mode_and_a_held_index_are_explained() {
     let why = "Your organisation does not allow full access.";
@@ -308,7 +332,7 @@ impl WorktreeRestore for Missing {
     ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
         self.1.lock().unwrap().push("made");
         let left = || Box::new(Left(self.1.clone())) as Box<dyn ReplacedFolder>;
-        Ok((missing == MissingWorktree::Leftover).then(left))
+        Ok((missing != MissingWorktree::Gone).then(left))
     }
 }
 
@@ -361,6 +385,11 @@ async fn a_folder_set_aside_for_an_undo_is_given_back_if_it_fails() {
     let (case, notes) = missing(MissingWorktree::Leftover, true, |_| {});
     case.run(false).await.unwrap();
     let all = ["made", "opened", "merged", "discarded", "dropped"];
+    assert_eq!(*notes.lock().unwrap(), all);
+
+    // What an undo before a kill of the server left is finished with too.
+    let (case, notes) = missing(MissingWorktree::SetAside, true, |_| {});
+    case.run(false).await.unwrap();
     assert_eq!(*notes.lock().unwrap(), all);
 
     let (case, notes) = missing(MissingWorktree::Leftover, false, |_| {});

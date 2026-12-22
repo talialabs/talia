@@ -18,6 +18,11 @@ use tokio_util::sync::CancellationToken;
 
 use crate::feature::{Services, Shared};
 
+/// How many random characters end the name of a folder set aside.
+const RANDOM: usize = 8;
+/// What was set aside, within that folder.
+const FOLDER: &str = "folder";
+
 /// A folder with files, moved away for a new checkout of the worktree.
 struct Replaced {
     folder: Arc<Aside>,
@@ -28,7 +33,8 @@ struct Replaced {
 enum Step {
     /// All of it is aside.
     Aside,
-    /// Not all that the new checkout lacks was moved there.
+    /// Not all that the new checkout lacks was moved there, or an earlier undo
+    /// made that checkout and it may have been worked in since.
     Partly,
     Merged,
     Discarded,
@@ -42,10 +48,48 @@ struct Aside {
     _lease: Option<Arc<FolderLease>>,
 }
 
+/// What the names of the folders that hold `worktree` set aside start with; eight
+/// random characters follow.
+fn aside_prefix(worktree: &Path) -> String {
+    let name = worktree.file_name().unwrap_or_default();
+    format!(".replaced-{}-", name.to_string_lossy())
+}
+
+/// A folder that an earlier undo of this worktree set aside and could not finish
+/// with, as when the server was killed.
+fn earlier_aside(worktree: &Path) -> Option<PathBuf> {
+    let prefix = aside_prefix(worktree);
+    let beside = std::fs::read_dir(worktree.parent()?).ok()?.flatten();
+    let is_its = |entry: &std::fs::DirEntry| {
+        let name = entry.file_name();
+        let random = name.to_str().and_then(|name| name.strip_prefix(&prefix));
+        random.is_some_and(|random| random.len() == RANDOM) && entry.path().join(FOLDER).is_dir()
+    };
+    beside.filter(is_its).map(|entry| entry.path()).min()
+}
+
+/// What [`earlier_aside`] finds, for the undo that has the folder now.
+async fn take_up(worktree: &Path, step: Step, lease: Option<Arc<FolderLease>>) -> Option<Replaced> {
+    let aside = find_earlier_aside(worktree).await?;
+    tracing::warn!(set_aside = %aside.display(), "an undo takes up a folder that an earlier one set aside");
+    let folder = Arc::new(Aside {
+        worktree: worktree.to_owned(),
+        aside,
+        _lease: lease,
+    });
+    Some(Replaced { folder, step })
+}
+
+async fn find_earlier_aside(worktree: &Path) -> Option<PathBuf> {
+    let worktree = worktree.to_owned();
+    let found = tokio::task::spawn_blocking(move || earlier_aside(&worktree)).await;
+    found.ok().flatten()
+}
+
 impl Aside {
     /// Where the folder is meanwhile.
     fn folder(&self) -> PathBuf {
-        self.aside.join("folder")
+        self.aside.join(FOLDER)
     }
 
     fn set(&self) -> io::Result<()> {
@@ -177,6 +221,8 @@ impl Services {
             MissingWorktree::Gone
         } else if restores_files && !there(worktree.join(".git")).await {
             MissingWorktree::Leftover
+        } else if restores_files && find_earlier_aside(worktree).await.is_some() {
+            MissingWorktree::SetAside
         } else {
             return None;
         };
@@ -199,15 +245,16 @@ impl Services {
         let Some(project) = self.project(&thread.project_id).await else {
             return Ok(None);
         };
-        tracing::warn!(thread = %thread.id, worktree = %path, %branch, ?missing, "recreating the worktree of an undo");
+        let worktree = PathBuf::from(path.as_str());
         let replaced = match missing {
-            MissingWorktree::Gone => None,
+            MissingWorktree::Gone => take_up(&worktree, Step::Aside, lease).await,
+            MissingWorktree::SetAside => return Ok(take_up(&worktree, Step::Partly, lease).await),
             MissingWorktree::Leftover => {
-                let worktree = PathBuf::from(path.as_str());
                 let random = self.env.uuids.v4();
-                let random: String = random.chars().take(8).collect();
+                let random: String = random.chars().take(RANDOM).collect();
+                let name = aside_prefix(&worktree) + &random;
                 let folder = Aside {
-                    aside: worktree.with_file_name(format!(".replaced-{random}")),
+                    aside: worktree.with_file_name(name),
                     worktree,
                     _lease: lease,
                 };
@@ -219,6 +266,7 @@ impl Services {
                 })
             }
         };
+        tracing::warn!(thread = %thread.id, worktree = %path, %branch, ?missing, "recreating the worktree of an undo");
         let cwd = Path::new(&project.workspace_root);
         let settings = WorktreeSettings {
             // Putting files back needs the lock of the index.

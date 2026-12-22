@@ -18,7 +18,8 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
   end becomes the run's end here. Then it tells the parent of a delegated task,
   if `DelegationHooks` exists.
 - `Refreshes` (`refresh.rs`): after a capture, also one with nothing to do, asks
-  `dyn VcsStatusRefresh` (`talia-vcs`) for the folder's git status. In the
+  `dyn VcsStatusRefresh` (`talia-vcs`) for the folder's git status, and
+  `dyn ProjectFolders` for the repository of a project that had none. In the
   background, ended by the feature's stop hook.
 - `Diffs` (`diff.rs`): `orchestration.getTurnDiff` and
   `orchestration.getFullThreadDiff` (`checkpointing/CheckpointDiffQuery.ts`): the patch
@@ -45,16 +46,24 @@ What an undo cannot lose, stricter than upstream (`restore.rs`, `rollback.rs`,
   and this attempt saves to `pre-rewind-2` and so on. Upstream puts the old one
   back and deletes it, with everything since. The log names a snapshot that
   stayed, for finding it by hand. All go when an undo succeeds, as upstream.
+- When putting back fails too, the undo is not tried again: another try would take
+  the half restored folder for the person's work. The person is told the ref that
+  has it. Not when nothing changed at all, as with a locked index.
 - A submodule that fails makes the undo fail, and all of it is put back. Upstream
-  says nothing and deletes the snapshot. A submodule whose files could not be
-  saved is not touched.
+  says nothing and deletes the snapshot. `GitDriver::save_files` says which
+  submodules it saved, also those that only the checkpoint has (a turn deleted
+  `.gitmodules`); another one is not touched, and the undo fails. The user's
+  `submodule.recurse` is off for these commands.
 - A worktree that is gone is checked out again before the agent goes back
   (`WorktreeRestore::make_again_for_undo`, `talia-vcs/src/undo.rs`), as upstream.
   If a failed removal left files there but no checkout, that folder is moved to
   `.replaced-*` beside it. It goes back if the agent does not come; else what the
   new checkout lacks is moved there, and the rest is deleted once the files are
   back. Upstream deletes the rest before that. If the undo fails in between it
-  stays there and the log says where.
+  stays there and the log says where. The next undo that puts files back in that
+  worktree takes it up, one folder each time; so does the same undo, which the
+  server repeats when it was killed in it. Until then the storage page lists it
+  among the unused folders, and nothing deletes it by itself.
 - The files go back in a task of its own, which keeps the folder reserved. The
   engine drops an effect 5 s after its thread was deleted, and git can take
   longer. A stopping server waits up to 10 s for it.
@@ -89,8 +98,8 @@ with the scripted `claude`.
 - For rollback also:
   - Task folders and tracked repositories, with `rollbackUnrestored`.
 - Of what upstream refreshes after a capture (`RunFinalizationService`): the
-  file search's index, the pull request, the repository's identity after a first
-  remote was added, and the status of tracked repositories.
+  file search's index, the pull request, and the status of tracked
+  repositories.
 - Objects staged before a timeout are not reused by the next capture; `talia-git`
   has no such option. Costs time only.
 - The crate makes its own `GitDriver`, so the limit of concurrent git commands

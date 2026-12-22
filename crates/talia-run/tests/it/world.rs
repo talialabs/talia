@@ -748,6 +748,45 @@ impl RunControls for World {
     }
 }
 
+#[async_trait]
+impl DelegateLaunches for World {
+    async fn acquire(&self, _: DelegatedLaunch) -> Result<Box<dyn Admission>, LaunchError> {
+        unreachable!("a run is admitted before it is executed")
+    }
+    async fn accepted(&self, attempt: &RunAttemptId) {
+        self.log(json!({ "launch": "accepted", "attempt": attempt }));
+    }
+    async fn finish(&self, attempt: &RunAttemptId, succeeded: bool) {
+        self.log(json!({ "launch": "finish", "attempt": attempt, "succeeded": succeeded }));
+    }
+    async fn observe(&self, report: LimitReport<'_>) {
+        let cooldown = report.cooldown.map(|cooldown| {
+            let reported = cooldown.reported;
+            let mut json = json!({ "model": cooldown.model, "resetAt": reported.reset_at });
+            if let Some(window) = reported.window_id {
+                json["windowId"] = window.into();
+            }
+            if let Some(reset) = reported.account_reset_at {
+                json["accountResetAt"] = json!(reset);
+            }
+            json
+        });
+        self.log(json!({
+            "launch": "observe",
+            "instance": report.instance,
+            "item": report.item.id,
+            "resetAt": report.item.failure.reset_at,
+            "model": report.model,
+            "rateLimited": report.rate_limited,
+            "cooldown": cooldown,
+        }));
+    }
+    async fn restore(&self, _: StoredLimit) {}
+    async fn quota_blocks(&self) -> Vec<QuotaBlock> {
+        Vec::new()
+    }
+}
+
 /// Provides the world to the crate and takes the executor from it.
 struct Rest {
     world: Arc<World>,
@@ -767,6 +806,7 @@ impl Feature for Rest {
         app.provides::<dyn Sessions>(world());
         app.provides::<dyn SettingsReader>(world());
         app.provides::<dyn CheckpointScopes>(world());
+        app.provides::<dyn DelegateLaunches>(world());
         app.provides(Arc::new(Env {
             clock: Arc::new(self.world.clock.clone()) as Arc<dyn Clock>,
             uuids: Arc::new(CountingUuids::default()),

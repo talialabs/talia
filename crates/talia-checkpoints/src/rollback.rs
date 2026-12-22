@@ -116,6 +116,12 @@ impl RollbackError {
                 source: RestoreFailure::Git(talia_git::Error::Exit(exit)),
                 ..
             }) if exit.detail == GIT_INDEX_LOCKED_DETAIL => GIT_INDEX_LOCKED_DETAIL.to_owned(),
+            Self::Restore(RestoreError {
+                source: RestoreFailure::NotPutBack { before, .. },
+                ..
+            }) => format!(
+                "The rollback failed, and the files are only partly as they were before it. Git keeps them as they were under {before}, here and in each submodule. Get them from there before you roll back again: a rollback that works deletes it."
+            ),
             _ => ROLLBACK_FAILED.to_owned(),
         }
     }
@@ -262,7 +268,7 @@ impl RollbackEffect {
         // Nothing moves for an agent that cannot go back, or in a folder that
         // others use.
         self.check_agent(checked).await?;
-        if missing == MissingWorktree::Leftover {
+        if missing != MissingWorktree::Gone {
             self.check_isolated(checked).await?;
         }
         let made = worktrees.make_again_for_undo(thread, missing, lease.cloned());
@@ -607,9 +613,17 @@ impl EffectHandler for RollbackEffect {
         let Err(error) = done.await else {
             return Ok(());
         };
-        if !will_retry && !cancelled.is_cancelled() {
+        // Another try would take the folder as it is now for the person's work.
+        let is_half_done = matches!(
+            &error,
+            RollbackError::Restore(RestoreError {
+                source: RestoreFailure::NotPutBack { .. },
+                ..
+            })
+        );
+        if is_half_done || (!will_retry && !cancelled.is_cancelled()) {
             self.give_up(effect, &error).await;
         }
-        Err(failed(true, Arc::new(error)))
+        Err(failed(!is_half_done, Arc::new(error)))
     }
 }

@@ -1,4 +1,4 @@
-//! The git status that is read again after a capture.
+//! What is read again after a capture.
 
 use std::sync::{Arc, Mutex};
 
@@ -6,7 +6,8 @@ use async_trait::async_trait;
 use talia_app::Want;
 use talia_checkpoints::Refreshes;
 use talia_kernel::testing::id;
-use talia_kernel::{Cause, VcsStatusRefresh, cause};
+use talia_kernel::{Cause, ProjectFolders, VcsStatusRefresh, cause};
+use talia_model::ProjectId;
 use tokio::sync::Semaphore;
 
 use crate::races::{SCOPE, server};
@@ -51,7 +52,7 @@ async fn a_capture_refreshes_its_folder_and_waits_for_no_answer() {
     let cwd = place.repo().to_str().unwrap().to_owned();
     let mut server = server(&place);
     let status = status();
-    server.refreshes = Refreshes::new(Want::ready(status.clone() as _));
+    server.refreshes = Refreshes::new(Want::ready(status.clone() as _), Want::absent());
     server.capture("run:1", SCOPE).await.unwrap();
     assert_eq!(until(&status, 1).await, [format!("asked {cwd}")]);
 
@@ -70,7 +71,7 @@ async fn neither_a_cancelled_capture_nor_a_stopped_server_refreshes() {
     let place = Place::with_commit();
     let mut server = server(&place);
     let status = status();
-    server.refreshes = Refreshes::new(Want::ready(status.clone() as _));
+    server.refreshes = Refreshes::new(Want::ready(status.clone() as _), Want::absent());
     server.cancel.cancel();
     let _ = server.capture("run:1", SCOPE).await;
     server.cancel = tokio_util::sync::CancellationToken::new();
@@ -81,4 +82,35 @@ async fn neither_a_cancelled_capture_nor_a_stopped_server_refreshes() {
     status.may_answer.add_permits(2);
     tokio::task::yield_now().await;
     assert_eq!(status.seen.lock().unwrap().len(), 1);
+}
+
+/// The projects whose repository was asked for.
+#[derive(Default)]
+struct Projects(Mutex<Vec<ProjectId>>);
+
+#[async_trait]
+impl ProjectFolders for Projects {
+    async fn workspace_root(&self, _project_id: &ProjectId) -> Result<Option<String>, Cause> {
+        Ok(None)
+    }
+
+    async fn find_repository(&self, project_id: &ProjectId) {
+        self.0.lock().unwrap().push(project_id.clone());
+    }
+}
+
+/// A turn can add a project's first remote.
+#[tokio::test]
+async fn a_capture_has_the_projects_repository_looked_up() {
+    let place = Place::with_commit();
+    let mut server = server(&place);
+    let projects = Arc::new(Projects::default());
+    server.refreshes = Refreshes::new(Want::absent(), Want::ready(projects.clone() as _));
+    server.capture("run:1", SCOPE).await.unwrap();
+    while projects.0.lock().unwrap().is_empty() {
+        tokio::task::yield_now().await;
+    }
+    let thread = server.stored.0.lock().unwrap().thread.clone();
+    assert_eq!(*projects.0.lock().unwrap(), [thread.project_id]);
+    server.refreshes.stop().await;
 }

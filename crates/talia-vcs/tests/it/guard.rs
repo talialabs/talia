@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use talia_store::Query as _;
 
 use crate::fixture::{Server, add_thread};
+use crate::task_losses::let_the_others_wait;
 
 async fn server() -> Result<Server> {
     let server = Server::new(json!({})).await?;
@@ -130,7 +131,27 @@ async fn a_switch_waits_for_a_turn_that_starts_and_then_sees_its_run() -> Result
     assert_eq!(nested, "main\n");
     server.thread("Works", "project", None, "running").await?;
     drop(turn);
-    assert_eq!(switches.await.0, BUSY);
+    assert_eq!(switches.await, (BUSY.into(), BUSY.into()));
+    Ok(())
+}
+
+/// The turn can change the branch of all of it.
+#[tokio::test]
+async fn a_switch_waits_for_a_turn_that_starts_in_a_folder_of_its_checkout() -> Result<()> {
+    let server = server().await?;
+    server.sh("mkdir repo/sub")?;
+    let project = serde_json::from_str("\"project\"")?;
+    let sub = format!("{}/repo/sub", server.root);
+    let turn = { server.leases.start_turn(&project, Some(&sub)).await }
+        .map_err(|error| anyhow::anyhow!("{error}"))?;
+    let mut switch = std::pin::pin!(switched(&server));
+    tokio::select! {
+        biased;
+        early = switch.as_mut() => panic!("{early}"),
+        waited = let_the_others_wait(&server) => waited?,
+    }
+    drop(turn);
+    assert_eq!(switch.await, "other");
     Ok(())
 }
 
