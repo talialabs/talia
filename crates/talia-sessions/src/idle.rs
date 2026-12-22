@@ -207,14 +207,19 @@ impl Inner {
                 let thread_id = idle.thread_id.clone();
                 (id.clone(), thread_id, idle.generation)
             });
-            let found = (entry.pinned_since, threads.collect::<Vec<_>>());
+            let attached = entry.attached.iter().cloned().collect::<Vec<_>>();
+            let found = (entry.pinned_since, threads.collect::<Vec<_>>(), attached);
             entry.is_idle(timer).then_some(found)
         });
-        let Some((pinned_since, threads)) = idle.flatten() else {
+        let Some((pinned_since, threads, attached)) = idle.flatten() else {
             return Checked::Done;
         };
         let works = live.runtime.has_background_work(None).await;
-        let mut pending = works;
+        // Work that ends with its process is never cut off.
+        let tied = works && live.runtime.features().background_tasks_end_with_process;
+        // Nor is a server the agent started, which closing the process kills.
+        let serves = !tied && self.serves(&attached).await;
+        let mut pending = works || serves;
         for (_, thread_id, _) in &threads {
             // Closed now, the thread of a finished task would never be archived.
             pending = pending || self.awaits_delivery(thread_id).await;
@@ -222,9 +227,7 @@ impl Inner {
         if pending {
             let now = self.env().clock.now_millis();
             let since = pinned_since.unwrap_or(now);
-            // Work that ends with its process is never cut off.
-            let bound = works && live.runtime.features().background_tasks_end_with_process;
-            if bound || now - since < LONGEST_PIN_MS {
+            if tied || serves || now - since < LONGEST_PIN_MS {
                 let still = self.entry(live, |entry| {
                     let still = entry.is_idle(timer);
                     if still {
@@ -235,7 +238,7 @@ impl Inner {
                 if still != Some(true) {
                     return Checked::Done;
                 }
-                tracing::debug!(session = %live.id, pinned_ms = now - since, "an idle session still works");
+                tracing::debug!(session = %live.id, pinned_ms = now - since, listening_agent_server = serves, "an idle session still works");
                 return Checked::Later;
             }
             tracing::warn!(session = %live.id, pinned_ms = now - since, "ending an idle session whose work went silent");
@@ -278,8 +281,11 @@ impl Inner {
             if still != Some(true) {
                 return Checked::Done;
             }
-            // Unloading would end commands that run in the background.
-            if live.runtime.has_background_work(Some(&native_thread)).await {
+            // Unloading would end commands that run in the background, and
+            // the servers the agent started.
+            if live.runtime.has_background_work(Some(&native_thread)).await
+                || (!only_to_archive && self.serves(std::slice::from_ref(&thread_id)).await)
+            {
                 return Checked::Later;
             }
             let delegated = self.delegated(&thread_id).await;
@@ -440,6 +446,34 @@ impl Inner {
         let unloaded =
             unloaded.ok_or_else(|| cause("The provider thread did not unload in time."))?;
         unloaded.map_err(cause)
+    }
+
+    /// Whether an agent of one of these threads left a server that listens
+    /// (`hasListeningAgentServerFor`).
+    async fn serves(&self, threads: &[ThreadId]) -> bool {
+        match self.deps.agent_servers.get() {
+            Some(servers) if !threads.is_empty() => servers.listening(threads).await,
+            _ => false,
+        }
+    }
+
+    /// Whether closing this process now would cut off something that no turn
+    /// shows (`releaseIfStillIdle`), so that an update leaves it.
+    pub(crate) async fn works_on(
+        &self,
+        live: &Live,
+        attached: &[ThreadId],
+        threads: &[ThreadId],
+    ) -> bool {
+        if live.runtime.has_background_work(None).await || self.serves(attached).await {
+            return true;
+        }
+        for thread_id in threads {
+            if self.awaits_delivery(thread_id).await {
+                return true;
+            }
+        }
+        false
     }
 
     async fn awaits_delivery(&self, thread_id: &ThreadId) -> bool {

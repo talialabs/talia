@@ -652,6 +652,21 @@ export function scenarios(capabilities) {
       ),
       { live: true },
     ),
+    // The window of the newly chosen model is known to the adapter.
+    ...[
+      ["second-turn-other-model-window", { window: 500_000 }],
+      ["second-turn-other-model-reused", { window: 500_000, reuses: true }],
+    ].map(([name, agent]) =>
+      scenario(
+        name,
+        2,
+        second(
+          { run: { modelSelection: { ...model, model: "claude-other" } } },
+          { contextUsage: { usedTokens: 10, maxTokens: 1000, compactsAutomatically: true } },
+        ),
+        { live: true, agent },
+      ),
+    ),
     scenario("sign-out", 2, second({ message: { text: " /logout " } }), { live: true, signOut: true }),
     scenario("sign-out-first", 1, first({ message: { text: "/logout" } }), { signOut: true }),
     scenario("sign-out-elsewhere", 2, [
@@ -1123,6 +1138,21 @@ export function scenarios(capabilities) {
       ...last(2),
       switched(2, 1, 1),
     ]),
+    // The summary of the switch still waits: there is nothing to compact.
+    scenario("switched-compact", 2, [
+      threads(beforeThread(), providerThread()),
+      elsewhere(1),
+      ...last(2, { message: { text: " /Compact " } }),
+      switched(2, 1, 1),
+    ], { agent: { compacts: true }, hasConversation: true }),
+    // A partial history does not stand in the way.
+    scenario("switched-back-compact", 3, [
+      threads(loaded(), beforeThread({ firstRunOrdinal: 2, lastRunOrdinal: 2 })),
+      answered(1),
+      elsewhere(2),
+      ...last(3, { message: { text: "/compact" } }),
+      switched(3, 2, 2, { strategy: "delta_since_target_last_seen" }),
+    ], { agent: { compacts: true }, hasConversation: true }),
     scenario("switched-back", 3, [
       threads(loaded(), beforeThread({ firstRunOrdinal: 2, lastRunOrdinal: 2 })),
       answered(1),

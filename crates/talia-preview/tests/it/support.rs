@@ -35,10 +35,41 @@ pub const PATIENCE: Duration = Duration::from_secs(30);
 /// Who a ticket stands for, and what it may do.
 struct Tickets(Arc<Mutex<Vec<CancellationToken>>>);
 
+/// The session a ticket or token of these tests stands for.
+fn signed_in(name: Option<&str>) -> Result<ClientSession, Response> {
+    let scopes: &[&str] = match name {
+        Some("operator") => &["orchestration:read", "preview:operate"],
+        Some("reader") => &["orchestration:read"],
+        Some("stranger") => &["terminal:operate"],
+        _ => return Err(StatusCode::UNAUTHORIZED.into_response()),
+    };
+    Ok(ClientSession {
+        session_id: name.unwrap_or_default().to_owned(),
+        client_id: String::new(),
+        scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
+        query: BTreeMap::new(),
+    })
+}
+
 #[async_trait]
 impl SessionCheck for Tickets {
+    /// A plain HTTP route takes no ticket.
     async fn authenticate(&self, parts: &Parts) -> Result<ClientSession, Response> {
-        self.authenticate_upgrade(parts, TicketUse::Media).await
+        let bearer = parts.headers.get("authorization");
+        signed_in(bearer.and_then(|value| value.to_str().ok()?.strip_prefix("Bearer ")))
+    }
+
+    async fn authenticate_for(
+        &self,
+        parts: &Parts,
+        scope: talia_contracts::AuthEnvironmentScope,
+    ) -> Result<ClientSession, Response> {
+        let session = self.authenticate(parts).await?;
+        if session.has_scope(scope.as_str()) {
+            Ok(session)
+        } else {
+            Err(StatusCode::FORBIDDEN.into_response())
+        }
     }
 
     async fn authenticate_upgrade(
@@ -47,19 +78,7 @@ impl SessionCheck for Tickets {
         _route: TicketUse,
     ) -> Result<ClientSession, Response> {
         let query = parts.uri.query().unwrap_or_default();
-        let ticket = query.split('&').find_map(|p| p.strip_prefix("wsTicket="));
-        let scopes: &[&str] = match ticket {
-            Some("operator") => &["orchestration:read", "preview:operate"],
-            Some("reader") => &["orchestration:read"],
-            Some("stranger") => &["terminal:operate"],
-            _ => return Err(StatusCode::UNAUTHORIZED.into_response()),
-        };
-        Ok(ClientSession {
-            session_id: ticket.unwrap_or_default().to_owned(),
-            client_id: String::new(),
-            scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
-            query: BTreeMap::new(),
-        })
+        signed_in(query.split('&').find_map(|p| p.strip_prefix("wsTicket=")))
     }
 
     fn authorize(&self, _: &ClientSession, _: &str, _: &Value) -> Result<(), RpcError> {

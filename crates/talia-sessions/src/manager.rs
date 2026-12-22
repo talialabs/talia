@@ -22,6 +22,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use futures_util::FutureExt as _;
 use futures_util::future::join_all;
 use indexmap::{IndexMap, IndexSet};
 use talia_app::{Need, Streaming, Want};
@@ -60,6 +61,7 @@ pub struct SessionDeps {
     pub command_output: Want<dyn CommandOutput>,
     pub sign_ins: Want<dyn SignInGate>,
     pub attachment_texts: Want<dyn AttachmentTexts>,
+    pub agent_servers: Want<dyn AgentServers>,
 }
 
 /// `busyTurnKey`: provider thread and run ordinal.
@@ -166,6 +168,21 @@ pub(crate) struct Inner {
     /// Retries that end with the server.
     finished: CancellationToken,
     pub suggestions: Suggestions,
+}
+
+/// Whether the driver's idle process reads files of its program, so that an
+/// update has to end it (`requiresInstallationWhileRunning`: Codex alone).
+/// The others keep what they loaded, and whatever they run for the user.
+fn reads_its_program(driver: &ProviderDriverKind) -> bool {
+    driver.as_str() == "codex"
+}
+
+/// A process that an update would end, and whose work it has to ask about.
+struct Closed {
+    live: Arc<Live>,
+    attached: Vec<ThreadId>,
+    /// The threads it may still have to archive.
+    idle: Vec<ThreadId>,
 }
 
 fn includes(own: &OwnTurns, (thread, ordinal): &TurnKey) -> bool {
@@ -454,6 +471,15 @@ impl Inner {
                 "This thread's workspace folder no longer exists or is not a directory: {cwd}"
             )));
         }
+        // The instance can be another agent's by now, which must not get this
+        // conversation (`checkDriver`). Upstream asks the provider thread; the
+        // record of its session says the same.
+        let earlier = input.resume_from.as_ref();
+        let earlier = earlier.map(|session| session.driver.clone());
+        let belongs = |driver: &ProviderDriverKind| match &earlier {
+            Some(earlier) if earlier != driver => Err(fail(OTHER_DRIVER.into())),
+            _ => Ok(()),
+        };
         let existing = self.state().sessions.get(&id).map(|entry| {
             let attached = entry.attached.contains(&input.thread_id);
             (
@@ -463,6 +489,7 @@ impl Inner {
             )
         });
         if let Some((live, exposed, attached)) = existing {
+            belongs(live.runtime.driver())?;
             if !attached && !live.shared {
                 let driver = live.runtime.driver();
                 return Err(fail(format!(
@@ -484,6 +511,7 @@ impl Inner {
                 "No orchestration provider adapter is registered for {instance}."
             )));
         };
+        belongs(adapter.driver())?;
         let refused = |cause| AdapterError::OpenSession {
             driver: adapter.driver().clone(),
             session: id.clone(),
@@ -494,6 +522,16 @@ impl Inner {
             Some(sign_ins) => sign_ins.admit(&instance).map_err(refused)?,
             None => SignInPass::default(),
         };
+        // The Labs switch, read here as upstream's session manager reads it, so
+        // that every way of opening a session has it. Only Codex acts on it: it
+        // compacts beside its turn by itself. The others would need a copy of
+        // the session prepared for them, which is not built.
+        let mut input = input;
+        if adapter.driver().as_str() == "codex" {
+            let settings = self.deps.settings.get();
+            input.background_compaction =
+                settings.is_some_and(|settings| settings.current().background_compaction_enabled);
+        }
         let thread_id = input.thread_id.clone();
         // The adapter may read the credential as soon as it opens.
         let opening = async {
@@ -640,6 +678,27 @@ impl Inner {
             Ok(Err(error)) => Err(failed("release", id, error)),
             Err(panicked) => Err(failed("release", id, cause(panicked))),
         }
+    }
+
+    /// The processes of these instances that an update ends when they are
+    /// idle.
+    fn closed_by_an_update(&self, instances: &[ProviderInstanceId]) -> Vec<Closed> {
+        let state = self.state();
+        let closed = state.sessions.values().filter(|entry| {
+            !entry.is_busy()
+                && instances.contains(entry.live.runtime.instance_id())
+                && reads_its_program(entry.live.runtime.driver())
+        });
+        closed
+            .map(|entry| {
+                let idle = entry.idle_threads.values();
+                Closed {
+                    live: Arc::clone(&entry.live),
+                    attached: entry.attached.iter().cloned().collect(),
+                    idle: idle.map(|idle| idle.thread_id.clone()).collect(),
+                }
+            })
+            .collect()
     }
 
     /// Takes the entry out of the live sessions.
@@ -796,6 +855,8 @@ impl Inner {
 
 const INTERRUPTED: &str = "The provider session start was interrupted.";
 const STOPPING: &str = "The server is shutting down.";
+const OTHER_DRIVER: &str =
+    "This thread belongs to a different provider integration. Choose another provider to continue.";
 const SIGNING_IN: &str = "Provider sign-in is changing. Try again after it finishes.";
 
 /// Runs when dropped, unless it was taken out.
@@ -1003,32 +1064,47 @@ impl Sessions for SessionManager {
     }
 
     async fn release_idle(&self, instances: &[ProviderInstanceId]) {
-        let idle: Vec<ProviderSessionId> = {
-            let state = self.0.state();
-            let of_these = state.sessions.iter().filter(|(_, entry)| {
-                !entry.is_busy() && instances.contains(entry.live.runtime.instance_id())
-            });
-            of_these.map(|(id, _)| id.clone()).collect()
-        };
-        for id in idle {
+        for Closed {
+            live,
+            attached,
+            idle,
+        } in self.0.closed_by_an_update(instances)
+        {
             let detail = "The provider's program is being updated.".to_owned();
             let mut release = Release::new(ReleaseReason::ManualShutdown, Some(detail));
+            let (inner, kept) = (Arc::clone(&self.0), Arc::clone(&live));
+            release.only = Some(live.generation);
+            release.keep_if = Some(Arc::new(move || {
+                let (inner, live) = (Arc::clone(&inner), Arc::clone(&kept));
+                let (attached, idle) = (attached.clone(), idle.clone());
+                async move { inner.works_on(&live, &attached, &idle).await }.boxed()
+            }));
             // Not one that a turn has taken since.
             release.unless_busy = Some(OwnTurns {
                 provider_thread_ids: Vec::new(),
                 through_run_ordinal: 0,
             });
-            if let Err(error) = self.0.release(&id, release).await {
+            if let Err(error) = self.0.release(&live.id, release).await {
                 tracing::warn!(%error, "an idle agent was not stopped for its update");
             }
         }
     }
 
     async fn at_work(&self, instances: &[ProviderInstanceId]) -> bool {
-        self.0.holds.opening(instances)
-            || self.0.state().sessions.values().any(|entry| {
+        let busy = || {
+            self.0.state().sessions.values().any(|entry| {
                 entry.is_busy() && instances.contains(entry.live.runtime.instance_id())
             })
+        };
+        if self.0.holds.opening(instances) || busy() {
+            return true;
+        }
+        for it in self.0.closed_by_an_update(instances) {
+            if self.0.works_on(&it.live, &it.attached, &it.idle).await {
+                return true;
+            }
+        }
+        false
     }
 
     async fn threads_sharing(&self, id: &ProviderSessionId, thread_id: &ThreadId) -> Vec<ThreadId> {

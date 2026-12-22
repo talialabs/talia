@@ -1,0 +1,209 @@
+[
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call orchestrator_capabilities {}",
+  "identity": {
+   "server": "t3-code",
+   "tool": "orchestrator_capabilities",
+   "input": {}
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list '{\"limit\":2}'",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list",
+   "input": {
+    "limit": 2
+   }
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_send '{\n  \"message\": \"two\\nlines\"\n}'",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_send",
+   "input": {
+    "message": "two\nlines"
+   }
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list '{\"limit\":1}'\necho done",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list",
+   "input": {
+    "limit": 1
+   }
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list \"{\\\"limit\\\":1}\"",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list",
+   "input": {
+    "limit": 1
+   }
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_send - <<'EOF'\n{\"message\":\"from stdin\"}\nEOF",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_send",
+   "input": {
+    "message": "from stdin"
+   }
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_send - <<-END\n\t{\"message\":\"tabbed\"}\n\tEND\necho after",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_send",
+   "input": {
+    "message": "tabbed"
+   }
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_send - <<EOF\n{\"message\":\"never closed\"}",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_send",
+   "input": {
+    "message": "never closed"
+   }
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list - <<<'{\"limit\":3}'",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list"
+  }
+ },
+ {
+  "command": "# \"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list\ntrue",
+  "identity": null
+ },
+ {
+  "command": "cat <<EOF\n\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list\nEOF",
+  "identity": null
+ },
+ {
+  "command": "cat <<EOF\nnotes\nEOF\n\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list {}",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list",
+   "input": {}
+  }
+ },
+ {
+  "command": "echo '<<EOF'\n\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list {}",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list",
+   "input": {}
+  }
+ },
+ {
+  "command": "grep \"acp-mcp-call\" notes.txt",
+  "identity": null
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call not_a_tool {}",
+  "identity": null
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call not_a_tool; \"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list {}",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list",
+   "input": {}
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call \"t3_thread_list\"",
+  "identity": null
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list; echo",
+  "identity": null
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list $(cat args.json)",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list"
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list [1,2]",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list"
+  }
+ },
+ {
+  "command": "CALL=acp-mcp-call t3_thread_list",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list"
+  }
+ },
+ {
+  "command": "my-acp-mcp-call t3_thread_list {}",
+  "identity": null
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call tool_call '{\"name\":\"t3_thread_list\",\"arguments\":{\"limit\":4}}'",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list",
+   "input": {
+    "limit": 4
+   }
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call tool_call '{\"name\":\"tool_search\"}'",
+  "identity": {
+   "server": "t3-code",
+   "tool": "tool_call",
+   "input": {
+    "name": "tool_search"
+   }
+  }
+ },
+ {
+  "command": "\"$T3_ACP_MCP_NODE\" acp-mcp-call tool_call",
+  "identity": {
+   "server": "t3-code",
+   "tool": "tool_call"
+  }
+ },
+ {
+  "command": "ls -la",
+  "identity": null
+ },
+ {
+  "title": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list {\"limit\":5}",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list",
+   "input": {
+    "limit": 5
+   }
+  }
+ },
+ {
+  "command": "ls",
+  "title": "\"$T3_ACP_MCP_NODE\" acp-mcp-call t3_thread_list",
+  "identity": {
+   "server": "t3-code",
+   "tool": "t3_thread_list"
+  }
+ }
+]

@@ -6,6 +6,8 @@
 //   PARITY HOLD    say something, then wait to be interrupted
 //   PARITY DEAF    say something, start a process outside its own group, then
 //                  answer nothing any more, neither Stop nor a signal
+//   PARITY SERVE   start a server that listens on a port in a process group of
+//                  its own, as a dev server a tool left running
 //   PARITY TOOL    ask permission to run a command, then report the answer
 //   PARITY WRITE   write parity.txt in the working directory; with `PARITY
 //                  HOLD` as well, then wait to be interrupted
@@ -135,14 +137,33 @@ if (args[0] === "auth") {
 
 const send = (frame) => process.stdout.write(`${JSON.stringify(frame)}\n`);
 
-// One-shot structured output, which upstream uses to write titles and names.
+/** A review guide of the change that the prompt names, in the checkout it runs in. */
+function guideStops(asked) {
+  const base = /at commit ([0-9a-f]{40,64})/.exec(asked)?.[1];
+  const diff = spawnSync("git", ["diff", "--name-only", `${base}...HEAD`], { encoding: "utf8" });
+  const [first, ...rest] = diff.stdout.split("\n").filter(Boolean);
+  return [{
+    title: "Parity: where to start",
+    summary: "Parity: before and after.",
+    attention: { kind: "tradeoff", note: "Parity: the call to make" },
+    excerpts: [{ path: first, side: "new", start: 1, end: 3, caption: "Parity: the lines that matter" }],
+    files: rest.map((path) => ({ path, note: "Parity: what changed here" })),
+    notes: [{ path: first, line: 1, title: "Parity note", body: "Parity: why it is so." }],
+    questions: ["Parity: why this way?"],
+  }];
+}
+
+// One-shot structured output, which upstream uses to write titles, names and
+// review guides.
 if (flag("--output-format") === "json" && flag("--json-schema")) {
   const schema = JSON.parse(flag("--json-schema"));
   const output = {};
   for (const [name, property] of Object.entries(schema.properties ?? {})) {
     output[name] = property.type === "array" ? [] : property.type === "boolean" ? false : `Parity ${name}`;
   }
-  for await (const chunk of process.stdin) void chunk;
+  let asked = "";
+  for await (const chunk of process.stdin) asked += chunk;
+  if (schema.properties?.stops) output.stops = guideStops(asked);
   send({ type: "result", subtype: "success", is_error: false, structured_output: output });
   process.exit(0);
 }
@@ -507,7 +528,7 @@ async function turn(prompt) {
   const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(said);
   const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(said);
   const call = /PARITY CALL (\w+) ([\s\S]*)/.exec(said);
-  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT|BACKGROUND|MONITOR|WAKEUP|CRON|ELICIT|APP)\b/.exec(said)?.[1];
+  const word = /PARITY (ASK|SERVE|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT|BACKGROUND|MONITOR|WAKEUP|CRON|ELICIT|APP)\b/.exec(said)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
     const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
@@ -558,6 +579,16 @@ async function turn(prompt) {
     // Set first: a server can stop the turn as soon as it sees the text.
     held = true;
     await text("Holding until interrupted.");
+  } else if (word === "SERVE") {
+    // Its port is beside the log. It ends by itself should nobody end it.
+    const file = JSON.stringify(`${process.env.PARITY_CLAUDE_LOG}.port`);
+    const code = `const server = require("node:net").createServer((socket) => socket.end());
+      server.listen(0, "127.0.0.1", () => require("node:fs").writeFileSync(${file}, String(server.address().port)));
+      setTimeout(() => process.exit(0), 600_000);`;
+    spawn(process.execPath, ["-e", code], { detached: true, stdio: "ignore" }).unref();
+    while (!existsSync(`${process.env.PARITY_CLAUDE_LOG}.port`)) await delay(20);
+    await text("The server is up.");
+    await finish("The server is up.");
   } else if (word === "DEAF") {
     const child = spawn("sleep", ["600"], { detached: true, stdio: "ignore" });
     log({ child: true, pid: child.pid });

@@ -1,0 +1,39 @@
+//! `--lan`: the server listens on every address and says whom it serves. What
+//! it refuses is checked beside the listener: a test has no public address to
+//! come from.
+
+use std::process::Stdio;
+
+use tokio::io::{AsyncBufReadExt as _, BufReader};
+
+use crate::server::{Home, PATIENCE, Server, command};
+use crate::sign_in::http;
+
+#[tokio::test]
+async fn lan_listens_everywhere_and_serves_this_machine() {
+    let home = Home::new();
+    let mut command = command(&home);
+    // A test session lets anybody in, so it is refused off loopback.
+    command
+        .env_remove("TALIA_TEST_SESSION")
+        .arg("--lan")
+        .stdout(Stdio::piped());
+    let mut server = Server::spawn(command).await;
+    let mut lines = BufReader::new(server.take_stdout()).lines();
+    let said = async {
+        while let Some(line) = lines.next_line().await.expect("text") {
+            if line.contains("connections from elsewhere are closed") {
+                return;
+            }
+        }
+        panic!("the server does not say whom it serves");
+    };
+    tokio::time::timeout(PATIENCE, said).await.expect("in time");
+    let answer = http(&server, "GET /.well-known/t3/environment", None, None).await;
+    assert_eq!(answer.status, 200, "{}", answer.head);
+    let state = std::fs::read_to_string(home.state_dir().join("server-runtime.json")).unwrap();
+    let published = r#""host":"0.0.0.0","privateNetworkOnly":true"#;
+    assert!(state.contains(published), "{state}");
+    server.signal(rustix::process::Signal::TERM);
+    assert_eq!(server.exit_code().await, Some(0));
+}
