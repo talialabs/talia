@@ -165,7 +165,8 @@ impl Start {
             rows.last().map(|row| &row.id),
         );
         let messages = rows.iter().filter_map(|row| {
-            let mut message = history::historical_message(&row.item, false)?;
+            let item = history::with_context_sources(&row.item);
+            let mut message = history::historical_message(&item, false)?;
             if let Some(run) = row.run_id.as_ref().and_then(|id| runs.get(id)) {
                 message.run_status = Some(Some(run.status.as_str().to_owned()));
                 let resumes = matches!(run.usage_limit_continuation_of_run_id, Some(Some(_)));

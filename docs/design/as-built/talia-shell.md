@@ -39,7 +39,7 @@ events with and without deltas and compact form.
   stream replays events for a gap of up to 1,000 and otherwise sends a snapshot.
 - Awareness, pull request snapshots, and reading a forge URL out of a legacy
   `linkedPullRequest` (the stored repository is used).
-- `getWorktreeThreadIds`: upstream answers it from its task folders.
+- `getWorktreeThreadIds` is in `talia-vcs`, beside the removal of worktrees.
 - Upstream's live stream replaces queued items by newer ones for a slow client.
   Here changes are only batched for 50 ms.
 - Not compared with upstream: the error bodies, what a resume from a cursor

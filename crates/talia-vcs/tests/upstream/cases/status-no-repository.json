@@ -1,0 +1,132 @@
+{
+ "setup": [
+  "mkdir none"
+ ],
+ "steps": [
+  {
+   "open": "full",
+   "method": "subscribeVcsStatus",
+   "payload": {
+    "cwd": "$ROOT/none"
+   }
+  },
+  {
+   "settle": "full"
+  },
+  {
+   "open": "branch",
+   "method": "subscribeVcsBranch",
+   "payload": {
+    "cwd": "$ROOT/none"
+   }
+  },
+  {
+   "settle": "branch"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/none"
+   }
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/none",
+    "localOnly": true
+   }
+  },
+  {
+   "call": "vcs.refreshBranch",
+   "payload": {
+    "cwd": "$ROOT/none"
+   }
+  },
+  {
+   "call": "vcs.listRefs",
+   "payload": {
+    "cwd": "$ROOT/none"
+   }
+  },
+  {
+   "call": "vcs.pull",
+   "payload": {
+    "cwd": "$ROOT/none"
+   }
+  },
+  {
+   "call": "vcs.switchRef",
+   "payload": {
+    "cwd": "$ROOT/none",
+    "refName": "main"
+   }
+  },
+  {
+   "call": "vcs.createRef",
+   "payload": {
+    "cwd": "$ROOT/none",
+    "refName": "x"
+   }
+  },
+  {
+   "call": "vcs.createRef",
+   "payload": {
+    "cwd": "$ROOT/none",
+    "refName": "x",
+    "switchRef": true
+   }
+  },
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/none",
+    "refName": "main",
+    "path": null
+   }
+  },
+  {
+   "call": "vcs.removeWorktree",
+   "payload": {
+    "cwd": "$ROOT/none",
+    "path": "$ROOT/missing"
+   }
+  },
+  {
+   "sh": "cd none; git init -q; echo 1 > f; git add -A; git commit -qm one"
+  },
+  {
+   "settle": "full"
+  },
+  {
+   "settle": "branch"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/missing"
+   }
+  },
+  {
+   "call": "vcs.refreshBranch",
+   "payload": {
+    "cwd": "$ROOT/missing"
+   }
+  },
+  {
+   "open": "gone",
+   "method": "subscribeVcsStatus",
+   "payload": {
+    "cwd": "$ROOT/missing"
+   }
+  },
+  {
+   "settle": "gone"
+  },
+  {
+   "call": "vcs.listRefs",
+   "payload": {
+    "cwd": "$ROOT/missing"
+   }
+  }
+ ]
+}

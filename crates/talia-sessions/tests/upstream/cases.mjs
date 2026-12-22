@@ -14,7 +14,7 @@ const event = (threadId, type, payload, more = {}) => ({
   payload,
 });
 
-const thread = (id) =>
+const thread = (id, more = {}) =>
   event(id, "thread.created", {
     createdBy: "user",
     creationSource: "web",
@@ -37,6 +37,7 @@ const thread = (id) =>
     settledAt: null,
     lastVisitedAt: null,
     deletedAt: null,
+    ...more,
   });
 
 const providerThread = (id, appThreadId, providerSessionId, more = {}) =>
@@ -239,6 +240,446 @@ const questions = [
   ...question("request:later", T1, "command", S, { createdAt: "1970-01-01T01:00:00.000Z" }),
 ];
 
+// Timers. A step never waits past the next one that is due, because the clocks
+// of the two servers move on differently while one works.
+const minute = 60_000;
+const wait = (ms) => ({ do: "wait", ms });
+const waits = (count, ms) => Array.from({ length: count }, () => wait(ms));
+const now = (change) => ({ do: "works", now: change });
+const on = (action, native = [P1, T1], ordinal = 1) => ({ do: action, session: S, native, ordinal });
+const get = { do: "get", session: S };
+const detach = (id, handoff) => ({ do: "detach", session: S, thread: id, handoff });
+const status = (value) => ({ do: "status", session: S, status: value });
+const output = { do: "output", session: S, thread: T1 };
+const store = (event) => ({ do: "store", event });
+const says = {
+  do: "says",
+  session: S,
+  event: item("item:says", T1, "assistant_message", {
+    messageId: "message:1",
+    text: "Still at it",
+    streaming: true,
+  }),
+};
+const one = { stored: [thread(T1), providerThread(P1, T1, S)] };
+const alone = { ...one, exclusive: true };
+const second = [P2, T2];
+const two = {
+  stored: [thread(T1), thread(T2), providerThread(P1, T1, S), providerThread(P2, T2, S)],
+};
+// `thread:2` is a task of `thread:1`.
+const task2 = (delivery, more = {}) =>
+  subagent("node:task", T1, null, {
+    origin: "app_owned",
+    childThreadId: T2,
+    status: "completed",
+    completedAt: at,
+    ...(delivery && { completionDelivery: { state: delivery, observedByRunId: null } }),
+    ...more,
+  });
+const family = (...more) => ({
+  stored: [
+    thread(T1),
+    thread(T2, {
+      lineage: { parentThreadId: T1, relationshipToParent: "subagent", rootThreadId: T1 },
+      forkedFrom: { type: "node", threadId: T1, nodeId: "node:task" },
+    }),
+    providerThread(P1, T1, S),
+    providerThread(P2, T2, S),
+    ...more,
+  ],
+});
+const both = [open(T1), open(T2), on("start"), on("start", second)];
+// The task's turn ends while its parent goes on.
+const taskEnds = [...both, on("terminal", second), wait(2 * minute)];
+// A subagent of the agent's own whose native thread has a thread of its own.
+const P3 = "provider-thread:child";
+const child = [
+  thread("thread:child"),
+  node("node:child", T1, "subagent", { providerThreadId: P3 }),
+  providerThread(P3, "thread:child", S, { ownerNodeId: "node:child" }),
+];
+
+const idle = [
+  { name: "idle", ...alone, steps: [open(), wait(2 * minute - 1), wait(1)] },
+  {
+    name: "idle, an agent that forgets",
+    ...alone,
+    canResume: false,
+    steps: [open(), ...waits(14, 2 * minute), wait(2 * minute - 1), wait(1)],
+  },
+  {
+    name: "idle, an agent with a time of its own",
+    ...alone,
+    idle: 1000,
+    steps: [open(), wait(999), wait(1)],
+  },
+  ...[
+    ["looked up", get],
+    ["opened again", open()],
+    ["steered", on("steer")],
+    ["interrupted", on("interrupt")],
+    ["answered", { do: "respond", session: S }],
+    ["the agent says something", says],
+    ["its status changes", status("running")],
+    ["its status is told again", status("ready")],
+    ["a command prints", output],
+  ].map(([name, step]) => ({
+    name: `idle, ${name}`,
+    ...alone,
+    steps: [open(), wait(minute), step, wait(minute), wait(minute)],
+  })),
+  {
+    name: "idle after a turn",
+    ...alone,
+    steps: [
+      open(),
+      wait(minute),
+      on("start"),
+      ...waits(5, minute),
+      says,
+      get,
+      ...waits(5, minute),
+      on("terminal"),
+      wait(2 * minute - 1),
+      wait(1),
+    ],
+  },
+  {
+    name: "idle after a turn that was refused",
+    ...alone,
+    steps: [open(), wait(minute), now({ refuse: true }), on("start"), wait(minute), wait(minute)],
+  },
+  {
+    name: "idle after a turn that never ended",
+    ...alone,
+    steps: [open(), on("start"), on("start", [P1, T1], 2), on("terminal"), ...waits(5, minute)],
+  },
+  {
+    name: "idle after a start that was held",
+    ...alone,
+    steps: [open(), wait(minute), on("hold"), wait(minute), wait(minute)],
+  },
+  {
+    name: "idle, work that ends with the process",
+    ...alone,
+    canResume: false,
+    steps: [
+      open(),
+      now({ process: true }),
+      ...waits(10, 30 * minute),
+      now({ process: false }),
+      wait(30 * minute),
+    ],
+  },
+  {
+    name: "idle, work that outlives the process",
+    ...alone,
+    canResume: false,
+    tasksEndWithProcess: false,
+    steps: [open(), now({ process: true }), ...waits(8, 30 * minute), wait(30 * minute)],
+  },
+  ...[
+    ["prints", output],
+    ["is reported", says],
+  ].map(([name, step]) => ({
+    name: `idle, work that outlives the process and ${name}`,
+    ...alone,
+    canResume: false,
+    tasksEndWithProcess: false,
+    steps: [
+      open(),
+      now({ process: true }),
+      ...waits(6, 30 * minute),
+      wait(10 * minute),
+      step,
+      ...waits(8, 30 * minute),
+      wait(30 * minute),
+    ],
+  })),
+  {
+    name: "idle, work and somebody looks",
+    ...alone,
+    canResume: false,
+    tasksEndWithProcess: false,
+    steps: [open(), now({ process: true }), ...waits(6, 30 * minute), get, ...waits(3, 30 * minute)],
+  },
+  {
+    name: "idle, a turn between work",
+    ...alone,
+    canResume: false,
+    tasksEndWithProcess: false,
+    steps: [
+      open(),
+      now({ process: true }),
+      ...waits(6, 30 * minute),
+      on("start"),
+      on("terminal"),
+      ...waits(9, 30 * minute),
+    ],
+  },
+  {
+    name: "one of two threads is idle",
+    ...two,
+    steps: [
+      ...both,
+      wait(minute),
+      on("terminal"),
+      wait(2 * minute - 1),
+      wait(1),
+      status("ready"),
+      open(T1),
+      on("resume"),
+      on("start", [P1, T1], 2),
+    ],
+  },
+  { name: "the last thread is idle", ...one, steps: [open(), on("start"), on("terminal"), wait(2 * minute)] },
+  {
+    name: "a thread becomes idle, then the process",
+    ...one,
+    steps: [
+      open(),
+      on("start"),
+      on("terminal"),
+      wait(minute),
+      get,
+      wait(minute),
+      wait(minute),
+      open(),
+    ],
+  },
+  {
+    name: "an idle thread is loaded again in time",
+    ...two,
+    steps: [
+      ...both,
+      on("resume"),
+      on("terminal"),
+      wait(minute),
+      on("resume"),
+      wait(minute),
+      wait(minute),
+      on("start", [P1, T1], 2),
+      on("terminal", [P1, T1], 2),
+      wait(2 * minute),
+    ],
+  },
+  {
+    name: "a loaded thread that never got a turn",
+    ...two,
+    steps: [open(T1), open(T2), on("start", second), on("resume"), ...waits(3, 2 * minute)],
+  },
+  {
+    name: "an idle thread that still works",
+    ...two,
+    steps: [
+      ...both,
+      on("terminal"),
+      now({ thread: true }),
+      ...waits(3, 2 * minute),
+      now({ thread: false }),
+      wait(2 * minute),
+    ],
+  },
+  {
+    name: "an idle thread that does not unload",
+    ...two,
+    steps: [
+      ...both,
+      on("resume"),
+      on("terminal"),
+      now({ hang: true }),
+      wait(2 * minute),
+      wait(10_000),
+      now({ hang: false }),
+      wait(2 * minute),
+      on("resume"),
+      on("start", [P1, T1], 2),
+      on("terminal", [P1, T1], 2),
+      wait(2 * minute),
+    ],
+  },
+  {
+    name: "a thread that moved to another native thread",
+    stored: [...two.stored, providerThread("provider-thread:4", T1, S)],
+    steps: [
+      open(T1),
+      open(T2),
+      on("start", second),
+      on("resume"),
+      on("start"),
+      on("terminal"),
+      wait(minute),
+      on("resume", ["provider-thread:4", T1]),
+      on("start", ["provider-thread:4", T1], 2),
+      wait(minute),
+      on("terminal", ["provider-thread:4", T1], 2),
+      wait(2 * minute),
+    ],
+  },
+  {
+    name: "an idle thread and its subagent",
+    stored: [...two.stored, ...child],
+    steps: [...both, on("resume"), on("terminal"), wait(2 * minute)],
+  },
+  {
+    name: "an idle thread and its subagent that works",
+    stored: [...two.stored, ...child],
+    // The timer looks at the thread first, so only the detach asks the subagent.
+    steps: [...both, on("terminal"), wait(minute), now({ thread: true }), wait(minute), detach(T1)],
+  },
+  {
+    name: "a finished task whose parent waits",
+    ...family(task2("pending")),
+    steps: [
+      open(T1),
+      open(T2),
+      on("start"),
+      on("resume", second),
+      on("start", second),
+      on("terminal", second),
+      ...waits(2, 2 * minute),
+      store(task2("claimed")),
+      wait(2 * minute),
+      store(task2("delivered")),
+      wait(2 * minute),
+    ],
+  },
+  ...["acknowledged", "disposed", undefined].map((delivery) => ({
+    name: `a finished task, ${delivery}`,
+    ...family(task2(delivery)),
+    steps: taskEnds,
+  })),
+  {
+    name: "a failed task",
+    ...family(task2("delivered", { status: "failed" })),
+    steps: taskEnds,
+  },
+  {
+    name: "a task of the agent's own",
+    ...family(task2("delivered", { origin: "provider_native" })),
+    steps: taskEnds,
+  },
+  {
+    name: "a later task of the thread",
+    ...family(
+      task2("delivered"),
+      task2("pending", { id: "node:later" }),
+      run("run:first", T2, P2, { status: "completed", completedAt: at }),
+      run("run:later", T2, P2, {
+        ordinal: 2,
+        status: "completed",
+        completedAt: at,
+        delegatedTaskId: "node:later",
+      }),
+    ),
+    steps: [...taskEnds, store(task2("disposed", { id: "node:later" })), wait(2 * minute)],
+  },
+  {
+    name: "a finished task that is not archived",
+    ...family(task2("delivered")),
+    steps: [
+      ...both,
+      on("resume", second),
+      now({ archive: false }),
+      on("terminal", second),
+      wait(2 * minute),
+    ],
+  },
+  {
+    name: "an idle process whose task was not delivered",
+    ...family(task2("pending")),
+    steps: [
+      open(T1),
+      open(T2),
+      on("resume", second),
+      wait(minute),
+      get,
+      ...waits(2, 2 * minute),
+      store(task2("delivered")),
+      wait(2 * minute),
+    ],
+  },
+  {
+    name: "detach threads until none is left",
+    ...two,
+    steps: [
+      open(T1),
+      open(T2),
+      on("resume"),
+      on("resume", second),
+      detach(T1),
+      wait(minute),
+      detach(T1),
+      detach(T2),
+      wait(minute),
+      wait(minute),
+    ],
+  },
+  {
+    name: "detach an idle thread before its time",
+    ...two,
+    steps: [...both, on("terminal"), wait(minute), detach(T1), wait(minute), wait(minute)],
+  },
+  {
+    name: "detach a thread with a subagent",
+    stored: [...two.stored, ...child],
+    steps: [open(T1), open(T2), detach(T1)],
+  },
+  {
+    name: "detach a thread whose subagent has an open thread",
+    stored: [...two.stored, ...child],
+    steps: [open(T1), open("thread:child"), detach(T1), detach("thread:child")],
+  },
+  {
+    name: "detach the parent of a finished task",
+    ...family(
+      task2("delivered"),
+      node("node:task", T1, "subagent"),
+      providerThread("provider-thread:task", T2, S, { ownerNodeId: "node:task" }),
+    ),
+    steps: [open(T1), detach(T1), open(T1), detach(T1), open(T2), detach(T2)],
+  },
+  ...[false, true].map((thread) => ({
+    name: `move a thread, its subagent ${thread ? "works" : "rests"}`,
+    stored: [...two.stored, ...child],
+    steps: [open(T1), open(T2), now({ thread }), detach(T1, [P1, T1])],
+  })),
+  {
+    name: "detach a thread while its subagent works",
+    stored: [...two.stored, ...child],
+    steps: [open(T1), open(T2), now({ thread: true }), detach(T1)],
+  },
+  {
+    name: "a thread joins while the process idles",
+    ...two,
+    steps: [open(T1), wait(minute), open(T2), wait(minute), wait(minute)],
+  },
+  {
+    name: "a thread is loaded into a process that idles",
+    ...two,
+    steps: [open(T1), wait(minute), on("resume", second), wait(minute), wait(minute)],
+  },
+  {
+    name: "two native threads of one thread become idle",
+    stored: [...two.stored, providerThread("provider-thread:4", T1, S)],
+    steps: [
+      ...both,
+      on("start", ["provider-thread:4", T1], 2),
+      on("terminal"),
+      wait(minute),
+      on("terminal", ["provider-thread:4", T1], 2),
+      wait(minute),
+      wait(minute),
+    ],
+  },
+  {
+    name: "a turn after everything was released",
+    ...alone,
+    steps: [open(), wait(2 * minute), on("start"), on("resume"), open(), on("start")],
+  },
+];
+
 export const cases = [
   { name: "open and shut down", stored: [thread(T1)], steps: [open()] },
   {
@@ -345,4 +786,5 @@ export const cases = [
     ],
     steps: [open(), release("manual_shutdown")],
   },
+  ...idle,
 ];

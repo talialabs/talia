@@ -175,6 +175,37 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "projectAutoPullOverrides": {},
+   "projectSettingsOverrides": {
+    "kept": {
+     "worktreeCleanup": {
+      "mode": "off"
+     },
+     "defaultAutoPull": true
+    }
+   },
+   "projectSettingsFolded": true,
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn"
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "projectAutoPullOverrides": {},
+    "projectSettingsOverrides": {
+     "kept": {
+      "worktreeCleanup": {
+       "mode": "off"
+      },
+      "defaultAutoPull": true
+     }
+    },
+    "projectSettingsFolded": true,
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn"
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,
@@ -741,6 +772,65 @@
      "codexMcpToolApprovals": [],
      "disabledSkills": []
     },
+    "sparse": {
+     "projectSettingsOverrides": {
+      "kept": {
+       "worktreeCleanup": {
+        "mode": "off"
+       },
+       "defaultAutoPull": true
+      },
+      "a": {
+       "defaultModelSelection": {
+        "instanceId": "codex",
+        "model": "gpt-6-luna"
+       },
+       "defaultProjectScripts": [
+        {
+         "id": "s",
+         "name": "s",
+         "command": "run s",
+         "icon": "play",
+         "runOnWorktreeCreate": false
+        }
+       ]
+      }
+     },
+     "projectSettingsFolded": true,
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "projectSettingsOverrides": {
+       "kept": {
+        "worktreeCleanup": {
+         "mode": "off"
+        },
+        "defaultAutoPull": true
+       },
+       "a": {
+        "defaultModelSelection": {
+         "instanceId": "codex",
+         "model": "gpt-6-luna"
+        },
+        "defaultProjectScripts": [
+         {
+          "id": "s",
+          "name": "s",
+          "command": "run s",
+          "icon": "play",
+          "runOnWorktreeCreate": false
+         }
+        ]
+       }
+      },
+      "projectSettingsFolded": true,
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn"
+     }
+    },
     "clients": {
      "old": {
       "favorites": null,
@@ -1141,7 +1231,37 @@
     }
    },
    "file": "{\n  \"projectScriptOverrides\": {\n    \"a\": [\n      {\n        \"id\": \"s\",\n        \"name\": \"s\",\n        \"command\": \"run s\",\n        \"icon\": \"play\",\n        \"runOnWorktreeCreate\": false\n      }\n    ]\n  },\n  \"projectAutoPullOverrides\": {\n    \"kept\": true\n  },\n  \"projectSettingsOverrides\": {\n    \"kept\": {\n      \"worktreeCleanup\": {\n        \"mode\": \"off\"\n      },\n      \"defaultAutoPull\": true\n    },\n    \"a\": {\n      \"defaultModelSelection\": {\n        \"instanceId\": \"codex\",\n        \"model\": \"gpt-6-luna\"\n      },\n      \"defaultProjectScripts\": [\n        {\n          \"id\": \"s\",\n          \"name\": \"s\",\n          \"command\": \"run s\",\n          \"icon\": \"play\",\n          \"runOnWorktreeCreate\": false\n        }\n      ]\n    }\n  },\n  \"projectSettingsFolded\": true,\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "projectSettingsOverrides": {
+      "kept": {
+       "worktreeCleanup": {
+        "mode": "off"
+       },
+       "defaultAutoPull": true
+      },
+      "a": {
+       "defaultModelSelection": {
+        "instanceId": "codex",
+        "model": "gpt-6-luna"
+       },
+       "defaultProjectScripts": [
+        {
+         "id": "s",
+         "name": "s",
+         "command": "run s",
+         "icon": "play",
+         "runOnWorktreeCreate": false
+        }
+       ]
+      }
+     }
+    },
+    "reset": [
+     "projectAutoPullOverrides"
+    ]
+   }
   },
   {
    "action": {
@@ -1352,6 +1472,69 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "projectSettingsOverrides": {
+      "kept": {
+       "worktreeCleanup": {
+        "mode": "off"
+       },
+       "defaultAutoPull": true
+      },
+      "a": {
+       "defaultModelSelection": {
+        "instanceId": "codex",
+        "model": "gpt-6-luna"
+       },
+       "defaultThreadEnvMode": "worktree",
+       "defaultAutoPull": true,
+       "defaultProjectScripts": [
+        {
+         "id": "s",
+         "name": "s",
+         "command": "run s",
+         "icon": "play",
+         "runOnWorktreeCreate": false
+        }
+       ]
+      }
+     },
+     "projectSettingsFolded": true,
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "projectSettingsOverrides": {
+       "kept": {
+        "worktreeCleanup": {
+         "mode": "off"
+        },
+        "defaultAutoPull": true
+       },
+       "a": {
+        "defaultModelSelection": {
+         "instanceId": "codex",
+         "model": "gpt-6-luna"
+        },
+        "defaultThreadEnvMode": "worktree",
+        "defaultAutoPull": true,
+        "defaultProjectScripts": [
+         {
+          "id": "s",
+          "name": "s",
+          "command": "run s",
+          "icon": "play",
+          "runOnWorktreeCreate": false
+         }
+        ]
+       }
+      },
+      "projectSettingsFolded": true,
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn"
+     }
     },
     "clients": {
      "old": {
@@ -1759,7 +1942,36 @@
     }
    },
    "file": "{\n  \"projectScriptOverrides\": {\n    \"a\": [\n      {\n        \"id\": \"s\",\n        \"name\": \"s\",\n        \"command\": \"run s\",\n        \"icon\": \"play\",\n        \"runOnWorktreeCreate\": false\n      }\n    ]\n  },\n  \"projectAutoPullOverrides\": {\n    \"kept\": true,\n    \"a\": true\n  },\n  \"projectSettingsOverrides\": {\n    \"kept\": {\n      \"worktreeCleanup\": {\n        \"mode\": \"off\"\n      },\n      \"defaultAutoPull\": true\n    },\n    \"a\": {\n      \"defaultModelSelection\": {\n        \"instanceId\": \"codex\",\n        \"model\": \"gpt-6-luna\"\n      },\n      \"defaultThreadEnvMode\": \"worktree\",\n      \"defaultAutoPull\": true,\n      \"defaultProjectScripts\": [\n        {\n          \"id\": \"s\",\n          \"name\": \"s\",\n          \"command\": \"run s\",\n          \"icon\": \"play\",\n          \"runOnWorktreeCreate\": false\n        }\n      ]\n    }\n  },\n  \"projectSettingsFolded\": true,\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "projectSettingsOverrides": {
+      "kept": {
+       "worktreeCleanup": {
+        "mode": "off"
+       },
+       "defaultAutoPull": true
+      },
+      "a": {
+       "defaultModelSelection": {
+        "instanceId": "codex",
+        "model": "gpt-6-luna"
+       },
+       "defaultThreadEnvMode": "worktree",
+       "defaultAutoPull": true,
+       "defaultProjectScripts": [
+        {
+         "id": "s",
+         "name": "s",
+         "command": "run s",
+         "icon": "play",
+         "runOnWorktreeCreate": false
+        }
+       ]
+      }
+     }
+    }
+   }
   },
   {
    "action": {
@@ -1965,6 +2177,61 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "projectSettingsOverrides": {
+      "kept": {
+       "worktreeCleanup": {
+        "mode": "off"
+       },
+       "defaultAutoPull": true
+      },
+      "a": {
+       "defaultThreadEnvMode": "worktree",
+       "defaultAutoPull": true,
+       "defaultProjectScripts": [
+        {
+         "id": "s",
+         "name": "s",
+         "command": "run s",
+         "icon": "play",
+         "runOnWorktreeCreate": false
+        }
+       ]
+      }
+     },
+     "projectSettingsFolded": true,
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "projectSettingsOverrides": {
+       "kept": {
+        "worktreeCleanup": {
+         "mode": "off"
+        },
+        "defaultAutoPull": true
+       },
+       "a": {
+        "defaultThreadEnvMode": "worktree",
+        "defaultAutoPull": true,
+        "defaultProjectScripts": [
+         {
+          "id": "s",
+          "name": "s",
+          "command": "run s",
+          "icon": "play",
+          "runOnWorktreeCreate": false
+         }
+        ]
+       }
+      },
+      "projectSettingsFolded": true,
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn"
+     }
     },
     "clients": {
      "old": {
@@ -2364,7 +2631,32 @@
     }
    },
    "file": "{\n  \"projectScriptOverrides\": {\n    \"a\": [\n      {\n        \"id\": \"s\",\n        \"name\": \"s\",\n        \"command\": \"run s\",\n        \"icon\": \"play\",\n        \"runOnWorktreeCreate\": false\n      }\n    ]\n  },\n  \"projectAutoPullOverrides\": {\n    \"kept\": true,\n    \"a\": true\n  },\n  \"projectSettingsOverrides\": {\n    \"kept\": {\n      \"worktreeCleanup\": {\n        \"mode\": \"off\"\n      },\n      \"defaultAutoPull\": true\n    },\n    \"a\": {\n      \"defaultThreadEnvMode\": \"worktree\",\n      \"defaultAutoPull\": true,\n      \"defaultProjectScripts\": [\n        {\n          \"id\": \"s\",\n          \"name\": \"s\",\n          \"command\": \"run s\",\n          \"icon\": \"play\",\n          \"runOnWorktreeCreate\": false\n        }\n      ]\n    }\n  },\n  \"projectSettingsFolded\": true,\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "projectSettingsOverrides": {
+      "kept": {
+       "worktreeCleanup": {
+        "mode": "off"
+       },
+       "defaultAutoPull": true
+      },
+      "a": {
+       "defaultThreadEnvMode": "worktree",
+       "defaultAutoPull": true,
+       "defaultProjectScripts": [
+        {
+         "id": "s",
+         "name": "s",
+         "command": "run s",
+         "icon": "play",
+         "runOnWorktreeCreate": false
+        }
+       ]
+      }
+     }
+    }
+   }
   },
   {
    "action": {
@@ -2554,6 +2846,43 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "projectSettingsOverrides": {
+      "kept": {
+       "worktreeCleanup": {
+        "mode": "off"
+       },
+       "defaultAutoPull": true
+      },
+      "a": {
+       "defaultAutoPull": true,
+       "defaultProjectScripts": []
+      }
+     },
+     "projectSettingsFolded": true,
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "projectSettingsOverrides": {
+       "kept": {
+        "worktreeCleanup": {
+         "mode": "off"
+        },
+        "defaultAutoPull": true
+       },
+       "a": {
+        "defaultAutoPull": true,
+        "defaultProjectScripts": []
+       }
+      },
+      "projectSettingsFolded": true,
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn"
+     }
     },
     "clients": {
      "old": {
@@ -2919,7 +3248,23 @@
     }
    },
    "file": "{\n  \"projectScriptOverrides\": {\n    \"a\": []\n  },\n  \"projectAutoPullOverrides\": {\n    \"kept\": true,\n    \"a\": true\n  },\n  \"projectSettingsOverrides\": {\n    \"kept\": {\n      \"worktreeCleanup\": {\n        \"mode\": \"off\"\n      },\n      \"defaultAutoPull\": true\n    },\n    \"a\": {\n      \"defaultAutoPull\": true,\n      \"defaultProjectScripts\": []\n    }\n  },\n  \"projectSettingsFolded\": true,\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "projectSettingsOverrides": {
+      "kept": {
+       "worktreeCleanup": {
+        "mode": "off"
+       },
+       "defaultAutoPull": true
+      },
+      "a": {
+       "defaultAutoPull": true,
+       "defaultProjectScripts": []
+      }
+     }
+    }
+   }
   },
   {
    "action": {
@@ -3109,6 +3454,45 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "projectSettingsOverrides": {
+      "kept": {
+       "worktreeCleanup": {
+        "mode": "off"
+       },
+       "defaultAutoPull": true
+      },
+      "a": {
+       "defaultAutoPull": true,
+       "defaultProjectScripts": []
+      },
+      "empty": {}
+     },
+     "projectSettingsFolded": true,
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "projectSettingsOverrides": {
+       "kept": {
+        "worktreeCleanup": {
+         "mode": "off"
+        },
+        "defaultAutoPull": true
+       },
+       "a": {
+        "defaultAutoPull": true,
+        "defaultProjectScripts": []
+       },
+       "empty": {}
+      },
+      "projectSettingsFolded": true,
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn"
+     }
     },
     "clients": {
      "old": {
@@ -3476,7 +3860,24 @@
     }
    },
    "file": "{\n  \"projectScriptOverrides\": {\n    \"a\": []\n  },\n  \"projectAutoPullOverrides\": {\n    \"kept\": true,\n    \"a\": true\n  },\n  \"projectSettingsOverrides\": {\n    \"kept\": {\n      \"worktreeCleanup\": {\n        \"mode\": \"off\"\n      },\n      \"defaultAutoPull\": true\n    },\n    \"a\": {\n      \"defaultAutoPull\": true,\n      \"defaultProjectScripts\": []\n    },\n    \"empty\": {}\n  },\n  \"projectSettingsFolded\": true,\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "projectSettingsOverrides": {
+      "kept": {
+       "worktreeCleanup": {
+        "mode": "off"
+       },
+       "defaultAutoPull": true
+      },
+      "a": {
+       "defaultAutoPull": true,
+       "defaultProjectScripts": []
+      },
+      "empty": {}
+     }
+    }
+   }
   },
   {
    "action": {
@@ -3661,6 +4062,43 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "projectSettingsOverrides": {
+      "kept": {
+       "worktreeCleanup": {
+        "mode": "off"
+       },
+       "providerInstances": {}
+      },
+      "a": {
+       "defaultAutoPull": true,
+       "defaultProjectScripts": []
+      }
+     },
+     "projectSettingsFolded": true,
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "projectSettingsOverrides": {
+       "kept": {
+        "worktreeCleanup": {
+         "mode": "off"
+        },
+        "providerInstances": {}
+       },
+       "a": {
+        "defaultAutoPull": true,
+        "defaultProjectScripts": []
+       }
+      },
+      "projectSettingsFolded": true,
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn"
+     }
     },
     "clients": {
      "old": {
@@ -4024,7 +4462,23 @@
     }
    },
    "file": "{\n  \"projectScriptOverrides\": {\n    \"a\": []\n  },\n  \"projectAutoPullOverrides\": {\n    \"a\": true\n  },\n  \"projectSettingsOverrides\": {\n    \"kept\": {\n      \"worktreeCleanup\": {\n        \"mode\": \"off\"\n      },\n      \"providerInstances\": {}\n    },\n    \"a\": {\n      \"defaultAutoPull\": true,\n      \"defaultProjectScripts\": []\n    }\n  },\n  \"projectSettingsFolded\": true,\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "projectSettingsOverrides": {
+      "kept": {
+       "worktreeCleanup": {
+        "mode": "off"
+       },
+       "providerInstances": {}
+      },
+      "a": {
+       "defaultAutoPull": true,
+       "defaultProjectScripts": []
+      }
+     }
+    }
+   }
   },
   {
    "action": {
@@ -4202,406 +4656,7 @@
      "codexMcpToolApprovals": [],
      "disabledSkills": []
     },
-    "clients": {
-     "old": {
-      "favorites": null,
-      "providerModelPreferences": null,
-      "worktreeCleanup": null,
-      "storageCleanup": {
-       "worktreeKeepWhen": "uncommitted-changes",
-       "worktreeAfterDays": null,
-       "worktreeSettledAfterDays": null,
-       "worktreeOnMerge": false,
-       "worktreeOnDelete": false,
-       "worktreeUnchanged": false,
-       "browserArtifactsAfterDays": null,
-       "logsAfterDays": null
-      },
-      "worktreesDirectory": "",
-      "fastWorktreeCheckout": false,
-      "previousWorktreesDirectories": [],
-      "responseStreamingMode": "paragraph",
-      "agentFeedback": {
-       "mode": "on-request"
-      },
-      "enableProviderUpdateChecks": true,
-      "autoUpdateProviders": false,
-      "continueThreadsAfterServerUpdate": true,
-      "keepAwakeWhileAgentsWork": true,
-      "requireConnectDeviceApproval": false,
-      "enableAgentBrowserAccess": true,
-      "enablePreviewTunnel": true,
-      "cloudSpeechCredentials": {
-       "openai": "",
-       "xai": "",
-       "openrouter": "",
-       "elevenlabs": ""
-      },
-      "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
-      "speechAcceleration": "auto",
-      "speechModelUnloadTimeout": "min_15",
-      "speechProjectCustomWords": [],
-      "speechPostProcessingModelSelection": null,
-      "projectAgentBrowserAccessOverrides": {},
-      "defaultAutoPull": false,
-      "defaultProjectScripts": [],
-      "projectScriptOverrides": {},
-      "projectAutoPullOverrides": {},
-      "defaultModelSelection": null,
-      "fallbackModelSelection": null,
-      "defaultRuntimeMode": "full-access",
-      "projectSettingsOverrides": {
-       "kept": {
-        "worktreeCleanup": {
-         "mode": "off"
-        },
-        "providerInstances": {}
-       }
-      },
-      "projectSettingsFolded": true,
-      "providerDisplayNamesMigrated": true,
-      "enableAgentDeviceAccess": false,
-      "enableDeviceSupport": false,
-      "deviceOnboardingCompleted": false,
-      "githubStarPromptDismissed": false,
-      "deviceHosts": [],
-      "easDeviceHosts": [],
-      "simlockDeviceHosts": [],
-      "simlockDeviceHostsEnabled": false,
-      "sidebarAutoSettleAfterDays": 7,
-      "compactIdleThreads": false,
-      "idleCompaction": "onReturn",
-      "snoozeLimitedThreads": false,
-      "autoResumeLimitedThreads": false,
-      "snoozePresets": [
-       {
-        "kind": "after",
-        "minutes": 60
-       },
-       {
-        "kind": "after",
-        "minutes": 180
-       },
-       {
-        "kind": "at",
-        "day": "today",
-        "time": "18:00"
-       },
-       {
-        "kind": "at",
-        "day": "tomorrow",
-        "time": "09:00"
-       },
-       {
-        "kind": "at",
-        "day": "monday",
-        "time": "09:00"
-       }
-      ],
-      "hiddenThreadTags": [],
-      "hideTaggedThreads": false,
-      "guestSharingEnabled": false,
-      "threadGroupsEnabled": false,
-      "workflowsEnabled": false,
-      "workflowSkippedRunsKept": 500,
-      "promptSuggestionsEnabled": true,
-      "backgroundCompactionEnabled": false,
-      "mcpGatewayEnabled": false,
-      "dismissedMcpSignIns": [],
-      "disabledAgentMcpServers": [],
-      "sidebarAutoSettleKeepPullRequests": false,
-      "sidebarAutoSettleOnMerge": true,
-      "backgroundActivity": {
-       "schemaVersion": 1,
-       "profile": "balanced",
-       "overrides": {}
-      },
-      "automaticGitFetchInterval": 30000,
-      "providerHealthRefreshInterval": 300000,
-      "backgroundActivityProfile": "balanced",
-      "defaultTheme": "",
-      "defaultThemeSetAt": "",
-      "defaultAppearance": "",
-      "defaultAppearanceSetAt": "",
-      "defaultSidebarRowLayout": {},
-      "defaultSidebarRowLayoutSetAt": "",
-      "environmentIcon": null,
-      "environmentName": "",
-      "newWorktreesStartFromOrigin": true,
-      "worktreeSubmodules": null,
-      "addProjectBaseDirectory": "",
-      "ghqCloneLayout": false,
-      "textGenerationModelSelection": {
-       "instanceId": "codex",
-       "model": "gpt-6-luna",
-       "options": [
-        {
-         "id": "reasoningEffort",
-         "value": "low"
-        }
-       ]
-      },
-      "threadTitleInstructions": "",
-      "branchNamingMode": "static",
-      "branchNamePrefix": "t3",
-      "branchNameInstructions": "",
-      "removeAgentCreditsOnMerge": false,
-      "sourceControlWritingStyle": {
-       "mode": "repo_conventions",
-       "customInstructions": "",
-       "followChangeRequestTemplates": true
-      },
-      "sourceControlWriterModelSelection": null,
-      "reviewGuidesEnabled": false,
-      "reviewGuideModelSelection": null,
-      "reviewGuideInstructions": "",
-      "pullRequestMergeMethod": null,
-      "providerInstances": {},
-      "observability": {
-       "otlpTracesUrl": "",
-       "otlpMetricsUrl": "",
-       "otlpLogsUrl": ""
-      },
-      "sourceControlHosts": {},
-      "offeredSourceControlProviders": {},
-      "usageLimitSources": {},
-      "textGenerators": {},
-      "secretProviders": {},
-      "usageHistoryRetentionDays": 92,
-      "usagePriceOverrides": {},
-      "usageModelAliases": {},
-      "mcpServers": {},
-      "codexMcpToolApprovals": [],
-      "disabledSkills": []
-     },
-     "current": {
-      "favorites": null,
-      "providerModelPreferences": null,
-      "worktreeCleanup": null,
-      "storageCleanup": {
-       "worktreeKeepWhen": "uncommitted-changes",
-       "worktreeAfterDays": null,
-       "worktreeSettledAfterDays": null,
-       "worktreeOnMerge": false,
-       "worktreeOnDelete": false,
-       "worktreeUnchanged": false,
-       "browserArtifactsAfterDays": null,
-       "logsAfterDays": null
-      },
-      "worktreesDirectory": "",
-      "fastWorktreeCheckout": false,
-      "previousWorktreesDirectories": [],
-      "responseStreamingMode": "paragraph",
-      "agentFeedback": {
-       "mode": "on-request"
-      },
-      "enableProviderUpdateChecks": true,
-      "autoUpdateProviders": false,
-      "continueThreadsAfterServerUpdate": true,
-      "keepAwakeWhileAgentsWork": true,
-      "requireConnectDeviceApproval": false,
-      "enableAgentBrowserAccess": true,
-      "enablePreviewTunnel": true,
-      "cloudSpeechCredentials": {
-       "openai": "",
-       "xai": "",
-       "openrouter": "",
-       "elevenlabs": ""
-      },
-      "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
-      "speechAcceleration": "auto",
-      "speechModelUnloadTimeout": "min_15",
-      "speechProjectCustomWords": [],
-      "speechPostProcessingModelSelection": null,
-      "projectAgentBrowserAccessOverrides": {},
-      "defaultAutoPull": false,
-      "defaultProjectScripts": [],
-      "projectScriptOverrides": {},
-      "projectAutoPullOverrides": {},
-      "defaultModelSelection": null,
-      "fallbackModelSelection": null,
-      "defaultRuntimeMode": "full-access",
-      "projectSettingsOverrides": {
-       "kept": {
-        "worktreeCleanup": {
-         "mode": "off"
-        },
-        "providerInstances": {}
-       }
-      },
-      "projectSettingsFolded": true,
-      "providerDisplayNamesMigrated": true,
-      "enableAgentDeviceAccess": false,
-      "enableDeviceSupport": false,
-      "deviceOnboardingCompleted": false,
-      "githubStarPromptDismissed": false,
-      "deviceHosts": [],
-      "easDeviceHosts": [],
-      "simlockDeviceHosts": [],
-      "simlockDeviceHostsEnabled": false,
-      "sidebarAutoSettleAfterDays": 7,
-      "compactIdleThreads": false,
-      "idleCompaction": "onReturn",
-      "snoozeLimitedThreads": false,
-      "autoResumeLimitedThreads": false,
-      "snoozePresets": [
-       {
-        "kind": "after",
-        "minutes": 60
-       },
-       {
-        "kind": "after",
-        "minutes": 180
-       },
-       {
-        "kind": "at",
-        "day": "today",
-        "time": "18:00"
-       },
-       {
-        "kind": "at",
-        "day": "tomorrow",
-        "time": "09:00"
-       },
-       {
-        "kind": "at",
-        "day": "monday",
-        "time": "09:00"
-       }
-      ],
-      "hiddenThreadTags": [],
-      "hideTaggedThreads": false,
-      "guestSharingEnabled": false,
-      "threadGroupsEnabled": false,
-      "workflowsEnabled": false,
-      "workflowSkippedRunsKept": 500,
-      "promptSuggestionsEnabled": true,
-      "backgroundCompactionEnabled": false,
-      "mcpGatewayEnabled": false,
-      "dismissedMcpSignIns": [],
-      "disabledAgentMcpServers": [],
-      "sidebarAutoSettleKeepPullRequests": false,
-      "sidebarAutoSettleOnMerge": true,
-      "backgroundActivity": {
-       "schemaVersion": 1,
-       "profile": "balanced",
-       "overrides": {}
-      },
-      "automaticGitFetchInterval": 30000,
-      "providerHealthRefreshInterval": 300000,
-      "backgroundActivityProfile": "balanced",
-      "defaultTheme": "",
-      "defaultThemeSetAt": "",
-      "defaultAppearance": "",
-      "defaultAppearanceSetAt": "",
-      "defaultSidebarRowLayout": {},
-      "defaultSidebarRowLayoutSetAt": "",
-      "environmentIcon": null,
-      "environmentName": "",
-      "newWorktreesStartFromOrigin": true,
-      "worktreeSubmodules": null,
-      "addProjectBaseDirectory": "",
-      "ghqCloneLayout": false,
-      "textGenerationModelSelection": {
-       "instanceId": "codex",
-       "model": "gpt-6-luna",
-       "options": [
-        {
-         "id": "reasoningEffort",
-         "value": "low"
-        }
-       ]
-      },
-      "threadTitleInstructions": "",
-      "branchNamingMode": "static",
-      "branchNamePrefix": "t3",
-      "branchNameInstructions": "",
-      "removeAgentCreditsOnMerge": false,
-      "sourceControlWritingStyle": {
-       "mode": "repo_conventions",
-       "customInstructions": "",
-       "followChangeRequestTemplates": true
-      },
-      "sourceControlWriterModelSelection": null,
-      "reviewGuidesEnabled": false,
-      "reviewGuideModelSelection": null,
-      "reviewGuideInstructions": "",
-      "pullRequestMergeMethod": null,
-      "providerInstances": {},
-      "observability": {
-       "otlpTracesUrl": "",
-       "otlpMetricsUrl": "",
-       "otlpLogsUrl": ""
-      },
-      "sourceControlHosts": {},
-      "offeredSourceControlProviders": {},
-      "usageLimitSources": {},
-      "textGenerators": {},
-      "secretProviders": {},
-      "usageHistoryRetentionDays": 92,
-      "usagePriceOverrides": {},
-      "usageModelAliases": {},
-      "mcpServers": {},
-      "codexMcpToolApprovals": [],
-      "disabledSkills": []
-     }
-    }
-   },
-   "file": "{\n  \"projectSettingsOverrides\": {\n    \"kept\": {\n      \"worktreeCleanup\": {\n        \"mode\": \"off\"\n      },\n      \"providerInstances\": {}\n    }\n  },\n  \"projectSettingsFolded\": true,\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\"\n}\n",
-   "secrets": {}
-  },
-  {
-   "action": {
-    "clearProject": "never"
-   },
-   "result": {
-    "settings": {
-     "favorites": null,
-     "providerModelPreferences": null,
-     "worktreeCleanup": null,
-     "storageCleanup": {
-      "worktreeKeepWhen": "uncommitted-changes",
-      "worktreeAfterDays": null,
-      "worktreeSettledAfterDays": null,
-      "worktreeOnMerge": false,
-      "worktreeOnDelete": false,
-      "worktreeUnchanged": false,
-      "browserArtifactsAfterDays": null,
-      "logsAfterDays": null
-     },
-     "worktreesDirectory": "",
-     "fastWorktreeCheckout": false,
-     "previousWorktreesDirectories": [],
-     "responseStreamingMode": "paragraph",
-     "agentFeedback": {
-      "mode": "on-request"
-     },
-     "enableProviderUpdateChecks": true,
-     "autoUpdateProviders": false,
-     "continueThreadsAfterServerUpdate": true,
-     "keepAwakeWhileAgentsWork": true,
-     "requireConnectDeviceApproval": false,
-     "enableAgentBrowserAccess": true,
-     "enablePreviewTunnel": true,
-     "cloudSpeechCredentials": {
-      "openai": "",
-      "xai": "",
-      "openrouter": "",
-      "elevenlabs": ""
-     },
-     "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
-     "speechAcceleration": "auto",
-     "speechModelUnloadTimeout": "min_15",
-     "speechProjectCustomWords": [],
-     "speechPostProcessingModelSelection": null,
-     "projectAgentBrowserAccessOverrides": {},
-     "defaultAutoPull": false,
-     "defaultProjectScripts": [],
-     "projectScriptOverrides": {},
-     "projectAutoPullOverrides": {},
-     "defaultModelSelection": null,
-     "fallbackModelSelection": null,
-     "defaultRuntimeMode": "full-access",
+    "sparse": {
      "projectSettingsOverrides": {
       "kept": {
        "worktreeCleanup": {
@@ -4612,119 +4667,23 @@
      },
      "projectSettingsFolded": true,
      "providerDisplayNamesMigrated": true,
-     "enableAgentDeviceAccess": false,
-     "enableDeviceSupport": false,
-     "deviceOnboardingCompleted": false,
-     "githubStarPromptDismissed": false,
-     "deviceHosts": [],
-     "easDeviceHosts": [],
-     "simlockDeviceHosts": [],
-     "simlockDeviceHostsEnabled": false,
-     "sidebarAutoSettleAfterDays": 7,
-     "compactIdleThreads": false,
-     "idleCompaction": "onReturn",
-     "snoozeLimitedThreads": false,
-     "autoResumeLimitedThreads": false,
-     "snoozePresets": [
-      {
-       "kind": "after",
-       "minutes": 60
-      },
-      {
-       "kind": "after",
-       "minutes": 180
-      },
-      {
-       "kind": "at",
-       "day": "today",
-       "time": "18:00"
-      },
-      {
-       "kind": "at",
-       "day": "tomorrow",
-       "time": "09:00"
-      },
-      {
-       "kind": "at",
-       "day": "monday",
-       "time": "09:00"
-      }
-     ],
-     "hiddenThreadTags": [],
-     "hideTaggedThreads": false,
-     "guestSharingEnabled": false,
-     "threadGroupsEnabled": false,
-     "workflowsEnabled": false,
-     "workflowSkippedRunsKept": 500,
-     "promptSuggestionsEnabled": true,
-     "backgroundCompactionEnabled": false,
-     "mcpGatewayEnabled": false,
-     "dismissedMcpSignIns": [],
-     "disabledAgentMcpServers": [],
-     "sidebarAutoSettleKeepPullRequests": false,
-     "sidebarAutoSettleOnMerge": true,
-     "backgroundActivity": {
-      "schemaVersion": 1,
-      "profile": "balanced",
-      "overrides": {}
-     },
-     "automaticGitFetchInterval": 30000,
-     "providerHealthRefreshInterval": 300000,
-     "backgroundActivityProfile": "balanced",
-     "defaultTheme": "",
-     "defaultThemeSetAt": "",
-     "defaultAppearance": "",
-     "defaultAppearanceSetAt": "",
-     "defaultSidebarRowLayout": {},
-     "defaultSidebarRowLayoutSetAt": "",
-     "environmentIcon": null,
-     "environmentName": "",
-     "newWorktreesStartFromOrigin": true,
-     "worktreeSubmodules": null,
-     "addProjectBaseDirectory": "",
-     "ghqCloneLayout": false,
-     "textGenerationModelSelection": {
-      "instanceId": "codex",
-      "model": "gpt-6-luna",
-      "options": [
-       {
-        "id": "reasoningEffort",
-        "value": "low"
+     "idleCompaction": "onReturn"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "projectSettingsOverrides": {
+       "kept": {
+        "worktreeCleanup": {
+         "mode": "off"
+        },
+        "providerInstances": {}
        }
-      ]
-     },
-     "threadTitleInstructions": "",
-     "branchNamingMode": "static",
-     "branchNamePrefix": "t3",
-     "branchNameInstructions": "",
-     "removeAgentCreditsOnMerge": false,
-     "sourceControlWritingStyle": {
-      "mode": "repo_conventions",
-      "customInstructions": "",
-      "followChangeRequestTemplates": true
-     },
-     "sourceControlWriterModelSelection": null,
-     "reviewGuidesEnabled": false,
-     "reviewGuideModelSelection": null,
-     "reviewGuideInstructions": "",
-     "pullRequestMergeMethod": null,
-     "providerInstances": {},
-     "observability": {
-      "otlpTracesUrl": "",
-      "otlpMetricsUrl": "",
-      "otlpLogsUrl": ""
-     },
-     "sourceControlHosts": {},
-     "offeredSourceControlProviders": {},
-     "usageLimitSources": {},
-     "textGenerators": {},
-     "secretProviders": {},
-     "usageHistoryRetentionDays": 92,
-     "usagePriceOverrides": {},
-     "usageModelAliases": {},
-     "mcpServers": {},
-     "codexMcpToolApprovals": [],
-     "disabledSkills": []
+      },
+      "projectSettingsFolded": true,
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn"
+     }
     },
     "clients": {
      "old": {
@@ -5072,7 +5031,575 @@
     }
    },
    "file": "{\n  \"projectSettingsOverrides\": {\n    \"kept\": {\n      \"worktreeCleanup\": {\n        \"mode\": \"off\"\n      },\n      \"providerInstances\": {}\n    }\n  },\n  \"projectSettingsFolded\": true,\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "projectSettingsOverrides": {
+      "kept": {
+       "worktreeCleanup": {
+        "mode": "off"
+       },
+       "providerInstances": {}
+      }
+     }
+    }
+   }
+  },
+  {
+   "action": {
+    "clearProject": "never"
+   },
+   "result": {
+    "settings": {
+     "favorites": null,
+     "providerModelPreferences": null,
+     "worktreeCleanup": null,
+     "storageCleanup": {
+      "worktreeKeepWhen": "uncommitted-changes",
+      "worktreeAfterDays": null,
+      "worktreeSettledAfterDays": null,
+      "worktreeOnMerge": false,
+      "worktreeOnDelete": false,
+      "worktreeUnchanged": false,
+      "browserArtifactsAfterDays": null,
+      "logsAfterDays": null
+     },
+     "worktreesDirectory": "",
+     "fastWorktreeCheckout": false,
+     "previousWorktreesDirectories": [],
+     "responseStreamingMode": "paragraph",
+     "agentFeedback": {
+      "mode": "on-request"
+     },
+     "enableProviderUpdateChecks": true,
+     "autoUpdateProviders": false,
+     "continueThreadsAfterServerUpdate": true,
+     "keepAwakeWhileAgentsWork": true,
+     "requireConnectDeviceApproval": false,
+     "enableAgentBrowserAccess": true,
+     "enablePreviewTunnel": true,
+     "cloudSpeechCredentials": {
+      "openai": "",
+      "xai": "",
+      "openrouter": "",
+      "elevenlabs": ""
+     },
+     "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+     "speechAcceleration": "auto",
+     "speechModelUnloadTimeout": "min_15",
+     "speechProjectCustomWords": [],
+     "speechPostProcessingModelSelection": null,
+     "projectAgentBrowserAccessOverrides": {},
+     "defaultAutoPull": false,
+     "defaultProjectScripts": [],
+     "projectScriptOverrides": {},
+     "projectAutoPullOverrides": {},
+     "defaultModelSelection": null,
+     "fallbackModelSelection": null,
+     "defaultRuntimeMode": "full-access",
+     "projectSettingsOverrides": {
+      "kept": {
+       "worktreeCleanup": {
+        "mode": "off"
+       },
+       "providerInstances": {}
+      }
+     },
+     "projectSettingsFolded": true,
+     "providerDisplayNamesMigrated": true,
+     "enableAgentDeviceAccess": false,
+     "enableDeviceSupport": false,
+     "deviceOnboardingCompleted": false,
+     "githubStarPromptDismissed": false,
+     "deviceHosts": [],
+     "easDeviceHosts": [],
+     "simlockDeviceHosts": [],
+     "simlockDeviceHostsEnabled": false,
+     "sidebarAutoSettleAfterDays": 7,
+     "compactIdleThreads": false,
+     "idleCompaction": "onReturn",
+     "snoozeLimitedThreads": false,
+     "autoResumeLimitedThreads": false,
+     "snoozePresets": [
+      {
+       "kind": "after",
+       "minutes": 60
+      },
+      {
+       "kind": "after",
+       "minutes": 180
+      },
+      {
+       "kind": "at",
+       "day": "today",
+       "time": "18:00"
+      },
+      {
+       "kind": "at",
+       "day": "tomorrow",
+       "time": "09:00"
+      },
+      {
+       "kind": "at",
+       "day": "monday",
+       "time": "09:00"
+      }
+     ],
+     "hiddenThreadTags": [],
+     "hideTaggedThreads": false,
+     "guestSharingEnabled": false,
+     "threadGroupsEnabled": false,
+     "workflowsEnabled": false,
+     "workflowSkippedRunsKept": 500,
+     "promptSuggestionsEnabled": true,
+     "backgroundCompactionEnabled": false,
+     "mcpGatewayEnabled": false,
+     "dismissedMcpSignIns": [],
+     "disabledAgentMcpServers": [],
+     "sidebarAutoSettleKeepPullRequests": false,
+     "sidebarAutoSettleOnMerge": true,
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "balanced",
+      "overrides": {}
+     },
+     "automaticGitFetchInterval": 30000,
+     "providerHealthRefreshInterval": 300000,
+     "backgroundActivityProfile": "balanced",
+     "defaultTheme": "",
+     "defaultThemeSetAt": "",
+     "defaultAppearance": "",
+     "defaultAppearanceSetAt": "",
+     "defaultSidebarRowLayout": {},
+     "defaultSidebarRowLayoutSetAt": "",
+     "environmentIcon": null,
+     "environmentName": "",
+     "newWorktreesStartFromOrigin": true,
+     "worktreeSubmodules": null,
+     "addProjectBaseDirectory": "",
+     "ghqCloneLayout": false,
+     "textGenerationModelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-6-luna",
+      "options": [
+       {
+        "id": "reasoningEffort",
+        "value": "low"
+       }
+      ]
+     },
+     "threadTitleInstructions": "",
+     "branchNamingMode": "static",
+     "branchNamePrefix": "t3",
+     "branchNameInstructions": "",
+     "removeAgentCreditsOnMerge": false,
+     "sourceControlWritingStyle": {
+      "mode": "repo_conventions",
+      "customInstructions": "",
+      "followChangeRequestTemplates": true
+     },
+     "sourceControlWriterModelSelection": null,
+     "reviewGuidesEnabled": false,
+     "reviewGuideModelSelection": null,
+     "reviewGuideInstructions": "",
+     "pullRequestMergeMethod": null,
+     "providerInstances": {},
+     "observability": {
+      "otlpTracesUrl": "",
+      "otlpMetricsUrl": "",
+      "otlpLogsUrl": ""
+     },
+     "sourceControlHosts": {},
+     "offeredSourceControlProviders": {},
+     "usageLimitSources": {},
+     "textGenerators": {},
+     "secretProviders": {},
+     "usageHistoryRetentionDays": 92,
+     "usagePriceOverrides": {},
+     "usageModelAliases": {},
+     "mcpServers": {},
+     "codexMcpToolApprovals": [],
+     "disabledSkills": []
+    },
+    "sparse": {
+     "projectSettingsOverrides": {
+      "kept": {
+       "worktreeCleanup": {
+        "mode": "off"
+       },
+       "providerInstances": {}
+      }
+     },
+     "projectSettingsFolded": true,
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "projectSettingsOverrides": {
+       "kept": {
+        "worktreeCleanup": {
+         "mode": "off"
+        },
+        "providerInstances": {}
+       }
+      },
+      "projectSettingsFolded": true,
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn"
+     }
+    },
+    "clients": {
+     "old": {
+      "favorites": null,
+      "providerModelPreferences": null,
+      "worktreeCleanup": null,
+      "storageCleanup": {
+       "worktreeKeepWhen": "uncommitted-changes",
+       "worktreeAfterDays": null,
+       "worktreeSettledAfterDays": null,
+       "worktreeOnMerge": false,
+       "worktreeOnDelete": false,
+       "worktreeUnchanged": false,
+       "browserArtifactsAfterDays": null,
+       "logsAfterDays": null
+      },
+      "worktreesDirectory": "",
+      "fastWorktreeCheckout": false,
+      "previousWorktreesDirectories": [],
+      "responseStreamingMode": "paragraph",
+      "agentFeedback": {
+       "mode": "on-request"
+      },
+      "enableProviderUpdateChecks": true,
+      "autoUpdateProviders": false,
+      "continueThreadsAfterServerUpdate": true,
+      "keepAwakeWhileAgentsWork": true,
+      "requireConnectDeviceApproval": false,
+      "enableAgentBrowserAccess": true,
+      "enablePreviewTunnel": true,
+      "cloudSpeechCredentials": {
+       "openai": "",
+       "xai": "",
+       "openrouter": "",
+       "elevenlabs": ""
+      },
+      "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+      "speechAcceleration": "auto",
+      "speechModelUnloadTimeout": "min_15",
+      "speechProjectCustomWords": [],
+      "speechPostProcessingModelSelection": null,
+      "projectAgentBrowserAccessOverrides": {},
+      "defaultAutoPull": false,
+      "defaultProjectScripts": [],
+      "projectScriptOverrides": {},
+      "projectAutoPullOverrides": {},
+      "defaultModelSelection": null,
+      "fallbackModelSelection": null,
+      "defaultRuntimeMode": "full-access",
+      "projectSettingsOverrides": {
+       "kept": {
+        "worktreeCleanup": {
+         "mode": "off"
+        },
+        "providerInstances": {}
+       }
+      },
+      "projectSettingsFolded": true,
+      "providerDisplayNamesMigrated": true,
+      "enableAgentDeviceAccess": false,
+      "enableDeviceSupport": false,
+      "deviceOnboardingCompleted": false,
+      "githubStarPromptDismissed": false,
+      "deviceHosts": [],
+      "easDeviceHosts": [],
+      "simlockDeviceHosts": [],
+      "simlockDeviceHostsEnabled": false,
+      "sidebarAutoSettleAfterDays": 7,
+      "compactIdleThreads": false,
+      "idleCompaction": "onReturn",
+      "snoozeLimitedThreads": false,
+      "autoResumeLimitedThreads": false,
+      "snoozePresets": [
+       {
+        "kind": "after",
+        "minutes": 60
+       },
+       {
+        "kind": "after",
+        "minutes": 180
+       },
+       {
+        "kind": "at",
+        "day": "today",
+        "time": "18:00"
+       },
+       {
+        "kind": "at",
+        "day": "tomorrow",
+        "time": "09:00"
+       },
+       {
+        "kind": "at",
+        "day": "monday",
+        "time": "09:00"
+       }
+      ],
+      "hiddenThreadTags": [],
+      "hideTaggedThreads": false,
+      "guestSharingEnabled": false,
+      "threadGroupsEnabled": false,
+      "workflowsEnabled": false,
+      "workflowSkippedRunsKept": 500,
+      "promptSuggestionsEnabled": true,
+      "backgroundCompactionEnabled": false,
+      "mcpGatewayEnabled": false,
+      "dismissedMcpSignIns": [],
+      "disabledAgentMcpServers": [],
+      "sidebarAutoSettleKeepPullRequests": false,
+      "sidebarAutoSettleOnMerge": true,
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "balanced",
+       "overrides": {}
+      },
+      "automaticGitFetchInterval": 30000,
+      "providerHealthRefreshInterval": 300000,
+      "backgroundActivityProfile": "balanced",
+      "defaultTheme": "",
+      "defaultThemeSetAt": "",
+      "defaultAppearance": "",
+      "defaultAppearanceSetAt": "",
+      "defaultSidebarRowLayout": {},
+      "defaultSidebarRowLayoutSetAt": "",
+      "environmentIcon": null,
+      "environmentName": "",
+      "newWorktreesStartFromOrigin": true,
+      "worktreeSubmodules": null,
+      "addProjectBaseDirectory": "",
+      "ghqCloneLayout": false,
+      "textGenerationModelSelection": {
+       "instanceId": "codex",
+       "model": "gpt-6-luna",
+       "options": [
+        {
+         "id": "reasoningEffort",
+         "value": "low"
+        }
+       ]
+      },
+      "threadTitleInstructions": "",
+      "branchNamingMode": "static",
+      "branchNamePrefix": "t3",
+      "branchNameInstructions": "",
+      "removeAgentCreditsOnMerge": false,
+      "sourceControlWritingStyle": {
+       "mode": "repo_conventions",
+       "customInstructions": "",
+       "followChangeRequestTemplates": true
+      },
+      "sourceControlWriterModelSelection": null,
+      "reviewGuidesEnabled": false,
+      "reviewGuideModelSelection": null,
+      "reviewGuideInstructions": "",
+      "pullRequestMergeMethod": null,
+      "providerInstances": {},
+      "observability": {
+       "otlpTracesUrl": "",
+       "otlpMetricsUrl": "",
+       "otlpLogsUrl": ""
+      },
+      "sourceControlHosts": {},
+      "offeredSourceControlProviders": {},
+      "usageLimitSources": {},
+      "textGenerators": {},
+      "secretProviders": {},
+      "usageHistoryRetentionDays": 92,
+      "usagePriceOverrides": {},
+      "usageModelAliases": {},
+      "mcpServers": {},
+      "codexMcpToolApprovals": [],
+      "disabledSkills": []
+     },
+     "current": {
+      "favorites": null,
+      "providerModelPreferences": null,
+      "worktreeCleanup": null,
+      "storageCleanup": {
+       "worktreeKeepWhen": "uncommitted-changes",
+       "worktreeAfterDays": null,
+       "worktreeSettledAfterDays": null,
+       "worktreeOnMerge": false,
+       "worktreeOnDelete": false,
+       "worktreeUnchanged": false,
+       "browserArtifactsAfterDays": null,
+       "logsAfterDays": null
+      },
+      "worktreesDirectory": "",
+      "fastWorktreeCheckout": false,
+      "previousWorktreesDirectories": [],
+      "responseStreamingMode": "paragraph",
+      "agentFeedback": {
+       "mode": "on-request"
+      },
+      "enableProviderUpdateChecks": true,
+      "autoUpdateProviders": false,
+      "continueThreadsAfterServerUpdate": true,
+      "keepAwakeWhileAgentsWork": true,
+      "requireConnectDeviceApproval": false,
+      "enableAgentBrowserAccess": true,
+      "enablePreviewTunnel": true,
+      "cloudSpeechCredentials": {
+       "openai": "",
+       "xai": "",
+       "openrouter": "",
+       "elevenlabs": ""
+      },
+      "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+      "speechAcceleration": "auto",
+      "speechModelUnloadTimeout": "min_15",
+      "speechProjectCustomWords": [],
+      "speechPostProcessingModelSelection": null,
+      "projectAgentBrowserAccessOverrides": {},
+      "defaultAutoPull": false,
+      "defaultProjectScripts": [],
+      "projectScriptOverrides": {},
+      "projectAutoPullOverrides": {},
+      "defaultModelSelection": null,
+      "fallbackModelSelection": null,
+      "defaultRuntimeMode": "full-access",
+      "projectSettingsOverrides": {
+       "kept": {
+        "worktreeCleanup": {
+         "mode": "off"
+        },
+        "providerInstances": {}
+       }
+      },
+      "projectSettingsFolded": true,
+      "providerDisplayNamesMigrated": true,
+      "enableAgentDeviceAccess": false,
+      "enableDeviceSupport": false,
+      "deviceOnboardingCompleted": false,
+      "githubStarPromptDismissed": false,
+      "deviceHosts": [],
+      "easDeviceHosts": [],
+      "simlockDeviceHosts": [],
+      "simlockDeviceHostsEnabled": false,
+      "sidebarAutoSettleAfterDays": 7,
+      "compactIdleThreads": false,
+      "idleCompaction": "onReturn",
+      "snoozeLimitedThreads": false,
+      "autoResumeLimitedThreads": false,
+      "snoozePresets": [
+       {
+        "kind": "after",
+        "minutes": 60
+       },
+       {
+        "kind": "after",
+        "minutes": 180
+       },
+       {
+        "kind": "at",
+        "day": "today",
+        "time": "18:00"
+       },
+       {
+        "kind": "at",
+        "day": "tomorrow",
+        "time": "09:00"
+       },
+       {
+        "kind": "at",
+        "day": "monday",
+        "time": "09:00"
+       }
+      ],
+      "hiddenThreadTags": [],
+      "hideTaggedThreads": false,
+      "guestSharingEnabled": false,
+      "threadGroupsEnabled": false,
+      "workflowsEnabled": false,
+      "workflowSkippedRunsKept": 500,
+      "promptSuggestionsEnabled": true,
+      "backgroundCompactionEnabled": false,
+      "mcpGatewayEnabled": false,
+      "dismissedMcpSignIns": [],
+      "disabledAgentMcpServers": [],
+      "sidebarAutoSettleKeepPullRequests": false,
+      "sidebarAutoSettleOnMerge": true,
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "balanced",
+       "overrides": {}
+      },
+      "automaticGitFetchInterval": 30000,
+      "providerHealthRefreshInterval": 300000,
+      "backgroundActivityProfile": "balanced",
+      "defaultTheme": "",
+      "defaultThemeSetAt": "",
+      "defaultAppearance": "",
+      "defaultAppearanceSetAt": "",
+      "defaultSidebarRowLayout": {},
+      "defaultSidebarRowLayoutSetAt": "",
+      "environmentIcon": null,
+      "environmentName": "",
+      "newWorktreesStartFromOrigin": true,
+      "worktreeSubmodules": null,
+      "addProjectBaseDirectory": "",
+      "ghqCloneLayout": false,
+      "textGenerationModelSelection": {
+       "instanceId": "codex",
+       "model": "gpt-6-luna",
+       "options": [
+        {
+         "id": "reasoningEffort",
+         "value": "low"
+        }
+       ]
+      },
+      "threadTitleInstructions": "",
+      "branchNamingMode": "static",
+      "branchNamePrefix": "t3",
+      "branchNameInstructions": "",
+      "removeAgentCreditsOnMerge": false,
+      "sourceControlWritingStyle": {
+       "mode": "repo_conventions",
+       "customInstructions": "",
+       "followChangeRequestTemplates": true
+      },
+      "sourceControlWriterModelSelection": null,
+      "reviewGuidesEnabled": false,
+      "reviewGuideModelSelection": null,
+      "reviewGuideInstructions": "",
+      "pullRequestMergeMethod": null,
+      "providerInstances": {},
+      "observability": {
+       "otlpTracesUrl": "",
+       "otlpMetricsUrl": "",
+       "otlpLogsUrl": ""
+      },
+      "sourceControlHosts": {},
+      "offeredSourceControlProviders": {},
+      "usageLimitSources": {},
+      "textGenerators": {},
+      "secretProviders": {},
+      "usageHistoryRetentionDays": 92,
+      "usagePriceOverrides": {},
+      "usageModelAliases": {},
+      "mcpServers": {},
+      "codexMcpToolApprovals": [],
+      "disabledSkills": []
+     }
+    }
+   },
+   "file": "{\n  \"projectSettingsOverrides\": {\n    \"kept\": {\n      \"worktreeCleanup\": {\n        \"mode\": \"off\"\n      },\n      \"providerInstances\": {}\n    }\n  },\n  \"projectSettingsFolded\": true,\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\"\n}\n",
+   "secrets": {},
+   "patched": {
+    "set": {}
+   }
   }
  ],
  "refusal": null

@@ -4,6 +4,7 @@
 mod fetch;
 mod index;
 mod parse;
+mod poll;
 pub mod refresh;
 mod remote;
 
@@ -25,6 +26,7 @@ use crate::error::{Error, GitCommandError, Result};
 use crate::vcs::WORKSPACE_HARDENED_CONFIG;
 
 pub(crate) use parse::{is_unborn_head, parse_numstat_records};
+pub use poll::StatusPoll;
 pub use remote::{RemoteStatusDetails, RemoteStatusOptions};
 
 /// Upstream's limit for the listings the panel reads.

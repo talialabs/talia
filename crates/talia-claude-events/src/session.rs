@@ -6,7 +6,9 @@ use std::sync::Arc;
 use indexmap::{IndexMap, IndexSet};
 use serde_json::Value;
 use talia_claude_cli::Message;
-use talia_contracts::OrchestrationV2ProviderThreadNativeMetadataClaudeAttachmentBudget;
+use talia_contracts::{
+    OrchestrationV2ProviderThreadNativeMetadataClaudeAttachmentBudget, TrimmedNonEmptyString,
+};
 use talia_model::*;
 use talia_provider::{AdapterEvent, SteerStatus};
 
@@ -159,6 +161,13 @@ impl ClaudeEvents {
         self.now = now;
         self.report_phase(phase);
         self.take()
+    }
+
+    /// The `startupPhase` of the session as a client should see it now, also
+    /// before the first step was reported.
+    pub fn shown_startup_phase(&self) -> Option<TrimmedNonEmptyString> {
+        let launch = self.next_turn_launches().then_some("launch");
+        self.startup_phase.as_deref().or(launch).and_then(non_blank)
     }
 
     /// A CLI was started, before its first line is read. It takes the place of
@@ -389,6 +398,13 @@ impl ClaudeEvents {
         }
     }
 
+    /// The conversation goes back to an earlier turn, which may not have the
+    /// notes: they are offered again.
+    pub fn app_context_forgotten(&mut self, native_thread_id: &str) {
+        let native = self.native_thread_id(native_thread_id).to_owned();
+        self.delivered.insert(native, IndexMap::new());
+    }
+
     /// Which notes this conversation already has, by key.
     pub fn app_context_delivered(
         &self,
@@ -398,18 +414,13 @@ impl ClaudeEvents {
     }
 
     /// The session's title was set in the CLI; `None` when that failed, so the
-    /// next turn tries again.
-    pub fn title_applied(
-        &mut self,
-        native_thread_id: &str,
-        title: Option<&str>,
-        now: Timestamp,
-    ) -> Step {
-        self.now = now;
+    /// next turn tries again. The next update of the thread carries it.
+    pub fn title_applied(&mut self, native_thread_id: &str, title: Option<&str>) {
         let native = self.native_thread_id(native_thread_id).to_owned();
         self.titles.insert(native.clone(), title.map(str::to_owned));
-        self.publish_thread(&native);
-        self.take()
+        if let Some(thread) = self.threads.get(&native).cloned() {
+            self.remember_thread(thread);
+        }
     }
 
     /// The title the CLI knows for this session.
@@ -763,12 +774,15 @@ impl ClaudeEvents {
         self.publish_thread_of(&turn.native_thread_id, !turn.ended);
     }
 
+    /// `nextTurnLaunches`: between a turn and the next, what the session shows
+    /// is the launch, unless a CLI is waiting.
+    fn next_turn_launches(&self) -> bool {
+        self.active.is_none() && self.process.as_ref().is_none_or(|process| process.stopping)
+    }
+
     pub(crate) fn report_phase(&mut self, requested: Option<&str>) {
-        // Between a turn and the next, what the session shows is the launch.
-        let launches =
-            self.active.is_none() && self.process.as_ref().is_none_or(|process| process.stopping);
-        let phase = requested.or(launches.then_some("launch"));
-        self.set_phase(phase);
+        let launch = self.next_turn_launches().then_some("launch");
+        self.set_phase(requested.or(launch));
     }
 
     pub(crate) fn set_phase(&mut self, phase: Option<&str>) {

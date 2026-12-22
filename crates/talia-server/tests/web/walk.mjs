@@ -1,123 +1,286 @@
-// What a person does in the web app, step by step.
-import assert from "node:assert/strict";
+// See `walk`.
+import {
+  appendFileSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 
-export async function signIn({ page, origin, token, settle, shoot }) {
-  await page.goto(`${origin}/pair#token=${token}`);
-  await page.getByRole("button", { name: "Start", exact: true }).waitFor();
-  await settle();
-  await shoot("01-signed-in");
-  await page.getByRole("button", { name: "Start", exact: true }).click();
-}
+import { createRoot, createSandbox, removeRoot } from "../../../../parity/lib/run/sandbox.mjs";
+import { freePort, killEverything, startServer } from "../../../../parity/lib/run/server.mjs";
+import { Calls } from "./calls.mjs";
+import { REAL, stepsFor } from "./steps.mjs";
 
-/** Adds the sandbox's project, which opens a new thread in it. */
-export async function addProject({ page, sandbox, settle, shoot }) {
-  await page.getByRole("button", { name: "Add project" }).last().click();
-  await page.getByRole("option", { name: /^Local folder/ }).click();
-  const search = page.getByRole("dialog").getByRole("combobox");
-  await search.fill(sandbox.project);
-  await settle(1_500);
-  await search.press("Enter");
-  await page.waitForURL(/\/draft\//);
-  await settle();
-  await shoot("02-new-thread");
-}
-
-/** The rows of the timeline as text, without times of day. */
-async function conversation(page) {
-  const rows = await page.locator("[data-timeline-row-id]").allInnerTexts();
-  const lines = rows.flatMap((row) => row.split("\n")).map((line) => line.trim());
-  return lines.filter((line) => line && !/^\d+:\d\d [AP]M$/.test(line));
-}
-
-/** What the app only tells screen readers, such as "Done" after a run. */
-const announced = async (page) =>
-  (await page.locator("[role=status]").allInnerTexts()).map((text) => text.trim()).filter(Boolean).join(", ");
-
-/** What the guard of the real `claude` lets through (`real-claude.mjs`). */
-export const REAL = { model: "claude-haiku-5-5", commands: ["echo talia-42", "sleep 60"] };
-
-const SCRIPTED = [
-  { text: "PARITY WRITE a file", answer: "Wrote parity.txt." },
-  { text: "PARITY WRITE a file again, then PARITY HOLD", stopAt: "Holding until interrupted." },
-  { text: "Are you there?", answer: "This is the second paragraph." },
-];
-const ASKED = [
-  { text: "Run the command `echo talia-42` once, then answer with the single word: first", answer: /^first\W*$/i },
-  // Stopped while the command runs.
-  { text: "Run the command `sleep 60` once in the foreground, then answer with the single word: slept" },
-  {
-    text: "Run nothing. What did the first command print? Answer with only that word.",
-    answer: /^talia-42\W*$/,
+const { values } = parseArgs({
+  options: {
+    binary: { type: "string" },
+    only: { type: "string", multiple: true },
+    out: { type: "string" },
+    "real-claude": { type: "boolean", default: false },
+    upstream: { type: "boolean", default: false },
   },
-];
+});
+const repository = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
+const real = values["real-claude"];
+const configDir = process.env.TALIA_REAL_CLAUDE_CONFIG_DIR;
+if (real && !configDir) {
+  console.error("--real-claude needs TALIA_REAL_CLAUDE_CONFIG_DIR: the configuration folder of the login to use");
+  process.exit(2);
+}
+const upstream = process.env.TALIA_UPSTREAM;
+const app = process.env.TALIA_WEB_APP;
+const isUpstream = values.upstream;
+const binary = resolve(values.binary ?? join(repository, "target/debug/talia"));
+const program = isUpstream
+  ? "node {upstream}/apps/server/src/bin.ts serve"
+  : `'${binary}' serve --static-dir '${app}'`;
+const command = `${program} --port {port} --host 127.0.0.1 --base-dir {base_dir} {project}`;
+const which = [isUpstream ? "upstream" : "talia", real ? "real" : "scripted"].join("-");
+const out = resolve(values.out ?? join(repository, "target/walk", which));
+rmSync(join(out, "walk.log"), { force: true });
+if (existsSync(out)) {
+  for (const name of readdirSync(out)) if (name.endsWith(".png")) rmSync(join(out, name));
+}
+mkdirSync(out, { recursive: true });
+/** What is only of interest once a step failed. */
+const detail = (text) => appendFileSync(join(out, "walk.log"), `${text}\n`);
 
-async function pickModel({ page, shoot }) {
-  await page.getByRole("button", { name: /Opus/ }).last().click();
-  await shoot("02b-models");
-  await page.getByRole("option", { name: /Haiku 5\.5/ }).first().click();
-  // The menu stays open for the options of the model.
-  await page.keyboard.press("Escape");
-  await page.getByRole("option", { name: /Haiku 5\.5/ }).first().waitFor({ state: "hidden" });
+// Playwright is a dependency of upstream's web app.
+const { chromium } = createRequire(join(upstream, "apps", "web", "package.json"))("playwright");
+
+/** The newest headless browser of Playwright's cache; its own version may not be there. */
+function installedBrowser() {
+  const cache = process.env.PLAYWRIGHT_BROWSERS_PATH ?? join(homedir(), ".cache", "ms-playwright");
+  const revision = (name) => Number(name.split("-").at(-1));
+  const found = readdirSync(cache)
+    .filter((name) => /^chromium_headless_shell-\d+$/.test(name))
+    .sort((a, b) => revision(b) - revision(a))
+    .flatMap((name) => ["linux64", "linux"].map((system) => join(cache, name, `chrome-headless-shell-${system}`, "chrome-headless-shell")))
+    .find(existsSync);
+  if (!found) throw new Error(`no chromium_headless_shell in ${cache}`);
+  return found;
+}
+
+/** The installed CLI, not the scripted one of the sandbox. */
+function installedClaude() {
+  const found = (process.env.PATH ?? "").split(":").map((folder) => join(folder, "claude")).find(existsSync);
+  if (!found) throw new Error("no `claude` on the PATH");
+  return found;
 }
 
 /**
- * Three messages: one that uses a tool, one that is stopped, one after it. Then
- * the server starts again on the same folder and the page is opened again. The
- * real `claude` gets one more message then, which it can only answer if it
- * resumes the conversation.
+ * Puts the real `claude` behind its guard in the sandbox. Returns what removes
+ * the transcripts the CLI leaves in the login's folder.
  */
-export async function converse(walk, { restart, real }) {
-  const { page, settle, shoot } = walk;
-  const [tool, stopped, last] = real ? ASKED : SCRIPTED;
-  // What the agent says, not the message that asked for it.
-  const said = (text) => page.getByRole("region", { name: "Conversation" }).getByText(text).last();
-  const send = async (text) => {
-    const composer = page.getByRole("textbox", { name: /^Message/ });
-    await composer.click();
-    await composer.pressSequentially(text);
-    await page.getByRole("button", { name: "Submit message" }).click();
+function useRealClaude(sandbox) {
+  const settings = join(sandbox.dir, "real-claude.json");
+  const log = join(sandbox.dir, "real-claude.log");
+  writeFileSync(settings, JSON.stringify({ program: installedClaude(), configDir, log, ...REAL }));
+  const guard = join(dirname(fileURLToPath(import.meta.url)), "real-claude.mjs");
+  writeFileSync(join(sandbox.bin, "claude"), `#!/bin/sh\nexec '${process.execPath}' '${guard}' '${settings}' "$@"\n`);
+  // The server looks for transcripts below its own HOME: it sees this project's
+  // and nothing else of the login's folder.
+  const name = sandbox.project.replaceAll(/[^A-Za-z0-9]/g, "-");
+  const transcripts = join(configDir, "projects", name);
+  if (existsSync(transcripts)) throw new Error("the temporary project has transcripts already");
+  mkdirSync(join(sandbox.home, ".claude", "projects"), { recursive: true });
+  symlinkSync(transcripts, join(sandbox.home, ".claude", "projects", name));
+  return () => {
+    if (existsSync(log)) copyFileSync(log, join(out, "real-claude.log"));
+    rmSync(transcripts, { recursive: true, force: true });
   };
-  const slow = { timeout: real ? 90_000 : 30_000 };
-
-  if (real) await pickModel(walk);
-  await send(tool.text);
-  await said(tool.answer).waitFor(slow);
-  await settle();
-  await shoot("03-tool-call");
-
-  await send(stopped.text);
-  if (real) await walk.commandRuns(REAL.commands[1]);
-  else await said(stopped.stopAt).waitFor();
-  await shoot("04-before-stop");
-  await page.getByRole("button", { name: "Stop generation" }).click();
-  await said("Run interrupted").waitFor();
-  await settle();
-  await shoot("05-stopped");
-  if (real) assert.equal(walk.running(REAL.commands[1]), false, "the stopped command is gone");
-
-  await send(last.text);
-  await said(last.answer).waitFor(slow);
-  await settle();
-  await shoot("06-answered");
-
-  const before = await conversation(page);
-  assert.ok(before.length >= 6, `the timeline has rows: ${before}`);
-  console.log(`  announced: ${await announced(page)}`);
-  const address = page.url();
-  await restart();
-  await page.goto(address);
-  await said(last.answer).waitFor();
-  await settle();
-  await shoot("07-after-restart");
-  console.log(`  announced: ${await announced(page)}`);
-  assert.deepEqual(await conversation(page), before, "the conversation after the restart");
-  console.log(`\n${before.map((line) => `  | ${line}`).join("\n")}`);
-  console.log("\nthe conversation is the same after the restart, and the browser is still signed in");
-
-  if (!real) return;
-  await send("Run nothing. Which command did I stop? Answer with only that command.");
-  await said(/^`?sleep 60`?\W*$/).waitFor(slow);
-  await settle();
-  await shoot("08-resumed");
-  console.log("the agent still knows the conversation after the restart");
 }
+
+/** Whether a process of the sandbox runs exactly this command. */
+function runs(sandbox, command) {
+  return readdirSync("/proc").some((entry) => {
+    if (!/^\d+$/.test(entry)) return false;
+    try {
+      const words = readFileSync(`/proc/${entry}/cmdline`, "utf8").split("\0").filter(Boolean);
+      return (
+        words.join(" ") === command &&
+        readFileSync(`/proc/${entry}/environ`, "utf8").split("\0").includes(`PARITY_SANDBOX=${sandbox.dir}`)
+      );
+    } catch {
+      return false; // ended meanwhile, or somebody else's
+    }
+  });
+}
+
+const root = createRoot();
+let forgetClaude;
+let browser;
+let server;
+const finish = async (code) => {
+  await browser?.close().catch(() => {});
+  await server?.stop();
+  killEverything();
+  forgetClaude?.();
+  removeRoot(root);
+  process.exit(code);
+};
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => void finish(130));
+
+const calls = new Calls();
+const problems = [];
+const failed = [];
+let shoot;
+try {
+  const sandbox = createSandbox(root, "web");
+  if (real) forgetClaude = useRealClaude(sandbox);
+  const port = await freePort();
+  server = await startServer({ command, upstream, sandbox, port });
+  const { origin } = server;
+
+  browser = await chromium.launch({
+    executablePath: installedBrowser(),
+    // A page that `route.fulfill` served has no address, and Chrome lets such a
+    // page open no socket to this machine.
+    args: isUpstream ? ["--disable-features=LocalNetworkAccessChecks"] : [],
+  });
+  /** A page in a browser of its own, which has at most the cookies of another. */
+  const open = async (cookies) => {
+    const context = await browser.newContext({ viewport: { width: 1360, height: 860 } });
+    if (cookies) await context.addCookies(cookies);
+    // The app may only talk to the server under test.
+    await context.route(
+      (url) => /^https?:$/.test(url.protocol) && url.origin !== origin,
+      (route) => {
+        problems.push(`blocked   ${new URL(route.request().url()).origin}`);
+        return route.abort();
+      },
+    );
+    // Upstream's server runs from its sources, which hold no built web app.
+    if (isUpstream) {
+      await context.route(`${origin}/**`, (route) => {
+        const { pathname } = new URL(route.request().url());
+        const file = join(app, pathname);
+        if (pathname !== "/" && existsSync(file)) return route.fulfill({ path: file });
+        if (route.request().isNavigationRequest()) return route.fulfill({ path: join(app, "index.html") });
+        return route.continue();
+      });
+    }
+    const page = await context.newPage();
+    const began = Date.now();
+    page.on("websocket", (socket) => {
+      calls.follow(socket);
+      if (process.env.TALIA_WEB_TRACE) {
+        const ticket = new URL(socket.url()).searchParams.get("wsTicket");
+        const name = ticket ? `ticket …${ticket.slice(-6)}` : "no ticket";
+        const say = (what) => detail(`${String(Date.now() - began).padStart(6)} ms  socket ${what} (${name})`);
+        say("opens");
+        socket.on("socketerror", (error) => say(`fails: ${error}`));
+        socket.on("close", () => say("closes"));
+      }
+    });
+    page.on("requestfinished", async (request) => {
+      if (!process.env.TALIA_WEB_TRACE || !request.url().includes("/api/auth/")) return;
+      const status = (await request.response())?.status();
+      detail(`${String(Date.now() - began).padStart(6)} ms  ${request.method()} ${new URL(request.url()).pathname} ${status}`);
+    });
+    page.on("console", (message) => {
+      if (message.type() === "error" || message.type() === "warning") {
+        problems.push(`${message.type().padEnd(8)}  ${message.text().replace(/\?client\S*/, "?…").slice(0, 400)}`);
+      }
+    });
+    page.on("pageerror", (error) => problems.push(`thrown    ${String(error.stack ?? error).slice(0, 600)}`));
+    page.on("response", (response) => {
+      if (response.status() < 400) return;
+      problems.push(`HTTP ${response.status()}  ${response.request().method()} ${new URL(response.url()).pathname}`);
+    });
+    return page;
+  };
+
+  /** Until nothing has come or gone on the sockets for a while. */
+  const settle = async (quiet = 2_500, most = 25_000) => {
+    const until = Date.now() + most;
+    await delay(quiet);
+    while (Date.now() - calls.lastChange < quiet && Date.now() < until) await delay(100);
+  };
+  let pictures = 0;
+  shoot = async (name, page = walk.page) => {
+    pictures += 1;
+    await page.screenshot({ path: join(out, `${String(pictures).padStart(2, "0")}-${name}.png`) });
+    const seen = (await page.locator("body").innerText()).replaceAll(/\s*\n\s*/g, " | ");
+    detail(`\n${name}: ${new URL(page.url()).pathname}\n  ${seen}`);
+  };
+
+  const running = (command) => runs(sandbox, command);
+  const commandRuns = async (command) => {
+    const until = Date.now() + 90_000;
+    while (!running(command)) {
+      if (Date.now() > until) throw new Error(`the agent does not run ${command}`);
+      await delay(200);
+    }
+    // The app gets to know of it a moment later.
+    await delay(1_500);
+  };
+  const walk = {
+    real, sandbox, origin, token: server.token,
+    page: await open(), open, calls, settle, shoot: (...args) => shoot(...args), detail, running, commandRuns,
+    restart: async () => {
+      await server.stop();
+      server = await startServer({ command, upstream, sandbox, port });
+    },
+  };
+  const steps = stepsFor({ real, only: values.only });
+  if (steps.length === 0) throw new Error(`no step has ${values.only} in its name`);
+  for (const step of steps) {
+    const unmet = (step.needs ?? []).filter((name) => failed.includes(name));
+    if (unmet.length > 0) {
+      failed.push(step.name);
+      console.log(`FAIL  ${step.name}  (not tried: it needs "${unmet[0]}")`);
+      continue;
+    }
+    const started = Date.now();
+    detail(`\n===== ${step.name}`);
+    try {
+      await step.run(walk);
+      console.log(`pass  ${step.name} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+    } catch (error) {
+      failed.push(step.name);
+      detail(error.stack);
+      const place = /(steps|walk)\.mjs:\d+/.exec(error.stack)?.[0] ?? "";
+      console.log(`FAIL  ${step.name}  (${place})\n      ${error.message.split("\n").slice(0, 3).join("\n      ")}`);
+      // What a locator could have found instead.
+      detail(await walk.page.locator("body").ariaSnapshot().catch(() => ""));
+      await shoot(`FAILED-${step.name.replaceAll(/\W+/g, "-")}`).catch(() => {});
+    }
+  }
+} catch (error) {
+  failed.push("start");
+  detail(error.stack);
+  console.log(`FAIL  the walk itself: ${error.message}`);
+}
+
+const guardLog = join(root, "web", "real-claude.log");
+if (real && existsSync(guardLog)) {
+  const violations = readFileSync(guardLog, "utf8").split("\n").filter((line) => line.includes('"violation"'));
+  if (violations.length > 0) {
+    failed.push("isolation");
+    console.log(`FAIL  the real agent was stopped: ${violations.join(" ")}`);
+  }
+}
+
+detail(`\ncalls over ${calls.sockets} sockets\n${calls.lines().map((line) => `  ${line}`).join("\n")}`);
+const counted = new Map();
+for (const problem of problems) counted.set(problem, (counted.get(problem) ?? 0) + 1);
+detail(`\nconsole and HTTP\n${[...counted].map(([line, count]) => `  ${line}${count > 1 ? `  ×${count}` : ""}`).join("\n")}`);
+writeFileSync(join(out, "calls.json"), JSON.stringify(calls.list, null, 2));
+if (server) copyFileSync(join(root, "web", "server.log"), join(out, "server.log"));
+const missing = calls.lines().filter((line) => line.startsWith("missing"));
+if (missing.length > 0) console.log(`calls nobody answers: ${missing.map((line) => line.replace(/^missing\s+/, "")).join(", ")}`);
+console.log(`pictures and logs: ${out}`);
+console.log(failed.length > 0 ? `FAIL: ${failed.join(", ")}` : "PASS");
+await finish(failed.length > 0 ? 1 : 0);

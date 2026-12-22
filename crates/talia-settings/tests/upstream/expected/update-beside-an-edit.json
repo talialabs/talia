@@ -168,6 +168,19 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "defaultRuntimeMode": "approval-required",
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn"
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "defaultRuntimeMode": "approval-required",
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn"
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,
@@ -673,6 +686,21 @@
      "codexMcpToolApprovals": [],
      "disabledSkills": []
     },
+    "sparse": {
+     "defaultRuntimeMode": "auto",
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "branchNamePrefix": "mine"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "defaultRuntimeMode": "auto",
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "branchNamePrefix": "mine"
+     }
+    },
     "clients": {
      "old": {
       "favorites": null,
@@ -1005,7 +1033,13 @@
     }
    },
    "file": "{\n  \"defaultRuntimeMode\": \"auto\",\n  \"branchNamePrefix\": \"mine\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "defaultRuntimeMode": "auto",
+     "branchNamePrefix": "mine"
+    }
+   }
   },
   {
    "action": {
@@ -1179,6 +1213,23 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "enableAgentBrowserAccess": false,
+     "defaultRuntimeMode": "auto",
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "branchNamePrefix": "mine"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "enableAgentBrowserAccess": false,
+      "defaultRuntimeMode": "auto",
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "branchNamePrefix": "mine"
+     }
     },
     "clients": {
      "old": {
@@ -1512,7 +1563,12 @@
     }
    },
    "file": "{\n  \"enableAgentBrowserAccess\": false,\n  \"defaultRuntimeMode\": \"auto\",\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"branchNamePrefix\": \"mine\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "enableAgentBrowserAccess": false
+    }
+   }
   },
   {
    "action": {
@@ -1684,6 +1740,35 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "continueThreadsAfterServerUpdate": false,
+     "requireConnectDeviceApproval": true,
+     "enableAgentBrowserAccess": false,
+     "enablePreviewTunnel": false,
+     "defaultRuntimeMode": "approval-required",
+     "providerDisplayNamesMigrated": true,
+     "sidebarAutoSettleAfterDays": null,
+     "idleCompaction": "onReturn",
+     "promptSuggestionsEnabled": false,
+     "sidebarAutoSettleOnMerge": false,
+     "usageHistoryRetentionDays": "unlimited"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "continueThreadsAfterServerUpdate": false,
+      "requireConnectDeviceApproval": true,
+      "enableAgentBrowserAccess": false,
+      "enablePreviewTunnel": false,
+      "defaultRuntimeMode": "approval-required",
+      "providerDisplayNamesMigrated": true,
+      "sidebarAutoSettleAfterDays": null,
+      "idleCompaction": "onReturn",
+      "promptSuggestionsEnabled": false,
+      "sidebarAutoSettleOnMerge": false,
+      "usageHistoryRetentionDays": "unlimited"
+     }
     },
     "clients": {
      "old": {
@@ -2017,7 +2102,22 @@
     }
    },
    "file": "{ \"defaultRuntimeMode\": \"careless\" }",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "continueThreadsAfterServerUpdate": false,
+     "requireConnectDeviceApproval": true,
+     "enablePreviewTunnel": false,
+     "defaultRuntimeMode": "approval-required",
+     "sidebarAutoSettleAfterDays": null,
+     "promptSuggestionsEnabled": false,
+     "sidebarAutoSettleOnMerge": false,
+     "usageHistoryRetentionDays": "unlimited"
+    },
+    "reset": [
+     "branchNamePrefix"
+    ]
+   }
   },
   {
    "action": {
@@ -2209,6 +2309,35 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "continueThreadsAfterServerUpdate": false,
+     "requireConnectDeviceApproval": true,
+     "enableAgentBrowserAccess": false,
+     "enablePreviewTunnel": false,
+     "defaultRuntimeMode": "approval-required",
+     "providerDisplayNamesMigrated": true,
+     "sidebarAutoSettleAfterDays": null,
+     "idleCompaction": "onReturn",
+     "promptSuggestionsEnabled": false,
+     "sidebarAutoSettleOnMerge": false,
+     "usageHistoryRetentionDays": "unlimited"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "continueThreadsAfterServerUpdate": false,
+      "requireConnectDeviceApproval": true,
+      "enableAgentBrowserAccess": false,
+      "enablePreviewTunnel": false,
+      "defaultRuntimeMode": "approval-required",
+      "providerDisplayNamesMigrated": true,
+      "sidebarAutoSettleAfterDays": null,
+      "idleCompaction": "onReturn",
+      "promptSuggestionsEnabled": false,
+      "sidebarAutoSettleOnMerge": false,
+      "usageHistoryRetentionDays": "unlimited"
+     }
     },
     "clients": {
      "old": {
@@ -2542,7 +2671,10 @@
     }
    },
    "file": "",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {}
+   }
   },
   {
    "action": {
@@ -2714,6 +2846,17 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn"
+     }
     },
     "clients": {
      "old": {
@@ -3047,7 +3190,21 @@
     }
    },
    "file": "{}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {},
+    "reset": [
+     "continueThreadsAfterServerUpdate",
+     "requireConnectDeviceApproval",
+     "enableAgentBrowserAccess",
+     "enablePreviewTunnel",
+     "defaultRuntimeMode",
+     "sidebarAutoSettleAfterDays",
+     "promptSuggestionsEnabled",
+     "sidebarAutoSettleOnMerge",
+     "usageHistoryRetentionDays"
+    ]
+   }
   },
   {
    "action": {
@@ -3221,6 +3378,19 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "branchNamePrefix": "again"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "branchNamePrefix": "again"
+     }
     },
     "clients": {
      "old": {
@@ -3554,7 +3724,12 @@
     }
    },
    "file": "{\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"branchNamePrefix\": \"again\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "branchNamePrefix": "again"
+    }
+   }
   }
  ],
  "refusal": null

@@ -168,6 +168,23 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "storageCleanup": {
+    "worktreeAfterDays": 9
+   },
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn"
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "storageCleanup": {
+     "worktreeAfterDays": 9
+    },
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn"
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,
@@ -690,6 +707,45 @@
      "codexMcpToolApprovals": [],
      "disabledSkills": []
     },
+    "sparse": {
+     "worktreeCleanup": {
+      "mode": "custom",
+      "rules": {
+       "worktreeKeepWhen": "uncommitted-changes",
+       "worktreeAfterDays": 9,
+       "worktreeSettledAfterDays": null,
+       "worktreeOnMerge": true,
+       "worktreeOnDelete": false,
+       "worktreeUnchanged": false
+      }
+     },
+     "storageCleanup": {
+      "worktreeAfterDays": 9
+     },
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "worktreeCleanup": {
+       "mode": "custom",
+       "rules": {
+        "worktreeKeepWhen": "uncommitted-changes",
+        "worktreeAfterDays": 9,
+        "worktreeSettledAfterDays": null,
+        "worktreeOnMerge": true,
+        "worktreeOnDelete": false,
+        "worktreeUnchanged": false
+       }
+      },
+      "storageCleanup": {
+       "worktreeAfterDays": 9
+      },
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn"
+     }
+    },
     "clients": {
      "old": {
       "favorites": null,
@@ -1042,7 +1098,22 @@
     }
    },
    "file": "{\n  \"worktreeCleanup\": {\n    \"mode\": \"custom\",\n    \"rules\": {\n      \"worktreeKeepWhen\": \"uncommitted-changes\",\n      \"worktreeAfterDays\": 9,\n      \"worktreeSettledAfterDays\": null,\n      \"worktreeOnMerge\": true,\n      \"worktreeOnDelete\": false,\n      \"worktreeUnchanged\": false\n    }\n  },\n  \"storageCleanup\": {\n    \"worktreeAfterDays\": 9\n  },\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "worktreeCleanup": {
+      "mode": "custom",
+      "rules": {
+       "worktreeKeepWhen": "uncommitted-changes",
+       "worktreeAfterDays": 9,
+       "worktreeSettledAfterDays": null,
+       "worktreeOnMerge": true,
+       "worktreeOnDelete": false,
+       "worktreeUnchanged": false
+      }
+     }
+    }
+   }
   },
   {
    "action": {
@@ -1231,6 +1302,45 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "worktreeCleanup": {
+      "mode": "custom",
+      "rules": {
+       "worktreeKeepWhen": "uncommitted-changes",
+       "worktreeAfterDays": 3,
+       "worktreeSettledAfterDays": null,
+       "worktreeOnMerge": true,
+       "worktreeOnDelete": false,
+       "worktreeUnchanged": false
+      }
+     },
+     "storageCleanup": {
+      "worktreeAfterDays": 9
+     },
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "worktreeCleanup": {
+       "mode": "custom",
+       "rules": {
+        "worktreeKeepWhen": "uncommitted-changes",
+        "worktreeAfterDays": 3,
+        "worktreeSettledAfterDays": null,
+        "worktreeOnMerge": true,
+        "worktreeOnDelete": false,
+        "worktreeUnchanged": false
+       }
+      },
+      "storageCleanup": {
+       "worktreeAfterDays": 9
+      },
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn"
+     }
     },
     "clients": {
      "old": {
@@ -1584,7 +1694,22 @@
     }
    },
    "file": "{\n  \"worktreeCleanup\": {\n    \"mode\": \"custom\",\n    \"rules\": {\n      \"worktreeKeepWhen\": \"uncommitted-changes\",\n      \"worktreeAfterDays\": 3,\n      \"worktreeSettledAfterDays\": null,\n      \"worktreeOnMerge\": true,\n      \"worktreeOnDelete\": false,\n      \"worktreeUnchanged\": false\n    }\n  },\n  \"storageCleanup\": {\n    \"worktreeAfterDays\": 9\n  },\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "worktreeCleanup": {
+      "mode": "custom",
+      "rules": {
+       "worktreeKeepWhen": "uncommitted-changes",
+       "worktreeAfterDays": 3,
+       "worktreeSettledAfterDays": null,
+       "worktreeOnMerge": true,
+       "worktreeOnDelete": false,
+       "worktreeUnchanged": false
+      }
+     }
+    }
+   }
   },
   {
    "action": {
@@ -1762,6 +1887,29 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "worktreeCleanup": {
+      "mode": "off"
+     },
+     "storageCleanup": {
+      "worktreeAfterDays": 9
+     },
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "worktreeCleanup": {
+       "mode": "off"
+      },
+      "storageCleanup": {
+       "worktreeAfterDays": 9
+      },
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn"
+     }
     },
     "clients": {
      "old": {
@@ -2099,7 +2247,14 @@
     }
    },
    "file": "{\n  \"worktreeCleanup\": {\n    \"mode\": \"off\"\n  },\n  \"storageCleanup\": {\n    \"worktreeAfterDays\": 9\n  },\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "worktreeCleanup": {
+      "mode": "off"
+     }
+    }
+   }
   },
   {
    "action": {
@@ -2273,6 +2428,23 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "storageCleanup": {
+      "worktreeAfterDays": 9
+     },
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "storageCleanup": {
+       "worktreeAfterDays": 9
+      },
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn"
+     }
     },
     "clients": {
      "old": {
@@ -2606,7 +2778,13 @@
     }
    },
    "file": "{\n  \"storageCleanup\": {\n    \"worktreeAfterDays\": 9\n  },\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {},
+    "reset": [
+     "worktreeCleanup"
+    ]
+   }
   },
   {
    "action": {
@@ -2782,6 +2960,25 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "storageCleanup": {
+      "worktreeAfterDays": 9,
+      "worktreeOnDelete": true
+     },
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "storageCleanup": {
+       "worktreeAfterDays": 9,
+       "worktreeOnDelete": true
+      },
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn"
+     }
     },
     "clients": {
      "old": {
@@ -3115,7 +3312,15 @@
     }
    },
    "file": "{\n  \"storageCleanup\": {\n    \"worktreeAfterDays\": 9,\n    \"worktreeOnDelete\": true\n  },\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "storageCleanup": {
+      "worktreeAfterDays": 9,
+      "worktreeOnDelete": true
+     }
+    }
+   }
   }
  ],
  "refusal": null

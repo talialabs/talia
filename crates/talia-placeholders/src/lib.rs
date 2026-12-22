@@ -12,6 +12,9 @@ use talia_app::{Feature, Placeholder, Registry};
 /// Stands where upstream has the id of a running manager.
 const NO_EPOCH: &str = "00000000-0000-0000-0000-000000000000";
 
+/// Stands where upstream has the time of a scan.
+const NEVER: &str = "1970-01-01T00:00:00.000Z";
+
 const TRACES: &str = "/api/observability/v1/traces";
 
 /// The unary answers, by method.
@@ -64,6 +67,7 @@ fn values() -> Vec<(&'static str, Value)> {
         ),
         ("orchestration.searchThreads", json!({ "matches": [] })),
         ("orchestration.getThreadTitles", json!({})),
+        ("sourceControl.starred", json!(false)),
     ];
     // The contract decodes its own defaults, so this is always there (tested).
     if let Ok(settings) = talia_config::default_settings() {
@@ -73,7 +77,7 @@ fn values() -> Vec<(&'static str, Value)> {
 }
 
 /// What each stream says before it falls silent.
-fn streams() -> [(&'static str, Value); 5] {
+fn streams() -> [(&'static str, Value); 7] {
     [
         (
             "orchestration.subscribeShell",
@@ -104,6 +108,71 @@ fn streams() -> [(&'static str, Value); 5] {
             "scheduledTasks.subscribe",
             json!([{ "tasks": [], "timeZone": "UTC" }]),
         ),
+        ("orchestration.subscribePromptSuggestion", json!([null])),
+        (
+            "subscribeDiscoveredLocalServers",
+            json!([{ "servers": [], "scannedAt": NEVER, "configuredUrlProbing": true }]),
+        ),
+    ]
+}
+
+/// No installation running, for the agents upstream can install. Upstream
+/// refuses the others.
+fn installations() -> Vec<(&'static str, Vec<Value>)> {
+    ["claudeAgent", "codex", "antigravity"]
+        .map(|driver| {
+            let idle = json!({
+                "driver": driver, "operationId": null, "phase": "idle",
+                "downloadedBytes": 0, "totalBytes": null, "version": null,
+                "installedVersion": null, "canRemove": false, "message": null,
+            });
+            (driver, vec![idle])
+        })
+        .to_vec()
+}
+
+/// No sign-in running, with the ways to sign in that upstream names.
+fn sign_ins() -> Vec<(&'static str, Vec<Value>)> {
+    let method = |id: &str, name: &str, description: Option<&str>, kind: &str| json!({ "id": id, "name": name, "description": description, "type": kind });
+    let claude = [
+        method(
+            "claudeai",
+            "Claude subscription",
+            Some("Use a Claude Pro, Max, Team, or Enterprise plan."),
+            "agent",
+        ),
+        method(
+            "console",
+            "Anthropic Console",
+            Some("Use API usage billing from an Anthropic Console account."),
+            "agent",
+        ),
+        method(
+            "sso",
+            "Single sign-on",
+            Some("Use your organization's SSO."),
+            "agent",
+        ),
+    ];
+    let codex = [
+        method("chatgpt", "ChatGPT account", None, "agent"),
+        method("apiKey", "API key", None, "credentials"),
+    ];
+    let idle = |instance: &'static str, methods: Option<&[Value]>| {
+        let mut state = json!({
+            "instanceId": instance, "phase": "idle", "flowId": null,
+            "authorizationUrl": null, "expiresAt": null, "message": null,
+            "interaction": null, "credentialOwner": "provider",
+        });
+        if let Some(methods) = methods {
+            state["methods"] = methods.into();
+        }
+        (instance, vec![state])
+    };
+    vec![
+        idle("claudeAgent", Some(&claude)),
+        idle("codex", Some(&codex)),
+        idle("antigravity", None),
     ]
 }
 
@@ -135,6 +204,13 @@ impl Feature for PlaceholdersFeature {
         for (method, items) in streams() {
             let items = items.as_array().cloned().unwrap_or_default();
             app.placeholder(method, Placeholder::ThenOpen(items));
+        }
+        for (method, items) in [
+            ("provider.install.subscribe", installations()),
+            ("provider.auth.subscribe", sign_ins()),
+        ] {
+            let field = "instanceId";
+            app.placeholder(method, Placeholder::ThenOpenBy { field, items });
         }
         app.http(Method::POST, TRACES, axum::routing::post(drop_traces));
     }

@@ -1,0 +1,315 @@
+[
+ {
+  "_tag": "Success",
+  "value": {
+   "worktree": {
+    "path": "$BASE/worktrees/repo/talia-topic-$HASH",
+    "refName": "talia/topic"
+   }
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "worktree": {
+    "path": "$BASE/worktrees/repo/old-$HASH",
+    "refName": "old"
+   }
+  }
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.createWorktree",
+     "command": "git",
+     "cwd": "$ROOT/repo",
+     "argumentCount": 7,
+     "exitCode": 128,
+     "stdoutLength": 0,
+     "stderrLength": 153,
+     "reason": "branch_checked_out_in_worktree",
+     "detail": "git worktree add failed"
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.createWorktree.createBranch",
+     "command": "git",
+     "cwd": "$ROOT/repo",
+     "argumentCount": 5,
+     "exitCode": 128,
+     "stdoutLength": 0,
+     "stderrLength": 43,
+     "reason": "branch_already_exists",
+     "detail": "git branch failed"
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.createWorktree.createBranch",
+     "command": "git",
+     "cwd": "$ROOT/repo",
+     "argumentCount": 5,
+     "exitCode": 128,
+     "stdoutLength": 0,
+     "stderrLength": 39,
+     "reason": "ref_not_found",
+     "detail": "git branch failed"
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "worktree": {
+    "path": "$BASE/worktrees/repo/from-remote-$HASH",
+    "refName": "from-remote"
+   }
+  }
+ },
+ null,
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": true,
+    "isDefaultRef": false,
+    "refName": "old",
+    "headSha": "3cea3bdb3686d81087378c6fbfce4d06bbf281f5",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$BASE/worktrees/repo/old-$HASH",
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": "origin/main",
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  },
+  "state": {
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": true,
+    "isDefaultRef": false,
+    "refName": "old",
+    "headSha": "3cea3bdb3686d81087378c6fbfce4d06bbf281f5",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$BASE/worktrees/repo/old-$HASH",
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": "origin/main",
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": {
+    "hasUpstream": false,
+    "aheadCount": 0,
+    "behindCount": 0,
+    "aheadOfDefaultCount": 0,
+    "pr": null,
+    "refsRevision": 9
+   }
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "main",
+     "isRemote": false,
+     "upstreamRef": "refs/remotes/origin/main",
+     "current": true,
+     "isDefault": true,
+     "worktreePath": "$ROOT/repo"
+    },
+    {
+     "name": "from-remote",
+     "isRemote": false,
+     "upstreamRef": "refs/remotes/origin/main",
+     "current": false,
+     "isDefault": false,
+     "worktreePath": "$BASE/worktrees/repo/from-remote-$HASH"
+    },
+    {
+     "name": "old",
+     "isRemote": false,
+     "current": false,
+     "isDefault": false,
+     "worktreePath": "$BASE/worktrees/repo/old-$HASH"
+    },
+    {
+     "name": "talia/topic",
+     "isRemote": false,
+     "current": false,
+     "isDefault": false,
+     "worktreePath": "$BASE/worktrees/repo/talia-topic-$HASH"
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 4
+  }
+ },
+ null,
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.removeWorktree",
+     "command": "git worktree remove",
+     "cwd": "$ROOT/repo",
+     "detail": "fatal: '$BASE/worktrees/repo/old-$HASH' contains modified or untracked files, use --force to delete it"
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": null
+ },
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": true,
+    "isDefaultRef": false,
+    "refName": "old",
+    "headSha": "3cea3bdb3686d81087378c6fbfce4d06bbf281f5",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$BASE/worktrees/repo/old-$HASH",
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": "origin/main",
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  },
+  "state": {
+   "local": {
+    "isRepo": false,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": false,
+    "refName": null,
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": null
+ },
+ {
+  "_tag": "Success",
+  "value": null
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.removeWorktree",
+     "command": "git",
+     "cwd": "$ROOT/repo",
+     "argumentCount": 6,
+     "exitCode": 128,
+     "stdoutLength": 0,
+     "stderrLength": 68,
+     "detail": "git worktree remove failed"
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "main",
+     "isRemote": false,
+     "upstreamRef": "refs/remotes/origin/main",
+     "current": true,
+     "isDefault": true,
+     "worktreePath": "$ROOT/repo"
+    },
+    {
+     "name": "from-remote",
+     "isRemote": false,
+     "upstreamRef": "refs/remotes/origin/main",
+     "current": false,
+     "isDefault": false,
+     "worktreePath": "$BASE/worktrees/repo/from-remote-$HASH"
+    },
+    {
+     "name": "old",
+     "isRemote": false,
+     "current": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "talia/topic",
+     "isRemote": false,
+     "current": false,
+     "isDefault": false,
+     "worktreePath": null
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 4
+  }
+ }
+]

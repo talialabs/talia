@@ -181,6 +181,45 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn",
+   "providerInstances": {
+    "cursor": {
+     "driver": "cursor",
+     "displayName": "Grok Build"
+    },
+    "grok": {
+     "driver": "grok",
+     "displayName": "Grok Build (legacy ACP)"
+    },
+    "mine": {
+     "driver": "cursor",
+     "displayName": "Mine"
+    }
+   }
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn",
+    "providerInstances": {
+     "cursor": {
+      "driver": "cursor",
+      "displayName": "Grok Build"
+     },
+     "grok": {
+      "driver": "grok",
+      "displayName": "Grok Build (legacy ACP)"
+     },
+     "mine": {
+      "driver": "cursor",
+      "displayName": "Mine"
+     }
+    }
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,

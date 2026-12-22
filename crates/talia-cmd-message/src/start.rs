@@ -11,7 +11,6 @@ use talia_contracts::{
     OrchestrationV2SubagentOrigin as Origin, OrchestrationV2ThreadHistoryOrigin as HistoryOrigin,
     OrchestrationV2ThreadLaunchWorkspaceStrategy as WorkspaceStrategy,
     OrchestrationV2TurnItemCommandExecution as CommandExecution,
-    OrchestrationV2TurnItemNotification as NotificationItem,
     OrchestrationV2TurnItemStatus as ItemStatus, OrchestrationV2TurnItemUserMessage as UserMessage,
     OrchestrationV2UserMessageInputIntent as InputIntent,
 };
@@ -20,9 +19,10 @@ use talia_model::*;
 use talia_provider::ProviderAdapter;
 use talia_rules as rules;
 
+use crate::ask;
 use crate::dispatch::{Delivery, Send};
 use crate::records::NewRun;
-use crate::refuse::{failed, optional, projection, value};
+use crate::refuse::{failed, optional, value};
 
 const PREPARING: &str = "Preparing workspace";
 
@@ -45,12 +45,9 @@ pub(crate) async fn start(
     let resumes = value(&message.manual_continuation_of_run_id).is_some();
     let new = NewRun {
         message,
-        text: if resumes {
-            String::new()
-        } else {
-            message.text.clone()
-        },
+        text: if resumes { String::new() } else { send.text() },
         notification: if resumes { resumed() } else { None },
+        wake: send.wake.clone(),
         follows_thread_selection: delivery.follows_thread_selection,
         ordinal,
         attempt_id: derive::run_attempt(&run_id, 1),
@@ -61,7 +58,7 @@ pub(crate) async fn start(
     };
 
     let instance = &new.selection.instance_id;
-    let adapter = send.adapter(instance).await;
+    let adapter = ask::adapter(send.services, instance).await;
     let adapter = adapter.map_err(|error| DispatchError::Adapter {
         command_id: send.command.command_id().clone(),
         provider_instance_id: instance.clone(),
@@ -106,8 +103,11 @@ pub(crate) async fn start(
         let source = send.records.runs.iter().find(|run| &run.id == source);
         run.output_schema = source.and_then(|run| optional(&run.output_schema));
     }
-    let item_ordinal = next_item_ordinal(&send).await?;
-    let prompt = prompt_item(&send, &new, &provider_thread.id, item_ordinal);
+    let loaded = &send.records.turn_items;
+    let item_ordinal =
+        ask::next_item_ordinal(send.cx, &message.thread_id, loaded, send.created_here).await?;
+    let tasks = send.wake_tasks().await?;
+    let prompt = prompt_item(&send, &new, &provider_thread.id, item_ordinal, &tasks);
     let preparation = deferred.is_some().then(|| {
         let id = format!("workspace-preparation:{}", new.run_id);
         let id = derive::turn_item_from_provider_item(adapter.driver(), &id);
@@ -296,17 +296,19 @@ async fn refuse_during_rewind(
     Ok(())
 }
 
-/// A follow-up that a delegated task's agent sends continues the work that
+/// A task's result and a follow-up that its agent sends continue the work that
 /// started with the last run (`wakeWorkStartedAt`).
 fn wake_work_started_at(send: &Send<'_, '_>) -> Option<Option<Timestamp>> {
     let message = send.message;
-    let sender = value(&message.sender_thread_id)?;
+    let sender = value(&message.sender_thread_id);
     let from_task = message.created_by == Actor::Agent
         && message.creation_source == CreationSource::Mcp
         && send.records.subagents.iter().any(|subagent| {
-            subagent.origin == Origin::AppOwned && subagent.child_thread_id.as_ref() == Some(sender)
+            subagent.origin == Origin::AppOwned
+                && sender.is_some()
+                && subagent.child_thread_id.as_ref() == sender
         });
-    if !from_task {
+    if send.wake.is_none() && !from_task {
         return None;
     }
     let started = |run: &&Run| run.started_at.map(|at| (at.epoch_millis(), run.ordinal));
@@ -315,26 +317,6 @@ fn wake_work_started_at(send: &Send<'_, '_>) -> Option<Option<Timestamp>> {
         .max_by_key(started)?;
     let work_started = value(&previous.work_started_at).copied();
     Some(work_started.or(previous.started_at))
-}
-
-/// Upstream's `nextTurnItemOrdinal`.
-async fn next_item_ordinal(send: &Send<'_, '_>) -> Result<u64, DispatchError> {
-    let thread_id = &send.message.thread_id;
-    let stored = match send.created_here {
-        true => 1,
-        false => { send.cx.reads.next_turn_item_ordinal(thread_id).await }
-            .map_err(|error| projection(thread_id, error))?,
-    };
-    let loaded = send
-        .records
-        .turn_items
-        .iter()
-        .filter_map(|item| match item {
-            TurnItem::UserMessage(item) => Some(item.ordinal + 1),
-            TurnItem::Error(item) => Some(item.ordinal + 1),
-            _ => None,
-        });
-    Ok(loaded.max().unwrap_or(0).max(stored))
 }
 
 fn resumed() -> Option<Notification> {
@@ -357,40 +339,11 @@ fn prompt_item(
     new: &NewRun<'_>,
     provider_thread_id: &ProviderThreadId,
     ordinal: u64,
+    tasks: &[Subagent],
 ) -> TurnItem {
     let sent = new.message;
     let id = derive::user_turn_item(&sent.message_id);
-    if let Some(notice) = new.notification.clone() {
-        return TurnItem::Notification(Box::new(NotificationItem {
-            deferred_work: None,
-            tool_non_execution_kind: None,
-            tool_surface: None,
-            tool_icon: None,
-            tool_source: None,
-            id,
-            thread_id: sent.thread_id.clone(),
-            run_id: Some(new.run_id.clone()),
-            node_id: Some(new.root_node_id.clone()),
-            provider_thread_id: Some(provider_thread_id.clone()),
-            provider_turn_id: None,
-            native_item_ref: None,
-            parent_item_id: None,
-            ordinal,
-            status: ItemStatus::Completed,
-            title: None,
-            started_at: Some(new.now),
-            completed_at: Some(new.now),
-            updated_at: new.now,
-            r#type: Default::default(),
-            source: notice.source,
-            source_run_id: notice.source_run_id,
-            outcome: notice.outcome,
-            summary: notice.summary,
-            detail: notice.detail,
-            detail_truncated: None,
-        }));
-    }
-    TurnItem::UserMessage(Box::new(UserMessage {
+    let item = UserMessage {
         deferred_work: None,
         tool_non_execution_kind: None,
         tool_surface: None,
@@ -426,7 +379,8 @@ fn prompt_item(
         context: optional(&sent.context),
         attachments: sent.attachments.clone(),
         model_switch: rules::model_switch_since(&send.records, &new.selection, None).map(Some),
-    }))
+    };
+    rules::notification_turn_item(item, &new.message(), tasks)
 }
 
 fn preparation_item(

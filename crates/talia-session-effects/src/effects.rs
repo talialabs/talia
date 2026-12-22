@@ -29,6 +29,7 @@ impl Effects {
     pub const TYPES: &'static [&'static str] = &[
         "provider-turn.interrupt",
         "provider-turn.steer",
+        "provider-session.detach",
         "provider-session.apply-model-selection",
         "provider-session.apply-thread-title",
         "runtime-request.respond",
@@ -42,6 +43,10 @@ impl Effects {
         match &effect.request {
             EffectRequest::TurnInterrupt { .. } => self.interrupt(effect).await,
             EffectRequest::TurnSteer { .. } => self.steer(effect).await,
+            EffectRequest::SessionDetach { handoff_run_id, .. } => match handoff_run_id {
+                None => self.services.detach(effect).await,
+                Some(run) => self.services.detach_for_run(effect, run).await,
+            },
             EffectRequest::RequestRespond { .. } => self.respond(effect, will_retry).await,
             EffectRequest::ApplyModelSelection {
                 provider_session_id: session,

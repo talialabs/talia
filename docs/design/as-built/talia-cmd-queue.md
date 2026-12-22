@@ -11,6 +11,7 @@ a reactor on `run.updated`; `CmdQueue` is the feature.
 | `commit.rs` | the events and effects of the start |
 | `fail.rs` | a run that cannot start fails, with the reason in the thread |
 | `ended.rs` | the reactor: a run ended |
+| `unread.rs` | messages a turn took and never read (`requeueUnreadSteers`, `4229-4392`) |
 
 ## Works
 
@@ -25,17 +26,26 @@ a reactor on `run.updated`; `CmdQueue` is the feature.
   `Outbox::wait_settled`. The feature's stop hook ends these waits before the log closes; what is
   still queued is then for `talia-recovery` at the next start.
 - A start that would leave a conversation a rewind works on waits for the rewind.
+- A message sent into a turn that the agent did not confirm before the turn ended is sent again, as a
+  `message.dispatch` of its own (`command:unread-steer:<run>:<message>`), in the queue place it would
+  have had. This happens when a run ends, before each message, after a change of a pull request watch
+  and at the start of the server (`Phase::RecoverDelegatedTasks`). After a Stop the message is dropped
+  and the thread says that its delivery was not confirmed. The commands run under the lock the caller
+  holds, through `Dispatcher::dispatch_held`.
 
 ## Not built
 
-- **Steer**, and with it `requeue_unread_steers` (does nothing, nothing can be unread yet), deferred
-  steers and notices about dropped ones.
+- An unread launch notice or delegated result: `message.dispatch` still refuses those, so it stays
+  pending and each try logs a warning. Telling an agent that its message was dropped
+  (`notifyDroppedSteerSenders`), and `reopenUnreadDelegatedSteers`. Messages parked for a turn that
+  starts.
 - Commands: promote, reorder, cancel, edit, `queue.resume`, `queued-run.start`.
 - Another agent on a started conversation, and an imported thread without a native one: the queued run
   fails with "… is not available on this server yet" (needs the context handoff, T28).
 - Messages with a delegated task's result fail the same way. Stale question wakes are not cancelled.
 - The mode ceiling of a managed policy does not hold the queue.
-- Two instances of one driver never share a conversation: `AdapterCatalog` has no continuation key.
+- Two instances of one driver never share a conversation. `AdapterCatalog::metadata` has the key now,
+  `switch.rs` does not use it yet.
 - After a run: retrying a restart continuation, settling delegated deliveries, naming voice threads.
 
 ## Proof
@@ -46,6 +56,10 @@ write and compare every event with its id and every effect. The big read must be
 made. `talia-server`'s `first_turn` test queues two messages behind a running turn of a scripted
 `claude`, stops it, and sees both run. Written from the code, tested only against our own reading: the failed capture, the rewind, the
 disabled agent. Not tested: a busy session, worktree setup that failed, pull request wakes.
+
+The `unread-*` cases go through the real engine and the real `message.dispatch`, and compare its events
+too. Not in a case: a steer that an older server stored without its place, the second try after a read
+failed.
 
 ## Surprises
 

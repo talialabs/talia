@@ -3,10 +3,12 @@
 
 mod background;
 mod commands;
+mod composer;
 mod context;
 mod mailbox;
 mod messages;
 mod models;
+mod notifications;
 mod policy;
 mod pr_wakes;
 mod queue;

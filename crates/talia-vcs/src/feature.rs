@@ -1,0 +1,131 @@
+//! What this crate adds to the server.
+
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::sync::{Arc, LazyLock};
+
+use async_trait::async_trait;
+use talia_app::{Feature, Need, Registry, ServerOptions};
+use talia_git::{GitDriver, GitSettings};
+use talia_kernel::{Cause, Env, SettingsReader, VcsStatusRefresh};
+use talia_store::Store;
+
+use crate::broadcaster::Broadcaster;
+use crate::leases::Leases;
+use crate::rpc;
+use crate::settings::ServerPolicy;
+use crate::workflow::Workflow;
+
+/// What the methods work with, once per server.
+pub(crate) struct Services {
+    pub workflow: Workflow,
+    pub broadcaster: Broadcaster,
+    pub leases: Arc<Leases>,
+    pub store: Store,
+    pub settings: Arc<dyn SettingsReader>,
+    /// Where new worktrees go unless the settings say otherwise.
+    pub worktrees: PathBuf,
+    pub home: PathBuf,
+}
+
+/// Made at its first use: features get their services only after all have
+/// registered.
+#[derive(Clone)]
+pub(crate) struct Shared(Arc<LazyLock<Services, Box<dyn FnOnce() -> Services + Send>>>);
+
+impl Shared {
+    pub fn get(&self) -> &Services {
+        &self.0
+    }
+}
+
+#[async_trait]
+impl VcsStatusRefresh for Shared {
+    async fn refresh_local_status(&self, cwd: &str) -> Result<(), Cause> {
+        let refreshed = self.get().broadcaster.refresh_local_status(cwd).await;
+        refreshed.map_err(talia_kernel::cause)
+    }
+}
+
+struct Needs {
+    environment: Vec<(OsString, OsString)>,
+    options: Need<ServerOptions>,
+    env: Need<Env>,
+    store: Need<Store>,
+    settings: Need<dyn SettingsReader>,
+}
+
+impl Needs {
+    fn build(self) -> Services {
+        let env = self.env.get();
+        let store = self.store.get().as_ref().clone();
+        let base = self.options.get().base_dir.clone();
+        let home = self.environment.iter().find(|(name, _)| name == "HOME");
+        let home = home.map(|(_, home)| home.into()).unwrap_or_default();
+        let mut git = GitSettings::new(self.environment.into_iter().collect());
+        // A folder under the state directory never belongs to a repository
+        // around it, say after `git init ~`.
+        git.ceiling = Some(base.clone());
+        let git = GitDriver::new(git, Arc::clone(&env.uuids));
+        let workflow = Workflow::new(git.with_clock(Arc::clone(&env.clock)));
+        let leases = Arc::new(Leases::default());
+        let policy = ServerPolicy {
+            settings: Arc::clone(self.settings.get()),
+            store: store.clone(),
+        };
+        let broadcaster = Broadcaster::new(
+            workflow.clone(),
+            Arc::clone(&env.clock),
+            Arc::new(policy),
+            Arc::clone(&leases),
+        );
+        Services {
+            workflow,
+            broadcaster,
+            leases,
+            store,
+            settings: Arc::clone(self.settings.get()),
+            worktrees: base.join("worktrees"),
+            home,
+        }
+    }
+}
+
+/// The `vcs.*` methods and the two streams of a folder's status.
+pub struct VcsFeature {
+    environment: Vec<(OsString, OsString)>,
+}
+
+impl VcsFeature {
+    /// `environment` is what git and setup scripts run with.
+    pub fn new(environment: impl IntoIterator<Item = (OsString, OsString)>) -> Self {
+        Self {
+            environment: environment.into_iter().collect(),
+        }
+    }
+}
+
+impl Default for VcsFeature {
+    fn default() -> Self {
+        Self::new(std::env::vars_os())
+    }
+}
+
+impl Feature for VcsFeature {
+    fn name(&self) -> &'static str {
+        "vcs"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let needs = Needs {
+            environment: self.environment.clone(),
+            options: app.needs::<ServerOptions>(),
+            env: app.needs::<Env>(),
+            store: app.needs::<Store>(),
+            settings: app.needs::<dyn SettingsReader>(),
+        };
+        let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
+        app.provides::<dyn VcsStatusRefresh>(Arc::new(services.clone()));
+        rpc::register(app, &services);
+    }
+}

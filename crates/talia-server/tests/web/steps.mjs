@@ -1,0 +1,395 @@
+// What a person does in the web app, step by step.
+import assert from "node:assert/strict";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+
+/** What the guard of the real `claude` lets through (`real-claude.mjs`). */
+export const REAL = { model: "claude-haiku-5-5", commands: ["echo talia-42", "sleep 60"] };
+
+const HELLO = "This is the second paragraph.";
+
+/** What is in the conversation; the last one, as the message before may say the same. */
+const said = (page, text) => page.getByRole("region", { name: "Conversation" }).getByText(text).last();
+
+const composer = (page) => page.getByRole("textbox", { name: /^Message/ });
+
+async function send(page, text) {
+  await composer(page).click();
+  await composer(page).pressSequentially(text);
+  await page.getByRole("button", { name: "Submit message" }).click();
+}
+
+/** The rows of the timeline as text, without times of day. */
+async function conversation(page) {
+  const rows = await page.locator("[data-timeline-row-id]").allInnerTexts();
+  const lines = rows.flatMap((row) => row.split("\n")).map((line) => line.trim());
+  return lines.filter((line) => line && !/^\d+:\d\d [AP]M$/.test(line));
+}
+
+async function signIn({ page, origin, token, settle, shoot }) {
+  await page.goto(`${origin}/pair#token=${token}`);
+  await page.getByRole("button", { name: "Start", exact: true }).waitFor();
+  await settle();
+  await shoot("signed-in");
+  await page.getByRole("button", { name: "Start", exact: true }).click();
+}
+
+/** Adds the sandbox's project, which opens a new thread in it. */
+async function addProject({ page, sandbox, settle, shoot }) {
+  await page.getByRole("button", { name: "Add project" }).last().click();
+  await page.getByRole("option", { name: /^Local folder/ }).click();
+  const search = page.getByRole("dialog").getByRole("combobox");
+  await search.fill(sandbox.project);
+  await settle(1_500);
+  await search.press("Enter");
+  await page.waitForURL(/\/draft\//);
+  await settle();
+  await shoot("new-thread");
+}
+
+async function pickModel({ page, shoot }) {
+  await page.getByRole("button", { name: /Opus/ }).last().click();
+  await shoot("models");
+  const haiku = page.getByRole("option", { name: /Haiku 5\.5/ }).first();
+  await haiku.click();
+  // The menu stays open for the options of the model.
+  await page.keyboard.press("Escape");
+  await haiku.waitFor({ state: "hidden" });
+}
+
+const SCRIPTED = {
+  tool: { text: "PARITY WRITE a file", answer: "Wrote parity.txt." },
+  stopped: { text: "PARITY WRITE a file again, then PARITY HOLD" },
+  after: { text: "Are you there?", answer: HELLO },
+};
+const ASKED = {
+  tool: { text: "Run the command `echo talia-42` once, then answer with the single word: first", answer: /^first\W*$/i },
+  stopped: { text: "Run the command `sleep 60` once in the foreground, then answer with the single word: slept" },
+  after: { text: "Run nothing. What did the first command print? Answer with only that word.", answer: /^talia-42\W*$/ },
+};
+
+/** A message that uses a tool, one that is stopped, one after it. */
+async function converse(walk) {
+  const { page, real, settle, shoot } = walk;
+  const { tool, stopped, after } = real ? ASKED : SCRIPTED;
+  const slow = { timeout: real ? 90_000 : 30_000 };
+  if (real) await pickModel(walk);
+
+  await send(page, tool.text);
+  await said(page, tool.answer).waitFor(slow);
+  await settle();
+  await shoot("tool-call");
+
+  await send(page, stopped.text);
+  if (real) await walk.commandRuns(REAL.commands[1]);
+  else await said(page, "Holding until interrupted.").waitFor();
+  await shoot("before-stop");
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await said(page, "Run interrupted").waitFor();
+  await settle();
+  await shoot("stopped");
+  if (real) assert.equal(walk.running(REAL.commands[1]), false, "the stopped command is gone");
+
+  await send(page, after.text);
+  await said(page, after.answer).waitFor(slow);
+  await settle();
+  await shoot("answered");
+}
+
+/** The server starts again on the same folder and the page is opened again. */
+async function restart(walk) {
+  const { page, real, settle, shoot, detail } = walk;
+  const { after } = real ? ASKED : SCRIPTED;
+  const before = await conversation(page);
+  assert.ok(before.length >= 6, `the timeline has rows: ${before}`);
+  const address = page.url();
+  await walk.restart();
+  await page.goto(address);
+  await said(page, after.answer).waitFor();
+  await settle();
+  await shoot("after-restart");
+  detail(before.map((line) => `  | ${line}`).join("\n"));
+  assert.deepEqual(await conversation(page), before, "the conversation after the restart");
+}
+
+/** Only an agent that resumed the conversation can answer this. */
+async function resume({ page, settle, shoot }) {
+  await send(page, "Run nothing. Which command did I stop? Answer with only that command.");
+  await said(page, /^`?sleep 60`?\W*$/).waitFor({ timeout: 90_000 });
+  await settle();
+  await shoot("resumed");
+}
+
+/**
+ * A thread with more turns than the app loads at first, in a browser that has
+ * not seen it: the start of the thread comes when somebody scrolls up to it.
+ */
+async function longThread(walk) {
+  const { page, settle, shoot, calls } = walk;
+  const answers = page.getByRole("region", { name: "Conversation" }).getByText(HELLO);
+  for (let turn = 1; turn <= 12; turn += 1) {
+    await send(page, `Message ${turn} of a long thread`);
+    await said(page, `Message ${turn} of a long thread`).waitFor();
+    await page.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+    await answers.last().waitFor();
+    await settle(400);
+  }
+  const fresh = await walk.open(await page.context().cookies());
+  const loaded = [];
+  fresh.on("response", (response) => {
+    const { pathname } = new URL(response.url());
+    if (pathname.includes("/threads/")) loaded.push(`${pathname.split("/").at(-1)} ${response.status()}`);
+  });
+  const from = calls.list.length;
+  await fresh.goto(page.url());
+  await said(fresh, "Message 12 of a long thread").waitFor();
+  await settle();
+  await shoot("long-thread", fresh);
+  const opened = calls.list.slice(from).filter((call) => call.method === "orchestration.subscribeThread");
+  walk.detail(`opened with ${JSON.stringify(opened.map((call) => call.payload.afterSequence ?? "a snapshot"))}; ${loaded}`);
+  assert.deepEqual(loaded, [], "the socket alone opens the thread");
+
+  const first = fresh.getByRole("region", { name: "Conversation" }).getByText(SCRIPTED.tool.text, { exact: true });
+  await fresh.getByRole("region", { name: "Conversation" }).hover();
+  for (let turn = 0; turn < 60 && (await first.count()) === 0; turn += 1) {
+    await fresh.mouse.wheel(0, -1_500);
+    await delay(200);
+  }
+  await settle(1_000);
+  await shoot("start-of-long-thread", fresh);
+  walk.detail(`loaded ${loaded}`);
+  assert.equal(await first.count(), 1, "the first message is there after scrolling up");
+  assert.ok(loaded.length > 0 && loaded.every((one) => one === "history 200"), `older pages: ${loaded}`);
+  await fresh.context().close();
+}
+
+/** Opens a new thread in the project, whatever is open now. */
+async function newThread({ page }) {
+  await page.getByRole("navigation", { name: "Threads" }).getByRole("button", { name: "New thread" }).click();
+  await page.waitForURL(/\/draft\//);
+  await composer(page).waitFor();
+}
+
+async function choose({ page }, access) {
+  await page.getByRole("button", { name: /^Permissions:/ }).click();
+  await page.getByRole("menuitemradio", { name: access, exact: true }).click();
+  await page.getByRole("button", { name: `Permissions: ${access}` }).waitFor();
+}
+
+/** The agent asks before a command; one is allowed, one is not. */
+async function permission(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await choose(walk, "Supervised");
+  await send(page, "PARITY TOOL please");
+  const approve = page.getByRole("button", { name: /^(Approve|Allow)/ }).first();
+  await approve.waitFor();
+  await settle(800);
+  await shoot("permission");
+  await approve.click();
+  await said(page, "The command ran.").waitFor();
+  await approve.waitFor({ state: "hidden" });
+  await send(page, "PARITY TOOL once more");
+  const decline = page.getByRole("button", { name: /^(Decline|Deny)/ }).first();
+  await decline.waitFor();
+  await decline.click();
+  await said(page, "The command was refused.").waitFor();
+  await settle();
+  await shoot("permission-answered");
+}
+
+/** One pixel, red. */
+const PICTURE = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+/** A picture goes with a message and is still there when the page opens again. */
+async function image(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  const file = { name: "red.png", mimeType: "image/png", buffer: PICTURE };
+  await page.locator("input[type=file]").first().setInputFiles(file);
+  await settle(800);
+  await shoot("image-attached");
+  await send(page, "What is on this picture?");
+  await said(page, HELLO).waitFor();
+  await settle();
+  const shown = () =>
+    page
+      .getByRole("region", { name: "Conversation" })
+      .locator("img")
+      .evaluateAll((all) => all.filter((one) => one.naturalWidth === 1 && one.naturalHeight === 1).length);
+  await shoot("image-sent");
+  assert.equal(await shown(), 1, "the picture in the message");
+  await page.reload();
+  await said(page, HELLO).waitFor();
+  await settle();
+  assert.equal(await shown(), 1, "the picture after a reload");
+}
+
+/** A file of the project is found by its name and named in the message. */
+async function mention(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await composer(page).click();
+  await composer(page).pressSequentially("Look at @READ");
+  const found = page.getByRole("option", { name: /README\.md/ }).first();
+  await found.waitFor();
+  await shoot("file-found");
+  await found.click();
+  await page.getByRole("button", { name: "Submit message" }).click();
+  await said(page, HELLO).waitFor();
+  await settle();
+  await shoot("file-named");
+  assert.equal(await said(page, /README\.md/).count(), 1, "the file in the message");
+}
+
+/** What the agent changed in its turn, down to the line. */
+async function changes(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  // A step before may have written the same file, which then would not change.
+  rmSync(join(sandbox.project, "parity.txt"), { force: true });
+  await newThread(walk);
+  await send(page, "PARITY WRITE a file");
+  await said(page, "Wrote parity.txt.").waitFor();
+  await settle();
+  await page.getByRole("button", { name: /^Worked for/ }).last().click();
+  await page.getByRole("button", { name: "Changed 1 file" }).click();
+  await page.getByRole("button", { name: "Open diff" }).click();
+  // At first the panel shows what the tool said, which for this agent is no diff.
+  const panel = page.getByRole("region", { name: "Workspace panel" });
+  await panel.getByText("Tool call").click();
+  await page.getByRole("menuitemradio", { name: "Latest turn" }).click();
+  const file = panel.getByText("parity.txt", { exact: true }).first();
+  await file.waitFor();
+  await file.click();
+  await panel.getByText(/^\s*parity\s*$/).first().waitFor();
+  await shoot("changed-file");
+  await page.getByRole("button", { name: "Toggle right panel" }).click();
+}
+
+async function openSettings({ page }, name) {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name, exact: true }).click();
+}
+
+async function closeSettings({ page }) {
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await composer(page).waitFor();
+}
+
+async function set({ page }, setting, value) {
+  await page.getByRole("combobox", { name: setting, exact: true }).click();
+  // An option's name goes on with what it means.
+  await page.getByRole("option", { name: new RegExp(`^${value}`) }).click();
+}
+
+/** A setting of the server counts for the next thread and outlives the server. */
+async function settings(walk) {
+  const { page, settle, shoot } = walk;
+  const setting = "Default permissions";
+  await openSettings(walk, "Threads");
+  await set(walk, setting, "Supervised");
+  await settle(800);
+  await shoot("setting-changed");
+  await walk.restart();
+  await page.reload();
+  const chosen = page.getByRole("combobox", { name: setting, exact: true });
+  await chosen.waitFor();
+  await settle();
+  assert.equal((await chosen.innerText()).trim(), "Supervised", "the setting after a restart");
+  await closeSettings(walk);
+  await newThread(walk);
+  await page.getByRole("button", { name: "Permissions: Supervised" }).waitFor();
+  await shoot("setting-kept");
+  await openSettings(walk, "Threads");
+  await set(walk, setting, "Full access");
+  await closeSettings(walk);
+}
+
+/** One thread answers while another one works, and each keeps its own. */
+async function twoThreads(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "PARITY HOLD the first thread");
+  await said(page, "Holding until interrupted.").waitFor();
+  await page.waitForURL((url) => !url.pathname.startsWith("/draft/"));
+  const first = page.url();
+  await newThread(walk);
+  await send(page, "Hello from the second thread");
+  await said(page, HELLO).waitFor();
+  await settle();
+  await shoot("second-thread");
+  assert.equal(await page.getByRole("button", { name: "Stop generation" }).count(), 0, "the second thread is done");
+  assert.equal(await said(page, "PARITY HOLD the first thread").count(), 0, "nothing of the first thread");
+  await page.goto(first);
+  await said(page, "Holding until interrupted.").waitFor();
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await said(page, "Run interrupted").waitFor();
+  await settle();
+  await shoot("first-thread");
+  assert.equal(await said(page, "Hello from the second thread").count(), 0, "nothing of the second thread");
+}
+
+/** A message sent while the agent works waits for its turn. */
+async function queue(walk) {
+  const { page, settle, shoot } = walk;
+  await openSettings(walk, "Chat");
+  await set(walk, "Follow-up behavior", "Queue");
+  await closeSettings(walk);
+  await newThread(walk);
+  await send(page, "PARITY HOLD for a while");
+  await said(page, "Holding until interrupted.").waitFor();
+  await composer(page).click();
+  await composer(page).pressSequentially("The message that waits");
+  await page.getByRole("button", { name: "Queue message" }).click();
+  await settle(1_000);
+  await shoot("queued");
+  await page.getByRole("region", { name: "1 queued message" }).waitFor();
+  assert.equal(await said(page, HELLO).count(), 0, "it waits");
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await said(page, "Run interrupted").waitFor();
+  await settle();
+  // A stop holds the queue; the next one goes when told to.
+  assert.equal(await said(page, HELLO).count(), 0, "it still waits");
+  await page.getByRole("button", { name: /^Send now/ }).click();
+  await said(page, HELLO).waitFor();
+  await settle();
+  await shoot("queued-sent");
+  assert.equal(await page.getByRole("region", { name: /queued message/ }).count(), 0, "the queue is empty");
+}
+
+/**
+ * `needs`: the steps before it that it cannot work without. `real`: whether the
+ * real agent takes it too, or only that one.
+ */
+const STEPS = [
+  { name: "sign in", run: signIn, real: true },
+  { name: "add a project", run: addProject, needs: ["sign in"], real: true },
+  { name: "a tool, a stop and an answer", run: converse, needs: ["add a project"], real: true },
+  { name: "the same after a restart", run: restart, needs: ["a tool, a stop and an answer"], real: true },
+  { name: "the agent resumes", run: resume, needs: ["the same after a restart"], real: "only" },
+  { name: "a long thread", run: longThread, needs: ["a tool, a stop and an answer"] },
+  { name: "a permission question", run: permission, needs: ["add a project"] },
+  { name: "a picture", run: image, needs: ["add a project"] },
+  { name: "a file by name", run: mention, needs: ["add a project"] },
+  { name: "changed files of a turn", run: changes, needs: ["add a project"] },
+  { name: "two threads at once", run: twoThreads, needs: ["add a project"] },
+  { name: "a queued message", run: queue, needs: ["add a project"] },
+  { name: "a setting kept", run: settings, needs: ["add a project"] },
+];
+
+/** The steps to take: all, or those whose name has one of the words and what they need. */
+export function stepsFor({ real, only }) {
+  const possible = STEPS.filter((step) => (real ? step.real : step.real !== "only"));
+  if (!only) return possible;
+  const wanted = new Set();
+  const want = (step) => {
+    wanted.add(step);
+    for (const name of step.needs ?? []) want(STEPS.find((other) => other.name === name));
+  };
+  possible.filter((step) => only.some((word) => step.name.includes(word))).forEach(want);
+  return possible.filter((step) => wanted.has(step));
+}

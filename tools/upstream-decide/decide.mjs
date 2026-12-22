@@ -11,7 +11,14 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeUrl from "node:url";
 
-import { OrchestrationV2Command, OrchestrationV2DomainEvent } from "@t3tools/contracts";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import {
+  OrchestrationV2Command,
+  OrchestrationV2DomainEvent,
+  OrchestratorMcpDelegateTaskInput,
+  OrchestratorMcpTaskCancelInput,
+  OrchestratorMcpTaskStatusInput,
+} from "@t3tools/contracts";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import * as Quiescence from "@t3tools/shared/Quiescence";
 import * as Cause from "effect/Cause";
@@ -20,6 +27,7 @@ import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
@@ -28,15 +36,29 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import { TestClock } from "effect/testing";
 
+import * as McpInvocationContext from "./src/mcp/McpInvocationContext.ts";
+import * as OrchestratorMcpService from "./src/mcp/OrchestratorMcpService.ts";
+import * as ThreadAccess from "./src/mcp/threadAccess.ts";
 import { ClaudeProviderCapabilities } from "./src/orchestration-v2/Adapters/ClaudeAdapterSupport.ts";
 import { CodexProviderCapabilities } from "./src/orchestration-v2/Adapters/CodexAdapterSupport.ts";
 import { DispatchModeLimit } from "./src/orchestration-v2/DispatchModeLimit.ts";
+import * as CommandReceiptStore from "./src/orchestration-v2/CommandReceiptStore.ts";
 import * as EffectWorker from "./src/orchestration-v2/EffectWorker.ts";
 import * as EventSink from "./src/orchestration-v2/EventSink.ts";
 import * as Orchestrator from "./src/orchestration-v2/Orchestrator.ts";
 import * as ProviderAdapterRegistry from "./src/orchestration-v2/ProviderAdapterRegistry.ts";
+import * as ProviderSessionManager from "./src/orchestration-v2/ProviderSessionManager.ts";
 import * as RuntimePolicy from "./src/orchestration-v2/RuntimePolicy.ts";
+import * as ThreadLaunchService from "./src/orchestration-v2/ThreadLaunchService.ts";
+import * as ThreadManagementService from "./src/orchestration-v2/ThreadManagementService.ts";
+import * as RemoteDelegation from "./src/peer/RemoteDelegation.ts";
 import * as SqlitePersistence from "./src/persistence/Sqlite.ts";
+import * as ProjectService from "./src/project/ProjectService.ts";
+import * as ProviderRegistryMock from "./src/provider/testUtils/providerRegistryMock.ts";
+import * as ScheduledTaskService from "./src/scheduledTasks/ScheduledTaskService.ts";
+import * as SecretRequests from "./src/secrets/SecretRequests.ts";
+import * as ServerSettings from "./src/serverSettings.ts";
+import * as GitVcsDriver from "./src/vcs/GitVcsDriver.ts";
 import { provideDeterministicTestRuntime } from "./testkit/DeterministicRuntime.ts";
 import { layerWithRegistry } from "./testkit/ProviderReplayHarness.ts";
 import { ProviderEvents } from "./testkit/story/ProviderEvents.ts";
@@ -117,6 +139,13 @@ const DEFAULT_CAPABILITIES = {
   codex: CodexProviderCapabilities,
 };
 
+/** The agents' tools a case can call: the input's schema and the method of `OrchestratorMcpService`. */
+const TOOLS = {
+  delegate_task: [OrchestratorMcpDelegateTaskInput, (service, scope, input) => service.delegateTask(scope, input)],
+  task_status: [OrchestratorMcpTaskStatusInput, (service, scope, input) => service.taskStatus(scope, input.taskId)],
+  task_cancel: [OrchestratorMcpTaskCancelInput, (service, scope, input) => service.cancelTask(scope, input)],
+};
+
 /** `overrides` are per section: `{ turns: { supportsActiveSteering: false } }`. */
 const capabilitiesOf = (driver, overrides = {}) => {
   const base = DEFAULT_CAPABILITIES[driver] ?? CodexProviderCapabilities;
@@ -141,6 +170,7 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
         config: {
           driver,
           capabilities,
+          reportsSteerAcceptance: config.reportsSteerAcceptance === true,
           planSelectionTransition: () =>
             Effect.succeed(config.selectionTransition ?? turnScopedSelectionTransition()),
           ...(config.needsOwnTurn === undefined
@@ -201,6 +231,12 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
       ]),
     );
 
+  const settings = {
+    providerInstances: Object.fromEntries(
+      adapters.map(({ instanceId, driver }) => [instanceId, { driver, enabled: true }]),
+    ),
+    ...testCase.settings,
+  };
   const database = SqlitePersistence.layerMemory;
   const runtime = yield* Layer.build(
     Layer.merge(
@@ -218,12 +254,7 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
           textGeneration: {
             generateThreadTitle: () => Effect.succeed({ title: "Generated title" }),
           },
-          settings: {
-            providerInstances: Object.fromEntries(
-              adapters.map(({ instanceId, driver }) => [instanceId, { driver, enabled: true }]),
-            ),
-            ...testCase.settings,
-          },
+          settings,
         },
       ),
     ).pipe(Layer.provide(Layer.succeed(Quiescence.Quiescence, quiescence.tracker))),
@@ -285,6 +316,17 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
     Effect.map(sql.unsafe(`SELECT * FROM "${table}" WHERE ${where}`), (found) =>
       found.map((row) => plain({ ...row })),
     );
+
+  /** The tables a decision may read, those without rows left out. */
+  const stateTables = Effect.gen(function* () {
+    const found = yield* sql.unsafe(`SELECT name FROM sqlite_master WHERE type = 'table'
+      AND (name GLOB 'orchestration_v2_*' AND name NOT LIKE '%_search%' OR name = 'projection_projects') ORDER BY name`);
+    const filled = [];
+    for (const { name } of found) {
+      if ((yield* sql.unsafe(`SELECT 1 FROM "${name}" LIMIT 1`)).length > 0) filled.push(name);
+    }
+    return filled;
+  });
 
   /** The server's own commands have no exported schema, but their times are still `DateTime`s. */
   const withTimes = (value, key = "") => {
@@ -394,6 +436,70 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
     );
   });
 
+  /** The service behind the tools, on the case's database; what tools of tasks never call is absent. */
+  const callTool = Effect.fn("callTool")(function* ({ name, arguments: args, caller = {} }) {
+    const [schema, method] = TOOLS[name];
+    const absent = (tag) => Layer.succeed(tag, {});
+    const layerThreads = ThreadManagementService.layer.pipe(
+      Layer.provide(CommandReceiptStore.layer),
+      Layer.provideMerge(
+        Layer.mergeAll(
+          Layer.succeed(SqlClient.SqlClient, sql),
+          Layer.succeed(Orchestrator.OrchestratorV2, orchestrator),
+          Layer.succeed(
+            ProviderSessionManager.ProviderSessionManagerV2,
+            Context.get(runtime, ProviderSessionManager.ProviderSessionManagerV2),
+          ),
+          ServerSettings.layerTest(settings),
+        ),
+      ),
+    );
+    const context = yield* Layer.build(
+      OrchestratorMcpService.layer.pipe(
+        Layer.provideMerge(
+          Layer.mergeAll(
+            layerThreads,
+            NodeCrypto.layer,
+            ProviderRegistryMock.layer(testCase.catalog ?? []),
+            ProviderAdapterRegistry.layerFromAdapters(adapters),
+            Layer.succeed(ProjectService.ProjectService, {
+              getById: () => Effect.succeedSome({ workspaceRoot: workspace }),
+              workspaceScanDirectory: (cwd) => Effect.succeed(cwd),
+            }),
+            absent(ThreadLaunchService.ThreadLaunchService),
+            absent(GitVcsDriver.GitVcsDriver),
+            absent(ScheduledTaskService.ScheduledTaskService),
+            absent(SecretRequests.SecretRequests),
+            absent(RemoteDelegation.RemoteDelegation),
+          ),
+        ),
+      ),
+    );
+    const scope = {
+      environmentId: "environment:here",
+      capabilities: new Set(caller.capabilities ?? ["orchestration"]),
+      issuedAt: 0,
+      requestNamespace: "credential:1",
+      thread: {
+        threadId: caller.threadId ?? "thread:parent",
+        providerSessionId: "credential:1",
+        providerInstanceId: caller.providerInstanceId ?? "claudeAgent",
+      },
+      client: undefined,
+    };
+    const service = Context.get(context, OrchestratorMcpService.OrchestratorMcpService);
+    // `McpToolAccess.actsAsCaller`, then the tool.
+    return yield* ThreadAccess.loadCaller().pipe(
+      Effect.tap(ThreadAccess.assertLiveCaller),
+      Effect.andThen(Schema.decodeUnknownEffect(schema)(args)),
+      Effect.flatMap((input) => method(service, scope, input)),
+      Effect.map((ok) => ({ ok: plain(ok) })),
+      Effect.catch((error) => Effect.succeed({ error: { code: error.code, message: error.message } })),
+      Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+      Effect.provide(context),
+    );
+  });
+
   yield* settle;
   for (const [index, step] of (testCase.prepare ?? []).entries()) yield* perform(step, index);
 
@@ -405,7 +511,9 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
     threads[row.thread_id] = plain(records);
   }
   const tables = {};
-  for (const table of testCase.tables ?? []) tables[table] = yield* rows(table);
+  for (const table of testCase.tables === "all" ? yield* stateTables : (testCase.tables ?? [])) {
+    tables[table] = yield* rows(table);
+  }
   const sequence = yield* eventSink.latestSequence();
   const effectsBefore = new Map((yield* rows(EFFECTS)).map((row) => [row.effect_id, row]));
   const now = DateTime.formatIso(yield* DateTime.now);
@@ -422,6 +530,28 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
   );
 
   log = [];
+  if (testCase.tool !== undefined) {
+    const call = yield* Effect.forkChild(callTool(testCase.tool));
+    yield* settle;
+    for (const [index, step] of (testCase.during ?? []).entries()) yield* perform(step, index);
+    const result = yield* Fiber.join(call);
+    yield* settle;
+    const output = {
+      name: testCase.name,
+      now,
+      ...(testCase.settings === undefined ? {} : { settings: testCase.settings }),
+      providers: providersOut,
+      catalog: testCase.catalog ?? [],
+      tool: testCase.tool,
+      during: testCase.during ?? [],
+      before: { sequence, ...(testCase.threads === false ? {} : { threads }), ...(testCase.tables === undefined ? {} : { tables }) },
+      result,
+      writes,
+      events: yield* rows(EVENTS, `sequence > ${sequence}`),
+      effects: (yield* rows(EFFECTS)).filter((row) => !effectsBefore.has(row.effect_id)),
+    };
+    return JSON.stringify(output, null, 1).replaceAll(workspace, WORKSPACE);
+  }
   if (testCase.watch !== undefined) {
     for (const [index, step] of testCase.watch.entries()) yield* perform(step, index);
     const output = {
@@ -430,7 +560,7 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
       ...(testCase.settings === undefined ? {} : { settings: testCase.settings }),
       providers: providersOut,
       watch: testCase.watch,
-      before: { sequence, threads, ...(testCase.tables === undefined ? {} : { tables }) },
+      before: { sequence, ...(testCase.threads === false ? {} : { threads }), ...(testCase.tables === undefined ? {} : { tables }) },
       reads: testCase.reads === false ? undefined : log,
       writes,
       events: yield* rows(EVENTS, `sequence > ${sequence}`),
@@ -473,7 +603,7 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
     providers: providersOut,
     command: testCase.command,
     ...(testCase.limit === undefined ? {} : { limit: testCase.limit }),
-    before: { sequence, threads, ...(testCase.tables === undefined ? {} : { tables }) },
+    before: { sequence, ...(testCase.threads === false ? {} : { threads }), ...(testCase.tables === undefined ? {} : { tables }) },
     reads: testCase.reads === false ? undefined : reads,
     result,
     plan: plan ?? null,
@@ -510,7 +640,7 @@ for (const testCase of cases) {
     const { result, events, effects } = JSON.parse(text);
     const outcome =
       result !== undefined && result.ok === undefined
-        ? `${result.error.tag}: ${result.error.cause?.message ?? result.error.cause ?? result.error.message}`
+        ? `${result.error.tag ?? result.error.code}: ${result.error.cause?.message ?? result.error.cause ?? result.error.message}`
         : `${events.length} events, ${effects.length} effects`;
     console.log(`${testCase.name}: ${outcome}`);
   } catch (error) {

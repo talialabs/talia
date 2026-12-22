@@ -166,6 +166,17 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn"
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn"
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,
@@ -673,6 +684,19 @@
      "codexMcpToolApprovals": [],
      "disabledSkills": []
     },
+    "sparse": {
+     "worktreesDirectory": "/srv/a",
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "worktreesDirectory": "/srv/a",
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn"
+     }
+    },
     "clients": {
      "old": {
       "favorites": null,
@@ -1005,7 +1029,12 @@
     }
    },
    "file": "{\n  \"worktreesDirectory\": \"/srv/a\",\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "worktreesDirectory": "/srv/a"
+    }
+   }
   },
   {
    "action": {
@@ -1181,6 +1210,25 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "worktreesDirectory": "/srv/b",
+     "previousWorktreesDirectories": [
+      "/srv/a"
+     ],
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "worktreesDirectory": "/srv/b",
+      "previousWorktreesDirectories": [
+       "/srv/a"
+      ],
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn"
+     }
     },
     "clients": {
      "old": {
@@ -1518,7 +1566,15 @@
     }
    },
    "file": "{\n  \"worktreesDirectory\": \"/srv/b\",\n  \"previousWorktreesDirectories\": [\n    \"/srv/a\"\n  ],\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "worktreesDirectory": "/srv/b",
+     "previousWorktreesDirectories": [
+      "/srv/a"
+     ]
+    }
+   }
   },
   {
    "action": {
@@ -1694,6 +1750,25 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "worktreesDirectory": "/srv/a",
+     "previousWorktreesDirectories": [
+      "/srv/b"
+     ],
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "worktreesDirectory": "/srv/a",
+      "previousWorktreesDirectories": [
+       "/srv/b"
+      ],
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn"
+     }
     },
     "clients": {
      "old": {
@@ -2031,7 +2106,15 @@
     }
    },
    "file": "{\n  \"worktreesDirectory\": \"/srv/a\",\n  \"previousWorktreesDirectories\": [\n    \"/srv/b\"\n  ],\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "worktreesDirectory": "/srv/a",
+     "previousWorktreesDirectories": [
+      "/srv/b"
+     ]
+    }
+   }
   },
   {
    "action": {
@@ -2208,6 +2291,25 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "previousWorktreesDirectories": [
+      "/srv/b",
+      "/srv/a"
+     ],
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "previousWorktreesDirectories": [
+       "/srv/b",
+       "/srv/a"
+      ],
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn"
+     }
     },
     "clients": {
      "old": {
@@ -2547,7 +2649,18 @@
     }
    },
    "file": "{\n  \"previousWorktreesDirectories\": [\n    \"/srv/b\",\n    \"/srv/a\"\n  ],\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "previousWorktreesDirectories": [
+      "/srv/b",
+      "/srv/a"
+     ]
+    },
+    "reset": [
+     "worktreesDirectory"
+    ]
+   }
   }
  ],
  "refusal": null

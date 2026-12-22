@@ -3,12 +3,11 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use talia_app::Want;
+use talia_kernel::SettingsReader;
 use talia_kernel::testing::id;
-use talia_kernel::{Dispatcher, QueueControl, Reactor, SettingsReader};
 use talia_model::*;
 
-use crate::compare::replay;
+use crate::compare::{apply_until_own, replay};
 use crate::world::{THREAD, World, answer, stored_event};
 
 const RUN_1: &str = "run:thread:thread%3Aqueue:ordinal:1";
@@ -45,9 +44,9 @@ async fn the_queue_goes_on_when_the_checkpoint_cannot_be_captured() {
     let world = World::of(&answer);
     world.log.stored.forget_recorded();
     let event = ended_without_checkpoint(&answer);
-    world.queue.handle(&event).await.unwrap();
+    world.reactor.handle(&event).await.unwrap();
     // The update is repeated, and still one waits.
-    world.queue.handle(&event).await.unwrap();
+    world.reactor.handle(&event).await.unwrap();
     assert!(
         world.writes().is_empty(),
         "started before the capture ended"
@@ -66,9 +65,9 @@ async fn a_stop_ends_the_wait_for_a_checkpoint() {
     let world = World::of(&answer);
     world.log.stored.forget_recorded();
     let event = ended_without_checkpoint(&answer);
-    world.queue.handle(&event).await.unwrap();
+    world.reactor.handle(&event).await.unwrap();
 
-    world.queue.stop().await;
+    world.stop().await;
     let capture = format!("effect:checkpoint.capture:{RUN_1}");
     world.log.settle(&capture, "failed");
     tokio::task::yield_now().await;
@@ -138,9 +137,7 @@ impl SettingsReader for Off {
 #[tokio::test]
 async fn a_disabled_agent_holds_the_queue() {
     let answer = answer("completed-two");
-    let world = World::with(&answer, |services| {
-        services.settings = Want::ready(Arc::new(Off));
-    });
+    let world = World::with(&answer, Some(Arc::new(Off)));
     replay(&answer, &world).await;
     let [write] = &world.writes()[..] else {
         panic!("{:#?}", world.writes())
@@ -163,8 +160,53 @@ async fn nothing_starts_while_a_run_is_active_or_the_thread_is_archived() {
             "runs" => thread["runs"][0]["status"] = json!(value),
             _ => thread["thread"]["archivedAt"] = json!(value),
         });
-        let lock = world.locks.lock_thread(&id(THREAD)).await;
+        let lock = world.dispatcher.lock_thread(&id(THREAD)).await;
         assert!(!world.queue.start_next(&lock).await.unwrap(), "{at}");
         assert!(world.writes().is_empty(), "{at}");
     }
+}
+
+/// The commands of the messages that were sent again.
+fn sent_again(world: &World) -> Vec<String> {
+    let writes = world.writes();
+    let commands = writes
+        .iter()
+        .filter_map(|write| write["commandId"].as_str());
+    commands.map(str::to_owned).collect()
+}
+
+fn again(message: u32) -> String {
+    format!("command:unread-steer:{RUN_1}:message:{message}")
+}
+
+#[tokio::test]
+async fn a_message_that_cannot_be_sent_again_does_not_hold_up_the_next() {
+    let answer = answer("unread-in-order");
+    let world = World::of(&answer);
+    world.log.stored.forget_recorded();
+    world.log.broken.lock().unwrap().push(again(2));
+    replay(&answer, &world).await;
+    assert_eq!(sent_again(&world), [again(4)]);
+}
+
+/// The server stopped after the turn ended and before the queue reacted.
+#[tokio::test]
+async fn the_start_of_the_server_finds_unread_messages() {
+    let answer = answer("unread-in-order");
+    let world = World::of(&answer);
+    world.start().await;
+    assert!(world.writes().is_empty(), "there is nothing to send");
+
+    world.log.stored.forget_recorded();
+    apply_until_own(&answer, &world);
+    *world.log.stored.unread.lock().unwrap() = vec![id("thread:gone"), id(THREAD)];
+    world.start().await;
+    assert_eq!(sent_again(&world), [again(2), again(4)]);
+    // Sending a message again lets the queue go on.
+    let writes = world.writes();
+    let start = writes.iter().find(|write| write.get("commandId").is_none());
+    assert_eq!(
+        start.unwrap()["effects"][0]["request"]["type"],
+        "provider-turn.start"
+    );
 }
