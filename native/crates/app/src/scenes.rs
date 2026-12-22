@@ -74,6 +74,10 @@ pub const ALL: &[(&str, Scene)] = &[
     ("diff-scopes-dark", |app| {
         diff(app, true, diff_scenes::scopes)
     }),
+    ("diff-commits", |app| diff(app, false, diff_scenes::commits)),
+    ("diff-commits-dark", |app| {
+        diff(app, true, diff_scenes::commits)
+    }),
     ("diff-more", |app| diff(app, false, diff_scenes::more)),
     ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
     ("tools", |app| {
