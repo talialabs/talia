@@ -26,6 +26,8 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_cmd_queue::CmdQueue),
         // Stop hooks run in reverse: effect workers end before the sessions they use.
         Box::new(talia_engine::EngineFeature),
+        // Its preparations dispatch, so it ends before the engine does.
+        Box::new(talia_launch::LaunchFeature),
         Box::new(talia_shell::ShellFeature),
         Box::new(talia_thread_stream::ThreadStreamFeature),
         Box::new(talia_web::WebFeature::new()),

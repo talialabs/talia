@@ -1682,6 +1682,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "regex",
  "serde",
  "serde_json",
  "talia-app",
@@ -1979,6 +1980,7 @@ dependencies = [
  "talia-fold",
  "talia-json",
  "talia-kernel",
+ "talia-launch",
  "talia-log",
  "talia-placeholders",
  "talia-prims",
