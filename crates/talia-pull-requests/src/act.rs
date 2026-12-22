@@ -109,7 +109,11 @@ pub(crate) struct Target<'a> {
 }
 
 impl<'a> Target<'a> {
-    fn new(method: &'a str, repository: Repository, input: &Value) -> Result<Self, Refused> {
+    pub(crate) fn new(
+        method: &'a str,
+        repository: Repository,
+        input: &Value,
+    ) -> Result<Self, Refused> {
         let (owner, name) = repository
             .name
             .split_once('/')
@@ -175,8 +179,20 @@ impl Listing {
         name: &str,
         variables: Value,
     ) -> Result<Value, Refused> {
+        self.send_document(target, name, document(name).to_owned(), variables)
+            .await
+    }
+
+    /// As `send`, for a document written for the request.
+    pub(crate) async fn send_document(
+        &self,
+        target: &Target<'_>,
+        name: &str,
+        query: String,
+        variables: Value,
+    ) -> Result<Value, Refused> {
         let request = GraphQlRequest {
-            query: document(name).to_owned(),
+            query,
             operation_name: name.to_owned(),
             variables,
             max_bytes: None,

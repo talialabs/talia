@@ -17,3 +17,4 @@ mod list;
 mod settlement;
 mod summary;
 mod talk;
+mod viewed;

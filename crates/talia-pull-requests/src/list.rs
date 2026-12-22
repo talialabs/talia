@@ -443,6 +443,11 @@ impl Listing {
         (self.clock.now_millis() - at < ttl).then(|| held.clone())
     }
 
+    /// Forgets one answer.
+    pub(crate) fn release(&self, key: &str) {
+        lock(&self.cache).remove(key);
+    }
+
     pub(crate) fn hold(&self, key: String, answer: Value) {
         let mut cache = lock(&self.cache);
         if cache.len() >= CACHE_CAPACITY {

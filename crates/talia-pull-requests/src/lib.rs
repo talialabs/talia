@@ -18,6 +18,7 @@ mod repository;
 mod settlement;
 mod summary;
 mod talk;
+mod viewed;
 
 pub use branch::BranchLookup;
 pub use clone::Repositories;
