@@ -522,12 +522,29 @@ impl Listing {
         let found = self.found(&of_project).await.ok()?;
         let wanted = talia_prims::js::trim(input["repository"].as_str().unwrap_or_default());
         let host = input["host"].as_str().map(str::to_lowercase);
-        let (_, own) = found.into_iter().find(|(kind, repository)| {
+        let own = found.iter().find(|(kind, repository)| {
             kind == wanted_kind
                 && repository.name.eq_ignore_ascii_case(wanted)
                 && host.as_ref().is_none_or(|host| *host == repository.host)
-        })?;
-        Some(own)
+        });
+        if let Some((_, own)) = own {
+            return Some(own.clone());
+        }
+        // Another repository of a GitLab is read through any checkout on that
+        // host, the selected project's first. GitLab's pages write nothing.
+        if wanted_kind != "gitlab" {
+            return None;
+        }
+        let host = host?;
+        let everywhere = self.found(&json!({})).await.ok()?;
+        let (_, route) = found
+            .into_iter()
+            .chain(everywhere)
+            .find(|(kind, one)| kind == wanted_kind && one.host == host)?;
+        Some(Repository {
+            name: wanted.to_owned(),
+            ..route
+        })
     }
 
     /// Forgets what has been answered.
