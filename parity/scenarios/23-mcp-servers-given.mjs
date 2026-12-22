@@ -51,6 +51,8 @@ export default {
       "switched-off": http("switched-off", { enabled: false }),
       "off-here": http("off-here"),
       "agy-own": http("agy-own"),
+      // Plain HTTP to another machine: never signed in to.
+      elsewhere: { enabled: true, transport: { type: "http", url: "http://mcp.invalid/x", headers: [] } },
     };
     const inProject = {
       "of-project": stdio("of-project", { env: [variable("KEY", "project-key", true)] }),
@@ -65,6 +67,10 @@ export default {
         disabledAgentMcpServers: ["their-own"],
       },
     });
+
+    // What Settings → Tools lists: no secrets, and nothing listens on port 9.
+    await t.call("list the servers", "mcpGateway.servers", {});
+    await t.call("list the project's servers", "mcpGateway.servers", { projectId });
 
     const agents = [
       { name: "claude" },

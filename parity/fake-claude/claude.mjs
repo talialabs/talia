@@ -14,6 +14,8 @@
 //   PARITY DELEGATE <task>  hand the task to a child thread with the server's
 //                  own `delegate_task`; PARITY BRANCH <task> gives the child a
 //                  worktree of its own
+//   PARITY SERVERS name the tools of the user's stdio MCP servers, asked of
+//                  the servers themselves
 //   PARITY RECALL  name the passwords (`The password is <word>`) it was told,
 //                  in this prompt or its transcript, and its config folder
 //   PARITY COMPACT  compact the conversation before it answers; with `PARITY
@@ -27,8 +29,9 @@
 // releases it, so that a subscription made meanwhile sees the same state on
 // both servers. It keeps a transcript where the real CLI does, which is how a
 // server knows a session can be resumed. It reads and writes only the working
-// directory, that transcript and the files beside its log; the one thing it
-// talks to is the server's own MCP server, on this machine.
+// directory, that transcript and the files beside its log; what it talks to is
+// the server's own MCP server, on this machine, and for PARITY SERVERS the
+// programs of the MCP servers it was given.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -88,6 +91,8 @@ let deaf = false;
 /** The user's MCP servers. How one fares is in its name: `failed-…` and
  * `needs-auth-…` always, `late-failed-…` once it was asked for twice. */
 let userServers = [];
+/** And what they are given as. */
+let userConfigs = {};
 let asked = 0;
 const mcpServers = () => {
   if (userServers.length === 0) return [];
@@ -242,17 +247,33 @@ async function mcp(session, body) {
   return { session: response.headers.get("mcp-session-id"), answer: text.trim() ? JSON.parse(text) : {} };
 }
 
+/** What the real CLI says of itself to a server. */
+const HELLO = {
+  protocolVersion: "2025-06-18",
+  capabilities: {},
+  clientInfo: { name: "claude-code", version: "2.1.300" },
+};
+
+/** The tools a stdio server of the user's lists, asked of the server itself. */
+async function toolsOf({ command, args: words = [], env }) {
+  const server = spawn(command, words, { env: { ...process.env, ...env }, stdio: ["pipe", "pipe", "ignore"] });
+  const answers = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
+  const ask = (body) => server.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...body })}\n`);
+  ask({ id: 0, method: "initialize", params: HELLO });
+  await answers.next();
+  ask({ method: "notifications/initialized" });
+  ask({ id: 1, method: "tools/list", params: {} });
+  const { value } = await answers.next();
+  server.kill();
+  return JSON.parse(value).result.tools.map((tool) => tool.name);
+}
+
 /** Calls a tool of the server as the real CLI does: the use, then its result. */
 async function callServer(name, input) {
   const id = nextId("toolu");
   const use = { type: "tool_use", id, name: `mcp__t3-code__${name}`, input };
   await say(use, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
-  const hello = {
-    protocolVersion: "2025-06-18",
-    capabilities: {},
-    clientInfo: { name: "claude-code", version: "2.1.300" },
-  };
-  const { session: tools } = await mcp(null, { jsonrpc: "2.0", id: 0, method: "initialize", params: hello });
+  const { session: tools } = await mcp(null, { jsonrpc: "2.0", id: 0, method: "initialize", params: HELLO });
   await mcp(tools, { jsonrpc: "2.0", method: "notifications/initialized" });
   const call = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: input } };
   const { answer } = await mcp(tools, call);
@@ -327,7 +348,7 @@ async function turn(prompt) {
   // A result quotes the task, which may hold a word of its own.
   const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(prompt);
   const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(prompt);
-  const word = /PARITY (HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT)\b/.exec(prompt)?.[1];
+  const word = /PARITY (HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS)\b/.exec(prompt)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
     const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
@@ -410,6 +431,14 @@ async function turn(prompt) {
     await beat();
     await text("Read the log.");
     await finish("Read the log.");
+  } else if (word === "SERVERS") {
+    const found = [];
+    for (const [name, config] of Object.entries(userConfigs)) {
+      if (config.command) found.push(`${name} has ${(await toolsOf(config)).join(", ")}`);
+    }
+    const reply = `${found.join("; ") || "No server"}.`;
+    await text(reply);
+    await finish(reply);
   } else if (word === "PLAN") {
     const id = nextId("toolu");
     const input = {
@@ -477,7 +506,8 @@ async function control(frame) {
   // port and a token of its own on each side.
   const given = subtype === "mcp_set_servers" ? frame.request.servers : undefined;
   const users = Object.entries(given ?? {}).filter(([name]) => name !== "t3-code");
-  log({ control: subtype, ...(users.length > 0 ? { servers: Object.fromEntries(users) } : {}) });
+  if (given) userConfigs = Object.fromEntries(users);
+  log({ control: subtype, ...(users.length > 0 ? { servers: userConfigs } : {}) });
   send({ type: "control_response", response: { subtype: "success", request_id: frame.request_id, response } });
   if (subtype === "interrupt" && held) {
     held = false;

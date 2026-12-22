@@ -15,8 +15,11 @@ use std::time::Duration;
 use rustix::process::{Pid, Signal, kill_process_group};
 use talia_prims::Clock;
 use talia_prims::clock::timeout;
+use talia_provider::McpTools;
 use tokio::io::AsyncReadExt as _;
 use tokio::process::Command;
+
+use crate::agent_tools;
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -172,6 +175,23 @@ fn value_of(output: &str, name: &str) -> Option<String> {
         .or_else(|| value.strip_prefix('\n'))
         .unwrap_or(value);
     (!value.is_empty()).then(|| value.to_owned())
+}
+
+/// The values of the variables the servers name and `variables` lacks, from the
+/// login shell. Read each time, so a token that changed in the profile reaches
+/// whoever asks next.
+pub(crate) async fn referenced(
+    tools: &McpTools,
+    variables: fn(&str) -> Option<String>,
+    login_shell: fn() -> Option<PathBuf>,
+    clock: &dyn Clock,
+) -> HashMap<String, String> {
+    let mut unset = agent_tools::reference_names(tools);
+    unset.retain(|name| variables(name).is_none());
+    match login_shell() {
+        Some(shell) if !unset.is_empty() => read_variables(&shell, &unset, clock).await,
+        _ => HashMap::new(),
+    }
 }
 
 /// The named variables as the login shell has them. Nothing when the shell

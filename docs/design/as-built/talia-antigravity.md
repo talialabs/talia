@@ -26,7 +26,8 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
   `<profile>/talia-probe` when it knows none. Upstream learns them when the user signs in.
 - Only an `agy` on the `PATH` or named in the settings is used, not upstream's managed one.
 - A version that is too old is refused in the provider list, not when a session starts.
-- MCP servers of the profile: no filter by name, and the first prompt does not wait for them.
+- MCP servers of the profile and its plugins: their names are not given again
+  (`profile_mcp.rs`), but the first prompt does not wait for them.
 
 ## What is missing
 

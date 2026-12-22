@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { addCodex } from "../../../../parity/lib/run/sandbox.mjs";
@@ -1301,7 +1301,6 @@ const SETTINGS = [
  */
 const UNANSWERED = {
   "issueTrackers.list": "no issue trackers, and the page lists none",
-  "mcpGateway.servers": "the gateway is off, which is what the answer says",
   // The next two come from a thread an earlier step left open behind the settings.
   "orchestration.subscribePromptSuggestion": "nothing suggests a next prompt",
   "workspace.taskFolder": "no task folders, which is right for a plain project",
@@ -1944,6 +1943,58 @@ async function pullRequestParts(walk) {
   }
 }
 
+/** An MCP server of one tool, named after the word its variable holds. */
+const WALK_SERVER = `
+import { createInterface } from "node:readline";
+const say = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\\n");
+for await (const line of createInterface({ input: process.stdin })) {
+  const { id, method, params } = JSON.parse(line);
+  if (method === "initialize") {
+    say(id, { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "walk", version: "1" } });
+  }
+  if (method === "tools/list") say(id, { tools: [{ name: "walk_" + process.env.WALK_WORD, inputSchema: { type: "object" } }] });
+}
+`;
+
+/** A server added on the Tools page, with a secret, whose tool the agent of a new thread has. */
+async function mcpServer(walk) {
+  const { page, origin, settle, shoot, sandbox } = walk;
+  const program = join(sandbox.dir, "walk-mcp.mjs");
+  writeFileSync(program, WALK_SERVER);
+  await page.goto(`${origin}/settings/tools`);
+  await page.getByRole("button", { name: "Add server" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("walk-tools");
+  await dialog.getByRole("textbox", { name: "Command", exact: true }).fill(process.execPath);
+  await dialog.getByRole("textbox", { name: "Arguments, one per line" }).fill(program);
+  await dialog.getByRole("button", { name: "Add variable" }).click();
+  await dialog.getByRole("textbox", { name: "Variable name" }).fill("WALK_WORD");
+  await dialog.getByLabel("Value of WALK_WORD").fill("apricot");
+  await dialog.getByRole("checkbox", { name: "Secret" }).check();
+  await shoot("mcp-server-new");
+  await dialog.getByRole("button", { name: "Add server" }).click();
+  const edit = page.getByRole("button", { name: "Edit walk-tools" });
+  await edit.waitFor();
+  await settle();
+  await shoot("mcp-server-added");
+
+  await page.goto(origin);
+  await newThread(walk);
+  await send(page, "PARITY SERVERS, what can they do?");
+  await said(page, "walk-tools has walk_apricot.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("mcp-server-tool");
+  for (const file of [sandbox.serverLog, join(sandbox.base, "userdata", "settings.json")]) {
+    assert.ok(!readFileSync(file, "utf8").includes("apricot"), `the secret is not in ${basename(file)}`);
+  }
+
+  await page.goto(`${origin}/settings/tools`);
+  await page.getByRole("button", { name: "Remove walk-tools from T3 Code" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await edit.waitFor({ state: "hidden" });
+  await page.goto(origin);
+}
+
 /**
  * `needs`: the steps before it that it cannot work without. `real`: whether the
  * real agent takes it too, or only that one. `small`: the same for a window as
@@ -1987,6 +2038,7 @@ const STEPS = [
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
+  { name: "a tool of an added MCP server", run: mcpServer, needs: ["add a project"] },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },

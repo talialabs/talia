@@ -191,17 +191,8 @@ impl Inner {
     /// and then the login shell's. Returns what neither has.
     async fn expand_references(&self, tools: &mut McpTools) -> Vec<String> {
         let variables = self.deps.variables;
-        let mut unset = agent_tools::reference_names(tools);
-        unset.retain(|name| variables(name).is_none());
-        // Read each time, so a token that changed in the profile reaches the
-        // next session.
-        let shell = match (self.deps.login_shell)() {
-            Some(shell) if !unset.is_empty() => {
-                let clock = Arc::clone(&self.deps.env.get().clock);
-                login_shell::read_variables(&shell, &unset, &*clock).await
-            }
-            _ => HashMap::new(),
-        };
+        let clock = Arc::clone(&self.deps.env.get().clock);
+        let shell = login_shell::referenced(tools, variables, self.deps.login_shell, &*clock).await;
         agent_tools::expand_references(tools, &|name| {
             variables(name).or_else(|| shell.get(name).cloned())
         })

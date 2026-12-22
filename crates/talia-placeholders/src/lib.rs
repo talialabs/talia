@@ -53,10 +53,6 @@ fn values() -> Vec<(&'static str, Value)> {
         ("peerLinks.list", json!({ "links": [] })),
         ("peerLinks.names", json!({ "links": [] })),
         (
-            "mcpGateway.servers",
-            json!({ "enabled": false, "servers": [] }),
-        ),
-        (
             "orchestration.getArchivedShellSnapshot",
             json!({ "schemaVersion": 2, "snapshotSequence": 0, "projects": [], "threads": [] }),
         ),

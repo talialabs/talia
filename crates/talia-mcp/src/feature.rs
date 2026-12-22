@@ -22,9 +22,12 @@ use tokio_util::sync::CancellationToken;
 use crate::agent_tools;
 use crate::credentials::{Credentials, Deps};
 use crate::exposure::Loaded;
+use crate::gateway_list::{self, GatewayList};
 use crate::http::Endpoint;
 use crate::login_shell;
+use crate::outbound::Outbound;
 use crate::secrets::{self, Secrets};
+use crate::sign_ins::McpSignIns;
 use crate::tool::Tools;
 
 /// The version upstream's MCP server says it has: the server's own.
@@ -77,6 +80,7 @@ impl Feature for McpFeature {
             Arc::clone(&sessions),
         ));
         watch_settings(app, settings.clone(), Arc::clone(&sessions));
+        register_gateway(app, self.variables, self.login_shell);
         app.provides::<McpSessions>(sessions);
         app.provides::<dyn McpCredentials>(credentials.clone());
         register_secrets(app, &self.random);
@@ -104,6 +108,25 @@ impl Feature for McpFeature {
             async { Ok(()) }
         });
     }
+}
+
+/// The servers as Settings → Tools lists them.
+fn register_gateway(
+    app: &mut Registry,
+    variables: fn(&str) -> Option<String>,
+    login_shell: fn() -> Option<PathBuf>,
+) {
+    let list = Arc::new(GatewayList {
+        env: app.needs::<Env>(),
+        settings: app.wants::<dyn SettingsReader>(),
+        sign_ins: app.wants::<dyn McpSignIns>(),
+        variables,
+        login_shell,
+        outbound: Outbound::default(),
+    });
+    app.unary("mcpGateway.servers", move |request: RpcRequest| {
+        gateway_list::rpc(Arc::clone(&list), request)
+    });
 }
 
 /// Forgets which servers did not start when the user changes them.

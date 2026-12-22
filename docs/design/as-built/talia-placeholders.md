@@ -20,7 +20,6 @@ previews takes it over.
 | `agentSessions.import` | no task | Refuses, truly. No account's history is imported; T3 Code's threads come with `talia import`. |
 | `issueTrackers.list` | no task | Not for a home with trackers connected: none are listed. |
 | `issues.list` | no task | As above: a connected tracker's issues are not shown. |
-| `mcpGateway.servers` | no task | Only for the defaults. A home's own MCP servers are not listed, and a gateway that was on shows as off. |
 | `orchestration.subscribePromptSuggestion` | no task | True: nothing is suggested. |
 | `peerLinks.list` | T54 | Not for a home with linked machines: none are listed. |
 | `peerLinks.names` | T54 | As above. |

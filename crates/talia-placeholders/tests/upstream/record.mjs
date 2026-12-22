@@ -35,7 +35,6 @@ const calls = {
   "issues.list": { state: "open", involvement: "all", limit: 50 },
   "peerLinks.list": {},
   "peerLinks.names": {},
-  "mcpGateway.servers": {},
   "orchestration.getArchivedShellSnapshot": {},
   "orchestration.getOlderSettledThreads": {
     before: { settledAt: "2026-01-02T03:04:05.000Z" },
