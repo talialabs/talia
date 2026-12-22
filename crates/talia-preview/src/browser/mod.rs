@@ -2,10 +2,16 @@
 //! follows the sessions: a server tab that opens gets a page, one that closes
 //! loses it. A browser runs only while a tab needs it.
 
+mod act;
 mod automation;
 pub mod control;
+mod engine;
+mod keys;
+mod masking;
 pub mod profiles;
+mod recording;
 pub mod reported;
+mod snapshot;
 pub mod tab;
 mod text;
 pub mod viewer;

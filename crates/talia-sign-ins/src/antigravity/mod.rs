@@ -7,4 +7,4 @@ mod link;
 
 pub use agent::Agy;
 pub use flow::{Attempt, Driver, Failure, Flow};
-pub use link::{Authorization, Redirect};
+pub use talia_antigravity::authorization::{Authorization, Redirect};

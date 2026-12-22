@@ -175,6 +175,18 @@ pub trait SettingsReader: Send + Sync {
 #[async_trait]
 pub trait SettingsWriter: Send + Sync {
     async fn update(&self, patch: Value) -> Result<Arc<ServerSettings>, Cause>;
+
+    /// `updateProjectMcpServer`: one server of a project's own is added,
+    /// replaced or, with `None`, removed, on the settings as they are then.
+    async fn update_project_mcp_server(
+        &self,
+        project: &str,
+        name: &str,
+        server: Option<Value>,
+    ) -> Result<Arc<ServerSettings>, Cause> {
+        let _ = (project, name, server);
+        Err(crate::cause("these settings have no project servers"))
+    }
 }
 
 /// `machine` of `t3_environment_read`: how loaded this computer is. Always
@@ -383,6 +395,19 @@ pub trait AttachmentTexts: Send + Sync {
 pub trait SignInGate: Send + Sync {
     /// The error is written for the user.
     fn admit(&self, instance: &ProviderInstanceId) -> Result<SignInPass, Cause>;
+
+    /// Signs the instance's account out when that is what a message without
+    /// attachments asks for; `false`: the message is for the agent
+    /// (`tryHandlePromptCommand`). The error is written for the user.
+    /// `talia-turn-start` asks before a turn starts.
+    fn prompt_command<'a>(
+        &'a self,
+        _instance: &'a ProviderInstanceId,
+        _text: &'a str,
+        _sent_by_person: bool,
+    ) -> BoxFuture<'a, Result<bool, String>> {
+        Box::pin(async { Ok(false) })
+    }
 }
 
 /// Lets a session open until the credentials change.
@@ -709,6 +734,17 @@ pub trait WorktreeLaunches: Send + Sync {
         project_id: &ProjectId,
         wanted: &WantedWorktree,
     ) -> Result<(), WorktreeRefusal>;
+    /// The repositories that the worktree of a delegated task names, for a parent
+    /// in `worktree` or else in the project's folder; `None` leaves them to the
+    /// launch (`childWorktreeRepositories`). Refused when the worktree would hold
+    /// none of them, in words for the agent that delegates.
+    async fn child_repositories(
+        &self,
+        _project_id: &ProjectId,
+        _worktree: Option<&str>,
+    ) -> Result<Option<Vec<String>>, WorktreeRefusal> {
+        Ok(None)
+    }
     /// The base of a worktree for a task that a thread of the project delegates:
     /// what the parent has checked out, in `worktree` or else in the project's
     /// folder. It is `branch`, the parent's, while that points there, else the
