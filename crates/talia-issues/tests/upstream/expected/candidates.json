@@ -1,0 +1,186 @@
+[
+ {
+  "name": "labels and people",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "candidates",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App",
+     "query": "  oc "
+    },
+    "answer": {
+     "ok": {
+      "labels": [
+       {
+        "name": "bug",
+        "color": "d73a4a",
+        "description": null
+       }
+      ],
+      "assignees": [
+       {
+        "login": "octo",
+        "name": "Octo",
+        "avatarUrl": null,
+        "id": "octo"
+       }
+      ],
+      "truncated": true
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueCandidates($owner:String!$name:String!){rateLimit{cost} repository(owner:$owner name:$name){labels(first:100){pageInfo{hasNextPage}nodes{name color description}}assignableUsers(first:100){pageInfo{hasNextPage}nodes{login name avatarUrl}}}}",
+      "operationName": "IssueCandidates",
+      "variables": {
+       "owner": "Acme",
+       "name": "App"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "labels": {
+         "pageInfo": {
+          "hasNextPage": false
+         },
+         "nodes": [
+          {
+           "name": "bug",
+           "color": "d73a4a",
+           "description": null
+          },
+          null
+         ]
+        },
+        "assignableUsers": {
+         "pageInfo": {
+          "hasNextPage": true
+         },
+         "nodes": [
+          {
+           "login": "octo",
+           "name": "Octo",
+           "avatarUrl": ""
+          },
+          {
+           "login": " ",
+           "name": null,
+           "avatarUrl": ""
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "candidates of no repository",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "candidates",
+    "input": {
+     "projectId": "app",
+     "tracker": "github",
+     "scope": "Acme/App"
+    },
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "candidates",
+      "detail": "GitHub could not find the requested issue.",
+      "reason": "not-found"
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueCandidates($owner:String!$name:String!){rateLimit{cost} repository(owner:$owner name:$name){labels(first:100){pageInfo{hasNextPage}nodes{name color description}}assignableUsers(first:100){pageInfo{hasNextPage}nodes{login name avatarUrl}}}}",
+      "operationName": "IssueCandidates",
+      "variables": {
+       "owner": "Acme",
+       "name": "App"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": null
+      }
+     }
+    }
+   }
+  ]
+ }
+]

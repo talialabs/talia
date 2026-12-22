@@ -1,0 +1,1207 @@
+[
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Subagents": [
+      {
+       "Role": "Reviewer",
+       "Prompt": "Read the diff."
+      },
+      {
+       "Role": "Tester",
+       "Prompt": "Run the tests."
+      }
+     ]
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Reviewer\nRead the diff.\n\nTester\nRun the tests.",
+   "title": "Reviewer, Tester",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "kind": "other",
+   "status": "pending",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Subagents": [
+      {
+       "Role": "Reviewer",
+       "Prompt": "Read the diff."
+      }
+     ]
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Read the diff.",
+   "title": "Reviewer",
+   "model": null,
+   "status": "pending",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "kind": "other",
+   "status": "completed",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Role": "Reviewer",
+     "Prompt": "Read the diff."
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Read the diff.",
+   "title": "Reviewer",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Role": "Reviewer",
+     "Prompt": "Read the diff."
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Read the diff.",
+   "title": "Reviewer",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "kind": "other",
+   "status": "failed",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Role": "Reviewer",
+     "Prompt": "Read the diff."
+    },
+    "rawOutput": "  It broke.  "
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Read the diff.",
+   "title": "Reviewer",
+   "model": null,
+   "status": "failed",
+   "childSessionId": null,
+   "result": "It broke."
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Role": "Reviewer",
+     "Prompt": "Read the diff."
+    },
+    "rawOutput": "Started."
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Read the diff.",
+   "title": "Reviewer",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "kind": "other",
+   "status": "failed",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Role": "Reviewer",
+     "Prompt": "Read the diff."
+    },
+    "rawOutput": {
+     "error": "no"
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Read the diff.",
+   "title": "Reviewer",
+   "model": null,
+   "status": "failed",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Subagents": []
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Running invoke_subagent",
+   "title": "Antigravity subagent batch",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Subagents": [],
+     "Role": "r",
+     "Prompt": "p"
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "p",
+   "title": "r",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Subagents": [
+      {
+       "Role": 1,
+       "Prompt": "p"
+      }
+     ]
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Running invoke_subagent",
+   "title": "Antigravity subagent batch",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Role": "",
+     "Prompt": ""
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "",
+   "title": "",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1"
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Running invoke_subagent",
+   "title": "Antigravity subagent batch",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawOutput": "  Two subagents started.  "
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Two subagents started.",
+   "title": "Antigravity subagent batch",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawOutput": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "[Earlier output truncated]\n\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "title": "Antigravity subagent batch",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1"
+   },
+   "detail": "the detail"
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "the detail",
+   "title": "Antigravity subagent batch",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawOutput": "   ",
+    "model": "no"
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Running invoke_subagent",
+   "title": "Antigravity subagent batch",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Role": "Reviewer",
+     "Prompt": "Read the diff.",
+     "model": " gemini-x "
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Read the diff.",
+   "title": "Reviewer",
+   "model": "gemini-x",
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Role": "Reviewer",
+     "Prompt": "Read the diff.",
+     "model": "asked"
+    },
+    "rawOutput": {
+     "model": " ran ",
+     "conversation_id": " c-1 "
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Read the diff.",
+   "title": "Reviewer",
+   "model": "ran",
+   "status": "running",
+   "childSessionId": "c-1",
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Role": "Reviewer",
+     "Prompt": "Read the diff."
+    },
+    "rawOutput": {
+     "model": "  ",
+     "conversation_id": "  "
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Read the diff.",
+   "title": "Reviewer",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "kind": "execute",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Role": "Reviewer",
+     "Prompt": "Read the diff."
+    }
+   }
+  },
+  "report": null
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Role": "Reviewer",
+     "Prompt": "Read the diff."
+    },
+    "meta": {
+     "is_mcp_tool_call": true
+    }
+   }
+  },
+  "report": null
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Role": "Reviewer",
+     "Prompt": "Read the diff."
+    },
+    "meta": null,
+    "_meta": {
+     "is_mcp_tool_call": true
+    }
+   }
+  },
+  "report": null
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Run invoke_subagent?",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Role": "Reviewer",
+     "Prompt": "Read the diff."
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Read the diff.",
+   "title": "Reviewer",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Run invoke_subagent",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Role": "Reviewer",
+     "Prompt": "Read the diff."
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Read the diff.",
+   "title": "Reviewer",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running start_subagent",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1"
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Running start_subagent",
+   "title": "Antigravity subagent batch",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Run start_subagent?",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1"
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Run start_subagent?",
+   "title": "Antigravity subagent batch",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent ",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Role": "Reviewer",
+     "Prompt": "Read the diff."
+    }
+   }
+  },
+  "report": null
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running send_message",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Role": "Reviewer",
+     "Prompt": "Read the diff."
+    }
+   }
+  },
+  "report": null
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Role": "Reviewer",
+     "Prompt": "Read the diff."
+    }
+   }
+  },
+  "report": null
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Run swarm",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "action": "add"
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "",
+   "title": "Swarm worker",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Run swarm",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "action": "add",
+     "name": "@scout",
+     "role": "reviewer",
+     "brief": " Look around. ",
+     "n": 3,
+     "tasks": [
+      "a",
+      " b "
+     ]
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "@scout-1 (reviewer)\nLook around.\n\na\n\n@scout-2 (reviewer)\nLook around.\n\nb\n\n@scout-3 (reviewer)\nLook around.",
+   "title": "@scout-1 (reviewer), @scout-2 (reviewer), @scout-3 (reviewer)",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Run swarm",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "action": "add",
+     "name": " scout ",
+     "role": "worker",
+     "tasks": [
+      "only the task"
+     ]
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "only the task",
+   "title": "@scout",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Run swarm",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "action": "add",
+     "brief": "only the brief",
+     "role": " "
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "only the brief",
+   "title": "Swarm worker",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Run swarm",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "action": "add",
+     "brief": "both",
+     "tasks": [
+      "parts"
+     ],
+     "role": " worker "
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "both\n\nparts",
+   "title": "Swarm worker (worker)",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Run swarm",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "action": "add",
+     "n": 2.9,
+     "brief": "b"
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Swarm worker 1\nb\n\nSwarm worker 2\nb",
+   "title": "Swarm worker 1, Swarm worker 2",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Run swarm",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "action": "add",
+     "n": -4
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "",
+   "title": "Swarm worker",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Run swarm",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "action": "add",
+     "n": 1000000000,
+     "brief": "b"
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Swarm worker 1\nb\n\nSwarm worker 2\nb\n\nSwarm worker 3\nb\n\nSwarm worker 4\nb\n\nSwarm worker 5\nb\n\nSwarm worker 6\nb\n\nSwarm worker 7\nb\n\nSwarm worker 8\nb\n\nSwarm worker 9\nb\n\nSwarm worker 10\nb\n\nSwarm worker 11\nb\n\nSwarm worker 12\nb\n\nSwarm worker 13\nb\n\nSwarm worker 14\nb\n\nSwarm worker 15\nb\n\nSwarm worker 16\nb\n\nSwarm worker 17\nb\n\nSwarm worker 18\nb\n\nSwarm worker 19\nb\n\nSwarm worker 20\nb\n\nSwarm worker 21\nb\n\nSwarm worker 22\nb\n\nSwarm worker 23\nb\n\nSwarm worker 24\nb\n\nSwarm worker 25\nb\n\nSwarm worker 26\nb\n\nSwarm worker 27\nb\n\nSwarm worker 28\nb\n\nSwarm worker 29\nb\n\nSwarm worker 30\nb\n\nSwarm worker 31\nb\n\nSwarm worker 32\nb\n\nSwarm worker 33\nb\n\nSwarm worker 34\nb\n\nSwarm worker 35\nb\n\nSwarm worker 36\nb\n\nSwarm worker 37\nb\n\nSwarm worker 38\nb\n\nSwarm worker 39\nb\n\nSwarm worker 40\nb\n\nSwarm worker 41\nb\n\nSwarm worker 42\nb\n\nSwarm worker 43\nb\n\nSwarm worker 44\nb\n\nSwarm worker 45\nb\n\nSwarm worker 46\nb\n\nSwarm worker 47\nb\n\nSwarm worker 48\nb\n\nSwarm worker 49\nb\n\nSwarm worker 50\nb\n\nSwarm worker 51\nb\n\nSwarm worker 52\nb\n\nSwarm worker 53\nb\n\nSwarm worker 54\nb\n\nSwarm worker 55\nb\n\nSwarm worker 56\nb\n\nSwarm worker 57\nb\n\nSwarm worker 58\nb\n\nSwarm worker 59\nb\n\nSwarm worker 60\nb\n\nSwarm worker 61\nb\n\nSwarm worker 62\nb\n\nSwarm worker 63\nb\n\nSwarm worker 64\nb",
+   "title": "Swarm worker 1, Swarm worker 2, Swarm worker 3, Swarm worker 4, Swarm worker 5, Swarm worker 6, Swarm worker 7, Swarm worker 8, Swarm worker 9, Swarm worker 10, Swarm worker 11, Swarm worker 12, Swarm worker 13, Swarm worker 14, Swarm worker 15, Swarm worker 16, Swarm worker 17, Swarm worker 18, Swarm worker 19, Swarm worker 20, Swarm worker 21, Swarm worker 22, Swarm worker 23, Swarm worker 24, Swarm worker 25, Swarm worker 26, Swarm worker 27, Swarm worker 28, Swarm worker 29, Swarm worker 30, Swarm worker 31, Swarm worker 32, Swarm worker 33, Swarm worker 34, Swarm worker 35, Swarm worker 36, Swarm worker 37, Swarm worker 38, Swarm worker 39, Swarm worker 40, Swarm worker 41, Swarm worker 42, Swarm worker 43, Swarm worker 44, Swarm worker 45, Swarm worker 46, Swarm worker 47, Swarm worker 48, Swarm worker 49, Swarm worker 50, Swarm worker 51, Swarm worker 52, Swarm worker 53, Swarm worker 54, Swarm worker 55, Swarm worker 56, Swarm worker 57, Swarm worker 58, Swarm worker 59, Swarm worker 60, Swarm worker 61, Swarm worker 62, Swarm worker 63, Swarm worker 64",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Run swarm",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "action": "add",
+     "n": null
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Run swarm",
+   "title": "Antigravity subagent batch",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Run swarm",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "action": "add",
+     "name": null
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Run swarm",
+   "title": "Antigravity subagent batch",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Run swarm",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "action": "add",
+     "tasks": [
+      "a",
+      2
+     ]
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Run swarm",
+   "title": "Antigravity subagent batch",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Run swarm",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "action": " ADD "
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "",
+   "title": "Swarm worker",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Run swarm",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "action": "status"
+    }
+   }
+  },
+  "report": null
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Run swarm?",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "action": "add"
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "",
+   "title": "Swarm worker",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": " Running swarm ",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "action": "add"
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "",
+   "title": "Swarm worker",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Run swarm",
+   "kind": "execute",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "action": "add"
+    }
+   }
+  },
+  "report": null
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Run swarm",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "action": "add"
+    },
+    "meta": {
+     "is_mcp_tool_call": true
+    }
+   }
+  },
+  "report": null
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Add 2 workers",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "action": "add",
+     "n": 2
+    },
+    "meta": {
+     "antigravity": {
+      "swarm": {
+       "tool": "swarm"
+      }
+     }
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Swarm worker 1\n\n\nSwarm worker 2\n",
+   "title": "Swarm worker 1, Swarm worker 2",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Anything",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {},
+    "meta": {
+     "antigravity": {
+      "swarm": {
+       "tool": "swarm",
+       "action": " add "
+      }
+     }
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "Anything",
+   "title": "Antigravity subagent batch",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Run swarm",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "action": "add"
+    },
+    "meta": {
+     "antigravity": {
+      "swarm": {
+       "tool": "swarm",
+       "action": ""
+      }
+     }
+    }
+   }
+  },
+  "report": {
+   "nativeTaskId": "call-1",
+   "prompt": "",
+   "title": "Swarm worker",
+   "model": null,
+   "status": "running",
+   "childSessionId": null,
+   "result": null
+  }
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Running invoke_subagent",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "Role": "Reviewer",
+     "Prompt": "Read the diff."
+    },
+    "meta": {
+     "antigravity": {
+      "swarm": {
+       "tool": "read_board"
+      }
+     }
+    }
+   }
+  },
+  "report": null
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Run post_message",
+   "kind": "other",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "action": "add"
+    }
+   }
+  },
+  "report": null
+ },
+ {
+  "call": {
+   "toolCallId": "call-1",
+   "title": "Run read_board",
+   "kind": "read",
+   "status": "in_progress",
+   "data": {
+    "toolCallId": "call-1",
+    "rawInput": {
+     "action": "add"
+    }
+   }
+  },
+  "report": null
+ }
+]

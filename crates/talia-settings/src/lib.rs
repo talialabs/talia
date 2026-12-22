@@ -38,7 +38,7 @@ use talia_store::Store;
 use config_part::SettingsPart;
 use keybindings::{Keybindings, KeybindingsPart, Method};
 
-pub use client::SettingsClient;
+pub use client::{SettingsClient, redact_url};
 pub use decode::FileFailure;
 pub use error::ServerSettingsError;
 pub use schema::MissingSchema;

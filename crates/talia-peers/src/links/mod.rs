@@ -19,7 +19,7 @@ use talia_contracts_rpc::{
     PeerLinkSummary,
 };
 use talia_kernel::Env;
-use talia_prims::{Random, timeout};
+use talia_prims::{Clock, Random, timeout};
 use talia_settings::SecretFiles;
 use talia_store::Store;
 
@@ -144,7 +144,11 @@ impl PeerLinks {
     }
 
     pub(crate) async fn within<F: Future>(&self, limit: Duration, work: F) -> Option<F::Output> {
-        timeout(self.0.env.get().clock.as_ref(), limit, work).await
+        timeout(self.clock(), limit, work).await
+    }
+
+    pub(crate) fn clock(&self) -> &dyn Clock {
+        self.0.env.get().clock.as_ref()
     }
 
     async fn read<T: Send + 'static>(

@@ -15,6 +15,7 @@ pub mod session_files;
 pub mod spawner;
 pub mod status;
 pub mod steer;
+pub mod subagents;
 pub mod version;
 
 pub use feature::AntigravityFeature;
