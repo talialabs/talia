@@ -47,6 +47,9 @@ impl Unary for Refresh {
             return Ok(json!({"providers": []}));
         }
         let folder = instance.zip(payload["cwd"].as_str());
+        if flag("reloadSecrets") && folder.is_none() {
+            providers_now.forget_secrets(instance).await;
+        }
         let refresh = async {
             match folder {
                 Some((instance, cwd)) => {

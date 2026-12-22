@@ -120,7 +120,9 @@ async fn transcribe(speech: Arc<Speech>, call: Call) -> Answered {
                 return Err(refuse("model-unavailable"));
             }
         }
-        let key = cloud::resolve_key(Some(source)).map_err(refuse)?;
+        let secrets = speech.secrets.get().map(Arc::as_ref);
+        let key = cloud::resolve_key(Some(source), secrets).await;
+        let key = key.map_err(refuse)?;
         // The catalog may have outlived the key this started with.
         let current = speech.settings.get().current();
         match cloud::credential(&current, provider) {

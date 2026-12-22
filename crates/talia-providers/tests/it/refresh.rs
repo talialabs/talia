@@ -240,3 +240,28 @@ async fn servers_that_did_not_start_are_shown_to_who_may_act() {
     assert_eq!(current(&manager), failure);
     assert_eq!(current(&ClientSession::default()), Value::Null);
 }
+
+#[tokio::test]
+async fn an_instance_whose_secret_cannot_be_read_says_so() {
+    let machine = Machine::new();
+    machine.configure(|instances| {
+        instances.retain(|_, entry| entry["driver"] != "claudeAgent");
+        let entry = json!({"driver": "claudeAgent", "environment": [
+            {"name": "KEY", "value": "", "sensitive": true,
+             "secret": {"provider": "vault", "reference": "key"}},
+        ]});
+        instances.insert("locked".to_owned(), entry);
+    });
+    let providers = machine.providers(&Arc::new(ManualClock::at(NOW)), Timeouts::default());
+    let message = |list: &[Value]| {
+        let locked = list.iter().find(|one| one["instanceId"] == "locked");
+        locked.unwrap()["message"].clone()
+    };
+
+    assert_eq!(message(&providers.current()), "Reading secrets…");
+    let checked = providers.refresh(Some("locked")).await;
+    assert_eq!(
+        message(&checked),
+        "Could not read KEY from its secret provider. Unlock it, then refresh."
+    );
+}

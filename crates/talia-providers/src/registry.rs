@@ -9,8 +9,9 @@ use std::time::Duration;
 use futures_util::StreamExt;
 use futures_util::future::join_all;
 use serde_json::Value;
-use talia_contracts::ServerProvidersItem;
-use talia_kernel::{ProviderStatus, SettingsReader};
+use talia_app::Want;
+use talia_contracts::{ProviderInstanceConfig, SecretReference, ServerProvidersItem};
+use talia_kernel::{ProviderStatus, SecretReader, SettingsReader, unreadable_instance};
 use talia_prims::{Clock, collate};
 use tokio::sync::watch;
 use tokio::task::JoinSet;
@@ -22,7 +23,7 @@ use crate::config::{self, CLAUDE, Instance};
 use crate::folders::Folders;
 use crate::host::Host;
 use crate::usage::{Limits, Published, Window};
-use crate::{disabled, merge};
+use crate::{disabled, merge, secrets};
 
 /// The order upstream lists drivers in; the others follow by name.
 const DRIVER_ORDER: [&str; 7] = [
@@ -42,6 +43,15 @@ enum Answers {
     Unreadable(String),
     /// Nobody runs this driver here.
     Nobody,
+    /// The entry names secrets: who answers is built once they are read.
+    Named(Mutex<Option<Hydrated>>),
+}
+
+/// Who answers for an instance that names secrets, once they are read.
+struct Hydrated {
+    /// The settings entry with the secrets put in.
+    entry: ProviderInstanceConfig,
+    status: Arc<dyn ProviderStatus>,
 }
 
 struct Slot {
@@ -63,6 +73,22 @@ struct Slot {
 }
 
 impl Slot {
+    fn status(&self) -> Option<Arc<dyn ProviderStatus>> {
+        match &self.answers {
+            Answers::Status(status) => Some(Arc::clone(status)),
+            Answers::Named(held) => lock(held).as_ref().map(|held| Arc::clone(&held.status)),
+            Answers::Unreadable(_) | Answers::Nobody => None,
+        }
+    }
+
+    /// The secrets to read for this instance, none when it is off.
+    fn secrets(&self) -> Vec<SecretReference> {
+        match self.answers {
+            Answers::Named(_) => secrets::references(&self.instance),
+            _ => Vec::new(),
+        }
+    }
+
     fn shown(&self) -> Value {
         let mut snapshot = lock(&self.snapshot).clone();
         let added = snapshot
@@ -149,6 +175,9 @@ pub struct Providers {
     drivers: Drivers,
     clock: Box<dyn Fn() -> Arc<dyn Clock> + Send + Sync>,
     slots: Mutex<Vec<Arc<Slot>>>,
+    secrets: Want<dyn SecretReader>,
+    /// The secret providers' settings as last seen, see [`secrets::vaults`].
+    vaults: Mutex<Value>,
     /// Counts the changes to the list.
     changes: watch::Sender<u64>,
 }
@@ -161,8 +190,12 @@ impl Providers {
         settings: Settings,
         drivers: Drivers,
         clock: impl Fn() -> Arc<dyn Clock> + Send + Sync + 'static,
+        secrets: Want<dyn SecretReader>,
     ) -> Arc<Self> {
+        let vaults = Mutex::new(secrets::vaults(&settings()));
         Arc::new(Self {
+            secrets,
+            vaults,
             host,
             settings,
             drivers,
@@ -215,6 +248,7 @@ impl Providers {
                 disabled::unavailable(instance, &reason, now)
             }
             Answers::Nobody => disabled::snapshot(&self.host, instance, now),
+            Answers::Named(_) => disabled::unavailable(instance, "Reading secrets…", now),
         })
     }
 
@@ -242,7 +276,13 @@ impl Providers {
                 if let Some(kept) = slots.iter().find(|slot| slot.instance == instance) {
                     return Arc::clone(kept);
                 }
-                let answers = self.answers(&instance);
+                let answers = if secrets::references(&instance).is_empty() {
+                    self.answers(&instance)
+                } else if instance.enabled() {
+                    Answers::Named(Mutex::default())
+                } else {
+                    self.answers(&secrets::without(&instance))
+                };
                 Arc::new(Slot {
                     snapshot: Mutex::new(self.unchecked(&instance, &answers)),
                     instance,
@@ -286,10 +326,66 @@ impl Providers {
         self.check_now(slot).await;
     }
 
+    /// Reads the secrets of an instance that names some, and builds who answers
+    /// for it with them. `None` leaves the snapshot saying why.
+    async fn hydrated(
+        &self,
+        slot: &Slot,
+        held: &Mutex<Option<Hydrated>>,
+    ) -> Option<Arc<dyn ProviderStatus>> {
+        let reader = self.secrets.get().map(Arc::as_ref);
+        let snapshot = match secrets::hydrate(reader, &slot.instance).await {
+            Ok(instance) => {
+                if let Some(held) = lock(held).as_ref()
+                    && held.entry == instance.entry
+                {
+                    return Some(Arc::clone(&held.status));
+                }
+                if let Answers::Status(status) = self.answers(&instance) {
+                    *lock(held) = Some(Hydrated {
+                        entry: instance.entry,
+                        status: Arc::clone(&status),
+                    });
+                    return Some(status);
+                }
+                *lock(held) = None;
+                // Said of the entry without its secrets, so that no message
+                // quotes one.
+                let bare = self.answers(&secrets::without(&slot.instance));
+                self.unchecked(&slot.instance, &bare)
+            }
+            Err(unreadable) => {
+                // A reading that failed leaves a working instance with what it
+                // holds.
+                if let Some(held) = lock(held).as_ref() {
+                    return Some(Arc::clone(&held.status));
+                }
+                let reason = unreadable_instance(&unreadable);
+                encoded(disabled::unavailable(&slot.instance, &reason, self.now()))
+            }
+        };
+        *lock(&slot.snapshot) = snapshot;
+        None
+    }
+
+    /// Reads what these instances name in one go, so that a vault unlocks once.
+    async fn read_together(&self, slots: &[&Arc<Slot>]) {
+        let named: Vec<SecretReference> = slots.iter().flat_map(|slot| slot.secrets()).collect();
+        if let Some(reader) = self.secrets.get()
+            && !named.is_empty()
+        {
+            reader.read(&named, false).await;
+        }
+    }
+
     /// Asks the agent. The caller holds `slot.checking`.
     async fn check_now(&self, slot: &Slot) {
         let instance = &slot.instance;
-        if let Answers::Status(status) = &slot.answers {
+        let status = match &slot.answers {
+            Answers::Named(held) => self.hydrated(slot, held).await,
+            _ => slot.status(),
+        };
+        if let Some(status) = status {
             let now = self.now();
             let reports = lock(&slot.usage).reports();
             let checked = status.check(now).await;
@@ -320,7 +416,7 @@ impl Providers {
                 lock(&slot.folders).expire();
             }
             *snapshot = next;
-        } else {
+        } else if !matches!(slot.answers, Answers::Named(_)) {
             *lock(&slot.snapshot) = self.unchecked(instance, &slot.answers);
         }
         slot.checks.fetch_add(1, Ordering::Release);
@@ -331,11 +427,46 @@ impl Providers {
     /// instance leaves it as it is.
     pub async fn refresh(&self, instance: Option<&str>) -> Vec<Value> {
         let slots = self.slots();
-        let wanted = slots
+        let wanted: Vec<_> = slots
             .iter()
-            .filter(|slot| instance.is_none_or(|id| slot.instance.id.as_str() == id));
-        join_all(wanted.map(|slot| self.check(slot))).await;
+            .filter(|slot| instance.is_none_or(|id| slot.instance.id.as_str() == id))
+            .collect();
+        self.read_together(&wanted).await;
+        join_all(wanted.into_iter().map(|slot| self.check(slot))).await;
         self.current()
+    }
+
+    /// Forgets what was read of the secrets `instance` names, or of every
+    /// secret, so that the next check asks the providers again (`reloadSecrets`).
+    pub async fn forget_secrets(&self, instance: Option<&str>) {
+        let Some(reader) = self.secrets.get() else {
+            return;
+        };
+        let Some(instance) = instance else {
+            reader.invalidate(None).await;
+            return;
+        };
+        let slots = self.slots();
+        let named = slots
+            .iter()
+            .find(|slot| slot.instance.id.as_str() == instance)
+            .map(|slot| slot.secrets())
+            .unwrap_or_default();
+        reader.invalidate(Some(&named)).await;
+    }
+
+    /// Checks the instances that name `reference`, which was just read
+    /// (`applySecretAndRefresh`). Never shares a check that runs already.
+    pub async fn secret_checked(&self, reference: &SecretReference) {
+        let slots = self.slots();
+        let named = slots
+            .iter()
+            .filter(|slot| slot.secrets().contains(reference));
+        join_all(named.map(|slot| async {
+            let _checking = slot.checking.lock().await;
+            self.check_now(slot).await;
+        }))
+        .await;
     }
 
     /// Checks an instance after a sign-in or sign-out. Never shares a check that
@@ -376,7 +507,7 @@ impl Providers {
     }
 
     async fn scan(&self, slot: &Slot, cwd: &str, fresh: bool) {
-        let Answers::Status(status) = &slot.answers else {
+        let Some(status) = slot.status() else {
             return;
         };
         let scan = Arc::clone(lock(&slot.scans).entry(cwd.to_owned()).or_default());
@@ -418,7 +549,7 @@ impl Providers {
                 && snapshot["installed"] == true
                 && snapshot["auth"]["status"] != "unauthenticated"
         };
-        let Answers::Status(status) = &slot.answers else {
+        let Some(status) = slot.status() else {
             return;
         };
         if !readable {
@@ -470,7 +601,7 @@ impl Providers {
         else {
             return;
         };
-        let Answers::Status(status) = &slot.answers else {
+        let Some(status) = slot.status() else {
             return;
         };
         let windows = status.reported(info).map(serde_json::from_value);
@@ -538,10 +669,37 @@ impl Providers {
         self.changed();
         // Whoever read the list since the change has made their slots, so what
         // is new is what has not been checked.
-        let fresh = slots
+        let fresh: Vec<_> = slots
             .iter()
-            .filter(|slot| slot.checks.load(Ordering::Acquire) == 0);
-        join_all(fresh.map(|slot| self.check(slot))).await;
+            .filter(|slot| slot.checks.load(Ordering::Acquire) == 0)
+            .collect();
+        self.read_together(&fresh).await;
+        join_all(fresh.into_iter().map(|slot| self.check(slot))).await;
+        self.vaults_changed().await;
+    }
+
+    /// A secret provider that was corrected is what can make an unreadable
+    /// secret readable, so all are read again.
+    async fn vaults_changed(&self) {
+        let vaults = secrets::vaults(&(self.settings)());
+        if std::mem::replace(&mut *lock(&self.vaults), vaults.clone()) == vaults {
+            return;
+        }
+        let slots = self.slots();
+        let named: Vec<_> = slots
+            .iter()
+            .filter(|slot| !slot.secrets().is_empty())
+            .collect();
+        if let Some(reader) = self.secrets.get() {
+            let all: Vec<_> = named.iter().flat_map(|slot| slot.secrets()).collect();
+            reader.invalidate(Some(&all)).await;
+        }
+        self.read_together(&named).await;
+        join_all(named.into_iter().map(|slot| async {
+            let _checking = slot.checking.lock().await;
+            self.check_now(slot).await;
+        }))
+        .await;
     }
 }
 

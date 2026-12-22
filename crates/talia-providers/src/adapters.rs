@@ -5,11 +5,13 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
+use talia_app::Want;
 use talia_contracts::{ProviderInstanceId, ServerSettings};
-use talia_kernel::DriverList;
+use talia_kernel::{DriverList, SecretReader};
 use talia_provider::{AdapterCatalog, InstanceMetadata, ProviderAdapter};
 
 use crate::config::{self, Instance};
+use crate::secrets;
 
 /// Where the server settings come from.
 pub type Settings = Arc<dyn Fn() -> Arc<ServerSettings> + Send + Sync>;
@@ -18,29 +20,40 @@ pub type Settings = Arc<dyn Fn() -> Arc<ServerSettings> + Send + Sync>;
 pub type Drivers = Arc<dyn Fn() -> DriverList + Send + Sync>;
 
 struct Built {
-    /// The settings entry the adapter was built from.
+    /// The settings entry the adapter was built from, as the settings keep it.
     entry: talia_contracts::ProviderInstanceConfig,
+    /// And with the secrets it names put in.
+    hydrated: talia_contracts::ProviderInstanceConfig,
     adapter: Arc<dyn ProviderAdapter>,
 }
 
-/// An adapter is kept as long as its instance's settings entry stays the same,
-/// so a running session and a later lookup share it.
+/// An adapter is kept as long as its instance's settings entry, and the secrets
+/// that names, stay the same, so a running session and a later lookup share it.
 pub struct Adapters {
     settings: Settings,
     drivers: Drivers,
+    secrets: Want<dyn SecretReader>,
     built: Mutex<HashMap<ProviderInstanceId, Built>>,
 }
 
 impl Adapters {
-    pub fn new(settings: Settings, drivers: Drivers) -> Self {
+    pub fn new(settings: Settings, drivers: Drivers, secrets: Want<dyn SecretReader>) -> Self {
         Self {
             settings,
             drivers,
+            secrets,
             built: Mutex::new(HashMap::new()),
         }
     }
 
-    fn adapter(&self, instance: &Instance) -> Option<Arc<dyn ProviderAdapter>> {
+    /// `None` when no driver builds the instance, or a secret it names cannot
+    /// be read and none is built yet.
+    async fn adapter(&self, instance: &Instance) -> Option<Arc<dyn ProviderAdapter>> {
+        let hydrated = if secrets::references(instance).is_empty() {
+            Ok(instance.clone())
+        } else {
+            secrets::hydrate(self.secrets.get().map(Arc::as_ref), instance).await
+        };
         let drivers = (self.drivers)();
         let factory = drivers
             .0
@@ -50,16 +63,24 @@ impl Adapters {
         if let Some(kept) = built.get(&instance.id)
             && kept.entry == instance.entry
         {
-            return Some(Arc::clone(&kept.adapter));
+            // A reading that failed leaves a working instance with what it holds.
+            let changed = hydrated
+                .as_ref()
+                .is_ok_and(|hydrated| hydrated.entry != kept.hydrated);
+            if !changed {
+                return Some(Arc::clone(&kept.adapter));
+            }
         }
         built.remove(&instance.id);
-        let entry = serde_json::to_value(&instance.entry).ok()?;
+        let hydrated = hydrated.ok()?.entry;
+        let entry = serde_json::to_value(&hydrated).ok()?;
         match factory.adapter(&instance.id, &entry) {
             Ok(adapter) => {
                 built.insert(
                     instance.id.clone(),
                     Built {
                         entry: instance.entry.clone(),
+                        hydrated,
                         adapter: Arc::clone(&adapter),
                     },
                 );
@@ -78,13 +99,13 @@ impl AdapterCatalog for Adapters {
     async fn get(&self, instance: &ProviderInstanceId) -> Option<Arc<dyn ProviderAdapter>> {
         let instances = config::instances(&(self.settings)());
         let instance = instances.iter().find(|found| &found.id == instance)?;
-        self.adapter(instance)
+        self.adapter(instance).await
     }
 
     async fn metadata(&self, id: &ProviderInstanceId) -> Option<InstanceMetadata> {
         let instances = config::instances(&(self.settings)());
         let instance = instances.iter().find(|found| &found.id == id)?;
-        let adapter = self.adapter(instance)?;
+        let adapter = self.adapter(instance).await?;
         Some(InstanceMetadata {
             driver: adapter.driver().clone(),
             continuation_key: adapter.continuation_key(),
@@ -93,10 +114,21 @@ impl AdapterCatalog for Adapters {
     }
 
     async fn list(&self) -> Vec<ProviderInstanceId> {
-        config::instances(&(self.settings)())
-            .into_iter()
-            .filter(|instance| self.adapter(instance).is_some())
-            .map(|instance| instance.id)
-            .collect()
+        let instances = config::instances(&(self.settings)());
+        // One read for all that is named, so that a vault unlocks once.
+        let enabled = instances.iter().filter(|instance| instance.enabled());
+        let named: Vec<_> = enabled.flat_map(secrets::references).collect();
+        if let Some(reader) = self.secrets.get()
+            && !named.is_empty()
+        {
+            reader.read(&named, false).await;
+        }
+        let mut built = Vec::new();
+        for instance in instances {
+            if self.adapter(&instance).await.is_some() {
+                built.push(instance.id);
+            }
+        }
+        built
     }
 }

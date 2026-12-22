@@ -10,6 +10,7 @@ mod host;
 mod merge;
 mod registry;
 mod rpc;
+mod secrets;
 pub mod usage;
 
 pub use adapters::{Adapters, Drivers, Settings};
@@ -23,9 +24,10 @@ use std::sync::{Arc, OnceLock};
 use async_trait::async_trait;
 use serde_json::Value;
 use talia_app::{ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, ServerOptions};
-use talia_contracts::{DateTimeUtc, ProviderInstanceId};
+use talia_contracts::{DateTimeUtc, ProviderInstanceId, SecretReference};
 use talia_kernel::{
-    DriverList, Env, ProviderSnapshot, ProviderSnapshots, RateLimitReports, SettingsReader,
+    DriverList, Env, ProviderSnapshot, ProviderSnapshots, RateLimitReports, SecretReader,
+    SettingsReader,
 };
 use talia_provider::{AdapterCatalog, McpSessions};
 use tokio_util::sync::CancellationToken;
@@ -64,6 +66,10 @@ impl ProviderSnapshots for Snapshots {
 
     async fn account_changed(&self, instance: &ProviderInstanceId) {
         (self.0)().account_changed(instance.as_str()).await;
+    }
+
+    async fn secret_checked(&self, reference: &SecretReference) {
+        (self.0)().secret_checked(reference).await;
     }
 
     async fn refresh_folder(
@@ -117,9 +123,11 @@ impl Feature for ProvidersFeature {
                 None => Arc::new(config::default_settings()),
             })
         };
+        let secrets = app.wants::<dyn SecretReader>();
         app.provides::<dyn AdapterCatalog>(Arc::new(Adapters::new(
             Arc::clone(&settings),
             Arc::clone(&drivers),
+            secrets.clone(),
         )));
         // The server's clock and folders are only there once every feature has
         // registered.
@@ -129,9 +137,8 @@ impl Feature for ProvidersFeature {
                 let host = Host::current(options.get().state_dir.clone());
                 let env = env.clone();
                 let (settings, drivers) = (Arc::clone(&settings), Arc::clone(&drivers));
-                Providers::new(host, settings, drivers, move || {
-                    Arc::clone(&env.get().clock)
-                })
+                let clock = move || Arc::clone(&env.get().clock);
+                Providers::new(host, settings, drivers, clock, secrets.clone())
             }))
         });
         app.provides::<dyn ProviderSnapshots>(Arc::new(Snapshots(Arc::clone(&providers))));

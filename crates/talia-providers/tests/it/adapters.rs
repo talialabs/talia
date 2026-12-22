@@ -4,11 +4,12 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
-use talia_contracts::{ProviderDriverKind, ProviderInstanceId, ServerSettings};
-use talia_kernel::{Cause, DriverFactory, DriverList, cause};
+use talia_app::Want;
+use talia_contracts::{ProviderDriverKind, ProviderInstanceId, SecretReference, ServerSettings};
+use talia_kernel::{Cause, DriverFactory, DriverList, SecretReader, cause};
 use talia_model::{ModelSelection, ProviderCapabilities};
 use talia_provider::{
-    AdapterCatalog, AdapterError, OpenAdapterSession, OpenSession, ProviderAdapter,
+    AdapterCatalog, AdapterError, OpenAdapterSession, OpenSession, ProviderAdapter, Secret,
     SelectionTransition,
 };
 use talia_providers::Adapters;
@@ -100,6 +101,7 @@ async fn one_adapter_for_each_instance_of_a_built_driver() {
     let catalog = Adapters::new(
         Arc::new(move || Arc::clone(&shared.lock().unwrap())),
         Arc::new(move || drivers.clone()),
+        Want::absent(),
     );
 
     let listed: Vec<String> = catalog
@@ -137,4 +139,58 @@ async fn one_adapter_for_each_instance_of_a_built_driver() {
     }}));
     let rebuilt = catalog.get(&id("work")).await.unwrap();
     assert!(!Arc::ptr_eq(&first, &rebuilt));
+}
+
+/// A vault that holds what the test puts there, under one reference.
+#[derive(Default)]
+struct Vault(Mutex<Option<&'static str>>);
+
+#[async_trait]
+impl SecretReader for Vault {
+    async fn read(&self, references: &[SecretReference], _: bool) -> Vec<Option<Secret>> {
+        let held = *self.0.lock().unwrap();
+        references.iter().map(|_| held.map(Secret::new)).collect()
+    }
+
+    async fn invalidate(&self, _: Option<&[SecretReference]>) {}
+
+    fn label(&self, provider: &str) -> String {
+        provider.to_owned()
+    }
+}
+
+#[tokio::test]
+async fn an_adapter_is_built_with_the_secrets_its_instance_names() {
+    let factory = Arc::new(Factory::default());
+    let current = settings(json!({"providerInstances": {"work": {
+        "driver": "claudeAgent",
+        "environment": [{"name": "KEY", "value": "", "sensitive": true,
+                         "secret": {"provider": "vault", "reference": "key"}}],
+    }}}));
+    let drivers = DriverList(vec![factory.clone()]);
+    let vault = Arc::new(Vault::default());
+    let catalog = Adapters::new(
+        Arc::new(move || Arc::clone(&current)),
+        Arc::new(move || drivers.clone()),
+        Want::ready(Arc::clone(&vault) as Arc<dyn SecretReader>),
+    );
+    let built = |index: usize| factory.built.lock().unwrap()[index].1["environment"][0].clone();
+    let value = |value: &str| json!({"name": "KEY", "value": value, "sensitive": true});
+
+    assert!(catalog.get(&id("work")).await.is_none());
+    assert!(factory.built.lock().unwrap().is_empty());
+
+    *vault.0.lock().unwrap() = Some("one");
+    let first = catalog.get(&id("work")).await.unwrap();
+    assert_eq!(built(0), value("one"));
+
+    // A vault that locks again does not take a working instance away.
+    *vault.0.lock().unwrap() = None;
+    let kept = catalog.get(&id("work")).await.unwrap();
+    assert!(Arc::ptr_eq(&first, &kept));
+
+    *vault.0.lock().unwrap() = Some("two");
+    let rebuilt = catalog.get(&id("work")).await.unwrap();
+    assert!(!Arc::ptr_eq(&first, &rebuilt));
+    assert_eq!(built(1), value("two"));
 }

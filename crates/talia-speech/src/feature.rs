@@ -5,7 +5,7 @@ use std::sync::Arc;
 use axum::http::Method;
 use talia_app::{Environment, EnvironmentCapabilities, Feature, Registry, ServerOptions};
 use talia_auth::SessionCheck;
-use talia_kernel::{Env, SettingsReader, SettingsWriter, TranscriptCleanup};
+use talia_kernel::{Env, SecretReader, SettingsReader, SettingsWriter, TranscriptCleanup};
 
 use talia_prims::SystemRandom;
 
@@ -55,6 +55,7 @@ impl Feature for SpeechFeature {
             options: app.needs::<ServerOptions>(),
             settings: app.needs::<dyn SettingsReader>(),
             writer: app.wants::<dyn SettingsWriter>(),
+            secrets: app.wants::<dyn SecretReader>(),
             net: Net::new(self.providers.clone(), app.needs::<Env>()),
             catalogs: Catalogs::default(),
             engine: self.engine,

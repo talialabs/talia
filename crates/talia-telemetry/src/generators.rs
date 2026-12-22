@@ -3,7 +3,8 @@
 //! API's own address, and a saved key only to the address it was saved for.
 //!
 //! Upstream `textGeneration/TextGenerators.ts` and `textGeneratorDrivers.ts`.
-//! A key named in a secret provider cannot be read: talia has none.
+//! A key named in a secret provider is read when the API is asked, and no
+//! sooner.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
@@ -21,6 +22,7 @@ use talia_contracts::{
     ServerSettings, TextGeneratorConfig, TextGeneratorConfigApiKey, TextGeneratorKind,
 };
 use talia_contracts_rpc::ListTextGeneratorModelsInput;
+use talia_kernel::{SecretReader, read_secret};
 use talia_prims::collate::locale_compare;
 use talia_prims::{Clock, timeout};
 use talia_settings::SECRET_REDACTED;
@@ -118,7 +120,10 @@ fn chosen(
     Some(given)
 }
 
-fn connection(config: &TextGeneratorConfig) -> Result<Connection, String> {
+async fn connection(
+    config: &TextGeneratorConfig,
+    secrets: Option<&dyn SecretReader>,
+) -> Result<Connection, String> {
     let base = config.base_url.as_ref().to_owned();
     let label = match &config.label {
         Some(Some(label)) => label.as_ref().to_owned(),
@@ -136,12 +141,11 @@ fn connection(config: &TextGeneratorConfig) -> Result<Connection, String> {
     let key = match &config.api_key {
         TextGeneratorConfigApiKey::TrimmedString(key) => key.as_ref().to_owned(),
         TextGeneratorConfigApiKey::SecretReference(reference) => {
-            let provider = serde_json::to_value(reference).unwrap_or_default();
-            let provider = provider["provider"].as_str().unwrap_or_default();
-            return Err(format!(
-                "Could not read the credential from the secret provider \"{provider}\". Unlock \
-                 or fix it in Settings, then try again."
-            ));
+            let secret = read_secret(secrets, reference).await;
+            secret
+                .map_err(|unresolved| unresolved.to_string())?
+                .reveal()
+                .to_owned()
         }
     };
     Ok(Connection {
@@ -370,6 +374,7 @@ impl Generators {
         &self,
         clock: &dyn Clock,
         settings: &ServerSettings,
+        secrets: Option<&dyn SecretReader>,
         input: ListTextGeneratorModelsInput,
     ) -> Result<Value, String> {
         let id: &str = input.id.as_ref();
@@ -390,7 +395,7 @@ impl Generators {
                 return Ok(json!({"models": models}));
             }
         }
-        let connection = connection(&config)?;
+        let connection = connection(&config, secrets).await?;
         let late = || format!("{} took too long to respond.", connection.label);
         let models = timeout(clock, LIST_TIMEOUT, connection.models())
             .await

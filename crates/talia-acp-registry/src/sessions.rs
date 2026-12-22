@@ -23,7 +23,7 @@ use talia_contracts_rpc::{
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     DispatchOptions, Dispatcher, Env, NativeHistory, ProjectFolders, ProviderSnapshots,
-    SettingsReader, ThreadShells, native_history_pending,
+    SecretReader, SettingsReader, ThreadShells, native_history_pending, resolve_instance,
 };
 use talia_model::{
     ClientCommand, ProjectId, ProviderDriverKind, ProviderInstanceId, ThreadId, derive,
@@ -269,6 +269,7 @@ pub struct Sessions {
     store: Need<Store>,
     options: Need<ServerOptions>,
     snapshots: Want<dyn ProviderSnapshots>,
+    secrets: Want<dyn SecretReader>,
     dispatcher: Need<dyn Dispatcher>,
     history: Want<dyn NativeHistory>,
     /// One change to the agents' sessions at a time.
@@ -309,13 +310,17 @@ impl Sessions {
                 format!("Project {project} was not found."),
             )
         })?;
-        let settings = self.settings.get().current();
-        let entry = settings.provider_instances.get(instance).ok_or_else(|| {
+        let missing = || {
             Refusal::bare(
                 Reason::InstanceNotFound,
                 format!("Provider instance {instance} was not found."),
             )
-        })?;
+        };
+        let settings = self.settings.get().current();
+        let entry = settings
+            .provider_instances
+            .get(instance)
+            .ok_or_else(missing)?;
         let unsupported = || {
             Refusal::bare(
                 Reason::SessionListUnsupported,
@@ -325,7 +330,12 @@ impl Sessions {
         if entry.driver != DRIVER {
             return Err(unsupported());
         }
-        let config = serde_json::to_value(entry).map_err(|_| unsupported())?;
+        let mut config = serde_json::to_value(entry).map_err(|_| unsupported())?;
+        // An instance whose secrets cannot be read is not there to ask.
+        let reader = self.secrets.get().map(Arc::as_ref);
+        if !resolve_instance(reader, &mut config).await.is_empty() {
+            return Err(missing());
+        }
         let home = std::env::home_dir().unwrap_or_default();
         let own = Instance::read(&config, &process_env(), &home).map_err(|_| unsupported())?;
         let snapshots = self.snapshots.get().map(|it| it.current());
@@ -782,6 +792,7 @@ pub fn register(app: &mut App, agents: &Arc<Shared>) {
         store: app.needs::<Store>(),
         options: app.needs::<ServerOptions>(),
         snapshots: app.wants::<dyn ProviderSnapshots>(),
+        secrets: app.wants::<dyn SecretReader>(),
         dispatcher: app.needs::<dyn Dispatcher>(),
         history: app.wants::<dyn NativeHistory>(),
         changing: tokio::sync::Mutex::default(),
