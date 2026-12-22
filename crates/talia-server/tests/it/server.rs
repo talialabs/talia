@@ -109,6 +109,13 @@ pub struct Server {
     database: Option<PathBuf>,
 }
 
+/// The machine's `PATH`, with a `codex` and an `agy` in front that only fail:
+/// the server asks each agent it finds for its account and models.
+pub fn path() -> String {
+    let real = std::env::var("PATH").unwrap_or_default();
+    format!("{}/tests/no-agents:{real}", env!("CARGO_MANIFEST_DIR"))
+}
+
 pub fn command(home: &Home) -> Command {
     command_on(home, "0")
 }
@@ -118,7 +125,7 @@ pub fn command_on(home: &Home, port: &str) -> Command {
     // Nothing of the shell: it may belong to an agent of a live server.
     command
         .env_clear()
-        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        .env("PATH", path())
         .env("HOME", home.dir.path().join("home"))
         .env("TALIA_TEST_SESSION", SECRET)
         .arg("serve")

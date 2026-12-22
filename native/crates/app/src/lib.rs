@@ -2,7 +2,8 @@
 //!
 //! - [`app`] is the state and all that changes it. The other modules only draw.
 //! - [`sidebar`], [`thread`] with [`rows`] and [`composer`], and [`pairing`] are the parts of the
-//!   window; [`look`] has the colours and the type.
+//!   window; [`printed`], [`approval`] and [`ask`] draw what a row or the field opens into.
+//! - [`look`] has the colours and the type; [`keys`] what a key does outside a control.
 //! - [`scenes`] fills the state with made-up data, for pictures.
 
 use std::path::PathBuf;
@@ -13,11 +14,15 @@ use talia_native_client::Store;
 use talia_native_client::time::Millis;
 
 pub mod app;
+pub mod approval;
+pub mod ask;
 pub mod composer;
 pub mod icons;
+pub mod keys;
 pub mod look;
 pub mod pairing;
 pub mod panel;
+pub mod printed;
 pub mod rows;
 pub mod scenes;
 pub mod sidebar;
@@ -51,6 +56,7 @@ pub fn host_with(store: Store, clock: fn() -> Millis) -> Host<App> {
         families: FAMILIES,
         setup: Some(app::setup),
         poll: Some(app::poll),
+        on_key: Some(keys::key),
         ..AppSpec::new("talia", SIZE, || unreachable!("the state is given"), view)
     };
     let host = Host::new_with(spec, move || App::new(store, clock)).titlebar(Titlebar::new(44.0));

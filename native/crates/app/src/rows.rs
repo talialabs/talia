@@ -10,15 +10,16 @@ use talia_native_client::thread::{Item, Kind, Older, Status, Tool, ToolKind};
 use talia_native_client::time::{Millis, duration};
 use talia_native_client::timeline::Row;
 
-use crate::app::App;
-use crate::icons;
+use crate::app::{App, Aside};
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::{approval, ask, icons, printed};
 
 /// What a row needs besides itself.
 pub struct Shown<'a> {
     pub look: &'a Look,
     pub open: bool,
     pub now: Millis,
+    pub aside: &'a Aside,
 }
 
 pub fn view(row: &Row, shown: &Shown) -> El {
@@ -27,23 +28,37 @@ pub fn view(row: &Row, shown: &Shown) -> El {
         Row::Older(older) => earlier(look, *older),
         Row::Item(item) => item_row(item, shown),
         Row::Fold { key, label, open } => fold(look, key, label, *open),
-        Row::Working(since) => {
-            let words = since.map_or_else(
-                || "Working".to_owned(),
-                |since| {
-                    // Whole seconds: a tenth would ask for ten frames a second.
-                    let seconds = (shown.now - since).max(0) / 1_000;
-                    format!("Working for {}", duration(seconds.max(1) * 1_000))
-                },
-            );
-            col().py(10.0).role("status").child(
+        Row::Working { since, paused } => {
+            // Whole seconds: a tenth would ask for ten frames a second.
+            let took = |from: Millis, to: Millis| {
+                let seconds = (to - from).max(0) / 1_000;
+                duration(seconds.max(1) * 1_000)
+            };
+            let words = match (since, paused) {
+                (Some(since), Some(paused)) => format!("Paused at {}", took(*since, *paused)),
+                (None, Some(_)) => "Paused".to_owned(),
+                (Some(since), None) => format!("Working for {}", took(*since, shown.now)),
+                (None, None) => "Working".to_owned(),
+            };
+            working(look, words)
+        }
+    }
+}
+
+/// The line at the head of a running turn.
+fn working(look: &Look, words: String) -> El {
+    col().pt(13.0).pb(6.0).role("status").child(
+        row()
+            .h(32.0)
+            .items_center()
+            .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+            .child(
                 text(words)
                     .font(SMALL_MEDIUM)
                     .color(look.muted)
                     .font_features([(*b"tnum", 1)]),
-            )
-        }
-    }
+            ),
+    )
 }
 
 fn earlier(look: &Look, older: Older) -> El {
@@ -124,6 +139,21 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             work(item, shown, &line, detail.map(|text| prose(look, text)))
         }
         Kind::Tool(tool) => tool_row(item, tool, shown),
+        Kind::Approval(approval) if approval.waiting.pending => approval::card(approval, shown),
+        Kind::Approval(approval) => approval::answered(approval, item.status == Status::Done, look),
+        Kind::Question(asked) => {
+            let said = { asked.given.iter() }.map(|(_, answer)| answer.as_str());
+            let said = said.collect::<Vec<_>>().join(" · ").replace('\n', " ");
+            let line = Line {
+                icon: &icons::QUESTION,
+                title: ask::title(asked),
+                subject: &said,
+                failed: false,
+            };
+            let detail = (!asked.questions.is_empty() || !asked.given.is_empty())
+                .then(|| ask::history(look, asked));
+            work(item, shown, &line, detail)
+        }
         Kind::Todo(steps) => todo(look, steps),
         Kind::Stopped(text) => notice(look, &icons::STOPPED, "Run interrupted", text, look.muted),
         Kind::Error(text) => failure(look, text),
@@ -274,19 +304,13 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
         subject: tool.subject.lines().next().unwrap_or_default(),
         failed,
     };
-    let long = tool.subject.contains('\n');
-    let detail = (long || !tool.output.is_empty()).then(|| {
-        let exit = tool.exit_code.filter(|code| *code != 0);
-        col()
-            .gap(6.0)
-            .children(long.then(|| code(look, &tool.subject)))
-            .children((!tool.output.is_empty()).then(|| code(look, &tool.output)))
-            .children(exit.map(|exit| {
-                text(format!("Exit code {exit}"))
-                    .font(TINY)
-                    .color(look.failed)
-            }))
-    });
+    let detail = printed::opens(tool)
+        .then(|| {
+            shown
+                .open
+                .then(|| printed::body(look, &item.id, tool, shown.aside))
+        })
+        .map(|body| body.unwrap_or_else(el));
     let mut row = work(item, shown, &line, detail);
     if let Some((added, removed)) = tool.lines {
         row = row.child(
@@ -302,26 +326,6 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
         );
     }
     row
-}
-
-/// Output as it was printed, in a box of its own that scrolls sideways.
-fn code(look: &Look, words: &str) -> El {
-    col()
-        .radius(8.0)
-        .fill(look.code)
-        .px(12.0)
-        .py(10.0)
-        .max_h(320.0)
-        .scroll(rune::ScrollSpec {
-            stick_bottom: false,
-        })
-        .child(
-            text(words)
-                .font(TINY.mono().lh(18.0))
-                .color(look.text)
-                .wrap_anywhere()
-                .selectable(true),
-        )
 }
 
 fn prose(look: &Look, words: &str) -> El {

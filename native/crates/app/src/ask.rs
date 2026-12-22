@@ -1,0 +1,363 @@
+//! The question the agent asks, above the message field, and its line in the thread (the web app's
+//! `ComposerPendingUserInputPanel.tsx`). While it is there, the field is the answer of one's own.
+
+use rune::{El, KeyEvent, ScrollSpec, Tx, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Markdown};
+use talia_native_client::requests::{self, Asked, Reply};
+use talia_native_client::wire::Question;
+
+use crate::app::{App, Ask, Main};
+use crate::composer::FIELD;
+use crate::icons;
+use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
+
+/// Nothing while no question waits.
+pub fn panel(look: &Look, main: &Main) -> Option<El> {
+    let (asked, ask, answer) = (main.question()?, main.ask()?, main.answer()?);
+    let question = asked.questions.get(ask.index)?;
+    let total = asked.questions.len();
+    let dismissible = asked.message || asked.waiting.reply == Reply::Message;
+    let off = ask.responding || asked.waiting.reply == Reply::Lost;
+
+    let sub = if ask.collapsed {
+        question.question.as_str()
+    } else {
+        "The agent needs an answer"
+    };
+    let head = row()
+        .key("question-head")
+        .px(14.0)
+        .py(10.0)
+        .gap(8.0)
+        .items_center()
+        .expanded(!ask.collapsed)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.collapse();
+            }
+        })
+        .child(icon(&icons::QUESTION, 16.0).color(look.working))
+        .child(text("Question").font(SMALL_MEDIUM).color(look.text))
+        .child(text(sub).font(SMALL).color(look.muted).truncate().grow(1.0))
+        .children((total > 1).then(|| {
+            text(format!("{}/{total}", ask.index + 1))
+                .font(TINY)
+                .color(look.muted)
+        }))
+        .child(
+            icon(
+                if ask.collapsed {
+                    &icons::CHEVRON
+                } else {
+                    &icons::CHEVRON_DOWN
+                },
+                14.0,
+            )
+            .color(look.muted),
+        );
+    let close = dismissible.then(|| {
+        row()
+            .key("dismiss")
+            .role("button")
+            .label("Dismiss question without answering")
+            .help("Dismiss question without answering")
+            .size(24.0, 24.0)
+            .center()
+            .radius(6.0)
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.dismiss();
+                }
+            })
+            .child(icon(&icons::CLOSE, 13.0).color(look.muted))
+    });
+    let head = row()
+        .items_center()
+        .pr(8.0)
+        .child(col().grow(1.0).min_w(0.0).child(head))
+        .children(close);
+
+    let body = (!ask.collapsed).then(|| {
+        col()
+            .key("question-body")
+            .px(14.0)
+            .pb(10.0)
+            .gap(8.0)
+            .child(
+                col()
+                    .max_h(280.0)
+                    .scroll(ScrollSpec {
+                        stick_bottom: false,
+                    })
+                    .gap(8.0)
+                    .child(
+                        Markdown::new(&question.question)
+                            .key("question-text")
+                            .style(look.markdown.clone())
+                            .selectable(true)
+                            .build(&look.kit),
+                    )
+                    .child(choices(look, question, &answer, off)),
+            )
+            .child(footer(look, asked, ask, question, &answer, dismissible))
+    });
+    let error = ask.error.as_ref().map(|error| {
+        row()
+            .role("alert")
+            .px(14.0)
+            .pb(8.0)
+            .child(text(error.as_str()).font(TINY).color(look.failed).wrap())
+    });
+    Some(
+        col()
+            .key("question")
+            .role("group")
+            .label("Question")
+            .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+            .child(head)
+            .children(body)
+            .children(error),
+    )
+}
+
+fn choices(look: &Look, question: &Question, answer: &requests::Answer, off: bool) -> El {
+    let many = question.multi_select == Some(true);
+    let rows = question.options.iter().enumerate().map(|(index, choice)| {
+        let value = requests::value_of(choice).to_owned();
+        let selected = requests::is_selected(question, answer, &value);
+        let description = (!choice.description.is_empty() && choice.description != choice.label)
+            .then(|| choice.description.clone());
+        let row = option(look, index, &choice.label, description, many, selected, off);
+        let row = row.key(format!("choice:{index}"));
+        if off {
+            return row;
+        }
+        row.on_press(move |app: &mut App| {
+            let now = app.time();
+            if let Some(main) = app.main_mut() {
+                main.pick(&value, now);
+            }
+        })
+    });
+    let own = (question.allow_custom_answer != Some(false)).then(|| {
+        let typed = answer.custom.trim();
+        let row = option(
+            look,
+            question.options.len(),
+            "Let me write an answer",
+            (!typed.is_empty()).then(|| typed.to_owned()),
+            many,
+            !typed.is_empty(),
+            off,
+        )
+        .key("own");
+        row.on_press(|_: &mut App, tx: &mut Tx| tx.focus(FIELD, true))
+    });
+    col()
+        .role("group")
+        .label("Choices")
+        .gap(2.0)
+        .children(rows)
+        .children(own)
+}
+
+fn option(
+    look: &Look,
+    index: usize,
+    label: &str,
+    description: Option<String>,
+    many: bool,
+    selected: bool,
+    off: bool,
+) -> El {
+    let digit = (index < 9).then(|| {
+        row()
+            .size(20.0, 20.0)
+            .center()
+            .radius(5.0)
+            .fill(look.code)
+            .child(text(format!("{}", index + 1)).font(TINY).color(look.muted))
+    });
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(text(label).font(BODY).color(look.text).wrap())
+        .children(
+            description.map(|words| text(words).font(TINY).color(look.muted).wrap().max_lines(2)),
+        );
+    let tick = selected.then(|| icon(&icons::CHECK, 12.0).color(look.text));
+    let mark = if many {
+        el().size(16.0, 16.0)
+            .center()
+            .radius(4.0)
+            .border(1.0, look.muted)
+            .children(tick)
+    } else {
+        el().size(16.0, 16.0).center().children(tick)
+    };
+    let row = row()
+        .role(if many { "checkbox" } else { "radio" })
+        .label(label)
+        .checked(selected)
+        .px(10.0)
+        .py(8.0)
+        .gap(10.0)
+        .items_center()
+        .radius(8.0)
+        .opacity(if off { 0.5 } else { 1.0 });
+    let row = if selected { row.fill(look.hover) } else { row };
+    row.children(digit).child(words).child(mark)
+}
+
+fn footer(
+    look: &Look,
+    asked: &Asked,
+    ask: &Ask,
+    question: &Question,
+    answer: &requests::Answer,
+    dismissible: bool,
+) -> El {
+    let last = ask.index + 1 >= asked.questions.len();
+    let ready = requests::answer_of(question, answer).is_some()
+        && !ask.responding
+        && asked.waiting.reply != Reply::Lost;
+    let primary = if ask.responding {
+        "Submitting…"
+    } else if !last {
+        "Next"
+    } else if asked.questions.len() > 1 {
+        "Submit answers"
+    } else {
+        "Answer"
+    };
+    let skip = dismissible.then(|| {
+        Button::new("Skip")
+            .control_size(ControlSize::Small)
+            .disabled(ask.responding)
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.dismiss();
+                }
+            })
+            .build(&look.kit)
+            .key("skip")
+    });
+    let previous = (ask.index > 0).then(|| {
+        Button::new("Previous")
+            .control_size(ControlSize::Small)
+            .disabled(ask.responding)
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.previous();
+                }
+            })
+            .build(&look.kit)
+            .key("previous")
+    });
+    row()
+        .gap(8.0)
+        .items_center()
+        .child(
+            text(requests::hint(question, answer))
+                .font(TINY)
+                .color(look.muted)
+                .truncate()
+                .grow(1.0),
+        )
+        .children(skip)
+        .children(previous)
+        .child(
+            Button::new(primary)
+                .variant(ButtonVariant::Contrast)
+                .control_size(ControlSize::Small)
+                .disabled(!ready)
+                .on_press(|app: &mut App| {
+                    if let Some(main) = app.main_mut() {
+                        main.advance();
+                    }
+                })
+                .build(&look.kit)
+                .key("answer"),
+        )
+}
+
+/// The question in the thread: that it waits, or what was answered.
+#[must_use]
+pub fn title(asked: &Asked) -> &'static str {
+    if asked.given.is_empty() {
+        "Input requested"
+    } else {
+        "Answered questions"
+    }
+}
+
+/// What a question's line shows when it is opened.
+pub fn history(look: &Look, asked: &Asked) -> El {
+    let say = |words: &str, ink| {
+        text(words)
+            .font(SMALL)
+            .color(ink)
+            .wrap_anywhere()
+            .selectable(true)
+    };
+    if asked.given.is_empty() {
+        let asked = asked.questions.iter().map(|question| {
+            let choices = question
+                .options
+                .iter()
+                .map(|choice| format!("• {}", choice.label));
+            let lines: Vec<String> = std::iter::once(question.question.clone())
+                .chain(choices)
+                .collect();
+            say(&lines.join("\n"), look.muted)
+        });
+        return col().gap(10.0).children(asked);
+    }
+    let given = asked.given.iter().map(|(question, answer)| {
+        col()
+            .gap(2.0)
+            .child(say(question, look.muted))
+            .child(col().pl(12.0).child(say(answer, look.text)))
+    });
+    col().gap(8.0).children(given)
+}
+
+/// Digits pick a choice of the question, as in the web app: with Alt while the field takes typing.
+pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let rune::Key::Text(typed) = &event.key else {
+        return false;
+    };
+    let mods = event.mods;
+    if mods.cmd || mods.shift || mods.alt != tx.text_focused() {
+        return false;
+    }
+    let Some(digit) = typed
+        .parse::<usize>()
+        .ok()
+        .filter(|digit| (1..=9).contains(digit))
+    else {
+        return false;
+    };
+    let now = app.time();
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    let choice = main.question().zip(main.ask()).and_then(|(asked, ask)| {
+        if ask.collapsed || ask.responding {
+            return None;
+        }
+        let question = asked.questions.get(ask.index)?;
+        let own =
+            question.allow_custom_answer != Some(false) && digit == question.options.len() + 1;
+        let choice = question.options.get(digit - 1);
+        let choice = choice.map(|choice| requests::value_of(choice).to_owned());
+        choice.map(Some).or(own.then_some(None))
+    });
+    match choice {
+        Some(Some(value)) => main.pick(&value, now),
+        Some(None) => tx.focus(FIELD, true),
+        None => return false,
+    }
+    true
+}

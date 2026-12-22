@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use crate::requests::Reply;
 use crate::thread::{Item, Kind, Older, RunStatus, RunTimes, ThreadView};
 use crate::time::{Millis, duration};
 
@@ -18,8 +19,11 @@ pub enum Row {
         label: String,
         open: bool,
     },
-    /// A turn runs; since when.
-    Working(Option<Millis>),
+    /// A turn runs; since when, and since when it has waited for the user.
+    Working {
+        since: Option<Millis>,
+        paused: Option<Millis>,
+    },
 }
 
 impl Row {
@@ -30,15 +34,31 @@ impl Row {
             Self::Older(_) => "older",
             Self::Item(item) => &item.id,
             Self::Fold { key, .. } => key,
-            Self::Working(_) => "working",
+            Self::Working { .. } => "working",
         }
     }
 }
 
-/// `open` holds the keys of the folds the user has opened.
+/// Since when a running turn waits for the user: for an approval, or for an answer it cannot go on
+/// without. A question that also takes its answer later only counts while the server says the thread
+/// waits (`asks`).
+fn paused_since(thread: &ThreadView, asks: bool) -> Option<Millis> {
+    let waits = |item: &Arc<Item>| match &item.kind {
+        Kind::Approval(approval) if approval.waiting.pending => approval.waiting.since,
+        Kind::Question(asked) if asked.waiting.pending => {
+            let later = asked.waiting.reply == Reply::Message;
+            (!later || asks).then_some(asked.waiting.since).flatten()
+        }
+        _ => None,
+    };
+    thread.items.iter().filter_map(waits).min()
+}
+
+/// `open` holds the keys of the folds the user has opened; `asks` is whether the server lists the
+/// thread as waiting for an answer.
 #[must_use]
 #[expect(clippy::implicit_hasher, reason = "the app has one set")]
-pub fn rows(thread: &ThreadView, open: &HashSet<String>) -> Vec<Row> {
+pub fn rows(thread: &ThreadView, open: &HashSet<String>, asks: bool) -> Vec<Row> {
     let mut rows = Vec::with_capacity(thread.items.len() + 2);
     if thread.older != Older::None {
         rows.push(Row::Older(thread.older));
@@ -71,7 +91,21 @@ pub fn rows(thread: &ThreadView, open: &HashSet<String>) -> Vec<Row> {
         segment_rows(&mut rows, segment, run, latest, continued, open);
     }
     if let Some(run) = latest.filter(|run| run.status == RunStatus::Running) {
-        rows.push(Row::Working(run.started));
+        // It heads the turn: under the message that began it, above the work, as in the web app.
+        let of_turn =
+            |row: &Row| matches!(row, Row::Item(item) if item.run.as_ref() == Some(&run.id));
+        let at = rows.iter().position(of_turn).map(|first| {
+            let began =
+                matches!(&rows[first], Row::Item(item) if matches!(item.kind, Kind::User { .. }));
+            first + usize::from(began)
+        });
+        rows.insert(
+            at.unwrap_or(rows.len()),
+            Row::Working {
+                since: run.started,
+                paused: paused_since(thread, asks),
+            },
+        );
     }
     rows
 }
@@ -109,7 +143,12 @@ fn segment_rows(
         .iter()
         .rposition(|item| matches!(item.kind, Kind::Assistant { .. }));
     let hides = |index: usize| {
-        let work = !matches!(segment[index].kind, Kind::Error(_) | Kind::Plan { .. });
+        let waits = match &segment[index].kind {
+            Kind::Approval(approval) => approval.waiting.pending,
+            Kind::Question(asked) => asked.waiting.pending,
+            _ => false,
+        };
+        let work = !waits && !matches!(segment[index].kind, Kind::Error(_) | Kind::Plan { .. });
         work && answer.is_none_or(|answer| index < answer)
     };
     if !(0..segment.len()).any(hides) {
@@ -156,6 +195,7 @@ fn fold_label(segment: &[Arc<Item>], run: Option<&RunTimes>, continued: bool) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::requests::{Approval, Waiting};
     use crate::thread::{Status, Tool, ToolKind};
 
     fn item(id: &str, run: &str, kind: Kind) -> Arc<Item> {
@@ -193,6 +233,8 @@ mod tests {
             output: String::new(),
             lines: None,
             exit_code: Some(0),
+            args: Vec::new(),
+            omitted: false,
         });
         item(id, run, kind)
     }
@@ -219,7 +261,7 @@ mod tests {
 
     fn shown(thread: &ThreadView, open: &[&str]) -> Vec<String> {
         let open = open.iter().map(|key| (*key).to_owned()).collect();
-        rows(thread, &open)
+        rows(thread, &open, false)
             .iter()
             .map(|row| match row {
                 Row::Fold { label, .. } => label.clone(),
@@ -252,11 +294,11 @@ mod tests {
             ["Worked for 1.6s", "first words", "tool", "answer"]
         );
 
-        // A turn that still runs shows everything it does.
+        // A turn that still runs shows everything it does, under how long it has been at it.
         thread = self::thread(thread.items[..4].to_vec(), &[("a", RunStatus::Running)]);
         assert_eq!(
             shown(&thread, &[]),
-            ["ask", "first words", "tool", "answer", "working"]
+            ["ask", "working", "first words", "tool", "answer"]
         );
     }
 
@@ -294,6 +336,52 @@ mod tests {
                 "Continued for 2s",
                 "answer"
             ]
+        );
+    }
+
+    fn approval(id: &str, run: &str, pending: bool, since: Millis) -> Arc<Item> {
+        let kind = Kind::Approval(Approval {
+            request: id.into(),
+            what: "command".into(),
+            prompt: "rm -r data".into(),
+            reason: String::new(),
+            app: String::new(),
+            options: None,
+            files: Vec::new(),
+            waiting: Waiting {
+                pending,
+                since: Some(since),
+                ..Waiting::default()
+            },
+        });
+        item(id, run, kind)
+    }
+
+    #[test]
+    fn a_turn_that_waits_for_the_user_is_paused_and_keeps_the_question_in_sight() {
+        let items = vec![
+            user("ask", "a"),
+            approval("old", "a", false, 100),
+            approval("new", "a", true, 300),
+        ];
+        let running = thread(items.clone(), &[("a", RunStatus::Running)]);
+        let paused = rows(&running, &HashSet::new(), false);
+        // Under the message that began the turn, above its work.
+        assert_eq!(
+            paused.get(1),
+            Some(&Row::Working {
+                since: Some(0),
+                paused: Some(300)
+            })
+        );
+        // Even in a turn that is over, what still waits is not folded away.
+        let over = thread(
+            [items, vec![answer("answer", "a")]].concat(),
+            &[("a", RunStatus::Completed)],
+        );
+        assert_eq!(
+            shown(&over, &[]),
+            ["ask", "Worked for 1.6s", "new", "answer"]
         );
     }
 }

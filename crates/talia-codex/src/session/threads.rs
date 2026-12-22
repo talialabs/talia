@@ -172,6 +172,10 @@ impl Shared {
                 self.request("thread/unarchive", thread).await?;
                 self.request("thread/resume", params).await
             }
+            Err(error) if error.is_closing() => {
+                self.until_closed(native).await;
+                self.request("thread/resume", params).await
+            }
             resumed => resumed,
         }
     }

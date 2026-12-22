@@ -32,10 +32,6 @@ fn values() -> Vec<(&'static str, Value)> {
             json!({ "sessions": [], "serverEpoch": NO_EPOCH, "revision": 0 }),
         ),
         (
-            "issueTrackers.list",
-            json!({ "trackers": [], "accounts": [], "bindings": {}, "accountBindings": {} }),
-        ),
-        (
             "mcpGateway.servers",
             json!({ "enabled": false, "servers": [] }),
         ),

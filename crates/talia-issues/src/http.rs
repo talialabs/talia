@@ -1,0 +1,100 @@
+//! The requests of the trackers that need a key. The server sends them with
+//! the pull requests' transport (redirects as `fetch` follows them, without
+//! the key to another origin); a test answers them itself.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use hyper::Method;
+use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue};
+use serde_json::Value;
+use talia_pull_requests::github::Transport;
+
+use crate::secrets::Token;
+
+/// More than any tracker's answer.
+const MAX_BODY: usize = 64 * 1024 * 1024;
+
+pub struct HttpRequest {
+    /// `GET`, `POST` or `PUT`.
+    pub method: &'static str,
+    pub url: String,
+    /// The value of the `Authorization` header, which holds the key.
+    pub authorization: Token,
+    pub body: Option<Value>,
+    pub timeout: Duration,
+}
+
+pub struct HttpResponse {
+    pub status: u16,
+    /// Names in lower case.
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+impl HttpResponse {
+    #[must_use]
+    pub fn header(&self, name: &str) -> Option<&str> {
+        let mut headers = self.headers.iter();
+        headers
+            .find(|(found, _)| found == name)
+            .map(|(_, value)| value.as_str())
+    }
+}
+
+/// No answer came. What happened is not passed on: it can name the address.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Unreachable;
+
+#[async_trait]
+pub trait Http: Send + Sync + 'static {
+    async fn send(&self, request: HttpRequest) -> Result<HttpResponse, Unreachable>;
+}
+
+/// The server's own.
+#[derive(Default)]
+pub struct Network(Transport);
+
+impl Network {
+    #[must_use]
+    pub fn shared() -> Arc<dyn Http> {
+        Arc::new(Self::default())
+    }
+}
+
+#[async_trait]
+impl Http for Network {
+    async fn send(&self, request: HttpRequest) -> Result<HttpResponse, Unreachable> {
+        let method = Method::from_bytes(request.method.as_bytes()).map_err(|_| Unreachable)?;
+        let mut authorization =
+            HeaderValue::from_str(request.authorization.expose()).map_err(|_| Unreachable)?;
+        authorization.set_sensitive(true);
+        let mut headers = HeaderMap::new();
+        headers.insert(AUTHORIZATION, authorization);
+        headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
+        let body = match &request.body {
+            None => None,
+            Some(body) => {
+                headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+                Some(talia_json::stringify(body).into_bytes())
+            }
+        };
+        let send = self
+            .0
+            .send(method, &request.url, headers, body, MAX_BODY, None);
+        let answer = tokio::time::timeout(request.timeout, send)
+            .await
+            .map_err(|_| Unreachable)?
+            .map_err(|_| Unreachable)?;
+        let headers = answer.headers.iter().filter_map(|(name, value)| {
+            let value = value.to_str().ok()?;
+            Some((name.as_str().to_owned(), value.to_owned()))
+        });
+        Ok(HttpResponse {
+            status: answer.status,
+            headers: headers.collect(),
+            body: answer.body,
+        })
+    }
+}

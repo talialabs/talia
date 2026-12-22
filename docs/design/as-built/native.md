@@ -1,0 +1,40 @@
+# The native app's conversation, as built
+
+What `native/` does with a thread. The layout of the workspace is in
+[`../native.md`](../native.md).
+
+## What exists
+
+| Part | The web app (commit `6deba9ac`) | Here |
+| --- | --- | --- |
+| Output of an open row | `orchestration.subscribeCommandOutput` for commands, `getTurnItem` for tools and edits | `client/src/output.rs`, `client/details.rs`, `app/src/printed.rs` |
+| Approvals | the card, its buttons, the keys, a message that declines | `client/src/requests.rs`, `app/src/approval.rs` |
+| Questions | one at a time above the message field, digits pick, free text | `client/src/requests.rs`, `app/src/ask.rs` |
+| "Paused at" | while a thread waits for an answer | `client/src/timeline.rs` |
+
+## What surprised
+
+- The server leaves the output of commands and tools, and every diff of an
+  edit, out of a thread. A row asks for it when it is opened and stops when it
+  is closed.
+- A message sent while an approval waits declines it: as the answer's feedback
+  where the driver takes feedback, else a decline and then the message.
+- The colours and carriage returns of output come from the server's own
+  terminal screen, `crates/talia-thread-stream/src/command_output`, compiled
+  into the client by path. A change there is a change of the app.
+
+## The frame around it
+
+`look.rs` has the web app's colours, taken from its pictures; `sidebar.rs` its
+list (order, the shelves "Working" and "Settled", cards); `panel.rs` the card
+on the right (where the thread runs, its changed lines, the filled context).
+
+- Claude's filled context is in the provider turns' `tokenUsage`; the provider
+  thread's `contextUsage` is only the fallback.
+- The list is not ordered by the last message: see `client/src/shell.rs`.
+- The comparison reads no fill from the web for some elements (the approval
+  card, for one): sample the picture there.
+
+## What is missing
+
+See "Against the web app" in [`../native.md`](../native.md).
