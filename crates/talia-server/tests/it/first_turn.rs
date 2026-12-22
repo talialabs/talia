@@ -3,6 +3,7 @@
 //! project and a thread, send messages, use a tool, stop a turn, and read the
 //! same thread after a restart.
 
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -13,9 +14,11 @@ use talia_contracts_rpc::{
     OrchestrationGetFullThreadDiffRpc, OrchestrationGetTurnDiffRpc, ProjectsMutateRpc,
 };
 use talia_store::rusqlite::{Connection, OpenFlags};
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio::net::TcpStream;
 
 use crate::client::Client;
-use crate::server::{Home, Server, command};
+use crate::server::{Home, PATIENCE, SECRET, Server, command};
 
 /// Shorter than the client's patience, to say what is stored instead.
 const LONGEST_WAIT: Duration = Duration::from_secs(15);
@@ -392,6 +395,40 @@ impl Steps<'_> {
     }
 }
 
+/// A thread page as a browser on another origin asks for it. HTTP/1.0, so that
+/// an answer without a length ends with the connection. It must have the CORS
+/// header once and be compressed once.
+async fn page(server: &Server, path: &str) -> Value {
+    let host = server.origin.strip_prefix("http://").expect("an origin");
+    let request = format!(
+        "GET {path} HTTP/1.0\r\nHost: {host}\r\nAuthorization: Bearer {SECRET}\r\n\
+         Origin: http://elsewhere.example\r\nAccept-Encoding: gzip\r\n\
+         x-t3-orchestration-protocol: 2\r\n\r\n"
+    );
+    let mut socket = TcpStream::connect(host).await.expect("it listens");
+    socket
+        .write_all(request.as_bytes())
+        .await
+        .expect("it reads");
+    let mut answer = Vec::new();
+    tokio::time::timeout(PATIENCE, socket.read_to_end(&mut answer))
+        .await
+        .expect("an answer")
+        .expect("bytes");
+    let end = answer.windows(4).position(|four| four == b"\r\n\r\n");
+    let (head, body) = answer.split_at(end.expect("a head") + 4);
+    let head = String::from_utf8_lossy(head).to_ascii_lowercase();
+    assert!(head.starts_with("http/1.0 200"), "{path}: {head}");
+    for name in ["access-control-allow-origin:", "content-encoding:", "vary:"] {
+        assert_eq!(head.matches(name).count(), 1, "{path}: {name} in {head}");
+    }
+    let mut plain = String::new();
+    flate2::read::GzDecoder::new(body)
+        .read_to_string(&mut plain)
+        .expect("gzip");
+    talia_json::parse(&plain).unwrap_or_else(|error| panic!("{path}: {error}: {plain:.80}"))
+}
+
 /// Processes that have the folder in their command line or environment.
 fn processes_in(folder: &Path) -> Vec<String> {
     let needle = folder.display().to_string();
@@ -482,6 +519,12 @@ async fn a_thread_from_the_first_message_to_a_restart() {
     let shown = talia_json::stringify(&json!(watch.items));
     for text in ["You said: Hello", "It said hi.", "You said: Are you there?"] {
         assert!(shown.contains(text), "{text} is not in {shown}");
+    }
+    // The pages the web app reads over HTTP: one with a length, one without.
+    for path in ["/bounded", ""] {
+        let path = format!("/api/orchestration/threads/{THREAD}{path}");
+        let shown = talia_json::stringify(&page(&server, &path).await);
+        assert!(shown.contains("You said: Are you there?"), "{shown}");
     }
     for run in [&hello, &tool, &wait, &after] {
         // The project is not a repository.
