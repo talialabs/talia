@@ -232,8 +232,27 @@ impl SessionRuntime for ClaudeSession {
             reports_steer_acceptance: true,
             await_background_tasks: true,
             background_tasks_end_with_process: true,
+            stop_task: true,
             ..SessionFeatures::default()
         }
+    }
+
+    /// Stops a workflow; other background work is stopped another way.
+    async fn stop_task(&self, thread: &ProviderThread, task: String) -> Result<(), AdapterError> {
+        let unknown = || protocol("No running workflow task belongs to this provider thread");
+        let app_thread = thread.app_thread_id.as_ref().ok_or_else(unknown)?;
+        let query = {
+            let mut state = self.0.lock();
+            let process = state.events.request_workflow_stop(app_thread, &task);
+            process.and_then(|process| state.query_of(process))
+        };
+        let query = query.ok_or_else(unknown)?;
+        let stopped = query.stop_task(&task).await;
+        self.0
+            .lock()
+            .events
+            .workflow_stop_answered(&task, stopped.is_ok());
+        stopped.map_err(|error| protocol(error.to_string()))
     }
 
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {

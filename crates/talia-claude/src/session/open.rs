@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 use talia_claude_cli::{Env, Error, HookMatcher, Messages, Options, PermissionMode, Query};
-use talia_claude_events::{OpenedProcess, ProcessId, Turn, TurnError};
+use talia_claude_events::{OpenedProcess, ProcessId, Turn, TurnError, can_suggest_prompt};
 use talia_contracts::OrchestrationV2AppThreadLineageRelationshipToParent as Relation;
 use talia_kernel::{Cause, cause};
 use talia_prims::js;
@@ -117,20 +117,6 @@ fn is_continuation(input: &StartTurn) -> bool {
 }
 
 /// `canSuggestPrompt`: only after what a person wrote in the app.
-fn can_suggest_prompt(input: &StartTurn) -> bool {
-    let message = &input.message;
-    let delegated = is_subagent(input) || matches!(input.app_thread.delegated_from, Some(Some(_)));
-    let compacts =
-        message.attachments.is_empty() && js::to_lower_case(js::trim(&message.text)) == "/compact";
-    !input.resume
-        && input.restart_continuation_of.is_none()
-        && message.created_by == "user"
-        && matches!(message.creation_source.as_str(), "web" | "mobile")
-        && message.scheduled_task_id.is_none()
-        && !delegated
-        && !compacts
-}
-
 fn is_subagent(input: &StartTurn) -> bool {
     input.app_thread.lineage.relationship_to_parent == Some(Relation::Subagent)
 }
@@ -404,7 +390,7 @@ impl Shared {
             .as_ref()
             .and_then(|head| head.native_id.as_ref())
             .map(|id| id.as_str().to_owned());
-        let suggestions = can_suggest_prompt(input) && self.prompt_suggestions;
+        let suggestions = can_suggest_prompt(input) && self.adapter.host.suggests_prompts();
 
         // The CLI of this native thread, if it is not on its way out.
         let mine = |live: &&Live| live.native == native && !live.stopping;

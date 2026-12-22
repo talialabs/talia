@@ -14,10 +14,11 @@
 // `PARITY WAIT` in any of them holds the turn back until the scenario creates
 // `$PARITY_CODEX_LOG.go`.
 //
-// Threads are kept in CODEX_HOME so that they can be resumed. Each request the
+// Threads are kept in CODEX_HOME so that they can be resumed, by one process at
+// a time (`thread-writer-locks`). Each request the
 // server makes is written to PARITY_CODEX_LOG.
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -38,7 +39,7 @@ const LOG = process.env.PARITY_CODEX_LOG;
 const home = process.env.CODEX_HOME || join(homedir(), ".codex");
 const store = join(home, "parity-threads.json");
 const log = (entry) => LOG && appendFileSync(LOG, `${JSON.stringify({ pid: process.pid, ...entry })}\n`);
-log({ args });
+log({ args, home, databases: process.env.CODEX_SQLITE_HOME ?? null });
 
 const send = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 const notify = (method, params) => send({ method, params, emittedAtMs: Date.now() });
@@ -429,6 +430,25 @@ const refuse = (message, code = -32600) => {
   throw Object.assign(new Error(message), { code });
 };
 
+/**
+ * As the real one: a thread that is loaded here can be loaded nowhere else, in
+ * whichever home that shares the locks.
+ */
+const holds = new Set();
+const lockOf = (threadId) => join(home, "thread-writer-locks", `${threadId}.lock`);
+function hold(threadId) {
+  const path = lockOf(threadId);
+  const writer = existsSync(path) ? Number(readFileSync(path, "utf8")) : process.pid;
+  if (writer !== process.pid && existsSync(`/proc/${writer}`)) {
+    refuse(`thread ${threadId} already has an active writer`);
+  }
+  mkdirSync(join(home, "thread-writer-locks"), { recursive: true });
+  writeFileSync(path, `${process.pid}`);
+  holds.add(threadId);
+}
+const release = (threadId) => rmSync(lockOf(threadId), { force: true });
+process.on("exit", () => holds.forEach(release));
+
 /** Commands that go on after their turn, by thread. */
 const left = new Map();
 
@@ -448,11 +468,13 @@ const METHODS = {
   "thread/start": (params) => {
     const thread = { id: randomUUID(), cwd: params.cwd ?? process.cwd(), createdAt: seconds() };
     writeThread(thread.id, thread);
+    hold(thread.id);
     return loaded(thread, params);
   },
   "thread/resume": (params) => {
     const thread = readThreads()[params.threadId];
     if (!thread) refuse(`no rollout found for thread id ${params.threadId}`);
+    hold(params.threadId);
     return { ...loaded(thread, params), initialTurnsPage: null };
   },
   "thread/name/set": ({ threadId, name }) => {
@@ -460,7 +482,12 @@ const METHODS = {
     return {};
   },
   "thread/goal/get": () => ({ goal: null }),
-  "thread/unsubscribe": () => ({ status: "unsubscribed" }),
+  "thread/unsubscribe": ({ threadId }) => {
+    if (!holds.delete(threadId)) return { status: "notLoaded" };
+    release(threadId);
+    setImmediate(() => notify("thread/closed", { threadId }));
+    return { status: "unsubscribed" };
+  },
   "thread/backgroundTerminals/list": ({ threadId }) => ({
     data: [...(left.get(threadId) ?? [])].map(([processId, item]) => ({
       processId,

@@ -3,13 +3,16 @@
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::Value;
 use talia_claude::launch;
-use talia_claude::settings::{Variable, agent_env, set, var};
+use talia_claude::settings::{Variable, agent_env, var};
 use talia_codex_client::{Command, Env};
 use talia_prims::js;
+
+use crate::home::{HomeError, Layout};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct CodexSettings {
@@ -18,6 +21,8 @@ pub struct CodexSettings {
     pub home_path: String,
     /// A home with another login that shares everything else with `home_path`.
     pub shadow_home_path: String,
+    /// The login and the program are kept by the server, not by `codex login`.
+    pub managed: bool,
     pub launch_args: String,
     pub custom_models: Vec<Value>,
 }
@@ -29,6 +34,7 @@ struct RawSettings {
     binary_path: Option<String>,
     home_path: Option<String>,
     shadow_home_path: Option<String>,
+    setup_mode: Option<String>,
     launch_args: Option<String>,
     custom_models: Option<Vec<Value>>,
 }
@@ -60,6 +66,7 @@ pub fn parse_instance(config: &Value) -> Result<(CodexSettings, Vec<Variable>), 
         },
         home_path: trimmed(settings.home_path),
         shadow_home_path: trimmed(settings.shadow_home_path),
+        managed: settings.setup_mode.as_deref() == Some("managed"),
         launch_args: settings.launch_args.unwrap_or_default(),
         custom_models: settings.custom_models.unwrap_or_default(),
     };
@@ -71,8 +78,9 @@ pub fn parse_instance(config: &Value) -> Result<(CodexSettings, Vec<Variable>), 
 pub struct Instance {
     pub settings: CodexSettings,
     pub env: Env,
-    /// The home whose threads and settings it uses.
-    pub home: PathBuf,
+    pub home: Layout,
+    /// The home is set up, with nothing left to say about it.
+    prepared: Arc<tokio::sync::Mutex<bool>>,
 }
 
 impl Instance {
@@ -88,15 +96,10 @@ impl Instance {
         if settings.home_path.is_empty() {
             inherited.clone_into(&mut settings.home_path);
         }
-        let absolute = |path: &str| launch::resolve(None, &launch::expand_home(path, user_home));
-        let home = if settings.home_path.is_empty() {
-            user_home.join(".codex")
-        } else {
-            let home = absolute(&settings.home_path);
-            set(&mut env, "CODEX_HOME", home.display().to_string());
-            home
-        };
+        let home = Layout::new(&settings.home_path, &settings.shadow_home_path, user_home);
+        home.apply(&mut env);
         settings.binary_path = launch::expand_home(&settings.binary_path, user_home);
+        settings.launch_args = home.launch_args(&settings.launch_args);
         // A variable of the environment takes the place of the setting.
         let args = var(&env, "T3CODE_CODEX_LAUNCH_ARGS");
         if let Some(args) = args.filter(|args| !js::trim(args).is_empty()) {
@@ -106,23 +109,38 @@ impl Instance {
             settings,
             env,
             home,
+            prepared: Arc::default(),
         }
     }
 
-    /// Why this instance cannot be used yet. Without the separate home it would
-    /// run with the login of `home`, which is another account's.
+    /// Why this instance cannot be used yet. It would run with whatever login
+    /// `codex` has by itself, which can be another account's.
     pub fn refused(&self) -> Option<&'static str> {
-        let apart = !self.settings.shadow_home_path.is_empty();
-        apart.then_some(
-            "This Codex account has a separate account folder (shadow home), which is not \
+        self.settings.managed.then_some(
+            "This Codex account was signed in from the provider settings, which is not \
              available on this server yet. It is not used, so that nothing runs with another \
              account's login.",
         )
     }
 
-    /// Instances with one home can go on with each other's threads.
+    /// Sets the home up before an app-server is started in it. Once is enough,
+    /// unless it fails or finds locks that the account does not share: these
+    /// are the answer, and the next call looks again.
+    pub async fn prepare(&self) -> Result<Vec<PathBuf>, HomeError> {
+        let mut prepared = self.prepared.lock().await;
+        if *prepared {
+            return Ok(Vec::new());
+        }
+        let home = self.home.clone();
+        let locks = tokio::task::spawn_blocking(move || home.prepare()).await;
+        let locks = locks.unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()))?;
+        *prepared = locks.is_empty();
+        Ok(locks)
+    }
+
+    /// Instances with one shared home can go on with each other's threads.
     pub fn continuation_key(&self) -> String {
-        format!("codex:home:{}", self.home.display())
+        format!("codex:home:{}", self.home.shared.display())
     }
 
     /// The app-server, in the folder the session was opened for.

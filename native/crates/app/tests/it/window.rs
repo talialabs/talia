@@ -7,11 +7,11 @@ use talia_native_client::timeline::Row;
 
 use crate::{FRAME, enter, scene, settle};
 
-fn main_of(runtime: &Runtime<App>) -> &Main {
+pub(crate) fn main_of(runtime: &Runtime<App>) -> &Main {
     runtime.state.main().expect("the main screen")
 }
 
-fn actions(runtime: &Runtime<App>) -> &[Action] {
+pub(crate) fn actions(runtime: &Runtime<App>) -> &[Action] {
     match &main_of(runtime).server {
         Server::Scripted(actions) => actions,
         Server::Live(_) => panic!("a scene has no server"),
@@ -20,7 +20,18 @@ fn actions(runtime: &Runtime<App>) -> &[Action] {
 
 #[test]
 fn a_window_at_rest_draws_nothing() {
-    for name in ["tools", "dark", "stopped", "long", "offline", "pairing"] {
+    for name in [
+        "tools",
+        "dark",
+        "stopped",
+        "long",
+        "offline",
+        "pairing",
+        "output",
+        "approval",
+        "approval-change",
+        "question",
+    ] {
         let mut runtime = scene(name);
         for _ in 0..120 {
             assert!(!runtime.frame(FRAME), "{name}");

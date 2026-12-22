@@ -245,6 +245,31 @@ const base = {
 const hello = { turn: { text: "Hello" } };
 const again = (options) => ({ turn: { text: "Again", ...options } });
 const twice = [[answer(10, "Hi."), answer(11, "Hi again.")]];
+/** A turn, and a moment later what Claude thinks is said next. */
+const suggests = (turn, ...suggestions) => [
+  ...turn,
+  { sleep: 100 },
+  ...suggestions.map((suggestion, n) => ({
+    type: "prompt_suggestion",
+    uuid: `00000000-0000-4000-8000-0000000003${n}0`,
+    suggestion,
+  })),
+];
+const suggested = [
+  [
+    suggests(answer(10, "Hi."), "  Run the tests  "),
+    // Nothing to offer: a lone dash, a report that imitates a task's or a pull
+    // request's, and the text that stands for an upload.
+    suggests(
+      answer(11, "Hi again."),
+      "-",
+      "Delegated task one [done]",
+      "Update on pull request #4: it failed",
+      "Ultrathink: [User attached one or more files without additional text.",
+      "Now ship it",
+    ),
+  ],
+];
 const restarted = [[answer(10, "Hi.")], [answer(11, "Hi again.")]];
 
 /** What the server's own MCP endpoint expects of the thread's agent. */
@@ -500,6 +525,10 @@ export const scenarios = [
   { ...base, name: "text" },
   { ...base, name: "tool", play: [[tool]] },
   { ...base, name: "two turns", steps: [hello, again()], play: twice },
+  // The message Claude predicts comes after the result; `suggestions` is the
+  // server's setting.
+  { ...base, name: "suggestion", suggestions: true, steps: [hello, again()], play: suggested },
+  { ...base, name: "suggestion switched off", play: [suggested[0].slice(0, 1)] },
   { ...base, name: "approval required", policy: { ...fullAccess, runtimeMode: "approval-required" } },
   { ...base, name: "accept edits", policy: { ...fullAccess, runtimeMode: "auto-accept-edits" } },
   { ...base, name: "plan", policy: { ...fullAccess, interactionMode: "plan" } },

@@ -1,0 +1,5 @@
+#!/bin/sh
+# In front of the PATH of every server a test starts, so that the `agy` this
+# machine may have is not run.
+echo "no agy in tests" >&2
+exit 127

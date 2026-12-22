@@ -1,7 +1,7 @@
 // What a person does in the web app, step by step.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -9,6 +9,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { addCodex } from "../../../../parity/lib/run/sandbox.mjs";
 import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
 import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github.mjs";
+import { LINEAR, serveLinear } from "../../../talia-issues/tests/upstream/page-linear.mjs";
+import { GITLAB, glabRuns, writeGlab } from "../../../talia-issues/tests/upstream/page-gitlab.mjs";
 import { PAGE, replies, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
 
 /** What the guard of the real `claude` lets through (`real-claude.mjs`). */
@@ -450,6 +452,10 @@ async function openSettings({ page }, name) {
 
 async function closeSettings({ page }) {
   await page.getByRole("button", { name: "Close", exact: true }).click();
+  // The page behind is seen through the closing dialog, and the address stays in the settings
+  // until that has gone: a reload now would open them again.
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await page.waitForURL((url) => !url.pathname.startsWith("/settings"));
   await composer(page).waitFor();
 }
 
@@ -1134,6 +1140,73 @@ async function fork(walk) {
 }
 
 /** A side chat knows the conversation beside it, which goes on without it. */
+/** The message Claude predicts, offered in the empty composer and taken with Tab. */
+async function suggestion(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "PARITY SUGGEST Run the tests");
+  await said(page, HELLO).waitFor({ timeout: 30_000 });
+  const offered = page.getByRole("button", { name: "Use suggested prompt" });
+  await offered.waitFor();
+  await settle();
+  await shoot("suggested");
+  await composer(page).click();
+  await page.keyboard.press("Tab");
+  await waitUntil(async () => (await composer(page).innerText()).includes("Run the tests"), "the suggestion in the composer");
+  await shoot("suggestion-taken");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Delete");
+}
+
+/** A subagent Claude started itself is a thread of its own, opened beside the conversation. */
+async function claudeSubagent(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "PARITY AGENT please");
+  await said(page, "The agent found one file.").waitFor({ timeout: 30_000 });
+  await settle();
+  await page.getByRole("button", { name: /Previous agents/ }).click();
+  await page.getByRole("button", { name: /Look around/ }).first().click();
+  const pane = page.getByTestId("side-thread-pane");
+  await pane.getByText("Look at the files").waitFor();
+  await pane.getByText("There is one file, a README.").waitFor();
+  await settle();
+  await shoot("subagent");
+  await pane.getByRole("button", { name: "Close", exact: true }).click();
+  await pane.waitFor({ state: "hidden" });
+}
+
+/** A workflow Claude runs itself: its card, its agents and the person's Stop. */
+async function claudeWorkflow(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "PARITY WORKFLOW please");
+  await said(page, "The review runs in the background.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("workflow-running");
+  // The row under Lineage opens the workflow's own thread beside this one.
+  await page.getByRole("button", { name: /parity-review/ }).first().click();
+  const pane = page.getByTestId("side-thread-pane");
+  await pane.getByText("Workflow started").waitFor();
+  await pane.getByText("name: 'parity-review'").waitFor();
+  await pane.getByText("2 agents · 2 working").waitFor();
+  await shoot("workflow-agents");
+  await pane.getByRole("button", { name: /read the sources/ }).click();
+  await pane.getByText("Subagent of").waitFor();
+  await settle();
+  await shoot("workflow-agent");
+  // Closing the agent's tab leaves the workflow's, which has the Stop.
+  await pane.getByRole("button", { name: "Close", exact: true }).click();
+  await pane.getByText("Workflow started").waitFor();
+  await pane.getByRole("button", { name: "Stop entire workflow" }).click();
+  await said(page, "The review was stopped.").waitFor({ timeout: 30_000 });
+  await pane.getByRole("button", { name: "Stop entire workflow" }).waitFor({ state: "hidden" });
+  await settle();
+  await shoot("workflow-stopped");
+  await pane.getByRole("button", { name: "Close", exact: true }).click();
+  await pane.waitFor({ state: "hidden" });
+}
+
 async function sideChat(walk) {
   const { page, settle, shoot } = walk;
   await newThread(walk);
@@ -1392,10 +1465,8 @@ const SETTINGS = [
  * harm. Any other one fails the step.
  */
 const UNANSWERED = {
-  "issueTrackers.list": "no issue trackers, and the page lists none",
   "mcpGateway.servers": "the gateway is off, which is what the answer says",
-  // The next two come from a thread an earlier step left open behind the settings.
-  "orchestration.subscribePromptSuggestion": "nothing suggests a next prompt",
+  // Comes from a thread an earlier step left open behind the settings.
   "workspace.taskFolder": "no task folders, which is right for a plain project",
   "provider.auth.subscribe": "no sign-in from here yet: idle, with no way to sign in",
   "provider.install.subscribe": "nothing is installed from here: idle",
@@ -1864,6 +1935,126 @@ async function issuesPage(walk) {
 }
 
 /**
+ * The issues of a project on GitLab, over `glab`: the list, one issue and a
+ * comment on it.
+ */
+async function gitlabIssues(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const log = join(sandbox.dir, "glab.log");
+  writeGlab(sandbox.bin, log);
+  writeNoSsh(sandbox.bin);
+  if (git("remote").includes("origin")) git("remote", "remove", "origin");
+  git("remote", "add", "origin", GITLAB.remote);
+  try {
+    // The server reads where the repository is from as it starts.
+    await walk.restart();
+    const before = walk.calls.list.length;
+    await page.goto(`${origin}/issues`);
+    await page.getByText(GITLAB.row, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("gitlab-issues");
+    await page.getByText(GITLAB.row, { exact: true }).first().click();
+    await page.getByText(GITLAB.body, { exact: true }).first().waitFor();
+    await page.getByText(GITLAB.remark, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("gitlab-issue");
+    await page.getByPlaceholder("Leave a comment").fill(GITLAB.said);
+    await page.getByRole("button", { name: "Comment", exact: true }).last().click();
+    const posted = "POST projects/acme%2Fgroup%2Fapp/issues/7/notes";
+    await waitUntil(() => glabRuns(log).includes(posted), "the comment reaches GitLab");
+    await settle();
+    const failed = walk.calls.list
+      .slice(before)
+      .filter(({ method, status }) => method.startsWith("issues.") && (status === "FAILS" || status === "missing"))
+      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+    assert.deepEqual(failed, [], "every call of the page is answered");
+    // Away from the page: after a later restart it would be read again.
+    await page.goto(origin);
+  } finally {
+    git("remote", "remove", "origin");
+    rmSync(join(sandbox.bin, "glab"));
+  }
+}
+
+/**
+ * Linear: a key is entered in the settings, the project is bound to a team, its
+ * issues list on the issues page, and the key is taken away again.
+ */
+async function issueTrackers(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const fake = await serveLinear();
+  // Read as the server starts, by upstream's too.
+  sandbox.env.T3CODE_LINEAR_API_URL = fake.url;
+  const secret = join(sandbox.base, "userdata", "secrets", "issue-tracker-bGluZWFy-token.bin");
+  try {
+    await walk.restart();
+    const before = walk.calls.list.length;
+    await page.goto(`${origin}/settings/source-control`);
+    const details = page.getByRole("button", { name: "Toggle Linear details" });
+    await details.click();
+    await page.getByRole("button", { name: "Toggle Jira details" }).waitFor();
+    const key = page.getByLabel("Personal API key");
+    await key.fill(LINEAR.wrongKey);
+    await key.press("Enter");
+    const refused = page.locator("span[role=alert]");
+    await refused.waitFor();
+    assert.ok(!(await refused.innerText()).includes(LINEAR.wrongKey), "the key is not shown");
+    assert.ok(!existsSync(secret), "a refused key is not kept");
+    await settle();
+    await shoot("linear-refused");
+    await key.fill(LINEAR.key);
+    await key.press("Enter");
+    const disconnect = page.getByRole("button", { name: "Disconnect Linear" });
+    await disconnect.waitFor();
+    assert.equal(statSync(secret).mode & 0o777, 0o600, "only the owner reads the key");
+    await page.getByLabel(/^Linear team for /).first().click();
+    await page.getByRole("option", { name: LINEAR.team }).click();
+    await page.keyboard.press("Escape");
+    await waitUntil(
+      () => walk.calls.list.some((call) => call.method === "issueTrackers.bindProject" && call.status === "ok"),
+      "the project is bound",
+    );
+    await settle();
+    await shoot("linear-connected");
+    await page.goto(`${origin}/issues`);
+    await page.getByText(LINEAR.row, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("linear-issues");
+    await page.getByText(LINEAR.row, { exact: true }).first().click();
+    await page.getByText(LINEAR.body, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("linear-issue");
+    await page.getByPlaceholder("Leave a comment").fill(LINEAR.said);
+    await page.getByRole("button", { name: "Comment", exact: true }).last().click();
+    await waitUntil(() => fake.asked.includes("T3CommentCreate"), "the comment reaches Linear");
+    await settle();
+    await page.goto(`${origin}/settings/source-control`);
+    await details.click();
+    await disconnect.click();
+    await disconnect.waitFor({ state: "hidden" });
+    await waitUntil(() => !existsSync(secret), "the key is removed");
+    await settle();
+    await shoot("linear-disconnected");
+    const mine = walk.calls.list.slice(before).filter(({ method }) => /^issue(s|Trackers)\./.test(method));
+    const failed = mine.filter(({ status }) => status === "FAILS" || status === "missing");
+    assert.deepEqual(
+      failed.map(({ method, status }) => `${status} ${method}`),
+      ["FAILS issueTrackers.connect"],
+      "only the wrong key is refused",
+    );
+    const said = JSON.stringify(mine.map(({ detail, answer, first }) => [detail, answer, first]));
+    assert.ok(!said.includes(LINEAR.key) && !said.includes(LINEAR.wrongKey), "no answer holds a key");
+    const log = readFileSync(sandbox.serverLog, "utf8");
+    assert.ok(!log.includes(LINEAR.key) && !log.includes(LINEAR.wrongKey), "nor does the log");
+    await page.goto(origin);
+  } finally {
+    delete sandbox.env.T3CODE_LINEAR_API_URL;
+    fake.close();
+  }
+}
+
+/**
  * A pull request is opened as a thread: from its page in a worktree and with a
  * task for the agent, and from the branch list of a new thread in the folder.
  */
@@ -2183,6 +2374,9 @@ const STEPS = [
   { name: "another account", run: otherAccount, needs: ["add a project"] },
   { name: "a fork", run: fork, needs: ["add a project"] },
   { name: "a side chat", run: sideChat, needs: ["add a project"] },
+  { name: "a suggested next message", run: suggestion, needs: ["add a project"] },
+  { name: "a subagent Claude started", run: claudeSubagent, needs: ["add a project"] },
+  { name: "a workflow Claude runs", run: claudeWorkflow, needs: ["add a project"] },
   { name: "a message found by its words", run: find, needs: ["add a project"] },
   { name: "a server in a terminal, and the diagnostics page", run: diagnostics, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
@@ -2192,6 +2386,8 @@ const STEPS = [
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
   { name: "the issues page", run: issuesPage, needs: ["a tool, a stop and an answer"] },
+  { name: "the issues of GitLab", run: gitlabIssues, needs: ["add a project"] },
+  { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },

@@ -30,6 +30,7 @@ use crate::turn::{
 };
 use crate::usage::{self, ContextUsage, LedgerUsage};
 use crate::wakes::{is_conversation_not_found, is_local_command_echo};
+use crate::workflow;
 
 type Active = Option<Box<TurnState>>;
 
@@ -414,6 +415,9 @@ impl ClaudeEvents {
         if is_local_command_echo(message) || is_conversation_not_found(message) {
             return;
         }
+        if is_system(message, "task_progress") {
+            self.workflow_progress_between_turns(&message.raw);
+        }
         if !is_system(message, "task_notification") {
             self.apply_roster(&native, message, None);
             self.buffer_wake(None, frame.clone());
@@ -423,7 +427,11 @@ impl ClaudeEvents {
         self.buffer_wake(None, frame.clone());
         self.apply_roster(&native, message, None);
         let task = str_of(&message.raw, "task_id").unwrap_or("");
-        if !self.subagents.knows(task) || self.has_buffered_start(&native, task) {
+        // A workflow's end wakes Claude, and the turn that takes it applies it.
+        if !self.subagents.knows(task)
+            || self.has_buffered_start(&native, task)
+            || self.subagents.is_workflow(task)
+        {
             return;
         }
         if let Some(mut turn) = self.take_settled(&native) {
@@ -1190,8 +1198,14 @@ impl ClaudeEvents {
                     .as_deref()
                     .and_then(|owner| self.subagents.model(owner));
                 let model = launch.model.or_else(|| owners.map(str::to_owned));
+                let is_workflow = str_of(raw, "task_type") == Some(workflow::TASK_TYPE);
                 let change = Change {
                     tool_use,
+                    workflow_frame: is_workflow.then_some(raw),
+                    workflow_name: str_of(raw, "workflow_name")
+                        .map(js::trim)
+                        .filter(|name| is_workflow && !name.is_empty())
+                        .map(str::to_owned),
                     prompt: str_of(raw, "prompt").map(str::to_owned),
                     title: Some(description.to_owned()),
                     model,
@@ -1219,13 +1233,14 @@ impl ClaudeEvents {
             }
             "task_progress" => {
                 let progress = js::trim(description);
-                if !progress.is_empty()
-                    && !turn.ignored_tasks.contains(task)
-                    && !self.work(&native).runs(task)
-                {
+                // A workflow's description says little without its snapshot.
+                let telling = workflow::has_snapshot(raw)
+                    || !progress.is_empty() && !self.subagents.is_workflow(task);
+                if telling && !turn.ignored_tasks.contains(task) && !self.work(&native).runs(task) {
                     let change = Change {
                         tool_use,
-                        progress: Some(progress.to_owned()),
+                        progress: (!progress.is_empty()).then(|| progress.to_owned()),
+                        workflow_frame: Some(raw),
                         ..Change::new(task, Status::Running)
                     };
                     self.update_subagent(turn, change);
@@ -1246,6 +1261,7 @@ impl ClaudeEvents {
                 let change = Change {
                     tool_use,
                     result,
+                    workflow_frame: Some(raw),
                     ..Change::new(task, task_outcome(raw))
                 };
                 self.update_subagent(turn, change);
@@ -1360,6 +1376,18 @@ impl ClaudeEvents {
             turn.unresolved_calls.shift_remove(id);
             let task = self.subagents.task_of(turn, id);
             let known = self.find_tool_call(turn, id);
+            // The launch of a workflow says where the run keeps its files.
+            let value = result.output.value();
+            if let Some(task) = &task
+                && let Some(handles) = value.as_ref().and_then(workflow::run_handles)
+            {
+                let change = Change {
+                    tool_use: Some(id),
+                    run_handles: Some(handles),
+                    ..Change::new(task, Status::Running)
+                };
+                self.update_subagent(turn, change);
+            }
             if let (Some(task), None) = (&task, &known) {
                 // An `Agent` call is shown as its subagent only.
                 if result.output.settles_subagent(result.is_error()) {
