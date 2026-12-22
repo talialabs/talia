@@ -61,6 +61,7 @@ export class Calls {
           call.chunks += message.values.length;
           call.status = "streams";
           call.first ??= message.values[0];
+          if (process.env.TALIA_WEB_TRACE) (call.items ??= []).push(...message.values);
         } else if (message._tag === "Exit") {
           const failed = message.exit._tag === "Failure" && !message.exit.cause.every(({ _tag }) => _tag === "Interrupt");
           if (failed) {

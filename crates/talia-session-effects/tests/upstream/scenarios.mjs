@@ -310,6 +310,30 @@ const launched = {
 };
 const long = "Please look at the failing check of the other branch. ".repeat(6);
 
+// A message with chips and a quoted answer, as the web app stores one.
+const chips = {
+  text: "[Assistant quote](t3-citation://v1/env-1/thread%3A1/message%3Aanswer?text=Use+the+queue&start=0&end=13&prefix=&suffix=) like ![shot.png](t3-context://v1/image/img_1) says, see [queue.rs](t3-context://v1/mention/mention_1) [gone](t3-context://v1/skill/skill_gone)",
+  attachments: [
+    { type: "image", id: "thread-1-img-1", name: "shot.png", mimeType: "image/png", sizeBytes: 68 },
+  ],
+  context: {
+    version: 1,
+    records: [
+      {
+        version: 1,
+        contextId: "img_1",
+        label: "shot.png",
+        kind: "image",
+        attachmentId: "thread-1-img-1",
+        name: "shot.png",
+        mimeType: "image/png",
+        sizeBytes: 68,
+      },
+      { version: 1, contextId: "mention_1", label: "queue.rs", kind: "mention", path: "src/queue.rs" },
+    ],
+  },
+};
+
 const steers = [
   { name: "steer" },
   { name: "steer with a model", request: { ...steer, modelSelection: other } },
@@ -388,6 +412,23 @@ const steers = [
       providerThreads: [providerThread({ providerSessionId: "provider-session:2" })],
     }),
   },
+  { name: "steer with chips", records: sent(chips) },
+  {
+    name: "steer with chips from another thread",
+    records: sent({ ...chips, createdBy: "agent", creationSource: "mcp", senderThreadId: "thread:2" }),
+  },
+  {
+    name: "steer with chips from another thread, references preferred",
+    agent: { references: true },
+    records: sent({
+      ...chips,
+      createdBy: "agent",
+      creationSource: "mcp",
+      senderThreadId: "thread:2",
+      text: `${long}[queue.rs](t3-context://v1/mention/mention_1)`,
+    }),
+  },
+  { name: "steer with chips, declined", agent: { steer: "declined" }, records: sent(chips) },
   { name: "steer, declined", agent: { steer: "declined" } },
   {
     name: "steer, declined, everything the message has",

@@ -273,7 +273,7 @@ impl World {
         thread_id: &ThreadId,
         detail: Option<String>,
         native: Option<&ProviderThread>,
-    ) -> Result<(), SessionError> {
+    ) -> Option<SessionError> {
         let mut input = json!({ "providerSessionId": session, "threadId": thread_id });
         if let Some(detail) = detail {
             input["detail"] = json!(detail);
@@ -282,13 +282,11 @@ impl World {
             input["handoffProviderThread"] = json!(native);
         }
         self.call("detach", input);
-        let refused = self.scenario.agent.detach.clone();
-        refused.map_or(Ok(()), |text| {
-            Err(SessionError::Failed {
-                action: "release",
-                id: session.clone(),
-                cause: Some(cause(text)),
-            })
+        let text = self.scenario.agent.detach.clone()?;
+        Some(SessionError::Failed {
+            action: "release",
+            id: session.clone(),
+            cause: Some(cause(text)),
         })
     }
 
@@ -510,7 +508,8 @@ impl Sessions for Live {
         thread_id: &ThreadId,
         detail: Option<String>,
     ) -> Result<(), SessionError> {
-        self.0.detach(id, thread_id, detail, None)
+        let refused = self.0.detach(id, thread_id, detail, None);
+        refused.map_or(Ok(()), Err)
     }
     async fn detach_for_handoff(
         &self,
@@ -519,7 +518,8 @@ impl Sessions for Live {
         detail: Option<String>,
         provider_thread: &ProviderThread,
     ) -> Result<(), SessionError> {
-        self.0.detach(id, thread_id, detail, Some(provider_thread))
+        let refused = self.0.detach(id, thread_id, detail, Some(provider_thread));
+        refused.map_or(Ok(()), Err)
     }
     async fn hold_for_turn(
         &self,

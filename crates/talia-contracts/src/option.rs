@@ -1,17 +1,21 @@
-//! Effect's `Option` on the wire.
+//! `Schema.Option`: an Effect `Option`, which is an object on the wire and
+//! never `null`.
+//!
+//! ```json
+//! { "_tag": "Some", "value": 3 }
+//! { "_tag": "None" }
+//! ```
 
+use serde::ser::SerializeStruct;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// A `Schema.Option(T)`.
-///
-/// It is not a nullable value on the wire: it is `{"_tag":"Some","value":x}` or
-/// `{"_tag":"None"}`. Fields upstream declares with `NullOr` or as optional keys
-/// are plain `Option<T>` in the generated code; only `Schema.Option` uses this.
+/// An `Option` that keeps Effect's tagged form. `Some` of a `null` stays apart
+/// from `None`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct EffectOption<T>(pub Option<T>);
 
 impl<T> EffectOption<T> {
-    /// The value as a standard `Option`.
+    #[must_use]
     pub fn into_option(self) -> Option<T> {
         self.0
     }
@@ -24,32 +28,39 @@ impl<T> From<Option<T>> for EffectOption<T> {
 }
 
 impl<T> From<EffectOption<T>> for Option<T> {
-    fn from(value: EffectOption<T>) -> Self {
-        value.0
+    fn from(option: EffectOption<T>) -> Self {
+        option.0
     }
-}
-
-#[derive(Serialize, Deserialize)]
-#[serde(tag = "_tag")]
-enum Wire<T> {
-    Some { value: T },
-    None,
 }
 
 impl<T: Serialize> Serialize for EffectOption<T> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let fields = 1 + usize::from(self.0.is_some());
+        let mut object = serializer.serialize_struct("Option", fields)?;
         match &self.0 {
-            Some(value) => Wire::Some { value }.serialize(serializer),
-            None => Wire::<&T>::None.serialize(serializer),
+            Some(value) => {
+                object.serialize_field("_tag", "Some")?;
+                object.serialize_field("value", value)?;
+            }
+            None => object.serialize_field("_tag", "None")?,
         }
+        object.end()
     }
+}
+
+/// The two shapes, for reading.
+#[derive(Deserialize)]
+#[serde(tag = "_tag")]
+enum Tagged<T> {
+    Some { value: T },
+    None,
 }
 
 impl<'de, T: Deserialize<'de>> Deserialize<'de> for EffectOption<T> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Ok(Self(match Wire::<T>::deserialize(deserializer)? {
-            Wire::Some { value } => Some(value),
-            Wire::None => None,
+        Ok(Self(match Tagged::deserialize(deserializer)? {
+            Tagged::Some { value } => Some(value),
+            Tagged::None => None,
         }))
     }
 }

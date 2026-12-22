@@ -374,7 +374,7 @@ impl Start {
         let message = unsent_message.unwrap_or(&self.message);
 
         self.check_message(message).await?;
-        self.check_supported(message).await?;
+        self.check_supported().await?;
         let policy = self.policy().await?;
         self.still_starting().await?;
         self.end_abandoned_turns().await?;
@@ -767,7 +767,7 @@ impl Start {
         let stored = &self.provider_thread;
         let mut run = self.run().clone();
         let mut thread = loaded.clone();
-        thread.context_usage = self.context_usage(loaded);
+        thread.context_usage = self.context_usage(loaded).into();
         thread.id = stored.id.clone();
         thread.driver = session.driver().clone();
         thread.provider_instance_id = run.provider_instance_id.clone();

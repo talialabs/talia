@@ -10,13 +10,17 @@ What the server does to a live session after a command was stored.
   events, then sends `thread.background-work.settle`. An agent that does not
   confirm gets `thread.interrupt.unresponsive` instead. Also stops one of the
   agent's own subagents.
-- `provider-turn.steer`: a message for the turn that runs. When the turn has
-  completed or the agent declines, `message.dispatch` queues it as a turn of its
-  own; other failures are repeated. Results of delegated tasks are sent only
+- `provider-turn.steer`: a message for the turn that runs, with its chips and
+  quoted answers written out (`talia_rules::project_composer_context_for_provider`).
+  When the turn has completed or the agent declines, `message.dispatch` queues
+  it as a turn of its own; other failures are repeated. Results of delegated tasks are sent only
   while the parent still waits for them, then `notification.delivery.accept`.
 - `provider-session.apply-model-selection` and
   `provider-session.apply-thread-title`: only for a live session whose
   `SessionFeatures` say it can. Others get it with their next turn.
+- `provider-session.detach`: a thread leaves its session. When a waiting run is to
+  take the thread over and the session does not let go, that run fails with a
+  message instead of running beside it.
 - `runtime-request.respond`: permission answers and questions. When the last
   attempt fails it sends `runtime-request.delivery.fail`.
 - `SessionEffects` registers all of it.
@@ -33,9 +37,6 @@ What the server does to a live session after a command was stored.
 
 - Tokens of the MCP server (`McpCredentials`, optional): `provider-session.detach` revokes them when the
   thread is archived or deleted, but no crate gives any out yet.
-- Links to attached context (`projectComposerContextForProvider`). A steer with
-  one starts a turn of its own instead, and `talia-turn-start` refuses that with
-  a message.
 - Notes of MCP apps (`McpAppModelContext`): a steer carries none.
 - Nothing provides `ManagedCeiling`, `InstanceModes`, `ThreadFolders` or
   `ForgeEnvironment` yet. The policy treats them as absent: no managed limit,

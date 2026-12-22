@@ -1,13 +1,24 @@
-//! One turn with the installed `claude` through the driver, as the server runs
-//! it. It talks to the real API with this machine's login and costs a little.
+//! Turns with the installed `claude` through the driver, as the server runs
+//! them. It talks to the real API with this machine's login and costs a little.
 //!
 //! ```sh
 //! cargo run -p talia-claude --example live -- <empty folder> [prompt]
+//! cargo run -p talia-claude --example live -- <empty folder> --stop
 //! ```
+//!
+//! The first form runs one turn. `--stop` interrupts a turn during a command,
+//! asks about it in the next one, leaves a third one behind as a server that
+//! restarts does, and lets a new session resume it.
+//!
+//! Not to be run as it is: it uses whatever Claude configuration the
+//! environment names, with its hooks, plugins and MCP servers. A run needs a
+//! `CLAUDE_CONFIG_DIR` that holds a login only, `--strict-mcp-config
+//! --setting-sources project` as launch arguments, and a check that `init` lists
+//! no MCP servers and no plugins. The last two are not built.
 //!
 //! The model is `claude-haiku-5-5`, or `TALIA_LIVE_MODEL`.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::de::DeserializeOwned;
@@ -15,6 +26,7 @@ use serde_json::{Value, json};
 use talia_claude::settings::Places;
 use talia_claude::{ClaudeFactory, Host};
 use talia_kernel::DriverFactory;
+use talia_model::{ModelSelection, ProviderThread, ProviderTurnId};
 use talia_prims::{SystemClock, SystemRandom, Uuids};
 use talia_provider::*;
 
@@ -22,6 +34,187 @@ type Failure = Box<dyn std::error::Error + Send + Sync>;
 
 fn read<T: DeserializeOwned>(value: Value) -> Result<T, Failure> {
     Ok(serde_json::from_value(value)?)
+}
+
+/// The parts that stay the same for all sessions and turns.
+struct Live {
+    adapter: Arc<dyn ProviderAdapter>,
+    selection: ModelSelection,
+    policy: RuntimePolicy,
+    turns: i64,
+}
+
+struct Open {
+    runtime: Arc<dyn SessionRuntime>,
+    events: AdapterEvents,
+    thread: ProviderThread,
+}
+
+/// When to stop reading the events of a turn.
+#[derive(Clone, Copy, PartialEq)]
+enum Until {
+    End,
+    /// A command runs.
+    Command,
+}
+
+impl Live {
+    fn new(folder: &Path) -> Result<Self, Failure> {
+        let model = std::env::var("TALIA_LIVE_MODEL");
+        let model = model.unwrap_or_else(|_| "claude-haiku-5-5".to_owned());
+        let home = PathBuf::from(std::env::var_os("HOME").ok_or("HOME is not set")?);
+        let clock = Arc::new(SystemClock::new());
+        let env = talia_kernel::Env {
+            clock: clock.clone(),
+            uuids: Arc::new(Uuids::new(Arc::new(SystemRandom), clock)),
+        };
+        let places = Places {
+            home,
+            managed: "/etc/claude-code".into(),
+        };
+        let attachments = folder.join("attachments");
+        let host = Host::new(env, Arc::new(SystemRandom), places, attachments);
+        Ok(Self {
+            adapter: ClaudeFactory::new(host).adapter(&read(json!("claudeAgent"))?, &json!({}))?,
+            selection: read(json!({"instanceId": "claudeAgent", "model": model}))?,
+            policy: RuntimePolicy {
+                runtime_mode: read(json!("full-access"))?,
+                interaction_mode: read(json!("default"))?,
+                cwd: Some(folder.display().to_string()),
+                approval_policy: None,
+                sandbox_policy: None,
+                max_runtime_mode: None,
+                workspace: None,
+                environment: Default::default(),
+            },
+            turns: 0,
+        })
+    }
+
+    async fn open(&self, known: Option<ProviderThread>) -> Result<Open, Failure> {
+        let session = self.adapter.open_session(OpenSession {
+            thread_id: read(json!("live-thread"))?,
+            provider_session_id: read(json!("live-session"))?,
+            model_selection: self.selection.clone(),
+            runtime_policy: self.policy.clone(),
+            allow_prompt_suggestions: false,
+            background_compaction: false,
+            resume_from: None,
+            initial_native_thread_id: None,
+            item_identity_v2: false,
+        });
+        let OpenAdapterSession { runtime, events } = session.await?;
+        let thread = match known {
+            None => runtime.ensure_thread(EnsureThread {
+                thread_id: read(json!("live-thread"))?,
+                title: Some("Live check".to_owned()),
+                model_selection: self.selection.clone(),
+                runtime_policy: self.policy.clone(),
+                provider_session_id: None,
+                existing: None,
+                force_new: false,
+            }),
+            Some(thread) => runtime.resume_thread(ResumeThread {
+                provider_thread: thread,
+                thread_id: Some(read(json!("live-thread"))?),
+                model_selection: Some(self.selection.clone()),
+                runtime_policy: Some(self.policy.clone()),
+                imported_native_session: false,
+                restart_continuation_run: None,
+            }),
+        }
+        .await?;
+        Ok(Open {
+            runtime,
+            events,
+            thread,
+        })
+    }
+
+    async fn start(&mut self, open: &Open, prompt: &str, resume: bool) -> Result<(), Failure> {
+        self.turns += 1;
+        let number = self.turns;
+        println!("--- turn {number}: {prompt:?}");
+        let thread = &open.thread;
+        let turn = StartTurn {
+            app_thread: read(json!({
+                "id": "live-thread", "createdBy": "user", "creationSource": "web",
+                "projectId": "live-project", "title": "Live check",
+                "providerInstanceId": "claudeAgent", "modelSelection": self.selection,
+                "runtimeMode": "full-access", "interactionMode": "default",
+                "branch": null, "worktreePath": null, "activeProviderThreadId": thread.id,
+                "lineage": {
+                    "parentThreadId": null, "relationshipToParent": null,
+                    "rootThreadId": "live-thread",
+                },
+                "forkedFrom": null, "createdAt": thread.created_at,
+                "updatedAt": thread.created_at, "archivedAt": null, "settledOverride": null,
+                "settledAt": null, "lastVisitedAt": null, "deletedAt": null,
+            }))?,
+            thread_id: read(json!("live-thread"))?,
+            run_id: read(json!(format!("live-run-{number}")))?,
+            run_ordinal: number,
+            native_thread_has_turns: None,
+            provider_turn_ordinal: number,
+            restart_continuation_of: None,
+            resume,
+            attempt_id: read(json!(format!("live-attempt-{number}")))?,
+            root_node_id: read(json!(format!("live-node-{number}")))?,
+            provider_thread: thread.clone(),
+            message: TurnMessage {
+                message_id: read(json!(format!("live-message-{number}")))?,
+                text: prompt.to_owned(),
+                attachments: Vec::new(),
+                created_by: "user".into(),
+                creation_source: "web".into(),
+                scheduled_task_id: None,
+                sender_thread_id: None,
+                carried_steers: Vec::new(),
+            },
+            inline_context_length: None,
+            model_selection: self.selection.clone(),
+            runtime_policy: self.policy.clone(),
+            app_context: Vec::new(),
+            agent_feedback: None,
+        };
+        open.runtime.start_turn(turn).await?;
+        Ok(())
+    }
+}
+
+impl Open {
+    /// Prints the events, and returns the id of the turn.
+    async fn follow(&mut self, until: Until) -> Result<Option<ProviderTurnId>, Failure> {
+        let mut id = None;
+        while let Some(event) = self.events.recv().await {
+            match event? {
+                AdapterEvent::MessageUpdated(message) => println!("message: {:?}", message.text),
+                AdapterEvent::ThreadUpdated { thread, .. } => self.thread = *thread,
+                AdapterEvent::TurnItemUpdated { item, .. } => {
+                    let item = serde_json::to_value(item)?;
+                    println!("item: {} {}", item["type"], item["status"]);
+                    let command = item["type"] == "command_execution";
+                    if until == Until::Command && command && item["status"] == "running" {
+                        break;
+                    }
+                }
+                AdapterEvent::TurnTerminal { status, .. } => {
+                    println!("end: {status:?}");
+                    break;
+                }
+                AdapterEvent::TurnUpdated { turn, .. } => {
+                    id = Some(turn.id.clone());
+                    let turn = serde_json::to_value(turn)?;
+                    println!("turn: {} {}", turn["status"], turn["turnTokenUsage"]);
+                }
+                AdapterEvent::SessionUpdated(session) => {
+                    println!("session: {:?}", session.startup_phase);
+                }
+                _ => {}
+            }
+        }
+        Ok(id)
+    }
 }
 
 #[tokio::main]
@@ -32,126 +225,45 @@ async fn main() -> Result<(), Failure> {
     let prompt = prompt
         .as_deref()
         .unwrap_or("Say hello in one short sentence.");
-    let model = std::env::var("TALIA_LIVE_MODEL");
-    let model = model.unwrap_or_else(|_| "claude-haiku-5-5".to_owned());
-    let home = PathBuf::from(std::env::var_os("HOME").ok_or("HOME is not set")?);
+    let mut live = Live::new(&folder)?;
+    let mut open = live.open(None).await?;
+    if prompt != "--stop" {
+        live.start(&open, prompt, false).await?;
+        open.follow(Until::End).await?;
+        open.runtime.close().await;
+        return Ok(());
+    }
 
-    let clock = Arc::new(SystemClock::new());
-    let env = talia_kernel::Env {
-        clock: clock.clone(),
-        uuids: Arc::new(Uuids::new(Arc::new(SystemRandom), clock)),
-    };
-    let places = Places {
-        home,
-        managed: "/etc/claude-code".into(),
-    };
-    let host = Host::new(
-        env,
-        Arc::new(SystemRandom),
-        places,
-        folder.join("attachments"),
-    );
-    let adapter = ClaudeFactory::new(host).adapter(&read(json!("claudeAgent"))?, &json!({}))?;
-    let selection: talia_model::ModelSelection =
-        read(json!({"instanceId": "claudeAgent", "model": model}))?;
-    let policy = RuntimePolicy {
-        runtime_mode: read(json!("full-access"))?,
-        interaction_mode: read(json!("default"))?,
-        cwd: Some(folder.display().to_string()),
-        approval_policy: None,
-        sandbox_policy: None,
-        max_runtime_mode: None,
-        workspace: None,
-        environment: Default::default(),
-    };
-    let session = adapter.open_session(OpenSession {
-        thread_id: read(json!("live-thread"))?,
-        provider_session_id: read(json!("live-session"))?,
-        model_selection: selection.clone(),
-        runtime_policy: policy.clone(),
-        allow_prompt_suggestions: false,
-        background_compaction: false,
-        resume_from: None,
-        initial_native_thread_id: None,
-        item_identity_v2: false,
-    });
-    let OpenAdapterSession {
-        runtime,
-        mut events,
-    } = session.await?;
-    let thread = runtime
-        .ensure_thread(EnsureThread {
-            thread_id: read(json!("live-thread"))?,
-            title: Some("Live check".to_owned()),
-            model_selection: selection.clone(),
-            runtime_policy: policy.clone(),
-            provider_session_id: None,
-            existing: None,
-            force_new: false,
+    let sleep =
+        "Run `sleep 45 && echo pear` in the foreground with your shell tool, then say done.";
+    live.start(&open, sleep, false).await?;
+    let turn = open.follow(Until::Command).await?;
+    // It shows while Claude still writes it.
+    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    let began = std::time::Instant::now();
+    open.runtime
+        .interrupt_turn(InterruptTurn {
+            provider_thread: open.thread.clone(),
+            provider_turn_id: turn.ok_or("no turn")?,
+            request_runtime_restart: false,
         })
         .await?;
-    let turn = StartTurn {
-        app_thread: read(json!({
-            "id": "live-thread", "createdBy": "user", "creationSource": "web",
-            "projectId": "live-project", "title": "Live check",
-            "providerInstanceId": "claudeAgent", "modelSelection": selection,
-            "runtimeMode": "full-access", "interactionMode": "default",
-            "branch": null, "worktreePath": null, "activeProviderThreadId": thread.id,
-            "lineage": {
-                "parentThreadId": null, "relationshipToParent": null,
-                "rootThreadId": "live-thread",
-            },
-            "forkedFrom": null, "createdAt": thread.created_at,
-            "updatedAt": thread.created_at, "archivedAt": null, "settledOverride": null,
-            "settledAt": null, "lastVisitedAt": null, "deletedAt": null,
-        }))?,
-        thread_id: read(json!("live-thread"))?,
-        run_id: read(json!("live-run"))?,
-        run_ordinal: 1,
-        native_thread_has_turns: None,
-        provider_turn_ordinal: 1,
-        restart_continuation_of: None,
-        resume: false,
-        attempt_id: read(json!("live-attempt"))?,
-        root_node_id: read(json!("live-node"))?,
-        provider_thread: thread,
-        message: TurnMessage {
-            message_id: read(json!("live-message"))?,
-            text: prompt.to_owned(),
-            attachments: Vec::new(),
-            created_by: "user".into(),
-            creation_source: "web".into(),
-            scheduled_task_id: None,
-            sender_thread_id: None,
-            carried_steers: Vec::new(),
-        },
-        inline_context_length: None,
-        model_selection: selection,
-        runtime_policy: policy,
-        app_context: Vec::new(),
-        agent_feedback: None,
-    };
-    runtime.start_turn(turn).await?;
-    while let Some(event) = events.recv().await {
-        match event? {
-            AdapterEvent::MessageUpdated(message) => println!("message: {:?}", message.text),
-            AdapterEvent::TurnItemUpdated { item, .. } => {
-                let item = serde_json::to_value(item)?;
-                println!("item: {} {}", item["type"], item["status"]);
-            }
-            AdapterEvent::TurnTerminal { status, .. } => {
-                println!("end: {status:?}");
-                break;
-            }
-            AdapterEvent::TurnUpdated { turn, .. } => {
-                println!("turn: {}", serde_json::to_value(turn)?["status"]);
-            }
-            AdapterEvent::SessionUpdated(session) => {
-                println!("session: {:?}", session.startup_phase);
-            }
-            _ => {}
-        }
-    }
-    runtime.close().await;
+    println!("interrupted in {:?}", began.elapsed());
+    open.follow(Until::End).await?;
+
+    let which = "Which word would that command have printed? Answer with that word only.";
+    live.start(&open, which, false).await?;
+    open.follow(Until::End).await?;
+
+    let again = "Now run `sleep 4 && echo plum` in the foreground, then say which word it printed.";
+    live.start(&open, again, false).await?;
+    open.follow(Until::Command).await?;
+    open.runtime.close().await;
+    println!("the session is closed, as when the server stops");
+
+    let mut open = live.open(Some(open.thread)).await?;
+    live.start(&open, "", true).await?;
+    open.follow(Until::End).await?;
+    open.runtime.close().await;
     Ok(())
 }

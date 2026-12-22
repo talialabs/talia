@@ -411,9 +411,18 @@ const delegated = (more = []) => [
 /** The first message, not sent to the agent yet. */
 const unstarted = (more) => [create(), message(1, more), wait];
 const noContinue = { continueThreadsAfterServerUpdate: false };
+// The first message of a new thread, while its workspace is being prepared.
+const preparing = [
+  create(),
+  message(1, {
+    dispatchMode: { type: "defer_start", workspaceStrategy: { type: "root" } },
+  }),
+  wait,
+];
 
 /** Kills the server there; `orderly` cases stop it as a signal does. */
 const killed = {
+  "killed-preparing": { prepare: preparing },
   "killed-running": { prepare: busy },
   "killed-running-no-continue": { settings: noContinue, prepare: busy },
   "killed-running-project-off": {
@@ -709,7 +718,11 @@ const killed = {
     send: [one, two],
     prepare: delegated([
       records(({ item }) => [
-        item("stop", "run_interrupt_request", { status: "completed", completedAt: time }),
+        item("stop", "run_interrupt_request", {
+          status: "completed",
+          completedAt: time,
+          message: "Stop",
+        }),
       ]),
     ]),
   },
@@ -773,6 +786,7 @@ const killed = {
 };
 
 const orderly = {
+  "orderly-preparing": { prepare: preparing },
   "orderly-running": { prepare: busy },
   "orderly-running-no-continue": { settings: noContinue, prepare: busy },
   "orderly-approval": { prepare: [...busy, ask(), wait] },
