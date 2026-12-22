@@ -105,8 +105,16 @@ const LOOKS = {
       await accountRow(page).getByRole("button", { name: action, exact: true }).click();
     },
     signedIn: (page) => accountRow(page).getByText(/^Signed in/).waitFor({ timeout: 30_000 }),
+    /** An answer that a question offers, and the button that sends all answers. */
+    offered: (page, answer) => page.getByRole("button", { name: new RegExp(`^${answer}`) }),
+    submitAnswers: (page) => page.getByRole("button", { name: /^Submit/ }).click(),
+    /** What the conversation says of a context that was made shorter. */
+    compacted: "Context compacted",
   },
   redesign: {
+    offered: (page, answer) => page.getByRole("radio", { name: new RegExp(answer) }),
+    submitAnswers: (page) => page.getByRole("button", { name: /^Submit answers/ }).click(),
+    compacted: "Compacted",
     chooseProvider: (page, name) => page.getByRole("button", { name: `Configure ${name}`, exact: true }).click(),
     signInPart: (page) => page.getByRole("dialog", { name: /^(Sign in to|Connect) / }),
     /** In a dialog, which stays open when a sign-in fails. */
@@ -1224,11 +1232,11 @@ async function codexQuestions(walk) {
   await page.getByText("Which color?").first().waitFor();
   await settle(800);
   await shoot("codex-question");
-  await page.getByRole("button", { name: /^Blue/ }).click();
+  await LOOKS[walk.look].offered(page, "Blue").click();
   await page.getByText("Anything else?").last().waitFor();
   await composer(page).click();
   await composer(page).pressSequentially("No, thanks");
-  await page.getByRole("button", { name: /^Submit/ }).click();
+  await LOOKS[walk.look].submitAnswers(page);
   await said(page, "No, thanks").waitFor();
   await settle();
   await shoot("codex-question-answered");
@@ -1252,7 +1260,7 @@ async function codexCompact(walk) {
   await shoot("codex-commands");
   await empty(page);
   await send(page, "/compact");
-  await said(page, "Context compacted").waitFor();
+  await said(page, LOOKS[walk.look].compacted).waitFor();
   await settle();
   await shoot("codex-compacted");
 }
