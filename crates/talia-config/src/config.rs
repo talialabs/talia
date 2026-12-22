@@ -56,6 +56,15 @@ impl Config {
             .await
     }
 
+    /// The first part's reason to answer with no config at all.
+    pub(crate) fn readable(&self, session: &ClientSession, input: &Value) -> Result<(), RpcError> {
+        let mut parts = self.parts.get().0.iter();
+        match parts.find_map(|part| part.refusal(session, input)) {
+            Some(refusal) => Err(refusal),
+            None => Ok(()),
+        }
+    }
+
     /// Every field, the parts' own replacing the empty ones.
     pub(crate) async fn current(
         &self,
@@ -156,6 +165,7 @@ impl Streaming for ConfigStream {
                 .iter()
                 .map(|part| part.events(&request.session, &request.payload)),
         );
+        config.readable(&request.session, &request.payload)?;
         let mut current = config
             .current(&request.session, &request.payload)
             .await
