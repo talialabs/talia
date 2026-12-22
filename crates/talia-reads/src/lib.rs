@@ -4,6 +4,7 @@
 //!
 //! Every read is one snapshot of the database.
 
+mod attachments;
 mod command_runs;
 mod control;
 mod error;
@@ -95,6 +96,18 @@ impl Reads for SqlReads {
         let (thread_id, run_id) = (thread_id.clone(), run_id.clone());
         self.read(move |conn| control::is_run_shown_by_live_fork(conn, &thread_id, &run_id))
             .await
+    }
+
+    async fn thread_attachment_ids(
+        &self,
+        thread_id: &ThreadId,
+        include_shown_by_live_fork: bool,
+    ) -> Result<Vec<String>, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| {
+            attachments::thread_attachment_ids(conn, &thread_id, include_shown_by_live_fork)
+        })
+        .await
     }
 
     async fn turn_item(

@@ -28,6 +28,12 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
 - The intake: uploads on messages, queued edits and question answers (with the
   paths written into answers), guest messages' files, `/logout` edits without
   `providers:manage`, and the refusal of a turned-off provider.
+- The effect `attachment.cleanup` (`cleanup.rs`): removes the named files and
+  the extracted text beside them, only directly inside the attachments folder (a
+  link goes, not its target). What a deleted thread names is decided when it is
+  deleted (`Reads::thread_attachment_ids`, upstream's rule: not what a live fork
+  shows); an edited queued message's dropped files stay if the thread still
+  names them.
 - `talia_web::around_routes`, a middleware with CORS and compression for the routes of other features. `talia-server`
   has to apply it, or their `OPTIONS` requests are refused. Of the bodies without a length it compresses only
   JSON; anything else, an event stream say, passes as it is.

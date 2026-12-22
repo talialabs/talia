@@ -13,6 +13,9 @@ Each call is one snapshot.
   (`support.rs` names the others).
 - Turn start, the recovery thread list and recovery records, and the outbox
   reads.
+- `thread_attachment_ids` (`attachments.rs`), compared with upstream in
+  `tests/it/attachments.rs` on the rows that `talia-log`'s
+  `tests/upstream/purge.mjs` records.
 
 SQL is upstream's, with its `INDEXED BY` hints. The partial indexes need the
 same expressions, so do not tidy them.

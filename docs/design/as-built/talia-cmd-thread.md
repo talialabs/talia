@@ -25,7 +25,6 @@ threads, thread groups turned on, and a run held `waiting` for its checkpoint wh
 - `metadata.update` with `linkedPullRequest` or `continuation`, and archiving a thread with a guest
   share, are refused as not available.
 - A model or provider change does not look for a rollback still pending.
-- Deleting does not collect render artifacts or keep attachments a fork still shows.
 
 ## Needs from others
 

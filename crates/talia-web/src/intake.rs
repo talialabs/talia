@@ -15,7 +15,7 @@ use talia_contracts::OrchestrationV2RuntimeRequestResponseCapability as Capabili
 use talia_contracts::{GuestMessageId, ThreadGuestMessageStatus};
 use talia_kernel::{
     Cause, CommandIntake, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, EventSink,
-    Reads, SettingsReader, cause,
+    OrchestrationRegistry as _, Reads, SettingsReader, cause,
 };
 use talia_model::{
     ClientCommand, Command, CommandId, EventBody, ProviderInstanceId, RecordField, RunStatus,
@@ -23,6 +23,7 @@ use talia_model::{
 };
 
 use crate::claims;
+use crate::cleanup::AttachmentCleanup;
 
 /// Provides the [`CommandIntake`].
 pub struct IntakeFeature;
@@ -42,6 +43,12 @@ impl Feature for IntakeFeature {
             settings: app.wants::<dyn SettingsReader>(),
         };
         app.provides::<dyn CommandIntake>(Arc::new(intake));
+        // What claimed a file also lets it go.
+        let cleanup = AttachmentCleanup {
+            reads: app.needs::<dyn Reads>(),
+            options: app.needs::<ServerOptions>(),
+        };
+        app.effect("attachment.cleanup", Arc::new(cleanup));
     }
 }
 

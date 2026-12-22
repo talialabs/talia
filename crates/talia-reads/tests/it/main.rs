@@ -1,3 +1,4 @@
+mod attachments;
 mod built;
 mod filter;
 mod nested;
