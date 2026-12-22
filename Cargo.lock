@@ -2873,6 +2873,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-devices"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "base64",
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "regex",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-app",
+ "talia-contracts",
+ "talia-contracts-rpc",
+ "talia-git",
+ "talia-json",
+ "talia-kernel",
+ "talia-prims",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "talia-editors"
 version = "0.0.0"
 dependencies = [
@@ -3749,6 +3783,7 @@ dependencies = [
  "talia-config",
  "talia-contracts",
  "talia-contracts-rpc",
+ "talia-devices",
  "talia-editors",
  "talia-engine",
  "talia-files",
@@ -3784,6 +3819,7 @@ dependencies = [
  "talia-settlement",
  "talia-shell",
  "talia-sign-ins",
+ "talia-speech",
  "talia-storage",
  "talia-store",
  "talia-telemetry",
@@ -3960,6 +3996,40 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
+ "url",
+]
+
+[[package]]
+name = "talia-speech"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "base64",
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "icu_normalizer",
+ "regex",
+ "rustls",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-auth",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-prims",
+ "talia-settings",
+ "tempfile",
+ "tokio",
+ "tokio-tungstenite",
+ "tokio-util",
+ "tower-service",
+ "tracing",
  "url",
 ]
 
