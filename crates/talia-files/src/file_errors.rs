@@ -30,6 +30,8 @@ pub(crate) enum FileError {
     NotFile { resolved: String },
     /// `WorkspaceBinaryFileError`.
     Binary { resolved: String },
+    /// `UnknownWorkspaceError`, already encoded.
+    UnknownWorkspace(Value),
 }
 
 impl FileError {
@@ -41,12 +43,12 @@ impl FileError {
         fields.insert("cwd".to_owned(), cwd.into());
         fields.insert("relativePath".to_owned(), relative_path.into());
         let mut put = |name: &str, value: &str| fields.insert(name.to_owned(), value.into());
-        let (name, message, cause) = match self {
+        let cause = match self {
             Self::OutsideRoot => {
                 put("failure", "workspace_path_outside_root");
-                (
+                defect(
                     "WorkspacePathOutsideRootError",
-                    format!(
+                    &format!(
                         "Workspace file path must be relative to the project root: {relative_path}"
                     ),
                     None,
@@ -63,9 +65,9 @@ impl FileError {
                 put("resolvedPath", &resolved);
                 put("operation", operation);
                 put("operationPath", &at);
-                (
+                defect(
                     "WorkspaceFileSystemOperationError",
-                    format!(
+                    &format!(
                         "Workspace file operation '{operation}' failed at '{at}' for resolved path '{resolved}' (requested as '{relative_path}' in '{cwd}')."
                     ),
                     Some(cause),
@@ -78,9 +80,9 @@ impl FileError {
                 put("failure", "resolved_path_outside_root");
                 put("resolvedPath", &resolved);
                 put("resolvedWorkspaceRoot", &resolved_root);
-                (
+                defect(
                     "WorkspaceFilePathEscapeError",
-                    format!(
+                    &format!(
                         "Workspace file '{relative_path}' resolves outside workspace root '{cwd}': {resolved}"
                     ),
                     None,
@@ -89,9 +91,9 @@ impl FileError {
             Self::NotFile { resolved } => {
                 put("failure", "path_not_file");
                 put("resolvedPath", &resolved);
-                (
+                defect(
                     "WorkspacePathNotFileError",
-                    format!(
+                    &format!(
                         "Workspace path '{relative_path}' in '{cwd}' is not a file: {resolved}"
                     ),
                     None,
@@ -100,20 +102,24 @@ impl FileError {
             Self::Binary { resolved } => {
                 put("failure", "binary_file");
                 put("resolvedPath", &resolved);
-                (
+                defect(
                     "WorkspaceBinaryFileError",
-                    format!(
+                    &format!(
                         "Workspace file '{relative_path}' in '{cwd}' is binary and cannot be previewed as text."
                     ),
                     None,
                 )
+            }
+            Self::UnknownWorkspace(refusal) => {
+                put("failure", "workspace_path_outside_root");
+                refusal
             }
         };
         fields.insert(
             "message".to_owned(),
             format!("Failed to {verb} workspace file '{relative_path}' in '{cwd}'.").into(),
         );
-        fields.insert("cause".to_owned(), defect(name, &message, cause));
+        fields.insert("cause".to_owned(), cause);
         Value::Object(fields)
     }
 }

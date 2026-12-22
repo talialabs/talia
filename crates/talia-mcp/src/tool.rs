@@ -1,6 +1,6 @@
 //! How a feature adds a tool.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -9,6 +9,8 @@ use serde_json::{Map, Value, json};
 use talia_app::Registry;
 
 use crate::caller::Caller;
+use crate::catalogue::DEFINITIONS;
+use crate::exposure::{TOOL_CALL, TOOL_SEARCH};
 
 /// One call of a tool.
 #[derive(Clone, Debug)]
@@ -100,6 +102,25 @@ where
 /// The tools features added, by name.
 #[derive(Default)]
 pub struct Tools(pub(crate) HashMap<&'static str, Arc<dyn Tool>>);
+
+impl Tools {
+    /// Whether agents can be told of it: it is built and what it needs is
+    /// there. `tool_search` and `tool_call` are the endpoint's own.
+    pub(crate) fn offers(&self, name: &str) -> bool {
+        name == TOOL_SEARCH
+            || name == TOOL_CALL
+            || self.0.get(name).is_some_and(|tool| tool.is_available())
+    }
+
+    /// Upstream's tools that are not offered.
+    pub(crate) fn missing(&self) -> BTreeSet<&'static str> {
+        DEFINITIONS
+            .iter()
+            .map(|definition| definition.name.as_str())
+            .filter(|name| !self.offers(name))
+            .collect()
+    }
+}
 
 /// Adds one of upstream's tools. Its description, schemas and who sees it are
 /// in the crate's catalogue already; a tool is only listed once it is added.

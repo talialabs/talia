@@ -11,6 +11,7 @@ engine commits, and checks receipts, mode limits and the mode ceiling before it 
 | `queue.rs` | the run waits behind an active one |
 | `steer.rs` | the message joins the running turn, or stops it and goes on as the run's next attempt |
 | `queued.rs`, `queued/` | what a person does with a queued message: `promote.rs`, `cancel.rs`, `edit.rs`, `reorder.rs`, `resume.rs` |
+| `moved.rs` | the run goes on with another provider instance |
 | `goals.rs` | which agents run `/goal` themselves |
 | `ask.rs` | reads and questions to agents that several of these need |
 | `records.rs` | run, attempt, node, scope and message of a new run, shared by both |
@@ -27,6 +28,10 @@ own model, held queues, the order of agents, a failed worktree setup. The first 
 Services are all `wants`. Without `AdapterCatalog` or `PolicyResolver` every message is refused.
 `Sessions` answers whether a session still has background work, `QueueControl::start_after_rewind`
 which queued run goes first, `WorkspaceHolds` whether a worktree is still being set up.
+
+Another provider instance, also on a started conversation or for a turn that restarts there, and the
+first message of an imported thread: the kernel port `ContextHandoffs` (`talia-cmd-fork`) says what
+becomes of the session and gives the handoff. Without the port these are refused.
 
 A message to a thread whose worktree is being made waits for it before the thread's lock is taken
 (`CommandHandler::before_locks`), and is refused when a launch without a message could not make it
@@ -57,8 +62,7 @@ the named one, through `QueueControl`. `queued-run.start` refuses a disabled age
 
 ## Refused, "… is not available on this server yet"
 
-- Context for a new run: forks, merge-backs, another provider on a started conversation (also when the
-  running turn would restart there), imported history without a native thread (T28).
+- The first run of a forked thread, and a run after a merge back (rest of T28).
 - Notifications, delegated results, continuation after a restart or a usage limit, plans,
   `outputSchema`, guest messages, compaction before the cache expires.
 - A message to a delegated thread that already gave its result (upstream makes it a new task).
@@ -73,7 +77,7 @@ Different from upstream without a refusal:
 
 ## Proof
 
-`tests/upstream/regenerate.sh` runs `cases.mjs` and `queued.mjs` through `tools/upstream-decide`. The tests compare
+`tests/upstream/regenerate.sh` runs `cases.mjs`, `switched.mjs` and `queued.mjs` through `tools/upstream-decide`. The tests compare
 every event with its id, every effect and every error. The big read of a decision must be the read
 upstream made and is answered with upstream's rows, so a decision that needs a row upstream left out
 fails. Goals and answers run `talia-cmd-control`'s handler too. `talia-server`'s `first_turn` sends a
