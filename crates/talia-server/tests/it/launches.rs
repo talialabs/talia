@@ -304,6 +304,15 @@ fn as_just_begun(answer: &mut Value) {
     }
 }
 
+/// git lists worktrees by the names of their folders, which are drawn by lot.
+fn in_one_order(output: &mut Value) {
+    if let Some(text) = output.as_str() {
+        let mut blocks: Vec<&str> = text.split("\n\n").collect();
+        blocks.sort_unstable();
+        *output = json!(blocks.join("\n\n"));
+    }
+}
+
 /// The places where two values differ.
 fn differences(at: &str, ours: &Value, theirs: &Value, found: &mut Vec<String>) {
     match (ours, theirs) {
@@ -391,6 +400,11 @@ async fn plays(name: &str) {
             // Counts what the scripted `claude` of each side wrote before.
             for answer in [&mut seen, &mut expected] {
                 without_counts(&mut answer["value"]);
+            }
+        }
+        if step["out"].is_string() {
+            for answer in [&mut seen, &mut expected] {
+                in_one_order(answer);
             }
         }
         let before = found.len();
