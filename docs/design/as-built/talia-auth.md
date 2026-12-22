@@ -60,10 +60,9 @@ Each of these is refused, never half accepted:
   Known devices are listed and can be revoked.
 - MCP OAuth, cloud accounts, development token, desktop mode, managed policy.
 
-For others to do: `queued-run.edit` with the text `/logout` and no `attachments`
-signs the provider out if the queued message has none. Only the handler of the
-command knows that, so it must ask for `providers:manage`
-(`ThreadMessageIntake.ts:117`).
+`queued-run.edit` with the text `/logout` and no `attachments` signs the
+provider out if the queued message has none. `authorize` cannot see that;
+the `CommandIntake` of `talia-web` asks for `providers:manage` there.
 
 A payload `authorize` cannot read is answered with `RpcError::Die`. Upstream
 fails earlier, when it decodes the request.

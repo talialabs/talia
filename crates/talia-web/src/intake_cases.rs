@@ -1,0 +1,385 @@
+//! The intake against what upstream's `ThreadMessageIntake.dispatchCommand`
+//! did with the same commands, records and files (`tests/upstream/intake.mjs`).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use serde_json::{Value, json};
+use talia_app::{ClientSession, Need, ServerOptions, Want};
+use talia_contracts::ServerSettings;
+use talia_kernel::testing::{FakeReads, FakeSink};
+use talia_kernel::{
+    CommandIntake as _, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, EventSink,
+    KeyedLocks, Reads, RejectedCommand, SettingsReader, ThreadGuard,
+};
+use talia_model::{
+    Command, Event, EventBody, EventDraft, EventId, StoredEvent, ThreadId, ThreadRecords,
+    Timestamp,
+};
+use talia_prims::{ManualClock, SeededRandom, Uuids};
+
+use crate::intake::Intake;
+
+const AT: &str = "1970-01-01T00:00:00.000Z";
+const THREAD: &str = "thread:a";
+
+fn parsed<T: serde::de::DeserializeOwned>(value: Value) -> T {
+    serde_json::from_value(value).expect("a record")
+}
+
+fn selection() -> Value {
+    json!({"instanceId": "claudeAgent", "model": "claude-sonnet-4-6"})
+}
+
+/// What upstream's stand-in answered its reads with, as whole records.
+fn records(case: &Value) -> ThreadRecords {
+    let said = &case["records"];
+    let guest = said.get("guest").map(|message| {
+        let mut message = message.clone();
+        message["text"] = json!("x");
+        message["submittedAt"] = json!(AT);
+        json!({"id": "share-1", "host": "h", "createdAt": AT, "expiresAt": AT,
+            "guestName": null, "messages": [message]})
+    });
+    let mut thread = json!({
+        "createdBy": "user", "creationSource": "web", "id": THREAD, "projectId": "project-a",
+        "title": "A thread", "providerInstanceId": "claudeAgent", "modelSelection": selection(),
+        "runtimeMode": "full-access", "interactionMode": "default", "branch": null,
+        "worktreePath": null, "activeProviderThreadId": null,
+        "lineage": {"parentThreadId": null, "relationshipToParent": null, "rootThreadId": THREAD},
+        "forkedFrom": null, "createdAt": AT, "updatedAt": AT, "archivedAt": null,
+        "settledOverride": null, "settledAt": null, "lastVisitedAt": null,
+        "deletedAt": (said["deleted"] == true).then_some(AT),
+    });
+    if let Some(guest) = guest {
+        thread["guestShare"] = guest;
+    }
+    let mut records = ThreadRecords::of(parsed(thread));
+    for run in said["runs"].as_array().into_iter().flatten() {
+        records.runs.push(parsed(json!({
+            "id": run["id"], "threadId": THREAD, "ordinal": 1,
+            "providerInstanceId": "claudeAgent", "modelSelection": selection(),
+            "providerThreadId": null, "userMessageId": run["userMessageId"], "rootNodeId": null,
+            "activeAttemptId": null, "status": "queued", "requestedAt": AT, "startedAt": null,
+            "completedAt": null, "checkpointId": null, "contextHandoffId": null,
+        })));
+    }
+    for request in said["requests"].as_array().into_iter().flatten() {
+        let capability = if request["capability"] == "message" {
+            json!({"type": "message"})
+        } else {
+            json!({"type": "live", "providerSessionId": "session-1"})
+        };
+        records.runtime_requests.push(parsed(json!({
+            "id": request["id"], "nodeId": "node-1", "providerTurnId": null,
+            "nativeRequestRef": null, "kind": "user_input", "status": "pending",
+            "responseCapability": capability, "createdAt": AT, "resolvedAt": null,
+        })));
+    }
+    for message in said["messages"].as_array().into_iter().flatten() {
+        records
+            .messages
+            .push(stored_message(&message["id"], &message["attachments"]));
+    }
+    records
+}
+
+fn stored_message(id: &Value, attachments: &Value) -> talia_model::Message {
+    parsed(json!({
+        "createdBy": "user", "creationSource": "web", "id": id, "threadId": THREAD,
+        "runId": null, "nodeId": null, "role": "user", "text": "x", "attachments": attachments,
+        "streaming": false, "createdAt": AT, "updatedAt": AT,
+    }))
+}
+
+fn stored(body: EventBody) -> Arc<StoredEvent> {
+    let at = Timestamp::parse(AT).expect("a time");
+    let thread = ThreadId::new(THREAD).expect("an id");
+    let id = EventId::new("event-1").expect("an id");
+    let event: Event = EventDraft::new(thread, at, body).with_id(id);
+    Arc::new(StoredEvent {
+        sequence: 1,
+        command_id: None,
+        event,
+    })
+}
+
+/// Records each command and answers as the case says.
+struct Engine {
+    case: Value,
+    dispatched: Mutex<Vec<Value>>,
+    locks: KeyedLocks<ThreadId>,
+}
+
+impl Engine {
+    /// The events upstream's stand-in answered with.
+    fn events(&self, command: &Value) -> Vec<Arc<StoredEvent>> {
+        let outcome = &self.case["outcome"];
+        let earlier = &self.case["earlier"];
+        if outcome == "unanswered" {
+            return Vec::new();
+        }
+        if command["type"] == "runtime-request.respond" {
+            let files = if outcome == "replay" {
+                json!({ "q1": earlier })
+            } else {
+                command["attachmentsByQuestionId"].clone()
+            };
+            let item = json!({
+                "type": "user_input_request", "id": "item-1", "threadId": THREAD,
+                "runId": null, "nodeId": null, "providerThreadId": null,
+                "providerTurnId": null, "nativeItemRef": null, "parentItemId": null,
+                "ordinal": 1, "status": "completed", "title": null, "startedAt": null,
+                "completedAt": null, "updatedAt": AT, "requestId": command["requestId"],
+                "questions": [],
+                "questionAnswer": {"requestId": command["requestId"], "answers": {},
+                    "attachmentsByQuestionId": files},
+            });
+            return vec![stored(EventBody::TurnItemUpdated(Box::new(parsed(item))))];
+        }
+        let attachments = match &command["attachments"] {
+            _ if outcome == "replay" => earlier.clone(),
+            Value::Null => json!([]),
+            given => given.clone(),
+        };
+        let message = stored_message(&json!("message-1"), &attachments);
+        vec![stored(EventBody::MessageUpdated(Box::new(message)))]
+    }
+}
+
+#[async_trait]
+impl Dispatcher for Engine {
+    async fn dispatch(
+        &self,
+        command: Command,
+        _options: DispatchOptions,
+    ) -> Result<Dispatched, DispatchError> {
+        let Command::Client(client) = &command else {
+            panic!("a client's command");
+        };
+        let wire = serde_json::to_value(client).expect("JSON");
+        self.dispatched
+            .lock()
+            .expect("the list")
+            .push(wire.clone());
+        match self.case["outcome"].as_str() {
+            Some("rejected") => Err(DispatchError::rejected(&command, "why")),
+            Some("failed") => Err(DispatchError::failed(
+                &command,
+                talia_kernel::cause("why"),
+            )),
+            _ => Ok(Dispatched {
+                sequence: 1,
+                events: self.events(&wire),
+                replayed: false,
+            }),
+        }
+    }
+
+    async fn lock_thread(&self, thread_id: &ThreadId) -> ThreadGuard {
+        self.locks.thread(thread_id.clone()).await
+    }
+}
+
+fn is_uuid(text: &str) -> bool {
+    text.len() == 36
+        && text.bytes().enumerate().all(|(at, byte)| match at {
+            8 | 13 | 18 | 23 => byte == b'-',
+            _ => byte.is_ascii_hexdigit(),
+        })
+}
+
+/// The recorder's `settled`: the folder and the ids this run made.
+fn settle(text: &str, directory: &Path, given: &str) -> String {
+    let text = text.replace(&*directory.to_string_lossy(), "<dir>");
+    let mut out = String::new();
+    let mut at = 0;
+    while at < text.len() {
+        match text.get(at..at + 36) {
+            Some(uuid) if is_uuid(uuid) => {
+                out.push_str(if given.contains(uuid) { uuid } else { "<new>" });
+                at += 36;
+            }
+            _ => {
+                let c = text[at..].chars().next().expect("a character");
+                out.push(c);
+                at += c.len_utf8();
+            }
+        }
+    }
+    out
+}
+
+fn settled(value: &Value, directory: &Path, given: &str) -> Value {
+    let text = settle(&value.to_string(), directory, given);
+    serde_json::from_str(&text).expect("JSON")
+}
+
+/// The intake over one case's records and files.
+struct Prepared {
+    intake: Intake,
+    engine: Arc<Engine>,
+    directory: PathBuf,
+    _home: tempfile::TempDir,
+}
+
+async fn prepare(case: &Value, settings: Want<dyn SettingsReader>) -> Prepared {
+    let home = tempfile::tempdir().expect("a temporary folder");
+    let state_dir = home.path().to_owned();
+    let directory = state_dir.join("attachments");
+    std::fs::create_dir_all(&directory).expect("the folder");
+    for (name, content) in case["files"].as_object().expect("files") {
+        let content = content.as_str().expect("text");
+        std::fs::write(directory.join(name), content).expect("a file");
+    }
+    let sink = FakeSink::default();
+    if case["receipt"] == true {
+        sink.commit_rejected(RejectedCommand {
+            command_id: parsed(case["command"]["commandId"].clone()),
+            thread_id: parsed(json!(THREAD)),
+            command_type: "message.dispatch",
+            rejected_at: Timestamp::parse(AT).expect("a time"),
+            error: "why".to_owned(),
+        })
+        .await
+        .expect("a receipt");
+    }
+    let engine = Arc::new(Engine {
+        case: case.clone(),
+        dispatched: Mutex::new(Vec::new()),
+        locks: KeyedLocks::default(),
+    });
+    let clock = Arc::new(ManualClock::at(0));
+    let random = Arc::new(SeededRandom::from_text("intake"));
+    let intake = Intake {
+        engine: Need::ready(engine.clone() as Arc<dyn Dispatcher>),
+        sink: Need::ready(Arc::new(sink) as Arc<dyn EventSink>),
+        reads: Need::ready(Arc::new(FakeReads::with(records(case))) as Arc<dyn Reads>),
+        options: Need::ready(Arc::new(ServerOptions {
+            host: None,
+            port: 0,
+            base_dir: state_dir.clone(),
+            state_dir: state_dir.clone(),
+            cwd: state_dir,
+            static_dir: None,
+            no_browser: true,
+            auto_bootstrap_project_from_cwd: false,
+        })),
+        env: Need::ready(Arc::new(Env {
+            uuids: Arc::new(Uuids::new(random, clock.clone())),
+            clock,
+        })),
+        settings,
+    };
+    Prepared {
+        intake,
+        engine,
+        directory,
+        _home: home,
+    }
+}
+
+async fn dispatch(intake: &Intake, case: &Value) -> Result<Dispatched, DispatchError> {
+    let scopes: BTreeSet<String> = (case["managesProviders"] == true)
+        .then(|| "providers:manage".to_owned())
+        .into_iter()
+        .collect();
+    let session = ClientSession {
+        session_id: "session".to_owned(),
+        client_id: "client".to_owned(),
+        scopes,
+        query: BTreeMap::new(),
+    };
+    intake
+        .dispatch(parsed(case["command"].clone()), &session)
+        .await
+}
+
+async fn run(case: &Value) -> Value {
+    let Prepared {
+        intake,
+        engine,
+        directory,
+        _home,
+    } = prepare(case, Want::absent()).await;
+    let error = match dispatch(&intake, case).await {
+        Ok(_) => Value::Null,
+        Err(error @ DispatchError::Attachment { .. }) => {
+            json!({"tag": "AttachmentClaimError", "message": error.to_string()})
+        }
+        Err(error @ DispatchError::ProvidersManageRequired) => {
+            json!({"tag": "EnvironmentAuthorizationError", "message": error.to_string()})
+        }
+        Err(DispatchError::Rejected { .. }) => json!({"tag": "OrchestratorCommandRejectedError"}),
+        Err(DispatchError::Dispatch { .. }) => json!({"tag": "OrchestratorDispatchError"}),
+        Err(error) => panic!("{error:?}"),
+    };
+
+    let given = case.to_string();
+    let dispatched = engine.dispatched.lock().expect("the list").clone();
+    let mut files: Vec<String> = std::fs::read_dir(&directory)
+        .expect("the folder")
+        .map(|entry| entry.expect("a file").file_name().into_string().expect("text"))
+        .map(|name| settle(&name, &directory, &given))
+        .collect();
+    files.sort();
+    json!({
+        "name": case["name"],
+        "dispatched": settled(&Value::Array(dispatched), &directory, &given),
+        "error": error,
+        "files": files,
+    })
+}
+
+#[tokio::test]
+async fn commands_are_prepared_as_upstream_prepares_them() {
+    let cases: Vec<Value> =
+        serde_json::from_str(include_str!("../tests/upstream/intake-cases.json"))
+            .expect("the cases");
+    let expected: Vec<Value> =
+        serde_json::from_str(include_str!("../tests/upstream/expected/intake.json"))
+            .expect("the recording");
+    assert_eq!(cases.len(), expected.len());
+    for (case, expected) in cases.iter().zip(&expected) {
+        assert_eq!(&run(case).await, expected, "{}", case["name"]);
+    }
+}
+
+/// `assertDispatchTargetEnabled`, which the recording does not reach: it is
+/// the thread service's, which the recorder stands in for.
+#[tokio::test]
+async fn a_turned_off_provider_is_refused_unless_the_command_was_handled() {
+    struct Off(Arc<ServerSettings>);
+    impl SettingsReader for Off {
+        fn current(&self) -> Arc<ServerSettings> {
+            self.0.clone()
+        }
+    }
+    let settings: Arc<ServerSettings> = Arc::new(parsed(json!({
+        "providerInstances": {"claudeAgent": {"driver": "claudeAgent", "enabled": false}},
+    })));
+    let mut case = json!({
+        "files": {}, "records": {}, "outcome": "echo", "receipt": false,
+        "command": {
+            "type": "message.dispatch", "createdBy": "user", "creationSource": "web",
+            "commandId": "command-1", "threadId": THREAD, "messageId": "message-1",
+            "text": "Hello", "attachments": [], "dispatchMode": {"type": "start_immediately"},
+        },
+    });
+    let off = || Want::ready(Arc::new(Off(settings.clone())) as Arc<dyn SettingsReader>);
+
+    let new = prepare(&case, off()).await;
+    let error = dispatch(&new.intake, &case).await.expect_err("refused");
+    assert_eq!(
+        error.to_string(),
+        "Provider instance \"claudeAgent\" is disabled for project project-a."
+    );
+    assert!(new.engine.dispatched.lock().expect("the list").is_empty());
+
+    case["receipt"] = json!(true);
+    let again = prepare(&case, off()).await;
+    dispatch(&again.intake, &case).await.expect("replayed");
+    assert_eq!(again.engine.dispatched.lock().expect("the list").len(), 1);
+}

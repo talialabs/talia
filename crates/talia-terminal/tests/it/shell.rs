@@ -35,7 +35,10 @@ fn a_path_with_spaces_is_taken_whole_when_it_is_a_file() -> anyhow::Result<()> {
     let program = folder.path().join("my -shell");
     std::fs::write(&program, "")?;
     let value = format!("{} -l", program.display());
-    assert_eq!(normalize_command(&value), program.to_str().map(str::to_owned));
+    assert_eq!(
+        normalize_command(&value),
+        program.to_str().map(str::to_owned)
+    );
     Ok(())
 }
 
@@ -71,9 +74,7 @@ fn a_command_is_looked_up_from_the_working_folder() -> anyhow::Result<()> {
     std::fs::create_dir(&tools)?;
     let program = tools.join("mysh");
     std::fs::write(&program, "#!/bin/sh\n")?;
-    let env = |path: &str| -> Environment {
-        [("PATH".into(), path.into())].into_iter().collect()
-    };
+    let env = |path: &str| -> Environment { [("PATH".into(), path.into())].into_iter().collect() };
     assert_eq!(find("mysh", folder.path(), &env("tools")), None);
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))?;
     assert_eq!(

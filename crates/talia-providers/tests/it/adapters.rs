@@ -125,6 +125,13 @@ async fn one_adapter_for_each_instance_of_a_built_driver() {
         )
     );
 
+    let work = catalog.metadata(&id("work")).await.unwrap();
+    assert!(!work.enabled);
+    assert_eq!(work.continuation_key, "claudeAgent:instance:work");
+    let built_in = catalog.metadata(&id("claudeAgent")).await.unwrap();
+    assert!(built_in.enabled);
+    assert!(catalog.metadata(&id("codex_work")).await.is_none());
+
     *current.lock().unwrap() = settings(json!({"providerInstances": {
         "work": {"driver": "claudeAgent", "config": {"homePath": "/other"}},
     }}));
