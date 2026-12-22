@@ -194,6 +194,11 @@ fn refusal(label: &str, status: u16, body: Option<&Value>) -> String {
     }
 }
 
+/// As `fetch` sends a header: a secret may end in a newline.
+fn header_value(text: &str) -> &str {
+    text.trim_matches(['\t', '\n', '\r', ' '])
+}
+
 impl Connection {
     /// The API's address with `path` below it.
     fn endpoint(&self, path: &str) -> Option<Url> {
@@ -227,11 +232,12 @@ impl Connection {
         match self.kind {
             TextGeneratorKind::Anthropic => {
                 request = request
-                    .header("x-api-key", &self.key)
+                    .header("x-api-key", header_value(&self.key))
                     .header("anthropic-version", ANTHROPIC_VERSION);
             }
             TextGeneratorKind::OpenaiCompatible if !self.key.is_empty() => {
-                request = request.header(AUTHORIZATION, format!("Bearer {}", self.key));
+                let bearer = format!("Bearer {}", self.key);
+                request = request.header(AUTHORIZATION, header_value(&bearer));
             }
             TextGeneratorKind::OpenaiCompatible => {}
         }
@@ -430,5 +436,16 @@ impl Generators {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
         held.insert(id.to_owned(), (config, models.clone()));
         Ok(json!({"models": models}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_key_that_ends_in_a_newline_fits_a_header() {
+        assert_eq!(header_value("made-up\n"), "made-up");
+        assert_eq!(header_value("Bearer made-up\r\n"), "Bearer made-up");
     }
 }
