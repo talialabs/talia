@@ -758,6 +758,8 @@ async function usagePage(walk) {
   await page.getByRole("heading", { name: "Show agent usage?" }).waitFor();
   await shoot("usage-asked");
   await page.getByRole("button", { name: "Allow", exact: true }).click();
+  // The page opens on the limits; the transcripts are under the tokens.
+  await page.getByRole("button", { name: "Tokens", exact: true }).click();
   await page.getByText(/claude-usage-walk/i).first().waitFor({ timeout: 30_000 });
   await settle();
   await shoot("usage");
