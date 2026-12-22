@@ -48,12 +48,14 @@ async fn answers_as_upstream_does() {
     client.send(&request).await;
     assert_eq!(client.receive().await, Ok(answer));
 
-    // A stream nobody has built says nothing, until the client ends it. The
-    // ping shows that nothing came before.
+    // A stream stays open until the client ends it. No stream is unbuilt any
+    // more, so this one says its first word before the ping is answered.
     let mut request = step(3).0;
     request["tag"] = json!("subscribeHtmlPreviewTheme");
     request["payload"]["theme"] = json!({"appearance": "dark", "colors": {}});
     client.send(&request).await;
+    let said = client.receive().await.expect("the stream speaks");
+    assert_eq!(said["values"], json!([true]));
     client.send(&ping).await;
     assert_eq!(client.receive().await, Ok(step(0).1));
     let (interrupt, mut answer) = step(4);
@@ -67,7 +69,6 @@ async fn answers_as_upstream_does() {
         [
             "refused  orchestration.getThreadTitles: Missing key",
             "missing  device.easAccount (the call fails)",
-            "missing  subscribeHtmlPreviewTheme (the stream stays silent)",
         ]
     );
     server.stop().await;
