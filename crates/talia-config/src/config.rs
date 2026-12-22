@@ -182,7 +182,7 @@ impl Streaming for ConfigStream {
             let kind = event["type"].as_str().unwrap_or_default();
             let merges = matches!(
                 kind,
-                "keybindingsUpdated" | "providerStatuses" | "settingsUpdated"
+                "keybindingsUpdated" | "providerStatuses" | "settingsUpdated" | "discoveryUpdated"
             );
             if merges && let Some(payload) = event["payload"].as_object() {
                 current.extend(payload.clone());

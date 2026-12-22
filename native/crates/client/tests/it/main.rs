@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock};
 
 use talia_native_client::connection::State;
+use talia_native_client::send::Outgoing;
 use talia_native_client::thread::{Item, Kind, Older, RunStatus, ThreadView};
 use talia_native_client::{Action, Client, Event, Store, View};
 use talia_native_testing::{Home, PATIENCE, Server};
@@ -50,7 +51,10 @@ fn answered(view: &View, answer: &str) -> bool {
 fn send(client: &Client, text: &str) {
     client.act(Action::Send {
         thread: THREAD.to_owned(),
-        text: text.to_owned(),
+        message: Outgoing {
+            text: text.to_owned(),
+            ..Outgoing::default()
+        },
     });
 }
 
@@ -177,7 +181,7 @@ async fn a_restart_of_the_server_is_survived() {
         .await
         .expect("an event");
     assert!(
-        matches!(&back, Event::NotSent { text, .. } if text == "too early"),
+        matches!(&back, Event::NotSent { message, .. } if message.text == "too early"),
         "{back:?}"
     );
 

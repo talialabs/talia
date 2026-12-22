@@ -15,6 +15,8 @@ pub struct Look {
     pub panel: Color,
     /// What floats over the conversation: the message field, the details card, menus.
     pub raised: Color,
+    /// Under the message field, where what it runs with is chosen.
+    pub strip: Color,
     pub raised_shadow: Shadow,
     /// The open thread's card in the sidebar.
     pub card: Color,
@@ -148,6 +150,7 @@ impl Look {
             window: c("#e3e3e3", "#030303"),
             panel,
             raised: c("#fcfcfc", "#1e1e1e"),
+            strip: c("#fafafa", "#191919"),
             card: c("#f8f8f8", "#161616"),
             bubble: c("#fdfdfd", "#252525"),
             raised_shadow: Shadow {

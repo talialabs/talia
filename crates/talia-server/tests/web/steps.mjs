@@ -60,6 +60,10 @@ const LOOKS = {
     openBranches: (page) => page.getByRole("combobox", { name: /^Branch: / }).first().click(),
     /** Shows the lines of a file above its first hunk. */
     expandAbove: (page) => page.locator("[data-expand-button]").first().click(),
+    /** The folder, in the editor of the server's machine. */
+    openInEditor: (page) => page.getByRole("button", { name: "Open in VS Code" }).first().click(),
+    /** What a settings page shows: the settings are a page of their own. */
+    settingsShown: (page) => page.locator("body"),
     /** An issue's page has the box for a comment at its end. */
     openIssueComment: async () => {},
     /** The terminal is below the conversation, so both are in sight. */
@@ -70,6 +74,10 @@ const LOOKS = {
     processRows: (page, pid) => page.getByRole("row").filter({ has: page.getByRole("cell", { name: pid, exact: true }) }),
   },
   redesign: {
+    /** The panel does not show the button for a new thread; the shortcut works there. */
+    openInEditor: (page) => page.keyboard.press("ControlOrMeta+o"),
+    /** The settings are a dialog over the thread, whose card may still be loading behind it. */
+    settingsShown: (page) => page.locator('[role="dialog"], [role="alertdialog"]'),
     /** The box for a comment on an issue opens from a button that floats over its page. */
     openIssueComment: (page) => page.getByRole("button", { name: "Add a comment" }).click(),
     /** The process id is part of the name's cell. */
@@ -383,6 +391,27 @@ async function permission(walk) {
   await said(page, "The command was refused.").waitFor();
   await settle();
   await shoot("permission-answered");
+}
+
+/** An MCP server of Claude's asks the person; one request is approved, one declined. */
+async function elicitation(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  const answer = (name) => page.getByRole("button", { name, exact: true }).first();
+  await send(page, "PARITY ELICIT please");
+  await answer("Approve").waitFor();
+  await page.getByText('Create the ticket "Parity"?').first().waitFor();
+  await page.getByText("tickets", { exact: true }).first().waitFor();
+  await settle(800);
+  await shoot("mcp-question");
+  await answer("Approve").click();
+  await said(page, "The server was told accept.").waitFor();
+  await answer("Approve").waitFor({ state: "hidden" });
+  await send(page, "PARITY ELICIT once more");
+  await answer("Decline").click();
+  await said(page, "The server was told decline.").waitFor();
+  await settle();
+  await shoot("mcp-question-answered");
 }
 
 /** One pixel, red. */
@@ -982,6 +1011,17 @@ async function branchOff(walk) {
   await remember(walk, "branched");
 }
 
+/** Codex and its first model, for a new thread. */
+async function pickCodex({ page, shoot }) {
+  await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
+  const picker = page.getByRole("dialog", { name: "Choose model" });
+  await picker.getByRole("button", { name: "Codex", exact: true }).click();
+  await shoot("codex-models");
+  await picker.getByRole("option", { name: /^GPT Parity(?! Mini)/ }).first().click();
+  await page.keyboard.press("Escape");
+  await picker.waitFor({ state: "hidden" });
+}
+
 /**
  * Codex runs a command, takes a message into its turn, is stopped, answers
  * after that and after a restart, and asks before a command.
@@ -994,13 +1034,7 @@ async function codex(walk) {
   await page.reload();
   await settle();
   await newThread(walk);
-  await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
-  const picker = page.getByRole("dialog", { name: "Choose model" });
-  await picker.getByRole("button", { name: "Codex", exact: true }).click();
-  await shoot("codex-models");
-  await picker.getByRole("option", { name: /^GPT Parity(?! Mini)/ }).first().click();
-  await page.keyboard.press("Escape");
-  await picker.waitFor({ state: "hidden" });
+  await pickCodex(walk);
 
   await send(page, "PARITY RUN a command");
   await said(page, "The command printed parity.").waitFor({ timeout: 30_000 });
@@ -1045,6 +1079,45 @@ async function codex(walk) {
   await said(page, "The answer was accept.").waitFor();
   await settle();
   await shoot("codex-answered");
+}
+
+/** Codex forgets a message that is taken back, and a fork knows what was said up to it. */
+async function codexUndo(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  addCodex(sandbox);
+  await walk.restart();
+  await page.reload();
+  await settle();
+  const say = async (text, answer) => {
+    await send(page, text);
+    await said(page, answer).waitFor({ timeout: 30_000 });
+    await settle();
+  };
+  await newThread(walk);
+  await pickCodex(walk);
+  await say("PARITY PLUM. The password is PLUM", "Parity says PLUM.");
+  await say("PARITY FIG. The password is FIG", "Parity says FIG.");
+  await page.getByRole("button", { name: "Edit from here" }).last().click();
+  const dialog = page.getByRole("alertdialog", { name: "Edit from here?" });
+  await dialog.waitFor();
+  await dialog.getByRole("button", { name: "Revert and keep changes" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await settle();
+  assert.match(await composer(page).innerText(), /The password is FIG/, "the prompt is back in the composer");
+  await empty(page);
+  await say("PARITY RECALL", "I recall PLUM.");
+  await shoot("codex-undone");
+
+  await say("PARITY KIWI. The password is KIWI", "Parity says KIWI.");
+  const source = page.url();
+  await said(page, "Parity says PLUM.").hover();
+  await page.getByRole("button", { name: "Fork from this response" }).first().click();
+  await page.waitForURL((url) => url.href !== source);
+  await said(page, "Forked from conversation").waitFor();
+  await settle();
+  await say("PARITY LIME. The password is LIME", "Parity says LIME.");
+  await say("PARITY RECALL", "I recall PLUM and LIME.");
+  await shoot("codex-forked");
 }
 
 /** A second Claude account beside the default one: the same program, another config folder. */
@@ -1697,7 +1770,7 @@ const BROKEN =
  * for nothing that is missing without a reason.
  */
 async function everySettingsPage(walk) {
-  const { page, origin, settle, shoot, sandbox } = walk;
+  const { page, origin, settle, shoot, sandbox, detail } = walk;
   const server = (name) => JSON.stringify({ mcpServers: { [name]: { command: name } } });
   writeFileSync(join(sandbox.home, ".claude.json"), server("walk-server"));
   mkdirSync(join(sandbox.dir, "claude-other"), { recursive: true });
@@ -1715,12 +1788,28 @@ async function everySettingsPage(walk) {
 
   const wrong = [];
   const check = async (name) => {
-    const body = await page.locator("body").innerText();
+    const shown = LOOKS[walk.look].settingsShown(page);
+    await shown.first().waitFor();
+    const spinners = shown.locator('[role="status"][aria-label="Loading"], [data-slot="skeleton"]').filter({ visible: true });
+    // The sockets can be quiet while a busy machine is still at an answer, so a
+    // page has a while to stop saying that it loads. What is left then, stays.
+    const loading = async () =>
+      (await spinners.count()) > 0 ||
+      (await shown.allInnerTexts()).join("\n").split("\n").some((line) => LOADING.test(line.trim()));
+    const since = Date.now();
+    while (Date.now() - since < 30_000 && (await loading())) await delay(500);
+    if (Date.now() - since > 500) detail(`${name}: was loading for ${Date.now() - since} ms after it was quiet`);
+    const body = (await shown.allInnerTexts()).join("\n");
     for (const line of body.split("\n").map((line) => line.trim())) {
       if (LOADING.test(line) || BROKEN.test(line)) wrong.push(`${name}: ${line.slice(0, 200)}`);
     }
-    const spinning = await page.locator('[role="status"][aria-label="Loading"], [data-slot="skeleton"]').filter({ visible: true }).count();
-    if (spinning > 0) wrong.push(`${name}: ${spinning} spinners or placeholders`);
+    const spinning = await spinners.count();
+    if (spinning > 0) {
+      wrong.push(`${name}: ${spinning} spinners or placeholders`);
+      // Which ones, and what they are part of.
+      const where = (all) => all.map((one) => one.parentElement.parentElement.outerHTML.slice(0, 600));
+      detail(`${name}: ${(await spinners.evaluateAll(where)).join("\n  ")}`);
+    }
     await shoot(`settings-${name}`);
   };
   const visit = async (name) => {
@@ -2180,7 +2269,9 @@ async function gitlabIssues(walk) {
       .filter(({ method, status }) => method.startsWith("issues.") && (status === "FAILS" || status === "missing"))
       .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
     assert.deepEqual(failed, [], "every call of the page is answered");
-    // Away from the page: after a later restart it would be read again.
+    // The redesigned app keeps an open issue as a tab, and away from the page:
+    // after a later restart it would be read again.
+    await LOOKS[walk.look].closePanel(page);
     await page.goto(origin);
   } finally {
     git("remote", "remove", "origin");
@@ -2348,6 +2439,13 @@ async function pullRequestThreads(walk) {
     await page.waitForURL(/\/draft\//);
     await settle();
     await shoot("pull-request-task");
+    // The chip of the pull request in the composer shows its card when pointed at.
+    await composer(page).getByRole("button", { name: /^Open / }).first().hover();
+    const previewed = () => walk.calls.list.some((c) => c.method === "pullRequests.preview" && c.status === "ok");
+    await waitUntil(previewed, "the card of the pull request is read");
+    await settle();
+    await shoot("pull-request-card");
+    await page.mouse.move(0, 0);
     assert.deepEqual(worktrees(walk).filter((one) => !before.includes(one)), made, "the same worktree");
     await composer(page).click();
     await page.keyboard.press("Control+End");
@@ -2494,6 +2592,7 @@ async function workflows(walk) {
   const empty = () => page.getByText("No workflows yet. Make the first file here");
   const listed = () => page.getByRole("button", { name: /^release\.ts/ });
 
+  await leaveWorkflows(walk);
   await switchWorkflows(walk);
   await openWorkflows(walk);
   await page.getByText("No workflow runs yet").waitFor();
@@ -2555,6 +2654,8 @@ export default workflow(
 );
 `,
   );
+  // The step before may have left a page that has no way to the settings.
+  await leaveWorkflows(walk);
   await switchWorkflows(walk);
   // The address of the hook is kept with the runs; nothing on the page shows it.
   let token;
@@ -2822,6 +2923,31 @@ eval "exec $last"
   git(sandbox.dir, "config", "--global", "--unset", "core.sshCommand");
 }
 
+/** The server's machine has an editor, a script that writes down how it was started. */
+async function openInEditor(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const log = join(sandbox.dir, "editor.log");
+  const editor = join(sandbox.bin, "code");
+  writeFileSync(editor, `#!/bin/sh\nprintf '%s\\n' "$@" >> '${log}'\n`, { mode: 0o755 });
+  try {
+    await walk.restart();
+    await page.goto(origin);
+    await newThread(walk);
+    await page.getByText("Changes").first().waitFor();
+    await settle();
+    await shoot("open-in-editor");
+    await LOOKS[walk.look].openInEditor(page);
+    await waitUntil(() => existsSync(log) && readFileSync(log, "utf8").endsWith("\n"), "the editor is started");
+    // The folder of the project or of the thread's worktree, in a window of its own.
+    const [flag, folder] = readFileSync(log, "utf8").split("\n");
+    assert.equal(flag, "--new-window");
+    assert.ok(folder.startsWith(sandbox.dir), "the folder is opened");
+    assert.ok(walk.calls.list.some(({ method, status }) => method === "shell.openInEditor" && status === "ok"));
+  } finally {
+    rmSync(editor, { force: true });
+  }
+}
+
 /**
  * `needs`: the steps before it that it cannot work without. `real`: whether the
  * real agent takes it too, or only that one. `small`: the same for a window as
@@ -2838,6 +2964,7 @@ const STEPS = [
   { name: "a tool of the server itself", run: sendToUser, needs: ["the same after a restart"], real: "only" },
   { name: "a long thread", run: longThread, needs: ["a tool, a stop and an answer"] },
   { name: "a permission question", run: permission, needs: ["add a project"] },
+  { name: "a question of an MCP server", run: elicitation, needs: ["add a project"] },
   { name: "a picture with a message", run: image, needs: ["add a project"] },
   { name: "a file by name", run: mention, needs: ["add a project"] },
   { name: "changed files of a turn", run: changes, needs: ["add a project"] },
@@ -2881,7 +3008,9 @@ const STEPS = [
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
+  { name: "undo and a fork in Codex", run: codexUndo, needs: ["add a project"] },
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
+  { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
   // Late: it leaves the app in a project of its own.
   { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.

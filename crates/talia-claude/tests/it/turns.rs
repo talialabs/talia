@@ -656,6 +656,84 @@ async fn a_tool_call_shows_its_command_and_output() {
     assert!(!session.runtime.has_background_work(None).await);
 }
 
+/// A wakeup and a scheduled job live only in the CLI: the thread lists them,
+/// and the session says that it still works, so that the process is kept.
+#[tokio::test]
+async fn what_claude_scheduled_keeps_the_process() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    let call = json!({"type": "tool_use", "id": "toolu_1", "name": "ScheduleWakeup",
+        "input": {"delaySeconds": 600}});
+    let call = json!({"type": "assistant", "uuid": "a", "parent_tool_use_id": null,
+        "message": {"id": "m", "role": "assistant", "content": [call]}});
+    let answer = json!({"type": "tool_result", "tool_use_id": "toolu_1", "content": "Scheduled."});
+    let answer = json!({"type": "user", "uuid": "b", "parent_tool_use_id": null,
+        "message": {"role": "user", "content": [answer]},
+        "tool_use_result": {"scheduledFor": 1_790_000_600_000_i64}});
+    // The `Stop` hook is the only callback without an MCP server.
+    let stop = json!({"subtype": "hook_callback", "callback_id": "hook_0", "input": {
+        "hook_event_name": "Stop",
+        "session_crons": [{"id": "c1", "schedule": "*/5 * * * *"}]}});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": ""});
+    let script = Script::new().initialize().expect_user().send(init);
+    let script = script.send(call).send(answer);
+    scripts.push(script.ask("stop", stop).expect_answer("stop").send(result));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    assert!(session.runtime.has_background_work(None).await);
+    let mut events = session.events.iter();
+    let thread = events
+        .rfind(|event| event["type"] == "provider_thread.updated")
+        .unwrap();
+    let tasks = thread["providerThread"]["pendingBackgroundTasks"].as_array();
+    let tasks: Vec<_> = tasks
+        .unwrap()
+        .iter()
+        .map(|task| task["description"].as_str().unwrap())
+        .collect();
+    assert_eq!(tasks, ["Scheduled wakeup", "Scheduled job (*/5 * * * *)"]);
+}
+
+/// A server's question that comes when no turn runs gets no card.
+#[tokio::test]
+async fn a_question_between_turns_is_dismissed() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": ""});
+    let ask = json!({"subtype": "elicitation", "mcp_server_name": "tickets",
+        "message": "Create the ticket?", "requested_schema": {"type": "object"}});
+    let script = Script::new().initialize().expect_user();
+    let script = script.send(init).send(result);
+    let script = script.step(Step::Wait("ended".to_owned()));
+    scripts.push(script.ask("ask", ask).expect_answer("ask"));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    let played = session.scripts.played.clone();
+    played.gates.open("ended");
+    let answer = async {
+        loop {
+            let mut lines = played.lines().into_iter();
+            if let Some(line) = lines.find(|line| line.contains("control_response")) {
+                return serde_json::from_str::<Value>(&line).unwrap();
+            }
+            tokio::task::yield_now().await;
+        }
+    };
+    let answer = soon("the answer", answer).await;
+    assert_eq!(
+        answer["response"]["response"],
+        json!({ "action": "cancel" })
+    );
+    let mut events = session.events.iter();
+    assert!(events.all(|event| event["type"] != "runtime_request.updated"));
+}
+
 /// The agent waits for a command it left running. What Claude says when that
 /// ends is dropped when nobody takes it.
 #[tokio::test]

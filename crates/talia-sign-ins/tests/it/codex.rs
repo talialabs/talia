@@ -74,14 +74,16 @@ struct World {
 impl World {
     /// An account with a home of its own beside the shared one.
     async fn new() -> Self {
+        Self::of(&json!({"shadowHomePath": "~/.codex-work"})).await
+    }
+
+    async fn of(account: &Value) -> Self {
         let home = tempfile::tempdir().unwrap();
         let binary = home.path().join("codex");
         std::fs::write(&binary, CODEX).unwrap();
         std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let config = json!({
-            "driver": "codex",
-            "config": {"binaryPath": binary, "shadowHomePath": "~/.codex-work"},
-        });
+        let mut config = json!({"driver": "codex", "config": account});
+        config["config"]["binaryPath"] = json!(binary);
         let (settings, variables) = parse_instance(&config).unwrap();
         let host = [
             ("PATH".into(), "/usr/bin:/bin".into()),
@@ -262,8 +264,36 @@ async fn another_device_gets_a_code_and_cancelling_gives_the_login_up() {
         let cancel = json!(["account/login/cancel", {"loginId": "device-1"}]);
         assert_eq!(world.asked().last(), Some(&cancel));
         assert!(!world.runs());
-        assert_eq!(world.changes(), 0);
+        // Codex may have stored the login just before.
+        assert_eq!(world.changes(), 1);
     }
+}
+
+/// Codex writes the login first and answers then.
+#[tokio::test]
+async fn a_login_that_was_stored_before_the_cancel_is_noticed() {
+    let mut world = World::new().await;
+    world.write("account-login-apiKey", "save\n{\"method\":\"nothing\"}");
+    world.start(Some("apiKey"), None).await;
+    let prompt = world.phase(&["waiting"]).await;
+    world.enter(&prompt, KEY).await.unwrap();
+    while world.read(".codex-work/auth.json").is_empty() {
+        tokio::task::yield_now().await;
+    }
+    let flow = prompt["flowId"].as_str().unwrap();
+    world.flow.cancel("me", flow).await.unwrap();
+    assert_eq!(world.changes(), 1);
+}
+
+/// Nothing was asked of Codex, so nothing can have changed.
+#[tokio::test]
+async fn a_key_that_is_never_entered_changes_nothing() {
+    let mut world = World::new().await;
+    world.start(Some("apiKey"), None).await;
+    let prompt = world.phase(&["waiting"]).await;
+    let flow = prompt["flowId"].as_str().unwrap();
+    world.flow.cancel("me", flow).await.unwrap();
+    assert_eq!(world.changes(), 0);
 }
 
 #[tokio::test]
@@ -314,7 +344,7 @@ async fn an_api_key_goes_to_codex_and_nowhere_else() {
         } else {
             assert_eq!(world.failed().await, "Codex did not accept the API key.");
         }
-        assert_eq!(world.changes(), usize::from(accepted));
+        assert_eq!(world.changes(), 1);
         let login = json!(["account/login/start", {"type": "apiKey", "apiKey": KEY}]);
         assert_eq!(world.asked()[0], login);
         // Others can see a command line.
@@ -375,7 +405,7 @@ async fn a_login_that_fails_says_why_in_fixed_words() {
         assert_eq!(world.failed().await, expected, "{answer}");
         assert!(!world.runs(), "{answer}");
         assert!(!world.told.lock().unwrap().contains("secret"), "{answer}");
-        assert_eq!(world.changes(), 0, "{answer}");
+        assert_eq!(world.changes(), 1, "{answer}");
     }
 }
 
@@ -434,6 +464,44 @@ async fn a_login_that_is_a_link_is_not_written_through() {
     assert!(logout.is_err());
     assert_eq!(world.asked().len(), before);
     assert_eq!(world.read(".codex/auth.json"), "the first login");
+}
+
+/// Also in a home that is not beside a shared one.
+#[tokio::test]
+async fn nor_is_one_in_a_home_of_its_own() {
+    let mut world = World::of(&json!({"homePath": "~/.codex-work"})).await;
+    std::fs::create_dir(world.path(".codex-work")).unwrap();
+    let own = world.path(".codex-work/auth.json");
+    std::os::unix::fs::symlink("../.codex/auth.json", &own).unwrap();
+    world.login("chatgpt", &["save", &completed("browser-1")]);
+    world.start(None, Some(CallbackMode::Server)).await;
+    let message = world.failed().await;
+    assert!(message.contains("is a link to another file"), "{message}");
+    let logout = world.flow.logout(Box::pin(async { Ok(()) })).await;
+    assert!(logout.is_err());
+    assert!(world.asked().is_empty());
+    assert!(own.is_symlink());
+    assert_eq!(world.read(".codex/auth.json"), "the first login");
+
+    std::fs::remove_file(&own).unwrap();
+    world.start(None, Some(CallbackMode::Server)).await;
+    world.phase(&["succeeded"]).await;
+    assert_eq!(world.read(".codex-work/auth.json"), "the new login");
+}
+
+/// Two accounts could write one thread with it. Signing out writes none.
+#[tokio::test]
+async fn an_account_with_thread_locks_of_its_own_can_only_sign_out() {
+    let mut world = World::new().await;
+    std::fs::create_dir_all(world.path(".codex-work/thread-writer-locks")).unwrap();
+    world.write(".codex-work/auth.json", "the second login");
+    world.write("account-logout", "remove\n\"result\":{}");
+    world.start(None, None).await;
+    let message = world.failed().await;
+    assert!(message.contains("thread locks of its own"), "{message}");
+    let logout = world.flow.logout(Box::pin(async { Ok(()) })).await;
+    assert_eq!(logout.unwrap()["message"], "Signed out of Codex.");
+    assert!(!world.path(".codex-work/auth.json").exists());
 }
 
 #[tokio::test]

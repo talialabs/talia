@@ -5,6 +5,7 @@
 #![allow(clippy::unwrap_used)]
 
 mod codex;
+mod history;
 mod status;
 mod unload;
 

@@ -77,6 +77,26 @@ Codex (`archive`) is missing; they are only unloaded.
 
 `talia-terminal` gives a terminal of such an account the same two variables.
 
+## Undo, forks and another server's threads
+
+`session/rollback.rs` is the only code that makes Codex forget something
+(`thread/revert`), and `session/fork.rs` the only one that copies
+(`thread/fork`). Codex keeps no turn it was told to forget, so the oldest turn to
+forget always comes from the list Codex itself gave a moment before: with a turn
+that stays, only when that turn is in the list; without one, only among turns
+this server recorded, as the conversation may have begun in Codex. Threads with
+the old history (before Codex 0.156) are refused.
+
+A thread that came with `talia import` is used by T3 Code too. Upstream has no
+such case. talia never continues or cuts such a conversation: the first resume or
+undo asks for a copy, which is the thread's own from then on (`Host::is_shared`).
+The copy keeps the ids of the turns (upstream's recording
+`thread_merge_back_siblings` shows it). A thread that a user brings in from Codex
+itself (`importedNativeThread`) is continued in place, as upstream does.
+
+`thread/fork` has the two minutes of every request, upstream's has no limit.
+Undo does not stop running subagents yet: there are none.
+
 ## Proof
 
 - `parity/run 16-codex 17-codex-items 18-codex-restart`: both servers run against
@@ -84,6 +104,9 @@ Codex (`archive`) is missing; they are only unloaded.
   written from the protocol schema and upstream's code, not from a recording of
   Codex. It shows that talia does what upstream does with the same lines, not
   that Codex sends these lines.
+- `parity/run 40-codex-undo 41-codex-fork 42-codex-own-thread`: undo before and
+  after a restart, forks of an earlier and of the last answer, and a conversation
+  held in Codex itself. `tests/it/history.rs`: what Codex is told, page by page.
 - `src/home_tests.rs`: homes, arguments and errors, compared with what upstream's
   functions make of the same files (`tests/oracle/home.mjs`), and that nothing
   real is ever gone. `tests/it`: `codex` played over pipes, for a thread that goes
@@ -100,9 +123,6 @@ Codex (`archive`) is missing; they are only unloaded.
 
 ## What is missing
 
-- Rollback and undo, fork, and reading a thread's history answer "… is not
-  available yet". A thread imported from Codex is meant to resume like any other,
-  but nobody tried it.
 - Subagents and collaboration items, goals, `/compact`, `/feedback`; the list of
   slash commands is empty. Titles written by Codex. Prompt suggestions.
 - A form of an MCP server: accepted from its defaults in full access, otherwise
