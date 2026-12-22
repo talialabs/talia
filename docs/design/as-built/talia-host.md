@@ -11,8 +11,9 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
   no agent is run.
 - `server.getProcessDiagnostics`: the processes below the server, read from `/proc`
   when asked and named as upstream's monitor names them (never by command line).
-- `server.getHostResources`: CPU since the last asking, memory, and the disk the
-  state is on.
+- `server.getHostResources`: CPU since the last asking, memory, the free room of
+  the disk with the server's files, and the local volumes (`mounts.rs`, checked
+  against upstream's parser by `tests/upstream/make-mounts.mjs`).
 - `server.getDatabaseStorage` and `server.reclaimDatabaseSpace`, with the
   `databaseStorage` capability. The app only speaks up for a database that cannot
   shrink by itself: talia's can, one that `talia import` brought may not. Upstream
@@ -42,7 +43,6 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
 - Trace records hold one span for each call and no log lines, so the page's
   warnings and errors stay empty; upstream also traces what happens inside a call.
 - Linux only: elsewhere process diagnostics say so and host resources fail.
-- Only one disk is named.
 
 - Icons of servers with an address: upstream fetches them from the network.
 - A broken JSON file names no server; upstream's parser takes what it can read of one.
