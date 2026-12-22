@@ -1,7 +1,7 @@
 // What a person does in the web app, step by step.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { connect, createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
@@ -894,6 +894,34 @@ async function worktree(walk) {
   assert.ok(!existsSync(join(sandbox.project, "parity.txt")), "the project's own folder is untouched");
   await page.getByRole("combobox", { name: /^Branch: (?!main$|Select ref$)/ }).waitFor();
   await remember(walk, "worktree");
+}
+
+/** A branch made by hand in a thread's worktree is the thread's branch from then on. */
+async function renamedBranch(walk) {
+  const { page, sandbox, shoot } = walk;
+  const folder = await inNewWorktree(walk, "Hello from a worktree that changes its branch", HELLO);
+  const row = page.getByRole("navigation", { name: "Threads" }).locator('[aria-current="page"]').first();
+  execFileSync("git", ["switch", "--quiet", "--create", "parity/made-by-hand"], { cwd: folder, env: sandbox.env });
+  // The card of the row shows what the thread records, not what git says now.
+  await row.hover();
+  await page.locator("[data-slot$='popup']").filter({ hasText: "made-by-hand" }).waitFor();
+  await shoot("branch-followed");
+}
+
+/** The panel's header counts what the whole branch changes, also once it is committed. */
+async function branchTotals(walk) {
+  const { page, sandbox, shoot } = walk;
+  const folder = await inNewWorktree(walk, "PARITY WRITE a file", "Wrote parity.txt.");
+  const git = (...args) => execFileSync("git", args, { cwd: folder, env: sandbox.env, encoding: "utf8" });
+  const counted = (lines) => page.getByRole("group", { name: `${lines} additions, 0 deletions` }).first();
+  await counted(1).waitFor();
+  git("add", "parity.txt");
+  git("commit", "--quiet", "-m", "Add a file");
+  appendFileSync(join(folder, "parity.txt"), "more\n");
+  git("commit", "--quiet", "--all", "-m", "Add a line");
+  // The work tree is clean, and the branch is two lines ahead of its base.
+  await counted(2).waitFor();
+  await shoot("branch-totals");
 }
 
 const WORKTREE_TOO = /Delete the worktree too\?/;
@@ -5067,6 +5095,8 @@ const STEPS = [
   { name: "a setting kept", run: settings, needs: ["add a project"] },
   { name: "undo, with and without files", run: undo, needs: ["add a project"] },
   { name: "a new worktree", run: worktree, needs: ["add a project"] },
+  { name: "a branch made in a worktree", run: renamedBranch, needs: ["add a project"] },
+  { name: "the totals of a branch", run: branchTotals, needs: ["add a project"] },
   { name: "a thread deleted with its worktree", run: deleteWithWorktree, needs: ["add a project"] },
   { name: "worktrees that a rule cleans up", run: storageCleanup, needs: ["add a project"] },
   { name: "a terminal", run: terminal, needs: ["add a project"] },
