@@ -360,7 +360,7 @@ impl World {
     /// [`Self::with_tools`] with `more` beside the services.
     pub fn with_more(state_dir: &Path, services: &dyn Feature, more: &dyn Feature) -> Self {
         let tools = &[services, more, &AgentToolsFeature];
-        Self::of(true, false, state_dir, false, tools)
+        Self::of(true, false, state_dir, false, false, tools)
     }
 
     /// [`Self::with_tools`] with `services` bringing the settings too.

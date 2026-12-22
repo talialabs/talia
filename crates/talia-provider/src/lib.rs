@@ -16,6 +16,7 @@ mod mcp;
 mod session;
 mod sign_in;
 
+pub use approvals::{ApprovalRequest, ApprovalRequests, KeptApproval};
 pub use apps::{AppContextNotes, McpApps};
 pub use continuation::{ContinuationDelivery, ContinuationRequest, Continuations};
 pub use error::{AdapterError, KnownFailure, NativeSessionLoadFailed, OutcomeUnknown, find_cause};
@@ -24,7 +25,6 @@ pub use event::{
     TurnFailure,
 };
 pub use input::*;
-pub use approvals::{ApprovalRequest, ApprovalRequests, KeptApproval};
 pub use mcp::{
     MCP_SERVER, McpCapability, McpProject, McpServer, McpSession, McpSessions, McpTools,
     StartupFailure,
