@@ -3,14 +3,16 @@
 
   check-private <folder> [more expressions]
 
-A path below /home or /Users is allowed only for the build runner and for Homebrew's own on Linux.
+A path below /home or /Users is allowed only for the build runner, for Homebrew's own on Linux and
+for the made-up user of the native app's screens.
 Words that must not be written into this repository are given as further arguments, by whoever checks
 a finished package on their own machine.
 """
 import os, re, sys
 
-# `linuxbrew` is where Homebrew lives on Linux, which talia looks for.
-ALLOWED = {b"runner", b"linuxbrew"}
+# `linuxbrew` is where Homebrew lives on Linux, which talia looks for; `keeper` is nobody: the scenes
+# of the native app (native/crates/app/src/scenes.rs) are made-up data and are compiled into it.
+ALLOWED = {b"runner", b"linuxbrew", b"keeper"}
 HOME = re.compile(rb"/(?:home|Users)/([A-Za-z0-9_.-]+)/")
 SECRETS = [
     rb"sk-ant-[A-Za-z0-9_-]{20}", rb"gh[pousr]_[A-Za-z0-9]{30}", rb"github_pat_[A-Za-z0-9_]{30}",
