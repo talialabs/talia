@@ -1,6 +1,6 @@
 # talia-issues
 
-Issues on GitHub, Linear and Jira, and the threads that work on them.
+Issues on GitHub, GitLab, Linear and Jira, and the threads that work on them.
 
 ## What exists
 
@@ -17,16 +17,20 @@ Issues on GitHub, Linear and Jira, and the threads that work on them.
   whole, as upstream keeps them) and `connections.rs` (when they are written and removed). No
   answer, error or log holds one; what a tracker echoes back is cut out. The other places that
   handle one are the header in `http.rs` and what each `api.rs` puts in it.
+- GitLab, over `glab api` with `glab`'s own login (`gitlab/`; `cli.rs` runs the program). The
+  login in `GITLAB_TOKEN` and its kin is the default host's: a project on another host runs `glab`
+  with them emptied, as upstream does. What `glab` prints on failure only chooses the sentence shown
+  and is neither kept nor logged.
 - Announced capabilities: `issues`, `issueLinkedThreads`, `issueTrackerAccounts`.
 
 Proof: `tests/upstream/record.sh` runs upstream's services on invented replies and records what they
-asked GitHub, Linear and Jira and what they answered, and what upstream's decider says to the link
-commands; `cargo test` replays all of it. The walk has `the issues page` and `the issue trackers`
-(Linear: a refused key, connect, bind, list, open, comment, disconnect).
+asked GitHub, Linear and Jira and ran `glab` with and what they answered, and what upstream's decider says to the link
+commands; `cargo test` replays all of it. The walk has `the issues page`, `the issues of GitLab` and
+`the issue trackers` (Linear: a refused key, connect, bind, list, open, comment, disconnect).
 
 ## Missing, against upstream
 
-- GitLab, Forgejo, Azure DevOps, GitCafe and TanStack Source have their own tracker in their host's
+- Forgejo, Azure DevOps, GitCafe and TanStack Source have their own tracker in their host's
   package; a project there is listed as one whose issues cannot be browsed yet.
 - The agent's issue tools (`mcp/toolkits/issues`), and so the service calls only they make.
 - Nothing refreshes a link's title after it is made. Upstream does not either.
@@ -44,5 +48,7 @@ commands; `cargo test` replays all of it. The walk has `the issues page` and `th
   the same repository is listed too.
 - A refused connect carries the tracker's own error as `cause`; an issue error carries none.
 - The order of `nextCursors` follows which project answered first, upstream too.
+- Of the reads a detail makes side by side, how many have started when one fails differs run to
+  run; the replay allows it.
 - An import of a home keeps which project is bound to what, and neither the keys nor the list of
   added accounts: the key is entered again, and a project bound to an added account is bound again.

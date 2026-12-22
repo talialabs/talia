@@ -32,6 +32,7 @@ const SECONDS = {
   "a thread on Antigravity": 15,
   "a thread of Codex": 31,
   "the issue trackers": 20,
+  "the issues of GitLab": 14,
   "every settings page": 130,
 };
 

@@ -10,6 +10,7 @@ import { addCodex } from "../../../../parity/lib/run/sandbox.mjs";
 import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
 import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github.mjs";
 import { LINEAR, serveLinear } from "../../../talia-issues/tests/upstream/page-linear.mjs";
+import { GITLAB, glabRuns, writeGlab } from "../../../talia-issues/tests/upstream/page-gitlab.mjs";
 import { PAGE, replies, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
 
 /** What the guard of the real `claude` lets through (`real-claude.mjs`). */
@@ -1864,6 +1865,49 @@ async function issuesPage(walk) {
 }
 
 /**
+ * The issues of a project on GitLab, over `glab`: the list, one issue and a
+ * comment on it.
+ */
+async function gitlabIssues(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const log = join(sandbox.dir, "glab.log");
+  writeGlab(sandbox.bin, log);
+  writeNoSsh(sandbox.bin);
+  if (git("remote").includes("origin")) git("remote", "remove", "origin");
+  git("remote", "add", "origin", GITLAB.remote);
+  try {
+    // The server reads where the repository is from as it starts.
+    await walk.restart();
+    const before = walk.calls.list.length;
+    await page.goto(`${origin}/issues`);
+    await page.getByText(GITLAB.row, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("gitlab-issues");
+    await page.getByText(GITLAB.row, { exact: true }).first().click();
+    await page.getByText(GITLAB.body, { exact: true }).first().waitFor();
+    await page.getByText(GITLAB.remark, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("gitlab-issue");
+    await page.getByPlaceholder("Leave a comment").fill(GITLAB.said);
+    await page.getByRole("button", { name: "Comment", exact: true }).last().click();
+    const posted = "POST projects/acme%2Fgroup%2Fapp/issues/7/notes";
+    await waitUntil(() => glabRuns(log).includes(posted), "the comment reaches GitLab");
+    await settle();
+    const failed = walk.calls.list
+      .slice(before)
+      .filter(({ method, status }) => method.startsWith("issues.") && (status === "FAILS" || status === "missing"))
+      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+    assert.deepEqual(failed, [], "every call of the page is answered");
+    // Away from the page: after a later restart it would be read again.
+    await page.goto(origin);
+  } finally {
+    git("remote", "remove", "origin");
+    rmSync(join(sandbox.bin, "glab"));
+  }
+}
+
+/**
  * Linear: a key is entered in the settings, the project is bound to a team, its
  * issues list on the issues page, and the key is taken away again.
  */
@@ -2269,6 +2313,7 @@ const STEPS = [
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
   { name: "the issues page", run: issuesPage, needs: ["a tool, a stop and an answer"] },
+  { name: "the issues of GitLab", run: gitlabIssues, needs: ["add a project"] },
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
