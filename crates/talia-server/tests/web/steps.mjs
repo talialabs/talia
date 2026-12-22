@@ -1361,6 +1361,13 @@ async function find(walk) {
   await fresh.context().close();
 }
 
+/**
+ * Until the terminal shows the shell's prompt. The app puts the input of a terminal
+ * on the page before it has loaded what reads it, and drops what is typed until the
+ * shell's output is there: waiting for the input alone loses keys.
+ */
+const prompt = (page) => page.locator("pre.sr-only").filter({ hasText: /\$\s*$/ }).first().waitFor({ state: "attached" });
+
 /** A shell in a thread's drawer: typing, a running command, resizing, a reload, closing. */
 async function terminal(walk) {
   const { page, settle, shoot } = walk;
@@ -1384,9 +1391,7 @@ async function terminal(walk) {
     await shows(answer);
     return Number(answer.exec(await screen.filter({ hasText: answer }).first().textContent())[1]);
   };
-  await input.waitFor();
-  // The shell's prompt.
-  await shows(/\$\s*$/);
+  await prompt(page);
   await shoot("terminal");
   await type("echo talia-$((40+2))");
   await shows("talia-42");
@@ -1437,8 +1442,7 @@ async function diagnostics(walk) {
     await page.keyboard.type(line);
     await page.keyboard.press("Enter");
   };
-  await input.waitFor();
-  await page.locator("pre.sr-only").filter({ hasText: /\$\s*$/ }).first().waitFor({ state: "attached" });
+  await prompt(page);
 
   const port = await new Promise((done) => {
     const probe = createServer().listen(0, "127.0.0.1", () => {
@@ -1500,7 +1504,7 @@ async function diagnostics(walk) {
     // tree does not make the other list do so.
     await waitUntil(async () => (await interrupt.count()) < 2, "the command has left the list", 30_000);
     await page.goto(thread);
-    await input.waitFor();
+    await prompt(page);
   }
   const calls = walk.calls.lines().filter((line) => /signalProcess|stopLocalServer|ResourceTelemetry|DiscoveredLocal/.test(line));
   assert.deepEqual(calls.filter((line) => /^(FAILS|missing)/.test(line)), [], "every one of the calls is answered");
