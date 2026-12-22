@@ -1705,6 +1705,27 @@ pub trait DriverFactory: Send + Sync {
     }
 }
 
+/// The program that runs an instance.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunningProgram {
+    pub path: PathBuf,
+    /// It is the server's own download.
+    pub downloaded: bool,
+}
+
+/// The server's own download of an agent's program, for its one-click update
+/// (`AntigravityDriver.ts`). `talia-install`.
+#[async_trait]
+pub trait AgentDownloads: Send + Sync {
+    /// The release that is installed and the one an install would bring, the
+    /// vendor asked at most hourly and not at all with update checks off.
+    async fn releases(&self) -> (Option<String>, Option<String>);
+    /// The newest release the vendor's channel names, asked now.
+    async fn channel_release(&self) -> Option<String>;
+    /// Installs the newest release, telling each step.
+    async fn install(&self, told: &(dyn Fn(String) + Send + Sync)) -> Result<(), String>;
+}
+
 /// One instance as the provider list shows it (`ManagedProvider` of
 /// `provider-core/src/server/managedProvider.ts`). Snapshots are `ServerProvider`
 /// as JSON. The list sets `instanceId`, `driver`, `checkedAt`, `accentColor`,
@@ -1712,6 +1733,11 @@ pub trait DriverFactory: Send + Sync {
 /// adapter's `continuation_key`. Keys may come in any order.
 #[async_trait]
 pub trait ProviderStatus: Send + Sync {
+    /// The program that ran the last check, where the settings do not name it
+    /// and only the driver knows which one is taken.
+    fn program(&self) -> Option<RunningProgram> {
+        None
+    }
     /// What is shown until the first check has ended, and all that is shown of
     /// an instance that is off. `now` is in epoch milliseconds.
     fn pending(&self, now: i64) -> serde_json::Value;

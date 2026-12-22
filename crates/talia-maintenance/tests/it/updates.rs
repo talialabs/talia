@@ -14,11 +14,13 @@ use futures_util::FutureExt as _;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_acp_registry::fetch::{Body, Fetch, FetchError};
-use talia_maintenance::{Gate, Instances, Maintenance, Program, Runner, Seen, Unasked, sweep};
+use talia_maintenance::{
+    Downloads, Gate, Instances, Maintenance, Program, Runner, Seen, Unasked, sweep,
+};
 use talia_prims::ManualClock;
 use tokio::sync::Notify;
 
-use crate::installs::{NoNetwork, executable};
+use crate::installs::{Answers, Channel, NoNetwork, executable};
 
 const AT: &str = "1970-01-01T00:00:00.000Z";
 const CHANGED: &str = "Provider installation changed. Refresh and try again.";
@@ -84,6 +86,8 @@ struct Machine {
     /// What the server answers when asked whether it may update unasked; yes
     /// once they run out.
     allows: Mutex<VecDeque<bool>>,
+    /// The program is the server's own download.
+    download: bool,
     /// A turn takes an agent while the idle ones are ended.
     slips: bool,
     /// Another installation answers to the name once running work was asked
@@ -163,13 +167,18 @@ impl Instances for Machine {
         } else {
             self.bin
         };
+        let binary = match self.driver {
+            "antigravity" => self.root.join("home/.local/bin/agy").display().to_string(),
+            other => other.to_owned(),
+        };
         Some(Program {
             driver: self.driver.to_owned(),
-            binary: self.driver.to_owned(),
+            binary,
             env: self.env(bin),
             server: self.env(bin),
             home: self.root.join("home"),
             version: Some(self.version().to_owned()),
+            downloaded: self.download,
         })
     }
 
@@ -599,28 +608,6 @@ async fn a_question_that_is_given_up_leaves_no_process() {
     ended.expect("the child is gone").unwrap().unwrap();
 }
 
-/// Answers one address.
-struct Answers(&'static str, &'static str);
-
-struct Text(Option<Vec<u8>>);
-
-#[async_trait]
-impl Body for Text {
-    async fn chunk(&mut self) -> Result<Option<Vec<u8>>, FetchError> {
-        Ok(self.0.take())
-    }
-}
-
-#[async_trait]
-impl Fetch for Answers {
-    async fn get(&self, url: &str) -> Result<Box<dyn Body>, FetchError> {
-        if url == self.0 {
-            return Ok(Box::new(Text(Some(self.1.into()))));
-        }
-        Err(FetchError::Network("no network in tests".to_owned()))
-    }
-}
-
 /// `codex update` installs what its own channel names, which can lag npm.
 #[tokio::test]
 async fn codex_s_own_installer_is_behind_its_channel() {
@@ -634,13 +621,159 @@ async fn codex_s_own_installer_is_behind_its_channel() {
         before: "1.0.0",
         ..Machine::default()
     };
-    let channel = "https://releases.openai.com/codex/channels/latest";
-    let fetch = Arc::new(Answers(channel, r#"{"tag_name":"rust-v1.0.1"}"#));
+    let fetch = Arc::new(Answers(&[(
+        "https://releases.openai.com/codex/channels/latest",
+        r#"{"tag_name":"rust-v1.0.1"}"#,
+    )]));
     let maintenance = Maintenance::new(fetch, Arc::new(ManualClock::at(0)));
     let program = machine.program("codex").unwrap();
     let advisory = maintenance.advise(&program, true, AT).await;
     assert_eq!(advisory["latestVersion"], "1.0.1");
     assert_eq!(advisory["status"], "behind_latest");
+}
+
+/// fx, at `file`, run by its setup script's name.
+fn fx(root: &Path, file: &str) -> Arc<Machine> {
+    folders(root);
+    let upgrade = "#!/bin/sh\n[ \"$1\" = upgrade ] && : > \"$ROOT/updated\"\n";
+    executable(&root.join(file), upgrade);
+    let name = root.join("home/.local/bin/fx");
+    if name != root.join(file) {
+        std::fs::create_dir_all(name.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(root.join(file), name).unwrap();
+    }
+    Arc::new(Machine {
+        root: root.to_owned(),
+        driver: "fx",
+        bin: "home/.local/bin",
+        before: "1.0.0",
+        ..Machine::default()
+    })
+}
+
+#[tokio::test]
+async fn fx_upgrades_itself() {
+    let (_folder, root) = folder();
+    let states = update(&fx(&root, "home/.local/bin/fx")).await;
+    assert!(states.iter().any(|(_, said)| said == "Running fx upgrade"));
+    assert_eq!(last(&states), ("succeeded", "Provider updated."));
+    assert!(root.join("updated").exists());
+}
+
+#[tokio::test]
+async fn what_mise_keeps_is_not_updated_by_the_server() {
+    let (_folder, root) = folder();
+    let machine = fx(&root, "home/.local/share/mise/installs/fx/1.0.0/bin/fx");
+    let runner = runner(&machine, &ManualClock::at(0));
+    assert_eq!(
+        runner.update("fx", None).await,
+        Err("This provider does not support one-click updates.")
+    );
+    assert!(!root.join("updated").exists());
+}
+
+/// `agy` as Google's installer leaves it: a program, here a shell, so that
+/// `agy update` reads the file `update` in the folder it runs in.
+fn agy(root: &Path) -> Arc<Machine> {
+    folders(root);
+    let file = root.join("home/.local/bin/agy");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::copy("/bin/sh", &file).unwrap();
+    let update =
+        "echo \"${AGY_CLI_DISABLE_AUTO_UPDATE-unset}\" > \"$ROOT/held\"\n: > \"$ROOT/updated\"\n";
+    std::fs::write(root.join("home/update"), update).unwrap();
+    Arc::new(Machine {
+        root: root.to_owned(),
+        driver: "antigravity",
+        bin: "home/.local/bin",
+        before: "1.0.0",
+        ..Machine::default()
+    })
+}
+
+/// An update of `machine` where the channel answers as `channel` does.
+async fn update_from(machine: &Arc<Machine>, channel: Arc<dyn Downloads>) -> Vec<(String, String)> {
+    let maintenance = maintenance();
+    maintenance.downloads_from(channel);
+    let instances: Arc<dyn Instances> = machine.clone();
+    let clock = Arc::new(ManualClock::at(0));
+    let runner = Runner::with_drain(maintenance, instances, clock, Duration::ZERO);
+    runner.update(machine.driver, None).await.unwrap();
+    machine.said()
+}
+
+#[tokio::test]
+async fn agy_updates_itself_and_is_let_to() {
+    let (_folder, root) = folder();
+    let states = update_from(&agy(&root), Arc::new(Channel(Some("2.0.0")))).await;
+    assert!(states.iter().any(|(_, said)| said == "Running agy update"));
+    assert_eq!(last(&states), ("succeeded", "Provider updated."));
+    // What talia sets for its own sessions is not in the updater's way.
+    let held = std::fs::read_to_string(root.join("held")).unwrap();
+    assert_eq!(held, "unset\n");
+}
+
+/// `agy update` takes what its channel names, so that has to be known.
+#[tokio::test]
+async fn agy_is_not_updated_to_an_unknown_release() {
+    let (_folder, root) = folder();
+    let states = update_from(&agy(&root), Arc::new(Channel(None))).await;
+    assert_eq!(last(&states), ("failed", UNVERIFIED));
+    assert!(!root.join("updated").exists());
+}
+
+/// Stands in for the server's download: it says a step and leaves 2.0.0.
+struct Installs(PathBuf);
+
+#[async_trait]
+impl Downloads for Installs {
+    async fn releases(&self) -> (Option<String>, Option<String>) {
+        let updated = self.0.join("updated").exists();
+        let installed = if updated { "2.0.0" } else { "1.0.0" };
+        (Some(installed.to_owned()), Some("2.0.0".to_owned()))
+    }
+
+    async fn channel_release(&self) -> Option<String> {
+        None
+    }
+
+    async fn install(&self, told: &(dyn Fn(String) + Send + Sync)) -> Result<(), String> {
+        if self.0.join("broken").exists() {
+            return Err("The download did not match.".to_owned());
+        }
+        told("Downloading the Antigravity runtime.".to_owned());
+        std::fs::write(self.0.join("updated"), "").unwrap();
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn the_server_s_own_download_is_replaced_while_sessions_go_on() {
+    let (_folder, root) = folder();
+    folders(&root);
+    let machine = Arc::new(Machine {
+        root: root.clone(),
+        driver: "antigravity",
+        bin: "home/.local/bin",
+        before: "1.0.0",
+        download: true,
+        working: AtomicBool::new(true),
+        ..Machine::default()
+    });
+    std::fs::write(root.join("broken"), "").unwrap();
+    let states = update_from(&machine, Arc::new(Installs(root.clone()))).await;
+    assert_eq!(last(&states), ("failed", "The download did not match."));
+
+    std::fs::remove_file(root.join("broken")).unwrap();
+    let states = update_from(&machine, Arc::new(Installs(root.clone()))).await;
+    let said: Vec<&str> = states.iter().map(|(_, message)| &**message).collect();
+    assert!(said.contains(&"Installing the latest version"));
+    assert!(said.contains(&"Downloading the Antigravity runtime."));
+    assert_eq!(last(&states), ("succeeded", "Provider updated."));
+    // Nothing is held or ended: the new release lands beside the old one.
+    assert!(machine.asked.lock().unwrap().is_empty());
+    let states = update_from(&machine, Arc::new(Installs(root.clone()))).await;
+    assert_eq!(last(&states), ("succeeded", "Already up to date."));
 }
 
 #[tokio::test]

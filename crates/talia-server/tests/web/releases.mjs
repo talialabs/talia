@@ -13,13 +13,13 @@ import { PARITY } from "../../../../parity/lib/table.mjs";
 /** The version the stand-in says it is. */
 const VERSION = "1.6.1";
 
-/** A `.tar.gz` that holds `antigravity` and nothing else. */
-function archive() {
+/** A `.tar.gz` that holds `antigravity` and nothing else, as `version`. */
+function archive(version) {
   const folder = mkdtempSync(join(tmpdir(), "release-"));
   try {
     const program = join(folder, "antigravity");
     const script = join(PARITY, "fake-agy", "agy.mjs");
-    writeFileSync(program, `#!/bin/sh\nexec '${process.execPath}' '${script}' "$@"\n`);
+    writeFileSync(program, `#!/bin/sh\nFAKE_AGY_VERSION=${version} exec '${process.execPath}' '${script}' "$@"\n`);
     chmodSync(program, 0o755);
     return execFileSync("tar", ["-czf", "-", "-C", folder, "antigravity"]);
   } finally {
@@ -29,15 +29,16 @@ function archive() {
 
 /** Serves until `close`; `base` is what `TALIA_ANTIGRAVITY_RELEASES` takes. */
 export async function antigravityReleases() {
-  const body = archive();
+  let version = VERSION;
+  let body = archive(version);
   const [os, system] = process.platform === "darwin" ? ["mac", "darwin"] : ["linux", "linux"];
   const [cpu, machine] = process.arch === "x64" ? ["x64", "x64"] : ["arm64", "arm"];
   let base;
   const server = createServer((request, response) => {
     const found = request.url.startsWith("/manifests/")
       ? JSON.stringify({
-          version: VERSION,
-          url: `${base}antigravity-cli/${VERSION}-42/${system}-${machine}/cli_${os}_${cpu}.tar.gz`,
+          version,
+          url: `${base}antigravity-cli/${version}-42/${system}-${machine}/cli_${os}_${cpu}.tar.gz`,
           sha512: createHash("sha512").update(body).digest("hex"),
         })
       : body;
@@ -48,6 +49,10 @@ export async function antigravityReleases() {
   base = `http://127.0.0.1:${server.address().port}/`;
   return {
     base,
+    publish: (next) => {
+      version = next;
+      body = archive(next);
+    },
     close: () => {
       server.closeAllConnections();
       server.close();

@@ -9,26 +9,62 @@ use serde_json::{Value, json};
 use talia_app::{RpcError, RpcRequest, Unary, Want};
 use talia_claude::settings::{Variable, agent_env};
 use talia_contracts::ProviderInstanceId;
-use talia_kernel::Sessions;
-use talia_maintenance::{Instances, Maintenance, Program, Runner};
+use talia_kernel::{AgentDownloads, RunningProgram, Sessions};
+use talia_maintenance::{Downloads, Instances, Maintenance, Program, Runner};
 
 use crate::config::{CLAUDE, Instance};
 use crate::registry::Providers;
 use crate::rpc::Source;
 
 pub const UPDATE: &str = "server.updateProvider";
+const ANTIGRAVITY: &str = "antigravity";
 /// The drivers whose programs talia knows how to update.
-const UPDATABLE: [&str; 3] = [CLAUDE, "codex", "opencode"];
+const UPDATABLE: [&str; 6] = [CLAUDE, "codex", "opencode", "fx", "pi", ANTIGRAVITY];
 
-/// The instance's program, when its driver's can be updated.
+/// The server's downloads as `talia-maintenance` asks for them.
+pub(crate) struct Downloaded(pub Want<dyn AgentDownloads>);
+
+#[async_trait]
+impl Downloads for Downloaded {
+    async fn releases(&self) -> (Option<String>, Option<String>) {
+        match self.0.get() {
+            Some(downloads) => downloads.releases().await,
+            None => (None, None),
+        }
+    }
+
+    async fn channel_release(&self) -> Option<String> {
+        match self.0.get() {
+            Some(downloads) => downloads.channel_release().await,
+            None => None,
+        }
+    }
+
+    async fn install(&self, told: &(dyn Fn(String) + Send + Sync)) -> Result<(), String> {
+        match self.0.get() {
+            Some(downloads) => downloads.install(told).await,
+            None => Err("This provider does not support one-click updates.".to_owned()),
+        }
+    }
+}
+
+/// The instance's program, when its driver's can be updated. `running` is the
+/// program its driver took, where the settings name none.
 pub(crate) fn program(
     host: &crate::Host,
     instance: &Instance,
     version: Option<String>,
+    running: Option<RunningProgram>,
 ) -> Option<Program> {
     if !UPDATABLE.contains(&instance.driver()) {
         return None;
     }
+    // Antigravity with a program named in the settings is updated by hand, as
+    // upstream; which `agy` runs otherwise only its driver knows.
+    let running = match instance.driver() {
+        ANTIGRAVITY => Some(running?),
+        _ => None,
+    };
     let variables: Vec<Variable> = serde_json::to_value(&instance.entry.environment)
         .and_then(serde_json::from_value::<Option<Vec<Variable>>>)
         .ok()
@@ -38,11 +74,14 @@ pub(crate) fn program(
     let binary = instance.config("binaryPath").and_then(Value::as_str);
     let binary = binary.unwrap_or_default().trim();
     let binary = match binary.strip_prefix("~/") {
+        _ if running.is_some() => String::new(),
         Some(rest) => home.join(rest).display().to_string(),
         None if binary.is_empty() && instance.driver() == CLAUDE => "claude".to_owned(),
         None if binary.is_empty() => instance.driver().to_owned(),
         None => binary.to_owned(),
     };
+    let downloaded = running.as_ref().is_some_and(|running| running.downloaded);
+    let binary = running.map_or(binary, |running| running.path.display().to_string());
     Some(Program {
         driver: instance.driver().to_owned(),
         binary,
@@ -50,6 +89,7 @@ pub(crate) fn program(
         server: host.env.clone(),
         home,
         version,
+        downloaded,
     })
 }
 

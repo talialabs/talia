@@ -216,6 +216,18 @@ impl Instance {
         found
     }
 
+    /// Whether the program is one of the server's own releases.
+    #[must_use]
+    pub fn is_download(&self, program: &Path) -> bool {
+        let own = self.runtime.as_ref();
+        let own = own.and_then(|runtime| runtime.directory.canonicalize().ok());
+        own.is_some_and(|own| {
+            program
+                .canonicalize()
+                .is_ok_and(|real| real.starts_with(own))
+        })
+    }
+
     /// Whether the program is an `agy` on PATH that serves, so that there is
     /// nothing to install (`pathCompatible`).
     #[must_use]

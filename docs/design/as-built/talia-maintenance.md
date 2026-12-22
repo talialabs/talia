@@ -2,7 +2,9 @@
 
 Which newer release of a provider's CLI is out, the settings' one-click update
 (`server.updateProvider`) and the updates that run by themselves
-(`autoUpdateProviders`, off by default), for Claude, Codex and OpenCode.
+(`autoUpdateProviders`, off by default), for Claude, Codex, OpenCode, fx, Pi and
+Antigravity. Kiro (it updates itself) and agents of the ACP registry offer
+neither, as upstream.
 
 ## What exists
 
@@ -10,8 +12,16 @@ Which newer release of a provider's CLI is out, the settings' one-click update
   program's own installer, npm, pnpm, Bun, Yarn or Homebrew, with upstream's
   command for each. `tests/upstream/make-installs.mjs` records upstream's
   answers for made-up installations.
+- Antigravity: an `agy` on PATH from Google's installer runs `agy update`, any
+  other one is for its owner. The server's own download is replaced by
+  `talia-install` (`AgentDownloads`): the release lands beside the old one, so
+  nothing waits and no session is held. A `binaryPath` in the settings gets no
+  note, as upstream.
+- Pi: as the others, and `pi update --self` where no package holds it. Pi's
+  binary release refuses that, unless Pi was told its own update command.
 - `latest.rs`: the newest release, asked of whoever installed it (`npm`,
-  `pnpm`, `bun`, `brew`, Claude's release channel), kept for an hour.
+  `pnpm`, `bun`, `brew`, Claude's, fx's or Antigravity's release channel),
+  kept for an hour.
 - `run.rs`: one update at a time for an installation, not while one of its
   agents works, with upstream's messages in the snapshot's `updateState`. The
   installer goes on when the client leaves. From the check for running work to
@@ -37,9 +47,11 @@ Which newer release of a provider's CLI is out, the settings' one-click update
 
 ## What is missing
 
-- Only an installation talia knows how to update is asked for a newer release.
-  Upstream also says of the others that a newer one is out.
-- mise, Vite+, Volta, MacPorts and Windows installations are not recognised.
+- Only an installation talia knows how to update is asked for a newer release,
+  except fx's, Antigravity's and Pi's: upstream also says of the other
+  providers' that a newer one is out.
+- mise, Vite+, Volta, MacPorts and Windows installations are not recognised
+  (MacPorts is for fx and Pi, mise for fx).
 - Installing a chosen version (`targetVersion`): talia has no list of
   compatible versions. `canInstallVersion` is false.
 - An update asked from the settings does not look at other servers' leases, as
