@@ -902,15 +902,11 @@ impl Viewer {
             .insert(held.to_owned(), (key.to_owned(), code.to_owned()));
         if let Some(since) = since {
             let until = tab.copy_key_taken();
-            let (tab, output) = (Arc::clone(tab), self.output.clone());
-            // A busy frame answers late, which must not hold later input.
-            tokio::spawn(async move {
-                let _turn = tab.copying.reading.lock().await;
-                if let Some(text) = tab.copied(since, until).await {
-                    let message = json!({ "type": "clipboard", "text": text });
-                    // A viewer whose socket is gone is being removed.
-                    let _ = output.send(Output::Message(message));
-                }
+            let output = self.output.clone();
+            tab.read_copy(since, until, move |text| {
+                let message = json!({ "type": "clipboard", "text": text });
+                // A viewer whose socket is gone is being removed.
+                let _ = output.send(Output::Message(message));
             });
         }
         Ok(())
