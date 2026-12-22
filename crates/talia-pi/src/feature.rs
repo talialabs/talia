@@ -6,7 +6,7 @@ use std::sync::{Arc, OnceLock};
 
 use serde_json::Value;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
-use talia_kernel::{Cause, DriverFactory, DriverList, Env, ProviderStatus};
+use talia_kernel::{Cause, DriverFactory, DriverList, Env, ProviderStatus, TextGenerator};
 use talia_model::ProviderInstanceId;
 use talia_provider::{Continuations, McpSessions, ProviderAdapter};
 
@@ -38,14 +38,14 @@ struct Driver {
     options: Need<ServerOptions>,
     mcp: Want<McpSessions>,
     continuations: Want<Continuations>,
-    factory: OnceLock<PiFactory>,
+    factory: OnceLock<Arc<PiFactory>>,
 }
 
 impl Driver {
-    fn factory(&self) -> &PiFactory {
+    fn factory(&self) -> &Arc<PiFactory> {
         self.factory.get_or_init(|| {
             let options = self.options.get();
-            PiFactory::new(Host {
+            Arc::new(PiFactory::new(Host {
                 env: (**self.env.get()).clone(),
                 process_env: std::env::vars_os().collect(),
                 home: std::env::home_dir().unwrap_or_default(),
@@ -54,7 +54,7 @@ impl Driver {
                 attachments_dir: options.state_dir.join("attachments"),
                 mcp: self.mcp.get().cloned().unwrap_or_default(),
                 continuations: self.continuations.get().cloned().unwrap_or_default(),
-            })
+            }))
         })
     }
 }
@@ -78,5 +78,9 @@ impl DriverFactory for Driver {
         config: &Value,
     ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
         self.factory().status(instance, config)
+    }
+
+    fn text_generator(&self) -> Option<Arc<dyn TextGenerator>> {
+        Some(Arc::clone(self.factory()) as Arc<dyn TextGenerator>)
     }
 }

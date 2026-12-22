@@ -52,7 +52,11 @@ impl PiFactory {
         Self { host }
     }
 
-    fn instance(&self, id: &ProviderInstanceId, config: &Value) -> Result<Arc<Instance>, Cause> {
+    pub(crate) fn instance(
+        &self,
+        id: &ProviderInstanceId,
+        config: &Value,
+    ) -> Result<Arc<Instance>, Cause> {
         let (mut settings, variables) = parse_instance(config).map_err(talia_kernel::cause)?;
         let host = &self.host;
         settings.binary_path = expand_home(&settings.binary_path, &host.home);

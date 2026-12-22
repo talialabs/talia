@@ -222,7 +222,7 @@ async fn choose_model(
 
 /// The first balanced `{…}` of a reply that reads as an object with members, or
 /// else the reply itself (`extractJsonObject`).
-fn json_object(text: &str) -> &str {
+pub fn json_object(text: &str) -> &str {
     let mut empty = None;
     for (start, _) in text.match_indices('{') {
         let Some(candidate) = balanced(&text[start..]) else {
