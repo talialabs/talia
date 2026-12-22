@@ -529,6 +529,15 @@ async fn a_message_with_an_image_or_a_file_mention_reaches_the_agent() {
         .await;
     let end = watch.ended(&mut path.client, &mention).await;
     assert_eq!(end, "completed", "{}", path.trouble());
+    // It comes after the run has ended, and a stop in between is logged.
+    watch
+        .until(&mut path.client, "last checkpoint", |items| {
+            items.iter().any(|item| {
+                item["event"]["type"] == "checkpoint.captured"
+                    && item["event"]["payload"]["appRunOrdinal"] == 2
+            })
+        })
+        .await;
 
     let log = server.log.clone();
     drop(path);
