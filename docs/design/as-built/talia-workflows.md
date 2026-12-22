@@ -25,7 +25,9 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
 - `src/runs.rs`: deletes a run's waits, preview, pool places and journal when it ends.
 - `src/prune.rs`: deletes old skipped runs, with their steps, marks, references and journal.
   Only runs that nothing invoked and that invoked nothing, ended an hour ago or more, past the
-  newest `workflowSkippedRunsKept` of their workflow.
+  newest `workflowSkippedRunsKept` of their workflow, and only while the settings say workflows
+  are on. One transaction dates the runs (`engine_pruned_at`, which deletes nothing) and one per
+  workflow deletes, as upstream commits per workflow.
 - `src/pools.rs`: deletes one place row when a body leaves its `within`.
 - `src/signals.rs`: `expire_mail` deletes undelivered mail and signal receipts past their time.
 
@@ -49,14 +51,17 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
 - Pools (`src/pools.rs`): `within` and a workflow's `concurrency`. A queued step is a wait only
   the pool ends; a pause gives the places up and a resume takes them back ahead of the queue.
 - Old skipped runs are deleted by the sweep (`src/prune.rs`); their keys stay, so the same
-  issue or delivery starts no run again.
+  issue or delivery starts no run again. An ended run's journal goes when it ends, all but the
+  row that says it began here, which every run that is not deleted keeps.
 - Runs: `step` (retries) and `step.try`, `title`, `tags`, `subject` (a URL), `stop`, `skip`,
   `onEnd` (retried), a failed step pauses the run, resume by hand or after 5, 20, 80 minutes,
   cancel, replay after a restart.
 
 The host asks before anything that must happen once, and the server answers from the tables and
 `talia_workflow_journal` (upstream replays from Effect's `cluster_*` tables, which talia cannot
-read). A run another server began is held, not replayed.
+read). A run another server began is held, not replayed. On a database upstream's server used too,
+without the import, a run the sweep dated still has its rows in `cluster_messages` and
+`cluster_replies`, and upstream no longer clears them; they start nothing.
 
 ## The host's process
 
