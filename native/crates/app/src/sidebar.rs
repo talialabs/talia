@@ -59,14 +59,16 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
     let searching = !query.is_empty();
     let listed = if searching {
         these(&|row| {
-            row.title.to_lowercase().contains(&query) || row.project.to_lowercase().contains(&query)
+            row.section != Section::Unlisted
+                && (row.title.to_lowercase().contains(&query)
+                    || row.project.to_lowercase().contains(&query))
         })
     } else {
         these(&|row| row.section == Section::Active)
     };
     let nothing = if searching {
         "No threads found"
-    } else if all.is_empty() && main.view.shell.loaded {
+    } else if all.iter().all(|row| row.section == Section::Unlisted) && main.view.shell.loaded {
         "No threads yet."
     } else {
         ""
@@ -287,7 +289,11 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
                 };
                 let look = app.look(dark);
                 let chosen = main.thread_id() == Some(&thread.id);
-                let when = when(thread, app.now);
+                let when = if main.is_deleting(&thread.id) {
+                    DELETING.to_owned()
+                } else {
+                    when(thread, app.now)
+                };
                 let version = (
                     (
                         &thread.title,
@@ -335,6 +341,9 @@ fn cards(key: &str, threads: Threads, dark: bool) -> El {
             },
         )
 }
+
+/// What a row says while its thread is being deleted.
+const DELETING: &str = "Deleting…";
 
 /// What the corner of a card counts: how long the turn has run, or how old the newest thing is.
 fn when(thread: &ThreadRow, now: Millis) -> String {
@@ -528,7 +537,16 @@ fn card(
                 .truncate(),
         )
         .children(thread.pinned.then(|| unpin(look, &thread.id)))
-        .child(corner(look, thread.state, when));
+        // Over how the thread is doing: it is on its way out.
+        .child(corner(
+            look,
+            if when == DELETING {
+                ThreadState::Idle
+            } else {
+                thread.state
+            },
+            when,
+        ));
     let agent = if thread.provider == "claudeAgent" {
         icon(&icons::CLAUDE, 12.0).color(look.claude.alpha(0.6))
     } else {

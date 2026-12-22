@@ -116,6 +116,9 @@ pub struct Thread {
     pub archived_at: Option<String>,
     pub deleted_at: Option<String>,
     pub pinned_at: Option<String>,
+    pub pull_requests: Vec<crate::commits::pulls::Link>,
+    pub linked_pull_request: Option<crate::commits::pulls::Linked>,
+    pub branch_pull_request: Option<crate::commits::pulls::Linked>,
     /// Where the user put it among the pinned ones.
     pub pin_order_key: Option<String>,
 }
@@ -138,9 +141,21 @@ pub struct OptionValue {
 #[serde(rename_all = "camelCase", default)]
 pub struct Lineage {
     pub parent_thread_id: Option<String>,
+    /// `subagent`, `fork` and the like.
     pub relationship_to_parent: Option<String>,
     pub side_chat: Option<bool>,
     pub workflow_step: Option<bool>,
+}
+
+impl Lineage {
+    /// Whether thread lists show the thread. Subagents and side chats live inside their parent's
+    /// view, a workflow's steps inside the run's (`isListedThreadLineage`).
+    #[must_use]
+    pub fn is_listed(&self) -> bool {
+        self.relationship_to_parent.as_deref() != Some("subagent")
+            && self.side_chat != Some(true)
+            && self.workflow_step != Some(true)
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

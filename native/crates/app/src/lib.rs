@@ -22,6 +22,7 @@ pub mod attachments;
 pub mod choose;
 pub mod clipboard;
 pub mod composer;
+mod delete_dialog;
 mod diff_base;
 mod diff_panel;
 pub mod diff_scenes;
@@ -38,6 +39,7 @@ pub mod limits;
 pub mod look;
 mod media;
 pub mod mentions;
+pub mod menu;
 pub mod new_thread;
 pub mod pairing;
 pub mod panel;
@@ -48,6 +50,7 @@ pub mod right_panel;
 mod row_menu;
 pub mod rows;
 pub mod scenes;
+mod schedule_form_view;
 pub mod scheduled_scenes;
 mod scheduled_view;
 pub mod settings_page;
@@ -108,6 +111,13 @@ fn host_in(store: Store, clock: fn() -> Millis, downloads: Option<PathBuf>) -> H
         app
     })
     .titlebar(Titlebar::new(44.0));
+    // Only a Mac has a menu bar of its own here.
+    let host = if cfg!(target_os = "macos") {
+        let standard = host.standard_menus();
+        menu::items().into_iter().fold(standard, Host::menu_item)
+    } else {
+        host
+    };
     // A picture of a real server waits until the server has said what there is.
     #[cfg(feature = "tooling")]
     let host = host.settle_ready(std::time::Duration::from_secs(20), loaded);
@@ -163,6 +173,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
+    let mut questions = Vec::new();
+    delete_dialog::view(app, main, dark, &mut questions);
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| {
             let now = app.time();
@@ -194,4 +206,5 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(menus)
         .children(terminal_view::layers(app, main, dark))
         .children(git_actions::layers(app, main, dark))
+        .children(questions)
 }
