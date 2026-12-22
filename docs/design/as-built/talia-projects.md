@@ -14,7 +14,9 @@ server asks about them.
   for an SSH alias) behind its cache, asked in the background by every read,
   and once for every project when the server starts, as upstream's startup does.
   `upstream/identity.mjs` records upstream's answer for 28 made-up
-  repositories.
+  repositories. "No repository" is looked up again once `.git/config` has
+  changed, which upstream does not do: its first lookup is slow enough to see a
+  remote added right after the project was made, talia's was not.
 - `agentSessions.scan` (`src/history/`), the welcome page's "Find my
   projects": the folders in which Claude, Codex or Pi have sessions, from every
   account that is on, a linked worktree counted to its checkout, the server's
@@ -62,7 +64,10 @@ server asks about them.
   (`remove_staging` in `clones/staging.rs`). So the files appear at the end, a
   clone fails if the destination got files meanwhile, a hook that writes
   absolute paths sees the staging path, and a killed server leaves the folder
-  until the next clone there.
+  until the next clone there. A move never replaces a file (`renameat2`
+  `NOREPLACE`; where a file system has none, a look first). A killed server
+  also leaves a git that waits on the network running until it gives up
+  (`talia-server/tests/it/clone_killed.rs`).
 
 ## What others have to do
 
@@ -91,9 +96,9 @@ and the settings overrides; `tests/it/scenario.rs` compares all of them.
   an import has taken over, so it reads their folder again.
 
 - Favicons are not looked for. Identities are not refined by the forge's API
-  (upstream's `refine`: forks and canonical names), not refreshed after a turn
-  that adds a first remote, and a config file change does not end the 15
-  minutes a found identity is kept.
+  (upstream's `refine`: forks and canonical names), not pushed after a turn
+  that adds a first remote (the next read finds it), and a config file change
+  does not end the 15 minutes a found identity is kept.
 - `discoverTrackedFolders` and folder scanning. Folders a client lists are
   stored; the ones upstream finds inside a project folder are not.
 - Session import.

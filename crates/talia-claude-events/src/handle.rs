@@ -374,6 +374,12 @@ impl ClaudeEvents {
         // Only the call tells a Monitor from a command, and a wake reports the
         // task before its call is replayed.
         self.track_monitors(message);
+        if let Some(native) = self.process.as_ref().filter(|_| !replayed) {
+            let (native, idle) = (native.native_thread_id.clone(), active.is_none());
+            let now = self.now.epoch_millis();
+            let scheduled = &mut self.work(&native).scheduled;
+            self.scheduled_start = scheduled.follow(message, now, idle);
+        }
         if is_system(message, "task_started")
             && !is_shell_task(&message.raw)
             && spawn_depth(&message.raw) > 1.0

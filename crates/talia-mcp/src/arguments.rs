@@ -46,6 +46,15 @@ impl Definition {
                 .filter(|group| !group.is_null()),
             _ => None,
         };
+        // The advertised schema merges the two variants of an upload: only an
+        // image's MIME type is from a list. A file's is taken out of the check.
+        let file_type = arguments
+            .get_mut("upload")
+            .filter(|_| self.name == "t3_attachment_prepare_upload")
+            .filter(|upload| upload["type"] == "file")
+            .and_then(|upload| upload.get_mut("mimeType"))
+            .filter(|mime| mime.as_str().is_some_and(is_file_type))
+            .map(|mime| std::mem::replace(mime, Value::from("image/png")));
         let mut check = Check {
             definition: self,
             problems: Vec::new(),
@@ -58,12 +67,25 @@ impl Definition {
         if self.name == "create_threads" {
             long_texts(&accepted, &mut check.problems);
         }
+        if let Some(given) = file_type
+            && let Some(mime) = accepted
+                .get_mut("upload")
+                .and_then(|it| it.get_mut("mimeType"))
+        {
+            *mime = given;
+        }
         if check.problems.is_empty() {
             Ok(accepted)
         } else {
             Err(check.problems.join("\n"))
         }
     }
+}
+
+/// A file upload's MIME type as upstream decodes it.
+fn is_file_type(mime: &str) -> bool {
+    let trimmed = js::trim(mime);
+    !trimmed.is_empty() && js::utf16_len(trimmed) <= 100
 }
 
 /// The lengths a decoder of `create_threads` allows, which its advertised

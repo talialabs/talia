@@ -311,6 +311,8 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
                     .tool_requested(&id, asked["toolName"].as_str().unwrap(), input, now)
             };
             side.take(step, now);
+        } else if let Some(crons) = step.get("stop").and_then(Value::as_array) {
+            side.claude.session_crons(crons);
         } else if let Some(exit) = step.get("exit") {
             // The scripted error has none of the texts upstream knows.
             let failure = exit.as_str().map(|_| ProcessFailure::default());
@@ -496,6 +498,7 @@ recordings! {
     prompt_too_long
     proposed_plan
     reasoning_streaming
+    scheduled_jobs
     several_tasks_end
     signed_out
     silence
@@ -549,6 +552,9 @@ recordings! {
     wake_retired_before_it_opened
     wake_taken_in
     wake_that_is_over
+    wakeup_beside_a_monitor
+    wakeup_scheduled
+    wakeup_taken_back
     workflow
     workflow_stop_reported
     workflow_stopped

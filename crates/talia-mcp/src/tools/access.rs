@@ -351,8 +351,8 @@ impl Services {
     pub async fn load_caller(&self, caller: &Arc<Caller>) -> Result<Calling, ToolError> {
         let id = match &caller.who {
             Who::Agent(grant) => grant.thread_id.as_str(),
-            Who::Link(link) => {
-                let (runtime_mode, interaction_mode) = link.modes();
+            Who::Outside(client) => {
+                let (runtime_mode, interaction_mode) = client.modes();
                 return Ok(Calling {
                     caller: Arc::clone(caller),
                     shell: None,
@@ -378,11 +378,11 @@ impl Services {
         })
     }
 
-    /// `writingCaller`: only an agent that works may act, and only a link that
+    /// `writingCaller`: only an agent that works may act, and only a client that
     /// may change something here.
     pub async fn acting_caller(&self, caller: &Arc<Caller>) -> Result<Calling, ToolError> {
         if caller
-            .link()
+            .outside()
             .is_some_and(|it| it.access == Access::ReadOnly)
         {
             return Err(ToolError::orchestrator(

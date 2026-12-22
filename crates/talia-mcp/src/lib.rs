@@ -33,7 +33,7 @@ mod tool_list;
 mod tools;
 
 pub use agent_tools::{expand_references, resolve as resolve_agent_tools};
-pub use caller::{Caller, LinkClient, Who};
+pub use caller::{Caller, OutsideClient, Who};
 pub use catalogue::{DEFINITIONS, Definition, ListedTo};
 pub use feature::McpFeature;
 pub use gateway::McpGatewayRoutes;

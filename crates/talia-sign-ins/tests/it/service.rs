@@ -1,5 +1,6 @@
 //! Which instances and sessions a change of credentials concerns.
 
+use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -121,6 +122,21 @@ impl Sessions for Released {
     }
 }
 
+/// Whose account has been read again.
+#[derive(Default)]
+struct ReadAgain(Mutex<BTreeSet<String>>);
+
+#[async_trait]
+impl ProviderSnapshots for ReadAgain {
+    fn current(&self) -> Vec<ProviderSnapshot> {
+        Vec::new()
+    }
+    async fn refresh(&self, instance: &ProviderInstanceId) -> Vec<ProviderSnapshot> {
+        self.0.lock().unwrap().insert(instance.to_string());
+        Vec::new()
+    }
+}
+
 struct Settings(watch::Sender<Arc<ServerSettings>>);
 
 impl SettingsReader for Settings {
@@ -144,6 +160,7 @@ struct World {
     folder: tempfile::TempDir,
     settings: Arc<Settings>,
     released: Arc<Released>,
+    read_again: Arc<ReadAgain>,
     sign_ins: Arc<SignIns>,
 }
 
@@ -161,6 +178,7 @@ impl World {
         std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o755)).unwrap();
         let world_settings = Arc::new(Settings(watch::Sender::new(settings(&json!({})))));
         let released = Arc::new(Released::default());
+        let read_again = Arc::new(ReadAgain::default());
         let env = [
             ("PATH", "/usr/bin:/bin".into()),
             ("HOME", folder.path().into()),
@@ -181,14 +199,15 @@ impl World {
             settings: Arc::new(move || current.current()),
             reads: Arc::new(Threads(sessions)),
             sessions: Arc::clone(&released) as _,
-            catalogs: std::sync::Arc::default(),
-            snapshots: None,
+            catalogs: Arc::default(),
+            snapshots: Some(Arc::clone(&read_again) as _),
         });
         let world = Self {
             clock,
             settings: world_settings,
             folder,
             released,
+            read_again,
             sign_ins,
         };
         world.configure(&world.instances());
@@ -327,6 +346,12 @@ async fn instances_with_one_login_change_together() {
     assert_eq!(detail(another), inactive);
     world.call("cancel", cancel).await.unwrap();
     assert!(world.admits("twin").is_ok());
+    // The login program ran, so both may have another account now.
+    let read_again = world.read_again.0.lock().unwrap().clone();
+    assert_eq!(
+        read_again,
+        ["claudeAgent", "twin"].map(str::to_owned).into()
+    );
 }
 
 /// Codex accounts share their threads, but each has a login of its own.
@@ -336,7 +361,12 @@ async fn codex_accounts_are_told_apart_by_the_home_with_the_login() {
         ("first", "codex", "ready"),
         ("again", "again", "ready"),
         ("work", "work", "ready"),
+        ("linked", "linked", "ready"),
     ]);
+    // The home of this one is its own, the login in it is not.
+    let linked = world.folder.path().join(".codex-linked");
+    std::fs::create_dir(&linked).unwrap();
+    std::os::unix::fs::symlink("../.codex/auth.json", linked.join("auth.json")).unwrap();
     let codex = world.folder.path().join("codex");
     // Asks nothing and answers nothing.
     std::fs::write(&codex, "#!/bin/sh\nread -r a\nread -r b\n").unwrap();
@@ -349,14 +379,19 @@ async fn codex_accounts_are_told_apart_by_the_home_with_the_login() {
     world.configure(&json!({
         "codex": account("homePath", ""), "again": account("homePath", "~/.codex"),
         "work": account("shadowHomePath", "~/.codex-work"),
+        "linked": account("homePath", "~/.codex-linked"),
     }));
     let start = |instance: &str| world.call("start", json!({"instanceId": instance}));
     start("codex").await.unwrap();
-    while world.released.0.lock().unwrap().len() < 2 {
+    while world.released.0.lock().unwrap().len() < 3 {
         tokio::task::yield_now().await;
     }
-    assert_eq!(*world.released.0.lock().unwrap(), ["first", "again"]);
+    assert_eq!(
+        *world.released.0.lock().unwrap(),
+        ["first", "again", "linked"]
+    );
     assert!(world.admits("again").is_err());
+    assert!(world.admits("linked").is_err());
     assert!(world.admits("work").is_ok());
     start("work").await.unwrap();
     world.sign_ins.close().await;

@@ -117,6 +117,13 @@ pub struct Thread {
 pub struct ModelSelection {
     pub instance_id: String,
     pub model: String,
+    pub options: Vec<OptionValue>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct OptionValue {
+    pub id: String,
+    pub value: serde_json::Value,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -169,6 +176,9 @@ pub struct VcsEvent {
 #[serde(rename_all = "camelCase")]
 pub struct VcsLocal {
     pub is_repo: bool,
+    /// The branch that is checked out, none for a detached head.
+    #[serde(default)]
+    pub ref_name: Option<String>,
     pub working_tree: Lines,
     #[serde(default)]
     pub branch_changes: Option<Lines>,
@@ -189,6 +199,8 @@ pub struct Lines {
 pub struct Projection {
     pub runs: Vec<Run>,
     #[serde(default)]
+    pub messages: Vec<Sent>,
+    #[serde(default)]
     pub attempts: Vec<Attempt>,
     pub turn_items: Vec<TurnItem>,
     pub visible_turn_items: Vec<VisibleItem>,
@@ -198,6 +210,16 @@ pub struct Projection {
     pub provider_turns: Vec<ProviderTurn>,
     #[serde(default)]
     pub runtime_requests: Vec<RuntimeRequest>,
+}
+
+/// A message of the conversation, as far as the queue needs it.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Sent {
+    pub id: String,
+    pub role: String,
+    pub text: String,
+    pub attachments: Vec<serde::de::IgnoredAny>,
 }
 
 /// One turn of that agent, of which only what it says about the context is read.
@@ -311,6 +333,7 @@ pub enum DeltaTarget {
 pub struct Run {
     pub id: String,
     pub status: String,
+    pub user_message_id: Option<String>,
     pub requested_at: Option<String>,
     pub started_at: Option<String>,
     pub completed_at: Option<String>,
@@ -338,6 +361,8 @@ pub struct TurnItem {
     pub ordinal: i64,
     pub status: String,
     pub title: Option<String>,
+    /// `declined` for a call the user refused.
+    pub tool_non_execution_kind: Option<String>,
     pub started_at: Option<String>,
     pub completed_at: Option<String>,
 
