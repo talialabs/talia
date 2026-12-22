@@ -13,9 +13,7 @@ use crate::host::DeviceHost;
 use crate::model::{HostSummary, LOCAL_HOST_ID, Platform};
 use crate::service::DeviceService;
 use crate::simlock::{OnLeaseEnded, SimlockContext, SimlockHost};
-use crate::ssh::{
-    LocalAddresses, OnStatus, SshContext, SshHost, is_this_machine, probe,
-};
+use crate::ssh::{LocalAddresses, OnStatus, SshContext, SshHost, is_this_machine, probe};
 
 #[derive(Clone)]
 enum Config {
@@ -132,8 +130,8 @@ impl ConfiguredHosts {
         let mut next: Vec<Config> = Vec::new();
         for config in ssh.chain(simlock) {
             // This machine's id stays its own.
-            let taken = config.id() == LOCAL_HOST_ID
-                || next.iter().any(|one| one.id() == config.id());
+            let taken =
+                config.id() == LOCAL_HOST_ID || next.iter().any(|one| one.id() == config.id());
             if !taken {
                 next.push(config);
             }
@@ -142,11 +140,7 @@ impl ConfiguredHosts {
     }
 
     /// Makes the service's hosts those the settings name now.
-    pub(crate) async fn reconcile(
-        &self,
-        service: &Arc<DeviceService>,
-        settings: &ServerSettings,
-    ) {
+    pub(crate) async fn reconcile(&self, service: &Arc<DeviceService>, settings: &ServerSettings) {
         let mut configured = self.configured.lock().await;
         let next = self.wanted(settings).await;
         let (kept, removed): (Vec<_>, Vec<_>) = std::mem::take(&mut *configured)

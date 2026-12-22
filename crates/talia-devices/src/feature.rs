@@ -28,6 +28,7 @@ use talia_model::{EventBody, StoredEvent};
 use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 
+use crate::configured::ConfiguredHosts;
 use crate::env::{HostEnv, Os};
 use crate::error::DeviceError;
 use crate::host::{DeviceHost, OpenContext};
@@ -37,7 +38,6 @@ use crate::proxy::{HubProxy, ROUTE_PREFIX};
 use crate::service::{Deps, DeviceService, Launchers, LocalInstaller};
 use crate::settings::{Flags, Settings};
 use crate::shim::{self, ShimLaunchers};
-use crate::configured::ConfiguredHosts;
 use crate::simlock::{RENEW_INTERVAL, SimlockContext};
 use crate::ssh::{SshContext, assigned_here};
 use crate::toolchain;
@@ -150,7 +150,8 @@ impl Devices {
                     },
                     Arc::new(assigned_here),
                 ));
-                ssh.reconcile(service, &needs.settings.get().current()).await;
+                ssh.reconcile(service, &needs.settings.get().current())
+                    .await;
                 ssh
             })
             .await;
@@ -537,7 +538,8 @@ impl Feature for DeviceFeature {
                         if let Some(service) = devices.service.get() {
                             service.sync_settings().await;
                             let (service, ssh) = devices.parts().await;
-                            ssh.reconcile(service, &devices.needs.settings.get().current()).await;
+                            ssh.reconcile(service, &devices.needs.settings.get().current())
+                                .await;
                         }
                     }
                 }));

@@ -331,8 +331,7 @@ impl Inner {
             .request(&token, Method::GET, &url)
             .await
             .map_err(refused)?;
-        let models =
-            catalog::models(&answer).ok_or_else(|| refused(GatewayFailure::Unreadable))?;
+        let models = catalog::models(&answer).ok_or_else(|| refused(GatewayFailure::Unreadable))?;
         let phones = self.phones(&token).await;
         // A platform with nothing to offer is usually its workers reconnecting,
         // and keeping that would hide it. A listing without its phones is

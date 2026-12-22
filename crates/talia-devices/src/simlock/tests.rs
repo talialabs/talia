@@ -148,7 +148,12 @@ impl Rig {
         self.dir.path().canonicalize().unwrap_or_default()
     }
 
-    fn host(&self, leases: u64, minutes: u64, renew_every: Duration) -> anyhow::Result<SimlockHost> {
+    fn host(
+        &self,
+        leases: u64,
+        minutes: u64,
+        renew_every: Duration,
+    ) -> anyhow::Result<SimlockHost> {
         let config = json!({
             "kind": "simlock", "id": "pool", "label": "Device pool",
             "gatewayUrl": format!("{}/", self.url), "agentToken": "agent-token",
@@ -254,7 +259,13 @@ async fn a_pool_device_is_leased_for_agents_and_its_screen_served() -> anyhow::R
             ("simlock:android:Pixel 9", "Android 36")
         ]
     );
-    assert!(host.summary().await.platforms.iter().all(|one| one.available));
+    assert!(
+        host.summary()
+            .await
+            .platforms
+            .iter()
+            .all(|one| one.available)
+    );
 
     let workspace = rig.base().join("workspace");
     let context = OpenContext {
@@ -288,7 +299,11 @@ async fn a_pool_device_is_leased_for_agents_and_its_screen_served() -> anyhow::R
     let binding = binding.ok_or_else(|| anyhow::anyhow!("no binding"))??;
     assert_eq!(binding.base_url, gateway);
     assert_eq!(binding.token, "agent-token");
-    assert!(binding.session.is_some_and(|session| session.starts_with("t3-")));
+    assert!(
+        binding
+            .session
+            .is_some_and(|session| session.starts_with("t3-"))
+    );
     let dir = PathBuf::from(binding.state_dir.unwrap_or_default());
     // The token's folders are the user's alone.
     for folder in dir.ancestors().take(4) {
@@ -296,7 +311,10 @@ async fn a_pool_device_is_leased_for_agents_and_its_screen_served() -> anyhow::R
         assert_eq!(mode, 0o700, "{}", folder.display());
     }
 
-    let router = ready.upstream.clone().ok_or_else(|| anyhow::anyhow!("none"))?;
+    let router = ready
+        .upstream
+        .clone()
+        .ok_or_else(|| anyhow::anyhow!("none"))?;
     let bearer = vec![("authorization".to_owned(), "Bearer agent-token".to_owned())];
     let stream = router
         .upstream("/vendor/serve-sim/helper/lease-1/stream.avcc", &[])

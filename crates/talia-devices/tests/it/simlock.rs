@@ -134,12 +134,9 @@ async fn a_pool_is_listed_leased_from_and_returned_to() -> anyhow::Result<()> {
     let session = call(&app, "device.open", input).await?;
     assert_eq!(session["deviceId"], "lease-1");
 
-    talia_kernel::SettingsWriter::update(
-        &*settings,
-        json!({ "simlockDeviceHostsEnabled": false }),
-    )
-    .await
-    .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    talia_kernel::SettingsWriter::update(&*settings, json!({ "simlockDeviceHostsEnabled": false }))
+        .await
+        .map_err(|error| anyhow::anyhow!("{error:?}"))?;
     let log = base.join("cli.log");
     let closed = || fs::read_to_string(&log).is_ok_and(|log| log.ends_with("close\n"));
     for _ in 0..1000 {
