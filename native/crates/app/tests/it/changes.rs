@@ -478,7 +478,8 @@ fn selected_lines_are_copied_with_the_keys_and_the_menu() {
     runtime.pointer_move(from_x, to_y);
     runtime.pointer_up(from_x, to_y);
     settle(&mut runtime);
-    let mut keys = KeyEvent::from(Key::Text("c".to_owned()));
+    // As a keyboard gives it.
+    let mut keys = KeyEvent::from(Key::Command('c'));
     keys.mods.cmd = true;
     runtime.key(keys);
     settle(&mut runtime);

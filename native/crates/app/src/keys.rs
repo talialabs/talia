@@ -1,10 +1,24 @@
-//! Keys that no control takes: the digits of a question, and Return and Escape for an approval.
+//! Keys that no control takes: the shortcuts, the digits of a question, and Return and Escape for
+//! an approval.
 
 use rune::{Key, KeyEvent, Tx};
 use talia_native_client::requests::{Decision, Reply};
 
 use crate::app::App;
 use crate::{ask, composer, right_panel, terminal_view};
+
+/// The one character of a key, in lower case. A keyboard gives a letter typed with ⌘ or Ctrl as a
+/// command and any other as text, so whatever matches a shortcut asks here.
+#[must_use]
+pub fn letter(event: &KeyEvent) -> Option<char> {
+    let mut typed = match &event.key {
+        Key::Command(c) => return Some(c.to_ascii_lowercase()),
+        Key::Text(text) => text.chars(),
+        _ => return None,
+    };
+    let first = typed.next()?;
+    typed.next().is_none().then(|| first.to_ascii_lowercase())
+}
 
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if ask::key(app, event, tx)
@@ -15,13 +29,11 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     let mods = event.mods;
     // `chat.new`, wherever the keyboard is.
-    let new = |typed: &str| {
-        typed.eq_ignore_ascii_case("n") && !mods.shift
-            || typed.eq_ignore_ascii_case("o") && mods.shift
-    };
+    let typed = letter(event);
+    let new = typed == Some(if mods.shift { 'o' } else { 'n' });
     if mods.cmd
         && !mods.alt
-        && matches!(&event.key, Key::Text(typed) if new(typed))
+        && new
         && let Some(main) = app.main_mut()
     {
         main.new_thread();
@@ -32,9 +44,9 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if mods.cmd
         && mods.shift
         && !mods.alt
-        && let Key::Text(typed) = &event.key
+        && let Some(typed) = typed
         && let Some(main) = app.main_mut()
-        && main.thread_key(typed)
+        && main.thread_key(&typed.to_string())
     {
         return true;
     }
