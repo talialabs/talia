@@ -10,6 +10,7 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
+use talia_git::SubmoduleMode;
 use talia_kernel::{
     AgentToolFailure, DispatchOptions, ReadError, RecordFilter, ThreadImport, ThreadMoves, Write,
 };
@@ -140,6 +141,17 @@ impl Moves {
         Ok(prepared)
     }
 
+    /// The `worktreeSubmodules` setting of a project here, its own or the
+    /// general one.
+    fn submodules_of(&self, project_id: Option<&str>) -> Option<SubmoduleMode> {
+        let settings = self.services.settings.get()?.current();
+        let mut overrides = settings.project_settings_overrides.iter();
+        let own = overrides.find(|(id, _)| Some(id.as_str()) == project_id);
+        let mode = own.and_then(|(_, own)| own.worktree_submodules);
+        let mode = mode.or(settings.worktree_submodules)?;
+        SubmoduleMode::from_wire(mode.as_str())
+    }
+
     fn owns(&self, attachment_id: &str, owner: &str) -> bool {
         let now = self.services.env.get().now().epoch_millis();
         locked(&self.owners)
@@ -237,6 +249,8 @@ impl Moves {
                 bundle_path: &file,
                 bundle,
                 extras: arguments.subagent_branches.as_deref().unwrap_or_default(),
+                submodules: self.submodules_of(arguments.project_id.as_deref()),
+                fenced: fenced(&import.link_origin),
                 stop: &self.stopping,
             })
             .await;
@@ -661,6 +675,11 @@ impl Moves {
             "runId": run_id,
         }))
     }
+}
+
+/// `linkOriginIsFenced`: the call came over a link paired below full access.
+fn fenced(origin: &Value) -> bool {
+    origin.is_object() && origin["access"] != "full-access" && origin["adopted"] != true
 }
 
 fn session_of(origin: &Value) -> Option<&str> {

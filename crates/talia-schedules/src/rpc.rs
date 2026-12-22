@@ -6,8 +6,9 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_app::{Registry, RpcError, RpcRequest, RpcSink, Streaming};
 use talia_contracts_rpc::{
-    ScheduledTaskDeleteInput, ScheduledTaskRunNowInput, ScheduledTaskSetEnabledInput,
-    ScheduledTaskUpsertInput,
+    ScheduledTaskDeleteInput, ScheduledTaskGetWebhookDeliveryInput,
+    ScheduledTaskListWebhookDeliveriesInput, ScheduledTaskRotateWebhookTokenInput,
+    ScheduledTaskRunNowInput, ScheduledTaskSetEnabledInput, ScheduledTaskUpsertInput,
 };
 
 use crate::error::TaskError;
@@ -56,6 +57,37 @@ pub(crate) fn register(app: &mut Registry, schedules: &Schedules) {
             let input: ScheduledTaskDeleteInput = read(request)?;
             let deleted = tasks.delete(&input.id).await;
             answer(deleted.map(|()| json!({ "id": input.id })))
+        }
+    });
+    let tasks = schedules.clone();
+    app.unary("scheduledTasks.rotateWebhookToken", move |request| {
+        let tasks = tasks.clone();
+        async move {
+            let input: ScheduledTaskRotateWebhookTokenInput = read(request)?;
+            let task = tasks.rotate_webhook_token(&input.id).await;
+            answer(task.map(|task| json!({ "task": task })))
+        }
+    });
+    let tasks = schedules.clone();
+    app.unary("scheduledTasks.listWebhookDeliveries", move |request| {
+        let tasks = tasks.clone();
+        async move {
+            let input: ScheduledTaskListWebhookDeliveriesInput = read(request)?;
+            let any = input.accept_any_outcome.flatten() == Some(true);
+            let found = tasks.webhook_deliveries(&input.id, any).await;
+            answer(found.map(|deliveries| json!({ "deliveries": deliveries })))
+        }
+    });
+    let tasks = schedules.clone();
+    app.unary("scheduledTasks.getWebhookDelivery", move |request| {
+        let tasks = tasks.clone();
+        async move {
+            let input: ScheduledTaskGetWebhookDeliveryInput = read(request)?;
+            let any = input.accept_any_outcome.flatten() == Some(true);
+            let found = tasks
+                .webhook_delivery(&input.id, input.delivery_id.as_str(), any)
+                .await;
+            answer(found.map(|delivery| json!({ "delivery": delivery })))
         }
     });
 }

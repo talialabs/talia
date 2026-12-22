@@ -4,12 +4,12 @@
 
 use std::path::{Path, PathBuf};
 
-use talia_git::{WorktreeSettings, worktrees_directory};
+use talia_git::{SubmoduleMode, WorktreeSettings, worktrees_directory};
 use talia_kernel::KeyedLocks;
 use tokio_util::sync::CancellationToken;
 
 use super::run::Repo;
-use super::{MOVED_BRANCH_PREFIX, no_submodules, pack::has_gitlinks, temporary_ref};
+use super::{MOVED_BRANCH_PREFIX, checkout_modules, temporary_ref};
 use crate::receive::{Bundle, SubagentBranch};
 use crate::refusal::Refusal;
 use crate::service::Moves;
@@ -25,6 +25,10 @@ pub(crate) struct ApplyRequest<'a> {
     pub bundle_path: &'a Path,
     pub bundle: &'a Bundle,
     pub extras: &'a [SubagentBranch],
+    /// The `worktreeSubmodules` setting here, which overrides `t3.json`.
+    pub submodules: Option<SubmoduleMode>,
+    /// The call came over a link below full access.
+    pub fenced: bool,
     /// The server is stopping: what was done is taken back.
     pub stop: &'a CancellationToken,
 }
@@ -376,12 +380,13 @@ async fn add_worktree(
     Ok(target)
 }
 
-/// The working tree as it was, untracked files included, then the index as
-/// it was staged, so the changes show as uncommitted.
+/// The working tree as it was, untracked files included, then submodules, then
+/// the index as it was staged, so the changes show as uncommitted.
 async fn check_out(
     base: &Repo,
     folder: &Path,
     request: &ApplyRequest<'_>,
+    modules: &checkout_modules::Plan,
     staged: Option<&str>,
 ) -> Result<(), Refusal> {
     // Read again here: a configuration may apply to worktrees only. No filter
@@ -406,6 +411,7 @@ async fn check_out(
     } else {
         repo = repo.config("core.sparseCheckout=false");
     }
+    checkout_modules::check_out(&repo, folder, modules, request.stop).await?;
     // By path, so no branch that someone moved since is written.
     let index = staged.unwrap_or(&sent.tip);
     repo.run(folder, &["reset", "--quiet", index, "--", "."])
@@ -461,19 +467,11 @@ pub(super) async fn apply_in(
     let done = async {
         let staged = fetch_bundle(&repo, &root, bundle, request).await?;
         // Also before any branch is touched.
-        for tree in [Some(&sent.snapshot), staged.as_ref(), Some(&sent.tip)]
-            .into_iter()
-            .flatten()
-        {
-            if has_gitlinks(&repo, &root, tree).await? {
-                return Err(no_submodules());
-            }
-        }
+        let modules = checkout_modules::plan(&repo, &root, request).await?;
         let held = repositories.lock(common_dir.clone()).await;
         let branch = add_worktree(&mut undo, &repo, request, folder_name).await?;
         drop(held);
-        let base = base.stopped_by(request.stop);
-        check_out(&base, &folder, request, staged.as_deref()).await?;
+        check_out(&repo, &folder, request, &modules, staged.as_deref()).await?;
         Ok(branch)
     }
     .await;

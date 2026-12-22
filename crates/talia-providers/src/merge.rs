@@ -41,21 +41,25 @@ fn keep_chosen(model: &mut Value, previous: &Value) {
     }
 }
 
-/// `shouldRetainMissingProviderModels`.
-fn keeps_models(next: &Value) -> bool {
+/// `shouldRetainMissingProviderModels`, of the drivers here.
+fn retains(next: &Value) -> bool {
     let is = |status: &str| next["status"] == status;
-    if next["driver"] != "codex" {
+    let (enabled, installed) = (next["enabled"] == true, next["installed"] == true);
+    let is_codex = next["driver"] == "codex";
+    if !is_codex && next["driver"] != "antigravity" {
         return !is("ready") || next["modelsIncomplete"] == true;
     }
-    // Without a login, or without Codex, there is nothing to offer.
-    let installed = next["installed"] == true;
-    next["enabled"] == true
-        && next["auth"]["status"] != "unauthenticated"
-        && (is("warning") || (installed && is("error")))
+    // What an account offered is not offered without one.
+    if !enabled || next["auth"]["status"] == "unauthenticated" {
+        return false;
+    }
+    (!is_codex && is("warning") && next["auth"]["status"] == "unknown")
+        || (!installed && is("warning"))
+        || (installed && (is("error") || (is_codex && is("warning"))))
 }
 
 pub fn snapshots(previous: &Value, mut next: Value) -> Value {
-    let retain = keeps_models(&next);
+    let retain = retains(&next);
     let needs_update: Vec<&str> = next["updateRequiredModels"]
         .as_array()
         .into_iter()
@@ -143,27 +147,30 @@ pub fn snapshots(previous: &Value, mut next: Value) -> Value {
 mod tests {
     use serde_json::json;
 
-    use super::*;
+    use super::snapshots;
 
     #[test]
-    fn a_codex_that_is_signed_out_offers_no_models() {
-        let snapshot = |status: &str, auth: &str, models: Value| {
-            json!({
-                "driver": "codex",
-                "enabled": true,
-                "installed": true,
-                "status": status,
-                "auth": { "status": auth },
-                "models": models,
-            })
-        };
-        let before = snapshot("ready", "authenticated", json!([{ "slug": "a" }]));
-        let kept = |status, auth| {
-            let next = snapshots(&before, snapshot(status, auth, json!([])));
-            next["models"].as_array().map(Vec::len)
-        };
-        assert_eq!(kept("error", "unauthenticated"), Some(0));
-        assert_eq!(kept("error", "unknown"), Some(1));
-        assert_eq!(kept("warning", "authenticated"), Some(1));
+    fn an_account_that_signs_out_takes_its_models_along() {
+        let offered = json!([{"slug": "m", "name": "M", "isCustom": false}]);
+        let ready = json!({
+            "status": "ready", "enabled": true, "installed": true, "models": offered,
+            "auth": {"status": "authenticated"},
+        });
+        for (driver, status, auth, is_kept) in [
+            ("antigravity", "warning", "unauthenticated", false),
+            ("antigravity", "warning", "unknown", true),
+            ("antigravity", "error", "unknown", true),
+            ("codex", "error", "unauthenticated", false),
+            ("codex", "warning", "unknown", true),
+            ("claudeAgent", "error", "unauthenticated", true),
+        ] {
+            let mut next = ready.clone();
+            next["driver"] = json!(driver);
+            next["status"] = json!(status);
+            next["auth"]["status"] = json!(auth);
+            next["models"] = json!([]);
+            let kept = snapshots(&ready, next)["models"] == offered;
+            assert_eq!(kept, is_kept, "{driver} {status} {auth}");
+        }
     }
 }

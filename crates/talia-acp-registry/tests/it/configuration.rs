@@ -85,6 +85,12 @@ fn shows_an_instance_as_upstream_does() {
         let name = case["name"].as_str().unwrap();
         let settings = &case["settings"];
         let inspection = match case["inspection"].as_str().unwrap() {
+            // The oracle's registry agent is at version 2.0.
+            "ready" if settings["source"] == "registry" => Inspection::Registry {
+                version: Some("2.0".to_owned()),
+                documentation: None,
+                identity: String::new(),
+            },
             "ready" => Inspection::Ready,
             "unconfigured" => Inspection::Unconfigured,
             _ => Inspection::Missing,
@@ -132,11 +138,6 @@ fn shows_an_instance_as_upstream_does() {
         expected["investigatesCheckout"] = json!(false);
         // Signing in from the settings page is not built.
         expected["setup"]["canAuthenticate"] = json!(false);
-        // Upstream shows the registry agent's own version; this server
-        // cannot install one.
-        if registry {
-            expected["version"] = json!(null);
-        }
         assert_eq!(found, expected, "{name}");
     }
 }
