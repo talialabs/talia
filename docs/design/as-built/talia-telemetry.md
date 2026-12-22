@@ -18,6 +18,10 @@ which posts usage events to its own service, is not ported.
 | `server.getNpmRelease` | A release of upstream's `t3` package, from `npm view` or the registry (`npm.rs`). |
 | `server.listTextGeneratorModels` | The models of the API a text generator is set up for, and a test of it (`generators.rs`). |
 
+The `ModelApis` port (`generators/writing.rs`) asks a generator for the titles,
+branch names, commit messages, pull request texts and transcript cleanups that
+its model is chosen for; `talia-launch` calls it.
+
 The capabilities `otlpEndpointCheck`, `npmReleaseLookup` and, everywhere but on
 Windows, `localServerStop` are announced.
 
@@ -57,12 +61,8 @@ address it was saved for, and no redirect is followed.
   project's folder first.
 - A client's leases end by their time to live, not when its socket closes.
 - A text generator's key that names a secret provider cannot be read (talia has
-  none), and the call says so. Nothing in talia writes titles or commit messages
-  with an API generator yet.
+  none), and the call says so.
 - talia exports no telemetry, so `checkOtlpEndpoint` only tries the address.
-- `server.getTraceDiagnostics` is still `talia-host`'s placeholder: no trace file
-  is written. It needs an observer of socket calls in `talia-app`, a rotated
-  `server.trace.ndjson` and upstream's `diagnostics/TraceDiagnostics.ts`.
 - `agentFeedback.answerRequest` is not built (`homeWidgets.*` is in talia-widgets).
   `server.checkSecretSource` is talia-settings' and says that talia supports no
   secret provider.

@@ -77,6 +77,17 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Lets `status` add what it has to an entry. Whether that changed it.
+fn restated(status: &dyn ProviderStatus, snapshot: &mut Value) -> bool {
+    let mut next = snapshot.clone();
+    status.restate(&mut next);
+    let changed = next != *snapshot;
+    if changed {
+        *snapshot = encoded(next);
+    }
+    changed
+}
+
 /// Writes a snapshot as the contract does, keys in its order.
 fn encoded(snapshot: Value) -> Value {
     let item = serde_json::from_value::<ServerProvidersItem>(snapshot.clone());
@@ -157,6 +168,8 @@ pub struct Providers {
     maintenance: OnceLock<Arc<Maintenance>>,
     /// Each instance's `updateState`.
     updates: Mutex<HashMap<String, Value>>,
+    /// When the manifest of the last check of everything was written.
+    probed: Mutex<Option<String>>,
 }
 
 impl Providers {
@@ -168,7 +181,9 @@ impl Providers {
         drivers: Drivers,
         clock: impl Fn() -> Arc<dyn Clock> + Send + Sync + 'static,
     ) -> Arc<Self> {
+        let probed = host.models.manifest().updated_at.clone();
         Arc::new_cyclic(|me| Self {
+            probed: Mutex::new(probed),
             host,
             settings,
             drivers,
@@ -439,6 +454,8 @@ impl Providers {
             if next["models"] != snapshot["models"] {
                 lock(&slot.folders).expire();
             }
+            // What happened while the agent was asked counts over its answer.
+            restated(&**status, &mut next);
             *snapshot = next;
         } else {
             *lock(&slot.snapshot) = self.unchecked(instance, &slot.answers);
@@ -450,15 +467,66 @@ impl Providers {
         }
     }
 
+    /// Publishes what `instance` has to add to its entry, without a check.
+    pub fn restate(&self, instance: &str) {
+        let slots = self.slots();
+        let slot = slots
+            .iter()
+            .find(|slot| slot.instance.id.as_str() == instance);
+        let Some(slot) = slot else {
+            return;
+        };
+        let Answers::Status(status) = &slot.answers else {
+            return;
+        };
+        if restated(&**status, &mut lock(&slot.snapshot)) {
+            self.changed();
+        }
+    }
+
     /// Checks one instance, or all at once, and returns the list. An unknown
     /// instance leaves it as it is.
     pub async fn refresh(&self, instance: Option<&str>) -> Vec<Value> {
         let slots = self.slots();
+        let written = self.host.models.manifest().updated_at.clone();
         let wanted = slots
             .iter()
             .filter(|slot| instance.is_none_or(|id| slot.instance.id.as_str() == id));
         join_all(wanted.map(|slot| self.check(slot))).await;
+        if instance.is_none() {
+            *lock(&self.probed) = written;
+        }
         self.current()
+    }
+
+    /// Says that turns may wait for the first check of each instance.
+    pub fn expect_probes(&self) {
+        self.host.models.expect_probes();
+    }
+
+    /// Reads the model manifest again however old it is, for somebody who asks
+    /// for the models anew (`invalidateModelCaches`).
+    pub async fn reload_models(&self) {
+        self.host.models.force_refresh().await;
+    }
+
+    /// For somebody who looks at the model list (`refreshModelCatalog`): the
+    /// manifest is downloaded if it is five minutes old, and when the models on
+    /// show are of another one, everything is checked again.
+    pub async fn refresh_model_catalog(&self) {
+        let written = self.host.models.refresh_on_demand().await;
+        let written = written.updated_at.clone();
+        if *lock(&self.probed) == written {
+            return;
+        }
+        let slots = self.slots();
+        // Not a check that runs already: it may have read the older one.
+        join_all(slots.iter().map(|slot| async {
+            let _checking = slot.checking.lock().await;
+            self.check_now(slot).await;
+        }))
+        .await;
+        *lock(&self.probed) = written;
     }
 
     /// Checks an instance after a sign-in or sign-out. Never shares a check that

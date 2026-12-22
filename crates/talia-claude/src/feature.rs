@@ -17,6 +17,7 @@ use talia_provider::{Continuations, McpSessions, ProviderAdapter};
 
 use crate::adapter::{ClaudeFactory, DRIVER};
 use crate::host::Host;
+use crate::models::{ClaudeModels, Place};
 use crate::settings::Places;
 use crate::stop_workflow::StopWorkflow;
 use crate::workflow_files;
@@ -30,7 +31,10 @@ impl Feature for ClaudeFeature {
     }
 
     fn register(&self, app: &mut Registry) {
+        let models = models(app);
+        app.provides::<ClaudeModels>(Arc::clone(&models));
         let driver = Driver {
+            models,
             env: app.needs::<Env>(),
             options: app.needs::<ServerOptions>(),
             mcp: app.wants::<McpSessions>(),
@@ -57,7 +61,27 @@ impl Feature for ClaudeFeature {
     }
 }
 
+/// The models on offer, for the sessions and for whoever checks the CLIs. The
+/// manifest is kept in the state folder.
+fn models(app: &mut Registry) -> Arc<ClaudeModels> {
+    let options = app.needs::<ServerOptions>();
+    let env = app.needs::<Env>();
+    let settings = app.wants::<dyn SettingsReader>();
+    Arc::new(ClaudeModels::downloading(move || {
+        let settings = settings.clone();
+        Place {
+            cache: Some(options.get().state_dir.join("model-manifest.json")),
+            clock: Arc::clone(&env.get().clock),
+            checks: Box::new(move || {
+                let settings = settings.get();
+                settings.is_some_and(|settings| settings.current().enable_provider_update_checks)
+            }),
+        }
+    }))
+}
+
 struct Driver {
+    models: Arc<ClaudeModels>,
     env: Need<Env>,
     options: Need<ServerOptions>,
     mcp: Want<McpSessions>,
@@ -87,6 +111,7 @@ impl Driver {
                 imported: self.imported.get().cloned(),
                 rate_limits: self.rate_limits.get().cloned(),
                 settings: self.settings.get().cloned(),
+                models: Arc::clone(&self.models),
                 ..host
             })
         })
