@@ -8,7 +8,7 @@ import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { addCodex } from "../../../../parity/lib/run/sandbox.mjs";
+import { addAgent, addCodex } from "../../../../parity/lib/run/sandbox.mjs";
 import { antigravityReleases } from "./releases.mjs";
 import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
 import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github.mjs";
@@ -1224,6 +1224,56 @@ async function codexUndo(walk) {
   await shoot("codex-forked");
 }
 
+/** OpenCode is turned on, says what it found, and offers its models. */
+async function openCode(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  addAgent(sandbox, "opencode");
+  const file = join(sandbox.base, "userdata", "settings.json");
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  settings.providerInstances = {
+    ...settings.providerInstances,
+    opencode: { driver: "opencode", enabled: true, config: {} },
+  };
+  writeFileSync(file, JSON.stringify(settings));
+  await walk.restart();
+  await page.goto(`${origin}/settings/providers`);
+  await page.getByRole("button", { name: "Select OpenCode", exact: true }).click();
+  await page.getByText("Authenticated · opencode").first().waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("opencode-settings");
+  await page.goto(origin);
+  await newThread(walk);
+  await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
+  const picker = page.getByRole("dialog", { name: "Choose model" });
+  await picker.getByRole("button", { name: "OpenCode", exact: true }).click();
+  await picker.getByRole("option", { name: /^Claude Parity(?! Old)/ }).first().waitFor();
+  await shoot("opencode-models");
+  await picker.getByRole("option", { name: /^Claude Parity(?! Old)/ }).first().click();
+  // The menu stays open for the options of the model.
+  await page.keyboard.press("Escape");
+  await picker.waitFor({ state: "hidden" });
+
+  await send(page, "PARITY RUN a command");
+  await said(page, "The command printed parity.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("opencode-command");
+  await send(page, "PARITY HOLD please");
+  await said(page, "Holding until interrupted.").waitFor();
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await said(page, "Run interrupted").waitFor();
+  await settle();
+  await shoot("opencode-stopped");
+
+  const address = page.url();
+  await walk.restart();
+  await page.goto(address);
+  await said(page, "The command printed parity.").waitFor();
+  await send(page, "PARITY good morning");
+  await said(page, "Parity says good morning.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("opencode-after-restart");
+}
+
 /** A second Claude account beside the default one: the same program, another config folder. */
 async function addAccount(walk) {
   const { page, sandbox, settle } = walk;
@@ -2108,9 +2158,13 @@ const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", 
 for await (const line of createInterface({ input: process.stdin })) {
   const { id, method, params } = JSON.parse(line);
   if (method === "initialize") {
-    send({ id, result: { protocolVersion: 1, agentCapabilities: {}, authMethods: [] } });
+    const agentCapabilities = { sessionCapabilities: { list: {}, delete: {} } };
+    send({ id, result: { protocolVersion: 1, agentCapabilities, authMethods: [] } });
   } else if (method === "session/new") {
     send({ id, result: { sessionId: "walk-session" } });
+  } else if (method === "session/list") {
+    const kept = { sessionId: "kept-session", cwd: params.cwd, title: "A talk the agent kept" };
+    send({ id, result: { sessions: [kept] } });
   } else if (method === "session/prompt") {
     const content = { type: "text", text: "The registry agent answers." };
     const update = { sessionUpdate: "agent_message_chunk", content };
@@ -2162,7 +2216,7 @@ esac
 
 /**
  * An agent of the ACP Registry is found where a provider is added, installed,
- * added, and answers in a thread.
+ * added, and answers in a thread. A session it keeps is listed and deleted.
  */
 async function registryAgents(walk) {
   const { page, origin, settle, shoot } = walk;
@@ -2206,9 +2260,118 @@ async function registryAgents(walk) {
     await said(page, "The registry agent answers.").waitFor({ timeout: 30_000 });
     await settle();
     await shoot("registry-thread");
+
+    const listing = walk.calls.list.length;
+    await page.goto(`${origin}/settings/providers`);
+    await LOOKS[walk.look].chooseProvider(page, "Walk Agent");
+    await page.getByRole("button", { name: "List sessions" }).click({ timeout: 30_000 });
+    const kept = page.getByText("A talk the agent kept", { exact: true });
+    await kept.waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("registry-sessions");
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Confirm" }).click();
+    await kept.waitFor({ state: "hidden", timeout: 30_000 });
+    const sessions = walk.calls.list
+      .slice(listing)
+      .filter(({ method }) => /AcpRegistrySession/.test(method));
+    assert.ok(sessions.length >= 2, "the page lists and deletes");
+    assert.deepEqual(sessions.filter(({ status }) => status !== "ok"), [], "every call is answered");
   } finally {
     registry.close();
   }
+}
+
+/** A stand-in for `kiro-cli`: what the status check asks of it, and an agent. */
+const WALK_KIRO = `import { createInterface } from "node:readline";
+const say = (value) => process.stdout.write(value + "\\n");
+const [command] = process.argv.slice(2);
+if (command === "--version") say("kiro-cli 2.31.0");
+if (command === "whoami") say(JSON.stringify({ accountType: "BuilderId", email: "walk@example.com" }));
+if (command === "chat") {
+  const models = [{ model_id: "claude-sonnet-5.5", model_name: "Claude Sonnet 5.5" }, { model_id: "claude-opus-5.5", model_name: "Claude Opus 5.5" }];
+  say(JSON.stringify({ default_model: "claude-sonnet-5.5", models }));
+}
+if (command === "acp") {
+  const send = (message) => say(JSON.stringify({ jsonrpc: "2.0", ...message }));
+  const select = (id, currentValue, values) =>
+    ({ id, name: id, type: "select", currentValue, options: values.map((value) => ({ value, name: value })) });
+  let autopilot = "on";
+  const configOptions = () => [select("autopilot", autopilot, ["on", "off"])];
+  let prompt;
+  for await (const line of createInterface({ input: process.stdin })) {
+    const { id, method, params, result } = JSON.parse(line);
+    if (method === "initialize") {
+      send({ id, result: { protocolVersion: 1, agentCapabilities: {}, authMethods: [] } });
+    } else if (method === "_kiro/config/template") {
+      send({ id, result: { configOptions: [] } });
+    } else if (method === "session/new") {
+      send({ id, result: { sessionId: "kiro-session", configOptions: configOptions() } });
+    } else if (method === "session/set_config_option") {
+      if (params.configId === "autopilot") autopilot = params.value;
+      send({ id, result: { configOptions: configOptions() } });
+    } else if (method === "session/prompt") {
+      prompt = { id, sessionId: params.sessionId };
+      const options = ["allow_once", "allow_always", "reject_once"].map((kind) => ({ optionId: kind, name: kind, kind }));
+      const toolCall = { toolCallId: "review-1", title: "Review changes" };
+      const _meta = { kiro: { type: "turn_approval", files: ["/walk/reviewed.txt"] } };
+      send({ id: "ask-1", method: "session/request_permission", params: { sessionId: params.sessionId, toolCall, options, _meta } });
+    } else if (id === "ask-1") {
+      const text = autopilot === "off" && result.outcome.optionId === "allow_once"
+        ? "Kiro answers, supervised."
+        : "Kiro was answered otherwise.";
+      const update = { sessionUpdate: "agent_message_chunk", content: { type: "text", text } };
+      send({ method: "session/update", params: { sessionId: prompt.sessionId, update } });
+      send({ id: prompt.id, result: { stopReason: "end_turn" } });
+    } else if (id !== undefined) {
+      send({ id, result: {} });
+    }
+  }
+}
+`;
+
+/**
+ * Kiro is turned on with a binary of its own: the check finds the account and
+ * its models, and a supervised thread shows Kiro's review and takes the answer.
+ */
+async function kiro(walk) {
+  const { page, sandbox, origin, settle, shoot } = walk;
+  const agent = join(sandbox.dir, "walk-kiro.mjs");
+  writeFileSync(agent, WALK_KIRO);
+  const program = join(sandbox.bin, "walk-kiro");
+  writeFileSync(program, `#!/bin/sh\nexec '${process.execPath}' '${agent}' "$@"\n`, { mode: 0o755 });
+  const file = join(sandbox.base, "userdata", "settings.json");
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  settings.providerInstances = {
+    ...settings.providerInstances,
+    kiro: { driver: "kiro", enabled: true, config: { binaryPath: program } },
+  };
+  writeFileSync(file, JSON.stringify(settings));
+  await walk.restart();
+  await page.goto(`${origin}/settings/providers`);
+  await LOOKS[walk.look].chooseProvider(page, "Kiro");
+  await page.getByText(/walk@example\.com|Authenticated/).first().waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("kiro-settings");
+
+  await page.goto(origin);
+  await newThread(walk);
+  await choose(walk, "Supervised");
+  await page.getByRole("button", { name: /^(Claude|GPT|Gemini|Default)/ }).last().click();
+  const picker = page.getByRole("dialog", { name: "Choose model" });
+  await picker.getByRole("button", { name: "Kiro", exact: true }).click();
+  await picker.getByRole("option", { name: /^Claude Sonnet 5\.5/ }).first().click();
+  await page.keyboard.press("Escape");
+  await picker.waitFor({ state: "hidden" });
+  await send(page, "Are you there?");
+  const allow = page.getByRole("button", { name: "Allow once", exact: true }).first();
+  await allow.waitFor({ timeout: 30_000 });
+  await settle(800);
+  await shoot("kiro-review");
+  await allow.click();
+  await said(page, "Kiro answers, supervised.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("kiro-thread");
 }
 
 /**
@@ -4008,6 +4171,7 @@ const STEPS = [
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
   { name: "undo and a fork in Codex", run: codexUndo, needs: ["add a project"] },
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
+  { name: "a thread of OpenCode", run: openCode, needs: ["add a project"] },
   { name: "Antigravity installed from its settings", run: installAntigravity, ours: true },
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
   // Late: these leave the app in a project of their own.
@@ -4015,6 +4179,7 @@ const STEPS = [
   { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
   // Late: a new thread after it would be one of the registry's agent.
   { name: "agents of the ACP Registry", run: registryAgents, needs: ["add a project"], ours: true },
+  { name: "a thread on Kiro", run: kiro, needs: ["add a project"], ours: true },
   { name: "the voice settings", run: voiceSettings, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },

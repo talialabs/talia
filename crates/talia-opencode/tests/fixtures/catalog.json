@@ -1,0 +1,1409 @@
+{
+ "providers": {
+  "connected": [
+   "anthropic",
+   "openai",
+   "google-vertex",
+   "local",
+   "ghost"
+  ],
+  "default": {},
+  "all": [
+   {
+    "id": "anthropic",
+    "name": "Anthropic",
+    "models": {
+     "claude-x-5": {
+      "id": "claude-x-5",
+      "name": "Claude X 5",
+      "release_date": "2026-01-01",
+      "family": "claude-x",
+      "variants": {
+       "low": {},
+       "high": {},
+       "xhigh": {},
+       "extra-high_up/er": {}
+      },
+      "cost": {
+       "input": 1,
+       "output": 2
+      }
+     },
+     "claude-x-4": {
+      "id": "claude-x-4",
+      "name": "claude x 4",
+      "release_date": "2025-01-01",
+      "family": "claude-x",
+      "variants": {}
+     },
+     "claude-y": {
+      "id": "claude-y",
+      "name": "  ",
+      "release_date": "2026-01-01"
+     }
+    }
+   },
+   {
+    "id": "openai",
+    "name": " ",
+    "models": {
+     "gpt-9": {
+      "id": "gpt-9",
+      "name": "GPT 9",
+      "release_date": "2026-01-01",
+      "variants": {
+       "high": {},
+       "max": {}
+      }
+     },
+     "gpt-old": {
+      "id": "gpt-old",
+      "name": "GPT Old",
+      "release_date": "2026-01-01",
+      "status": "deprecated",
+      "variants": {
+       "only": {}
+      }
+     }
+    }
+   },
+   {
+    "id": "google-vertex",
+    "name": "Vertex",
+    "models": {
+     "gem-70b-1": {
+      "id": "gem-70b-1",
+      "name": "Ärger 70b",
+      "release_date": "2025-03-01",
+      "family": "gem",
+      "cost": {
+       "input": 3,
+       "output": 4
+      },
+      "variants": {
+       "high": {},
+       "low": {}
+      }
+     },
+     "gem-8b-2": {
+      "id": "gem-8b-2",
+      "name": "Zebra 8b",
+      "release_date": "2026-03-01",
+      "family": "gem",
+      "cost": {
+       "input": 0.5,
+       "output": 1
+      }
+     },
+     "other-2": {
+      "id": "other-2",
+      "name": "apple",
+      "release_date": "2026-04-01",
+      "family": "gem",
+      "cost": {
+       "input": 3,
+       "output": 4
+      }
+     }
+    }
+   },
+   {
+    "id": "local",
+    "name": "Local",
+    "models": {
+     "m": {
+      "id": "m",
+      "name": "M",
+      "release_date": "soon"
+     }
+    }
+   },
+   {
+    "id": "unused",
+    "name": "Unused",
+    "models": {
+     "u": {
+      "id": "u",
+      "name": "U",
+      "release_date": "2026-01-01"
+     }
+    }
+   }
+  ]
+ },
+ "models": [
+  {
+   "agents": [
+    {
+     "name": "plan",
+     "mode": "primary"
+    },
+    {
+     "name": "build",
+     "mode": "all"
+    },
+    {
+     "name": "secret",
+     "mode": "primary",
+     "hidden": true
+    },
+    {
+     "name": "helper",
+     "mode": "subagent"
+    }
+   ],
+   "custom": [],
+   "expected": [
+    {
+     "slug": "google-vertex/other-2",
+     "name": "apple",
+     "subProvider": "Vertex",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "plan",
+          "label": "Plan"
+         },
+         {
+          "id": "build",
+          "label": "Build",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "build"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "google-vertex/gem-70b-1",
+     "name": "Ärger 70b",
+     "subProvider": "Vertex",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "low",
+          "label": "Low"
+         }
+        ],
+        "currentValue": "t3:default"
+       },
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "plan",
+          "label": "Plan"
+         },
+         {
+          "id": "build",
+          "label": "Build",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "build"
+       }
+      ]
+     },
+     "isLegacy": true
+    },
+    {
+     "slug": "anthropic/claude-x-4",
+     "name": "claude x 4",
+     "subProvider": "Anthropic",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "plan",
+          "label": "Plan"
+         },
+         {
+          "id": "build",
+          "label": "Build",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "build"
+       }
+      ]
+     },
+     "isLegacy": true
+    },
+    {
+     "slug": "anthropic/claude-x-5",
+     "name": "Claude X 5",
+     "subProvider": "Anthropic",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "low",
+          "label": "Low"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "xhigh",
+          "label": "Extra High"
+         },
+         {
+          "id": "extra-high_up/er",
+          "label": "Extra High Up Er"
+         }
+        ],
+        "currentValue": "t3:default"
+       },
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "plan",
+          "label": "Plan"
+         },
+         {
+          "id": "build",
+          "label": "Build",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "build"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "openai/gpt-9",
+     "name": "GPT 9",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "max",
+          "label": "Max"
+         }
+        ],
+        "currentValue": "t3:default"
+       },
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "plan",
+          "label": "Plan"
+         },
+         {
+          "id": "build",
+          "label": "Build",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "build"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "openai/gpt-old",
+     "name": "GPT Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "only",
+          "label": "Only",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "t3:default"
+       },
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "plan",
+          "label": "Plan"
+         },
+         {
+          "id": "build",
+          "label": "Build",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "build"
+       }
+      ]
+     },
+     "isLegacy": true
+    },
+    {
+     "slug": "local/m",
+     "name": "M",
+     "subProvider": "Local",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "plan",
+          "label": "Plan"
+         },
+         {
+          "id": "build",
+          "label": "Build",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "build"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "google-vertex/gem-8b-2",
+     "name": "Zebra 8b",
+     "subProvider": "Vertex",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "plan",
+          "label": "Plan"
+         },
+         {
+          "id": "build",
+          "label": "Build",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "build"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "agents": [
+    {
+     "name": "plan",
+     "mode": "primary"
+    },
+    {
+     "name": "build",
+     "mode": "all"
+    },
+    {
+     "name": "secret",
+     "mode": "primary",
+     "hidden": true
+    },
+    {
+     "name": "helper",
+     "mode": "subagent"
+    }
+   ],
+   "custom": [
+    "local/mine",
+    {
+     "slug": "openai/gpt-9",
+     "name": "My GPT"
+    },
+    {
+     "slug": "x/own",
+     "name": "Own",
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    "local/mine",
+    "  "
+   ],
+   "expected": [
+    {
+     "slug": "google-vertex/other-2",
+     "name": "apple",
+     "subProvider": "Vertex",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "plan",
+          "label": "Plan"
+         },
+         {
+          "id": "build",
+          "label": "Build",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "build"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "google-vertex/gem-70b-1",
+     "name": "Ärger 70b",
+     "subProvider": "Vertex",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "low",
+          "label": "Low"
+         }
+        ],
+        "currentValue": "t3:default"
+       },
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "plan",
+          "label": "Plan"
+         },
+         {
+          "id": "build",
+          "label": "Build",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "build"
+       }
+      ]
+     },
+     "isLegacy": true
+    },
+    {
+     "slug": "anthropic/claude-x-4",
+     "name": "claude x 4",
+     "subProvider": "Anthropic",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "plan",
+          "label": "Plan"
+         },
+         {
+          "id": "build",
+          "label": "Build",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "build"
+       }
+      ]
+     },
+     "isLegacy": true
+    },
+    {
+     "slug": "anthropic/claude-x-5",
+     "name": "Claude X 5",
+     "subProvider": "Anthropic",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "low",
+          "label": "Low"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "xhigh",
+          "label": "Extra High"
+         },
+         {
+          "id": "extra-high_up/er",
+          "label": "Extra High Up Er"
+         }
+        ],
+        "currentValue": "t3:default"
+       },
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "plan",
+          "label": "Plan"
+         },
+         {
+          "id": "build",
+          "label": "Build",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "build"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "openai/gpt-9",
+     "name": "My GPT",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "max",
+          "label": "Max"
+         }
+        ],
+        "currentValue": "t3:default"
+       },
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "plan",
+          "label": "Plan"
+         },
+         {
+          "id": "build",
+          "label": "Build",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "build"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "openai/gpt-old",
+     "name": "GPT Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "only",
+          "label": "Only",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "t3:default"
+       },
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "plan",
+          "label": "Plan"
+         },
+         {
+          "id": "build",
+          "label": "Build",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "build"
+       }
+      ]
+     },
+     "isLegacy": true
+    },
+    {
+     "slug": "local/m",
+     "name": "M",
+     "subProvider": "Local",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "plan",
+          "label": "Plan"
+         },
+         {
+          "id": "build",
+          "label": "Build",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "build"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "google-vertex/gem-8b-2",
+     "name": "Zebra 8b",
+     "subProvider": "Vertex",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "plan",
+          "label": "Plan"
+         },
+         {
+          "id": "build",
+          "label": "Build",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "build"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "local/mine",
+     "name": "local/mine",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "low",
+          "label": "Low"
+         },
+         {
+          "id": "medium",
+          "label": "Medium",
+          "isDefault": true
+         },
+         {
+          "id": "high",
+          "label": "High"
+         },
+         {
+          "id": "xhigh",
+          "label": "Extra High"
+         }
+        ],
+        "currentValue": "medium"
+       },
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "build",
+          "label": "Build",
+          "isDefault": true
+         },
+         {
+          "id": "plan",
+          "label": "Plan"
+         }
+        ],
+        "currentValue": "build"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "x/own",
+     "name": "Own",
+     "isCustom": true,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    }
+   ]
+  },
+  {
+   "agents": [
+    {
+     "name": "solo",
+     "mode": "primary"
+    }
+   ],
+   "custom": [],
+   "expected": [
+    {
+     "slug": "google-vertex/other-2",
+     "name": "apple",
+     "subProvider": "Vertex",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "solo",
+          "label": "Solo",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "solo"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "google-vertex/gem-70b-1",
+     "name": "Ärger 70b",
+     "subProvider": "Vertex",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "low",
+          "label": "Low"
+         }
+        ],
+        "currentValue": "t3:default"
+       },
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "solo",
+          "label": "Solo",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "solo"
+       }
+      ]
+     },
+     "isLegacy": true
+    },
+    {
+     "slug": "anthropic/claude-x-4",
+     "name": "claude x 4",
+     "subProvider": "Anthropic",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "solo",
+          "label": "Solo",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "solo"
+       }
+      ]
+     },
+     "isLegacy": true
+    },
+    {
+     "slug": "anthropic/claude-x-5",
+     "name": "Claude X 5",
+     "subProvider": "Anthropic",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "low",
+          "label": "Low"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "xhigh",
+          "label": "Extra High"
+         },
+         {
+          "id": "extra-high_up/er",
+          "label": "Extra High Up Er"
+         }
+        ],
+        "currentValue": "t3:default"
+       },
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "solo",
+          "label": "Solo",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "solo"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "openai/gpt-9",
+     "name": "GPT 9",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "max",
+          "label": "Max"
+         }
+        ],
+        "currentValue": "t3:default"
+       },
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "solo",
+          "label": "Solo",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "solo"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "openai/gpt-old",
+     "name": "GPT Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "only",
+          "label": "Only",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "t3:default"
+       },
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "solo",
+          "label": "Solo",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "solo"
+       }
+      ]
+     },
+     "isLegacy": true
+    },
+    {
+     "slug": "local/m",
+     "name": "M",
+     "subProvider": "Local",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "solo",
+          "label": "Solo",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "solo"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "google-vertex/gem-8b-2",
+     "name": "Zebra 8b",
+     "subProvider": "Vertex",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "agent",
+        "label": "Agent",
+        "type": "select",
+        "options": [
+         {
+          "id": "solo",
+          "label": "Solo",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "solo"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "agents": [],
+   "custom": [],
+   "expected": [
+    {
+     "slug": "google-vertex/other-2",
+     "name": "apple",
+     "subProvider": "Vertex",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "google-vertex/gem-70b-1",
+     "name": "Ärger 70b",
+     "subProvider": "Vertex",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "low",
+          "label": "Low"
+         }
+        ],
+        "currentValue": "t3:default"
+       }
+      ]
+     },
+     "isLegacy": true
+    },
+    {
+     "slug": "anthropic/claude-x-4",
+     "name": "claude x 4",
+     "subProvider": "Anthropic",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     },
+     "isLegacy": true
+    },
+    {
+     "slug": "anthropic/claude-x-5",
+     "name": "Claude X 5",
+     "subProvider": "Anthropic",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "low",
+          "label": "Low"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "xhigh",
+          "label": "Extra High"
+         },
+         {
+          "id": "extra-high_up/er",
+          "label": "Extra High Up Er"
+         }
+        ],
+        "currentValue": "t3:default"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "openai/gpt-9",
+     "name": "GPT 9",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "high",
+          "label": "High",
+          "isDefault": true
+         },
+         {
+          "id": "max",
+          "label": "Max"
+         }
+        ],
+        "currentValue": "t3:default"
+       }
+      ]
+     }
+    },
+    {
+     "slug": "openai/gpt-old",
+     "name": "GPT Old",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": [
+       {
+        "id": "variant",
+        "label": "Reasoning",
+        "type": "select",
+        "options": [
+         {
+          "id": "t3:default",
+          "label": "Default"
+         },
+         {
+          "id": "only",
+          "label": "Only",
+          "isDefault": true
+         }
+        ],
+        "currentValue": "t3:default"
+       }
+      ]
+     },
+     "isLegacy": true
+    },
+    {
+     "slug": "local/m",
+     "name": "M",
+     "subProvider": "Local",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    },
+    {
+     "slug": "google-vertex/gem-8b-2",
+     "name": "Zebra 8b",
+     "subProvider": "Vertex",
+     "isCustom": false,
+     "capabilities": {
+      "optionDescriptors": []
+     }
+    }
+   ]
+  }
+ ],
+ "skills": {
+  "input": [
+   {
+    "name": "zeta",
+    "location": "/z",
+    "description": " last "
+   },
+   {
+    "name": " alpha ",
+    "location": " /a "
+   },
+   {
+    "name": "nowhere",
+    "location": " "
+   }
+  ],
+  "expected": [
+   {
+    "name": "alpha",
+    "path": "/a",
+    "enabled": true
+   },
+   {
+    "name": "zeta",
+    "path": "/z",
+    "enabled": true,
+    "description": "last",
+    "shortDescription": "last"
+   }
+  ]
+ },
+ "commands": {
+  "input": [
+   {
+    "name": "init",
+    "description": "set up",
+    "hints": [
+     "$ARGUMENTS"
+    ]
+   },
+   {
+    "name": "compact",
+    "hints": []
+   },
+   {
+    "name": "review",
+    "source": "command",
+    "hints": [
+     "$1",
+     "$2"
+    ]
+   },
+   {
+    "name": "a-skill",
+    "source": "skill",
+    "hints": []
+   },
+   {
+    "name": "init",
+    "hints": []
+   },
+   {
+    "name": "  ",
+    "hints": []
+   }
+  ],
+  "expected": [
+   {
+    "name": "compact",
+    "description": "Summarize the conversation and reduce context usage"
+   },
+   {
+    "name": "init",
+    "description": "set up",
+    "input": {
+     "hint": "$ARGUMENTS"
+    }
+   },
+   {
+    "name": "review",
+    "input": {
+     "hint": "$1 $2"
+    }
+   }
+  ]
+ }
+}

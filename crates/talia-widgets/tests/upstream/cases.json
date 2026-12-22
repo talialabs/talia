@@ -1,0 +1,133 @@
+[
+  {
+    "name": "create-update-delete",
+    "steps": [
+      { "set": { "title": "PRs", "elements": [{ "type": "text", "text": "3", "style": "metric" }] }, "thread": "thread-1" },
+      { "list": true },
+      { "advance": 1000 },
+      { "set": { "title": "Open PRs", "elements": [{ "type": "gauge", "label": "Passing", "value": 0.5, "valueText": "1 of 2" }] }, "id": "$1" },
+      { "list": true },
+      { "delete": "$1" },
+      { "list": true },
+      { "delete": "$1" },
+      { "set": { "title": "Gone", "elements": [{ "type": "text", "text": "x" }] }, "id": "$1" },
+      { "edits": { "id": "$1", "items": [], "counters": [] } },
+      { "edits": { "id": "home-widget:never", "items": [], "counters": [] } }
+    ]
+  },
+  {
+    "name": "order-and-versions",
+    "steps": [
+      { "set": { "title": "one", "elements": [{ "type": "text", "text": "a" }] } },
+      { "set": { "title": "two", "elements": [{ "type": "text", "text": "b", "tone": "danger" }] } },
+      { "set": { "title": "one again", "elements": [{ "type": "text", "text": "a" }] }, "id": "$1" },
+      { "set": { "title": "one once more", "elements": [{ "type": "text", "text": "a" }] }, "id": "$1" },
+      { "list": true },
+      { "advance": 5 },
+      { "set": { "title": "two again", "elements": [{ "type": "text", "text": "b" }] }, "id": "$2", "thread": "thread-2" },
+      { "list": true }
+    ]
+  },
+  {
+    "name": "trimmed-and-normalised",
+    "steps": [
+      {
+        "set": {
+          "title": "  Padded  ",
+          "unknown": true,
+          "elements": [
+            { "tone": "accent", "text": "  spaced out  ", "type": "text", "extra": 1 },
+            { "items": [ { "done": false, "detail": " d ", "text": " i " } ], "type": "list" },
+            { "type": "row", "items": [ { "type": "text", "text": "l" }, { "type": "gauge", "value": 1, "label": "g" }, { "type": "button", "action": { "url": "https://example.com/x", "type": "url" }, "label": "go" } ] },
+            { "type": "button", "label": "run", "action": { "type": "runTask", "scheduledTaskId": "task-1" }, "tone": "success" },
+            { "type": "counter", "label": "c", "value": -3, "step": 2 }
+          ]
+        }
+      },
+      { "list": true }
+    ]
+  },
+  {
+    "name": "prompt-buttons-need-a-thread",
+    "steps": [
+      { "set": { "title": "p", "elements": [{ "type": "button", "label": "Refresh", "action": { "type": "prompt", "text": "go" } }] } },
+      { "set": { "title": "p", "elements": [{ "type": "row", "items": [{ "type": "button", "label": "Refresh", "action": { "type": "prompt", "text": "go" } }] }] } },
+      { "set": { "title": "plain", "elements": [{ "type": "text", "text": "x" }] } },
+      { "set": { "title": "p", "elements": [{ "type": "button", "label": "Refresh", "action": { "type": "prompt", "text": "go" } }] }, "id": "$1" },
+      { "set": { "title": "p", "elements": [{ "type": "button", "label": "Refresh", "action": { "type": "prompt", "text": "go" } }] }, "id": "home-widget:never" },
+      { "advance": 10 },
+      { "set": { "title": "p", "elements": [{ "type": "button", "label": "Refresh", "action": { "type": "prompt", "text": "go" } }] }, "thread": "thread-3" },
+      { "set": { "title": "p again", "elements": [{ "type": "button", "label": "Refresh", "action": { "type": "prompt", "text": "go" } }] }, "id": "$2" },
+      { "list": true }
+    ]
+  },
+  {
+    "name": "phone-edits",
+    "steps": [
+      {
+        "set": {
+          "title": "Game",
+          "elements": [
+            { "type": "counter", "label": "Home", "value": 1 },
+            { "type": "list", "toggleable": true, "items": [{ "text": "Warm up" }, { "text": "Play", "detail": "20 min", "done": true }] },
+            { "type": "list", "items": [{ "text": "Fixed" }] },
+            { "type": "text", "text": "Home" }
+          ]
+        },
+        "thread": "thread-2"
+      },
+      {
+        "edits": {
+          "id": "$1",
+          "items": [
+            { "element": 1, "item": 0, "text": "Warm up", "done": false },
+            { "element": 1, "item": 0, "text": "Warm up", "done": true },
+            { "element": 1, "item": 1, "text": "Stretch", "done": false },
+            { "element": 2, "item": 0, "text": "Fixed", "done": true },
+            { "element": 9, "item": 0, "text": "Warm up", "done": true }
+          ],
+          "counters": [
+            { "element": 0, "label": "Home", "value": 4 },
+            { "element": 0, "label": "Away", "value": 9 },
+            { "element": 3, "label": "Home", "value": 9 }
+          ]
+        }
+      },
+      { "list": true },
+      { "edits": { "id": "$1", "items": [], "counters": [{ "element": 0, "label": "Away", "value": 9 }] } },
+      { "advance": 2000 },
+      { "edits": { "id": "$1", "items": [{ "element": 1, "item": 1, "text": "Play", "done": false }], "counters": [] } },
+      { "list": true }
+    ]
+  },
+  {
+    "name": "fifty-at-most",
+    "steps": [
+      { "repeat": 50, "set": { "title": "w", "elements": [{ "type": "text", "text": "x" }] } },
+      { "set": { "title": "one too many", "elements": [{ "type": "text", "text": "x" }] } },
+      { "delete": "$7" },
+      { "set": { "title": "fits again", "elements": [{ "type": "text", "text": "x" }] } }
+    ]
+  },
+  {
+    "name": "unreadable-rows",
+    "steps": [
+      { "set": { "title": "Future", "elements": [{ "type": "text", "text": "kept" }] } },
+      { "sql": "UPDATE home_widgets SET elements_json = '[{\"type\":\"text\",\"text\":\"kept\"},{\"type\":\"from-a-newer-version\"},{\"type\":\"gauge\",\"label\":\"g\",\"value\":2},3,null]' WHERE widget_id = '$1'" },
+      { "list": true },
+      { "edits": { "id": "$1", "items": [], "counters": [] } },
+      { "advance": 1 },
+      { "set": { "title": "Another", "elements": [{ "type": "text", "text": "fine" }] } },
+      { "set": { "title": "Replaced", "elements": [{ "type": "text", "text": "new" }] }, "id": "$1" },
+      { "sql": "UPDATE home_widgets SET elements_json = '[]' WHERE widget_id = '$1'" },
+      { "list": true },
+      { "edits": { "id": "$1", "items": [], "counters": [] } },
+      { "sql": "UPDATE home_widgets SET elements_json = '{\"a\":1}' WHERE widget_id = '$1'" },
+      { "list": true },
+      { "sql": "UPDATE home_widgets SET elements_json = '{not-json' WHERE widget_id = '$1'" },
+      { "list": true },
+      { "delete": "$1" },
+      { "list": true }
+    ]
+  }
+]

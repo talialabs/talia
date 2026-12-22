@@ -1,6 +1,7 @@
 //! Finding an instance's agent and saying how to run it
 //! (`AcpRegistrySupport.inspect` and `resolve`, for a local command).
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -12,6 +13,7 @@ use talia_claude_cli::executable::find_on_path;
 use crate::agents::Shared;
 use crate::settings::{Instance, Source};
 use crate::snapshot::Inspection;
+use crate::spawner::RUN_TEMP;
 
 const NO_REGISTRY: &str = "This server has no ACP Registry.";
 const NO_COMMAND: &str = "Local ACP provider requires an executable.";
@@ -59,6 +61,7 @@ pub fn command(
     for (name, value) in extra {
         set(&mut env, name, value.as_str());
     }
+    env.remove(OsStr::new(RUN_TEMP));
     Ok(Command {
         program: program.display().to_string(),
         args: instance.command_args.clone(),
