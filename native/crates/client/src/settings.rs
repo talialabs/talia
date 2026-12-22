@@ -1,5 +1,6 @@
-//! The server's settings and what its providers are, as the web app's settings read and change them:
-//! the configuration of `subscribeServerConfig`, and the payloads of `server.updateSettings`.
+//! Settings, limits, accounts and the servers this app knows: the requests, and what their answers
+//! mean. Here are the server's settings and its providers, as the web app's settings read and change
+//! them: the configuration of `subscribeServerConfig`, and the payloads of `server.updateSettings`.
 
 use serde_json::{Map, Value, json};
 
