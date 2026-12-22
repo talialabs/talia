@@ -27,6 +27,7 @@ use tokio_util::sync::CancellationToken;
 use crate::decide::Decide;
 use crate::effect::EffectError;
 use crate::error::{Cause, DispatchError, cause};
+use crate::launches::{Credentials, InstanceUsage};
 use crate::lock::ThreadGuard;
 
 /// Applies events to records in memory by the same rules as the stored
@@ -379,6 +380,17 @@ pub trait ProviderSnapshots: Send + Sync {
     ) -> Vec<ProviderSnapshot> {
         self.current()
     }
+    /// The same list with what the limits are known from.
+    fn usage(&self) -> Vec<InstanceUsage> {
+        self.current()
+            .into_iter()
+            .map(InstanceUsage::whole)
+            .collect()
+    }
+    /// Tells each time the list may have changed. The default never does.
+    fn changes(&self) -> BoxStream<'static, ()> {
+        Box::pin(futures_util::stream::pending())
+    }
 }
 
 /// The text of the documents among a message's files, made before the agent
@@ -407,6 +419,11 @@ pub trait SignInGate: Send + Sync {
         _sent_by_person: bool,
     ) -> BoxFuture<'a, Result<bool, String>> {
         Box::pin(async { Ok(false) })
+    }
+
+    /// `credentialBinding`: `None` for an instance that has no sign-in here.
+    fn credentials(&self, _instance: &ProviderInstanceId) -> Option<Credentials> {
+        None
     }
 }
 
