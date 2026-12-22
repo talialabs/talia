@@ -49,6 +49,8 @@ through `talia_kernel::ImportedWork`:
 - `talia-vcs` refuses to remove a listed worktree or one below the source home. Settling, archiving and
   deleting a thread change only talia's rows. An imported thread whose worktree is gone gets it back at the
   same path, below the source home, so the other server sees it too.
+- `talia-git-actions` opens a pull request in such a worktree without moving it to the newest commit or running the
+  setup script there, and switches a project folder of both only when nothing in it is uncommitted.
 - If the file cannot be read, everything counts as shared.
 
 Whoever builds automatic worktree cleanup, moving worktrees or settle scripts has to ask it too.
