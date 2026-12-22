@@ -18,6 +18,9 @@ does a method the contract does not have, or has as the other kind.
 - **Requests** (`front.rs`): during a migration a 503 with
   `{status:"starting", migration}` or a page; during the phases they wait, as in
   upstream, which keeps commands out until Recover is done.
+- A request's body has 300 s to arrive, else 408 and the connection closes
+  (`deadline.rs`, Node's `requestTimeout`). Upstream exempts an upload over
+  50 MB on a direct connection; `talia-web` takes none that large.
 - **Methods** (`methods.rs`): for each of the 281 methods, decode the payload
   with `talia-schema` (a misfit is a defect in upstream's words), authorize,
   call. **`RpcRequest::payload` is the decoded value**: a handler need not decode

@@ -141,7 +141,8 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
     let mut server = options.server;
     server.port = listener.port;
     let origin = front::origin(server.host.as_deref(), server.port);
-    let service = front::service(stages).into_make_service_with_connect_info::<SocketAddr>();
+    let service = front::service(stages, Arc::clone(&env.clock))
+        .into_make_service_with_connect_info::<SocketAddr>();
     let http = tokio::spawn(async move { axum::serve(listener.socket, service).await });
     tracing::info!("listening on {origin}");
     if server.static_dir.is_none() {
