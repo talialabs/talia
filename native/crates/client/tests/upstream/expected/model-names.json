@@ -1,0 +1,152 @@
+[
+ {
+  "driver": "claudeAgent",
+  "name": "Claude Opus 5.5",
+  "subProvider": "",
+  "words": "Opus 5.5"
+ },
+ {
+  "driver": "claudeAgent",
+  "name": "Claude 5",
+  "subProvider": "",
+  "words": "Claude 5"
+ },
+ {
+  "driver": "claudeAgent",
+  "name": "Opus",
+  "subProvider": "",
+  "words": "Opus"
+ },
+ {
+  "driver": "claudeAgent",
+  "name": "Anthropic: Claude Haiku 5.5",
+  "subProvider": "",
+  "words": "Haiku 5.5"
+ },
+ {
+  "driver": "codex",
+  "name": "GPT-6",
+  "subProvider": "",
+  "words": "GPT-6"
+ },
+ {
+  "driver": "codex",
+  "name": "GPT-6 Sol",
+  "subProvider": "",
+  "words": "6 Sol"
+ },
+ {
+  "driver": "codex",
+  "name": "GPT-6.1-Codex-Max",
+  "subProvider": "",
+  "words": "6.1 Codex Max"
+ },
+ {
+  "driver": "codex",
+  "name": "gpt-6-mini",
+  "subProvider": "",
+  "words": "gpt-6-mini"
+ },
+ {
+  "driver": "cursor",
+  "name": "Claude Sonnet 5.5",
+  "subProvider": "",
+  "words": "Sonnet 5.5"
+ },
+ {
+  "driver": "cursor",
+  "name": "Gemini 4 Pro",
+  "subProvider": "",
+  "words": "Gemini 4 Pro"
+ },
+ {
+  "driver": "cursor",
+  "name": "Grok 4.1 Fast",
+  "subProvider": "",
+  "words": "4.1 Fast"
+ },
+ {
+  "driver": "opencode",
+  "name": "OpenAI: GPT-6 Sol",
+  "subProvider": "",
+  "words": "6 Sol"
+ },
+ {
+  "driver": "opencode",
+  "name": "Z.ai: GLM 5",
+  "subProvider": "",
+  "words": "GLM 5"
+ },
+ {
+  "driver": "opencode",
+  "name": "Claude Opus 5.5 (Thinking)",
+  "subProvider": "",
+  "words": "Opus 5.5 (Thinking)"
+ },
+ {
+  "driver": "muse",
+  "name": "Muse Spark 2",
+  "subProvider": "",
+  "words": "Spark 2"
+ },
+ {
+  "driver": "antigravity",
+  "name": "Gemini 3 Pro",
+  "subProvider": "",
+  "words": "3 Pro"
+ },
+ {
+  "driver": "pi",
+  "name": "lowercase: model",
+  "subProvider": "",
+  "words": "lowercase: model"
+ },
+ {
+  "driver": "pi",
+  "name": "A very long vendor name indeed: Model",
+  "subProvider": "",
+  "words": "A very long vendor name indeed: Model"
+ },
+ {
+  "driver": "cursor",
+  "name": "Sonnet 5.5",
+  "subProvider": "Copilot",
+  "words": "Sonnet 5.5"
+ },
+ {
+  "driver": "cursor",
+  "name": "Copilot: Sonnet 5.5",
+  "subProvider": "Copilot",
+  "words": "Sonnet 5.5"
+ },
+ {
+  "driver": "cursor",
+  "name": "copilot / Sonnet 5.5",
+  "subProvider": "Copilot",
+  "words": "Sonnet 5.5"
+ },
+ {
+  "driver": "cursor",
+  "name": "Copilot-Sonnet",
+  "subProvider": " Copilot ",
+  "words": "Sonnet"
+ },
+ {
+  "driver": "cursor",
+  "name": "Copilot Sonnet",
+  "subProvider": "Copilot",
+  "words": "Sonnet"
+ },
+ {
+  "driver": "cursor",
+  "name": "Copilotage",
+  "subProvider": "Copilot",
+  "words": "Copilotage"
+ },
+ {
+  "driver": "cursor",
+  "name": "Copilot",
+  "subProvider": "Copilot",
+  "words": "Copilot"
+ }
+]

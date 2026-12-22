@@ -1,0 +1,382 @@
+[
+ {
+  "name": "desktop",
+  "platform": "linux",
+  "env": {
+   "DISPLAY": ":0"
+  },
+  "files": {
+   "project/a.ts": "a\n",
+   "project/b:7.txt": "b\n",
+   "project/c:3": "c\n",
+   "project/sp ace.rs": "d\n",
+   "project/build:2026/": null,
+   "home/notes.md": "n\n",
+   "bin/code": "#!/bin/sh\nexit 0\n",
+   "bin/code-insiders": "#!/bin/sh\nexit 0\n",
+   "bin/cursor": "#!/bin/sh\nexit 0\n",
+   "bin/trae": "#!/nonexistent/interpreter\n",
+   "bin/kiro": "#!/bin/sh\nexit 0\n",
+   "bin/codium": "#!/bin/sh\nexit 0\n",
+   "bin/zeditor": "#!/bin/sh\necho Zed 0.200.0\n",
+   "bin/idea": "#!/bin/sh\nexit 0\n",
+   "bin/webstorm": "#!/bin/sh\nexit 0\n",
+   "bin/agy-ide": "#!/bin/sh\nexit 0\n",
+   "bin/devin-desktop": "#!/bin/sh\nexit 0\n",
+   "bin/xdg-open": "#!/bin/sh\nexit 0\n",
+   "bin/xdg-mime": "#!/bin/sh\necho org.gnome.Nautilus.desktop\n",
+   "bin/gdbus": "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{root}/gdbus.log'\n",
+   "bin/aqua": "not executable",
+   "project/we\"ird #?%[x]{y}<>|^`;\u00e9&=+$,:@!~'().txt": "e\n"
+  },
+  "launches": [
+   {
+    "editor": "vscode",
+    "cwd": "{root}/project"
+   },
+   {
+    "editor": "vscode",
+    "cwd": "{root}/project/a.ts"
+   },
+   {
+    "editor": "vscode",
+    "cwd": "{root}/project/a.ts:10"
+   },
+   {
+    "editor": "vscode",
+    "cwd": "{root}/project/a.ts:10:3"
+   },
+   {
+    "editor": "vscode",
+    "cwd": "{root}/project/a.ts",
+    "position": {}
+   },
+   {
+    "editor": "vscode",
+    "cwd": "{root}/project/a.ts",
+    "position": {
+     "line": 5
+    }
+   },
+   {
+    "editor": "vscode",
+    "cwd": "{root}/project/a.ts",
+    "position": {
+     "line": 5,
+     "column": 1
+    }
+   },
+   {
+    "editor": "vscode",
+    "cwd": "{root}/project/b:7.txt",
+    "position": {
+     "line": 2,
+     "column": 4
+    }
+   },
+   {
+    "editor": "vscode",
+    "cwd": "{root}/project/build:2026"
+   },
+   {
+    "editor": "vscode",
+    "cwd": "{root}/project/c:3",
+    "position": {}
+   },
+   {
+    "editor": "vscode",
+    "cwd": "~/notes.md:4"
+   },
+   {
+    "editor": "vscode",
+    "cwd": "a.ts"
+   },
+   {
+    "editor": "cursor",
+    "cwd": "{root}/project/a.ts:2:2"
+   },
+   {
+    "editor": "cursor",
+    "cwd": "{root}/project"
+   },
+   {
+    "editor": "kiro",
+    "cwd": "{root}/project/a.ts:2"
+   },
+   {
+    "editor": "zed",
+    "cwd": "{root}/project/a.ts",
+    "position": {
+     "line": 3
+    }
+   },
+   {
+    "editor": "zed",
+    "cwd": "{root}/project/c:3",
+    "position": {
+     "line": 3
+    }
+   },
+   {
+    "editor": "zed",
+    "cwd": "{root}/project/a.ts:1:2"
+   },
+   {
+    "editor": "idea",
+    "cwd": "{root}/project"
+   },
+   {
+    "editor": "idea",
+    "cwd": "{root}/project/a.ts:8:5",
+    "projectRoot": "{root}/project"
+   },
+   {
+    "editor": "idea",
+    "cwd": "{root}/project/a.ts",
+    "position": {
+     "line": 8,
+     "column": 1
+    }
+   },
+   {
+    "editor": "idea",
+    "cwd": "{root}/project/a.ts",
+    "position": {}
+   },
+   {
+    "editor": "idea",
+    "cwd": "{root}/project/a.ts:9",
+    "projectRoot": "~/"
+   },
+   {
+    "editor": "antigravity",
+    "cwd": "{root}/project"
+   },
+   {
+    "editor": "devin",
+    "cwd": "{root}/project/a.ts:1"
+   },
+   {
+    "editor": "file-manager",
+    "cwd": "{root}/project"
+   },
+   {
+    "editor": "file-manager",
+    "cwd": "{root}/project/a.ts:12"
+   },
+   {
+    "editor": "file-manager",
+    "cwd": "{root}/project/gone.ts:12"
+   },
+   {
+    "editor": "file-manager",
+    "cwd": "{root}/project/a.ts",
+    "position": {
+     "line": 1
+    }
+   },
+   {
+    "editor": "file-manager",
+    "cwd": "{root}/project/a.ts",
+    "reveal": true
+   },
+   {
+    "editor": "file-manager",
+    "cwd": "{root}/project/sp ace.rs",
+    "reveal": true
+   },
+   {
+    "editor": "file-manager",
+    "cwd": "{root}/project/gone.ts",
+    "reveal": true
+   },
+   {
+    "editor": "goland",
+    "cwd": "{root}/project"
+   },
+   {
+    "editor": "aqua",
+    "cwd": "{root}/project"
+   },
+   {
+    "editor": "trae",
+    "cwd": "{root}/project"
+   },
+   {
+    "editor": "file-manager",
+    "cwd": "{root}/project/we\"ird #?%[x]{y}<>|^`;\u00e9&=+$,:@!~'().txt",
+    "reveal": true,
+    "position": {}
+   }
+  ]
+ },
+ {
+  "name": "a service beside a desktop session",
+  "platform": "linux",
+  "env": {},
+  "files": {
+   "project/a.ts": "a\n",
+   "project/b:7.txt": "b\n",
+   "project/c:3": "c\n",
+   "project/sp ace.rs": "d\n",
+   "project/build:2026/": null,
+   "home/notes.md": "n\n",
+   "bin/code": "#!/bin/sh\nexit 0\n",
+   "bin/xdg-open": "#!/bin/sh\nexit 0\n",
+   "bin/xdg-mime": "#!/bin/sh\necho org.gnome.Nautilus.desktop\n",
+   "bin/busctl": "#!/bin/sh\necho '{\"type\":\"as\",\"data\":[\"HOME=/h\",\"DISPLAY=:1\",\"XAUTHORITY=/run/a b\",\"WAYLAND_DISPLAY=\"]}'\n",
+   "bin/gdbus": "#!/bin/sh\nexit 1\n"
+  },
+  "launches": [
+   {
+    "editor": "vscode",
+    "cwd": "{root}/project"
+   },
+   {
+    "editor": "file-manager",
+    "cwd": "{root}/project"
+   },
+   {
+    "editor": "file-manager",
+    "cwd": "{root}/project/a.ts",
+    "reveal": true
+   }
+  ]
+ },
+ {
+  "name": "a server without a screen",
+  "platform": "linux",
+  "env": {},
+  "files": {
+   "project/a.ts": "a\n",
+   "project/b:7.txt": "b\n",
+   "project/c:3": "c\n",
+   "project/sp ace.rs": "d\n",
+   "project/build:2026/": null,
+   "home/notes.md": "n\n",
+   "bin/xdg-open": "#!/bin/sh\nexit 0\n",
+   "home/.local/bin/code": "#!/bin/sh\nexit 0\n",
+   "home/.local/bin/zed": "#!/bin/sh\necho Zed 0.200.0\n"
+  },
+  "launches": [
+   {
+    "editor": "vscode",
+    "cwd": "{root}/project"
+   },
+   {
+    "editor": "zed",
+    "cwd": "{root}/project"
+   },
+   {
+    "editor": "file-manager",
+    "cwd": "{root}/project"
+   },
+   {
+    "editor": "cursor",
+    "cwd": "{root}/project"
+   }
+  ]
+ },
+ {
+  "name": "names that are something else",
+  "platform": "linux",
+  "env": {
+   "WAYLAND_DISPLAY": "wayland-1"
+  },
+  "files": {
+   "project/a.ts": "a\n",
+   "project/b:7.txt": "b\n",
+   "project/c:3": "c\n",
+   "project/sp ace.rs": "d\n",
+   "project/build:2026/": null,
+   "home/notes.md": "n\n",
+   "bin/cursor": "#!/bin/sh\nexit 1\n",
+   "home/.local/bin/cursor": "#!/bin/sh\nexit 0\n",
+   "bin/zed": "#!/bin/sh\necho zfs-2.3.0\n",
+   "bin/webstorm.sh": "#!/bin/sh\nexit 0\n",
+   "home/.local/share/JetBrains/Toolbox/scripts/idea2": "#!/bin/sh\nexit 0\n",
+   "home/.local/share/JetBrains/Toolbox/scripts/idea1": "#!/bin/sh\nexit 0\n",
+   "home/.local/share/JetBrains/Toolbox/scripts/goland": "#!/bin/sh\nexit 0\n",
+   "bin/xdg-open": "#!/bin/sh\nexit 0\n",
+   "bin/xdg-mime": "#!/bin/sh\nexit 0\n"
+  },
+  "launches": [
+   {
+    "editor": "cursor",
+    "cwd": "{root}/project"
+   },
+   {
+    "editor": "zed",
+    "cwd": "{root}/project"
+   },
+   {
+    "editor": "idea",
+    "cwd": "{root}/project"
+   },
+   {
+    "editor": "webstorm",
+    "cwd": "{root}/project/a.ts:2"
+   },
+   {
+    "editor": "goland",
+    "cwd": "{root}/project"
+   },
+   {
+    "editor": "file-manager",
+    "cwd": "{root}/project"
+   }
+  ]
+ },
+ {
+  "name": "a mac",
+  "platform": "darwin",
+  "env": {},
+  "files": {
+   "project/a.ts": "a\n",
+   "project/b:7.txt": "b\n",
+   "project/c:3": "c\n",
+   "project/sp ace.rs": "d\n",
+   "project/build:2026/": null,
+   "home/notes.md": "n\n",
+   "bin/open": "#!/bin/sh\nexit 0\n",
+   "home/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code": "#!/bin/sh\nexit 0\n",
+   "home/Applications/IntelliJ IDEA 2024.1.app/Contents/MacOS/idea": "#!/bin/sh\nexit 0\n",
+   "home/Applications/Zed.app/Contents/MacOS/cli": "#!/bin/sh\necho Zed 0.200.0\n",
+   "home/Applications/Zed Preview.app/Contents/MacOS/cli": "#!/bin/sh\necho Zed 0.200.0\n",
+   "home/Applications/Trae.app/Contents/Resources/app/bin/code": "#!/bin/sh\nexit 0\n",
+   "home/Applications/Antigravity.app/Contents/Resources/app/bin/antigravity-ide": "#!/bin/sh\nexit 0\n",
+   "home/Library/Application Support/JetBrains/Toolbox/scripts/pycharm": "#!/bin/sh\nexit 0\n"
+  },
+  "launches": [
+   {
+    "editor": "vscode",
+    "cwd": "{root}/project"
+   },
+   {
+    "editor": "idea",
+    "cwd": "{root}/project/a.ts:4"
+   },
+   {
+    "editor": "zed",
+    "cwd": "{root}/project"
+   },
+   {
+    "editor": "trae",
+    "cwd": "{root}/project"
+   },
+   {
+    "editor": "pycharm",
+    "cwd": "{root}/project"
+   },
+   {
+    "editor": "file-manager",
+    "cwd": "{root}/project"
+   },
+   {
+    "editor": "file-manager",
+    "cwd": "{root}/project/a.ts",
+    "reveal": true
+   }
+  ]
+ }
+]

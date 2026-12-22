@@ -14,6 +14,7 @@ pub mod settings;
 pub mod snapshot;
 pub mod spawner;
 pub mod status;
+pub mod text;
 
 pub use feature::AcpRegistryFeature;
 pub use flavor::DRIVER;

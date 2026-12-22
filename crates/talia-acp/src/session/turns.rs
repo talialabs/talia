@@ -575,13 +575,21 @@ impl Shared {
             if !current {
                 return None;
             }
-            if let Some(message) = unfinished(reason).filter(|_| !interrupted) {
+            // Version 2 says why a turn failed beside the reason.
+            let code = answer["error"]["code"]
+                .as_i64()
+                .map(|code| code.to_string());
+            let failed = match reason {
+                "error" => Some((answer["error"]["message"].as_str(), code.as_deref())),
+                reason => unfinished(reason).map(|message| (Some(message), Some(reason))),
+            };
+            if let Some((message, code)) = failed.filter(|_| !interrupted) {
                 state.with_turn(out, now, |_, turn, emit| {
                     turn.end_tools(emit, "failed", false)
                 });
                 let failure = provider_failure(FailureInput {
-                    message: Some(message),
-                    code: Some(reason),
+                    message,
+                    code,
                     class: Some(FailureClass::ProviderError),
                     ..FailureInput::default()
                 });

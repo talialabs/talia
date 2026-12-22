@@ -10,6 +10,8 @@ and `project/ProjectFaviconResolver.ts` answer for them.
   `filesystem.browse`, `filesystem.getMetadata`.
 - `projects.searchEntries`, `listEntries`, `listIgnoredFiles` over `fff-search`,
   the engine upstream uses, one cached index per folder.
+  The descriptor says `ignoredFileListing` and `ignoredFileSearch`, without
+  which the app does not offer to copy ignored files to another machine.
 - `projects.searchContents`: from the content index, and through `git grep`
   while it is being built.
 - A project's icon, as the `ProjectFavicons` port of `talia-kernel`;

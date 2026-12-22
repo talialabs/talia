@@ -50,7 +50,7 @@ pub fn card(approval: &Approval, shown: &Shown) -> El {
             .padding(12.0)
             .gap(10.0)
             .radius(14.0)
-            .fill(look.raised)
+            .fill(look.card)
             .border(1.0, look.line)
             .child(title)
             .child(well(approval, shown))

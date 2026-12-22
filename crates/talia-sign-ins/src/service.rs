@@ -2,11 +2,14 @@
 //! credentials concerns: other instances with the same login and the sessions
 //! that run on it. Upstream's `ProviderAuthService.ts`.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
+use std::ffi::OsStr;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use futures_util::FutureExt;
+use serde::Deserialize;
 use serde_json::{Value, json};
 use talia_app::{Need, RpcError, RpcRequest, RpcSink, Streaming, Want};
 use talia_contracts::OrchestrationV2ProviderSessionStatus as SessionStatus;
@@ -20,8 +23,10 @@ use talia_providers::Host;
 use talia_providers::config::{self, CLAUDE, Instance};
 use tokio_util::sync::CancellationToken;
 
+use crate::OnChanged;
 use crate::claude::ClaudeSignIn;
-use crate::flow::{CallbackMode, Flow, Owner, Refused, StopSessions, refused};
+use crate::codex::CodexSignIn;
+use crate::flow::{CallbackMode, Flow, Given, Owner, Refused, SignIn, StopSessions, refused};
 
 /// Where the server settings come from.
 pub type Settings = Arc<dyn Fn() -> Arc<talia_contracts::ServerSettings> + Send + Sync>;
@@ -35,6 +40,18 @@ pub struct Deps {
     pub reads: Arc<dyn Reads>,
     pub sessions: Arc<dyn Sessions>,
     pub snapshots: Option<Arc<dyn ProviderSnapshots>>,
+}
+
+const CODEX: &str = "codex";
+
+/// A driver that cannot sign in here yet. Nor can a Codex account whose login
+/// the server would keep: the user's own must not be changed in its place.
+fn is_unsupported(instance: &Instance) -> bool {
+    match instance.driver() {
+        CLAUDE => false,
+        CODEX => instance.config("setupMode").and_then(Value::as_str) == Some("managed"),
+        _ => true,
+    }
 }
 
 /// Instances with the same one share a login.
@@ -90,37 +107,56 @@ impl SignIns {
     }
 
     fn build(&self, instance: Instance) -> Option<Controller> {
+        if is_unsupported(&instance) {
+            return None;
+        }
         let id = instance.id.clone();
-        // A driver that is not here cannot sign in yet.
-        let (credentials, sign_in) = match instance.driver() {
-            CLAUDE => {
-                let claude = talia_providers::claude_instance(&self.deps.host, &instance).ok()?;
-                let credentials = (Owner::Provider, claude.continuation_key());
-                let snapshots = self.deps.snapshots.clone();
-                let changed = id.clone();
-                let sign_in = ClaudeSignIn {
-                    binary: claude.settings.binary_path,
-                    env: claude.env,
-                    home: claude.places.home,
-                    clock: Arc::clone(&self.deps.env.clock),
-                    on_changed: Arc::new(move || {
-                        let (snapshots, id) = (snapshots.clone(), changed.clone());
-                        Box::pin(async move {
-                            if let Some(snapshots) = snapshots {
-                                snapshots.account_changed(&id).await;
-                            }
-                        })
-                    }),
-                };
-                (credentials, Arc::new(sign_in))
-            }
-            _ => return None,
+        let (credentials, sign_in): (_, Arc<dyn SignIn>) = if instance.driver() == CLAUDE {
+            let claude = talia_providers::claude_instance(&self.deps.host, &instance).ok()?;
+            let credentials = claude.continuation_key();
+            let sign_in = ClaudeSignIn {
+                binary: claude.settings.binary_path,
+                env: claude.env,
+                home: claude.places.home,
+                clock: Arc::clone(&self.deps.env.clock),
+                on_changed: self.on_changed(&id),
+            };
+            (credentials, Arc::new(sign_in))
+        } else {
+            let entry = serde_json::to_value(&instance.entry).ok()?;
+            let (settings, variables) = talia_codex::settings::parse_instance(&entry).ok()?;
+            let env = &self.deps.host.env;
+            let home = env.get(OsStr::new("HOME")).map(PathBuf::from);
+            let home = home.or_else(std::env::home_dir).unwrap_or_default();
+            let codex = talia_codex::settings::Instance::new(settings, &variables, env, &home);
+            // Of the folder with the login: accounts share the other home.
+            let account = codex.home.own.as_ref().unwrap_or(&codex.home.shared);
+            let credentials = format!("codex:{}", account.display());
+            let sign_in = CodexSignIn {
+                instance: codex,
+                env: self.deps.env.clone(),
+                on_changed: self.on_changed(&id),
+            };
+            (credentials, Arc::new(sign_in))
         };
+        let credentials = (Owner::Provider, credentials);
         let flow = Flow::new(id, credentials.0, sign_in, self.deps.env.clone());
         Some(Controller {
             instance,
             credentials,
             flow,
+        })
+    }
+
+    fn on_changed(&self, id: &ProviderInstanceId) -> OnChanged {
+        let (snapshots, id) = (self.deps.snapshots.clone(), id.clone());
+        Arc::new(move || {
+            let (snapshots, id) = (snapshots.clone(), id.clone());
+            Box::pin(async move {
+                if let Some(snapshots) = snapshots {
+                    snapshots.account_changed(&id).await;
+                }
+            })
         })
     }
 
@@ -198,7 +234,7 @@ impl SignIns {
     fn is_built_without(&self, id: &ProviderInstanceId) -> bool {
         let instances = config::instances(&(self.deps.settings)());
         let instance = instances.iter().find(|instance| &instance.id == id);
-        instance.is_some_and(|instance| instance.driver() != CLAUDE)
+        instance.is_some_and(is_unsupported)
     }
 
     fn sharing(&self, credentials: &Credentials) -> Vec<Arc<Controller>> {
@@ -310,7 +346,11 @@ impl SignIns {
                 let stop = self.stopping(&controller);
                 flow.start(&client, text("methodId"), mode, stop).await
             }
-            "respond" => flow.respond(&client, &flow_id).await,
+            "respond" => {
+                let interaction = text("interactionId").unwrap_or_default();
+                let given = given(&payload["response"]);
+                flow.respond(&client, &flow_id, &interaction, given).await
+            }
             "complete" => {
                 let pasted = text("callbackUrl").unwrap_or_default();
                 flow.complete(&client, &flow_id, pasted).await
@@ -370,6 +410,15 @@ struct Call {
     client: String,
     /// May hold a code or a password.
     payload: Value,
+}
+
+/// Of `ProviderAuthResponse` what some sign-in here asks for.
+fn given(response: &Value) -> Option<Given> {
+    if response["type"] != "credentials" {
+        return None;
+    }
+    let values = BTreeMap::deserialize(&response["values"]).ok()?;
+    Some(Given::Credentials(values))
 }
 
 /// `ProviderSetupError`.

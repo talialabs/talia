@@ -1,17 +1,19 @@
 //! Signing in to the agents' accounts from the web app: `provider.auth.*`.
 //!
 //! - [`flow`]: one instance's sign-in as a state machine, for every driver.
-//! - [`claude`]: how Claude does it.
+//! - [`claude`], [`codex`]: how each agent does it.
 //! - [`service`]: which instance a call is about, and the sessions and other
 //!   instances a change concerns.
 
 pub mod claude;
+pub mod codex;
 pub mod flow;
 pub mod service;
 
 use std::sync::{Arc, OnceLock};
 
 use futures_util::StreamExt;
+use futures_util::future::BoxFuture;
 use talia_app::{Feature, Phase, Registry, RpcRequest, ServerOptions};
 use talia_kernel::{
     Cause, Env, ProviderSnapshots, Reads, Sessions, SettingsReader, SignInGate, SignInPass,
@@ -19,6 +21,9 @@ use talia_kernel::{
 use talia_model::ProviderInstanceId;
 
 use service::{CALLS, Needs, SignIns, Source, Subscribe, answer};
+
+/// Something to do after the account may have changed.
+pub type OnChanged = Arc<dyn Fn() -> BoxFuture<'static, ()> + Send + Sync>;
 
 /// Answers `provider.auth.*` and provides [`SignInGate`].
 pub struct SignInsFeature;

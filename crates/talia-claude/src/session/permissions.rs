@@ -567,16 +567,23 @@ impl ElicitationHandler for Handler {
     }
 }
 
-/// The `Stop` hook. Upstream ends the turn there when a goal is active and work
-/// of its own will wake the thread; talia has no such work yet.
+/// The `Stop` hook. It lists the jobs Claude has scheduled, which no other line
+/// does. Upstream also ends the turn there when a goal is active and work of its
+/// own will wake the thread; talia has no such work yet.
 #[async_trait]
 impl HookCallback for Handler {
     async fn call(
         &self,
-        _input: HookInput,
+        input: HookInput,
         _tool_use_id: Option<String>,
         _cancel: CancellationToken,
     ) -> Result<Option<Value>, HandlerError> {
+        if input.event() == "Stop"
+            && let Some(crons) = input.session_crons()
+            && let Some(shared) = self.0.upgrade()
+        {
+            shared.lock().events.session_crons(crons);
+        }
         Ok(Some(json!({})))
     }
 }
