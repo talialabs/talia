@@ -99,6 +99,10 @@ pub struct Main {
     pub environment: String,
     /// The user has put the details card away.
     pub details_hidden: bool,
+    /// The list of the project's other actions is open.
+    pub actions_open: bool,
+    /// A new action is being written.
+    pub action_form: Option<crate::actions::Form>,
     /// What was done on the card of an approval that waits, by request.
     cards: HashMap<String, Card>,
     /// The questions that wait, by request.
@@ -364,6 +368,7 @@ impl Main {
                 connection: Connection::START,
                 shell: Arc::default(),
                 thread: None,
+                run: None,
                 changes: None,
                 details: Arc::default(),
                 catalog: Arc::default(),
@@ -384,6 +389,8 @@ impl Main {
             notice: None,
             environment: String::new(),
             details_hidden: false,
+            actions_open: false,
+            action_form: None,
             cards: HashMap::new(),
             asks: HashMap::new(),
             asking: None,
@@ -574,6 +581,8 @@ impl Main {
         if self.thread_id() == Some(id) {
             return;
         }
+        self.actions_open = false;
+        self.action_form = None;
         if let Some(left) = &self.selected {
             self.past.push(left.clone());
             self.ahead.clear();

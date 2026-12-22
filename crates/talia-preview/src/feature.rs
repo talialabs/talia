@@ -7,7 +7,7 @@ use std::sync::{Arc, LazyLock};
 use async_trait::async_trait;
 use axum::extract::Request;
 use axum::http::Method;
-use axum::routing::get;
+use axum::routing::{get, post};
 use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerOptions};
 use talia_auth::SessionCheck;
 use talia_kernel::{
@@ -20,6 +20,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::browser::{Config, ServerBrowser};
 use crate::chrome::install::{Archives, Online};
+use crate::open_route;
 use crate::render::Renderer;
 use crate::sessions::Sessions;
 use crate::tools::broker::Broker;
@@ -173,6 +174,15 @@ impl Feature for PreviewFeature {
             get(move |request: Request| {
                 let services = watched.clone();
                 async move { stream::serve(services.get(), request).await }
+            }),
+        );
+        let opening = services.clone();
+        app.http(
+            Method::POST,
+            open_route::PATH,
+            post(move |request: Request| {
+                let services = opening.clone();
+                async move { open_route::serve(services.get(), request).await }
             }),
         );
         app.effect("preview.cleanup", Arc::new(Cleanup(services.clone())));

@@ -47,6 +47,11 @@ The browser has **no debugging port**. It is started with `--remote-debugging-pi
 runs over two pipes that only this process holds (fds 3 and 4 of the child). No web page, other
 user or agent can connect to it.
 
+`POST /api/preview/open` (`open_route.rs`) lets a session with `preview:operate` open an http(s)
+address in a new, shown tab of a thread's browser, as upstream's does. talia has no desktop
+mode, so it always answers `{"target":"app"}`. Its caller in upstream, `browser open` with
+`BROWSER` set in a thread's terminal, is not built yet (T94).
+
 ## What an agent reads and does
 
 `preview_snapshot`, `preview_act` and `preview_wait_for` read and address the page with
@@ -103,7 +108,9 @@ Not built:
 
 - Downloads and uploads by the person, with their two HTTP routes; an address that is a download
   is a failed load (-3, `ERR_ABORTED`), with no file offered.
-- HTTP sign-in, copying to the person's clipboard, PDF pages.
+- HTTP sign-in, PDF pages.
+- Copying from a frame of another site that Chromium runs in a process of its own: copy and cut
+  reach the person's clipboard from the other frames (upstream gives each such frame a session).
 
 Less than upstream:
 
