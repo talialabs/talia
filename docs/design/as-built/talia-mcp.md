@@ -16,6 +16,10 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | `tool_search`, `tool_call` | work, for agents that defer tools |
 | the other 96 | not built, not listed |
 
+## The instructions
+
+The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-instructions.json`). While tools are missing, `McpSession::missing_tools` names them and `talia-claude` leaves out every line that names one of them, and a heading with nothing left under it. A line that names a built and a missing tool goes too. With every tool offered the text is untouched.
+
 ## The port for delegated tasks
 
 `DelegatedTasks` has one method per tool. talia-mcp has already refused arguments that do not fit the schema, dropped those that were `null`, and checked that the caller's agent still works (`actsAsCaller`). `AgentCaller` carries what `McpInvocationScope` does: thread, instance, `request_namespace` (the start of ids made from a `clientRequestId`), `may_orchestrate` and `environment_id`. The service checks `may_orchestrate`. It may return the fields in any order: `tools::output` puts them into the order of the output schema, as Effect does.
@@ -41,4 +45,3 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 
 - Upstream refuses a call to a tool the caller is not listed exactly like one that does not exist.
 - A caller counts as working while a subagent of it still runs in the background, also without an active run.
-- The instructions Claude gets with the server name `delegate_task` whether or not it is listed.

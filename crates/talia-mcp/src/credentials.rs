@@ -17,6 +17,7 @@ use talia_provider::{AdapterCatalog, McpCapability, McpSession, McpSessions, Mcp
 
 use crate::agent_tools;
 use crate::registry::{Grant, Registry};
+use crate::tool::Tools;
 
 pub struct Deps {
     pub env: Need<Env>,
@@ -28,6 +29,8 @@ pub struct Deps {
     pub random: Arc<dyn Random>,
     /// The variables `${NAME}` in the user's servers stands for.
     pub variables: fn(&str) -> Option<String>,
+    /// The tools features brought, for the ones agents must not be told of.
+    pub tools: Need<Tools>,
 }
 
 pub struct Credentials(Arc<Inner>);
@@ -279,6 +282,7 @@ impl Inner {
             capabilities: grant.capabilities.clone(),
             subagent: grant.subagent,
             tools,
+            missing_tools: self.deps.tools.get().missing(),
         }
     }
 }
