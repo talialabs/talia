@@ -24,7 +24,7 @@ use crate::usage::{self, Limits};
 
 /// The instance as the adapter sees it: its settings, the environment of its
 /// processes and its Claude home. `Err` says why the entry does not read.
-fn read(host: &Host, instance: &Instance) -> Result<settings::Instance, String> {
+pub fn read(host: &Host, instance: &Instance) -> Result<settings::Instance, String> {
     let entry = serde_json::to_value(&instance.entry).map_err(|error| error.to_string())?;
     let (mut settings, variables) =
         settings::parse_instance(&entry).map_err(|error| error.to_string())?;
@@ -456,8 +456,8 @@ fn snapshot(instance: &Instance, claude: &settings::Instance, found: Found) -> V
         "showInteractionModeToggle": true,
         "reportsContextWindow": true,
         "investigatesCheckout": true,
-        // Neither sign-in nor install is built, so the app must offer neither.
-        "setup": {"canAuthenticate": false, "canInstall": false},
+        // Installing is not built, so the app must not offer it.
+        "setup": {"canAuthenticate": true, "canInstall": false},
         "enabled": enabled,
         "installed": found.installed,
         "version": found.version,

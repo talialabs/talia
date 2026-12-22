@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use talia_claude_cli::{Env, Ids, ProcessSpawner, RandomIds, Spawner};
-use talia_kernel::{ImportedWork, RateLimitReports};
+use talia_kernel::{ImportedWork, RateLimitReports, SettingsReader};
 use talia_model::ThreadId;
 use talia_prims::Random;
 use talia_provider::{Continuations, McpSessions};
@@ -35,6 +35,9 @@ pub struct Host {
     pub imported: Option<Arc<dyn ImportedWork>>,
     /// Who is told what a turn says the account has left.
     pub rate_limits: Option<Arc<dyn RateLimitReports>>,
+    /// The server's settings, read when they matter. Without them what they
+    /// can switch on stays off.
+    pub settings: Option<Arc<dyn SettingsReader>>,
 }
 
 impl Host {
@@ -58,6 +61,7 @@ impl Host {
             continuations,
             imported: None,
             rate_limits: None,
+            settings: None,
             spawners: Arc::new(|marker| {
                 Arc::new(ProcessSpawner {
                     marker: Some(marker),
@@ -78,6 +82,13 @@ impl Host {
     pub(crate) fn is_imported(&self, thread: &ThreadId) -> bool {
         let imported = self.imported.as_ref();
         imported.is_some_and(|imported| imported.has_thread(thread))
+    }
+
+    /// Whether Claude is asked to predict the next message, as the setting
+    /// says now (`promptSuggestionsEnabled`).
+    pub(crate) fn suggests_prompts(&self) -> bool {
+        let settings = self.settings.as_ref();
+        settings.is_some_and(|settings| settings.current().prompt_suggestions_enabled)
     }
 
     /// The name of the thread's task list. Another server that has the thread

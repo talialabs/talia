@@ -1,5 +1,6 @@
 //! Connects the crate to the server.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::extract::Request;
@@ -12,8 +13,8 @@ use talia_app::{
 };
 use talia_auth::LinkSessions;
 use talia_kernel::{
-    Dispatcher, Env, McpCredentials, OrchestrationRegistry as _, ProjectFolders, Reads,
-    SettingsReader,
+    Dispatcher, Env, McpCredentials, OrchestrationRegistry as _, ProjectFolders, ProviderSnapshots,
+    Reads, SettingsReader,
 };
 use talia_prims::{Random, SystemRandom};
 use talia_provider::{AdapterCatalog, McpSessions};
@@ -23,9 +24,17 @@ use tokio_util::sync::CancellationToken;
 use crate::agent_tools;
 use crate::credentials::{Credentials, Deps};
 use crate::exposure::Loaded;
+use crate::gateway::{Gateway, McpGatewayRoutes};
+use crate::gateway_list::{self, GatewayList};
 use crate::http::Endpoint;
+use crate::icons::Icons;
+use crate::login_shell;
+use crate::outbound::Outbound;
+use crate::relay::Relay;
 use crate::secrets::{self, Secrets};
+use crate::sign_ins::McpSignIns;
 use crate::tool::Tools;
+use crate::tool_list::{self, ToolList};
 
 /// The version upstream's MCP server says it has: the server's own.
 const SERVER_VERSION: &str = "0.1.17";
@@ -37,6 +46,8 @@ pub struct McpFeature {
     /// The server's environment variables, for `${NAME}` in the user's MCP
     /// servers.
     pub variables: fn(&str) -> Option<String>,
+    /// The shell asked for the variables the environment does not have.
+    pub login_shell: fn() -> Option<PathBuf>,
 }
 
 impl Default for McpFeature {
@@ -44,6 +55,7 @@ impl Default for McpFeature {
         Self {
             random: Arc::new(SystemRandom),
             variables: |name| std::env::var(name).ok(),
+            login_shell: login_shell::login_shell,
         }
     }
 }
@@ -58,6 +70,7 @@ impl Feature for McpFeature {
         let settings = app.wants::<dyn SettingsReader>();
         let sessions = Arc::new(McpSessions::default());
         app.slot::<Tools>();
+        let gateway = Arc::new(Gateway::new(app.wants::<dyn McpSignIns>()));
         let credentials = Arc::new(Credentials::new(
             Deps {
                 env: env.clone(),
@@ -68,11 +81,22 @@ impl Feature for McpFeature {
                 projects: app.wants::<dyn ProjectFolders>(),
                 random: Arc::clone(&self.random),
                 variables: self.variables,
+                login_shell: self.login_shell,
                 tools: app.needs::<Tools>(),
+                gateway: Arc::clone(&gateway),
             },
             Arc::clone(&sessions),
         ));
-        watch_settings(app, settings.clone(), Arc::clone(&sessions));
+        watch_settings(
+            app,
+            settings.clone(),
+            Arc::clone(&sessions),
+            Arc::clone(&gateway),
+        );
+        register_relay(app, Arc::clone(&gateway), Arc::clone(&credentials));
+        app.provides::<dyn McpGatewayRoutes>(gateway);
+        register_gateway(app, self.variables, self.login_shell);
+        register_tool_list(app);
         app.provides::<McpSessions>(sessions);
         app.provides::<dyn McpCredentials>(credentials.clone());
         register_secrets(app, &self.random);
@@ -108,19 +132,81 @@ impl Feature for McpFeature {
     }
 }
 
+/// The servers as Settings → Tools lists them.
+fn register_gateway(
+    app: &mut Registry,
+    variables: fn(&str) -> Option<String>,
+    login_shell: fn() -> Option<PathBuf>,
+) {
+    let list = Arc::new(GatewayList {
+        env: app.needs::<Env>(),
+        settings: app.wants::<dyn SettingsReader>(),
+        sign_ins: app.wants::<dyn McpSignIns>(),
+        variables,
+        login_shell,
+        outbound: Outbound::default(),
+        icons: Icons::default(),
+    });
+    let icons = Arc::clone(&list);
+    app.unary("mcpGateway.servers", move |request: RpcRequest| {
+        gateway_list::rpc(Arc::clone(&list), request)
+    });
+    app.unary("mcpGateway.serverIcons", move |request: RpcRequest| {
+        gateway_list::icons_rpc(Arc::clone(&icons), request)
+    });
+}
+
+/// The addresses agents reach the servers the user is signed in to at.
+fn register_relay(app: &mut Registry, gateway: Arc<Gateway>, credentials: Arc<Credentials>) {
+    let relay = Arc::new(Relay {
+        env: app.needs::<Env>(),
+        gateway,
+        credentials,
+        reads: app.needs::<dyn Reads>(),
+        settings: app.wants::<dyn SettingsReader>(),
+        sign_ins: app.wants::<dyn McpSignIns>(),
+        outbound: Outbound::default(),
+    });
+    // Any method: the gateway refuses the ones it does not have itself.
+    for path in ["/mcp/up/", "/mcp/up/{*name}"] {
+        let relay = Arc::clone(&relay);
+        let handler = any(move |request: Request| {
+            let relay = Arc::clone(&relay);
+            async move { relay.handle(request).await }
+        });
+        app.http(Method::POST, path, handler);
+    }
+}
+
+/// The servers and skills of a thread or project.
+fn register_tool_list(app: &mut Registry) {
+    let list = Arc::new(ToolList {
+        reads: app.needs::<dyn Reads>(),
+        settings: app.wants::<dyn SettingsReader>(),
+        projects: app.wants::<dyn ProjectFolders>(),
+        providers: app.wants::<dyn ProviderSnapshots>(),
+    });
+    app.unary("tools.list", move |request: RpcRequest| {
+        tool_list::rpc(Arc::clone(&list), request)
+    });
+}
+
 /// Forgets which servers did not start when the user changes them.
 fn watch_settings(
     app: &mut Registry,
     settings: Want<dyn SettingsReader>,
     sessions: Arc<McpSessions>,
+    gateway: Arc<Gateway>,
 ) {
     app.on_start(Phase::Background, move |stop: CancellationToken| {
         let sessions = Arc::clone(&sessions);
+        let gateway = Arc::clone(&gateway);
         if let Some(reader) = settings.get().cloned() {
             let mut changes = reader.changes();
             let mut before = reader.current();
             tokio::spawn(stop.run_until_cancelled_owned(async move {
                 while changes.next().await.is_some() {
+                    gateway.policy_changed();
                     let now = reader.current();
                     sessions.clear_startup_failures(|failure| {
                         agent_tools::settles(&before, &now, failure)

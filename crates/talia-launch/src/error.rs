@@ -44,6 +44,9 @@ pub enum Underlying {
     /// Upstream fails with a bare sentence.
     #[error("{0}")]
     Text(&'static str),
+    /// The project's repository is not there yet.
+    #[error("{0}")]
+    Cloning(&'static str),
     #[error(transparent)]
     Dispatch(Box<DispatchError>),
     #[error(transparent)]
@@ -111,6 +114,10 @@ impl LaunchError {
 fn defect(cause: &Underlying) -> Value {
     match cause {
         Underlying::Text(text) => (*text).into(),
+        Underlying::Cloning(why) => json!({
+            "name": "OrchestrationDispatchCommandError",
+            "message": why,
+        }),
         Underlying::Dispatch(error) => dispatch_defect(error),
         Underlying::Port(error) => source_defect(error.as_ref()),
     }

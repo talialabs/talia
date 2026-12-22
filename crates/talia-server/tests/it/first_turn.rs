@@ -518,6 +518,7 @@ async fn page(server: &Server, path: &str) -> Value {
 }
 
 /// Processes that have the folder in their command line or environment.
+#[cfg(target_os = "linux")]
 fn processes_in(folder: &Path) -> Vec<String> {
     let needle = folder.display().to_string();
     let own = std::process::id().to_string();
@@ -533,6 +534,24 @@ fn processes_in(folder: &Path) -> Vec<String> {
             (command.contains(&needle) || environment.contains(&needle))
                 .then(|| format!("{} {command}", entry.file_name().to_string_lossy()))
         })
+        .collect()
+}
+
+/// The same from `ps`, which shows the environment of one's own processes.
+#[cfg(not(target_os = "linux"))]
+fn processes_in(folder: &Path) -> Vec<String> {
+    let needle = folder.display().to_string();
+    let own = std::process::id().to_string();
+    let listed = std::process::Command::new("ps")
+        .args(["-A", "-ww", "-E", "-o", "pid=,command="])
+        .output()
+        .expect("ps");
+    String::from_utf8_lossy(&listed.stdout)
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.contains(&needle))
+        .filter(|line| line.split_whitespace().next() != Some(own.as_str()))
+        .map(str::to_owned)
         .collect()
 }
 
@@ -1477,8 +1496,7 @@ async fn restart_during_preparation(killed: bool) {
     let hold = home.path().join("hold-git");
     let reached = home.path().join("hold-git.reached");
     let mut held = command(&home);
-    let real = std::env::var("PATH").unwrap_or_default();
-    held.env("PATH", format!("{HELD_GIT}:{real}"))
+    held.env("PATH", format!("{HELD_GIT}:{}", crate::server::path()))
         .env("HOLD_GIT", &hold);
     let server = Server::spawn(held).await;
     let mut path = Steps {

@@ -13,12 +13,12 @@ random ids, the model catalog (`Models`) and file reads (`Lookup`) are given.
   tool calls and results, plans (TodoWrite, the Task tools, ExitPlanMode), goals,
   notices, compaction, usage and cost, API retries and abandoned attempts,
   failures and limits, steers, interrupt, exit and silence of the process,
-  subagents with their own threads.
+  subagents with their own threads, the suggested next message, workflows (their
+  card, a thread per agent from the progress Claude reports, Stop).
 - Proof: `scripts/regenerate-claude-events.sh` runs upstream's adapter at the
-  pin under Node on 60 scripts (`tests/upstream`): 28 of upstream's own recorded
-  transcripts and 32 written for this. It records every event after every line
-  (`tests/fixtures`, one step a line). The replay compares all of them, about
-  1,700 events, field by field.
+  pin under Node on 83 scripts (`tests/upstream`): upstream's own recorded
+  transcripts and ones written for this. It records every event after every line
+  (`tests/fixtures`, one step a line). The replay compares all of them, events, field by field.
 
 What the process side has to do besides the calls in `lib.rs`:
 
@@ -39,12 +39,12 @@ What the process side has to do besides the calls in `lib.rs`:
 
 ## What is missing
 
-- Workflows, the capture of MCP apps,
-  prompt suggestions, the background compaction threshold.
-- Reads of transcript files: a subagent's model and effort when no line names
-  them, a subagent resumed after a restart, transcripts of forked skills.
-- After a refusal moved the thread to another model, the next one is compared
-  with the thread's selection, not with the model that runs.
+The list in order of what a person notices is in `talia-claude.md`. Of it, this
+crate would hold: scheduled wakeups and cron jobs, what is read from transcript
+files (a subagent's model and effort when no line names them, a subagent resumed
+after a restart, forked skills, the agents of a workflow), the capture of MCP
+apps, the background compaction threshold, and the comparison after a refusal
+moved the thread to another model.
 
 ## Not compared with upstream
 

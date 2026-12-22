@@ -14,6 +14,8 @@
 //   PARITY DELEGATE <task>  hand the task to a child thread with the server's
 //                  own `delegate_task`; PARITY BRANCH <task> gives the child a
 //                  worktree of its own
+//   PARITY SERVERS name the tools of the user's stdio MCP servers, asked of
+//                  the servers themselves
 //   PARITY CALL <tool> <JSON>  call that tool of the server and answer with
 //                  what it gave
 //   PARITY ASK     ask the user which colour, and answer with it
@@ -21,6 +23,12 @@
 //                  in this prompt or its transcript, and its config folder
 //   PARITY COMPACT  compact the conversation before it answers; with `PARITY
 //                  REFUSED` as well, try to and fail
+//   PARITY AGENT   have a subagent of its own look around first
+//   PARITY WORKFLOW  run a workflow of its own in the background, two agents,
+//                  which goes on after the turn until it is told to stop; with
+//                  `PARITY HOLD` the turn too goes on until then
+//   PARITY SUGGEST <text>  after the turn, predict that <text> is said next,
+//                  if it was started to predict
 //   /compact       compact the conversation, as Claude Code's own command does
 //   anything else  answer in two paragraphs
 //
@@ -30,9 +38,17 @@
 // releases it, so that a subscription made meanwhile sees the same state on
 // both servers. It keeps a transcript where the real CLI does, which is how a
 // server knows a session can be resumed. It reads and writes only the working
-// directory, that transcript and the files beside its log; the one thing it
-// talks to is the server's own MCP server, on this machine.
-import { spawn } from "node:child_process";
+// directory, that transcript and the files beside its log; what it talks to is
+// the server's own MCP server, on this machine, and for PARITY SERVERS the
+// programs of the MCP servers it was given.
+//
+// `claude auth login` prints a link and waits for the code on its input, or,
+// when it could open the browser with a link back to this machine, for the
+// scenario to say that the browser was there (`releaseClaude`). What the code
+// says decides: `good-…` signs `<rest>@localhost` in, `lost-…` ends well but
+// signs nobody in, `slow-…` waits for `releaseClaude` first, any other fails.
+// It is signed in as parity@localhost until something says otherwise.
+import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -58,8 +74,62 @@ if (args.includes("--version") || args[0] === "version") {
   console.log("2.1.300 (Claude Code)");
   process.exit(0);
 }
+const gate = `${process.env.PARITY_CLAUDE_LOG}.go`;
+/** Until the scenario or the walk calls `releaseClaude`. */
+const released = async () => {
+  while (!existsSync(gate)) await delay(20);
+  rmSync(gate, { force: true });
+};
+
+const configDir = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
+const loginFile = join(configDir, ".parity-login");
+/** Who is signed in, or nothing. */
+const login = () => {
+  try {
+    return readFileSync(loginFile, "utf8") || undefined;
+  } catch {
+    return "parity@localhost";
+  }
+};
+const signIn = (email) => {
+  mkdirSync(configDir, { recursive: true });
+  writeFileSync(loginFile, email);
+};
+async function authenticate() {
+  const authorize = "https://claude.ai/oauth/authorize?code=true&state=parity&redirect_uri=";
+  const page = `${authorize}${encodeURIComponent("https://platform.claude.com/oauth/code/callback")}`;
+  console.log("Opening browser to sign in…");
+  const browser = process.env.BROWSER;
+  // Without a display `claude` opens nothing.
+  if (browser && browser !== "true" && !existsSync(join(configDir, ".parity-no-display"))) {
+    const back = `${authorize}${encodeURIComponent("http://localhost:40123/callback")}`;
+    spawnSync(browser, [back], { stdio: "ignore" });
+  }
+  console.log(`\u001b[2mIf the browser didn't open, visit:\u001b[0m \u001b[4m${page}\u001b[0m`);
+  process.stdout.write("Paste code here if prompted > ");
+  const input = createInterface({ input: process.stdin });
+  const pasted = new Promise((done) => input.once("line", done));
+  const back = released();
+  const code = await Promise.race([pasted, back.then(() => "good-browser")]);
+  log({ code, configDir: process.env.CLAUDE_CONFIG_DIR ?? null, entrypoint: process.env.CLAUDE_CODE_ENTRYPOINT ?? null });
+  if (code.startsWith("slow-")) await back;
+  const [, kind, name] = /^(good|slow|lost)-(.*)$/.exec(code) ?? [];
+  if (!kind) {
+    console.error(`OAuth error: Invalid code ${code}`);
+    process.exit(1);
+  }
+  if (kind !== "lost") signIn(`${name}@localhost`);
+  else signIn("");
+  console.log("Login successful.");
+  process.exit(0);
+}
 if (args[0] === "auth") {
-  if (args[1] === "status") console.log(JSON.stringify({ loggedIn: true, authMethod: "claude.ai" }));
+  if (args[1] === "login") await authenticate();
+  if (args[1] === "logout") signIn("");
+  if (args[1] === "status") {
+    console.log(JSON.stringify(login() ? { loggedIn: true, authMethod: "claude.ai" } : { loggedIn: false, authMethod: "none" }));
+    process.exit(login() ? 0 : 1);
+  }
   process.exit(0);
 }
 
@@ -85,12 +155,17 @@ const session = flag("--session-id") ?? flag("--resume") ?? randomUUID();
 let model = flag("--model") ?? "claude-sonnet-4-6";
 let permissionMode = flag("--permission-mode") ?? "default";
 let stopHooks = [];
+/** Whether the client asked for predictions, and the one for the turn that runs. */
+let suggests = false;
+let suggestion;
 let initialized = false;
 let held;
 let deaf = false;
 /** The user's MCP servers. How one fares is in its name: `failed-…` and
  * `needs-auth-…` always, `late-failed-…` once it was asked for twice. */
 let userServers = [];
+/** And what they are given as. */
+let userConfigs = {};
 let asked = 0;
 const mcpServers = () => {
   if (userServers.length === 0) return [];
@@ -173,7 +248,10 @@ const toolResult = (toolUseId, content, isError) => {
 };
 
 /** One assistant message with one block, streamed and then whole. */
-async function say(block, deltas, stopReason) {
+async function say(block, deltas, stopReason, apart = false) {
+  // With `apart`, a server reads each line on its own, so what it stores twice
+  // for one item never reaches a client as one.
+  const gap = () => (apart ? delay(500) : undefined);
   const id = nextId("msg");
   const empty = block.type === "text" ? { type: "text", text: "" } : { ...block, input: {} };
   stream({
@@ -181,8 +259,11 @@ async function say(block, deltas, stopReason) {
     message: { model, id, type: "message", role: "assistant", content: [], stop_reason: null, stop_sequence: null, usage },
   });
   stream({ type: "content_block_start", index: 0, content_block: empty });
+  await gap();
   for (const delta of deltas) stream({ type: "content_block_delta", index: 0, delta });
+  await gap();
   assistant(id, [block]);
+  await gap();
   stream({ type: "content_block_stop", index: 0 });
   stream({ type: "message_delta", delta: { stop_reason: stopReason, stop_sequence: null }, usage });
   stream({ type: "message_stop" });
@@ -232,6 +313,10 @@ async function finish(result, { interrupted = false, own = {} } = {}) {
     ...own,
   });
   system("session_state_changed", { state: "idle" });
+  if (suggests && suggestion && !interrupted) {
+    await beat();
+    envelope({ type: "prompt_suggestion", suggestion });
+  }
 }
 
 /** One request to the server's own MCP server; the answer is JSON or one event of a stream. */
@@ -245,17 +330,33 @@ async function mcp(session, body) {
   return { session: response.headers.get("mcp-session-id"), answer: text.trim() ? JSON.parse(text) : {} };
 }
 
+/** What the real CLI says of itself to a server. */
+const HELLO = {
+  protocolVersion: "2025-06-18",
+  capabilities: {},
+  clientInfo: { name: "claude-code", version: "2.1.300" },
+};
+
+/** The tools a stdio server of the user's lists, asked of the server itself. */
+async function toolsOf({ command, args: words = [], env }) {
+  const server = spawn(command, words, { env: { ...process.env, ...env }, stdio: ["pipe", "pipe", "ignore"] });
+  const answers = createInterface({ input: server.stdout })[Symbol.asyncIterator]();
+  const ask = (body) => server.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...body })}\n`);
+  ask({ id: 0, method: "initialize", params: HELLO });
+  await answers.next();
+  ask({ method: "notifications/initialized" });
+  ask({ id: 1, method: "tools/list", params: {} });
+  const { value } = await answers.next();
+  server.kill();
+  return JSON.parse(value).result.tools.map((tool) => tool.name);
+}
+
 /** Calls a tool of the server as the real CLI does: the use, then its result. */
 async function callServer(name, input) {
   const id = nextId("toolu");
   const use = { type: "tool_use", id, name: `mcp__t3-code__${name}`, input };
   await say(use, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
-  const hello = {
-    protocolVersion: "2025-06-18",
-    capabilities: {},
-    clientInfo: { name: "claude-code", version: "2.1.300" },
-  };
-  const { session: tools } = await mcp(null, { jsonrpc: "2.0", id: 0, method: "initialize", params: hello });
+  const { session: tools } = await mcp(null, { jsonrpc: "2.0", id: 0, method: "initialize", params: HELLO });
   await mcp(tools, { jsonrpc: "2.0", method: "notifications/initialized" });
   const call = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: input } };
   const { answer } = await mcp(tools, call);
@@ -294,19 +395,15 @@ async function compact(trigger, error) {
   await beat();
 }
 
-const gate = `${process.env.PARITY_CLAUDE_LOG}.go`;
-
 // The server handles the stream, permission requests and its own bookkeeping
 // side by side. A pause between the phases of a turn lets it finish one before
 // the next arrives, so both servers record them in the same order.
 const beat = () => delay(Number(process.env.PARITY_BEAT_MS ?? 150));
 
 async function turn(prompt) {
-  if (/PARITY WAIT\b/.test(prompt)) {
-    while (!existsSync(gate)) await delay(20);
-    rmSync(gate, { force: true });
-  }
+  if (/PARITY WAIT\b/.test(prompt)) await released();
   remember("user", { role: "user", content: prompt });
+  suggestion = /PARITY SUGGEST ([^\n]+)/.exec(prompt)?.[1];
   // The server is still recording that it sent the prompt.
   await beat();
   system("session_state_changed", { state: "running" });
@@ -332,7 +429,7 @@ async function turn(prompt) {
   const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(prompt);
   const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(prompt);
   const call = /PARITY CALL (\w+) ([\s\S]*)/.exec(prompt);
-  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT)\b/.exec(prompt)?.[1];
+  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT)\b/.exec(prompt)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
     const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
@@ -359,6 +456,10 @@ async function turn(prompt) {
     const reply = !failed ? "The task is with another thread." : "The task was not taken.";
     await text(reply);
     await finish(reply);
+  } else if (word === "AGENT") {
+    await runAgent();
+  } else if (word === "WORKFLOW") {
+    await runWorkflow(/PARITY HOLD\b/.test(prompt));
   } else if (word === "RECALL") {
     const folder = basename(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"));
     const words = recalled(prompt).join(" and ") || "nothing";
@@ -433,6 +534,14 @@ async function turn(prompt) {
     await beat();
     await text("Read the log.");
     await finish("Read the log.");
+  } else if (word === "SERVERS") {
+    const found = [];
+    for (const [name, config] of Object.entries(userConfigs)) {
+      if (config.command) found.push(`${name} has ${(await toolsOf(config)).join(", ")}`);
+    }
+    const reply = `${found.join("; ") || "No server"}.`;
+    await text(reply);
+    await finish(reply);
   } else if (word === "PLAN") {
     const id = nextId("toolu");
     const input = {
@@ -452,6 +561,105 @@ async function turn(prompt) {
   }
 }
 
+/** A subagent the CLI runs itself: its lines name the call that started it. */
+async function runAgent() {
+  const id = nextId("toolu");
+  const task = nextId("task");
+  const input = { description: "Look around", prompt: "Look at the files", subagent_type: "Explore" };
+  await say({ type: "tool_use", id, name: "Agent", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
+  system("task_started", { task_id: task, tool_use_id: id, description: input.description, task_type: "local_agent", subagent_type: input.subagent_type, prompt: input.prompt });
+  await beat();
+  const found = "There is one file, a README.";
+  const message = { model, id: nextId("msg"), type: "message", role: "assistant", content: [{ type: "text", text: found }], stop_reason: "end_turn", stop_sequence: null, usage };
+  envelope({ type: "assistant", message, parent_tool_use_id: id });
+  await beat();
+  system("task_notification", { task_id: task, tool_use_id: id, status: "completed", output_file: "", summary: input.description });
+  const result = { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: [{ type: "text", text: found }] }] };
+  remember("user", result);
+  envelope({ type: "user", message: result, parent_tool_use_id: null, tool_use_result: { status: "completed", prompt: input.prompt, agentId: task, agentType: input.subagent_type, content: [{ type: "text", text: found }] } });
+  await beat();
+  const reply = "The agent found one file.";
+  await text(reply);
+  await finish(reply);
+}
+
+// Turns run one after another.
+let turns = Promise.resolve();
+
+/** The workflow this process runs, until it is stopped. */
+let workflow;
+const workflowUsage = { total_tokens: 500, tool_uses: 1, duration_ms: 20 };
+const member = (index, state, more = {}) => ({
+  type: "workflow_agent",
+  index,
+  label: ["read the sources", "read the tests"][index],
+  state,
+  phaseIndex: 0,
+  phaseTitle: "Read",
+  queuedAt: Date.now(),
+  ...more,
+});
+function workflowSnapshot(members) {
+  const progress = [{ type: "workflow_phase", index: 0, title: "Read" }, ...members];
+  const fields = { task_id: workflow.task, tool_use_id: workflow.id, description: "Read", usage: workflowUsage };
+  system("task_progress", { ...fields, workflow_progress: progress });
+}
+
+async function runWorkflow(holding) {
+  const id = nextId("toolu");
+  const task = nextId("task");
+  const dir = join(transcripts, session, "workflows");
+  mkdirSync(dir, { recursive: true });
+  const scriptPath = join(dir, "parity-review.js");
+  const script = "export const meta = { name: 'parity-review' };\n";
+  writeFileSync(scriptPath, script);
+  const input = { script };
+  await say({ type: "tool_use", id, name: "Workflow", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use", true);
+  workflow = { id, task, holding };
+  const description = "Review the project";
+  system("task_started", { task_id: task, tool_use_id: id, description, task_type: "local_workflow", workflow_name: "parity-review", prompt: script });
+  const message = { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "Workflow launched in background." }] };
+  remember("user", message);
+  envelope({
+    type: "user",
+    message,
+    parent_tool_use_id: null,
+    tool_use_result: { status: "async_launched", taskType: "local_workflow", taskId: task, runId: "wf_parity", transcriptDir: dir, scriptPath, workflowName: "parity-review" },
+  });
+  system("background_tasks_changed", { tasks: [{ task_id: task, task_type: "local_workflow", description }] });
+  await beat();
+  workflow.started = Date.now();
+  workflowSnapshot([member(0, "start", { startedAt: workflow.started, model: "claude-haiku-4-5" }), member(1, "queued")]);
+  await beat();
+  const reply = "The review runs in the background.";
+  await text(reply);
+  if (!holding) await finish(reply);
+}
+
+/** Ends the workflow as a Stop does, and takes up the news in a turn of its own. */
+async function stopWorkflow() {
+  const { id, task, started, holding } = workflow;
+  const ended = { startedAt: started, lastProgressAt: Date.now(), endedWithRun: "stopped" };
+  workflowSnapshot([member(0, "error", ended), member(1, "error", { lastProgressAt: Date.now(), endedWithRun: "stopped" })]);
+  await beat();
+  system("background_tasks_changed", { tasks: [] });
+  await beat();
+  system("task_notification", { task_id: task, tool_use_id: id, status: "stopped", output_file: "", summary: "Review the project", usage: workflowUsage });
+  workflow = undefined;
+  const reply = "The review was stopped.";
+  if (holding) {
+    await beat();
+    await text(reply);
+    await finish(reply);
+    return;
+  }
+  // Long enough for the server to have opened the turn that takes it up.
+  await delay(1500);
+  system("session_state_changed", { state: "running" });
+  await text(reply);
+  await finish(reply, { own: { origin: { kind: "task-notification" } } });
+}
+
 /** What `startClaude` of a scenario wants of the next start. */
 const start = () => {
   const file = `${process.env.PARITY_CLAUDE_LOG}.start`;
@@ -469,6 +677,7 @@ async function control(frame) {
   let response = {};
   if (subtype === "initialize") {
     stopHooks = (frame.request.hooks?.Stop ?? []).flatMap((matcher) => matcher.hookCallbackIds ?? []);
+    suggests = frame.request.promptSuggestions === true;
     response = {
       commands: [],
       agents: [],
@@ -478,7 +687,9 @@ async function control(frame) {
         { value: "default", displayName: "Default", description: "Parity default model" },
         { value: "claude-sonnet-4-6", displayName: "Sonnet 4.6", description: "Parity model" },
       ],
-      account: { email: "parity@localhost", subscriptionType: "max", apiProvider: "firstParty" },
+      account: login()
+        ? { email: login(), subscriptionType: "max", apiProvider: "firstParty" }
+        : { tokenSource: "none", apiProvider: "firstParty" },
       pid: process.pid,
     };
   } else if (subtype === "set_permission_mode") {
@@ -496,8 +707,16 @@ async function control(frame) {
   } else if (subtype === "interrupt") {
     response = { still_queued: [] };
   }
-  log({ control: subtype });
+  // What the user's servers are given to it as; the server's own entry has a
+  // port and a token of its own on each side.
+  const given = subtype === "mcp_set_servers" ? frame.request.servers : undefined;
+  const users = Object.entries(given ?? {}).filter(([name]) => name !== "t3-code");
+  if (given) userConfigs = Object.fromEntries(users);
+  log({ control: subtype, ...(users.length > 0 ? { servers: userConfigs } : {}) });
   send({ type: "control_response", response: { subtype: "success", request_id: frame.request_id, response } });
+  if (subtype === "stop_task" && workflow?.task === frame.request.task_id) {
+    turns = turns.then(stopWorkflow).catch((error) => log({ error: String(error?.stack ?? error) }));
+  }
   if (subtype === "interrupt" && held) {
     held = false;
     envelope({
@@ -510,7 +729,6 @@ async function control(frame) {
 }
 
 // Turns run one after another; control traffic is answered at any time.
-let turns = Promise.resolve();
 for await (const line of createInterface({ input: process.stdin })) {
   const frame = JSON.parse(line);
   if (deaf) continue;

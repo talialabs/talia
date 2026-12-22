@@ -10,7 +10,11 @@ session (interrupt, steer, respond, detach) and `PolicyResolver` are in `talia-s
   run in reverse, and the runs must stop before their sessions close.
 - `manager.rs`: opens (one at a time per id), attach, detach, release, shutdown. Opens and releases run
   in tasks of their own, so a caller that goes away cannot leave one half done. An open nobody waits
-  for undoes itself; a release always finishes.
+  for undoes itself; a release always finishes. Before it opens one it asks `SignInGate`
+  (`talia-sign-ins`), and gives up what is opening when the account begins to change. A thread that
+  leaves a shared process (detach, or an idle
+  unload) keeps its MCP credential while the process lives; the routes that credential holds through the
+  gateway end (`McpLease::end_routes`), unless another lease holds it too.
 - `exposed.rs`: the session its users get. It attaches the thread, skips loading a native thread that is
   already loaded with the same settings, counts running turns, and limits a Stop to 15 s.
 - `pump.rs`: reads the adapter's events. Events of a turn go to every `turn_events` stream; the run picks
@@ -24,6 +28,9 @@ session (interrupt, steer, respond, detach) and `PolicyResolver` are in `talia-s
   last said something. In a shared process it also unloads each native thread after the same time, and
   the thread leaves the session. The thread of a finished delegated task is archived instead, once the
   parent has the result.
+- `suggestions.rs`: `orchestration.subscribePromptSuggestion`. The last suggested message of each
+  thread is kept in memory, past the session that said it, for the 256 threads updated last; it is
+  sent to a new subscriber and again when it changes. An empty one from the adapter takes it back.
 - `retry.rs`: stops a turn whose agent announced a retry and then said nothing for 15 minutes.
 
 How a `turn_events` stream ends:
@@ -52,7 +59,7 @@ failing store.
   (`viewedIdlePolicy`). An update of the agent that waits for the process to become idle.
 - Agent scopes. MCP credentials are prepared by `talia-session-effects`; here they are kept valid while a
   turn runs, and end with the session.
-- Live command output and suggested prompts: these events are dropped.
+- Live command output: these events are dropped.
 - Closing the sessions of an instance that was changed, retired or updated.
 - `failure_message` knows the general error categories, not the texts single adapters mark as safe to
   show. `talia-provider` is getting that list; then this function should go.

@@ -22,6 +22,9 @@ pub struct Environment {
 pub struct Capabilities {
     #[serde(default)]
     pub ws_ack_window: Option<u32>,
+    /// The output of a running command can be followed.
+    #[serde(default)]
+    pub command_output_streaming: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -74,6 +77,8 @@ pub struct ShellSnapshot {
 pub struct Project {
     pub id: String,
     pub title: String,
+    #[serde(default)]
+    pub workspace_root: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -92,7 +97,11 @@ pub struct Thread {
     pub last_error: Option<String>,
     pub pending_runtime_request: Option<PendingRequest>,
     pub latest_user_message_at: Option<String>,
+    pub latest_user_authored_message_at: Option<String>,
+    pub latest_run_requested_at: Option<String>,
+    pub latest_run_started_at: Option<String>,
     pub latest_run_completed_at: Option<String>,
+    pub unsettled_at: Option<String>,
     pub last_visited_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -148,6 +157,33 @@ pub struct ThreadSnapshot {
     pub has_more_history: Option<bool>,
 }
 
+/// What `subscribeVcsStatus` says, of which only the line counts are read.
+#[derive(Debug, Deserialize)]
+pub struct VcsEvent {
+    /// Absent from an event that is only about the remote.
+    #[serde(default)]
+    pub local: Option<VcsLocal>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VcsLocal {
+    pub is_repo: bool,
+    pub working_tree: Lines,
+    #[serde(default)]
+    pub branch_changes: Option<Lines>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Lines {
+    /// Of a branch's count; the working tree has none.
+    #[serde(default)]
+    pub base_ref: Option<String>,
+    pub insertions: u64,
+    pub deletions: u64,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Projection {
@@ -156,6 +192,70 @@ pub struct Projection {
     pub attempts: Vec<Attempt>,
     pub turn_items: Vec<TurnItem>,
     pub visible_turn_items: Vec<VisibleItem>,
+    #[serde(default)]
+    pub provider_threads: Vec<ProviderThread>,
+    #[serde(default)]
+    pub provider_turns: Vec<ProviderTurn>,
+    #[serde(default)]
+    pub runtime_requests: Vec<RuntimeRequest>,
+}
+
+/// One turn of that agent, of which only what it says about the context is read.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderTurn {
+    pub id: String,
+    #[serde(default)]
+    pub token_usage: Option<TokenUsage>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TokenUsage {
+    pub updated_at: String,
+    #[serde(flatten)]
+    pub context: ContextUsage,
+}
+
+/// The agent's own thread behind a thread, of which only its filled context is read.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderThread {
+    pub id: String,
+    pub updated_at: String,
+    #[serde(default)]
+    pub context_usage: Option<ContextUsage>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextUsage {
+    pub used_tokens: u64,
+    #[serde(default)]
+    pub max_tokens: Option<u64>,
+}
+
+/// Something the agent waits for: an approval or an answer.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RuntimeRequest {
+    pub id: String,
+    /// `command`, `file-change`, `user_input`, …
+    pub kind: String,
+    /// `pending`, `resolved`, `expired` or `cancelled`.
+    pub status: String,
+    pub response_capability: ResponseCapability,
+    pub created_at: Option<String>,
+    pub decision: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ResponseCapability {
+    /// `live`, `message` or `not_resumable`.
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub supports_feedback: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -248,13 +348,34 @@ pub struct TurnItem {
     pub input_intent: Option<String>,
     pub attachments: Option<Vec<Value>>,
 
+    // Approvals and questions; `prompt` above is what an approval is about.
+    pub request_id: Option<String>,
+    pub request_kind: Option<String>,
+    pub reason: Option<String>,
+    pub app_name: Option<String>,
+    pub options: Option<Vec<ApprovalOption>>,
+    pub questions: Option<Vec<Question>>,
+    /// `message`: the answer can also come after the turn ended.
+    pub response_mode: Option<String>,
+    pub question_answer: Value,
+
+    // Which item of the provider this is, to find the files an approval is about.
+    pub provider_turn_id: Option<String>,
+    pub provider_thread_id: Option<String>,
+    pub native_item_ref: Option<NativeRef>,
+    pub changes: Option<Vec<FileOperation>>,
+
     // Tools. `input` is text for a command and any JSON for other tools.
     pub tool_name: Option<String>,
     pub input: Value,
     pub description: Option<String>,
     pub output: Value,
+    /// The output, or a subagent's result, is not sent until it is asked for.
+    pub output_omitted: Option<bool>,
+    pub result_omitted: Option<bool>,
     pub exit_code: Option<i64>,
     pub file_name: Option<String>,
+    pub operation: Option<String>,
     pub additions: Option<i64>,
     pub deletions: Option<i64>,
     pub diff_str: Option<String>,
@@ -267,6 +388,53 @@ pub struct TurnItem {
     pub message: Option<String>,
     pub failure: Option<Failure>,
     pub steps: Option<Vec<Step>>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct NativeRef {
+    pub driver: String,
+    pub native_id: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct FileOperation {
+    pub path: String,
+    pub operation: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ApprovalOption {
+    /// `accept`, `acceptForSession`, `acceptAlways`, `decline` or `cancel`.
+    pub decision: String,
+    pub label: String,
+    pub warning: Option<String>,
+    pub scope: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Question {
+    pub id: String,
+    pub header: String,
+    pub question: String,
+    pub options: Vec<Choice>,
+    pub multi_select: Option<bool>,
+    pub min_selections: Option<usize>,
+    pub allow_custom_answer: Option<bool>,
+    pub initial_answer: Option<String>,
+    pub required: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Choice {
+    pub label: String,
+    pub description: String,
+    /// What is answered; the label if there is none.
+    pub value: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

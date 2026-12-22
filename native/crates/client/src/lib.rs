@@ -5,19 +5,24 @@
 //! - [`rpc`] is one socket: requests, streams, acknowledgements and pings.
 //! - [`connection`] decides when to connect and how long to wait after a failure.
 //! - [`shell`] and [`thread`] fold the two streams; [`timeline`] turns a thread into rows.
+//! - [`requests`] are approvals and questions; [`output`] is what a command or a tool printed.
 //! - [`client`] runs all of that on a thread of its own and publishes the newest [`View`]s.
 
 pub mod client;
 pub mod commands;
 pub mod connection;
 pub mod http;
+pub mod output;
 pub mod pairing;
+pub mod requests;
 pub mod rpc;
 pub mod shell;
 pub mod store;
+mod term;
 pub mod thread;
 pub mod time;
 pub mod timeline;
+pub mod vcs;
 pub mod wire;
 
 pub use client::{Action, Client, Event, View};

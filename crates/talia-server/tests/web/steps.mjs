@@ -1,14 +1,17 @@
 // What a person does in the web app, step by step.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { addCodex } from "../../../../parity/lib/run/sandbox.mjs";
 import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
 import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github.mjs";
+import { LINEAR, serveLinear } from "../../../talia-issues/tests/upstream/page-linear.mjs";
+import { GITLAB, glabRuns, writeGlab } from "../../../talia-issues/tests/upstream/page-gitlab.mjs";
 import { PAGE, replies, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
 
 /** What the guard of the real `claude` lets through (`real-claude.mjs`). */
@@ -57,8 +60,31 @@ const LOOKS = {
     openBranches: (page) => page.getByRole("combobox", { name: /^Branch: / }).first().click(),
     /** Shows the lines of a file above its first hunk. */
     expandAbove: (page) => page.locator("[data-expand-button]").first().click(),
+    /** An issue's page has the box for a comment at its end. */
+    openIssueComment: async () => {},
+    /** The terminal is below the conversation, so both are in sight. */
+    conversationTab: async () => {},
+    showConversation: async () => {},
+    showTerminal: async () => {},
+    /** The rows of a process in the diagnostics page's lists. */
+    processRows: (page, pid) => page.getByRole("row").filter({ has: page.getByRole("cell", { name: pid, exact: true }) }),
   },
   redesign: {
+    /** The box for a comment on an issue opens from a button that floats over its page. */
+    openIssueComment: (page) => page.getByRole("button", { name: "Add a comment" }).click(),
+    /** The process id is part of the name's cell. */
+    processRows: (page, pid) =>
+      page.getByRole("row").filter({ has: page.getByRole("cell", { name: new RegExp(`PID ${pid}$`) }) }),
+    /**
+     * A terminal tab in front hides the conversation and what is beside it. Its tab
+     * has no name of its own, so it is remembered while it is in front.
+     */
+    conversationTab: (page) =>
+      page.getByRole("button", { name: /^Thread actions for / }).getAttribute("data-layout-pane-tab"),
+    showConversation: (page, tab) =>
+      page.locator(`button[data-layout-pane-tab="${tab}"]`).filter({ visible: true }).click(),
+    showTerminal: (page) =>
+      page.locator("button[data-layout-pane-tab]").filter({ has: page.locator("svg.lucide-square-terminal") }).click(),
     expandAbove: (page) => page.getByText("19 unmodified lines").first().click(),
     openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
     /** The panel is a pane with tabs and goes with the last of them. */
@@ -107,6 +133,9 @@ const LOOKS = {
 };
 
 export const looks = Object.keys(LOOKS);
+
+/** The cleanup rule looks 2, 10 and 60 seconds after a change; a folder still in use at first goes later. */
+const A_LATER_LOOK = 30_000;
 
 async function waitUntil(done, what, limit = 10_000) {
   const until = Date.now() + limit;
@@ -447,6 +476,10 @@ async function openSettings({ page }, name) {
 
 async function closeSettings({ page }) {
   await page.getByRole("button", { name: "Close", exact: true }).click();
+  // The page behind is seen through the closing dialog, and the address stays in the settings
+  // until that has gone: a reload now would open them again.
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await page.waitForURL((url) => !url.pathname.startsWith("/settings"));
   await composer(page).waitFor();
 }
 
@@ -763,14 +796,15 @@ async function storageCleanup(walk) {
   await to("Worktrees");
   const rule = page.getByRole("switch", { name: "Delete worktrees with deleted threads" });
   await rule.click();
-  await waitUntil(isGone(left), "the worktree of a deleted thread to go by itself");
+  await waitUntil(isGone(left), "the worktree of a deleted thread to go by itself", A_LATER_LOOK);
   await settle();
   await shoot("cleanup-rule");
   await to("Maintenance");
   await deleteNow.click();
   await settle(800);
   await page.getByRole("button", { name: /^Last run/ }).click();
-  await page.getByText(/^Has uncommitted changes/).waitFor();
+  // The step before may have left one too: in a walk of all steps, unlike in a part of it.
+  await page.getByText(/^Has uncommitted changes/).first().waitFor();
   await page.getByText(changed, { exact: true }).scrollIntoViewIfNeeded();
   await settle();
   await shoot("cleanup-kept");
@@ -778,11 +812,11 @@ async function storageCleanup(walk) {
 
   rmSync(join(changed, "parity.txt"));
   await deleteNow.click();
-  await waitUntil(isGone(changed), "the folder to go without the file");
+  await waitUntil(isGone(changed), "the folder to go without the file", A_LATER_LOOK);
   await settle();
   assert.ok(existsSync(join(inUse, "README.md")), "the one in use stays");
   // The rule also runs by itself. If it did just before or after the click, the last run removed nothing.
-  const why = page.getByText("Thread was deleted", { exact: true });
+  const why = page.getByText("Thread was deleted", { exact: true }).first();
   if (await why.count()) await why.scrollIntoViewIfNeeded();
   await shoot("cleanup-removed");
   await page.getByRole("button", { name: "Close", exact: true }).click();
@@ -793,7 +827,7 @@ async function storageCleanup(walk) {
   await deleteThread(walk);
   const question = page.getByRole("alertdialog").filter({ hasText: WORKTREE_TOO });
   if (await question.count()) await answerWorktreeToo(walk, "Cancel");
-  await waitUntil(isGone(inUse), "the worktree to go after its thread, without being asked for");
+  await waitUntil(isGone(inUse), "the worktree to go after its thread, without being asked for", A_LATER_LOOK);
 
   await openSettings(walk, "Worktrees");
   await rule.click();
@@ -867,6 +901,16 @@ async function commit(walk) {
   assert.equal(git("status", "--porcelain"), "", "nothing is left again");
 }
 
+/**
+ * The rows of the last 40 turns. A page shows no more than the last 50 of a long
+ * thread, and how it shows the oldest is up to what the browser kept of the
+ * thread and when: with or without the first message and the work of a turn.
+ */
+function lastTurns(rows) {
+  const starts = rows.flatMap((line, at) => (line === "You" ? [at] : []));
+  return rows.slice(starts.at(-40) ?? 0);
+}
+
 /** The threads of the steps before are the same after another restart, and go on. */
 async function restartAgain(walk) {
   const { page, settle, shoot, kept } = walk;
@@ -876,7 +920,7 @@ async function restartAgain(walk) {
     await page.goto(address);
     await page.locator("[data-timeline-row-id]").first().waitFor();
     await settle();
-    assert.deepEqual(await conversation(page), rows, `the thread of "${name}" after the restart`);
+    assert.deepEqual(lastTurns(await conversation(page)), lastTurns(rows), `the thread of "${name}" after the restart`);
     await send(page, "Still there?");
     await said(page, "Still there?").waitFor();
     await page.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
@@ -1061,6 +1105,68 @@ async function otherAccount(walk) {
   await remember(walk, "account");
 }
 
+/**
+ * Another login for Claude from the settings: given up, with a code from the
+ * page, signed out, and with a browser that comes back by itself. Ends signed
+ * in, as the steps after it need.
+ */
+async function claudeLogin(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const noDisplay = join(sandbox.home, ".claude", ".parity-no-display");
+  mkdirSync(dirname(noDisplay), { recursive: true });
+  writeFileSync(noDisplay, "");
+  await page.goto(`${origin}/settings/providers`);
+  await page.getByRole("button", { name: "Select Claude", exact: true }).click();
+  const setup = page.locator('[data-slot="settings-row"]').filter({ has: page.getByText("Account", { exact: true }) });
+  const button = (name) => setup.getByRole("button", { name, exact: true });
+  const signedInAs = async (email) => {
+    await setup.getByText("Signed in as").waitFor({ timeout: 30_000 });
+    // The list of providers follows a moment later, and another address is hidden again.
+    await settle();
+    await button("Toggle account email visibility").click();
+    await setup.getByText(email).waitFor();
+  };
+  await signedInAs("parity@localhost");
+
+  await button("Change account").click();
+  await page.getByText("Finish signing in in your browser.").waitFor();
+  await button("Cancel sign-in").click();
+  await button("Change account").waitFor();
+
+  await page.getByRole("combobox", { name: "Sign-in method" }).click();
+  await page.getByRole("option", { name: "Anthropic Console" }).click();
+  await button("Change account").click();
+  await page.getByLabel("Paste the code").fill("two words");
+  await button("Continue").click();
+  await page.getByText("Paste the code that claude.ai shows, then try again.").waitFor();
+  await shoot("claude-login-code");
+  await page.getByLabel("Paste the code").fill("bad-ada");
+  await button("Continue").click();
+  await page.getByText("Claude Code could not finish sign-in. Start sign-in again.").waitFor();
+  await button("Change account").click();
+  await page.getByLabel("Paste the code").fill("good-ada");
+  await button("Continue").click();
+  await signedInAs("ada@localhost");
+  await shoot("claude-login-changed");
+
+  await button("Sign out").click();
+  await page.getByText("This stops running threads that share this sign-in.").waitFor();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await button("Sign in").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("claude-login-signed-out");
+
+  rmSync(noDisplay);
+  await button("Sign in").click();
+  await button("Open browser").waitFor();
+  assert.equal(await page.getByLabel("Paste the code").count(), 0, "the browser comes back by itself");
+  await shoot("claude-login-browser");
+  writeFileSync(`${sandbox.claudeLog}.go`, "");
+  await signedInAs("browser@localhost");
+  await page.goto(origin);
+  await settle();
+}
+
 /** A thread on another agent: text and a tool, a question, Stop, and a turn after it. */
 async function antigravity(walk) {
   const { page, settle, shoot } = walk;
@@ -1131,6 +1237,73 @@ async function fork(walk) {
 }
 
 /** A side chat knows the conversation beside it, which goes on without it. */
+/** The message Claude predicts, offered in the empty composer and taken with Tab. */
+async function suggestion(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "PARITY SUGGEST Run the tests");
+  await said(page, HELLO).waitFor({ timeout: 30_000 });
+  const offered = page.getByRole("button", { name: "Use suggested prompt" });
+  await offered.waitFor();
+  await settle();
+  await shoot("suggested");
+  await composer(page).click();
+  await page.keyboard.press("Tab");
+  await waitUntil(async () => (await composer(page).innerText()).includes("Run the tests"), "the suggestion in the composer");
+  await shoot("suggestion-taken");
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("Delete");
+}
+
+/** A subagent Claude started itself is a thread of its own, opened beside the conversation. */
+async function claudeSubagent(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "PARITY AGENT please");
+  await said(page, "The agent found one file.").waitFor({ timeout: 30_000 });
+  await settle();
+  await page.getByRole("button", { name: /Previous agents/ }).click();
+  await page.getByRole("button", { name: /Look around/ }).first().click();
+  const pane = page.getByTestId("side-thread-pane");
+  await pane.getByText("Look at the files").waitFor();
+  await pane.getByText("There is one file, a README.").waitFor();
+  await settle();
+  await shoot("subagent");
+  await pane.getByRole("button", { name: "Close", exact: true }).click();
+  await pane.waitFor({ state: "hidden" });
+}
+
+/** A workflow Claude runs itself: its card, its agents and the person's Stop. */
+async function claudeWorkflow(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "PARITY WORKFLOW please");
+  await said(page, "The review runs in the background.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("workflow-running");
+  // The row under Lineage opens the workflow's own thread beside this one.
+  await page.getByRole("button", { name: /parity-review/ }).first().click();
+  const pane = page.getByTestId("side-thread-pane");
+  await pane.getByText("Workflow started").waitFor();
+  await pane.getByText("name: 'parity-review'").waitFor();
+  await pane.getByText("2 agents · 2 working").waitFor();
+  await shoot("workflow-agents");
+  await pane.getByRole("button", { name: /read the sources/ }).click();
+  await pane.getByText("Subagent of").waitFor();
+  await settle();
+  await shoot("workflow-agent");
+  // Closing the agent's tab leaves the workflow's, which has the Stop.
+  await pane.getByRole("button", { name: "Close", exact: true }).click();
+  await pane.getByText("Workflow started").waitFor();
+  await pane.getByRole("button", { name: "Stop entire workflow" }).click();
+  await said(page, "The review was stopped.").waitFor({ timeout: 30_000 });
+  await pane.getByRole("button", { name: "Stop entire workflow" }).waitFor({ state: "hidden" });
+  await settle();
+  await shoot("workflow-stopped");
+  await pane.getByRole("button", { name: "Close", exact: true }).click();
+  await pane.waitFor({ state: "hidden" });
+}
+
 async function sideChat(walk) {
   const { page, settle, shoot } = walk;
   await newThread(walk);
@@ -1212,6 +1385,13 @@ async function find(walk) {
   await fresh.context().close();
 }
 
+/**
+ * Until the terminal shows the shell's prompt. The app puts the input of a terminal
+ * on the page before it has loaded what reads it, and drops what is typed until the
+ * shell's output is there: waiting for the input alone loses keys.
+ */
+const prompt = (page) => page.locator("pre.sr-only").filter({ hasText: /\$\s*$/ }).first().waitFor({ state: "attached" });
+
 /** A shell in a thread's drawer: typing, a running command, resizing, a reload, closing. */
 async function terminal(walk) {
   const { page, settle, shoot } = walk;
@@ -1235,9 +1415,7 @@ async function terminal(walk) {
     await shows(answer);
     return Number(answer.exec(await screen.filter({ hasText: answer }).first().textContent())[1]);
   };
-  await input.waitFor();
-  // The shell's prompt.
-  await shows(/\$\s*$/);
+  await prompt(page);
   await shoot("terminal");
   await type("echo talia-$((40+2))");
   await shows("talia-42");
@@ -1281,6 +1459,7 @@ async function diagnostics(walk) {
   await newThread(walk);
   await send(page, "A thread with a server and a long command");
   await said(page, HELLO).waitFor();
+  const tab = await LOOKS[walk.look].conversationTab(page);
   await LOOKS[walk.look].openTerminal(page);
   const input = page.getByRole("textbox", { name: "Terminal input" });
   const type = async (line) => {
@@ -1288,8 +1467,7 @@ async function diagnostics(walk) {
     await page.keyboard.type(line);
     await page.keyboard.press("Enter");
   };
-  await input.waitFor();
-  await page.locator("pre.sr-only").filter({ hasText: /\$\s*$/ }).first().waitFor({ state: "attached" });
+  await prompt(page);
 
   const port = await new Promise((done) => {
     const probe = createServer().listen(0, "127.0.0.1", () => {
@@ -1310,6 +1488,7 @@ async function diagnostics(walk) {
     );
   await waitUntil(reached, "the server answers");
 
+  await LOOKS[walk.look].showConversation(page, tab);
   const stop = page.getByRole("button", { name: `Stop localhost:${port}` });
   await stop.waitFor({ timeout: 30_000 });
   await shoot("local-server");
@@ -1318,6 +1497,7 @@ async function diagnostics(walk) {
   await stop.click();
   await waitUntil(async () => !(await reached()), "the server is stopped");
   await stop.waitFor({ state: "detached" });
+  await LOOKS[walk.look].showTerminal(page);
 
   // The page lists each process twice: in the monitor's tree and among the
   // live processes, which another call reads. A command is ended from each.
@@ -1339,7 +1519,7 @@ async function diagnostics(walk) {
 
     const thread = page.url();
     await page.goto(`${origin}/settings/diagnostics`);
-    const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: pid, exact: true }) });
+    const row = LOOKS[walk.look].processRows(page, pid);
     const interrupt = row.getByRole("button", { name: "Send SIGINT" });
     await waitUntil(async () => (await interrupt.count()) === 2, "both lists show the command", 30_000);
     // The monitor sends every second, so the sockets are never quiet.
@@ -1351,7 +1531,8 @@ async function diagnostics(walk) {
     // tree does not make the other list do so.
     await waitUntil(async () => (await interrupt.count()) < 2, "the command has left the list", 30_000);
     await page.goto(thread);
-    await input.waitFor();
+    await LOOKS[walk.look].showTerminal(page);
+    await prompt(page);
   }
   const calls = walk.calls.lines().filter((line) => /signalProcess|stopLocalServer|ResourceTelemetry|DiscoveredLocal/.test(line));
   assert.deepEqual(calls.filter((line) => /^(FAILS|missing)/.test(line)), [], "every one of the calls is answered");
@@ -1389,17 +1570,12 @@ const SETTINGS = [
  * harm. Any other one fails the step.
  */
 const UNANSWERED = {
-  "issueTrackers.list": "no issue trackers, and the page lists none",
-  "mcpGateway.servers": "the gateway is off, which is what the answer says",
-  // The next two come from a thread an earlier step left open behind the settings.
-  "orchestration.subscribePromptSuggestion": "nothing suggests a next prompt",
+  // Comes from a thread an earlier step left open behind the settings.
   "workspace.taskFolder": "no task folders, which is right for a plain project",
-  "provider.auth.subscribe": "no sign-in from here yet: idle, with no way to sign in",
   "provider.install.subscribe": "nothing is installed from here: idle",
   "server.getTraceDiagnostics": "its error field says that no trace files are written",
   "server.searchAcpRegistry": "its error says that the registry is not built",
   subscribeDeviceState: "device tools are not built; the page calls their version unknown",
-  subscribeProjectClones: "nothing is ever cloning",
 };
 
 /** A text of loading, and one of an error nobody can do anything with. */
@@ -1830,6 +2006,7 @@ async function issuesPage(walk) {
     await page.getByText(ISSUES.remark, { exact: true }).first().waitFor();
     await settle();
     await shoot("issue");
+    await LOOKS[walk.look].openIssueComment(page);
     await page.getByPlaceholder("Leave a comment").fill(ISSUES.said);
     await page.getByRole("button", { name: "Comment", exact: true }).last().click();
     await waitUntil(() => fake.asked.includes("POST /repos/Acme/App/issues/7/comments"), "the comment reaches GitHub");
@@ -1856,6 +2033,128 @@ async function issuesPage(walk) {
     // Away from the page: after a later restart it would be read again.
     await page.goto(origin);
   } finally {
+    fake.close();
+  }
+}
+
+/**
+ * The issues of a project on GitLab, over `glab`: the list, one issue and a
+ * comment on it.
+ */
+async function gitlabIssues(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const log = join(sandbox.dir, "glab.log");
+  writeGlab(sandbox.bin, log);
+  writeNoSsh(sandbox.bin);
+  if (git("remote").includes("origin")) git("remote", "remove", "origin");
+  git("remote", "add", "origin", GITLAB.remote);
+  try {
+    // The server reads where the repository is from as it starts.
+    await walk.restart();
+    const before = walk.calls.list.length;
+    await page.goto(`${origin}/issues`);
+    await page.getByText(GITLAB.row, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("gitlab-issues");
+    await page.getByText(GITLAB.row, { exact: true }).first().click();
+    await page.getByText(GITLAB.body, { exact: true }).first().waitFor();
+    await page.getByText(GITLAB.remark, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("gitlab-issue");
+    await LOOKS[walk.look].openIssueComment(page);
+    await page.getByPlaceholder("Leave a comment").fill(GITLAB.said);
+    await page.getByRole("button", { name: "Comment", exact: true }).last().click();
+    const posted = "POST projects/acme%2Fgroup%2Fapp/issues/7/notes";
+    await waitUntil(() => glabRuns(log).includes(posted), "the comment reaches GitLab");
+    await settle();
+    const failed = walk.calls.list
+      .slice(before)
+      .filter(({ method, status }) => method.startsWith("issues.") && (status === "FAILS" || status === "missing"))
+      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+    assert.deepEqual(failed, [], "every call of the page is answered");
+    // Away from the page: after a later restart it would be read again.
+    await page.goto(origin);
+  } finally {
+    git("remote", "remove", "origin");
+    rmSync(join(sandbox.bin, "glab"));
+  }
+}
+
+/**
+ * Linear: a key is entered in the settings, the project is bound to a team, its
+ * issues list on the issues page, and the key is taken away again.
+ */
+async function issueTrackers(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const fake = await serveLinear();
+  // Read as the server starts, by upstream's too.
+  sandbox.env.T3CODE_LINEAR_API_URL = fake.url;
+  const secret = join(sandbox.base, "userdata", "secrets", "issue-tracker-bGluZWFy-token.bin");
+  try {
+    await walk.restart();
+    const before = walk.calls.list.length;
+    await page.goto(`${origin}/settings/source-control`);
+    const details = page.getByRole("button", { name: "Toggle Linear details" });
+    await details.click();
+    await page.getByRole("button", { name: "Toggle Jira details" }).waitFor();
+    const key = page.getByLabel("Personal API key");
+    await key.fill(LINEAR.wrongKey);
+    await key.press("Enter");
+    const refused = page.locator("span[role=alert]");
+    await refused.waitFor();
+    assert.ok(!(await refused.innerText()).includes(LINEAR.wrongKey), "the key is not shown");
+    assert.ok(!existsSync(secret), "a refused key is not kept");
+    await settle();
+    await shoot("linear-refused");
+    await key.fill(LINEAR.key);
+    await key.press("Enter");
+    const disconnect = page.getByRole("button", { name: "Disconnect Linear" });
+    await disconnect.waitFor();
+    assert.equal(statSync(secret).mode & 0o777, 0o600, "only the owner reads the key");
+    await page.getByLabel(/^Linear team for /).first().click();
+    await page.getByRole("option", { name: LINEAR.team }).click();
+    await page.keyboard.press("Escape");
+    await waitUntil(
+      () => walk.calls.list.some((call) => call.method === "issueTrackers.bindProject" && call.status === "ok"),
+      "the project is bound",
+    );
+    await settle();
+    await shoot("linear-connected");
+    await page.goto(`${origin}/issues`);
+    await page.getByText(LINEAR.row, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("linear-issues");
+    await page.getByText(LINEAR.row, { exact: true }).first().click();
+    await page.getByText(LINEAR.body, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("linear-issue");
+    await LOOKS[walk.look].openIssueComment(page);
+    await page.getByPlaceholder("Leave a comment").fill(LINEAR.said);
+    await page.getByRole("button", { name: "Comment", exact: true }).last().click();
+    await waitUntil(() => fake.asked.includes("T3CommentCreate"), "the comment reaches Linear");
+    await settle();
+    await page.goto(`${origin}/settings/source-control`);
+    await details.click();
+    await disconnect.click();
+    await disconnect.waitFor({ state: "hidden" });
+    await waitUntil(() => !existsSync(secret), "the key is removed");
+    await settle();
+    await shoot("linear-disconnected");
+    const mine = walk.calls.list.slice(before).filter(({ method }) => /^issue(s|Trackers)\./.test(method));
+    const failed = mine.filter(({ status }) => status === "FAILS" || status === "missing");
+    assert.deepEqual(
+      failed.map(({ method, status }) => `${status} ${method}`),
+      ["FAILS issueTrackers.connect"],
+      "only the wrong key is refused",
+    );
+    const said = JSON.stringify(mine.map(({ detail, answer, first }) => [detail, answer, first]));
+    assert.ok(!said.includes(LINEAR.key) && !said.includes(LINEAR.wrongKey), "no answer holds a key");
+    const log = readFileSync(sandbox.serverLog, "utf8");
+    assert.ok(!log.includes(LINEAR.key) && !log.includes(LINEAR.wrongKey), "nor does the log");
+    await page.goto(origin);
+  } finally {
+    delete sandbox.env.T3CODE_LINEAR_API_URL;
     fake.close();
   }
 }
@@ -2048,6 +2347,148 @@ async function linkMachine(walk) {
   await closeSettings(walk);
 }
 
+/** Turns the Labs switch of workflows, which warns at the first visit. */
+async function switchWorkflows(walk) {
+  const { page, settle } = walk;
+  await openSettings(walk, "Labs");
+  const lab = page.getByRole("switch", { name: "Workflows" });
+  const understood = page.getByRole("button", { name: "I understand" });
+  await understood.or(lab).first().waitFor();
+  if (await understood.isVisible()) await understood.click();
+  await lab.click();
+  await settle();
+  await closeSettings(walk);
+}
+
+async function openWorkflows({ page }) {
+  await page.keyboard.press("ControlOrMeta+k");
+  // With a thread open there are more commands than the list draws at once.
+  await page.getByPlaceholder("Search commands, projects, and threads").fill("workflows");
+  await page.getByRole("option", { name: "Open workflows" }).click();
+}
+
+/** Back to a thread, with the sidebar the page of workflows puts away. */
+async function leaveWorkflows({ page, origin, look, settle }) {
+  // A reload on that page keeps the sidebar put away.
+  await page.goto(origin);
+  await composer(page).waitFor();
+  await settle(1_000);
+  // A sidebar put away is still there, off to the side of the window.
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  const box = await settings.boundingBox().catch(() => null);
+  if (box === null || box.x < 0) await LOOKS[look].openThreads(page);
+  await waitUntil(async () => (await settings.boundingBox())?.x >= 0, "the sidebar");
+}
+
+/** The Workflows page: turned on in Labs, a file written there, kept and deleted. */
+async function workflows(walk) {
+  const { page, settle, shoot } = walk;
+  const definitions = () => page.getByRole("button", { name: "Definitions", exact: true }).first().click();
+  const empty = () => page.getByText("No workflows yet. Make the first file here");
+  const listed = () => page.getByRole("button", { name: /^release\.ts/ });
+
+  await switchWorkflows(walk);
+  await openWorkflows(walk);
+  await page.getByText("No workflow runs yet").waitFor();
+  await shoot("workflows");
+  await definitions();
+  await empty().waitFor();
+  await page.getByRole("button", { name: "New file" }).click();
+  await page.getByRole("textbox", { name: "File name" }).fill("release.ts");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  // A new file starts from the app's template, which is saved as it is.
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByText("Saved and running").waitFor();
+  await shoot("workflow-saved");
+
+  await walk.restart();
+  await page.reload();
+  await listed().or(page.getByRole("button", { name: "Delete", exact: true })).first().waitFor();
+  await settle();
+  if (await listed().isVisible()) await listed().click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await empty().waitFor();
+  await shoot("workflow-deleted");
+
+  await leaveWorkflows(walk);
+  await switchWorkflows(walk);
+}
+
+/** Runs on the page: one paused by a step and resumed there, one stopped there. */
+async function workflowRuns(walk) {
+  const { page, origin, sandbox, shoot } = walk;
+  const marker = join(sandbox.dir, "workflow-tried");
+  rmSync(marker, { force: true });
+  const file = join(sandbox.base, "workflows", "ship.ts");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(
+    file,
+    `import { existsSync, writeFileSync } from "node:fs";
+
+const { workflow, step, title, webhook } = T3;
+
+export default workflow(
+  "ship",
+  { version: 1, payload: T3.WebhookRequest, triggers: [webhook("go")] },
+  Effect.fn(function* (request) {
+    yield* title(\`Ship \${request.body}\`);
+    yield* step("check", { returns: Schema.String }, Effect.succeed("checked"));
+    if (request.body === "slowly") yield* step("wait", { returns: Schema.Void }, Effect.sleep("30 seconds"));
+    yield* step(
+      "publish",
+      { returns: Schema.String },
+      Effect.suspend(() => {
+        if (existsSync(${JSON.stringify(marker)})) return Effect.succeed("published");
+        writeFileSync(${JSON.stringify(marker)}, "");
+        return Effect.fail(new Error("the registry said no"));
+      }),
+    );
+  }),
+);
+`,
+  );
+  await switchWorkflows(walk);
+  // The address of the hook is kept with the runs; nothing on the page shows it.
+  let token;
+  await waitUntil(() => {
+    const database = new DatabaseSync(join(sandbox.base, "userdata", "statev2.sqlite"), { readOnly: true });
+    try {
+      token = database.prepare("select token from workflow_hooks where hook_id = 'wf-ship.go'").get()?.token;
+    } finally {
+      database.close();
+    }
+    return token !== undefined;
+  }, "the workflow's hook");
+  const deliver = async (body) => {
+    const answer = await fetch(`${origin}/api/hooks/wf-ship.go/${token}`, { method: "POST", body });
+    assert.equal(answer.status, 202, "the webhook delivery");
+  };
+  // The page reads the run beside the list; the list's title is the first on it.
+  const read = (title) => page.getByText(title, { exact: true }).first().click();
+
+  await deliver("today");
+  await openWorkflows(walk);
+  await read("Ship today");
+  await page.getByText("Paused at publish").waitFor();
+  await page.getByText("the registry said no").first().waitFor();
+  await shoot("run-paused");
+  await page.getByRole("button", { name: "Resume", exact: true }).click();
+  await page.getByText("Done", { exact: true }).first().waitFor();
+  await shoot("run-done");
+
+  await deliver("slowly");
+  await read("Ship slowly");
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await page.getByText("Cancelled", { exact: true }).first().waitFor();
+  await shoot("run-cancelled");
+
+  await leaveWorkflows(walk);
+  await switchWorkflows(walk);
+  rmSync(file);
+}
+
 const IMPORTED = [
   { name: "sign in to the imported home", run: enter },
   { name: "an old long thread", run: oldThread, needs: ["sign in to the imported home"] },
@@ -2144,6 +2585,136 @@ async function pullRequestParts(walk) {
   }
 }
 
+/** An MCP server of one tool, named after the word its variable holds. */
+const WALK_SERVER = `
+import { createInterface } from "node:readline";
+const say = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\\n");
+for await (const line of createInterface({ input: process.stdin })) {
+  const { id, method, params } = JSON.parse(line);
+  if (method === "initialize") {
+    say(id, { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "walk", version: "1" } });
+  }
+  if (method === "tools/list") say(id, { tools: [{ name: "walk_" + process.env.WALK_WORD, inputSchema: { type: "object" } }] });
+}
+`;
+
+/** A server added on the Tools page, with a secret, whose tool the agent of a new thread has. */
+async function mcpServer(walk) {
+  const { page, origin, settle, shoot, sandbox } = walk;
+  const program = join(sandbox.dir, "walk-mcp.mjs");
+  writeFileSync(program, WALK_SERVER);
+  await page.goto(`${origin}/settings/tools`);
+  await page.getByRole("button", { name: "Add server" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("walk-tools");
+  await dialog.getByRole("textbox", { name: "Command", exact: true }).fill(process.execPath);
+  await dialog.getByRole("textbox", { name: "Arguments, one per line" }).fill(program);
+  await dialog.getByRole("button", { name: "Add variable" }).click();
+  await dialog.getByRole("textbox", { name: "Variable name" }).fill("WALK_WORD");
+  await dialog.getByLabel("Value of WALK_WORD").fill("apricot");
+  await dialog.getByRole("checkbox", { name: "Secret" }).check();
+  await shoot("mcp-server-new");
+  await dialog.getByRole("button", { name: "Add server" }).click();
+  const edit = page.getByRole("button", { name: "Edit walk-tools" });
+  await edit.waitFor();
+  await settle();
+  await shoot("mcp-server-added");
+
+  await page.goto(origin);
+  await newThread(walk);
+  await send(page, "PARITY SERVERS, what can they do?");
+  await said(page, "walk-tools has walk_apricot.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("mcp-server-tool");
+  for (const file of [sandbox.serverLog, join(sandbox.base, "userdata", "settings.json")]) {
+    assert.ok(!readFileSync(file, "utf8").includes("apricot"), `the secret is not in ${basename(file)}`);
+  }
+
+  await page.goto(`${origin}/settings/tools`);
+  await page.getByRole("button", { name: "Remove walk-tools from T3 Code" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await edit.waitFor({ state: "hidden" });
+  await page.goto(origin);
+}
+
+/**
+ * Clones a repository as a new project. The repository is the sandbox's own,
+ * reached through an "ssh" that answers only once it is let through, or fails:
+ * so there is time to cancel, and a reason to show.
+ */
+async function cloneProject({ page, origin, sandbox, settle, shoot }) {
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: sandbox.env, encoding: "utf8" });
+  const source = join(sandbox.dir, "to-clone");
+  mkdirSync(source);
+  git(source, "init", "--quiet");
+  writeFileSync(join(source, "cloned.txt"), "from afar\n");
+  git(source, "add", "-A");
+  git(source, "commit", "--quiet", "-m", "One");
+
+  // Named "ssh", so that git does not first try it out to learn what it is.
+  const over = join(sandbox.dir, "clone-over");
+  mkdirSync(over);
+  const [ssh, open, shut] = ["ssh", "open", "shut"].map((name) => join(over, name));
+  writeFileSync(
+    ssh,
+    `#!/bin/sh
+for last; do :; done
+if [ -e '${shut}' ]; then echo 'fatal: the door is shut' >&2; exit 128; fi
+[ -e '${open}' ] || exec sleep 600
+eval "exec $last"
+`,
+    { mode: 0o755 },
+  );
+  git(sandbox.dir, "config", "--global", "core.sshCommand", ssh);
+  // The step before may have left the app loading, which takes no keys yet.
+  await page.goto(origin);
+  await page.getByRole("combobox", { name: "Search threads" }).waitFor();
+  await settle();
+
+  const clone = async (folder) => {
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("option", { name: /^Add project/ }).click();
+    await page.getByRole("option", { name: /^Git URL/ }).click();
+    const field = page.getByRole("dialog").getByRole("combobox");
+    await field.fill(`ssh://git@example.invalid${source}`);
+    await field.press("Enter");
+    await waitUntil(async () => !(await field.inputValue()).startsWith("ssh:"), "the folder is asked for");
+    await field.fill(join(sandbox.dir, folder));
+    await settle(1_500);
+    await field.press("ControlOrMeta+Enter");
+    await page.waitForURL(/\/draft\//);
+  };
+  const says = (text) => page.getByText(text).first();
+  const press = (name) => page.getByRole("button", { name, exact: true }).first().click();
+
+  await clone("cloned");
+  await says("Cloning cloned").waitFor();
+  await shoot("cloning");
+  await press("Cancel");
+  await says("Cancelled cloning cloned").waitFor();
+  assert.deepEqual(readdirSync(join(sandbox.dir, "cloned")), []);
+  await shoot("clone-cancelled");
+
+  writeFileSync(open, "");
+  await press("Retry");
+  await says("Cancelled cloning cloned").waitFor({ state: "hidden" });
+  await waitUntil(() => existsSync(join(sandbox.dir, "cloned", "cloned.txt")), "the clone is there");
+  await settle(1_500);
+  await shoot("cloned");
+
+  writeFileSync(shut, "");
+  await clone("refused");
+  await says("Failed to clone refused").waitFor();
+  await says("fatal: the door is shut").waitFor();
+  await settle(1_500);
+  await shoot("clone-failed");
+  await press("Remove project");
+  await says("Failed to clone refused").waitFor({ state: "hidden" });
+  await settle();
+  await shoot("clone-removed");
+  git(sandbox.dir, "config", "--global", "--unset", "core.sshCommand");
+}
+
 /**
  * `needs`: the steps before it that it cannot work without. `real`: whether the
  * real agent takes it too, or only that one. `small`: the same for a window as
@@ -2178,8 +2749,12 @@ const STEPS = [
   { name: "a task handed to another thread", run: delegate, needs: ["add a project"] },
   { name: "a task in a worktree of its own", run: branchOff, needs: ["add a project"] },
   { name: "another account", run: otherAccount, needs: ["add a project"] },
+  { name: "another login for Claude", run: claudeLogin, needs: ["add a project"] },
   { name: "a fork", run: fork, needs: ["add a project"] },
   { name: "a side chat", run: sideChat, needs: ["add a project"] },
+  { name: "a suggested next message", run: suggestion, needs: ["add a project"] },
+  { name: "a subagent Claude started", run: claudeSubagent, needs: ["add a project"] },
+  { name: "a workflow Claude runs", run: claudeWorkflow, needs: ["add a project"] },
   { name: "a message found by its words", run: find, needs: ["add a project"] },
   { name: "a server in a terminal, and the diagnostics page", run: diagnostics, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
@@ -2188,11 +2763,18 @@ const STEPS = [
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
+  { name: "a workflow file", run: workflows, needs: ["add a project"] },
+  { name: "a workflow run", run: workflowRuns, needs: ["add a project"] },
   { name: "the issues page", run: issuesPage, needs: ["a tool, a stop and an answer"] },
+  { name: "the issues of GitLab", run: gitlabIssues, needs: ["add a project"] },
+  { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
+  { name: "a tool of an added MCP server", run: mcpServer, needs: ["add a project"] },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
+  // Late: it leaves the app in a project of its own.
+  { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
 ];

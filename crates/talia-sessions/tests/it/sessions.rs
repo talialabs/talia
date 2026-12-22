@@ -235,6 +235,64 @@ async fn an_open_given_up_while_it_is_stored_ends_the_process() {
     assert_eq!(world.agents(), 2);
 }
 
+/// The words a person reads about a session that did not open.
+fn told(error: SessionError) -> String {
+    let SessionError::Adapter(AdapterError::OpenSession {
+        cause: Some(cause), ..
+    }) = error
+    else {
+        panic!("another error: {error:?}");
+    };
+    cause.to_string()
+}
+
+#[tokio::test]
+async fn no_session_opens_while_its_sign_in_changes() {
+    let world = World::new();
+    world.sign_ins.changing.store(true, Ordering::Relaxed);
+    let refused = world.manager.open(opening("thread:1", S)).await;
+    assert_eq!(told(refused.err().unwrap()), "Signing in.");
+    assert!(locked(&world.adapter.opened).is_empty());
+
+    // The id is free again.
+    world.sign_ins.changing.store(false, Ordering::Relaxed);
+    world.open("thread:1", S).await;
+}
+
+#[tokio::test]
+async fn a_sign_in_that_begins_ends_what_is_opening() {
+    // While the agent starts.
+    let world = World::new();
+    let gate = CancellationToken::new();
+    world.behave(|behaviour| behaviour.open_gate = Some(gate.clone()));
+    let change = async {
+        world.settle().await;
+        world.sign_ins.access.cancel();
+    };
+    let opening_it = world.manager.open(opening("thread:1", S));
+    let (opened, ()) = tokio::join!(opening_it, change);
+    let detail = "Provider sign-in is changing. Try again after it finishes.";
+    assert_eq!(told(opened.err().unwrap()), detail);
+    gate.cancel();
+    world.settle().await;
+    assert_eq!(world.agents(), 0);
+
+    // While it is stored, which waits for the thread's lock.
+    let world = World::new();
+    let lock = world.commands.lock_thread(&id("thread:1")).await;
+    let change = async {
+        world.settle().await;
+        assert_eq!(world.agents(), 1);
+        world.sign_ins.access.cancel();
+    };
+    let opening_it = world.manager.open(opening("thread:1", S));
+    let (opened, ()) = tokio::join!(opening_it, change);
+    assert!(opened.is_err());
+    assert!(world.agent(0).closed.load(Ordering::Relaxed));
+    drop(lock);
+    assert!(!world.is_live(S).await);
+}
+
 #[tokio::test]
 async fn a_process_that_dies_fails_the_run_that_waits() {
     let world = World::new();
@@ -812,6 +870,41 @@ fn the_feature_names_what_it_needs() {
     let mut missing: Vec<_> = problems.0.iter().map(ToString::to_string).collect();
     missing.sort();
     assert_eq!(missing.len(), 5, "{missing:#?}");
+}
+
+/// The agent may have dropped the thread although it did not say so in time.
+#[tokio::test]
+async fn a_thread_that_did_not_leave_in_time_is_loaded_again() {
+    let world = World::new();
+    world.behave(|behaviour| {
+        behaviour.features.unload_thread = true;
+        behaviour.unload_hangs = true;
+    });
+    let session = world.open("thread:1", S).await;
+    let native = provider_thread(P1, "thread:1", S);
+    let resume = || ResumeThread {
+        provider_thread: native.clone(),
+        thread_id: None,
+        model_selection: Some(selection()),
+        runtime_policy: Some(policy()),
+        imported_native_session: false,
+        restart_continuation_run: None,
+    };
+    session.resume_thread(resume()).await.unwrap();
+    session.resume_thread(resume()).await.unwrap();
+    assert_eq!(world.agent(0).fake.calls().len(), 1);
+
+    let (session_id, thread) = (id(S), id("thread:1"));
+    let leaving = world
+        .manager
+        .detach_for_handoff(&session_id, &thread, None, &native);
+    let (left, ()) = tokio::join!(leaving, async {
+        world.settle().await;
+        world.clock.advance(Duration::from_secs(10)).await;
+    });
+    assert!(left.is_err());
+    session.resume_thread(resume()).await.unwrap();
+    assert_eq!(world.agent(0).fake.calls().len(), 2);
 }
 
 /// A turn that starts while its thread is being unloaded waits for that, or it

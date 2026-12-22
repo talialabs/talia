@@ -2,7 +2,8 @@
 //!
 //! - [`app`] is the state and all that changes it. The other modules only draw.
 //! - [`sidebar`], [`thread`] with [`rows`] and [`composer`], and [`pairing`] are the parts of the
-//!   window; [`look`] has the colours and the type.
+//!   window; [`printed`], [`approval`] and [`ask`] draw what a row or the field opens into.
+//! - [`look`] has the colours and the type; [`keys`] what a key does outside a control.
 //! - [`scenes`] fills the state with made-up data, for pictures.
 
 use std::path::PathBuf;
@@ -13,10 +14,15 @@ use talia_native_client::Store;
 use talia_native_client::time::Millis;
 
 pub mod app;
+pub mod approval;
+pub mod ask;
 pub mod composer;
 pub mod icons;
+pub mod keys;
 pub mod look;
 pub mod pairing;
+pub mod panel;
+pub mod printed;
 pub mod rows;
 pub mod scenes;
 pub mod sidebar;
@@ -50,6 +56,7 @@ pub fn host_with(store: Store, clock: fn() -> Millis) -> Host<App> {
         families: FAMILIES,
         setup: Some(app::setup),
         poll: Some(app::poll),
+        on_key: Some(keys::key),
         ..AppSpec::new("talia", SIZE, || unreachable!("the state is given"), view)
     };
     let host = Host::new_with(spec, move || App::new(store, clock)).titlebar(Titlebar::new(44.0));
@@ -94,10 +101,17 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Screen::Pairing(form) => return pairing::view(app, form, dark),
         Screen::Main(main) => main,
     };
+    let width = cx.window_size().0;
+    let offered = width >= panel::FITS && main.thread_row().is_some();
+    let details = offered && !main.details_hidden;
+    let thread = thread::view(app, main, dark);
     row()
         .w_full()
         .h_full()
         .fill(look.window)
         .child(sidebar::view(app, main, dark))
-        .child(thread::view(app, main, dark))
+        // The details' column is the right part of the thread's panel, and its margin.
+        .child(if details { thread.pr(0.0) } else { thread })
+        .children(details.then(|| panel::column(app, main, dark)))
+        .children(offered.then(|| panel::toggle(look, width, details)))
 }

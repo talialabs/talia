@@ -1,14 +1,17 @@
 //! One thread: upstream's `state/orchestrationV2Projection.ts`, reduced to what is drawn.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::output::arguments;
+use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::time::{Millis, optional};
 use crate::wire::{
-    Attempt, DeltaTarget, HistoryPage, Run, TextDelta, ThreadItem, ThreadSnapshot, TurnItem,
-    VisibleItem,
+    Attempt, ContextUsage, DeltaTarget, HistoryPage, ProviderThread, ProviderTurn, Run,
+    RuntimeRequest, TextDelta, ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
 };
 
 /// A thread as it is now. Everything that did not change since the last one is the same `Arc`.
@@ -23,6 +26,8 @@ pub struct ThreadView {
     pub loaded: bool,
     /// Why there is nothing to show.
     pub problem: Option<String>,
+    /// How full the agent's context is, once it has said.
+    pub context: Option<ContextUsage>,
 }
 
 /// The turns before those that are loaded.
@@ -92,6 +97,8 @@ pub enum Kind {
         streaming: bool,
     },
     Tool(Tool),
+    Approval(Approval),
+    Question(Asked),
     Todo(Vec<(String, Status)>),
     /// The user stopped the turn.
     Stopped(String),
@@ -110,6 +117,10 @@ pub struct Tool {
     pub output: String,
     pub lines: Option<(i64, i64)>,
     pub exit_code: Option<i64>,
+    /// What it was called with, for a tool the app knows nothing about.
+    pub args: Vec<(String, String)>,
+    /// The server left something out that an open row asks for.
+    pub omitted: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -193,6 +204,7 @@ impl Status {
 fn kind(item: &mut TurnItem) -> Option<Kind> {
     let text = |field: &mut Option<String>| field.take().unwrap_or_default();
     let streaming = item.streaming;
+    let omitted = item.output_omitted == Some(true) || item.result_omitted == Some(true);
     let tool = |kind, title: &str, subject, output, lines, exit_code| {
         Some(Kind::Tool(Tool {
             kind,
@@ -201,6 +213,8 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             output,
             lines,
             exit_code,
+            args: Vec::new(),
+            omitted,
         }))
     };
     match item.kind.as_str() {
@@ -268,14 +282,17 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
         }
         "dynamic_tool" => {
             let name = item.tool_name.take().or_else(|| item.title.take());
-            tool(
-                ToolKind::Other,
-                name.as_deref().unwrap_or("Tool"),
-                subject_of(&item.input),
-                as_text(item.output.take()),
-                None,
-                None,
-            )
+            Some(Kind::Tool(Tool {
+                kind: ToolKind::Other,
+                title: name.unwrap_or_else(|| "Tool".to_owned()),
+                subject: subject_of(&item.input),
+                output: as_text(item.output.take()),
+                lines: None,
+                exit_code: None,
+                args: arguments(&item.input),
+                // A long input is sent as a summary of it.
+                omitted: omitted || item.input.get("truncated").is_some(),
+            }))
         }
         "todo_list" => {
             let steps = item.steps.take().unwrap_or_default().into_iter();
@@ -297,14 +314,26 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
         )),
         "system_notice" => Some(Kind::Notice(text(&mut item.message))),
         "compaction" => Some(Kind::Notice("The context was compacted.".to_owned())),
-        // Their cards are not built; the web app answers them.
-        "approval_request" if item.status != "completed" => Some(Kind::Notice(format!(
-            "Waits for your approval in the web app. {}",
-            text(&mut item.prompt)
-        ))),
-        "user_input_request" if item.status != "completed" => Some(Kind::Notice(
-            "Asks you something in the web app.".to_owned(),
-        )),
+        "approval_request" => Some(Kind::Approval(Approval {
+            request: text(&mut item.request_id),
+            what: text(&mut item.request_kind),
+            prompt: cut(text(&mut item.prompt)),
+            reason: text(&mut item.reason),
+            app: text(&mut item.app_name),
+            options: item.options.take(),
+            files: Vec::new(),
+            waiting: Waiting::default(),
+        })),
+        "user_input_request" => {
+            let questions = item.questions.take().unwrap_or_default();
+            Some(Kind::Question(Asked {
+                request: text(&mut item.request_id),
+                given: given(&questions, &item.question_answer),
+                questions,
+                message: item.response_mode.as_deref() == Some("message"),
+                waiting: Waiting::default(),
+            }))
+        }
         _ => None,
     }
 }
@@ -328,10 +357,62 @@ struct Wire {
     run: Option<String>,
     node: Option<String>,
     queued: bool,
+    /// The provider's own item, which an approval and its file changes share.
+    native: Option<Native>,
+    /// What a file change changes.
+    files: Vec<File>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Native {
+    driver: String,
+    id: String,
+    turn: Option<String>,
+    thread: Option<String>,
+}
+
+impl Native {
+    fn of(item: &TurnItem) -> Option<Self> {
+        let reference = item.native_item_ref.as_ref()?;
+        Some(Self {
+            driver: reference.driver.clone(),
+            id: reference.native_id.clone()?,
+            turn: item.provider_turn_id.clone(),
+            thread: item.provider_thread_id.clone(),
+        })
+    }
+}
+
+fn files(item: &TurnItem) -> Vec<File> {
+    if item.kind != "file_change" {
+        return Vec::new();
+    }
+    let file = |path: &str, operation: &Option<String>| File {
+        item: item.id.clone(),
+        path: path.to_owned(),
+        operation: operation.clone().unwrap_or_default(),
+        added: None,
+        removed: None,
+    };
+    match &item.changes {
+        Some(changes) if changes.len() > 1 => changes
+            .iter()
+            .map(|change| file(&change.path, &change.operation))
+            .collect(),
+        _ => vec![File {
+            added: item.additions,
+            removed: item.deletions,
+            ..file(
+                item.file_name.as_deref().unwrap_or_default(),
+                &item.operation,
+            )
+        }],
+    }
 }
 
 impl Entry {
     fn new(mut item: TurnItem, local: bool) -> Self {
+        let (native, files) = (Native::of(&item), files(&item));
         let kind = kind(&mut item);
         let wire = Wire {
             id: item.id.clone(),
@@ -340,6 +421,8 @@ impl Entry {
             run: item.run_id,
             node: item.node_id,
             queued: item.input_intent.as_deref() == Some("queued_turn"),
+            native,
+            files,
         };
         Self {
             ordinal: item.ordinal,
@@ -359,6 +442,16 @@ impl Entry {
     }
 }
 
+/// What an open row can ask the server for.
+pub(crate) struct Fetchable {
+    /// The output of a command, which can be followed.
+    pub command: bool,
+    /// The server left something of the item out.
+    pub omitted: bool,
+    /// Changes when the item ends, after which it is worth asking once more.
+    pub revision: String,
+}
+
 /// The stream does not fit what is known: the thread has to be read anew.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gap(pub String);
@@ -369,6 +462,9 @@ pub struct ThreadFold {
     entries: Vec<Entry>,
     runs: Vec<Run>,
     attempts: Vec<Attempt>,
+    agents: Vec<ProviderThread>,
+    turns: Vec<ProviderTurn>,
+    requests: HashMap<String, RuntimeRequest>,
     cursor: Option<String>,
     older: Older,
     problem: Option<String>,
@@ -383,6 +479,9 @@ impl ThreadFold {
             entries: Vec::new(),
             runs: Vec::new(),
             attempts: Vec::new(),
+            agents: Vec::new(),
+            turns: Vec::new(),
+            requests: HashMap::new(),
             cursor: None,
             older: Older::None,
             problem: None,
@@ -397,6 +496,23 @@ impl ThreadFold {
     #[must_use]
     pub fn sequence(&self) -> Option<i64> {
         self.sequence
+    }
+
+    pub(crate) fn fetchable(&self, item: &str) -> Option<Fetchable> {
+        let entry = self.entries.iter().rfind(|entry| entry.wire.id == item)?;
+        let item = entry.item.as_ref()?;
+        let Kind::Tool(tool) = &item.kind else {
+            return None;
+        };
+        Some(Fetchable {
+            command: tool.kind == ToolKind::Command,
+            // A change never carries its diff unless it failed.
+            omitted: tool.omitted || tool.kind == ToolKind::Edit,
+            revision: match item.status {
+                Status::Running => "live".to_owned(),
+                _ => format!("{:?}", item.completed),
+            },
+        })
     }
 
     /// The next stream starts with a snapshot.
@@ -453,6 +569,13 @@ impl ThreadFold {
         self.problem = None;
         self.runs = projection.runs;
         self.attempts = projection.attempts;
+        self.agents = projection.provider_threads;
+        self.turns = projection.provider_turns;
+        self.requests = projection
+            .runtime_requests
+            .into_iter()
+            .map(|request| (request.id.clone(), request))
+            .collect();
         self.entries = projection
             .visible_turn_items
             .into_iter()
@@ -470,6 +593,69 @@ impl ThreadFold {
         } else {
             Older::None
         };
+        self.join();
+    }
+
+    /// Puts into each approval and question where its request stands.
+    fn join(&mut self) {
+        for index in 0..self.entries.len() {
+            let Some(item) = &self.entries[index].item else {
+                continue;
+            };
+            let kind = match &item.kind {
+                Kind::Approval(approval) => {
+                    let mut new = approval.clone();
+                    new.waiting = self.waiting(&approval.request);
+                    if new.what == "file-change" && new.waiting.pending {
+                        new.files = self.files_of(index);
+                    }
+                    (new != *approval).then_some(Kind::Approval(new))
+                }
+                Kind::Question(asked) => {
+                    let waiting = self.waiting(&asked.request);
+                    (waiting != asked.waiting).then(|| {
+                        Kind::Question(Asked {
+                            waiting,
+                            ..asked.clone()
+                        })
+                    })
+                }
+                _ => None,
+            };
+            if let (Some(kind), Some(item)) = (kind, &mut self.entries[index].item) {
+                Arc::make_mut(item).kind = kind;
+            }
+        }
+    }
+
+    fn waiting(&self, request: &str) -> Waiting {
+        let Some(request) = self.requests.get(request) else {
+            return Waiting::default();
+        };
+        let capability = &request.response_capability;
+        Waiting {
+            pending: request.status == "pending",
+            reply: match capability.kind.as_str() {
+                "live" if capability.supports_feedback == Some(true) => Reply::LiveFeedback,
+                "live" => Reply::Live,
+                "message" => Reply::Message,
+                _ => Reply::Lost,
+            },
+            since: optional(request.created_at.as_ref()),
+            decision: request.decision.as_deref().and_then(Decision::read),
+        }
+    }
+
+    /// The changes of the provider's item that the approval at `index` is about.
+    fn files_of(&self, index: usize) -> Vec<File> {
+        let Some(native) = &self.entries[index].wire.native else {
+            return Vec::new();
+        };
+        self.entries
+            .iter()
+            .filter(|entry| entry.wire.native.as_ref() == Some(native))
+            .flat_map(|entry| entry.wire.files.iter().cloned())
+            .collect()
     }
 
     fn insert(&mut self, entry: Entry) {
@@ -495,6 +681,10 @@ impl ThreadFold {
         match kind {
             "turn-item.updated" => {
                 let item = read::<TurnItem>(payload)?;
+                let joins = matches!(
+                    item.kind.as_str(),
+                    "approval_request" | "user_input_request" | "file_change"
+                );
                 let known = self
                     .entries
                     .iter()
@@ -514,6 +704,15 @@ impl ThreadFold {
                     None if self.is_unloaded(&entry) => return Ok(false),
                     None => self.insert(entry),
                 }
+                if joins {
+                    self.join();
+                }
+                Ok(true)
+            }
+            "runtime-request.updated" => {
+                let request = read::<RuntimeRequest>(payload)?;
+                self.requests.insert(request.id.clone(), request);
+                self.join();
                 Ok(true)
             }
             "run.created" | "run.updated" => {
@@ -521,6 +720,22 @@ impl ThreadFold {
                 match self.runs.iter().rposition(|old| old.id == run.id) {
                     Some(index) => self.runs[index] = run,
                     None => self.runs.push(run),
+                }
+                Ok(true)
+            }
+            "provider-thread.updated" => {
+                let agent = read::<ProviderThread>(payload)?;
+                match self.agents.iter().position(|old| old.id == agent.id) {
+                    Some(index) => self.agents[index] = agent,
+                    None => self.agents.push(agent),
+                }
+                Ok(true)
+            }
+            "provider-turn.updated" => {
+                let turn = read::<ProviderTurn>(payload)?;
+                match self.turns.iter().rposition(|old| old.id == turn.id) {
+                    Some(index) => self.turns[index] = turn,
+                    None => self.turns.push(turn),
                 }
                 Ok(true)
             }
@@ -618,6 +833,7 @@ impl ThreadFold {
         } else {
             Older::None
         };
+        self.join();
         true
     }
 
@@ -665,7 +881,23 @@ impl ThreadFold {
             older: self.older,
             loaded: self.sequence.is_some() || !self.entries.is_empty(),
             problem: self.problem.clone(),
+            context: self.context(),
         }
+    }
+
+    /// What the newest turn says about the context (`latestProviderTurnTokenUsage`), else what the
+    /// newest agent says of itself. A thread can have had several agents.
+    fn context(&self) -> Option<ContextUsage> {
+        { self.turns.iter() }
+            .filter_map(|turn| turn.token_usage.as_ref())
+            .max_by(|a, b| a.updated_at.cmp(&b.updated_at))
+            .map(|usage| usage.context)
+            .or_else(|| {
+                { self.agents.iter() }
+                    .filter(|agent| agent.context_usage.is_some())
+                    .max_by(|a, b| a.updated_at.cmp(&b.updated_at))
+                    .and_then(|agent| agent.context_usage)
+            })
     }
 }
 

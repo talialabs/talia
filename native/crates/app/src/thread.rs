@@ -106,9 +106,11 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                     look: app.look(dark),
                     open: main.open.contains(entry.row.key()),
                     now: app.now,
+                    aside: &entry.aside,
                 };
                 // The row of a running turn counts seconds.
-                let now = matches!(entry.row, Row::Working(_)).then_some(app.now / 1_000);
+                let now = matches!(entry.row, Row::Working { paused: None, .. })
+                    .then_some(app.now / 1_000);
                 memo(entry.row.key(), (entry.version, dark, now), || {
                     rows::view(&entry.row, &shown)
                 })

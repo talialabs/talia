@@ -20,6 +20,7 @@ use talia_provider::{
     TurnMessage, Workspace,
 };
 use tokio::sync::OwnedMutexGuard;
+use tokio_util::sync::CancellationToken;
 
 use crate::decide::Decide;
 use crate::effect::EffectError;
@@ -279,6 +280,43 @@ pub trait ProviderSnapshots: Send + Sync {
     fn current(&self) -> Vec<ProviderSnapshot>;
     /// Checks one instance first (`refreshInstance`).
     async fn refresh(&self, instance: &ProviderInstanceId) -> Vec<ProviderSnapshot>;
+    /// Checks one instance whose account has just changed. A check that runs
+    /// already may have asked before the change, so it does not count.
+    async fn account_changed(&self, instance: &ProviderInstanceId) {
+        self.refresh(instance).await;
+    }
+    /// Finds out what an instance offers in one folder first, unless that is
+    /// known (`refreshWorkspaceSnapshot`).
+    async fn refresh_folder(
+        &self,
+        _instance: &ProviderInstanceId,
+        _cwd: &str,
+    ) -> Vec<ProviderSnapshot> {
+        self.current()
+    }
+}
+
+/// Keeps sessions from opening while the credentials they would use are being
+/// changed (`ProviderAdapterRegistry.ts`, `withAccess`). Always `wants`.
+/// `talia-sign-ins`; `talia-sessions` asks before it opens one.
+pub trait SignInGate: Send + Sync {
+    /// The error is written for the user.
+    fn admit(&self, instance: &ProviderInstanceId) -> Result<SignInPass, Cause>;
+}
+
+/// Lets a session open until the credentials change.
+#[derive(Clone, Debug, Default)]
+pub struct SignInPass(pub Vec<CancellationToken>);
+
+impl SignInPass {
+    /// Ends when a session that is still opening must not go on.
+    pub async fn withdrawn(&self) {
+        if self.0.is_empty() {
+            return std::future::pending().await;
+        }
+        let tokens = self.0.iter().map(|token| Box::pin(token.cancelled()));
+        futures_util::future::select_all(tokens).await;
+    }
 }
 
 /// Where the turns of an instance report what its account has left
@@ -1045,7 +1083,24 @@ pub trait McpCredentials: Send + Sync {
 }
 
 /// Keeps a credential valid. It is revoked when its last lease is dropped.
-pub struct McpLease(pub Option<Box<dyn FnOnce() + Send + Sync>>);
+pub struct McpLease(
+    /// What dropping the lease runs.
+    pub Option<Box<dyn FnOnce() + Send + Sync>>,
+    /// What [`McpLease::end_routes`] runs.
+    pub Option<Box<dyn Fn() + Send + Sync>>,
+);
+
+impl McpLease {
+    /// The thread left the session that holds this lease: the routes its
+    /// credential holds through this server's gateway end, unless another
+    /// lease holds the credential too (`revokeDetached`,
+    /// `ProviderSessionManager.ts:4186`). The credential itself stays.
+    pub fn end_routes(&self) {
+        if let Some(end) = &self.1 {
+            end();
+        }
+    }
+}
 
 impl Drop for McpLease {
     fn drop(&mut self) {
@@ -2157,4 +2212,58 @@ pub struct WorktreeHandoff {
 pub struct WorktreeToolError {
     pub code: &'static str,
     pub message: String,
+}
+
+/// What `prepareClone` found: where a repository goes and what git is given.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CloneSource {
+    pub destination: PathBuf,
+    /// What git is given. It may carry credentials and never leaves the server.
+    pub url: String,
+    /// The same without them, for clients.
+    pub shown_url: String,
+    /// The `SourceControlRepositoryInfo` it was looked up as, or null.
+    pub repository: serde_json::Value,
+    /// `auto`, `https` or `ssh`.
+    pub protocol: String,
+}
+
+/// One line of `git clone --progress` (`parseGitCloneProgressLine`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CloneProgress {
+    /// A `ProjectCloneStage`.
+    pub stage: &'static str,
+    pub percent: Option<u8>,
+    pub detail: Option<String>,
+}
+
+/// Cloning a repository (`SourceControlRepositoryService`).
+/// Implemented by `talia-pull-requests`.
+#[async_trait]
+pub trait RepositoryCloner: Send + Sync {
+    /// `path.resolve(expandHomePath(destination))`.
+    fn resolve_destination(&self, typed: &str) -> PathBuf;
+
+    /// `prepareClone` of a `projectClone.start`: looks the repository up,
+    /// refuses a destination that holds anything and makes the folder above it.
+    /// The error is the wire form of `SourceControlRepositoryError`.
+    async fn prepare(&self, input: &serde_json::Value) -> Result<CloneSource, serde_json::Value>;
+
+    /// Clones into `folder`, below the folder above the destination, which git
+    /// makes. A clone that fires `cancel` ends, git and all, before this
+    /// returns. The error is what the user is told.
+    async fn clone_to(
+        &self,
+        source: &CloneSource,
+        folder: &std::path::Path,
+        progress: tokio::sync::mpsc::UnboundedSender<CloneProgress>,
+        cancel: tokio_util::sync::CancellationToken,
+    ) -> Result<(), String>;
+}
+
+/// The repositories being cloned (`ProjectCloneTracker.get`).
+/// Implemented by `talia-projects`.
+pub trait ProjectClones: Send + Sync {
+    /// Why no thread may start in the project yet: its repository is not there.
+    fn refusal(&self, project_id: &ProjectId) -> Option<&'static str>;
 }

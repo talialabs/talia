@@ -104,6 +104,9 @@ impl State {
         if ending == Ending::Completed {
             turn.mark_closing_replies(&mut emit);
         }
+        if let Some(change) = self.selection_changes(&turn.input.thread_id) {
+            emit.out.push(change);
+        }
         let gemini = shared.adapter.flavor.gemini_usage();
         emit.turn(
             &turn.input.thread_id,

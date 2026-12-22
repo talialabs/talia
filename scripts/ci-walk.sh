@@ -15,10 +15,26 @@ out=$2
 mkdir -p "$out"
 export TALIA_HEAVY=1 # the runner is ours: nothing to take turns with
 
+# A step that failed is walked once more, alone with what it needs, on the same machine. If it passes then, the
+# walk passes and the step is named as FLAKY: a race that somebody has to repair, not a reason to run everything again.
 walk() {
-  local name=$1
+  local name=$1 log=$out/$1.txt step
   shift
-  "$root/crates/talia-server/tests/web/walk" --binary "$binary" --out "$out/$name" "$@" 2>&1 | sed -u "s/^/[$name] /"
+  "$root/crates/talia-server/tests/web/walk" --binary "$binary" --out "$out/$name" "$@" 2>&1 | tee "$log" | sed -u "s/^/[$name] /"
+  [ "${PIPESTATUS[0]}" = 0 ] && return 0
+  local steps=() again=()
+  mapfile -t steps < <(sed -nE 's/^FAIL  (.*)  \(.*\)$/\1/p' "$log")
+  # No step named: it broke before or after them. More than three: something is really wrong.
+  [ ${#steps[@]} -ge 1 ] && [ ${#steps[@]} -le 3 ] || return 1
+  while [ $# -gt 0 ]; do
+    if [ "$1" = --shard ]; then shift 2; else again+=("$1"); shift; fi
+  done
+  for step in "${steps[@]}"; do
+    "$root/crates/talia-server/tests/web/walk" --binary "$binary" --out "$out/$name-again" "${again[@]}" --only "$step" 2>&1 |
+      sed -u "s/^/[$name, again] /"
+    [ "${PIPESTATUS[0]}" = 0 ] || return 1
+  done
+  for step in "${steps[@]}"; do echo "FLAKY walk $step"; done
 }
 # Upstream's server makes the home, which takes a while. Its rows name its paths.
 imported() {

@@ -226,6 +226,17 @@ add("title-regenerated", regenerating, command("thread.title.regeneration.comple
 add("title-regeneration-failed", regenerating, command("thread.title.regeneration.complete", { requestId, outcome: { status: "failed", message: "No." } }));
 add("title-regeneration-stale", regenerating, command("thread.title.regeneration.complete", { requestId: "command:other", title: "Late" }));
 
+const switches = { toolOverrides: { mcpServers: { notes: false, web: true }, skills: { review: false } } };
+const reordered = { toolOverrides: { skills: { review: false }, mcpServers: { web: true, notes: false } } };
+everywhere("tools", "thread.tool-overrides.set", switches);
+add("tools-finished", finished, command("thread.tool-overrides.set", switches));
+add("tools-same", [...finished, step("thread.tool-overrides.set", switches), later], command("thread.tool-overrides.set", reordered));
+add("tools-none", finished, command("thread.tool-overrides.set", { toolOverrides: {} }));
+add("tools-none-running", turn, command("thread.tool-overrides.set", { toolOverrides: {} }));
+add("tools-queued", queued, command("thread.tool-overrides.set", switches));
+add("tools-question", question, command("thread.tool-overrides.set", switches));
+add("tools-deleted", deleted, command("thread.tool-overrides.set", switches));
+
 everywhere("delete", "thread.delete");
 add("delete-queued", queued, command("thread.delete"));
 add("delete-approval", approval, command("thread.delete"));

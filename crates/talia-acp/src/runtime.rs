@@ -7,6 +7,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use talia_claude_cli::{Command, Spawner};
 use talia_prims::Clock;
+use talia_prims::js::{trim, utf16_len};
 use tokio::sync::watch;
 
 use crate::error::{AUTH_REQUIRED, AcpError, INVALID_PARAMS};
@@ -56,6 +57,10 @@ struct Settings {
     config: Vec<Value>,
     mode: Option<String>,
     modes: Vec<Value>,
+    /// `models` of the session, for an agent that lists them outside its options.
+    models: Option<Value>,
+    /// HTTP MCP servers are sent only to an agent that says it takes them.
+    drop_unadvertised_http: bool,
     /// Counts updates of the agent, so that an answer does not undo one.
     revision: u64,
 }
@@ -124,6 +129,20 @@ pub fn offers(option: &Value, value: &str) -> bool {
     choices(option)
         .iter()
         .any(|choice| choice["value"] == value)
+}
+
+/// The id a choice of a select option has in the app (`acpChoiceId`): an empty
+/// value has an id of its own, and a value that reads as that id another one.
+/// `None` when the value cannot be offered.
+#[must_use]
+pub fn choice_id(value: &str) -> Option<String> {
+    const EMPTY: &str = "_t3/empty";
+    let opaque = !value.is_empty() && value == trim(value) && utf16_len(value) <= 256;
+    match value {
+        "" => Some(EMPTY.to_owned()),
+        EMPTY => Some(format!("{:_<257}", format!("{EMPTY}/"))),
+        value => opaque.then(|| value.to_owned()),
+    }
 }
 
 /// The first option that picks the model.
@@ -207,8 +226,22 @@ impl Runtime {
         Ok(())
     }
 
+    /// The configured way to sign in, or else the first one the agent can do
+    /// by itself (`selectAcpAgentAuthMethod`).
+    fn auth_method(&self) -> Option<String> {
+        if self.launch.auth_method.is_some() {
+            return self.launch.auth_method.clone();
+        }
+        let settings = self.settings();
+        let offered = settings.initialized["authMethods"].as_array()?;
+        let own = offered
+            .iter()
+            .find(|method| matches!(method["type"].as_str(), None | Some("agent")))?;
+        own["id"].as_str().map(str::to_owned)
+    }
+
     async fn authenticate(&self) -> Result<(), AcpError> {
-        if let Some(method) = &self.launch.auth_method {
+        if let Some(method) = self.auth_method() {
             let params = json!({"methodId": method});
             self.wire.request("authenticate", params).await?;
         }
@@ -221,7 +254,7 @@ impl Runtime {
         self.within_startup("session/new", async {
             match self.open_once(id, meta.as_ref()).await {
                 Err(error)
-                    if error.code() == Some(AUTH_REQUIRED) && self.launch.auth_method.is_some() =>
+                    if error.code() == Some(AUTH_REQUIRED) && self.auth_method().is_some() =>
                 {
                     self.authenticate().await?;
                     self.open_once(id, meta.as_ref()).await
@@ -277,8 +310,9 @@ impl Runtime {
             params.insert("sessionId".to_owned(), json!(id));
         }
         params.insert("cwd".to_owned(), json!(self.launch.cwd));
+        let mcp_servers = self.mcp_servers();
         if id.is_none() {
-            params.insert("mcpServers".to_owned(), json!(self.launch.mcp_servers));
+            params.insert("mcpServers".to_owned(), json!(mcp_servers));
         }
         if !self.launch.additional_directories.is_empty() {
             let folders = json!(self.launch.additional_directories);
@@ -288,7 +322,7 @@ impl Runtime {
             params.insert("_meta".to_owned(), meta.clone());
         }
         if id.is_some() {
-            params.insert("mcpServers".to_owned(), json!(self.launch.mcp_servers));
+            params.insert("mcpServers".to_owned(), json!(mcp_servers));
         }
         let revision = {
             let mut settings = self.settings();
@@ -296,6 +330,7 @@ impl Runtime {
             settings.config.clear();
             settings.modes.clear();
             settings.mode = None;
+            settings.models = None;
             settings.revision
         };
         let answer = self.wire.request(method, Value::Object(params)).await?;
@@ -305,6 +340,7 @@ impl Runtime {
         };
         let mut settings = self.settings();
         settings.session = Some(session.clone());
+        settings.models = answer.get("models").filter(|it| it.is_object()).cloned();
         settings.modes = answer["modes"]["availableModes"]
             .as_array()
             .cloned()
@@ -314,6 +350,47 @@ impl Runtime {
             settings.read_config(&answer["configOptions"]);
         }
         Ok(session)
+    }
+
+    /// Keeps HTTP MCP servers from an agent that does not say it takes them
+    /// (`acceptsHttpMcpServers`): it would refuse the whole session.
+    pub fn require_advertised_http_mcp(&self) {
+        self.settings().drop_unadvertised_http = true;
+    }
+
+    fn mcp_servers(&self) -> Vec<Value> {
+        let settings = self.settings();
+        let takes_http = !settings.drop_unadvertised_http
+            || settings.initialized["agentCapabilities"]["mcpCapabilities"]["http"] == true;
+        let servers = self.launch.mcp_servers.iter();
+        servers
+            .filter(|server| takes_http || server["type"] != "http")
+            .cloned()
+            .collect()
+    }
+
+    /// The models of the session, as `session/new` listed them beside its options.
+    #[must_use]
+    pub fn models(&self) -> Option<Value> {
+        self.settings().models.clone()
+    }
+
+    /// `session/set_model`, unless the model is the current one.
+    pub async fn set_model(&self, model: &str) -> Result<(), AcpError> {
+        let session = {
+            let settings = self.settings();
+            let current = settings.models.as_ref().map(|it| &it["currentModelId"]);
+            if current.is_some_and(|current| current == model) {
+                return Ok(());
+            }
+            settings.session.clone()
+        };
+        let params = json!({"sessionId": session, "modelId": model});
+        self.wire.request("session/set_model", params).await?;
+        if let Some(models) = &mut self.settings().models {
+            models["currentModelId"] = json!(model);
+        }
+        Ok(())
     }
 
     /// How this agent reopens a session, if it can.
@@ -348,6 +425,9 @@ impl Runtime {
             Some("current_mode_update") => {
                 settings.revision += 1;
                 settings.mode = trimmed(update.get("currentModeId")).map(str::to_owned);
+                if let Some(mode) = text(update, "currentModeId") {
+                    settings.mirror_mode(mode);
+                }
             }
             _ => {}
         }
@@ -371,6 +451,12 @@ impl Runtime {
     #[must_use]
     pub fn mode(&self) -> Option<String> {
         self.settings().mode.clone()
+    }
+
+    /// The modes the agent offers, as it listed them when the session opened.
+    #[must_use]
+    pub fn session_modes(&self) -> Vec<Value> {
+        self.settings().modes.clone()
     }
 
     /// The ids of the modes the agent offers.
@@ -555,6 +641,20 @@ impl Settings {
         }
         if let Some(mode) = mode_of_config(options) {
             self.mode = Some(mode);
+        }
+    }
+
+    /// A change of mode alone would leave the agent's mode option at the old
+    /// one.
+    fn mirror_mode(&mut self, mode: &str) {
+        let stale = self.config.iter_mut().filter(|option| {
+            option["category"] == "mode"
+                && option["type"] == "select"
+                && option["currentValue"] != mode
+                && (!mode.is_empty() || offers(option, ""))
+        });
+        for option in stale {
+            option["currentValue"] = json!(mode);
         }
     }
 }

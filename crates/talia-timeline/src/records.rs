@@ -3,17 +3,21 @@
 
 use std::collections::{HashMap, HashSet};
 
+use serde::de::DeserializeOwned;
+use serde::de::value::StrDeserializer;
+use serde_json::json;
 use talia_contracts::{
     OrchestrationV2PendingBackgroundTask as BackgroundTask, OrchestrationV2RunStatus as RunStatus,
 };
 use talia_model::{Message, ProviderThread, RecordField, Thread, ThreadId, TurnItem, TurnItemId};
+use talia_store::Json;
 use talia_store::rusqlite::types::Value;
 use talia_store::rusqlite::{Connection, OptionalExtension};
 
 use crate::error::{Error, Result};
 use crate::item::{self, Item};
 use crate::projection::{Projection, VisibleItem};
-use crate::rows::{id_list, named, named_all, named_items};
+use crate::rows::{id, id_list, named, named_all, named_items};
 use crate::window::{self, Window};
 
 /// A thread's live nodes are only read through their own index.
@@ -184,41 +188,165 @@ pub fn all(conn: &Connection, thread_id: &ThreadId) -> Result<Projection> {
     selected(conn, thread_id, |_| true)
 }
 
-/// The thread's items as a history page chooses among them: a command without
-/// its text, to be read with [`hydrate`] once the page has it. SQLite then does
-/// not fetch what commands printed, most of a long thread's bytes, from disk.
-pub fn item_index(conn: &Connection, thread_id: &ThreadId) -> Result<Vec<Item>> {
-    named_items(
-        conn,
-        "SELECT CASE type WHEN 'command_execution' THEN json_object(
-             'type', type, 'id', turn_item_id, 'threadId', thread_id,
-             'runId', run_id, 'nodeId', node_id, 'ordinal', ordinal, 'status', status,
-             'providerThreadId', NULL, 'providerTurnId', NULL, 'nativeItemRef', NULL,
-             'parentItemId', NULL, 'title', NULL, 'startedAt', NULL, 'completedAt', NULL,
-             'updatedAt', '1970-01-01T00:00:00.000Z', 'input', '')
-         ELSE payload_json END
-         FROM orchestration_v2_projection_turn_items
-         WHERE thread_id = :thread ORDER BY ordinal ASC, turn_item_id ASC",
-        &[(":thread", Value::Text(thread_id.as_str().to_owned()))],
-    )
+/// What a history page is chosen from. Of a fork's source every run says what
+/// is inherited; of the thread itself only those that hide rows are asked, and
+/// of its attempts the superseded ones.
+pub fn history_index(conn: &Connection, thread_id: &ThreadId, source: bool) -> Result<Projection> {
+    let mut projection = selected(conn, thread_id, |field| {
+        source && matches!(field, RecordField::Runs | RecordField::Attempts)
+    })?;
+    if !source {
+        let params = [(":thread", Value::Text(thread_id.as_str().to_owned()))];
+        projection.runs = named_all(
+            conn,
+            "SELECT payload_json FROM orchestration_v2_projection_runs
+             WHERE thread_id = :thread AND status IN ('rolled_back', 'queued', 'cancelled')",
+            &params,
+        )?;
+        projection.attempts = named_all(
+            conn,
+            "SELECT payload_json FROM orchestration_v2_projection_run_attempts
+             WHERE thread_id = :thread AND status = 'superseded'
+             ORDER BY run_id ASC, attempt_ordinal ASC",
+            &params,
+        )?;
+    }
+    projection.turn_items = item_index(conn, thread_id)?;
+    Ok(projection)
 }
 
-/// Reads in full the rows that [`item_index`] gave without their text.
+/// One record of each kind that [`item_index`] stands a row in with.
+struct StandIns {
+    user: TurnItem,
+    assistant: TurnItem,
+    /// What a conversation leaves out.
+    work: TurnItem,
+    /// What else it shows.
+    other: TurnItem,
+}
+
+impl StandIns {
+    fn new(thread_id: &ThreadId) -> Result<Self> {
+        let of = |kind: &str, fields: serde_json::Value| -> Result<TurnItem> {
+            let mut item = json!({
+                "type": kind, "id": "-", "threadId": thread_id, "runId": null, "nodeId": null,
+                "providerThreadId": null, "providerTurnId": null, "nativeItemRef": null,
+                "parentItemId": null, "ordinal": 0, "status": "completed", "title": null,
+                "startedAt": null, "completedAt": null, "updatedAt": "1970-01-01T00:00:00.000Z",
+            });
+            if let (Some(item), serde_json::Value::Object(fields)) = (item.as_object_mut(), fields)
+            {
+                item.extend(fields);
+            }
+            Ok(serde_json::from_value(item)?)
+        };
+        Ok(Self {
+            user: of(
+                "user_message",
+                json!({"createdBy": "user", "creationSource": "web", "messageId": "-",
+                       "inputIntent": "turn_start", "text": "", "attachments": []}),
+            )?,
+            assistant: of(
+                "assistant_message",
+                json!({"messageId": "-", "text": "", "streaming": false}),
+            )?,
+            work: of("command_execution", json!({"input": ""}))?,
+            other: of("web_search", json!({}))?,
+        })
+    }
+}
+
+/// A column's text as one of the words a field takes.
+fn word<T: DeserializeOwned>(text: &str) -> Result<T> {
+    Ok(T::deserialize(StrDeserializer::<serde_json::Error>::new(
+        text,
+    ))?)
+}
+
+/// The thread's items as a history page chooses among them, from their columns.
+/// Each stands in for a row with what a choice asks and no more (a message,
+/// work or something else, its run, its place), and is read with [`hydrate`]
+/// once a page has it. The few kinds a choice asks more of are read in full.
+/// SQLite then fetches neither what commands printed nor the other large items,
+/// most of a long thread's bytes, and they are not decoded.
+///
+/// Every row satisfies `inline_work_output >= 0` (it is 0 or 1); saying so lets
+/// the index of upstream's migration 139 hold every column asked here.
+pub fn item_index(conn: &Connection, thread_id: &ThreadId) -> Result<Vec<Item>> {
+    let stand_ins = StandIns::new(thread_id)?;
+    let mut statement = conn.prepare_cached(
+        "SELECT turn_item_id, run_id, node_id, ordinal, type, status,
+           CASE
+             WHEN type IN ('user_message', 'assistant_message')
+               THEN json_extract(payload_json, '$.messageId', '$.createdBy', '$.inputIntent')
+             WHEN type IN
+               ('notification', 'run_interrupt_request', 'run_interrupt_result', 'fork')
+               THEN payload_json
+           END
+         FROM orchestration_v2_projection_turn_items
+           INDEXED BY orchestration_v2_projection_turn_items_window_ordinal_idx
+         WHERE thread_id = ?1 AND inline_work_output >= 0
+         ORDER BY ordinal ASC, turn_item_id ASC",
+    )?;
+    let mut rows = statement.query([thread_id.as_str()])?;
+    let mut items = Vec::new();
+    while let Some(row) = rows.next()? {
+        let kind: String = row.get(4)?;
+        let mut stand_in = match kind.as_str() {
+            "notification" | "run_interrupt_request" | "run_interrupt_result" | "fork" => {
+                let Json(full) = row.get::<_, Json<TurnItem>>(6)?;
+                items.push(Item::new(full));
+                continue;
+            }
+            "user_message" => stand_ins.user.clone(),
+            "assistant_message" => stand_ins.assistant.clone(),
+            "command_execution" | "reasoning" | "file_change" | "dynamic_tool" => {
+                stand_ins.work.clone()
+            }
+            _ => stand_ins.other.clone(),
+        };
+        let run: Option<String> = row.get(1)?;
+        let node: Option<String> = row.get(2)?;
+        item::place(
+            &mut stand_in,
+            id(row.get(0)?)?,
+            run.map(id).transpose()?,
+            node.map(id).transpose()?,
+            u64::try_from(row.get::<_, i64>(3)?).map_err(crate::error::invalid)?,
+            word(&row.get::<_, String>(5)?)?,
+        );
+        if let TurnItem::UserMessage(_) | TurnItem::AssistantMessage(_) = stand_in {
+            let fields: String = row.get(6)?;
+            let (message, created_by, intent): (String, Option<String>, Option<String>) =
+                serde_json::from_str(&fields)?;
+            match &mut stand_in {
+                TurnItem::UserMessage(user) => {
+                    user.message_id = id(message)?;
+                    user.created_by = word(created_by.as_deref().unwrap_or_default())?;
+                    user.input_intent = word(intent.as_deref().unwrap_or_default())?;
+                }
+                TurnItem::AssistantMessage(assistant) => assistant.message_id = id(message)?,
+                _ => {}
+            }
+        }
+        items.push(Item::new(stand_in));
+    }
+    Ok(items)
+}
+
+/// Reads in full the rows that [`item_index`] stood in for.
 pub fn hydrate(conn: &Connection, rows: &mut [VisibleItem]) -> Result<()> {
-    let commands = id_list(
-        rows.iter()
-            .filter(|row| matches!(*row.item, TurnItem::CommandExecution(_)))
-            .map(|row| item::id(&row.item).as_str()),
-    );
+    let ids = id_list(rows.iter().map(|row| item::id(&row.item).as_str()));
     let full: HashMap<TurnItemId, Item> = named_items(
         conn,
         "SELECT payload_json FROM orchestration_v2_projection_turn_items
          WHERE turn_item_id IN (SELECT value FROM json_each(:ids))",
-        &[(":ids", Value::Text(commands))],
+        &[(":ids", Value::Text(ids))],
     )?
     .into_iter()
     .map(|item| (item::id(&item).clone(), item))
     .collect();
+    // A fork's marker is not stored.
     for row in rows {
         if let Some(item) = full.get(item::id(&row.item)) {
             row.item = item.clone();
@@ -1106,4 +1234,71 @@ pub fn sort_messages(mut messages: Vec<Message>, items: &[Item]) -> Vec<Message>
             .then_with(|| talia_prims::collate::locale_compare(left.id.as_str(), right.id.as_str()))
     });
     messages
+}
+
+#[cfg(test)]
+mod tests {
+    use talia_store::{Options, StateDir, Store};
+
+    use super::*;
+
+    /// A page is chosen from columns, and from the few fields of a message that
+    /// say which it is: what another row holds is not decoded.
+    #[tokio::test]
+    async fn a_choice_reads_no_more_of_a_row_than_it_asks() -> anyhow::Result<()> {
+        let home = tempfile::tempdir()?;
+        let store = Store::open(Options::new(StateDir::new(home.path()))).await?;
+        // Nothing here is a whole record, and most of it is not even JSON.
+        let rows = [
+            (
+                "a",
+                "user_message",
+                r#"{"messageId":"m-a","createdBy":"agent","inputIntent":"steer"}"#,
+            ),
+            ("b", "assistant_message", r#"{"messageId":"m-b"}"#),
+            ("c", "command_execution", "cut off"),
+            ("d", "reasoning", "cut off"),
+            ("e", "file_change", "cut off"),
+            ("f", "dynamic_tool", "cut off"),
+            ("g", "checkpoint", "cut off"),
+            ("h", "subagent", "cut off"),
+        ];
+        store
+            .write(move |conn| {
+                for (ordinal, (name, kind, payload)) in (10_i64..).zip(rows) {
+                    conn.execute(
+                        "INSERT INTO orchestration_v2_projection_turn_items (turn_item_id,
+                           thread_id, run_id, node_id, ordinal, type, status, updated_at,
+                           payload_json)
+                         VALUES (?1, 't', 'r', NULL, ?2, ?3, 'running', '', ?4)",
+                        (name, ordinal, kind, payload),
+                    )?;
+                }
+                Ok::<_, Error>(())
+            })
+            .await?;
+        let thread = ThreadId::new("t")?;
+        let items = store.read(move |conn| item_index(conn, &thread)).await?;
+
+        let ids: Vec<&str> = items.iter().map(|item| item::id(item).as_str()).collect();
+        assert_eq!(ids, ["a", "b", "c", "d", "e", "f", "g", "h"]);
+        for (ordinal, item) in (10_u64..).zip(&items) {
+            assert_eq!(item::ordinal(item), ordinal);
+            assert_eq!(item::run_id(item).map(|run| run.as_str()), Some("r"));
+            assert_eq!(item::node_id(item), None);
+        }
+        let messages: Vec<Option<&str>> = items
+            .iter()
+            .map(|item| item::message_id(item).map(|message| message.as_str()))
+            .collect();
+        assert_eq!(messages[..2], [Some("m-a"), Some("m-b")]);
+        assert!(!item::is_turn_start(&items[0]) && !item::is_user_turn(&items[0]));
+        // What a conversation leaves out stays apart from what it shows.
+        let work: Vec<bool> = items
+            .iter()
+            .map(|item| matches!(**item, TurnItem::CommandExecution(_)))
+            .collect();
+        assert_eq!(work, [false, false, true, true, true, true, false, false]);
+        Ok(())
+    }
 }

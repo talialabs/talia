@@ -92,7 +92,15 @@ numbers are from before commands were left out of a history page (below).
   | At most | 394, 370 | 162, 169 |
 
   One pool held 104 at rest and mimalloc 230; fewer tokio threads alone (four)
-  287. The setting exists in glibc only: what talia holds on macOS is not measured.
+  287. The setting exists in glibc only; macOS needs none (`macos.md`).
+- A page of older history took the server 110 to 170 ms with the database
+  cached: all items, runs and attempts of the thread were read and decoded for
+  each. It is now chosen from the rows' columns (`talia-timeline.md`). One page
+  of the 2,000-turn thread, a release build each way, three runs in turns: 135 to
+  148 ms of processor time before and 46 to 53 after, a jump to the start 126 to
+  149 and 42 to 48, the same bytes. With the database out of the page cache the
+  queries of the index read 10 MB, not 19: the user's and the agent's messages
+  are still read for which they are.
 
 ## Still behind
 
@@ -102,11 +110,5 @@ numbers are from before commands were left out of a history page (below).
   server's processor time before, 9.8 to 11.1 after, three runs each in turns at
   a load of 22 to 46. Memory at rest went from 122 to 131 MB to 112 to 114; at
   most it stayed at 177 to 186. `measure.mjs` now reports processor time.
-- A page of older history takes the server about 110 to 170 ms when the database
-  is cached, upstream 55 to 140: the other items, the runs and the attempts of
-  the thread are still read and decoded in full for each page
-  (`crates/talia-timeline/src/history.rs`, `read::history_projection`); upstream
-  reads an index of the rows first. Other large items (file changes, other tools'
-  results) are read in full too.
 - Deferred work is not built (`talia-thread-stream.md`), so a page of long
   turns is heavier than upstream's.

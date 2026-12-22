@@ -1,0 +1,2071 @@
+{
+  "sessions": [
+    {
+      "name": "nothing",
+      "input": {},
+      "expected": {
+        "models": [],
+        "currentModelId": null,
+        "configOptions": [],
+        "modelOptionIds": [],
+        "modelsFromModelSelect": false
+      }
+    },
+    {
+      "name": "models state",
+      "input": {
+        "models": {
+          "currentModelId": "b",
+          "availableModels": [
+            {
+              "modelId": "a",
+              "name": " A "
+            },
+            {
+              "modelId": "b",
+              "name": ""
+            },
+            {
+              "modelId": "a",
+              "name": "again"
+            },
+            {
+              "modelId": " padded ",
+              "name": "Padded"
+            },
+            {
+              "modelId": "",
+              "name": "Empty"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "models": [
+          {
+            "id": "a",
+            "name": "A",
+            "description": null
+          },
+          {
+            "id": "b",
+            "name": "b",
+            "description": null
+          }
+        ],
+        "currentModelId": "b",
+        "configOptions": [],
+        "modelOptionIds": [],
+        "modelsFromModelSelect": false
+      }
+    },
+    {
+      "name": "model select beside models state",
+      "input": {
+        "configOptions": [
+          {
+            "id": "model",
+            "name": "model",
+            "type": "select",
+            "currentValue": "fast",
+            "options": [
+              {
+                "value": "fast",
+                "name": "Fast"
+              },
+              {
+                "value": "slow",
+                "name": "Slow",
+                "description": " d "
+              }
+            ],
+            "category": "model"
+          }
+        ],
+        "models": {
+          "currentModelId": "other",
+          "availableModels": [
+            {
+              "modelId": "other",
+              "name": "Other"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "models": [
+          {
+            "id": "fast",
+            "name": "Fast",
+            "description": null
+          },
+          {
+            "id": "slow",
+            "name": "Slow",
+            "description": "d"
+          }
+        ],
+        "currentModelId": "fast",
+        "configOptions": [],
+        "modelOptionIds": [],
+        "modelsFromModelSelect": true
+      }
+    },
+    {
+      "name": "grouped model select",
+      "input": {
+        "configOptions": [
+          {
+            "id": "m",
+            "name": "m",
+            "type": "select",
+            "currentValue": "g2",
+            "options": [
+              {
+                "group": "one",
+                "name": "One",
+                "options": [
+                  {
+                    "value": "g1",
+                    "name": "g1"
+                  },
+                  {
+                    "value": "g2",
+                    "name": "g2"
+                  }
+                ]
+              },
+              {
+                "group": "two",
+                "name": "Two",
+                "options": [
+                  {
+                    "value": "g3",
+                    "name": "g3"
+                  }
+                ]
+              }
+            ],
+            "category": "model"
+          }
+        ]
+      },
+      "expected": {
+        "models": [
+          {
+            "id": "g1",
+            "name": "g1",
+            "description": null
+          },
+          {
+            "id": "g2",
+            "name": "g2",
+            "description": null
+          },
+          {
+            "id": "g3",
+            "name": "g3",
+            "description": null
+          }
+        ],
+        "currentModelId": "g2",
+        "configOptions": [],
+        "modelOptionIds": [],
+        "modelsFromModelSelect": true
+      }
+    },
+    {
+      "name": "current model not listed",
+      "input": {
+        "configOptions": [
+          {
+            "id": "model",
+            "name": "model",
+            "type": "select",
+            "currentValue": "gone",
+            "options": [
+              {
+                "value": "x",
+                "name": "x"
+              }
+            ],
+            "category": "model"
+          }
+        ]
+      },
+      "expected": {
+        "models": [
+          {
+            "id": "x",
+            "name": "x",
+            "description": null
+          }
+        ],
+        "currentModelId": null,
+        "configOptions": [],
+        "modelOptionIds": [],
+        "modelsFromModelSelect": true
+      }
+    },
+    {
+      "name": "options of every kind",
+      "input": {
+        "configOptions": [
+          {
+            "id": "model",
+            "name": "model",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              },
+              {
+                "value": "b",
+                "name": "b"
+              }
+            ],
+            "category": "model"
+          },
+          {
+            "id": "effort",
+            "name": "Effort",
+            "type": "select",
+            "currentValue": "high",
+            "options": [
+              {
+                "value": "low",
+                "name": "Low"
+              },
+              {
+                "value": "high",
+                "name": "High"
+              }
+            ],
+            "category": "thought_level",
+            "description": "  how hard  "
+          },
+          {
+            "id": "context",
+            "name": "context",
+            "type": "select",
+            "currentValue": "1m",
+            "options": [
+              {
+                "value": "200k",
+                "name": "200k"
+              },
+              {
+                "value": "1m",
+                "name": "1m"
+              }
+            ],
+            "category": "model_config"
+          },
+          {
+            "id": "web",
+            "name": "Web",
+            "type": "boolean",
+            "currentValue": true
+          },
+          {
+            "id": "yolo",
+            "name": "",
+            "type": "boolean",
+            "currentValue": false,
+            "category": "mode"
+          },
+          {
+            "id": "collab",
+            "name": "collab",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              }
+            ],
+            "category": "collaboration_mode"
+          },
+          {
+            "id": "web",
+            "name": "web",
+            "type": "select",
+            "currentValue": "x",
+            "options": [
+              {
+                "value": "x",
+                "name": "x"
+              }
+            ]
+          },
+          {
+            "id": " spaced",
+            "name": " spaced",
+            "type": "select",
+            "currentValue": "x",
+            "options": [
+              {
+                "value": "x",
+                "name": "x"
+              }
+            ]
+          },
+          {
+            "id": "nothing",
+            "name": "nothing",
+            "type": "select",
+            "currentValue": "x",
+            "options": []
+          },
+          {
+            "id": "odd",
+            "name": "odd",
+            "type": "select",
+            "currentValue": "",
+            "options": [
+              {
+                "value": "",
+                "name": "Automatic"
+              },
+              {
+                "value": "_t3/empty",
+                "name": "_t3/empty"
+              },
+              {
+                "value": " no ",
+                "name": " no "
+              },
+              {
+                "value": "a",
+                "name": "a"
+              },
+              {
+                "value": "a",
+                "name": "again"
+              }
+            ]
+          },
+          {
+            "id": "unnamed",
+            "name": "unnamed",
+            "type": "select",
+            "currentValue": "missing",
+            "options": [
+              {
+                "value": "v",
+                "name": "  "
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "models": [
+          {
+            "id": "a",
+            "name": "a",
+            "description": null
+          },
+          {
+            "id": "b",
+            "name": "b",
+            "description": null
+          }
+        ],
+        "currentModelId": "a",
+        "configOptions": [
+          {
+            "id": "effort",
+            "label": "Effort",
+            "description": "how hard",
+            "type": "select",
+            "options": [
+              {
+                "id": "low",
+                "label": "Low"
+              },
+              {
+                "id": "high",
+                "label": "High"
+              }
+            ],
+            "currentValue": "high",
+            "role": "reasoning"
+          },
+          {
+            "id": "context",
+            "label": "context",
+            "type": "select",
+            "options": [
+              {
+                "id": "200k",
+                "label": "200k"
+              },
+              {
+                "id": "1m",
+                "label": "1m"
+              }
+            ],
+            "currentValue": "1m"
+          },
+          {
+            "id": "web",
+            "label": "Web",
+            "type": "boolean",
+            "currentValue": true
+          },
+          {
+            "id": "yolo",
+            "label": "yolo",
+            "type": "boolean",
+            "currentValue": false,
+            "role": "mode"
+          },
+          {
+            "id": "odd",
+            "label": "odd",
+            "type": "select",
+            "options": [
+              {
+                "id": "_t3/empty",
+                "label": "Automatic"
+              },
+              {
+                "id": "_t3/empty/_______________________________________________________________________________________________________________________________________________________________________________________________________________________________________________________",
+                "label": "_t3/empty"
+              },
+              {
+                "id": "a",
+                "label": "a"
+              }
+            ],
+            "currentValue": "_t3/empty"
+          },
+          {
+            "id": "unnamed",
+            "label": "unnamed",
+            "type": "select",
+            "options": [
+              {
+                "id": "v",
+                "label": "v"
+              }
+            ]
+          }
+        ],
+        "modelOptionIds": [
+          "effort",
+          "context"
+        ],
+        "modelsFromModelSelect": true
+      }
+    },
+    {
+      "name": "too many choices",
+      "input": {
+        "configOptions": [
+          {
+            "id": "big",
+            "name": "big",
+            "type": "select",
+            "currentValue": "c70",
+            "options": [
+              {
+                "value": "c0",
+                "name": "c0"
+              },
+              {
+                "value": "c1",
+                "name": "c1"
+              },
+              {
+                "value": "c2",
+                "name": "c2"
+              },
+              {
+                "value": "c3",
+                "name": "c3"
+              },
+              {
+                "value": "c4",
+                "name": "c4"
+              },
+              {
+                "value": "c5",
+                "name": "c5"
+              },
+              {
+                "value": "c6",
+                "name": "c6"
+              },
+              {
+                "value": "c7",
+                "name": "c7"
+              },
+              {
+                "value": "c8",
+                "name": "c8"
+              },
+              {
+                "value": "c9",
+                "name": "c9"
+              },
+              {
+                "value": "c10",
+                "name": "c10"
+              },
+              {
+                "value": "c11",
+                "name": "c11"
+              },
+              {
+                "value": "c12",
+                "name": "c12"
+              },
+              {
+                "value": "c13",
+                "name": "c13"
+              },
+              {
+                "value": "c14",
+                "name": "c14"
+              },
+              {
+                "value": "c15",
+                "name": "c15"
+              },
+              {
+                "value": "c16",
+                "name": "c16"
+              },
+              {
+                "value": "c17",
+                "name": "c17"
+              },
+              {
+                "value": "c18",
+                "name": "c18"
+              },
+              {
+                "value": "c19",
+                "name": "c19"
+              },
+              {
+                "value": "c20",
+                "name": "c20"
+              },
+              {
+                "value": "c21",
+                "name": "c21"
+              },
+              {
+                "value": "c22",
+                "name": "c22"
+              },
+              {
+                "value": "c23",
+                "name": "c23"
+              },
+              {
+                "value": "c24",
+                "name": "c24"
+              },
+              {
+                "value": "c25",
+                "name": "c25"
+              },
+              {
+                "value": "c26",
+                "name": "c26"
+              },
+              {
+                "value": "c27",
+                "name": "c27"
+              },
+              {
+                "value": "c28",
+                "name": "c28"
+              },
+              {
+                "value": "c29",
+                "name": "c29"
+              },
+              {
+                "value": "c30",
+                "name": "c30"
+              },
+              {
+                "value": "c31",
+                "name": "c31"
+              },
+              {
+                "value": "c32",
+                "name": "c32"
+              },
+              {
+                "value": "c33",
+                "name": "c33"
+              },
+              {
+                "value": "c34",
+                "name": "c34"
+              },
+              {
+                "value": "c35",
+                "name": "c35"
+              },
+              {
+                "value": "c36",
+                "name": "c36"
+              },
+              {
+                "value": "c37",
+                "name": "c37"
+              },
+              {
+                "value": "c38",
+                "name": "c38"
+              },
+              {
+                "value": "c39",
+                "name": "c39"
+              },
+              {
+                "value": "c40",
+                "name": "c40"
+              },
+              {
+                "value": "c41",
+                "name": "c41"
+              },
+              {
+                "value": "c42",
+                "name": "c42"
+              },
+              {
+                "value": "c43",
+                "name": "c43"
+              },
+              {
+                "value": "c44",
+                "name": "c44"
+              },
+              {
+                "value": "c45",
+                "name": "c45"
+              },
+              {
+                "value": "c46",
+                "name": "c46"
+              },
+              {
+                "value": "c47",
+                "name": "c47"
+              },
+              {
+                "value": "c48",
+                "name": "c48"
+              },
+              {
+                "value": "c49",
+                "name": "c49"
+              },
+              {
+                "value": "c50",
+                "name": "c50"
+              },
+              {
+                "value": "c51",
+                "name": "c51"
+              },
+              {
+                "value": "c52",
+                "name": "c52"
+              },
+              {
+                "value": "c53",
+                "name": "c53"
+              },
+              {
+                "value": "c54",
+                "name": "c54"
+              },
+              {
+                "value": "c55",
+                "name": "c55"
+              },
+              {
+                "value": "c56",
+                "name": "c56"
+              },
+              {
+                "value": "c57",
+                "name": "c57"
+              },
+              {
+                "value": "c58",
+                "name": "c58"
+              },
+              {
+                "value": "c59",
+                "name": "c59"
+              },
+              {
+                "value": "c60",
+                "name": "c60"
+              },
+              {
+                "value": "c61",
+                "name": "c61"
+              },
+              {
+                "value": "c62",
+                "name": "c62"
+              },
+              {
+                "value": "c63",
+                "name": "c63"
+              },
+              {
+                "value": "c64",
+                "name": "c64"
+              },
+              {
+                "value": "c65",
+                "name": "c65"
+              },
+              {
+                "value": "c66",
+                "name": "c66"
+              },
+              {
+                "value": "c67",
+                "name": "c67"
+              },
+              {
+                "value": "c68",
+                "name": "c68"
+              },
+              {
+                "value": "c69",
+                "name": "c69"
+              },
+              {
+                "value": "c70",
+                "name": "c70"
+              },
+              {
+                "value": "c71",
+                "name": "c71"
+              },
+              {
+                "value": "c72",
+                "name": "c72"
+              },
+              {
+                "value": "c73",
+                "name": "c73"
+              },
+              {
+                "value": "c74",
+                "name": "c74"
+              },
+              {
+                "value": "c75",
+                "name": "c75"
+              },
+              {
+                "value": "c76",
+                "name": "c76"
+              },
+              {
+                "value": "c77",
+                "name": "c77"
+              },
+              {
+                "value": "c78",
+                "name": "c78"
+              },
+              {
+                "value": "c79",
+                "name": "c79"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "models": [],
+        "currentModelId": null,
+        "configOptions": [
+          {
+            "id": "big",
+            "label": "big",
+            "type": "select",
+            "options": [
+              {
+                "id": "c0",
+                "label": "c0"
+              },
+              {
+                "id": "c1",
+                "label": "c1"
+              },
+              {
+                "id": "c2",
+                "label": "c2"
+              },
+              {
+                "id": "c3",
+                "label": "c3"
+              },
+              {
+                "id": "c4",
+                "label": "c4"
+              },
+              {
+                "id": "c5",
+                "label": "c5"
+              },
+              {
+                "id": "c6",
+                "label": "c6"
+              },
+              {
+                "id": "c7",
+                "label": "c7"
+              },
+              {
+                "id": "c8",
+                "label": "c8"
+              },
+              {
+                "id": "c9",
+                "label": "c9"
+              },
+              {
+                "id": "c10",
+                "label": "c10"
+              },
+              {
+                "id": "c11",
+                "label": "c11"
+              },
+              {
+                "id": "c12",
+                "label": "c12"
+              },
+              {
+                "id": "c13",
+                "label": "c13"
+              },
+              {
+                "id": "c14",
+                "label": "c14"
+              },
+              {
+                "id": "c15",
+                "label": "c15"
+              },
+              {
+                "id": "c16",
+                "label": "c16"
+              },
+              {
+                "id": "c17",
+                "label": "c17"
+              },
+              {
+                "id": "c18",
+                "label": "c18"
+              },
+              {
+                "id": "c19",
+                "label": "c19"
+              },
+              {
+                "id": "c20",
+                "label": "c20"
+              },
+              {
+                "id": "c21",
+                "label": "c21"
+              },
+              {
+                "id": "c22",
+                "label": "c22"
+              },
+              {
+                "id": "c23",
+                "label": "c23"
+              },
+              {
+                "id": "c24",
+                "label": "c24"
+              },
+              {
+                "id": "c25",
+                "label": "c25"
+              },
+              {
+                "id": "c26",
+                "label": "c26"
+              },
+              {
+                "id": "c27",
+                "label": "c27"
+              },
+              {
+                "id": "c28",
+                "label": "c28"
+              },
+              {
+                "id": "c29",
+                "label": "c29"
+              },
+              {
+                "id": "c30",
+                "label": "c30"
+              },
+              {
+                "id": "c31",
+                "label": "c31"
+              },
+              {
+                "id": "c32",
+                "label": "c32"
+              },
+              {
+                "id": "c33",
+                "label": "c33"
+              },
+              {
+                "id": "c34",
+                "label": "c34"
+              },
+              {
+                "id": "c35",
+                "label": "c35"
+              },
+              {
+                "id": "c36",
+                "label": "c36"
+              },
+              {
+                "id": "c37",
+                "label": "c37"
+              },
+              {
+                "id": "c38",
+                "label": "c38"
+              },
+              {
+                "id": "c39",
+                "label": "c39"
+              },
+              {
+                "id": "c40",
+                "label": "c40"
+              },
+              {
+                "id": "c41",
+                "label": "c41"
+              },
+              {
+                "id": "c42",
+                "label": "c42"
+              },
+              {
+                "id": "c43",
+                "label": "c43"
+              },
+              {
+                "id": "c44",
+                "label": "c44"
+              },
+              {
+                "id": "c45",
+                "label": "c45"
+              },
+              {
+                "id": "c46",
+                "label": "c46"
+              },
+              {
+                "id": "c47",
+                "label": "c47"
+              },
+              {
+                "id": "c48",
+                "label": "c48"
+              },
+              {
+                "id": "c49",
+                "label": "c49"
+              },
+              {
+                "id": "c50",
+                "label": "c50"
+              },
+              {
+                "id": "c51",
+                "label": "c51"
+              },
+              {
+                "id": "c52",
+                "label": "c52"
+              },
+              {
+                "id": "c53",
+                "label": "c53"
+              },
+              {
+                "id": "c54",
+                "label": "c54"
+              },
+              {
+                "id": "c55",
+                "label": "c55"
+              },
+              {
+                "id": "c56",
+                "label": "c56"
+              },
+              {
+                "id": "c57",
+                "label": "c57"
+              },
+              {
+                "id": "c58",
+                "label": "c58"
+              },
+              {
+                "id": "c59",
+                "label": "c59"
+              },
+              {
+                "id": "c60",
+                "label": "c60"
+              },
+              {
+                "id": "c61",
+                "label": "c61"
+              },
+              {
+                "id": "c62",
+                "label": "c62"
+              },
+              {
+                "id": "c63",
+                "label": "c63"
+              },
+              {
+                "id": "c70",
+                "label": "c70"
+              }
+            ],
+            "currentValue": "c70"
+          }
+        ],
+        "modelOptionIds": [],
+        "modelsFromModelSelect": false
+      }
+    },
+    {
+      "name": "too many options",
+      "input": {
+        "configOptions": [
+          {
+            "id": "o0",
+            "name": "o0",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              }
+            ]
+          },
+          {
+            "id": "o1",
+            "name": "o1",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              }
+            ]
+          },
+          {
+            "id": "o2",
+            "name": "o2",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              }
+            ]
+          },
+          {
+            "id": "o3",
+            "name": "o3",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              }
+            ]
+          },
+          {
+            "id": "o4",
+            "name": "o4",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              }
+            ]
+          },
+          {
+            "id": "o5",
+            "name": "o5",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              }
+            ]
+          },
+          {
+            "id": "o6",
+            "name": "o6",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              }
+            ]
+          },
+          {
+            "id": "o7",
+            "name": "o7",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              }
+            ]
+          },
+          {
+            "id": "o8",
+            "name": "o8",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              }
+            ]
+          },
+          {
+            "id": "o9",
+            "name": "o9",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              }
+            ]
+          },
+          {
+            "id": "o10",
+            "name": "o10",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              }
+            ]
+          },
+          {
+            "id": "o11",
+            "name": "o11",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              }
+            ]
+          },
+          {
+            "id": "o12",
+            "name": "o12",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              }
+            ]
+          },
+          {
+            "id": "o13",
+            "name": "o13",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              }
+            ]
+          },
+          {
+            "id": "o14",
+            "name": "o14",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              }
+            ]
+          },
+          {
+            "id": "o15",
+            "name": "o15",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              }
+            ]
+          },
+          {
+            "id": "o16",
+            "name": "o16",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              }
+            ]
+          },
+          {
+            "id": "o17",
+            "name": "o17",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              }
+            ]
+          },
+          {
+            "id": "o18",
+            "name": "o18",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              }
+            ]
+          },
+          {
+            "id": "o19",
+            "name": "o19",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              }
+            ]
+          }
+        ]
+      },
+      "expected": {
+        "models": [],
+        "currentModelId": null,
+        "configOptions": [
+          {
+            "id": "o0",
+            "label": "o0",
+            "type": "select",
+            "options": [
+              {
+                "id": "a",
+                "label": "a"
+              }
+            ],
+            "currentValue": "a"
+          },
+          {
+            "id": "o1",
+            "label": "o1",
+            "type": "select",
+            "options": [
+              {
+                "id": "a",
+                "label": "a"
+              }
+            ],
+            "currentValue": "a"
+          },
+          {
+            "id": "o2",
+            "label": "o2",
+            "type": "select",
+            "options": [
+              {
+                "id": "a",
+                "label": "a"
+              }
+            ],
+            "currentValue": "a"
+          },
+          {
+            "id": "o3",
+            "label": "o3",
+            "type": "select",
+            "options": [
+              {
+                "id": "a",
+                "label": "a"
+              }
+            ],
+            "currentValue": "a"
+          },
+          {
+            "id": "o4",
+            "label": "o4",
+            "type": "select",
+            "options": [
+              {
+                "id": "a",
+                "label": "a"
+              }
+            ],
+            "currentValue": "a"
+          },
+          {
+            "id": "o5",
+            "label": "o5",
+            "type": "select",
+            "options": [
+              {
+                "id": "a",
+                "label": "a"
+              }
+            ],
+            "currentValue": "a"
+          },
+          {
+            "id": "o6",
+            "label": "o6",
+            "type": "select",
+            "options": [
+              {
+                "id": "a",
+                "label": "a"
+              }
+            ],
+            "currentValue": "a"
+          },
+          {
+            "id": "o7",
+            "label": "o7",
+            "type": "select",
+            "options": [
+              {
+                "id": "a",
+                "label": "a"
+              }
+            ],
+            "currentValue": "a"
+          },
+          {
+            "id": "o8",
+            "label": "o8",
+            "type": "select",
+            "options": [
+              {
+                "id": "a",
+                "label": "a"
+              }
+            ],
+            "currentValue": "a"
+          },
+          {
+            "id": "o9",
+            "label": "o9",
+            "type": "select",
+            "options": [
+              {
+                "id": "a",
+                "label": "a"
+              }
+            ],
+            "currentValue": "a"
+          },
+          {
+            "id": "o10",
+            "label": "o10",
+            "type": "select",
+            "options": [
+              {
+                "id": "a",
+                "label": "a"
+              }
+            ],
+            "currentValue": "a"
+          },
+          {
+            "id": "o11",
+            "label": "o11",
+            "type": "select",
+            "options": [
+              {
+                "id": "a",
+                "label": "a"
+              }
+            ],
+            "currentValue": "a"
+          },
+          {
+            "id": "o12",
+            "label": "o12",
+            "type": "select",
+            "options": [
+              {
+                "id": "a",
+                "label": "a"
+              }
+            ],
+            "currentValue": "a"
+          },
+          {
+            "id": "o13",
+            "label": "o13",
+            "type": "select",
+            "options": [
+              {
+                "id": "a",
+                "label": "a"
+              }
+            ],
+            "currentValue": "a"
+          },
+          {
+            "id": "o14",
+            "label": "o14",
+            "type": "select",
+            "options": [
+              {
+                "id": "a",
+                "label": "a"
+              }
+            ],
+            "currentValue": "a"
+          },
+          {
+            "id": "o15",
+            "label": "o15",
+            "type": "select",
+            "options": [
+              {
+                "id": "a",
+                "label": "a"
+              }
+            ],
+            "currentValue": "a"
+          }
+        ],
+        "modelOptionIds": [],
+        "modelsFromModelSelect": false
+      }
+    },
+    {
+      "name": "modes",
+      "input": {
+        "modes": {
+          "currentModeId": "ask",
+          "availableModes": [
+            {
+              "id": "ask",
+              "name": "Ask",
+              "description": " asks "
+            },
+            {
+              "id": "code",
+              "name": "Code"
+            },
+            {
+              "id": "",
+              "name": "Nameless"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "models": [],
+        "currentModelId": null,
+        "configOptions": [
+          {
+            "id": "_t3/session-mode",
+            "label": "Mode",
+            "description": "Session mode advertised by the ACP agent.",
+            "type": "select",
+            "options": [
+              {
+                "id": "ask",
+                "label": "Ask",
+                "description": "asks"
+              },
+              {
+                "id": "code",
+                "label": "Code"
+              }
+            ],
+            "currentValue": "ask",
+            "role": "mode"
+          }
+        ],
+        "modelOptionIds": [],
+        "modelsFromModelSelect": false
+      }
+    },
+    {
+      "name": "one mode",
+      "input": {
+        "modes": {
+          "currentModeId": "ask",
+          "availableModes": [
+            {
+              "id": "ask",
+              "name": "Ask"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "models": [],
+        "currentModelId": null,
+        "configOptions": [],
+        "modelOptionIds": [],
+        "modelsFromModelSelect": false
+      }
+    },
+    {
+      "name": "modes without a current one",
+      "input": {
+        "modes": {
+          "currentModeId": " ",
+          "availableModes": [
+            {
+              "id": "ask",
+              "name": "Ask"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "models": [],
+        "currentModelId": null,
+        "configOptions": [],
+        "modelOptionIds": [],
+        "modelsFromModelSelect": false
+      }
+    },
+    {
+      "name": "modes that an option repeats",
+      "input": {
+        "configOptions": [
+          {
+            "id": "thinking",
+            "name": "thinking",
+            "type": "select",
+            "currentValue": "a",
+            "options": [
+              {
+                "value": "a",
+                "name": "a"
+              },
+              {
+                "value": "b",
+                "name": "b"
+              }
+            ],
+            "category": "thinking"
+          }
+        ],
+        "modes": {
+          "currentModeId": "a",
+          "availableModes": [
+            {
+              "id": "a",
+              "name": "A"
+            },
+            {
+              "id": "b",
+              "name": "B"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "models": [],
+        "currentModelId": null,
+        "configOptions": [
+          {
+            "id": "thinking",
+            "label": "thinking",
+            "type": "select",
+            "options": [
+              {
+                "id": "a",
+                "label": "a"
+              },
+              {
+                "id": "b",
+                "label": "b"
+              }
+            ],
+            "currentValue": "a",
+            "role": "reasoning"
+          }
+        ],
+        "modelOptionIds": [
+          "thinking"
+        ],
+        "modelsFromModelSelect": false
+      }
+    },
+    {
+      "name": "a mode option",
+      "input": {
+        "configOptions": [
+          {
+            "id": "approval",
+            "name": "approval",
+            "type": "select",
+            "currentValue": "plan",
+            "options": [
+              {
+                "value": "plan",
+                "name": "Plan"
+              },
+              {
+                "value": "act",
+                "name": "Act"
+              }
+            ],
+            "category": "mode"
+          }
+        ],
+        "modes": {
+          "currentModeId": "x",
+          "availableModes": [
+            {
+              "id": "x",
+              "name": "X"
+            },
+            {
+              "id": "y",
+              "name": "Y"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "models": [],
+        "currentModelId": null,
+        "configOptions": [
+          {
+            "id": "approval",
+            "label": "approval",
+            "type": "select",
+            "options": [
+              {
+                "id": "plan",
+                "label": "Plan"
+              },
+              {
+                "id": "act",
+                "label": "Act"
+              }
+            ],
+            "currentValue": "plan",
+            "role": "mode"
+          }
+        ],
+        "modelOptionIds": [],
+        "modelsFromModelSelect": false
+      }
+    },
+    {
+      "name": "reasoning levels per model",
+      "input": {
+        "configOptions": [
+          {
+            "id": "effort",
+            "name": "effort",
+            "type": "select",
+            "currentValue": "high",
+            "options": [
+              {
+                "value": "low",
+                "name": "low"
+              },
+              {
+                "value": "high",
+                "name": "high"
+              }
+            ],
+            "category": "thought_level"
+          }
+        ],
+        "models": {
+          "currentModelId": "a",
+          "availableModels": [
+            {
+              "modelId": "a",
+              "name": "A"
+            },
+            {
+              "modelId": "b",
+              "name": "B",
+              "_meta": {
+                "supportsReasoningEffort": false
+              }
+            },
+            {
+              "modelId": "c",
+              "name": "C",
+              "_meta": {
+                "reasoningEffort": "max",
+                "reasoningEfforts": [
+                  {
+                    "value": "max",
+                    "label": "Most"
+                  },
+                  {
+                    "value": "min"
+                  },
+                  "odd"
+                ]
+              }
+            },
+            {
+              "modelId": "d",
+              "name": "D",
+              "_meta": {
+                "reasoningEfforts": []
+              }
+            },
+            {
+              "modelId": "e",
+              "name": "E",
+              "_meta": {
+                "other": true
+              }
+            }
+          ]
+        }
+      },
+      "expected": {
+        "models": [
+          {
+            "id": "a",
+            "name": "A",
+            "description": null
+          },
+          {
+            "id": "b",
+            "name": "B",
+            "description": null,
+            "reasoningEffort": null
+          },
+          {
+            "id": "c",
+            "name": "C",
+            "description": null,
+            "reasoningEffort": {
+              "id": "effort",
+              "label": "effort",
+              "type": "select",
+              "options": [
+                {
+                  "id": "max",
+                  "label": "Most"
+                },
+                {
+                  "id": "min",
+                  "label": "min"
+                }
+              ],
+              "currentValue": "max",
+              "role": "reasoning"
+            }
+          },
+          {
+            "id": "d",
+            "name": "D",
+            "description": null,
+            "reasoningEffort": null
+          },
+          {
+            "id": "e",
+            "name": "E",
+            "description": null
+          }
+        ],
+        "currentModelId": "a",
+        "configOptions": [
+          {
+            "id": "effort",
+            "label": "effort",
+            "type": "select",
+            "options": [
+              {
+                "id": "low",
+                "label": "low"
+              },
+              {
+                "id": "high",
+                "label": "high"
+              }
+            ],
+            "currentValue": "high",
+            "role": "reasoning"
+          }
+        ],
+        "modelOptionIds": [
+          "effort"
+        ],
+        "modelsFromModelSelect": false
+      }
+    }
+  ],
+  "commands": [
+    {
+      "name": "none",
+      "input": [],
+      "expected": {
+        "slashCommands": [],
+        "skills": []
+      }
+    },
+    {
+      "name": "mixed",
+      "input": [
+        {
+          "name": "init",
+          "description": " Set up ",
+          "input": {
+            "hint": " what "
+          }
+        },
+        {
+          "name": "Init",
+          "description": "again"
+        },
+        {
+          "name": "$build",
+          "description": "a skill"
+        },
+        {
+          "name": "$",
+          "description": "no name"
+        },
+        {
+          "name": "review",
+          "description": "",
+          "_meta": {
+            "cognition.ai/category": "Skills"
+          }
+        },
+        {
+          "name": " spaced ",
+          "description": ""
+        },
+        {
+          "name": "a b/c?",
+          "description": ""
+        },
+        {
+          "name": "$a b/c?",
+          "description": ""
+        },
+        {
+          "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "description": ""
+        }
+      ],
+      "expected": {
+        "slashCommands": [
+          {
+            "name": "init",
+            "description": "Set up",
+            "input": {
+              "hint": "what"
+            }
+          },
+          {
+            "name": "a b/c?"
+          }
+        ],
+        "skills": [
+          {
+            "name": "build",
+            "description": "a skill",
+            "path": "acp://skill/build",
+            "scope": "agent",
+            "enabled": true
+          },
+          {
+            "name": "review",
+            "path": "acp://skill/review",
+            "scope": "agent",
+            "enabled": true
+          },
+          {
+            "name": "a b/c?",
+            "path": "acp://skill/a%20b%2Fc%3F",
+            "scope": "agent",
+            "enabled": true
+          }
+        ]
+      }
+    }
+  ],
+  "spawn": {
+    "command": "/opt/my agent/bin",
+    "args": [
+      "--acp",
+      "a=b"
+    ]
+  },
+  "methods": [
+    {
+      "name": "none",
+      "input": [],
+      "expected": []
+    },
+    {
+      "name": "mixed",
+      "input": [
+        {
+          "id": "agent",
+          "name": " Agent sign-in ",
+          "description": "  "
+        },
+        {
+          "id": "term",
+          "name": "",
+          "type": "terminal",
+          "args": [
+            "login",
+            "it's"
+          ],
+          "env": {
+            "A": "b c"
+          }
+        },
+        {
+          "id": "env",
+          "name": "Key",
+          "type": "env_var",
+          "description": "a key",
+          "vars": [
+            {
+              "name": "API_KEY"
+            },
+            {
+              "name": " bad "
+            }
+          ],
+          "link": "https://example.com/keys?a=1"
+        },
+        {
+          "id": "file",
+          "name": "F",
+          "type": "env_var",
+          "vars": [],
+          "link": "file:///etc/passwd"
+        },
+        {
+          "id": " spaced ",
+          "name": "Skipped"
+        }
+      ],
+      "expected": [
+        {
+          "id": "agent",
+          "name": "Agent sign-in",
+          "description": null,
+          "type": "agent"
+        },
+        {
+          "id": "term",
+          "name": "term",
+          "description": null,
+          "type": "terminal",
+          "command": "A='b c' '/opt/my agent/bin' --acp a=b login 'it'\\''s'"
+        },
+        {
+          "id": "env",
+          "name": "Key",
+          "description": "a key",
+          "type": "env_var",
+          "envVarNames": [
+            "API_KEY"
+          ],
+          "link": "https://example.com/keys?a=1"
+        },
+        {
+          "id": "file",
+          "name": "F",
+          "description": null,
+          "type": "env_var"
+        }
+      ]
+    }
+  ]
+}

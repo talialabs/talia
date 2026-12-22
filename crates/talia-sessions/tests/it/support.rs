@@ -12,6 +12,7 @@ use talia_kernel::testing::{Call, CountingUuids, FakeReads, FakeSession, FakeSin
 use talia_kernel::*;
 use talia_model::*;
 use talia_prims::ManualClock;
+use talia_provider::failure::UserFacing;
 use talia_provider::*;
 use talia_sessions::{SessionDeps, SessionManager};
 use tokio::sync::{Notify, mpsc};
@@ -743,6 +744,8 @@ impl CommandOutput for CommandOutputs {
 pub struct Credentials {
     given: Mutex<u32>,
     pub log: Arc<Mutex<Vec<String>>>,
+    /// While set, a preparation waits for it.
+    pub held: Mutex<Option<CancellationToken>>,
 }
 
 #[async_trait]
@@ -754,10 +757,19 @@ impl McpCredentials for Credentials {
             *given
         };
         locked(&self.log).push(format!("{number} for {thread_id} on {instance}"));
-        let log = Arc::clone(&self.log);
-        McpLease(Some(Box::new(move || {
-            locked(&log).push(format!("{number} revoked"));
-        })))
+        let held = locked(&self.held).clone();
+        if let Some(held) = held {
+            held.cancelled().await;
+        }
+        let (log, routes) = (Arc::clone(&self.log), Arc::clone(&self.log));
+        McpLease(
+            Some(Box::new(move || {
+                locked(&log).push(format!("{number} revoked"));
+            })),
+            Some(Box::new(move || {
+                locked(&routes).push(format!("{number} routes ended"));
+            })),
+        )
     }
     fn touch(&self, thread_id: &ThreadId) {
         locked(&self.log).push(format!("touch {thread_id}"));
@@ -775,6 +787,23 @@ impl Credentials {
 }
 
 /// The manager with everything around it.
+/// Whether the credentials of the one instance are changing.
+#[derive(Default)]
+pub struct SignIns {
+    pub changing: AtomicBool,
+    pub access: CancellationToken,
+}
+
+impl SignInGate for SignIns {
+    fn admit(&self, instance: &ProviderInstanceId) -> Result<SignInPass, Cause> {
+        assert_eq!(instance.as_str(), "codex");
+        if self.changing.load(Ordering::Relaxed) {
+            return Err(cause(UserFacing("Signing in.".to_owned())));
+        }
+        Ok(SignInPass(vec![self.access.clone()]))
+    }
+}
+
 pub struct World {
     pub clock: ManualClock,
     pub store: Arc<Store>,
@@ -783,6 +812,7 @@ pub struct World {
     pub command_output: Arc<CommandOutputs>,
     pub adapter: Arc<Adapter>,
     pub credentials: Arc<Credentials>,
+    pub sign_ins: Arc<SignIns>,
     pub manager: SessionManager,
 }
 
@@ -831,6 +861,7 @@ impl World {
         let adapter = Adapter::new(clock.clone());
         let command_output = Arc::new(CommandOutputs::default());
         let credentials = Arc::new(Credentials::default());
+        let sign_ins = Arc::new(SignIns::default());
         let env = Env {
             clock: Arc::new(clock.clone()),
             uuids: Arc::new(CountingUuids::default()),
@@ -844,6 +875,7 @@ impl World {
             settings: Want::absent(),
             session_events: Want::ready(Arc::clone(&session_events) as _),
             command_output: Want::ready(Arc::clone(&command_output) as _),
+            sign_ins: Want::ready(Arc::clone(&sign_ins) as _),
             mcp: Want::ready(Arc::clone(&credentials) as _),
         });
         Self {
@@ -854,6 +886,7 @@ impl World {
             command_output,
             adapter,
             credentials,
+            sign_ins,
             manager,
         }
     }

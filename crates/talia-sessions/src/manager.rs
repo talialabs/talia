@@ -24,9 +24,10 @@ use std::time::Duration;
 use async_trait::async_trait;
 use futures_util::future::join_all;
 use indexmap::{IndexMap, IndexSet};
-use talia_app::{Need, Want};
+use talia_app::{Need, Streaming, Want};
 use talia_kernel::*;
 use talia_model::*;
+use talia_provider::failure::UserFacing;
 use talia_provider::*;
 use tokio_util::sync::{CancellationToken, DropGuard};
 use tokio_util::task::TaskTracker;
@@ -36,6 +37,7 @@ use crate::idle::{IdleThread, Timer};
 use crate::pump;
 use crate::released::Released;
 use crate::subscribers::{Ending, Subscribers};
+use crate::suggestions::{Subscribe, Suggestions};
 
 /// An agent that does not close in time is left closing in the background.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -55,6 +57,7 @@ pub struct SessionDeps {
     pub session_events: Want<dyn SessionEventStore>,
     pub mcp: Want<dyn McpCredentials>,
     pub command_output: Want<dyn CommandOutput>,
+    pub sign_ins: Want<dyn SignInGate>,
 }
 
 /// `busyTurnKey`: provider thread and run ordinal.
@@ -121,6 +124,14 @@ impl Entry {
         !self.is_busy() && self.idle.as_ref().is_some_and(|idle| idle.number == timer)
     }
 
+    /// The thread left: its credential stays with the process, the routes
+    /// that credential holds do not.
+    pub fn end_routes(&self, thread_id: &ThreadId) {
+        if let Some(lease) = self.mcp.get(thread_id) {
+            lease.end_routes();
+        }
+    }
+
     fn stop_idling(&mut self) {
         self.idle = None;
         self.pinned_since = None;
@@ -150,6 +161,7 @@ pub(crate) struct Inner {
     work: TaskTracker,
     /// Retries that end with the server.
     finished: CancellationToken,
+    pub suggestions: Suggestions,
 }
 
 fn includes(own: &OwnTurns, (thread, ordinal): &TurnKey) -> bool {
@@ -386,11 +398,25 @@ impl Inner {
             self.entry(live, |entry| {
                 entry.attached.shift_remove(thread_id);
                 entry.loaded.remove(thread_id);
-                entry.mcp.remove(thread_id)
+                let lease = entry.mcp.remove(thread_id);
+                // A credential that was kept goes on; what was routed for this
+                // attempt does not.
+                if let Some(lease) = &lease {
+                    lease.end_routes();
+                }
+                lease
             });
         }));
         if let Some(lease) = self.mcp_lease(thread_id, live.runtime.instance_id()).await {
-            self.entry(live, |entry| entry.mcp.insert(thread_id.clone(), lease));
+            self.entry(live, |entry| {
+                // The one it replaces goes first, not to count as another holder.
+                drop(entry.mcp.remove(thread_id));
+                // Detached while this was prepared, when it had no lease to end.
+                if !entry.attached.contains(thread_id) {
+                    lease.end_routes();
+                }
+                entry.mcp.insert(thread_id.clone(), lease);
+            });
         }
         self.write_attached(live, thread_id).await?;
         undo.0 = None;
@@ -447,6 +473,16 @@ impl Inner {
                 "No orchestration provider adapter is registered for {instance}."
             )));
         };
+        let refused = |cause| AdapterError::OpenSession {
+            driver: adapter.driver().clone(),
+            session: id.clone(),
+            requires_sign_in: false,
+            cause: Some(cause),
+        };
+        let pass = match self.deps.sign_ins.get() {
+            Some(sign_ins) => sign_ins.admit(&instance).map_err(refused)?,
+            None => SignInPass::default(),
+        };
         let thread_id = input.thread_id.clone();
         // The adapter may read the credential as soon as it opens.
         let opening = async {
@@ -457,6 +493,7 @@ impl Inner {
             biased;
             () = given_up.cancelled() => return Err(fail(INTERRUPTED.into())),
             () = self.stopping.cancelled() => return Err(fail(STOPPING.into())),
+            () = pass.withdrawn() => return Err(refused(cause(UserFacing(SIGNING_IN.into()))).into()),
             opened = opening => opened?,
         };
         let OpenAdapterSession { runtime, events } = opened;
@@ -511,6 +548,8 @@ impl Inner {
             biased;
             () = given_up.cancelled() => Err(None),
             () = self.stopping.cancelled() => Err(None),
+            // Whoever changes the sign-in ends the sessions that are stored.
+            () = pass.withdrawn() => Err(None),
             stored = self.store_opened(&live, &thread_id) => stored.map_err(Some),
         };
         let Err(error) = stored else {
@@ -746,6 +785,7 @@ impl Inner {
 
 const INTERRUPTED: &str = "The provider session start was interrupted.";
 const STOPPING: &str = "The server is shutting down.";
+const SIGNING_IN: &str = "Provider sign-in is changing. Try again after it finishes.";
 
 /// Runs when dropped, unless it was taken out.
 struct Undo<F: FnOnce()>(Option<F>);
@@ -779,7 +819,16 @@ impl SessionManager {
             stopping: CancellationToken::new(),
             work: TaskTracker::new(),
             finished: CancellationToken::new(),
+            suggestions: Suggestions::default(),
         }))
+    }
+
+    /// `orchestration.subscribePromptSuggestion`.
+    pub fn prompt_suggestions(&self) -> impl Streaming + use<> {
+        Subscribe {
+            suggestions: self.0.suggestions.clone(),
+            reads: self.0.deps.reads.clone(),
+        }
     }
 
     /// From now on nothing an agent reports is stored or passed on. For the
@@ -814,7 +863,12 @@ impl SessionManager {
             let _attaching = inner.attach_locks.lock(key).await;
             if inner.is_current(&live) {
                 let unload = live.runtime.unload_thread(handoff, true);
-                inner.in_time(unload).await.map_err(release_failed)?;
+                if let Err(error) = inner.in_time(unload).await {
+                    // The agent may have dropped it all the same, so the next
+                    // turn here loads it again. Upstream would not.
+                    inner.forget_loaded(&live, thread_id);
+                    return Err(release_failed(error));
+                }
             }
         }
         let left = inner.entry(&live, |entry| {
@@ -822,6 +876,7 @@ impl SessionManager {
             if was_attached {
                 entry.loaded.remove(thread_id);
                 entry.last_detached = Some(thread_id.clone());
+                entry.end_routes(thread_id);
                 entry
                     .idle_threads
                     .retain(|_, idle| idle.thread_id != *thread_id);
