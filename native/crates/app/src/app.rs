@@ -62,6 +62,8 @@ pub struct App {
     pub clipboard: fn() -> Option<Picture>,
     store: Store,
     waker: Option<Waker>,
+    /// The paired servers. Here and not in [`Main`]: it stays when another one is shown.
+    pub machines: machines::State,
 }
 
 pub enum Screen {
@@ -139,7 +141,6 @@ pub struct Main {
     pub changes: changes::State,
     pub commits: commits::State,
     pub conversation: conversation::State,
-    pub machines: machines::State,
     pub places: places::State,
     pub right: right::State,
     pub settings: settings::State,
@@ -239,6 +240,7 @@ impl App {
             clock,
             store,
             waker: None,
+            machines: machines::State::default(),
         }
     }
 
@@ -282,11 +284,13 @@ impl App {
         if let Some(session) = self.store.load() {
             self.enter(session);
         }
+        self.read_machines();
     }
 
     fn enter(&mut self, session: Session) {
         let waker = self.waker.clone();
         let environment = session.label.clone();
+        self.machines.current = Some(session.environment_id.clone());
         let client = Client::start(session, move || {
             if let Some(waker) = &waker {
                 waker();
@@ -325,12 +329,6 @@ impl App {
         };
     }
 
-    /// Back to the first screen. The old session stays in its file until a new one is written over
-    /// it: a server that is only out of reach for a while must not have to be paired again.
-    pub fn pair_again(&mut self) {
-        self.screen = Screen::Pairing(Box::default());
-    }
-
     /// When something drawn changes by itself: the age of a thread, or the length of a running turn.
     fn next_change(&self) -> Option<Millis> {
         let main = self.main()?;
@@ -357,7 +355,10 @@ impl App {
             Some(Err(reason)) => pairing.phase = Phase::Refused(reason),
             Some(Ok(session)) => {
                 let kept = self.store.save(&session);
+                // What was kept of it has the old token.
+                self.machines.let_go(&session.environment_id);
                 self.enter(session);
+                self.read_machines();
                 if let (Err(error), Some(main)) = (kept, self.main_mut()) {
                     main.notice = Some(format!("You will have to pair again: {error}"));
                 }
@@ -374,6 +375,7 @@ pub fn setup(app: &mut App, waker: Waker) {
 /// Runs when something woke the window. True when there is something new to draw.
 pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     let mut changed = app.take_pairing();
+    changed |= app.hear_parked();
     if let Some(main) = app.main_mut() {
         changed |= main.take_news(tx);
     }
@@ -441,7 +443,6 @@ impl Main {
             changes: changes::State::default(),
             commits: commits::State::default(),
             conversation: conversation::State::default(),
-            machines: machines::State::default(),
             places: places::State::default(),
             right: right::State::default(),
             settings: settings::State::default(),

@@ -11,6 +11,19 @@ pub const FIELD: &str = "link";
 pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
     let look = app.look(dark);
     let asking = pairing.phase == Phase::Asking;
+    // With a server already paired this is where another one is added.
+    let more = app.can_go_back();
+    let (title, words) = if more {
+        (
+            "Add environment",
+            "Pair another environment to this client. Start it with “talia serve” and paste the link after “Pairing URL:”.",
+        )
+    } else {
+        (
+            "Connect to your server",
+            "Start it with “talia serve” and paste the link after “Pairing URL:”.",
+        )
+    };
     let field = TextInput::new(&pairing.link)
         .label("Pairing link")
         .placeholder("http://127.0.0.1:4773/pair#token=…")
@@ -49,18 +62,8 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                 .radius(16.0)
                 .fill(look.raised)
                 .box_shadow(look.raised_shadow)
-                .child(
-                    text("Connect to your server")
-                        .role("heading")
-                        .font(HEADING)
-                        .color(look.text),
-                )
-                .child(
-                    text("Start it with “talia serve” and paste the link after “Pairing URL:”.")
-                        .font(SMALL.lh(19.0))
-                        .color(look.muted)
-                        .wrap(),
-                )
+                .child(text(title).role("heading").font(HEADING).color(look.text))
+                .child(text(words).font(SMALL.lh(19.0)).color(look.muted).wrap())
                 .child(field)
                 .children(problem)
                 .child(
@@ -70,6 +73,13 @@ pub fn view(app: &App, pairing: &Pairing, dark: bool) -> El {
                         .on_press(|app: &mut App| app.pair())
                         .build(&look.kit)
                         .key("connect"),
-                ),
+                )
+                .children(more.then(|| {
+                    Button::new("Cancel")
+                        .variant(ButtonVariant::Ghost)
+                        .on_press(|app: &mut App, tx: &mut Tx| app.leave_pairing(tx))
+                        .build(&look.kit)
+                        .key("cancel-pairing")
+                })),
         )
 }

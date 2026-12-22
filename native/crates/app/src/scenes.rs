@@ -24,6 +24,7 @@ use crate::app::right::Surface;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::diff_scenes;
+use crate::environments;
 use crate::settings_scenes;
 
 /// 2026-12-21 12:00 UTC.
@@ -34,6 +35,8 @@ const MINUTE: Millis = 60_000;
 pub type Scene = fn(&mut App);
 
 pub const ALL: &[(&str, Scene)] = &[
+    ("environments", |app| environments::scene(app, false)),
+    ("environments-dark", |app| environments::scene(app, true)),
     ("light", |app| tools(app, false)),
     ("dark", |app| tools(app, true)),
     ("limits", |app| settings_scenes::limits(app, false, 46)),

@@ -12,6 +12,7 @@ use talia_native_client::time::{Millis, age, working};
 
 use crate::app::{App, Main, Screen};
 use crate::composer;
+use crate::environments;
 use crate::icons;
 use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::settings_page;
@@ -108,6 +109,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
         )
         .children(shelves)
         .child(connection(look, &main.view.connection))
+        .child(environments::switcher(app, main, dark))
         .child(settings_page::footer(look))
 }
 
@@ -625,7 +627,7 @@ fn connection(look: &Look, state: &Connection) -> El {
                         }
                     }))
                     .child(button(look, "pair-again", "Pair again", |app, _| {
-                        app.pair_again();
+                        app.add_machine();
                     })),
             ),
         ),
@@ -633,7 +635,7 @@ fn connection(look: &Look, state: &Connection) -> El {
             "Not connected",
             reason,
             Some(if *pair_again {
-                button(look, "pair-again", "Pair again", |app, _| app.pair_again())
+                button(look, "pair-again", "Pair again", |app, _| app.add_machine())
             } else {
                 button(look, "retry", "Try now", |app, _| {
                     if let Some(main) = app.main_mut() {
