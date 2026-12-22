@@ -3,7 +3,7 @@
 //! (`tests/upstream/TaliaMcpForge.test.ts`), with the real log, engine and
 //! pull request service, and a local server in GitHub's place.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::ffi::OsString;
 use std::fs;
 use std::process::Command;
@@ -39,6 +39,9 @@ use crate::threads::NoClients;
 #[derive(Clone)]
 struct GitHub {
     replies: Arc<HashMap<String, Value>>,
+    /// The replies of the running call in the order upstream got them, for
+    /// what GitHub answers differently once something was written.
+    next: Arc<Mutex<HashMap<String, VecDeque<Value>>>>,
     asked: Arc<Mutex<Vec<String>>>,
     unknown: Arc<Mutex<Vec<String>>>,
 }
@@ -119,7 +122,14 @@ async fn answer(State(github): State<GitHub>, request: Request) -> Response {
     );
     let lock = PoisonError::into_inner;
     github.asked.lock().unwrap_or_else(lock).push(key.clone());
-    let Some(reply) = github.replies.get(&key) else {
+    let queued = {
+        let mut next = github.next.lock().unwrap_or_else(PoisonError::into_inner);
+        next.get_mut(&key).and_then(|replies| match replies.len() {
+            0 | 1 => replies.front().cloned(),
+            _ => replies.pop_front(),
+        })
+    };
+    let Some(reply) = queued.or_else(|| github.replies.get(&key).cloned()) else {
         github.unknown.lock().unwrap_or_else(lock).push(key);
         let mut missing = Response::new(Body::from("{\"message\":\"Not Found\"}"));
         *missing.status_mut() = axum::http::StatusCode::NOT_FOUND;
@@ -174,7 +184,12 @@ impl AgentPullRequests for Opener {
             return Err("Git manager failed in createPullRequest: This repository has no local branch x. Nothing was pushed.".to_owned());
         }
         let existing = input.title == "existing";
-        let number = if existing { 43 } else { 7 };
+        let number = match input.title.as_str() {
+            "existing" => 43,
+            "stacked" => 186,
+            "branched" => 195,
+            _ => 7,
+        };
         Ok(OpenedForAgent {
             created: !existing,
             url: (input.title != "unlisted")
@@ -258,6 +273,7 @@ async fn replay(name: &str, skipped: &[&str]) {
     }
     let github = GitHub {
         replies: Arc::new(replies),
+        next: Arc::default(),
         asked: Arc::default(),
         unknown: Arc::default(),
     };
@@ -327,8 +343,30 @@ async fn replay(name: &str, skipped: &[&str]) {
         // repository is held for an hour, which upstream's run is within.
         world.clock.advance(Duration::from_secs(120)).await;
         github.asked.lock().unwrap().clear();
+        let mut next: HashMap<String, VecDeque<Value>> = HashMap::new();
+        for at in call["github"].as_array().unwrap() {
+            let at = usize::try_from(at.as_u64().unwrap()).unwrap();
+            let reply = exchanges[at]["reply"].clone();
+            next.entry(keys[at].clone()).or_default().push_back(reply);
+        }
+        *github.next.lock().unwrap() = next;
         let params = json!({ "name": tool, "arguments": call["arguments"] });
-        let answer = world.ask(session, "tools/call", params).await;
+        let answer = world.ask(session, "tools/call", params);
+        tokio::pin!(answer);
+        // A merge of a stack that is pending is asked about after a wait.
+        let waits = |github: &GitHub| {
+            let asked = github.asked.lock().unwrap();
+            asked.iter().any(|key| key.starts_with("PUT "))
+        };
+        let answer = loop {
+            let merging = waits(&github);
+            tokio::select! {
+                biased;
+                answer = &mut answer => break answer,
+                () = tokio::task::yield_now(), if !merging => {}
+                () = world.clock.advance(Duration::from_millis(10)), if merging => {}
+            }
+        };
         let opened = std::mem::take(&mut *opener.0.lock().unwrap());
         let expected: Vec<Value> = call.get("opening").map(opening).into_iter().collect();
         if opened != expected {
@@ -414,4 +452,11 @@ async fn pull_requests_are_opened_listed_read_and_changed_as_upstream_does() {
     // upstream hides them.
     let skipped = ["without a remote", "without a remote by number"];
     replay("wire/forge-tools.json", &skipped).await;
+}
+
+/// Native stacks: what is pinned, in which order, what stops a merge and that
+/// nothing is sent twice.
+#[tokio::test]
+async fn a_stack_of_pull_requests_is_linked_and_merged_as_upstream_does() {
+    replay("wire/forge-stack.json", &[]).await;
 }

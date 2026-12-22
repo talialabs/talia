@@ -183,7 +183,11 @@ impl Shared {
     /// Readers hold what is no longer so of the pull request `input` names.
     async fn changed(&self, input: &Value, reason: &'static str) {
         let reference = serde_json::from_value::<PullRequestRef>(input.clone()).ok();
-        self.0.summaries.invalidate(reference.as_ref());
+        // A write on a stack changes pull requests it does not name.
+        let stack = !input["stackNumber"].is_null();
+        self.0
+            .summaries
+            .invalidate(reference.as_ref().filter(|_| !stack));
         self.0.listing.invalidate();
         let scope = match reference {
             Some(_) => Some(self.0.listing.scope_of_reference(input).await),
@@ -647,6 +651,15 @@ impl PullRequestActions for Shared {
             "activity" => listing.activity(&input).await,
             "diff" => listing.diff(&input).await,
             "stack" => listing.stack(&input).await,
+            "freshStack" => listing.fresh_stack(&input).await,
+            "linkStack" => {
+                let linked = listing.link_stack(&input).await?;
+                if !linked.is_null() {
+                    // Every layer's held stack is stale, not just this one's.
+                    self.changed(&input, "mutation").await;
+                }
+                Ok(linked)
+            }
             "artifacts" => listing.artifacts(&input).await,
             "threadComments" => listing.thread_comments(&input).await,
             "reviewerCandidates" => listing.choices(method, &input).await,

@@ -126,6 +126,17 @@ fn forge(detail: impl AsRef<str>) -> ToolError {
     failure("PullRequestForgeError", detail.as_ref())
 }
 
+/// `isHeadSha`: whether `expected` names `head`, as the full SHA or a hex
+/// prefix of at least 7 characters.
+fn names(expected: &str, head: &str) -> bool {
+    let wanted = expected.to_ascii_lowercase();
+    if wanted.len() >= 7 && wanted.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        head.to_ascii_lowercase().starts_with(&wanted)
+    } else {
+        head == expected
+    }
+}
+
 /// The message of a `PullRequestError` as upstream's classes write it.
 pub(super) fn message_of(error: &Value) -> String {
     let text = |key: &str| error[key].as_str();
@@ -698,13 +709,20 @@ impl ForgeTool {
         }
         self.link(&calling, &thread, &located.target).await?;
 
+        // Best effort: the PR is open either way, and a plain chain still
+        // merges layer by layer.
         let mut notes = Vec::new();
-        if input.get("stack") != Some(&Value::Bool(false))
-            && let Some(base) = &opened.stacked_on
-        {
-            notes.push(format!(
-                "Its base is {base}, not the default branch, and it was not put into a native stack, which this server cannot do yet."
-            ));
+        let mut stack = None;
+        if input.get("stack") != Some(&Value::Bool(false)) {
+            let reference = located.reference.clone();
+            match self.actions()?.pull_requests("linkStack", reference).await {
+                Ok(linked) if !linked.is_null() => stack = Some(linked),
+                Ok(_) => {}
+                Err(error) => notes.push(format!(
+                    "It is open, but not in a native stack: {}",
+                    message_of(&error)
+                )),
+            }
         }
         if opened.hooks_skipped {
             notes.push(HOOKS_SKIPPED.to_owned());
@@ -720,6 +738,14 @@ impl ForgeTool {
         let mut result = located.identity();
         result.insert("headBranch".to_owned(), opened.head.clone().into());
         result.insert("created".to_owned(), opened.created.into());
+        if let Some(stack) = stack {
+            let layers = stack["layers"].as_array().map_or(&[][..], Vec::as_slice);
+            let numbers: Vec<&Value> = layers.iter().map(|layer| &layer["number"]).collect();
+            result.insert(
+                "stack".to_owned(),
+                json!({ "number": stack["number"], "url": stack["url"], "numbers": numbers }),
+            );
+        }
         if !notes.is_empty() {
             result.insert("note".to_owned(), notes.join(" ").into());
         }
@@ -1329,13 +1355,10 @@ impl ForgeTool {
     ) -> Result<Value, ToolError> {
         self.writer(caller).await?;
         let located = self.locate(caller, input).await?;
-        // Whether there is a stack, upstream only knows after linking one, so
-        // nothing here may say that there is none.
-        if input.get("stack").and_then(Value::as_bool) == Some(true) {
-            return Err(forge(
-                "Merging a stack is not built on this server yet. Nothing was merged. Merge its PRs one by one, the lowest first.",
-            ));
-        }
+        let stack = match input.get("stack").and_then(Value::as_bool) {
+            Some(true) => Some(self.stack_scope(&located, input).await?),
+            _ => None,
+        };
         let auto = input.get("auto").and_then(Value::as_bool) == Some(true);
         let mut asked = located.with(json!({
             "action": if auto { "enable-auto-merge" } else { "merge" },
@@ -1343,6 +1366,9 @@ impl ForgeTool {
         }));
         if let Some(method) = id_argument(input, "method") {
             asked["mergeMethod"] = method.into();
+        }
+        if let (Some(asked), Some(Value::Object(stack))) = (asked.as_object_mut(), stack) {
+            asked.extend(stack);
         }
         self.ask("runAction", asked).await?;
         // The host has acted by now, so a failed read is not a failed merge: an
@@ -1372,6 +1398,54 @@ impl ForgeTool {
             }
         }
         Ok(Value::Object(result))
+    }
+
+    /// What merges a pull request together with the open ones below it
+    /// (`stackMergeScope`): the stack and the head of every layer that would
+    /// land, which the host refuses to merge past if one moved.
+    async fn stack_scope(
+        &self,
+        located: &Located,
+        input: &Map<String, Value>,
+    ) -> Result<Value, ToolError> {
+        let read = || self.ask("freshStack", located.reference.clone());
+        let mut stack = read().await?;
+        if stack.is_null() {
+            let linked = self.ask("linkStack", located.reference.clone()).await?;
+            if !linked.is_null() {
+                stack = read().await?;
+            }
+        }
+        let number = located.target.key.number;
+        let layers = stack["layers"].as_array().map_or(&[][..], Vec::as_slice);
+        let Some(end) = layers.iter().position(|layer| layer["number"] == number) else {
+            return Err(forge(format!(
+                "PR #{number} has no open PR below it to stack with, or this host has no native stacks. Merge it without stack."
+            )));
+        };
+        let expected = id_argument(input, "expectedHeadSha");
+        let mut heads = Vec::new();
+        for layer in &layers[..=end] {
+            if layer["state"] == "merged" {
+                continue;
+            }
+            let read = layer["headSha"].as_str();
+            let head = match expected {
+                Some(expected) if layer["number"] == number => Some(
+                    read.filter(|head| names(expected, head))
+                        .unwrap_or(expected),
+                ),
+                _ => read,
+            };
+            let Some(head) = head else {
+                return Err(forge(format!(
+                    "The host did not report PR #{}'s head, so the stack cannot be pinned. Try again.",
+                    layer["number"]
+                )));
+            };
+            heads.push(json!({ "number": layer["number"], "headSha": head }));
+        }
+        Ok(json!({ "stackNumber": stack["number"], "expectedStackHeads": heads }))
     }
 
     async fn update(

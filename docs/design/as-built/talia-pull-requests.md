@@ -67,7 +67,14 @@ it asked GitHub and answered; `cargo test` replays that against a fake GitHub. T
 
 `check_logs.rs` reads the logs of failed checks and re-runs them (`checkLogs`, `rerunChecks`), and `merge_message.rs` takes coding agents' credits out of a merge commit's message (`removeAgentCredits`, compared with upstream's own on `tests/upstream/expected/merge_message.json`). Only the agents' tools and the web app's `runAction` reach them.
 
+`stack.rs` puts a pull request into a native GitHub stack (`linkStack`) and merges, arms or
+disarms one as a whole (`runAction` with `stackNumber`). Layers that have landed are left out,
+the others must have the heads the caller saw, and GitHub gets one request for all of them.
+
 ## Missing, against `PullRequestService.ts`
+
+- Rebasing a stack (`update-branch` with `stackNumber`, upstream's `cascadeRebaseStack`) is
+  refused.
 
 - A held detail is not answered at once while a new one is read behind it (`allowStale`): talia
   waits for the read, and gives the last one seen only when it fails or meets a rate limit.

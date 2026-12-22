@@ -23,6 +23,7 @@ mod publish;
 mod refresh;
 mod settlement;
 mod signin;
+mod stack;
 mod stats;
 mod summary;
 mod talk;

@@ -138,8 +138,8 @@ The path through a running server with the scripted agent is `first_turn/thread_
 - The conversation is read as the web app reads it, so GitHub is asked for more than upstream's lighter read asks; the answer is the same.
 - A read does not first refresh a pull request after a push of the checkout, as `pullRequestRead` of `GitManager` does.
 - A project on no forge is listed these tools, where upstream hides them (see forge detection below).
-- A merge with `stack` is refused: talia cannot merge a stack. `read_pull_request_guide` and `write_pull_request_guides` are not built (there is no guide service).
-- `pull_request_create` does not join the new pull request to a native stack (`linkStack`), so a result never has `stack`; a request opened on another branch than the default says so in `note`.
+- `read_pull_request_guide` and `write_pull_request_guides` are not built (there is no guide service).
+- A merge with `stack` reads the stack afresh (linking the branch chain first where there is none), pins the head of every open layer up to the target and sends one request; `pull_request_create` links the new pull request the same way. `it::forge` replays `wire/forge-stack.json` for both. GitHub only: a project on another host is told there are no native stacks.
 - A merge takes agents' credits out of the commit message when `removeAgentCreditsOnMerge` is on, from the tool and the web app alike.
 - `ci_rerun` reopens the checks of the thread's watches, so a rerun is reported again.
 - `watch_pull_request` and `unwatch_pull_request` are `set_watching` in `tools/pull_requests.rs` (`PullRequestWatchService`); `it::watch` holds upstream's cases of it, the watching itself is `talia-pull-requests`.
