@@ -349,7 +349,9 @@ const methods = {
     writeFileSync(file(session), JSON.stringify({ prompts: 0 }));
     return { sessionId: session, ...setup() };
   },
-  "session/resume": ({ sessionId }) => {
+  "session/resume": async ({ sessionId }) => {
+    // Held back while a scenario asks, so that it can watch what follows.
+    while (existsSync(`${logFile}.hold-resume`)) await delay(10);
     if (!existsSync(file(sessionId))) throw { code: -32602, message: `Session not found: ${sessionId}` };
     session = sessionId;
     return setup();

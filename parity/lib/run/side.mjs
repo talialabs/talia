@@ -1,6 +1,6 @@
 // One scenario played against one server: the `t` a scenario file is written
 // against, and the records it leaves to be compared.
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { claudeLog, codexLog, stateRecords } from "./state.mjs";
@@ -217,6 +217,12 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
     releaseCodex: () => writeFileSync(`${sandbox.codexLog}.go`, ""),
     /** Lets the fake `agy` take the step it holds back. */
     releaseAgy: (step) => writeFileSync(`${sandbox.claudeLog}.${step}`, ""),
+    /** Keeps the fake `agy` from reopening a session while `held`. */
+    holdAgyResume: (held) => {
+      const flag = `${sandbox.claudeLog}.hold-resume`;
+      if (held) writeFileSync(flag, "");
+      else rmSync(flag, { force: true });
+    },
 
     /**
      * How a `claude` for a thread starts from now on: it `hangs` while it

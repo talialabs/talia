@@ -8,15 +8,24 @@ import { openThread, sendMessage, turnEnds, watchThread } from "./shared/flows.m
 /** The prompts that have asked to carry on. */
 const carryOns = (t) => t.claudeLog().filter((entry) => entry.prompt?.includes("Continue where you left off")).length;
 
+/** How often `agy` was asked to reopen a session. */
+const reopens = (t) => t.claudeLog().filter((entry) => entry.method === "session/resume" || entry.method === "session/load").length;
+
 /** A turn that does not end by itself, cut off by a restart and carried on. */
 async function cutOff(t, threadId, thread, { name, text, restart, run }) {
   await sendMessage(t, threadId, name, text);
   await t.claudeReceived((entry) => entry.prompt?.includes(text), `the prompt of ${name}`);
   await t.settle(2000);
   await thread.close();
+  // The server carries on as it starts. It is held where it reopens the session
+  // until the thread is watched, so that every run sees the same from there on.
+  t.holdAgyResume(true);
   await t.restart();
   await t.connect(`reconnect ${restart}`);
+  await t.claudeReceived(() => reopens(t) >= restart, "the reopening");
+  await t.settle(2000);
   const again = await watchThread(t, threadId, `thread after restart ${restart}`);
+  t.holdAgyResume(false);
   await t.claudeReceived(() => carryOns(t) >= restart, "the prompt that carries on");
   await turnEnds(again, "completed", run);
   await t.settle(2000);
