@@ -9,6 +9,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value, json};
 use talia_app::{Feature, Registry};
 use talia_kernel::DelegatedTasks;
+use tokio::sync::OnceCell;
 
 use self::access::Services;
 use self::tasks::{Task, TaskTool};
@@ -28,6 +29,8 @@ impl Feature for AgentToolsFeature {
         let services = Arc::new(Services {
             store: app.needs(),
             env: app.needs(),
+            options: app.needs(),
+            environment_id: OnceCell::new(),
         });
 
         let tasks = app.wants::<dyn DelegatedTasks>();

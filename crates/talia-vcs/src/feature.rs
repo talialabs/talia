@@ -7,13 +7,16 @@ use std::sync::{Arc, LazyLock};
 use async_trait::async_trait;
 use talia_app::{Feature, Need, Registry, ServerOptions};
 use talia_git::{GitDriver, GitSettings};
-use talia_kernel::{Cause, Env, SettingsReader, VcsStatusRefresh};
+use talia_kernel::{
+    Cause, Env, SettingsReader, VcsStatusRefresh, WorkspaceHolds, WorktreeLaunches,
+};
 use talia_store::Store;
 
 use crate::broadcaster::Broadcaster;
 use crate::leases::Leases;
 use crate::rpc;
 use crate::settings::ServerPolicy;
+use crate::setup::Setups;
 use crate::workflow::Workflow;
 
 /// What the methods work with, once per server.
@@ -22,6 +25,8 @@ pub(crate) struct Services {
     pub broadcaster: Broadcaster,
     pub leases: Arc<Leases>,
     pub store: Store,
+    pub setups: Setups,
+    pub env: Env,
     pub settings: Arc<dyn SettingsReader>,
     /// Where new worktrees go unless the settings say otherwise.
     pub worktrees: PathBuf,
@@ -84,6 +89,8 @@ impl Needs {
             broadcaster,
             leases,
             store,
+            setups: Setups::new(env.as_ref().clone()),
+            env: env.as_ref().clone(),
             settings: Arc::clone(self.settings.get()),
             worktrees: base.join("worktrees"),
             home,
@@ -126,6 +133,8 @@ impl Feature for VcsFeature {
         };
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
         app.provides::<dyn VcsStatusRefresh>(Arc::new(services.clone()));
+        app.provides::<dyn WorkspaceHolds>(Arc::new(services.clone()));
+        app.provides::<dyn WorktreeLaunches>(Arc::new(services.clone()));
         rpc::register(app, &services);
     }
 }

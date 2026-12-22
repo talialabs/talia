@@ -9,3 +9,4 @@ mod refuse;
 mod run;
 mod sessions;
 mod stored;
+mod worktree;

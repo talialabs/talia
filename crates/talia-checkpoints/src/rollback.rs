@@ -82,9 +82,9 @@ pub enum RollbackError {
         found: ProviderDriverKind,
     },
     #[error(transparent)]
-    Adapter(#[from] AdapterError),
+    Adapter(#[from] Box<AdapterError>),
     #[error(transparent)]
-    Session(#[from] SessionError),
+    Session(#[from] Box<SessionError>),
     #[error(transparent)]
     Restore(#[from] RestoreError),
     #[error(transparent)]
@@ -251,7 +251,7 @@ impl RollbackEffect {
             item_identity_v2: metadata
                 .is_some_and(|metadata| metadata.item_identity_version.flatten().is_some()),
         });
-        let session = session.await?;
+        let session = session.await.map_err(Box::new)?;
         // Turns taken back earlier stay in the history of the thread, but the
         // agent does not know them any more.
         let is_there = |turn: &&ProviderTurn| {
@@ -269,7 +269,7 @@ impl RollbackEffect {
             target,
             turns,
         });
-        Ok(rolled_back.await?.provider_thread)
+        Ok(rolled_back.await.map_err(Box::new)?.provider_thread)
     }
 
     async fn run(

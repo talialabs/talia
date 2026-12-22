@@ -4,7 +4,10 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use talia_contracts::{OrchestrationV2ProviderSessionStatus, OrchestrationV2ProviderThreadStatus};
+use talia_contracts::{
+    OrchestrationV2ProviderSessionStatus, OrchestrationV2ProviderThreadStatus,
+    OrchestrationV2TurnItemStatus,
+};
 use talia_kernel::*;
 use talia_model::*;
 use talia_provider::*;
@@ -83,11 +86,21 @@ impl Pump {
             return Ok(());
         }
         let event = match event {
-            // Live command output and suggested prompts have no receiver yet.
-            AdapterEvent::CommandOutput { .. } => {
+            // Live output bypasses storage and subscribers, so that a flood of
+            // it cannot delay the run's events.
+            AdapterEvent::CommandOutput {
+                thread,
+                item,
+                chunk,
+                replace,
+            } => {
                 self.inner.touch_pinned(&self.live);
+                if let Some(output) = self.inner.deps.command_output.get() {
+                    output.append(&thread, &item, &chunk, replace);
+                }
                 return Ok(());
             }
+            // Suggested prompts have no receiver yet.
             AdapterEvent::PromptSuggestion { .. } => return Ok(()),
             // The process of a turn can end under a live session, after the
             // last event of the run. Stored after a release too.
@@ -105,6 +118,7 @@ impl Pump {
             }
             event => retries.track(event),
         };
+        self.finish_output(&event);
         let (inner, live) = (&self.inner, &self.live);
         // Its other fields change by themselves, also while nobody uses it.
         let mut is_activity = true;
@@ -143,6 +157,18 @@ impl Pump {
             inner.agent_reported(live);
         }
         Ok(())
+    }
+
+    /// The tail of a command that is over is kept only for a short while.
+    fn finish_output(&self, event: &AdapterEvent) {
+        use OrchestrationV2TurnItemStatus::{Pending, Running, Waiting};
+        if let Some(output) = self.inner.deps.command_output.get()
+            && let AdapterEvent::TurnItemUpdated { item, .. } = event
+            && let TurnItem::CommandExecution(command) = &**item
+            && !matches!(command.status, Pending | Running | Waiting)
+        {
+            output.finish(&command.thread_id, &command.id);
+        }
     }
 
     /// A failure only costs a status in the thread, so the session goes on.

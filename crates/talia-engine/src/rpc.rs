@@ -41,6 +41,13 @@ impl DispatchCommand {
         };
         match done {
             Ok(done) => Ok(json!({ "sequence": done.sequence })),
+            // Upstream passes this one on as it is.
+            Err(error @ DispatchError::ProvidersManageRequired) => Err(RpcError::Fail(json!({
+                "_tag": "EnvironmentAuthorizationError",
+                "message": error.to_string(),
+                "requiredScope": "orchestration:operate",
+                "requiredPermission": "providers:manage",
+            }))),
             Err(error) => Err(fail(&text::as_upstream(&known, error))),
         }
     }

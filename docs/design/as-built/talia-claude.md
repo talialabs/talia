@@ -69,7 +69,10 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   keeps no list of background tasks yet: its end does not wake the thread.
 - Answered with a plain error: compaction, fork, snapshots.
   Elicitations are cancelled.
-- Not there at all: MCP servers for the CLI, agent feedback and the hook for
+- The CLI gets this server's MCP server and the user's (`mcp.rs`). The gateway, the
+  report of servers that failed to start and the Stop hook for delegated tasks are
+  missing (`talia-mcp.md`).
+- Not there at all: agent feedback and the hook for
   subagents, idle and background compaction, Chrome, turns that
   a background task starts, the text taken out of attachments, the downloaded
   model manifest and cloud model ids (`withClaudeCodeModelRoutes`), the check

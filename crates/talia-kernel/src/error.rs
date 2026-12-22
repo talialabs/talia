@@ -52,6 +52,25 @@ pub enum DispatchError {
         #[source]
         cause: Option<Cause>,
     },
+    /// The uploaded files of a command could not be made the thread's
+    /// (`AttachmentClaimError`).
+    #[error("{message}")]
+    Attachment {
+        message: String,
+        #[source]
+        cause: Option<Cause>,
+    },
+    /// Only the thread's records show that the command needs
+    /// `providers:manage`, which the caller lacks
+    /// (`EnvironmentAuthorizationError`).
+    #[error("The authenticated token is missing required scope: providers:manage.")]
+    ProvidersManageRequired,
+    /// `ThreadManagementProviderInstanceDisabledError`
+    #[error("Provider instance \"{instance_id}\" is disabled for project {project_id}.")]
+    ProviderDisabled {
+        instance_id: ProviderInstanceId,
+        project_id: ProjectId,
+    },
     #[error(
         "This subagent is run by its provider and cannot take messages. Message the parent thread instead."
     )]

@@ -54,10 +54,6 @@ fn values() -> Vec<(&'static str, Value)> {
         ),
         ("tools.agentMcpServers", json!({ "servers": [] })),
         (
-            "projects.searchContents",
-            json!({ "matches": [], "truncated": false }),
-        ),
-        (
             "orchestration.getArchivedShellSnapshot",
             json!({ "schemaVersion": 2, "snapshotSequence": 0, "projects": [], "threads": [] }),
         ),
@@ -77,7 +73,7 @@ fn values() -> Vec<(&'static str, Value)> {
 }
 
 /// What each stream says before it falls silent.
-fn streams() -> [(&'static str, Value); 7] {
+fn streams() -> [(&'static str, Value); 6] {
     [
         (
             "orchestration.subscribeShell",
@@ -100,10 +96,6 @@ fn streams() -> [(&'static str, Value); 7] {
             }]),
         ),
         ("subscribeProjectClones", json!([[]])),
-        (
-            "subscribeTerminalMetadata",
-            json!([{ "type": "snapshot", "terminals": [], "managerId": NO_EPOCH }]),
-        ),
         (
             "scheduledTasks.subscribe",
             json!([{ "tasks": [], "timeZone": "UTC" }]),

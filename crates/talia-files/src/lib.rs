@@ -3,12 +3,20 @@
 //! workspace/` answers them.
 
 mod browse;
+mod directory;
+mod entries;
+mod entries_errors;
 mod errno;
 mod file_errors;
+mod git;
 mod host;
 mod internal_paths;
+mod metadata;
+mod mime;
+mod nested;
 mod node_path;
 mod read;
+mod search;
 mod workspace_paths;
 
 use std::sync::Arc;
@@ -19,7 +27,9 @@ use talia_kernel::Env;
 use tokio::sync::Semaphore;
 
 use crate::errno::lossy;
+use crate::git::Git;
 use crate::internal_paths::Internal;
+use crate::search::{ContentQuery, ContentResult, Indexes, Kind};
 
 /// What the requests are answered from.
 pub struct Files {
@@ -30,6 +40,8 @@ pub struct Files {
     process_cwd: String,
     reads: Arc<Semaphore>,
     links: Arc<Semaphore>,
+    git: Git,
+    indexes: Indexes,
 }
 
 impl Files {
@@ -41,6 +53,8 @@ impl Files {
         process_cwd: String,
     ) -> Arc<Self> {
         Arc::new(Self {
+            git: Git::new(env.clone(), options.clone()),
+            indexes: Indexes::default(),
             env,
             options,
             home,
@@ -50,14 +64,8 @@ impl Files {
         })
     }
 
-    /// `projects.readFile`, with the payload as the server decoded it.
-    pub async fn read_file(&self, payload: &Value) -> Result<Value, RpcError> {
-        let request = read::Request {
-            cwd: text(payload, "cwd")?,
-            path: text(payload, "relativePath")?,
-            allow_missing: payload["allowMissing"] == Value::Bool(true),
-        };
-        let reader = read::Reader {
+    fn reader(&self) -> read::Reader {
+        read::Reader {
             clock: Arc::clone(&self.env.get().clock),
             home: self.home.clone(),
             internal: Internal {
@@ -65,11 +73,127 @@ impl Files {
                 process_cwd: self.process_cwd.clone(),
             },
             lanes: Arc::clone(&self.reads),
+        }
+    }
+
+    /// `projects.readFile`, with the payload as the server decoded it.
+    pub async fn read_file(&self, payload: &Value) -> Result<Value, RpcError> {
+        let request = read::Request {
+            cwd: text(payload, "cwd")?,
+            path: text(payload, "relativePath")?,
+            allow_missing: payload["allowMissing"] == Value::Bool(true),
         };
         let (cwd, path) = (request.cwd.clone(), request.path.clone());
-        read::read_file(reader, request).await.map_err(|error| {
-            RpcError::Fail(error.wire("ProjectReadFileError", "read", &cwd, &path))
-        })
+        read::read_file(self.reader(), request)
+            .await
+            .map_err(|error| {
+                RpcError::Fail(error.wire("ProjectReadFileError", "read", &cwd, &path))
+            })
+    }
+
+    /// `projects.searchEntries`.
+    pub async fn search_entries(&self, payload: &Value) -> Result<Value, RpcError> {
+        let cwd = text(payload, "cwd")?;
+        let query = text(payload, "query")?;
+        let limit = payload["limit"]
+            .as_u64()
+            .ok_or_else(|| RpcError::Die("Missing integer field 'limit'".to_owned()))?;
+        let search = entries::Search {
+            cwd: cwd.clone(),
+            query: query.clone(),
+            limit: usize::try_from(limit).unwrap_or(usize::MAX),
+            kind: match payload["kind"].as_str() {
+                Some("file") => Some(Kind::File),
+                Some("directory") => Some(Kind::Directory),
+                _ => None,
+            },
+            image_only: payload["imageOnly"] == Value::Bool(true),
+        };
+        self.search(search)
+            .await
+            .map(|found| found.wire())
+            .map_err(|error| {
+                RpcError::Fail(error.search_wire(
+                    "ProjectSearchEntriesError",
+                    "entries",
+                    &cwd,
+                    &query,
+                    limit,
+                ))
+            })
+    }
+
+    /// `projects.searchContents`.
+    pub async fn search_contents(&self, payload: &Value) -> Result<Value, RpcError> {
+        self.contents(payload, true).await
+    }
+
+    /// The same, answered as while the content index is still being built.
+    #[doc(hidden)]
+    pub async fn search_contents_before_index(&self, payload: &Value) -> Result<Value, RpcError> {
+        self.contents(payload, false).await
+    }
+
+    /// Whether content searches of `cwd` are answered from the index yet.
+    #[doc(hidden)]
+    pub async fn content_index_ready(&self, cwd: &str) -> bool {
+        self.content_ready(cwd).await
+    }
+
+    async fn contents(&self, payload: &Value, use_index: bool) -> Result<Value, RpcError> {
+        let cwd = text(payload, "cwd")?;
+        let limit = payload["limit"]
+            .as_u64()
+            .ok_or_else(|| RpcError::Die("Missing integer field 'limit'".to_owned()))?;
+        let query = ContentQuery {
+            query: text(payload, "query")?,
+            limit: usize::try_from(limit).unwrap_or(usize::MAX),
+            case_sensitive: payload["caseSensitive"] == Value::Bool(true),
+            whole_word: payload["wholeWord"] == Value::Bool(true),
+            use_regex: payload["useRegex"] == Value::Bool(true),
+        };
+        self.search_in_files(&cwd, &query, use_index)
+            .await
+            .map(ContentResult::wire)
+            .map_err(|error| {
+                RpcError::Fail(error.search_wire(
+                    "ProjectSearchContentsError",
+                    "contents",
+                    &cwd,
+                    &query.query,
+                    limit,
+                ))
+            })
+    }
+
+    /// `projects.listEntries`.
+    pub async fn list_entries(&self, payload: &Value) -> Result<Value, RpcError> {
+        let cwd = text(payload, "cwd")?;
+        let directory = payload["directoryPath"].as_str().map(str::to_owned);
+        self.list(&cwd, directory)
+            .await
+            .map_err(|error| RpcError::Fail(error.list_wire(&cwd)))
+    }
+
+    /// `projects.listIgnoredFiles`.
+    pub async fn list_ignored_files(&self, payload: &Value) -> Result<Value, RpcError> {
+        let cwd = text(payload, "cwd")?;
+        let query = payload["query"].as_str().unwrap_or_default();
+        self.list_ignored(&cwd, query)
+            .await
+            .map_err(|error| RpcError::Fail(error.list_wire(&cwd)))
+    }
+
+    /// `filesystem.getMetadata`.
+    pub async fn get_metadata(&self, payload: &Value) -> Result<Value, RpcError> {
+        let paths = payload["paths"]
+            .as_array()
+            .ok_or_else(|| RpcError::Die("Missing array field 'paths'".to_owned()))?
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect();
+        Ok(metadata::get_metadata(self.reader(), paths).await)
     }
 
     /// `filesystem.browse`.
@@ -122,6 +246,31 @@ impl Feature for FilesFeature {
         app.unary("projects.readFile", move |request: RpcRequest| {
             let files = Arc::clone(&service);
             async move { files.read_file(&request.payload).await }
+        });
+        let service = Arc::clone(&files);
+        app.unary("projects.searchEntries", move |request: RpcRequest| {
+            let files = Arc::clone(&service);
+            async move { files.search_entries(&request.payload).await }
+        });
+        let service = Arc::clone(&files);
+        app.unary("projects.searchContents", move |request: RpcRequest| {
+            let files = Arc::clone(&service);
+            async move { files.search_contents(&request.payload).await }
+        });
+        let service = Arc::clone(&files);
+        app.unary("projects.listEntries", move |request: RpcRequest| {
+            let files = Arc::clone(&service);
+            async move { files.list_entries(&request.payload).await }
+        });
+        let service = Arc::clone(&files);
+        app.unary("projects.listIgnoredFiles", move |request: RpcRequest| {
+            let files = Arc::clone(&service);
+            async move { files.list_ignored_files(&request.payload).await }
+        });
+        let service = Arc::clone(&files);
+        app.unary("filesystem.getMetadata", move |request: RpcRequest| {
+            let files = Arc::clone(&service);
+            async move { files.get_metadata(&request.payload).await }
         });
         app.unary("filesystem.browse", move |request: RpcRequest| {
             let files = Arc::clone(&files);
