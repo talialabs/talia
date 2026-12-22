@@ -17,6 +17,7 @@ mod remote;
 mod repository;
 mod settlement;
 mod summary;
+mod talk;
 
 pub use branch::BranchLookup;
 pub use clone::Repositories;

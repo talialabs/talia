@@ -1,5 +1,5 @@
 //! Acting on a pull request: `pullRequests.runAction`, `comment`,
-//! `submitReview` and `update` on GitHub.
+//! `submitReview`, `update` and the writes of `talk` on GitHub.
 
 use serde_json::{Map, Value, json};
 
@@ -22,10 +22,10 @@ fn document(name: &str) -> &'static str {
 }
 
 /// Why an action did not happen.
-struct Refused(Value);
+pub(crate) struct Refused(pub(crate) Value);
 
 impl Refused {
-    fn say(operation: &str, detail: impl Into<String>) -> Self {
+    pub(crate) fn say(operation: &str, detail: impl Into<String>) -> Self {
         Self(json!({
             "_tag": "PullRequestOperationError",
             "operation": operation,
@@ -35,7 +35,7 @@ impl Refused {
 }
 
 /// The failure of a request to GitHub as the action's error.
-fn refused(operation: &str) -> impl Fn(GitHubError) -> Refused {
+pub(crate) fn refused(operation: &str) -> impl Fn(GitHubError) -> Refused {
     move |error| {
         let mut wire = ReadFailure::from(error).wire();
         if wire["_tag"] == "PullRequestOperationError" {
@@ -46,9 +46,26 @@ fn refused(operation: &str) -> impl Fn(GitHubError) -> Refused {
 }
 
 /// What the viewer may do here.
-struct Viewer {
+pub(crate) struct Viewer {
     actions: Vec<&'static str>,
-    authored: bool,
+    pub(crate) authored: bool,
+    pub(crate) writes: bool,
+    /// May change labels.
+    pub(crate) triages: bool,
+}
+
+/// What upstream refuses before it looks for the project.
+fn blank(method: &str, input: &Value) -> Result<(), Refused> {
+    let detail = match method {
+        "comment" | "updateComment" => "A comment cannot be empty.",
+        "replyToThread" => "A reply cannot be empty.",
+        _ => return Ok(()),
+    };
+    let body = input["body"].as_str().unwrap_or_default();
+    if talia_prims::js::trim(body).is_empty() {
+        return Err(Refused::say(method, detail));
+    }
+    Ok(())
 }
 
 fn access_refusal(action: &str) -> &'static str {
@@ -83,18 +100,36 @@ fn access_refusal(action: &str) -> &'static str {
     }
 }
 
-struct Target<'a> {
-    repository: Repository,
-    owner: String,
-    name: String,
-    number: u64,
-    operation: &'a str,
+pub(crate) struct Target<'a> {
+    pub(crate) repository: Repository,
+    pub(crate) owner: String,
+    pub(crate) name: String,
+    pub(crate) number: u64,
+    pub(crate) operation: &'a str,
+}
+
+impl<'a> Target<'a> {
+    fn new(method: &'a str, repository: Repository, input: &Value) -> Result<Self, Refused> {
+        let (owner, name) = repository
+            .name
+            .split_once('/')
+            .map(|(owner, name)| (owner.to_owned(), name.to_owned()))
+            .ok_or_else(|| Refused::say(method, "The repository name is not valid."))?;
+        Ok(Self {
+            owner,
+            name,
+            number: input["number"].as_u64().unwrap_or_default(),
+            operation: method,
+            repository,
+        })
+    }
 }
 
 impl Listing {
-    /// Upstream's `pullRequests.runAction`, `comment`, `submitReview` or
-    /// `update`, by the method's last word. Answers the project's folder.
+    /// A write of upstream's `pullRequests.*`, by the method's last word.
+    /// Answers the project's folder.
     pub async fn act(&self, method: &str, input: &Value) -> Result<String, Value> {
+        blank(method, input).map_err(|refused| refused.0)?;
         let repository = self.addressed(input).await?;
         let root = repository.root.clone();
         let done = self.acted(method, repository, input).await;
@@ -107,27 +142,34 @@ impl Listing {
         repository: Repository,
         input: &Value,
     ) -> Result<(), Refused> {
-        let (owner, name) = repository
-            .name
-            .split_once('/')
-            .map(|(owner, name)| (owner.to_owned(), name.to_owned()))
-            .ok_or_else(|| Refused::say(method, "The repository name is not valid."))?;
-        let target = Target {
-            owner,
-            name,
-            number: input["number"].as_u64().unwrap_or_default(),
-            operation: method,
-            repository,
-        };
+        let target = Target::new(method, repository, input)?;
         match method {
             "comment" => self.post_comment(&target, input).await,
             "submitReview" => self.review(&target, input).await,
             "update" => self.rewrite(&target, input).await,
-            _ => self.run(&target, input).await,
+            "runAction" => self.run(&target, input).await,
+            "replyToThread" => self.reply(&target, input).await,
+            "setThreadResolution" => self.resolve(&target, input).await,
+            "setReaction" => self.react(&target, input).await,
+            "updateComment" => self.edit_comment(&target, input).await,
+            "setLabels" => self.label(&target, input).await,
+            "requestReviewers" => self.ask_review(&target, input).await,
+            _ => Err(Refused::say(method, "This action is not supported.")),
         }
     }
 
-    async fn send(
+    /// `labelCandidates` or `reviewerCandidates`, which only read.
+    pub async fn choices(&self, method: &str, input: &Value) -> Result<Value, Value> {
+        let repository = self.addressed(input).await?;
+        let listed = match Target::new(method, repository, input) {
+            Ok(target) if method == "labelCandidates" => self.label_choices(&target).await,
+            Ok(target) => self.reviewer_choices(&target, input).await,
+            Err(refused) => Err(refused),
+        };
+        listed.map_err(|refused| refused.0)
+    }
+
+    pub(crate) async fn send(
         &self,
         target: &Target<'_>,
         name: &str,
@@ -148,7 +190,12 @@ impl Listing {
     }
 
     /// A query about the pull request itself, which has to be there.
-    async fn about(&self, target: &Target<'_>, name: &str, extra: Value) -> Result<Value, Refused> {
+    pub(crate) async fn about(
+        &self,
+        target: &Target<'_>,
+        name: &str,
+        extra: Value,
+    ) -> Result<Value, Refused> {
         let mut variables = Map::new();
         variables.insert("owner".to_owned(), json!(target.owner));
         variables.insert("name".to_owned(), json!(target.name));
@@ -171,12 +218,12 @@ impl Listing {
         Ok(repository)
     }
 
-    async fn node_id(&self, target: &Target<'_>) -> Result<Value, Refused> {
+    pub(crate) async fn node_id(&self, target: &Target<'_>) -> Result<Value, Refused> {
         let found = self.about(target, "PullRequestNodeId", Value::Null).await?;
         Ok(found["pullRequest"]["id"].clone())
     }
 
-    async fn access(&self, target: &Target<'_>) -> Result<Viewer, Refused> {
+    pub(crate) async fn access(&self, target: &Target<'_>) -> Result<Viewer, Refused> {
         let found = self.about(target, "ViewerPermissions", Value::Null).await?;
         let pr = &found["pullRequest"];
         let writes = can_write(&found["viewerPermission"], &[]);
@@ -190,16 +237,19 @@ impl Listing {
                 false,
             ),
             authored: pr["viewerDidAuthor"] == true,
+            writes,
+            triages: can_write(&found["viewerPermission"], &["TRIAGE"]),
         })
     }
 
-    async fn rest_post(
+    pub(crate) async fn rest_write(
         &self,
         target: &Target<'_>,
+        method: Method,
         path: String,
         body: Option<Value>,
     ) -> Result<(), Refused> {
-        let mut request = RestRequest::new(Method::POST, path);
+        let mut request = RestRequest::new(method, path);
         request.body = body;
         let context = Context::new(&target.repository.host, target.operation).interactive(true);
         let sent = self.github.rest(&context, request).await;
@@ -239,9 +289,6 @@ impl Listing {
 
     async fn post_comment(&self, target: &Target<'_>, input: &Value) -> Result<(), Refused> {
         let body = input["body"].as_str().unwrap_or_default();
-        if talia_prims::js::trim(body).is_empty() {
-            return Err(Refused::say("comment", "A comment cannot be empty."));
-        }
         self.access(target).await?;
         let id = self.node_id(target).await?;
         let variables = json!({ "subjectId": id, "body": body });
@@ -303,7 +350,7 @@ impl Listing {
             "repos/{}/pulls/{}/reviews",
             target.repository.name, target.number
         );
-        self.rest_post(target, path, Some(Value::Object(submission)))
+        self.rest_write(target, Method::POST, path, Some(Value::Object(submission)))
             .await
     }
 
@@ -577,7 +624,7 @@ impl Listing {
                 "repos/{}/actions/runs/{}/approve",
                 target.repository.name, run.id
             );
-            self.rest_post(target, path, None).await?;
+            self.rest_write(target, Method::POST, path, None).await?;
         }
         Ok(())
     }
