@@ -1,0 +1,1124 @@
+{
+ "name": "guest-send-own-words",
+ "now": "1970-01-01T00:00:01.000Z",
+ "providers": {
+  "claudeAgent": {
+   "driver": "claudeAgent",
+   "capabilities": {
+    "sessions": {
+     "supportsMultipleProviderThreadsPerSession": false,
+     "supportsModelSwitchInSession": true,
+     "supportsProviderSwitchingViaHandoff": true,
+     "supportsRuntimeModeSwitchInSession": false,
+     "pendingRequestsSurviveRestart": false
+    },
+    "threads": {
+     "canCreateEmptyThread": true,
+     "canReadThreadSnapshot": false,
+     "canRollbackThread": true,
+     "canForkThread": true,
+     "canForkFromTurn": true,
+     "canForkWhileSourceRunning": true,
+     "canForkFromSubagentThread": false,
+     "exposesNativeThreadId": true
+    },
+    "turns": {
+     "exposesNativeTurnId": false,
+     "emitsTurnStarted": true,
+     "emitsTurnCompleted": true,
+     "supportsInterrupt": true,
+     "supportsNativeResume": true,
+     "supportsActiveSteering": true,
+     "activeSteeringInterruptsTools": false,
+     "activeSteeringDuringCompaction": true,
+     "supportsSteeringByInterruptRestart": false,
+     "supportsQueuedMessages": true,
+     "terminalStatusQuality": "strong"
+    },
+    "streaming": {
+     "streamsAssistantText": true,
+     "streamsReasoning": true,
+     "streamsToolOutput": false,
+     "streamsPlanText": false,
+     "emitsMessageCompleted": true
+    },
+    "tools": {
+     "exposesToolItemIds": true,
+     "emitsToolStarted": true,
+     "emitsToolCompleted": true,
+     "emitsToolOutput": true,
+     "supportsMcpTools": true,
+     "supportsDynamicToolCallbacks": true,
+     "supportsBackgroundWait": true
+    },
+    "approvals": {
+     "supportsCommandApproval": true,
+     "supportsFileReadApproval": true,
+     "supportsFileChangeApproval": true,
+     "supportsApplyPatchApproval": false,
+     "approvalsHaveNativeRequestIds": true,
+     "approvalCallbacksAreLiveOnly": true,
+     "approvalsCanOriginateFromSubagents": false
+    },
+    "planning": {
+     "emitsPlanUpdated": true,
+     "emitsTodoList": true,
+     "emitsProposedPlan": true,
+     "supportsStructuredQuestions": true,
+     "planDeltasHaveItemIds": false
+    },
+    "subagents": {
+     "supportsSubagents": true,
+     "exposesSubagentThreadIds": false,
+     "emitsSubagentLifecycle": true,
+     "canWaitForSubagents": false,
+     "canCloseSubagents": false,
+     "canForkSubagentThread": false
+    },
+    "context": {
+     "acceptsSystemContext": true,
+     "acceptsDeveloperContext": true,
+     "acceptsSyntheticUserContext": true,
+     "canGenerateSummaries": true,
+     "canConsumeHandoffSummaries": true,
+     "supportsDeltaHandoff": true,
+     "supportsFullThreadHandoff": true,
+     "maxRecommendedHandoffChars": null
+    },
+    "checkpointing": {
+     "appCanCheckpointFilesystem": true,
+     "supportsNestedCheckpointScopes": true,
+     "providerCanRollbackConversation": true,
+     "providerRollbackReturnsSnapshot": true,
+     "providerCanReadConversationSnapshot": false
+    },
+    "identity": {
+     "nativeThreadIds": "strong",
+     "nativeTurnIds": "weak",
+     "nativeItemIds": "strong",
+     "nativeRequestIds": "strong"
+    },
+    "runtimePolicy": {
+     "enforcement": "native"
+    }
+   }
+  }
+ },
+ "command": {
+  "type": "message.dispatch",
+  "commandId": "command:message:2",
+  "threadId": "thread:message",
+  "messageId": "message:2",
+  "text": "Other words",
+  "attachments": [],
+  "dispatchMode": {
+   "type": "start_immediately"
+  },
+  "createdBy": "user",
+  "creationSource": "web",
+  "guestMessageId": "guest-message:1",
+  "context": {
+   "version": 1,
+   "records": [],
+   "guest": {
+    "guestMessageId": "guest-message:9",
+    "name": "Eve",
+    "text": "Hello"
+   }
+  }
+ },
+ "before": {
+  "sequence": 4,
+  "threads": {
+   "thread:message": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:message",
+     "projectId": "project:message",
+     "title": "New thread",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:message"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:01.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "guestShare": {
+      "id": "share-one",
+      "host": "guest.example.org",
+      "createdAt": "1970-01-01T00:00:01.000Z",
+      "expiresAt": "1970-01-02T00:00:00.000Z",
+      "guestName": "Ada",
+      "messages": [
+       {
+        "id": "guest-message:1",
+        "text": "/compact please",
+        "status": "pending",
+        "submittedAt": "1970-01-01T00:00:01.000Z"
+       }
+      ]
+     },
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    "runs": [],
+    "attempts": [],
+    "nodes": [],
+    "subagents": [],
+    "providerSessions": [],
+    "providerThreads": [],
+    "providerTurns": [],
+    "runtimeRequests": [],
+    "messages": [],
+    "plans": [],
+    "turnItems": [],
+    "checkpointScopes": [],
+    "checkpoints": [],
+    "contextHandoffs": [],
+    "contextTransfers": []
+   }
+  }
+ },
+ "reads": [
+  {
+   "method": "getThread",
+   "args": [
+    "thread:message"
+   ],
+   "result": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread:message",
+    "projectId": "project:message",
+    "title": "New thread",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "pullRequests": [],
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread:message"
+    },
+    "forkedFrom": null,
+    "createdAt": "1970-01-01T00:00:00.000Z",
+    "updatedAt": "1970-01-01T00:00:01.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "snoozedUntil": null,
+    "snoozedAt": null,
+    "guestShare": {
+     "id": "share-one",
+     "host": "guest.example.org",
+     "createdAt": "1970-01-01T00:00:01.000Z",
+     "expiresAt": "1970-01-02T00:00:00.000Z",
+     "guestName": "Ada",
+     "messages": [
+      {
+       "id": "guest-message:1",
+       "text": "/compact please",
+       "status": "pending",
+       "submittedAt": "1970-01-01T00:00:01.000Z"
+      }
+     ]
+    },
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "method": "getThreadRecords",
+   "args": [
+    "thread:message",
+    [
+     "turnItems"
+    ],
+    {
+     "turnItemTypes": [
+      "user_message",
+      "notification"
+     ],
+     "turnItemStatuses": [
+      "pending"
+     ]
+    }
+   ],
+   "result": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:message",
+     "projectId": "project:message",
+     "title": "New thread",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:message"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:01.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "guestShare": {
+      "id": "share-one",
+      "host": "guest.example.org",
+      "createdAt": "1970-01-01T00:00:01.000Z",
+      "expiresAt": "1970-01-02T00:00:00.000Z",
+      "guestName": "Ada",
+      "messages": [
+       {
+        "id": "guest-message:1",
+        "text": "/compact please",
+        "status": "pending",
+        "submittedAt": "1970-01-01T00:00:01.000Z"
+       }
+      ]
+     },
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    "turnItems": []
+   }
+  },
+  {
+   "method": "canStartQueuedRun",
+   "args": [
+    "thread:message"
+   ],
+   "result": false
+  },
+  {
+   "method": "getThread",
+   "args": [
+    "thread:message"
+   ],
+   "result": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread:message",
+    "projectId": "project:message",
+    "title": "New thread",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "pullRequests": [],
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread:message"
+    },
+    "forkedFrom": null,
+    "createdAt": "1970-01-01T00:00:00.000Z",
+    "updatedAt": "1970-01-01T00:00:01.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "snoozedUntil": null,
+    "snoozedAt": null,
+    "guestShare": {
+     "id": "share-one",
+     "host": "guest.example.org",
+     "createdAt": "1970-01-01T00:00:01.000Z",
+     "expiresAt": "1970-01-02T00:00:00.000Z",
+     "guestName": "Ada",
+     "messages": [
+      {
+       "id": "guest-message:1",
+       "text": "/compact please",
+       "status": "pending",
+       "submittedAt": "1970-01-01T00:00:01.000Z"
+      }
+     ]
+    },
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "method": "getThreadRecords",
+   "args": [
+    "thread:message",
+    [
+     "runs",
+     "attempts",
+     "nodes",
+     "subagents",
+     "providerSessions",
+     "providerThreads",
+     "providerTurns",
+     "runtimeRequests",
+     "messages",
+     "turnItems",
+     "checkpointScopes",
+     "contextTransfers"
+    ],
+    {
+     "turnItemTypes": [
+      "user_message",
+      "error"
+     ],
+     "messageRoles": [
+      "user"
+     ],
+     "omitSettledLeafNodes": true,
+     "omitSettledSubagents": true,
+     "omitSettledSubagentRecords": true,
+     "contextTransferStatuses": [
+      "pending"
+     ],
+     "recentCommandRuns": {
+      "keepRunIds": [],
+      "keepMessageId": "message:2",
+      "omitOlderCompletedRuns": "dispatch"
+     }
+    }
+   ],
+   "result": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:message",
+     "projectId": "project:message",
+     "title": "New thread",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:message"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:01.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "guestShare": {
+      "id": "share-one",
+      "host": "guest.example.org",
+      "createdAt": "1970-01-01T00:00:01.000Z",
+      "expiresAt": "1970-01-02T00:00:00.000Z",
+      "guestName": "Ada",
+      "messages": [
+       {
+        "id": "guest-message:1",
+        "text": "/compact please",
+        "status": "pending",
+        "submittedAt": "1970-01-01T00:00:01.000Z"
+       }
+      ]
+     },
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    "runs": [],
+    "attempts": [],
+    "nodes": [],
+    "subagents": [],
+    "providerSessions": [],
+    "providerThreads": [],
+    "providerTurns": [],
+    "runtimeRequests": [],
+    "messages": [],
+    "turnItems": [],
+    "checkpointScopes": [],
+    "contextTransfers": []
+   }
+  },
+  {
+   "method": "getThreadRecords",
+   "args": [
+    "thread:message",
+    [
+     "messages"
+    ],
+    {
+     "messageRoles": [
+      "user"
+     ]
+    }
+   ],
+   "result": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:message",
+     "projectId": "project:message",
+     "title": "New thread",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:message"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:01.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "guestShare": {
+      "id": "share-one",
+      "host": "guest.example.org",
+      "createdAt": "1970-01-01T00:00:01.000Z",
+      "expiresAt": "1970-01-02T00:00:00.000Z",
+      "guestName": "Ada",
+      "messages": [
+       {
+        "id": "guest-message:1",
+        "text": "/compact please",
+        "status": "pending",
+        "submittedAt": "1970-01-01T00:00:01.000Z"
+       }
+      ]
+     },
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    "messages": []
+   }
+  },
+  {
+   "method": "getNextTurnItemOrdinal",
+   "args": [
+    "thread:message"
+   ],
+   "result": 1
+  },
+  {
+   "method": "getThread",
+   "args": [
+    "thread:message"
+   ],
+   "result": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread:message",
+    "projectId": "project:message",
+    "title": "New thread",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "pullRequests": [],
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread:message"
+    },
+    "forkedFrom": null,
+    "createdAt": "1970-01-01T00:00:00.000Z",
+    "updatedAt": "1970-01-01T00:00:01.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "snoozedUntil": null,
+    "snoozedAt": null,
+    "guestShare": {
+     "id": "share-one",
+     "host": "guest.example.org",
+     "createdAt": "1970-01-01T00:00:01.000Z",
+     "expiresAt": "1970-01-02T00:00:00.000Z",
+     "guestName": "Ada",
+     "messages": [
+      {
+       "id": "guest-message:1",
+       "text": "/compact please",
+       "status": "pending",
+       "submittedAt": "1970-01-01T00:00:01.000Z"
+      }
+     ]
+    },
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  }
+ ],
+ "result": {
+  "ok": {
+   "sequence": 13,
+   "replayed": false
+  }
+ },
+ "plan": {
+  "events": [
+   {
+    "type": "thread.guest-share-updated",
+    "threadId": "thread:message",
+    "providerInstanceId": "claudeAgent",
+    "occurredAt": "1970-01-01T00:00:01.000Z",
+    "payload": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:message",
+     "projectId": "project:message",
+     "title": "New thread",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:message"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:01.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "guestShare": {
+      "id": "share-one",
+      "host": "guest.example.org",
+      "createdAt": "1970-01-01T00:00:01.000Z",
+      "expiresAt": "1970-01-02T00:00:00.000Z",
+      "guestName": "Ada",
+      "messages": [
+       {
+        "id": "guest-message:1",
+        "text": "/compact please",
+        "status": "sent",
+        "submittedAt": "1970-01-01T00:00:01.000Z"
+       }
+      ]
+     },
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    "id": "event:00000000-03e8-7728-bbc3-2b11362c571f"
+   },
+   {
+    "type": "thread.metadata-updated",
+    "threadId": "thread:message",
+    "providerInstanceId": "claudeAgent",
+    "occurredAt": "1970-01-01T00:00:01.000Z",
+    "payload": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:message",
+     "projectId": "project:message",
+     "title": "New thread",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:message"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:01.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "guestShare": {
+      "id": "share-one",
+      "host": "guest.example.org",
+      "createdAt": "1970-01-01T00:00:01.000Z",
+      "expiresAt": "1970-01-02T00:00:00.000Z",
+      "guestName": "Ada",
+      "messages": [
+       {
+        "id": "guest-message:1",
+        "text": "/compact please",
+        "status": "sent",
+        "submittedAt": "1970-01-01T00:00:01.000Z"
+       }
+      ]
+     },
+     "lastVisitedAt": "1970-01-01T00:00:00.999Z",
+     "deletedAt": null
+    },
+    "id": "event:00000000-03e8-7728-bbc3-2b12123a00df"
+   },
+   {
+    "type": "provider-thread.updated",
+    "threadId": "thread:message",
+    "driver": "claudeAgent",
+    "providerInstanceId": "claudeAgent",
+    "occurredAt": "1970-01-01T00:00:01.000Z",
+    "payload": {
+     "id": "provider-thread:s2nAzhzZjF7Is66chW6DEx",
+     "driver": "claudeAgent",
+     "providerInstanceId": "claudeAgent",
+     "providerSessionId": "provider-session:provider-instance:claudeAgent:thread:thread%3Amessage:f2604e9d-55b7-45de-a716-838867faae7e",
+     "appThreadId": "thread:message",
+     "ownerNodeId": null,
+     "nativeThreadRef": null,
+     "nativeConversationHeadRef": null,
+     "status": "not_loaded",
+     "firstRunOrdinal": 1,
+     "lastRunOrdinal": 1,
+     "handoffIds": [],
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:01.000Z",
+     "updatedAt": "1970-01-01T00:00:01.000Z"
+    },
+    "id": "event:00000000-03e8-7728-bbc3-2b13b773340d"
+   },
+   {
+    "type": "run.created",
+    "threadId": "thread:message",
+    "runId": "run:thread:thread%3Amessage:ordinal:1",
+    "nodeId": "node:run:z7r5Ass-h_4JEf7PK1Wuyx",
+    "providerInstanceId": "claudeAgent",
+    "occurredAt": "1970-01-01T00:00:01.000Z",
+    "payload": {
+     "id": "run:thread:thread%3Amessage:ordinal:1",
+     "threadId": "thread:message",
+     "ordinal": 1,
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "providerThreadId": "provider-thread:s2nAzhzZjF7Is66chW6DEx",
+     "userMessageId": "message:2",
+     "rootNodeId": "node:run:z7r5Ass-h_4JEf7PK1Wuyx",
+     "activeAttemptId": "run-attempt:z7r5Ass-h_4JEf7PK1Wuyx:1",
+     "status": "starting",
+     "queuePosition": null,
+     "requestedAt": "1970-01-01T00:00:01.000Z",
+     "startedAt": null,
+     "completedAt": null,
+     "checkpointId": null,
+     "contextHandoffId": null
+    },
+    "id": "event:00000000-03e8-7728-bbc3-2b14b340dd82"
+   },
+   {
+    "type": "run-attempt.created",
+    "threadId": "thread:message",
+    "runId": "run:thread:thread%3Amessage:ordinal:1",
+    "nodeId": "node:run:z7r5Ass-h_4JEf7PK1Wuyx",
+    "providerInstanceId": "claudeAgent",
+    "occurredAt": "1970-01-01T00:00:01.000Z",
+    "payload": {
+     "id": "run-attempt:z7r5Ass-h_4JEf7PK1Wuyx:1",
+     "runId": "run:thread:thread%3Amessage:ordinal:1",
+     "attemptOrdinal": 1,
+     "rootNodeId": "node:run:z7r5Ass-h_4JEf7PK1Wuyx",
+     "providerInstanceId": "claudeAgent",
+     "providerThreadId": "provider-thread:s2nAzhzZjF7Is66chW6DEx",
+     "providerTurnId": null,
+     "reason": "initial",
+     "status": "pending",
+     "startedAt": null,
+     "completedAt": null
+    },
+    "id": "event:00000000-03e8-7728-bbc3-2b154c12e70e"
+   },
+   {
+    "type": "node.updated",
+    "threadId": "thread:message",
+    "runId": "run:thread:thread%3Amessage:ordinal:1",
+    "nodeId": "node:run:z7r5Ass-h_4JEf7PK1Wuyx",
+    "providerInstanceId": "claudeAgent",
+    "occurredAt": "1970-01-01T00:00:01.000Z",
+    "payload": {
+     "id": "node:run:z7r5Ass-h_4JEf7PK1Wuyx",
+     "threadId": "thread:message",
+     "runId": "run:thread:thread%3Amessage:ordinal:1",
+     "parentNodeId": null,
+     "rootNodeId": "node:run:z7r5Ass-h_4JEf7PK1Wuyx",
+     "kind": "root_turn",
+     "status": "pending",
+     "countsForRun": true,
+     "providerThreadId": "provider-thread:s2nAzhzZjF7Is66chW6DEx",
+     "providerTurnId": null,
+     "nativeItemRef": null,
+     "runtimeRequestId": null,
+     "checkpointScopeId": "checkpoint-scope:thread:thread%3Amessage:name:root",
+     "startedAt": null,
+     "completedAt": null
+    },
+    "id": "event:00000000-03e8-7728-bbc3-2b16c530b076"
+   },
+   {
+    "type": "checkpoint-scope.created",
+    "threadId": "thread:message",
+    "runId": "run:thread:thread%3Amessage:ordinal:1",
+    "nodeId": "node:run:z7r5Ass-h_4JEf7PK1Wuyx",
+    "providerInstanceId": "claudeAgent",
+    "occurredAt": "1970-01-01T00:00:01.000Z",
+    "payload": {
+     "id": "checkpoint-scope:thread:thread%3Amessage:name:root",
+     "threadId": "thread:message",
+     "runId": "run:thread:thread%3Amessage:ordinal:1",
+     "nodeId": "node:run:z7r5Ass-h_4JEf7PK1Wuyx",
+     "parentScopeId": null,
+     "providerThreadId": "provider-thread:s2nAzhzZjF7Is66chW6DEx",
+     "kind": "root_run",
+     "ordinalWithinParent": 0,
+     "advancesAppRunCount": true,
+     "cwd": "/workspace",
+     "createdAt": "1970-01-01T00:00:01.000Z"
+    },
+    "id": "event:00000000-03e8-7728-bbc3-2b1715698adc"
+   },
+   {
+    "type": "message.updated",
+    "threadId": "thread:message",
+    "runId": "run:thread:thread%3Amessage:ordinal:1",
+    "nodeId": "node:run:z7r5Ass-h_4JEf7PK1Wuyx",
+    "providerInstanceId": "claudeAgent",
+    "occurredAt": "1970-01-01T00:00:01.000Z",
+    "payload": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "message:2",
+     "threadId": "thread:message",
+     "runId": "run:thread:thread%3Amessage:ordinal:1",
+     "nodeId": "node:run:z7r5Ass-h_4JEf7PK1Wuyx",
+     "role": "user",
+     "text": "Message from guest Ada, sent by the owner:\n\n/compact please",
+     "context": {
+      "version": 1,
+      "records": [],
+      "guest": {
+       "guestMessageId": "guest-message:1",
+       "name": "Ada",
+       "text": "/compact please",
+       "shareId": "share-one"
+      }
+     },
+     "attachments": [],
+     "streaming": false,
+     "createdAt": "1970-01-01T00:00:01.000Z",
+     "updatedAt": "1970-01-01T00:00:01.000Z"
+    },
+    "id": "event:00000000-03e8-7728-bbc3-2b1813e6bf79"
+   },
+   {
+    "type": "turn-item.updated",
+    "threadId": "thread:message",
+    "runId": "run:thread:thread%3Amessage:ordinal:1",
+    "nodeId": "node:run:z7r5Ass-h_4JEf7PK1Wuyx",
+    "providerInstanceId": "claudeAgent",
+    "occurredAt": "1970-01-01T00:00:01.000Z",
+    "payload": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "turn-item:message:message%3A2",
+     "threadId": "thread:message",
+     "runId": "run:thread:thread%3Amessage:ordinal:1",
+     "nodeId": "node:run:z7r5Ass-h_4JEf7PK1Wuyx",
+     "providerThreadId": "provider-thread:s2nAzhzZjF7Is66chW6DEx",
+     "providerTurnId": null,
+     "nativeItemRef": null,
+     "parentItemId": null,
+     "ordinal": 1,
+     "status": "completed",
+     "title": null,
+     "startedAt": "1970-01-01T00:00:01.000Z",
+     "completedAt": "1970-01-01T00:00:01.000Z",
+     "updatedAt": "1970-01-01T00:00:01.000Z",
+     "type": "user_message",
+     "messageId": "message:2",
+     "inputIntent": "turn_start",
+     "text": "Message from guest Ada, sent by the owner:\n\n/compact please",
+     "context": {
+      "version": 1,
+      "records": [],
+      "guest": {
+       "guestMessageId": "guest-message:1",
+       "name": "Ada",
+       "text": "/compact please",
+       "shareId": "share-one"
+      }
+     },
+     "attachments": []
+    },
+    "id": "event:00000000-03e8-7728-bbc3-2b19a69356ef"
+   }
+  ],
+  "effects": [
+   {
+    "id": "effect:command:message:2:provider-turn.start:run:thread:thread%3Amessage:ordinal:1",
+    "commandId": "command:message:2",
+    "threadId": "thread:message",
+    "request": {
+     "type": "provider-turn.start",
+     "runId": "run:thread:thread%3Amessage:ordinal:1"
+    }
+   }
+  ]
+ },
+ "events": [
+  {
+   "sequence": 5,
+   "event_id": "event:00000000-03e8-7728-bbc3-2b11362c571f",
+   "aggregate_kind": "thread",
+   "stream_id": "thread:message",
+   "stream_version": 4,
+   "event_type": "thread.guest-share-updated",
+   "occurred_at": "1970-01-01T00:00:01.000Z",
+   "command_id": "command:message:2",
+   "causation_event_id": null,
+   "correlation_id": "command:message:2",
+   "actor_kind": "server",
+   "payload_json": "{\"createdBy\":\"user\",\"creationSource\":\"web\",\"id\":\"thread:message\",\"projectId\":\"project:message\",\"title\":\"New thread\",\"providerInstanceId\":\"claudeAgent\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-opus-5-5\"},\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"branch\":null,\"worktreePath\":null,\"pullRequests\":[],\"activeProviderThreadId\":null,\"lineage\":{\"parentThreadId\":null,\"relationshipToParent\":null,\"rootThreadId\":\"thread:message\"},\"forkedFrom\":null,\"createdAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:01.000Z\",\"archivedAt\":null,\"settledOverride\":null,\"settledAt\":null,\"snoozedUntil\":null,\"snoozedAt\":null,\"guestShare\":{\"id\":\"share-one\",\"host\":\"guest.example.org\",\"createdAt\":\"1970-01-01T00:00:01.000Z\",\"expiresAt\":\"1970-01-02T00:00:00.000Z\",\"guestName\":\"Ada\",\"messages\":[{\"id\":\"guest-message:1\",\"text\":\"/compact please\",\"status\":\"sent\",\"submittedAt\":\"1970-01-01T00:00:01.000Z\"}]},\"lastVisitedAt\":null,\"deletedAt\":null}",
+   "metadata_json": "{\"providerInstanceId\":\"claudeAgent\"}",
+   "application_event_version": 2
+  },
+  {
+   "sequence": 6,
+   "event_id": "event:00000000-03e8-7728-bbc3-2b12123a00df",
+   "aggregate_kind": "thread",
+   "stream_id": "thread:message",
+   "stream_version": 5,
+   "event_type": "thread.metadata-updated",
+   "occurred_at": "1970-01-01T00:00:01.000Z",
+   "command_id": "command:message:2",
+   "causation_event_id": null,
+   "correlation_id": "command:message:2",
+   "actor_kind": "server",
+   "payload_json": "{\"createdBy\":\"user\",\"creationSource\":\"web\",\"id\":\"thread:message\",\"projectId\":\"project:message\",\"title\":\"New thread\",\"providerInstanceId\":\"claudeAgent\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-opus-5-5\"},\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"branch\":null,\"worktreePath\":null,\"pullRequests\":[],\"activeProviderThreadId\":null,\"lineage\":{\"parentThreadId\":null,\"relationshipToParent\":null,\"rootThreadId\":\"thread:message\"},\"forkedFrom\":null,\"createdAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:01.000Z\",\"archivedAt\":null,\"settledOverride\":null,\"settledAt\":null,\"snoozedUntil\":null,\"snoozedAt\":null,\"guestShare\":{\"id\":\"share-one\",\"host\":\"guest.example.org\",\"createdAt\":\"1970-01-01T00:00:01.000Z\",\"expiresAt\":\"1970-01-02T00:00:00.000Z\",\"guestName\":\"Ada\",\"messages\":[{\"id\":\"guest-message:1\",\"text\":\"/compact please\",\"status\":\"sent\",\"submittedAt\":\"1970-01-01T00:00:01.000Z\"}]},\"lastVisitedAt\":\"1970-01-01T00:00:00.999Z\",\"deletedAt\":null}",
+   "metadata_json": "{\"providerInstanceId\":\"claudeAgent\"}",
+   "application_event_version": 2
+  },
+  {
+   "sequence": 7,
+   "event_id": "event:00000000-03e8-7728-bbc3-2b13b773340d",
+   "aggregate_kind": "thread",
+   "stream_id": "thread:message",
+   "stream_version": 6,
+   "event_type": "provider-thread.updated",
+   "occurred_at": "1970-01-01T00:00:01.000Z",
+   "command_id": "command:message:2",
+   "causation_event_id": null,
+   "correlation_id": "command:message:2",
+   "actor_kind": "server",
+   "payload_json": "{\"id\":\"provider-thread:s2nAzhzZjF7Is66chW6DEx\",\"driver\":\"claudeAgent\",\"providerInstanceId\":\"claudeAgent\",\"providerSessionId\":\"provider-session:provider-instance:claudeAgent:thread:thread%3Amessage:f2604e9d-55b7-45de-a716-838867faae7e\",\"appThreadId\":\"thread:message\",\"ownerNodeId\":null,\"nativeThreadRef\":null,\"nativeConversationHeadRef\":null,\"status\":\"not_loaded\",\"firstRunOrdinal\":1,\"lastRunOrdinal\":1,\"handoffIds\":[],\"forkedFrom\":null,\"createdAt\":\"1970-01-01T00:00:01.000Z\",\"updatedAt\":\"1970-01-01T00:00:01.000Z\"}",
+   "metadata_json": "{\"driver\":\"claudeAgent\",\"providerInstanceId\":\"claudeAgent\"}",
+   "application_event_version": 2
+  },
+  {
+   "sequence": 8,
+   "event_id": "event:00000000-03e8-7728-bbc3-2b14b340dd82",
+   "aggregate_kind": "thread",
+   "stream_id": "thread:message",
+   "stream_version": 7,
+   "event_type": "run.created",
+   "occurred_at": "1970-01-01T00:00:01.000Z",
+   "command_id": "command:message:2",
+   "causation_event_id": null,
+   "correlation_id": "command:message:2",
+   "actor_kind": "server",
+   "payload_json": "{\"id\":\"run:thread:thread%3Amessage:ordinal:1\",\"threadId\":\"thread:message\",\"ordinal\":1,\"providerInstanceId\":\"claudeAgent\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-opus-5-5\"},\"providerThreadId\":\"provider-thread:s2nAzhzZjF7Is66chW6DEx\",\"userMessageId\":\"message:2\",\"rootNodeId\":\"node:run:z7r5Ass-h_4JEf7PK1Wuyx\",\"activeAttemptId\":\"run-attempt:z7r5Ass-h_4JEf7PK1Wuyx:1\",\"status\":\"starting\",\"queuePosition\":null,\"requestedAt\":\"1970-01-01T00:00:01.000Z\",\"startedAt\":null,\"completedAt\":null,\"checkpointId\":null,\"contextHandoffId\":null}",
+   "metadata_json": "{\"runId\":\"run:thread:thread%3Amessage:ordinal:1\",\"nodeId\":\"node:run:z7r5Ass-h_4JEf7PK1Wuyx\",\"providerInstanceId\":\"claudeAgent\"}",
+   "application_event_version": 2
+  },
+  {
+   "sequence": 9,
+   "event_id": "event:00000000-03e8-7728-bbc3-2b154c12e70e",
+   "aggregate_kind": "thread",
+   "stream_id": "thread:message",
+   "stream_version": 8,
+   "event_type": "run-attempt.created",
+   "occurred_at": "1970-01-01T00:00:01.000Z",
+   "command_id": "command:message:2",
+   "causation_event_id": null,
+   "correlation_id": "command:message:2",
+   "actor_kind": "server",
+   "payload_json": "{\"id\":\"run-attempt:z7r5Ass-h_4JEf7PK1Wuyx:1\",\"runId\":\"run:thread:thread%3Amessage:ordinal:1\",\"attemptOrdinal\":1,\"rootNodeId\":\"node:run:z7r5Ass-h_4JEf7PK1Wuyx\",\"providerInstanceId\":\"claudeAgent\",\"providerThreadId\":\"provider-thread:s2nAzhzZjF7Is66chW6DEx\",\"providerTurnId\":null,\"reason\":\"initial\",\"status\":\"pending\",\"startedAt\":null,\"completedAt\":null}",
+   "metadata_json": "{\"runId\":\"run:thread:thread%3Amessage:ordinal:1\",\"nodeId\":\"node:run:z7r5Ass-h_4JEf7PK1Wuyx\",\"providerInstanceId\":\"claudeAgent\"}",
+   "application_event_version": 2
+  },
+  {
+   "sequence": 10,
+   "event_id": "event:00000000-03e8-7728-bbc3-2b16c530b076",
+   "aggregate_kind": "thread",
+   "stream_id": "thread:message",
+   "stream_version": 9,
+   "event_type": "node.updated",
+   "occurred_at": "1970-01-01T00:00:01.000Z",
+   "command_id": "command:message:2",
+   "causation_event_id": null,
+   "correlation_id": "command:message:2",
+   "actor_kind": "server",
+   "payload_json": "{\"id\":\"node:run:z7r5Ass-h_4JEf7PK1Wuyx\",\"threadId\":\"thread:message\",\"runId\":\"run:thread:thread%3Amessage:ordinal:1\",\"parentNodeId\":null,\"rootNodeId\":\"node:run:z7r5Ass-h_4JEf7PK1Wuyx\",\"kind\":\"root_turn\",\"status\":\"pending\",\"countsForRun\":true,\"providerThreadId\":\"provider-thread:s2nAzhzZjF7Is66chW6DEx\",\"providerTurnId\":null,\"nativeItemRef\":null,\"runtimeRequestId\":null,\"checkpointScopeId\":\"checkpoint-scope:thread:thread%3Amessage:name:root\",\"startedAt\":null,\"completedAt\":null}",
+   "metadata_json": "{\"runId\":\"run:thread:thread%3Amessage:ordinal:1\",\"nodeId\":\"node:run:z7r5Ass-h_4JEf7PK1Wuyx\",\"providerInstanceId\":\"claudeAgent\"}",
+   "application_event_version": 2
+  },
+  {
+   "sequence": 11,
+   "event_id": "event:00000000-03e8-7728-bbc3-2b1715698adc",
+   "aggregate_kind": "thread",
+   "stream_id": "thread:message",
+   "stream_version": 10,
+   "event_type": "checkpoint-scope.created",
+   "occurred_at": "1970-01-01T00:00:01.000Z",
+   "command_id": "command:message:2",
+   "causation_event_id": null,
+   "correlation_id": "command:message:2",
+   "actor_kind": "server",
+   "payload_json": "{\"id\":\"checkpoint-scope:thread:thread%3Amessage:name:root\",\"threadId\":\"thread:message\",\"runId\":\"run:thread:thread%3Amessage:ordinal:1\",\"nodeId\":\"node:run:z7r5Ass-h_4JEf7PK1Wuyx\",\"parentScopeId\":null,\"providerThreadId\":\"provider-thread:s2nAzhzZjF7Is66chW6DEx\",\"kind\":\"root_run\",\"ordinalWithinParent\":0,\"advancesAppRunCount\":true,\"cwd\":\"/workspace\",\"createdAt\":\"1970-01-01T00:00:01.000Z\"}",
+   "metadata_json": "{\"runId\":\"run:thread:thread%3Amessage:ordinal:1\",\"nodeId\":\"node:run:z7r5Ass-h_4JEf7PK1Wuyx\",\"providerInstanceId\":\"claudeAgent\"}",
+   "application_event_version": 2
+  },
+  {
+   "sequence": 12,
+   "event_id": "event:00000000-03e8-7728-bbc3-2b1813e6bf79",
+   "aggregate_kind": "thread",
+   "stream_id": "thread:message",
+   "stream_version": 11,
+   "event_type": "message.updated",
+   "occurred_at": "1970-01-01T00:00:01.000Z",
+   "command_id": "command:message:2",
+   "causation_event_id": null,
+   "correlation_id": "command:message:2",
+   "actor_kind": "server",
+   "payload_json": "{\"createdBy\":\"user\",\"creationSource\":\"web\",\"id\":\"message:2\",\"threadId\":\"thread:message\",\"runId\":\"run:thread:thread%3Amessage:ordinal:1\",\"nodeId\":\"node:run:z7r5Ass-h_4JEf7PK1Wuyx\",\"role\":\"user\",\"text\":\"Message from guest Ada, sent by the owner:\\n\\n/compact please\",\"context\":{\"version\":1,\"guest\":{\"guestMessageId\":\"guest-message:1\",\"name\":\"Ada\",\"text\":\"/compact please\",\"shareId\":\"share-one\"},\"records\":[]},\"attachments\":[],\"streaming\":false,\"createdAt\":\"1970-01-01T00:00:01.000Z\",\"updatedAt\":\"1970-01-01T00:00:01.000Z\"}",
+   "metadata_json": "{\"runId\":\"run:thread:thread%3Amessage:ordinal:1\",\"nodeId\":\"node:run:z7r5Ass-h_4JEf7PK1Wuyx\",\"providerInstanceId\":\"claudeAgent\"}",
+   "application_event_version": 2
+  },
+  {
+   "sequence": 13,
+   "event_id": "event:00000000-03e8-7728-bbc3-2b19a69356ef",
+   "aggregate_kind": "thread",
+   "stream_id": "thread:message",
+   "stream_version": 12,
+   "event_type": "turn-item.updated",
+   "occurred_at": "1970-01-01T00:00:01.000Z",
+   "command_id": "command:message:2",
+   "causation_event_id": null,
+   "correlation_id": "command:message:2",
+   "actor_kind": "server",
+   "payload_json": "{\"id\":\"turn-item:message:message%3A2\",\"threadId\":\"thread:message\",\"runId\":\"run:thread:thread%3Amessage:ordinal:1\",\"nodeId\":\"node:run:z7r5Ass-h_4JEf7PK1Wuyx\",\"providerThreadId\":\"provider-thread:s2nAzhzZjF7Is66chW6DEx\",\"providerTurnId\":null,\"nativeItemRef\":null,\"parentItemId\":null,\"ordinal\":1000001,\"status\":\"completed\",\"title\":null,\"startedAt\":\"1970-01-01T00:00:01.000Z\",\"completedAt\":\"1970-01-01T00:00:01.000Z\",\"updatedAt\":\"1970-01-01T00:00:01.000Z\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"type\":\"user_message\",\"messageId\":\"message:2\",\"inputIntent\":\"turn_start\",\"text\":\"Message from guest Ada, sent by the owner:\\n\\n/compact please\",\"context\":{\"version\":1,\"guest\":{\"guestMessageId\":\"guest-message:1\",\"name\":\"Ada\",\"text\":\"/compact please\",\"shareId\":\"share-one\"},\"records\":[]},\"attachments\":[]}",
+   "metadata_json": "{\"runId\":\"run:thread:thread%3Amessage:ordinal:1\",\"nodeId\":\"node:run:z7r5Ass-h_4JEf7PK1Wuyx\",\"providerInstanceId\":\"claudeAgent\"}",
+   "application_event_version": 2
+  }
+ ],
+ "effects": [
+  {
+   "effect_id": "effect:command:message:2:provider-turn.start:run:thread:thread%3Amessage:ordinal:1",
+   "command_id": "command:message:2",
+   "thread_id": "thread:message",
+   "effect_type": "provider-turn.start",
+   "payload_json": "{\"type\":\"provider-turn.start\",\"runId\":\"run:thread:thread%3Amessage:ordinal:1\"}",
+   "status": "pending",
+   "attempt_count": 0,
+   "available_at": "1970-01-01T00:00:01.000Z",
+   "lease_owner": null,
+   "lease_expires_at": null,
+   "created_at": "1970-01-01T00:00:01.000Z",
+   "updated_at": "1970-01-01T00:00:01.000Z",
+   "completed_at": null,
+   "last_error": null
+  }
+ ],
+ "cancelled": [],
+ "receipt": {
+  "command_id": "command:message:2",
+  "aggregate_kind": "thread",
+  "aggregate_id": "thread:message",
+  "accepted_at": "1970-01-01T00:00:01.000Z",
+  "result_sequence": 13,
+  "status": "accepted",
+  "error": null,
+  "command_type": "message.dispatch"
+ },
+ "later": {
+  "events": [],
+  "effects": []
+ }
+}

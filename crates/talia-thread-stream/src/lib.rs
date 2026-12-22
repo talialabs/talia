@@ -10,6 +10,7 @@ mod http;
 mod input;
 mod projection;
 mod replay;
+pub mod shared;
 mod subscribe;
 mod turn_item;
 
@@ -40,6 +41,8 @@ pub enum StreamError {
     Decode(#[from] serde_json::Error),
     #[error(transparent)]
     Json(#[from] talia_json::Error),
+    #[error(transparent)]
+    Events(#[from] talia_kernel::SinkError),
     /// The thread's record says it is deleted, which `getThreadProjection`
     /// finds itself where it reads no window.
     #[error("Thread {0} was deleted.")]
@@ -112,6 +115,11 @@ impl Feature for ThreadStreamFeature {
             let item = Arc::clone(&item);
             async move { item.call(request).await }
         });
+        app.provides(Arc::new(shared::SharedThreads {
+            store: app.needs::<Store>(),
+            sink: app.needs::<dyn EventSink>(),
+            output: Arc::clone(&hub),
+        }));
         http::register(app, hub);
         let config = FixedConfig::flags(&[
             "threadResumeCompletionMarker",

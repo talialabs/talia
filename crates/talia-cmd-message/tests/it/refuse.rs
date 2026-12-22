@@ -82,13 +82,7 @@ async fn a_running_turn_does_not_restart_on_another_provider() {
 #[tokio::test]
 async fn messages_of_other_features_are_refused() {
     let plan = json!({ "threadId": "thread:message", "planId": "plan:1" });
-    let cases = [
-        (
-            json!({ "guestMessageId": "guest:1" }),
-            "Sending a guest's message",
-        ),
-        (json!({ "sourcePlanRef": plan }), "Implementing a plan"),
-    ];
+    let cases = [(json!({ "sourcePlanRef": plan }), "Implementing a plan")];
     for (change, what) in cases {
         not_built("second", change, what).await;
     }
