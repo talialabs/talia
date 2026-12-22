@@ -447,7 +447,7 @@ impl Delegation {
                 }
             }
         };
-        awaits_follow_up(&records, &child, &runs, result).await
+        awaits_follow_up(&records, &child, &runs, result, None).await
     }
 
     /// The text of the task's result, unless it is stored, and that of a run

@@ -2467,6 +2467,7 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "talia-reads",
+ "talia-recovery",
  "talia-rules",
  "talia-shell",
  "talia-store",

@@ -56,7 +56,7 @@ impl Delegation {
     }
 
     /// `finalizeDelegatedCompletionDelivery`.
-    async fn finalize_delivery(
+    pub(crate) async fn finalize_delivery(
         &self,
         thread_id: &ThreadId,
         run_id: &RunId,

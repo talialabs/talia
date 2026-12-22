@@ -510,6 +510,15 @@ pub enum WorktreeEnd<'a> {
     Failed(&'a str),
 }
 
+/// What a delegated task may have missed ([`DelegationHooks::recover`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MissedEnd<'a> {
+    /// This run ended.
+    Run(&'a RunId),
+    /// A restart cut this run off, and it was carried on or will not be.
+    Continuation(&'a RunId),
+}
+
 /// Delegated tasks as the rest of the server sees them. Always `wants`.
 /// `talia-cmd-delegation`.
 #[async_trait]
@@ -551,6 +560,17 @@ pub trait DelegationHooks: Send + Sync {
         _cx: &mut Decide<'_>,
         _command: &Command,
         _message_id: &MessageId,
+    ) -> Result<(), DispatchError> {
+        Ok(())
+    }
+    /// Makes up for an end that no reaction saw, or whose reaction failed: a wake
+    /// this run answered is settled, and the parent gets the thread's result if it
+    /// has none (`recoverDelegatedTask`, `Orchestrator.ts:20474`). The caller holds
+    /// no thread lock, and tries again after an error.
+    async fn recover(
+        &self,
+        _thread_id: &ThreadId,
+        _missed: MissedEnd<'_>,
     ) -> Result<(), DispatchError> {
         Ok(())
     }

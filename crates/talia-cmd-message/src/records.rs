@@ -83,7 +83,7 @@ impl<'a> NewRun<'a> {
             completed_at: None,
             checkpoint_id: None,
             context_handoff_id: None,
-            restart_continuation_of_run_id: None,
+            restart_continuation_of_run_id: optional(&self.message.restart_continuation_of_run_id),
             manual_continuation_of_run_id: optional(&self.message.manual_continuation_of_run_id),
             usage_limit_continuation_of_run_id: None,
             delegated_task_id: None,
