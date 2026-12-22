@@ -22,11 +22,6 @@ pub(crate) enum Again {
 /// Why git could not make a worktree there. Asked first: the prune before it
 /// drops the registration that a folder without its `.git` can be repaired with.
 async fn in_the_way(worktree: &Path) -> Option<String> {
-    if let Some(parent) = worktree.parent()
-        && let Err(error) = tokio::fs::create_dir_all(parent).await
-    {
-        return Some(error.to_string());
-    }
     match tokio::fs::symlink_metadata(worktree).await {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => Some(error.to_string()),
@@ -230,7 +225,12 @@ impl Services {
                     if let Some(why) = in_the_way(at).await {
                         return Err(failed(worktree, why));
                     }
-                    let made = self.check_out_branch(repository, worktree, branch, git);
+                    let made = async {
+                        let can = self.can_check_out(repository, worktree, branch, git);
+                        can.await?;
+                        let made = self.check_out_branch(repository, worktree, branch, git);
+                        made.await
+                    };
                     made.await
                         .map_err(|error| failed(worktree, error.to_string()))?;
                 }

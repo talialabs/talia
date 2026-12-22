@@ -14,8 +14,8 @@ use talia_contracts::{OrchestrationV2CheckpointStatus as Status, stored};
 use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::testing::{FakeSession, id};
 use talia_kernel::{
-    Cause, Dispatcher, Env, EventSink, FolderLease, FolderLeases, FolderUser, MissingWorktree,
-    ProjectFolders, Reads, ReplacedFolder, SessionError, WorktreeRestore,
+    Cause, Dispatcher, EffectRequest, Env, EventSink, FolderLease, FolderLeases, FolderUser,
+    MissingWorktree, ProjectFolders, Reads, ReplacedFolder, SessionError, WorktreeRestore,
 };
 use talia_model::*;
 use talia_vcs::Leases;
@@ -328,6 +328,45 @@ async fn an_undo_that_fails_later_says_what_an_earlier_attempt_left() {
     assert_eq!(case.told().unwrap(), expected);
 }
 
+/// While the undo waits for its folder, the thread goes to another one.
+struct Moving(Folders, super::world::Threads, String, Mutex<Vec<String>>);
+
+#[async_trait]
+impl FolderLeases for Moving {
+    async fn undo(&self, worktree: &str, restores_files: bool) -> FolderLease {
+        self.3.lock().unwrap().push(worktree.to_owned());
+        let to = parse(&json!(self.2));
+        self.1
+            .change(|records| records.thread.worktree_path = Some(to));
+        self.0.undo(worktree, restores_files).await
+    }
+    async fn start_turn(&self, _: &ProjectId, _: Option<&str>) -> Result<FolderLease, Cause> {
+        panic!("not a turn")
+    }
+    async fn open_terminal(&self, _: &str) -> FolderLease {
+        panic!("not a terminal")
+    }
+}
+
+#[tokio::test]
+async fn an_undo_reserves_the_folder_that_the_thread_has_after_the_wait() {
+    let mut case = Accepted::new("keeps-files");
+    let repo = case.place.repo().to_str().unwrap().to_owned();
+    let before = format!("{repo}-before");
+    let path = parse(&json!(before));
+    { &case.threads }.change(|records| records.thread.worktree_path = Some(path));
+    let moving = Moving(
+        Folders::default(),
+        case.threads.clone(),
+        repo.clone(),
+        Mutex::default(),
+    );
+    let moving = Arc::new(moving);
+    case.rollback.leases = Want::ready(moving.clone() as _);
+    case.run(false).await.unwrap();
+    assert_eq!(*moving.3.lock().unwrap(), [before, repo]);
+}
+
 async fn until(is_so: impl Fn() -> bool) {
     while !is_so() {
         tokio::task::yield_now().await;
@@ -634,6 +673,45 @@ async fn no_folder_moves_when_the_undo_cannot_go_on() {
     case.rollback.imported = Want::ready(Arc::new(All) as _);
     case.run(false).await.unwrap_err();
     assert!(notes.lock().unwrap().is_empty());
+}
+
+/// The server was killed when the files were back and nothing was recorded yet.
+#[tokio::test]
+async fn an_undo_repeated_after_a_kill_ends_with_the_folder_set_aside() {
+    for (is, is_kept) in [
+        (MissingWorktree::SetAside, true),
+        // The worktree that had the files is gone, and this one never had them.
+        (MissingWorktree::Leftover, false),
+        (MissingWorktree::Gone, false),
+    ] {
+        let (case, notes) = missing(is, true, |_| {});
+        let main = case.threads.main();
+        let EffectRequest::ThreadRollback { checkpoint_id, .. } = &case.effect.request else {
+            panic!("not a rollback")
+        };
+        let checkpoint = main.checkpoints.iter().find(|it| it.id == *checkpoint_id);
+        let checkpoint = checkpoint.unwrap();
+        let mut scopes = main.checkpoint_scopes.iter();
+        let scope = scopes.find(|it| it.id == checkpoint.scope_id).unwrap();
+        let request = case.effect.command_id.as_str();
+        let checkpoints = case.place.checkpoints(&case.env, None);
+        let restored = checkpoints.restore(request, scope, checkpoint, &[]);
+        restored.await.unwrap();
+        let undone = case.a_txt();
+        case.place.sh("repo", "echo since > a.txt");
+
+        case.run(false).await.unwrap();
+        let expected = if is_kept { "since\n" } else { &undone };
+        assert_eq!(case.a_txt(), expected, "{is:?}");
+        assert!(!case.written().is_empty());
+        let notes = notes.lock().unwrap();
+        let ends = is != MissingWorktree::Gone;
+        assert_eq!(notes.contains(&"merged"), ends);
+        assert_eq!(notes.contains(&"discarded"), ends, "{notes:?}");
+        // Only the mark.
+        let others = "! git for-each-ref | grep pre-rewind | grep -v -- -done-";
+        case.place.sh("repo", others);
+    }
 }
 
 /// The rest of a server around the feature.

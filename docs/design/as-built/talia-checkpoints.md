@@ -119,13 +119,21 @@ What an undo cannot lose, stricter than upstream (`restore.rs`, `rollback.rs`,
 - A worktree that is gone is checked out again before the agent goes back
   (`WorktreeRestore::make_again_for_undo`, `talia-vcs/src/undo.rs`), as upstream.
   If a failed removal left files there but no checkout, that folder is moved to
-  `.replaced-*` beside it. It goes back if the agent does not come; else what the
-  new checkout lacks is moved there, and the rest is deleted once the files are
-  back. Upstream deletes the rest before that. If the undo fails in between it
-  stays there and the log says where. The next undo that puts files back in that
-  worktree takes it up, one folder each time; so does the same undo, which the
-  server repeats when it was killed in it. Until then the storage page lists it
-  among the unused folders, and nothing deletes it by itself.
+  `.replaced-<worktree>-<random>/folder` beside it. It goes back if the agent does
+  not come; else what the new checkout lacks is moved there, and the rest is
+  deleted once the files are back. Upstream deletes the rest before that.
+- If such an undo fails in between, or the server is killed in it, the folder stays
+  aside and the log says where. The next undo that puts files back for the same
+  thread (the file `thread` has its id) takes up all of them, the newest first; so
+  does the same undo when the server repeats it. A file `merged` says that what
+  the checkout lacked is there: then the folder is only dropped, as files that the
+  undo deleted would come back with it. A worktree that is made anew also makes
+  the undo put the files back again, whatever ref says that it did.
+- Two things in there are never deleted by the server: `kept`, the rest of the
+  folder when a file in it that git ignores differs from the one in the worktree
+  (an `.env` that a hook wrote anew), and `changed`, a new checkout that had to
+  give way with somebody's work in it.
+- No page lists the folders that were set aside; only the log names them.
 - The files go back in a task of its own, which keeps the folder reserved. The
   engine drops an effect 5 s after its thread was deleted, and git can take
   longer. A stopping server waits up to 10 s for it.
