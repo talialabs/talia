@@ -1,0 +1,183 @@
+//! The list over the message field for `@`, `/` and `$`: rows under their headings, the one the
+//! keys are on, and which keys there are.
+
+use rune::{El, Icon, ScrollSpec, Tx, col, icon, row, text};
+use talia_native_client::places::{Kind, Sign};
+
+use crate::app::{App, Suggestions};
+use crate::icons;
+use crate::look::{Look, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+
+/// The field's card, which the list stands over.
+pub const ANCHOR: &str = "composer";
+
+fn sign(sign: Sign) -> &'static Icon {
+    match sign {
+        Sign::File => &icons::FILE,
+        Sign::Folder => &icons::FOLDER,
+        Sign::Model => &icons::AGENT,
+        Sign::Command => &icons::TERMINAL,
+        Sign::Skill => &icons::TOOL,
+    }
+}
+
+/// What the list is, for a screen reader and over an empty one.
+fn name(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Path => "Files and folders",
+        Kind::Slash => "Commands",
+        Kind::Skill => "Skills",
+    }
+}
+
+fn waits(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Path => "Searching workspace files...",
+        Kind::Slash | Kind::Skill => "Searching workspace skills...",
+    }
+}
+
+pub fn view(look: &Look, shown: &Suggestions<'_>) -> El {
+    let mut rows = Vec::new();
+    let mut group = None;
+    for (index, one) in shown.rows.iter().enumerate() {
+        if group != Some(&one.group) {
+            group = Some(&one.group);
+            rows.push(
+                row()
+                    .key(format!("group:{}", one.group))
+                    .h(24.0)
+                    .px(8.0)
+                    .items_center()
+                    .child(text(one.group.clone()).font(TINY).color(look.muted)),
+            );
+        }
+        let active = index == shown.active;
+        let id = one.id.clone();
+        let pressed = one.id.clone();
+        let label = format!("{}{}", one.prefix, one.label);
+        let words = col().grow(1.0).min_w(0.0).gap(2.0).child(
+            row()
+                .children((!one.prefix.is_empty()).then(|| {
+                    text(one.prefix).font(SMALL_MEDIUM).color(look.muted)
+                }))
+                .child(
+                    text(one.label.clone())
+                        .font(SMALL_MEDIUM)
+                        .color(look.text)
+                        .truncate(),
+                ),
+        );
+        let words = words.children((!one.description.is_empty()).then(|| {
+            text(one.description.clone())
+                .font(TINY)
+                .color(look.muted)
+                .truncate()
+        }));
+        let line = row()
+            .key(format!("suggestion:{}", one.id))
+            .role("option")
+            .label(label)
+            .a11y_selected(active)
+            .px(8.0)
+            .py(5.0)
+            .gap(10.0)
+            .radius(8.0)
+            .items_center()
+            .hover_fill(look.hover)
+            .child(
+                icon(sign(one.sign), 15.0).color(if active { look.text } else { look.muted }),
+            )
+            .child(words)
+            // A press keeps the keyboard in the field.
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.choose_suggestion(&pressed, tx);
+                }
+            });
+        let line = if active {
+            line.fill(look.hover)
+        } else {
+            line
+        };
+        rows.push(line.key(format!("suggestion:{id}")));
+    }
+    let empty = shown.rows.is_empty();
+    let body = if empty {
+        let words = if shown.loading {
+            waits(shown.kind)
+        } else {
+            shown.empty
+        };
+        col()
+            .px(8.0)
+            .py(6.0)
+            .gap(4.0)
+            .child(text(name(shown.kind)).font(TINY).color(look.muted))
+            .child(
+                row()
+                    .key("suggestions-empty")
+                    .role("status")
+                    .h(28.0)
+                    .gap(8.0)
+                    .items_center()
+                    .child(icon(&icons::SEARCH, 15.0).color(look.muted))
+                    .child(text(words).font(TINY_MEDIUM).color(look.muted)),
+            )
+    } else {
+        col()
+            .key("suggestions-list")
+            .max_h(336.0)
+            .shrink()
+            .min_h(0.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .px(6.0)
+            .py(6.0)
+            .children(rows)
+    };
+    col()
+        .key("suggestions")
+        .role("listbox")
+        .label(name(shown.kind))
+        .anchored_fit(ANCHOR, rune::Side::Top, rune::Align::Start, 8.0)
+        .w(520.0)
+        .radius(14.0)
+        .fill(look.raised)
+        .border(1.0, look.line)
+        .box_shadow(look.raised_shadow)
+        .hit()
+        .child(body)
+        .child(footer(look, empty))
+}
+
+fn footer(look: &Look, empty: bool) -> El {
+    let hint = |keys: &'static str, words: &'static str| {
+        row()
+            .gap(5.0)
+            .items_center()
+            .child(
+                row()
+                    .px(4.0)
+                    .h(16.0)
+                    .items_center()
+                    .radius(4.0)
+                    .fill(look.code)
+                    .child(text(keys).font(TINY).color(look.muted)),
+            )
+            .child(text(words).font(TINY).color(look.muted))
+    };
+    let all = !empty;
+    row()
+        .mx(6.0)
+        .mb(6.0)
+        .px(10.0)
+        .pt(8.0)
+        .pb(4.0)
+        .gap(12.0)
+        .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+        .children(all.then(|| hint("↑↓", "Navigate")))
+        .children(all.then(|| hint("↵", "Select")))
+        .child(hint("esc", "Close"))
+}
