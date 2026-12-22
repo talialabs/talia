@@ -1,13 +1,17 @@
 //! The session against a scripted agent.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use talia_acp::testing::{Agent, Plain, Reply, Session, open_input, settle, soon, usual};
+use talia_acp::testing::{
+    Agent, Plain, Reply, Session, open_input, settle, soon, stored_thread, usual,
+};
 use talia_model::*;
-use talia_provider::{AdapterEvent, EnsureThread, ResumeThread, SteerTurn, TerminalStatus};
+use talia_provider::{
+    AdapterEvent, EnsureThread, ResumeThread, SessionRuntime, SteerTurn, TerminalStatus,
+};
 
 /// `session/request_permission` for a shell command.
 fn permission(session: &str) -> Value {
@@ -408,4 +412,132 @@ async fn a_request_without_an_object_is_answered() {
         let answer = agent.ask(0, "session/request_permission", params).await;
         assert_eq!(answer["error"]["code"], -32602);
     }
+}
+
+/// `close` while a new process is still shaking hands. What it was started for
+/// must not reach it.
+#[tokio::test]
+async fn a_session_closed_during_a_relaunch_ends_the_new_agent() {
+    let usual = usual();
+    let launches = AtomicUsize::new(0);
+    let agent = Agent::new(move |method, params| match method {
+        "initialize" if launches.fetch_add(1, Ordering::SeqCst) == 1 => Reply::Later,
+        _ => usual(method, params),
+    });
+    let mut session = Session::open(&agent, Plain::default(), open_input("full-access", None))
+        .await
+        .unwrap();
+    agent.die(0);
+    session.until(|event| is_phase(event, "launch")).await;
+    let turn = session.next_turn("go");
+    let runtime = Arc::clone(&session.runtime);
+    let started = tokio::spawn(async move { runtime.start_turn(turn).await });
+    agent.heard("initialize").await;
+    let initialize = agent.heard("initialize").await;
+    soon("the close", session.runtime.close()).await;
+    let greeting = json!({"protocolVersion": 1, "agentCapabilities": {"loadSession": true}});
+    agent.reply(&initialize, greeting);
+    assert!(soon("the start", started).await.unwrap().is_err());
+    agent.killed(1).await;
+    assert_eq!(agent.count("session/prompt"), 0);
+}
+
+/// `close` when the message is all but sent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_prompt_is_sent_to_a_closed_session() {
+    let agent = Agent::new(usual());
+    let slot: Arc<Mutex<Option<Arc<dyn SessionRuntime>>>> = Arc::default();
+    let close = {
+        let slot = Arc::clone(&slot);
+        let handle = tokio::runtime::Handle::current();
+        Arc::new(move || {
+            let Some(runtime) = slot.lock().unwrap().take() else {
+                return;
+            };
+            let handle = handle.clone();
+            let closing = std::thread::spawn(move || handle.block_on(runtime.close()));
+            closing.join().unwrap();
+        })
+    };
+    let flavor = Plain {
+        before_prompt: Some(close),
+        ..Plain::default()
+    };
+    let mut session = Session::open(&agent, flavor, open_input("full-access", None))
+        .await
+        .unwrap();
+    *slot.lock().unwrap() = Some(Arc::clone(&session.runtime));
+    let turn = session.next_turn("go");
+    let started = soon("the start", session.runtime.start_turn(turn)).await;
+    assert!(started.is_err(), "the turn started on a closed session");
+    settle().await;
+    assert_eq!(agent.count("session/prompt"), 0);
+}
+
+/// The process dies between the reopening and the turn that continues the work:
+/// the next reopening has to be cancelled too.
+#[tokio::test]
+async fn every_reopening_is_cancelled_before_the_work_is_continued() {
+    let agent = Agent::new(usual());
+    let flavor = Plain {
+        cancels_resumed_work: true,
+        ..Plain::default()
+    };
+    let input = open_input("full-access", Some("old"));
+    let mut session = Session::open(&agent, flavor, input).await.unwrap();
+    agent.die(0);
+    session.until(|event| is_phase(event, "launch")).await;
+    let mut turn = session.next_turn("carry on");
+    turn.restart_continuation_of = Some("run-0".to_owned().try_into().unwrap());
+    session.start(turn).await;
+    assert_eq!(agent.count("session/resume"), 2);
+    let mut methods = agent.methods();
+    assert_eq!(methods.pop().as_deref(), Some("session/prompt"));
+    assert_eq!(methods.pop().as_deref(), Some("session/cancel"));
+}
+
+/// Something the agent started holds its output after it is gone.
+#[tokio::test]
+async fn an_exited_agent_whose_output_stays_open_fails_the_prompt() {
+    let agent = Agent::new(usual());
+    let (mut session, _prompt) = running(&agent, Plain::default(), "full-access").await;
+    agent.exit_leaving_output_open(0);
+    settle().await;
+    session.clock.advance(Duration::from_secs(2)).await;
+    let status = session.terminal().await;
+    assert!(matches!(status, TerminalStatus::Failed(_)), "{status:?}");
+}
+
+/// Reading a thread reopens its session without setting it up. Given up half
+/// way, the session is not the open one.
+#[tokio::test]
+async fn a_reading_that_is_given_up_leaves_no_session_behind() {
+    let usual = usual();
+    let others = AtomicUsize::new(0);
+    let agent = Agent::new(move |method, params| match method {
+        "session/resume"
+            if params["sessionId"] == "other" && others.fetch_add(1, Ordering::SeqCst) == 0 =>
+        {
+            Reply::Later
+        }
+        _ => usual(method, params),
+    });
+    let input = open_input("full-access", Some("old"));
+    let mut session = Session::open(&agent, Plain::default(), input)
+        .await
+        .unwrap();
+    session.thread = stored_thread("other");
+    let runtime = Arc::clone(&session.runtime);
+    let thread = session.thread.clone();
+    let reading = tokio::spawn(async move { runtime.read_thread_snapshot(&thread).await.is_ok() });
+    agent.heard("session/resume").await;
+    agent.heard("session/resume").await;
+    reading.abort();
+    assert!(reading.await.is_err());
+
+    let turn = session.next_turn("go");
+    let prompt = session.start(turn).await;
+    assert_eq!(prompt.params()["sessionId"], "other");
+    // Once when the session was opened, then both times "other" was asked for.
+    assert_eq!(agent.count("session/resume"), 3);
 }

@@ -21,7 +21,7 @@ use super::emit::{Emit, record};
 use super::open::policy_of;
 use super::turn::{Ending, PendingSteer, Turn, native_turn};
 use super::updates::amended;
-use super::{Configured, Shared, State, Told, native_id};
+use super::{Configured, Shared, State, Told, Undo, native_id};
 use crate::error::AcpError;
 use crate::flavor::Queued;
 use crate::prompt::{self, FileError, Harness, Instructions, images, note, runtime_instructions};
@@ -233,19 +233,18 @@ impl Shared {
             state.restart = true;
             state.report_phase(Some("launch"), out, now);
         });
-        let launched = async {
-            self.launch().await?;
-            // As upstream: a new process begins with a session of its own, and
-            // the thread's is reopened in it.
-            let runtime = self.runtime().ok_or(AcpError::Ended)?;
-            let meta = self.adapter.flavor.session_meta(&runtime.initialized());
-            runtime.open(None, meta).await.map(drop)
-        };
-        let launched = launched.await;
-        if launched.is_err() {
-            self.update(|state, out, now| state.report_phase(None, out, now));
-        }
-        launched
+        let shown = Undo::new(|| self.update(|state, out, now| state.report_phase(None, out, now)));
+        self.launch().await?;
+        // As upstream: a new process begins with a session of its own, and the
+        // thread's is reopened in it. One that never had it is not kept.
+        self.lock().restart = true;
+        let runtime = self.runtime().ok_or(AcpError::Ended)?;
+        let meta = self.adapter.flavor.session_meta(&runtime.initialized());
+        runtime.open(None, meta).await?;
+        self.lock().restart = false;
+        // The reopening reports what is next.
+        shown.off();
+        Ok(())
     }
 
     /// Makes `native` the active session and sets it up as asked.
@@ -257,6 +256,13 @@ impl Shared {
     ) -> Result<(), AcpError> {
         self.revive().await?;
         let active = self.lock().active.as_deref() == Some(native);
+        // A session that was just reopened and could not be set up, or whose
+        // setting up was given up, is reopened again the next time.
+        let unready = Undo::new(|| {
+            if !active {
+                self.lock().active = None;
+            }
+        });
         if !active {
             self.activate(Some(native)).await?;
         }
@@ -269,6 +275,7 @@ impl Shared {
         if !configured {
             self.configure(selection, policy).await?;
         }
+        unready.off();
         Ok(())
     }
 
@@ -446,7 +453,10 @@ impl Shared {
             .ok_or_else(|| refused(Arc::new(AcpError::Ended)))?;
         // Before the state is locked, as the rewrite's lock asks.
         self.rewritten(|rewrite| rewrite.prompted());
-        let (id, posted) = self.update(|state, out, now| {
+        let started = self.update(|state, out, now| {
+            if self.ended.is_cancelled() {
+                return None;
+            }
             state.names.scoped = scoped(&input.provider_thread);
             state.policy = policy_of(policy);
             state.turn_over = tokio_util::sync::CancellationToken::new();
@@ -473,8 +483,11 @@ impl Shared {
             emit.thread(thread, false);
             state.turn = Some(turn);
             let posted = state.post(&runtime, &id, prompt.blocks.clone());
-            (id, posted)
+            Some((id, posted))
         });
+        let Some((id, posted)) = started else {
+            return Err(refused(Arc::new(AcpError::Ended)));
+        };
         if let Some(posted) = posted {
             self.follow(&runtime, id, prompt, posted);
         }
@@ -1010,6 +1023,8 @@ impl Shared {
 
     async fn end(&self) {
         self.update(|state, out, now| {
+            // Under the lock: what is on its way to the agent sees it.
+            self.ended.cancel();
             if let Some(turn) = &mut state.turn {
                 turn.interrupted = true;
                 state.finish(self, Ending::Interrupted, None, out, now);
@@ -1028,7 +1043,6 @@ impl Shared {
             runtime.kill();
             runtime.gone().await;
         }
-        self.ended.cancel();
     }
 }
 

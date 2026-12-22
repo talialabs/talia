@@ -69,6 +69,12 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
   kills nothing by itself: `Runtime` kills on drop.
 - A prompt is counted and written under one lock with the check that its turn still
   runs, or a message can be taken as sent after the turn ended.
+- A start can be given up at any point (Stop while the agent starts or reopens). The
+  session counts as open only once the agent has said so, and as set up only once
+  that has worked. `close` can come during a handshake, and looks under the lock that
+  a launch and a prompt look under.
+- What an agent started can outlive it and hold its output, so two seconds after it
+  has exited the pipe is given up.
 - Parity scenario 20 can fail on one `mirrorItemId`. The stopped turn's answer and
   its item are two commits, and the thread stream sends one delta only when it reads
   them together. Upstream races the same way: against itself it failed this step in

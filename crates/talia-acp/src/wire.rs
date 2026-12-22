@@ -7,10 +7,12 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_claude_cli::transport::{Connection, ProcessControl};
 use talia_claude_cli::{Command, Spawner};
+use talia_prims::Clock;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
@@ -20,6 +22,10 @@ use crate::error::{AcpError, INTERNAL_ERROR};
 /// The longest line an agent may write, its end included
 /// (`maxStdoutLineBytes`).
 const LINE_LIMIT: usize = 16 * 1024 * 1024;
+
+/// How long the output of an agent that has exited is still read. Something it
+/// started may hold the pipe for good.
+const LEFT_OPEN: Duration = Duration::from_secs(2);
 
 /// Who hears the agent. Both are called from the reading task, in the order in
 /// which the agent wrote; neither may wait.
@@ -61,6 +67,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 pub fn start(
     spawner: &dyn Spawner,
     command: &Command,
+    clock: Arc<dyn Clock>,
     peer: impl FnOnce(Wire) -> Arc<dyn Peer>,
 ) -> Result<Wire, AcpError> {
     let connection = spawner
@@ -102,11 +109,21 @@ pub fn start(
         let mut lines = BufReader::new(stdout);
         let mut line = Vec::new();
         let mut too_long = false;
+        let control = Arc::clone(&reading.inner.control);
+        let left_open = async {
+            control.wait().await;
+            clock.sleep(LEFT_OPEN).await;
+        };
+        tokio::pin!(left_open);
         loop {
             line.clear();
             // One byte more than may be, to see that there is more.
             let mut bounded = (&mut lines).take(LINE_LIMIT as u64 + 1);
-            match bounded.read_until(b'\n', &mut line).await {
+            let read = tokio::select! {
+                read = bounded.read_until(b'\n', &mut line) => read,
+                () = &mut left_open => break,
+            };
+            match read {
                 Ok(0) | Err(_) => break,
                 Ok(_) => {}
             }

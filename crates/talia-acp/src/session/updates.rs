@@ -48,7 +48,9 @@ impl State {
         let state = updates
             .iter()
             .any(|it| matches!(it, Update::Usage(_) | Update::SessionInfo(_)));
-        let active = self.active.as_deref() == Some(session);
+        let active = [&self.active, &self.loading]
+            .iter()
+            .any(|known| known.as_deref() == Some(session));
         if self
             .turn
             .as_ref()

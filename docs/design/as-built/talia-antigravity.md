@@ -37,6 +37,10 @@ Usage limits, account name, the list of skills, titles written by Antigravity, t
 a full disk, titles of its swarm tools, a business login that falls back to a personal one.
 An imported thread and undo have not been tried.
 
+A command that `agy` starts in a session of its own with a cleared environment carries
+no mark and lives on. So does any `setsid` child of `agy` after a crash of talia itself:
+no later start looks for the mark of an earlier one.
+
 ## What only a real session can confirm
 
 Real `agy` 1.6.1 was asked for `--version`, `--help` and one `initialize` with an empty home;
