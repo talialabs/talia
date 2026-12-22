@@ -526,8 +526,7 @@ impl Shared {
         };
         query.close();
         if same_thread {
-            let clock = &self.adapter.host.env.clock;
-            talia_prims::clock::timeout(&**clock, TEN_SECONDS, closed.cancelled()).await;
+            self.gone(&query, &closed).await;
         }
     }
 

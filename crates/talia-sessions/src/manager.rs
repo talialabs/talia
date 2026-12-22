@@ -54,6 +54,7 @@ pub struct SessionDeps {
     pub settings: Want<dyn SettingsReader>,
     pub session_events: Want<dyn SessionEventStore>,
     pub mcp: Want<dyn McpCredentials>,
+    pub command_output: Want<dyn CommandOutput>,
 }
 
 /// `busyTurnKey`: provider thread and run ordinal.

@@ -67,6 +67,7 @@ impl Tasks {
     fn note(&self, what: &str, caller: &AgentCaller, asked: &Value) {
         self.0.lock().unwrap().push(json!({
             "what": what, "thread": caller.thread_id, "instance": caller.instance_id,
+            "environment": caller.environment_id, "orchestrates": caller.may_orchestrate,
             "asked": asked,
         }));
     }
@@ -129,12 +130,13 @@ struct Server {
 impl Server {
     async fn new(tasks: bool) -> Self {
         let directory = tempfile::tempdir().unwrap();
+        std::fs::write(directory.path().join("environment-id"), "here\n").unwrap();
         let around = Around {
             store: Arc::new(filled(&directory).await),
             tasks: tasks.then(Arc::default),
         };
         Self {
-            world: World::with_tools(&around),
+            world: World::with_tools(directory.path(), &around),
             tasks: around.tasks,
             _directory: directory,
         }
@@ -218,7 +220,10 @@ async fn the_task_tools_hand_the_call_on() {
     server.call("t-settled", "task_cancel", named).await;
 
     let asked = server.tasks.as_ref().unwrap().0.lock().unwrap().clone();
-    let by = |what: &str, asked: Value| json!({ "what": what, "thread": "t-running", "instance": "codex", "asked": asked });
+    let by = |what: &str, asked: Value| {
+        json!({ "what": what, "thread": "t-running", "instance": "codex",
+            "environment": "here", "orchestrates": true, "asked": asked })
+    };
     assert_eq!(
         asked,
         [

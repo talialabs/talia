@@ -63,6 +63,7 @@ async fn decide(case: &Value) -> Result<Plan, DispatchError> {
         settings: Want::absent(),
         policy: Want::absent(),
         scopes: Want::absent(),
+        worktrees: Want::absent(),
     };
     let command = Command::from(parse::<ClientCommand>(&case["command"]));
     let reads: Arc<dyn Reads> = reads;

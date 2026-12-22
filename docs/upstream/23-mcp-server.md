@@ -1,4 +1,6 @@
-> Read at upstream `5c94125b`. Drift to the pin `e6cb4d2b65`: **low** trust, 8/34 (23%) of cited lines unchanged, 19% churn in cited files ([drift table](drift.md)). Not yet corrected.
+> Read at upstream `5c94125b`. Drift to the pin `e6cb4d2b65`: **low** trust, 8/34 (23%) of cited lines unchanged, 19% churn in cited files ([drift table](drift.md)). Corrected only in what is listed here; line numbers are the old ones.
+>
+> At the pin: 102 tools are registered, not 100. `Adapters/ClaudeAdapterV2.ts` and `CodexAdapterV2.ts` are now `ClaudeAdapter.ts` and `CodexAdapter.ts`. Who is listed a tool also depends on thread groups (Labs), on links being allowed and on the forge of the project. The current list with every condition is `crates/talia-mcp/data/tools.json`.
 
 # The MCP server: transport, sign-in, tools, state
 

@@ -7,10 +7,11 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use base64::Engine as _;
 use serde_json::{Value, json};
 use talia_contracts::OrchestrationV2ThreadStreamItem;
 use talia_contracts_rpc::{
-    AssetsPersistChatAttachmentsRpc, OrchestrationDispatchCommandRpc,
+    AssetsPersistChatAttachmentsRpc, AttachmentsCreateUploadUrlRpc, OrchestrationDispatchCommandRpc,
     OrchestrationGetFullThreadDiffRpc, OrchestrationGetTurnDiffRpc, OrchestrationLaunchThreadRpc,
     ProjectsMutateRpc,
 };
@@ -23,6 +24,7 @@ use crate::server::{Home, PATIENCE, SECRET, Server, command};
 
 mod accounts;
 mod installed;
+mod worktree;
 
 /// Shorter than the client's patience, to say what is stored instead.
 const LONGEST_WAIT: Duration = Duration::from_secs(15);
@@ -392,19 +394,13 @@ impl Steps<'_> {
 
     /// Starts the thread as the web app's new-thread page does.
     async fn launch(&mut self, name: &str, text: &str) -> String {
+        self.launch_in(name, text, json!({"type": "root"})).await
+    }
+
+    async fn launch_in(&mut self, name: &str, text: &str, workspace: Value) -> String {
         let launched = self
             .client
-            .call::<OrchestrationLaunchThreadRpc>(json!({
-                "commandId": format!("command-{name}"), "creationSource": "web",
-                "threadId": THREAD, "projectId": PROJECT,
-                "title": text, "generateTitle": true,
-                "modelSelection": {"instanceId": "claudeAgent", "model": "claude-sonnet-4-6"},
-                "runtimeMode": "full-access", "interactionMode": "default",
-                "workspaceStrategy": {"type": "root"},
-                "initialMessage": {
-                    "messageId": format!("message-{name}"), "text": text, "attachments": [],
-                },
-            }))
+            .call::<OrchestrationLaunchThreadRpc>(launch_input(name, text, workspace))
             .await;
         assert!(
             launched.is_some(),
@@ -429,6 +425,20 @@ impl Steps<'_> {
         run.unwrap_or_else(|| panic!("no run for {name}:\n{}", self.trouble()))
             .to_owned()
     }
+}
+
+fn launch_input(name: &str, text: &str, workspace: Value) -> Value {
+    json!({
+        "commandId": format!("command-{name}"), "creationSource": "web",
+        "threadId": THREAD, "projectId": PROJECT,
+        "title": text, "generateTitle": true,
+        "modelSelection": {"instanceId": "claudeAgent", "model": "claude-sonnet-4-6"},
+        "runtimeMode": "full-access", "interactionMode": "default",
+        "workspaceStrategy": workspace,
+        "initialMessage": {
+            "messageId": format!("message-{name}"), "text": text, "attachments": [],
+        },
+    })
 }
 
 /// A thread page as a browser on another origin asks for it. HTTP/1.0, so that
@@ -722,6 +732,155 @@ async fn a_message_with_an_image_or_a_file_mention_reaches_the_agent() {
         assert!(second.contains(part), "{part} is not in {second}");
     }
     assert!(!second.contains("t3-context://"), "{second}");
+}
+
+/// The browser's upload of one file to a signed address.
+async fn upload(server: &Server, path: &str, bytes: &[u8]) {
+    let host = server.origin.strip_prefix("http://").expect("an origin");
+    let head = format!(
+        "POST {path} HTTP/1.0\r\nHost: {host}\r\nAuthorization: Bearer {SECRET}\r\n\
+         Content-Type: image/png\r\nContent-Length: {}\r\n\r\n",
+        bytes.len()
+    );
+    let mut socket = TcpStream::connect(host).await.expect("it listens");
+    socket.write_all(head.as_bytes()).await.expect("it reads");
+    socket.write_all(bytes).await.expect("it reads");
+    let mut answer = Vec::new();
+    tokio::time::timeout(PATIENCE, socket.read_to_end(&mut answer))
+        .await
+        .expect("an answer")
+        .expect("bytes");
+    let answer = String::from_utf8_lossy(&answer);
+    assert!(answer.starts_with("HTTP/1.0 204"), "{answer}");
+}
+
+/// The files of the server's attachment folder.
+fn attachment_files(home: &Home) -> Vec<String> {
+    fn find(folder: &Path, found: &mut Vec<String>) {
+        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if !path.is_dir() {
+                if folder.file_name().is_some_and(|name| name == "attachments") {
+                    found.push(entry.file_name().to_string_lossy().into_owned());
+                }
+            } else {
+                find(&path, found);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    find(home.path(), &mut found);
+    found.sort();
+    found
+}
+
+/// What the web app does with a picture: it uploads the file, then sends a
+/// message that names the upload. The server makes the file the thread's own.
+#[tokio::test]
+async fn an_uploaded_image_on_a_later_message_reaches_the_agent() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let first = path.send("first", "Hello").await;
+    let end = watch.ended(&mut path.client, &first).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(PNG)
+        .expect("base64");
+    let ticket = path
+        .client
+        .call::<AttachmentsCreateUploadUrlRpc>(json!({
+            "name": "shot.png", "mimeType": "image/png", "sizeBytes": bytes.len(),
+        }))
+        .await;
+    let ticket = ticket.unwrap_or_else(|| panic!("{}\n{}", path.client.report, path.trouble()));
+    let ticket = serde_json::to_value(ticket).expect("JSON");
+    let pending = ticket["attachmentId"].as_str().expect("an id").to_owned();
+    upload(
+        &server,
+        ticket["relativeUrl"].as_str().expect("a path"),
+        &bytes,
+    )
+    .await;
+
+    let message = json!({
+        "text": "Look at ![shot.png](t3-context://v1/image/img_1) too.",
+        "attachments": [{"type": "image", "id": pending, "name": "shot.png",
+            "mimeType": "image/png", "sizeBytes": bytes.len()}],
+        "context": {"version": 1, "records": [{
+            "version": 1, "contextId": "img_1", "label": "shot.png", "kind": "image",
+            "attachmentId": pending, "name": "shot.png", "mimeType": "image/png",
+            "sizeBytes": bytes.len(),
+        }]},
+    });
+    let second = path
+        .send_message("second", message.clone(), "start_immediately")
+        .await;
+    let end = watch.ended(&mut path.client, &second).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+
+    // Sent again, as after a lost answer, it is accepted once more and leaves
+    // no second copy.
+    path.send_message("second", message, "start_immediately")
+        .await;
+    let files = attachment_files(&home);
+    let [upload_kept, claimed] = &files[..] else {
+        panic!("the upload and one copy: {files:?}");
+    };
+    assert_eq!(upload_kept, &format!("{pending}.png"));
+    assert!(claimed.starts_with("thread-first-turn-"), "{claimed}");
+
+    // A message that names an upload that is not there is refused.
+    let missing = "pending-00000000-0000-4000-8000-000000000000";
+    let refused = path
+        .client
+        .call::<OrchestrationDispatchCommandRpc>(json!({
+            "type": "message.dispatch", "createdBy": "user", "creationSource": "web",
+            "commandId": "command-missing", "threadId": THREAD,
+            "messageId": "message-missing", "dispatchMode": {"type": "start_immediately"},
+            "text": "And this.",
+            "attachments": [{"type": "image", "id": missing, "name": "gone.png",
+                "mimeType": "image/png", "sizeBytes": 70}],
+        }))
+        .await;
+    assert!(refused.is_none());
+    let why = "Attachment 'gone.png' cannot be sent: attachment not found (removed or expired).";
+    let report = path.client.report.to_string();
+    assert!(report.contains(why), "{report}");
+
+    let log = server.log.clone();
+    drop(path);
+    server.stop().await;
+    assert_eq!(processes_in(home.path()), Vec::<String>::new());
+    let problems = Stored::read(&home).problems(&log.text());
+    assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
+
+    let prompts = prompts(&home);
+    let contents: Vec<String> = prompts
+        .iter()
+        .map(|line| talia_json::stringify(&line["message"]["content"]))
+        .collect();
+    let [_, content] = &contents[..] else {
+        panic!("two prompts: {contents:?}");
+    };
+    let claimed = format!("/attachments/{claimed}");
+    for part in [
+        "Look at [Image: shot.png; ref=img_1] too.",
+        "[Attached image \\\"shot.png\\\" is saved at: ",
+        claimed.as_str(),
+        PNG,
+    ] {
+        assert!(content.contains(part), "{part} is not in {content}");
+    }
+    assert!(!content.contains("pending-"), "{content}");
 }
 
 #[tokio::test]

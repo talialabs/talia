@@ -233,6 +233,7 @@ fn contents(request: &Request, target: &Target, real: &str) -> Result<Value, Fil
 }
 
 /// What `read_file` needs of the server.
+#[derive(Clone)]
 pub(crate) struct Reader {
     pub clock: Arc<dyn Clock>,
     pub home: String,
