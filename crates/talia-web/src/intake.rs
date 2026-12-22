@@ -45,13 +45,13 @@ impl Feature for IntakeFeature {
     }
 }
 
-struct Intake {
-    engine: Need<dyn Dispatcher>,
-    sink: Need<dyn EventSink>,
-    reads: Need<dyn Reads>,
-    options: Need<ServerOptions>,
-    env: Need<Env>,
-    settings: Want<dyn SettingsReader>,
+pub(crate) struct Intake {
+    pub engine: Need<dyn Dispatcher>,
+    pub sink: Need<dyn EventSink>,
+    pub reads: Need<dyn Reads>,
+    pub options: Need<ServerOptions>,
+    pub env: Need<Env>,
+    pub settings: Want<dyn SettingsReader>,
 }
 
 #[async_trait]
@@ -416,6 +416,9 @@ impl Intake {
     /// the project has turned off is refused, unless it was handled before.
     async fn check_provider(&self, command: &ClientCommand) -> Result<(), DispatchError> {
         use ClientCommand as C;
+        let Some(settings) = self.settings.get() else {
+            return Ok(());
+        };
         let (thread_id, run_id) = match command {
             C::MessageDispatch(message) => (&message.thread_id, None),
             C::ThreadMetadataUpdate(update) if matches!(update.continuation, Some(Some(_))) => {
@@ -454,9 +457,6 @@ impl Intake {
                 &run.provider_instance_id
             }
             _ => selected,
-        };
-        let Some(settings) = self.settings.get() else {
-            return Ok(());
         };
         let project_id = &records.thread.project_id;
         if talia_rules::resolve_project_provider_instance_enabled(

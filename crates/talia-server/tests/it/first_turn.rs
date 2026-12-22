@@ -860,8 +860,9 @@ async fn an_uploaded_image_on_a_later_message_reaches_the_agent() {
     drop(path);
     server.stop().await;
     assert_eq!(processes_in(home.path()), Vec::<String>::new());
+    // The refused command is the one thing the log may complain about.
     let mut problems = Stored::read(&home).problems(&log.text());
-    problems.retain(|problem| !problem.contains("Attachment 'gone.png' cannot be sent"));
+    problems.retain(|problem| !problem.contains("command-missing"));
     assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
 
     let prompts = prompts(&home);
