@@ -3,6 +3,7 @@
 //! without it.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -1027,4 +1028,56 @@ pub struct BranchPullRequest {
     /// The checked-out commit is what that pull request merged into the default
     /// branch, so nothing of it is left to ship.
     pub shipped: bool,
+}
+
+/// Where a project's icon is, as a signed asset URL names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FaviconSource {
+    /// Below a project's folder; no path when it has no icon.
+    Workspace {
+        root: String,
+        relative: Option<String>,
+    },
+    /// A file outside it, which the project names.
+    External { path: String },
+}
+
+/// What `assets.createUrl` signs for a project's icon.
+#[derive(Clone, Debug)]
+pub struct Favicon {
+    pub source: FaviconSource,
+    /// The last part of the URL.
+    pub name: String,
+    /// Where the icon comes from, as the app shows it.
+    pub source_path: Option<String>,
+}
+
+/// Projects' icons. `talia-files`; `talia-web` signs and serves them.
+#[async_trait]
+pub trait ProjectFavicons: Send + Sync {
+    /// The icon for a `project-favicon` resource. The error is the wire one.
+    async fn locate(&self, resource: &serde_json::Value) -> Result<Favicon, serde_json::Value>;
+    /// The file to serve for a signed source, checked again: a link can be
+    /// repointed after the URL was issued.
+    async fn file(&self, source: &FaviconSource) -> Option<PathBuf>;
+}
+
+/// A new thread and its first message, started by the server itself for a
+/// scheduled task: `ThreadLaunchService.launch` with the fields only the
+/// server sets.
+#[derive(Debug, Clone)]
+pub struct ServerLaunch {
+    pub input: talia_contracts::OrchestrationV2ThreadLaunchInput,
+    /// Who the thread and its message are from.
+    pub created_by: talia_contracts::OrchestrationV2Actor,
+    pub scheduled_task_id: String,
+}
+
+/// `talia-launch`.
+#[async_trait]
+pub trait ServerLaunches: Send + Sync {
+    /// The thread that was made or taken. The error is the short reason a
+    /// run's history keeps. Once called, the launch ends even if the future
+    /// is dropped.
+    async fn launch_for_server(&self, launch: ServerLaunch) -> Result<ThreadId, String>;
 }

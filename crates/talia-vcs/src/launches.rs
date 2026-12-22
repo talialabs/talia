@@ -74,12 +74,6 @@ async fn has_more_repositories(project: &ProjectPlace) -> bool {
     false
 }
 
-/// A link paired below full access grants the server's tools and never the
-/// project's own commands (`linkOriginIsFenced`).
-fn is_fenced(origin: &LinkOrigin) -> bool {
-    origin.access.flatten() != Some(Access::FullAccess) && origin.adopted.flatten().is_none()
-}
-
 /// A refusal as the agent that delegates reads it.
 fn for_agent(refusal: WorktreeRefusal) -> WorktreeRefusal {
     WorktreeRefusal {
@@ -97,6 +91,12 @@ async fn commit(git: &GitDriver, folder: &Path, revision: &str) -> Option<String
     let args = ["rev-parse", "--verify", &commit];
     let done = git.run(Invoke::new("GitVcsDriver.resolveCommit", folder, args));
     Some(done.await.ok()?.stdout.trim().to_owned())
+}
+
+/// A link paired below full access grants the server's tools and never the
+/// project's own commands (`linkOriginIsFenced`).
+fn is_fenced(origin: &LinkOrigin) -> bool {
+    origin.access.flatten() != Some(Access::FullAccess) && origin.adopted.flatten().is_none()
 }
 
 impl Services {

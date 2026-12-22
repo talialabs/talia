@@ -79,6 +79,8 @@ pub(crate) struct Subagents {
     pub forks: HashMap<String, String>,
     /// Tasks Claude does not wait for (`backgroundedSubagentTaskIds`).
     pub backgrounded: HashSet<String>,
+    /// Subagents of subagents: their end wakes their owner, not the main agent.
+    pub nested: HashSet<String>,
     /// Their notifications, which come before their last lines.
     pub held_forks: IndexMap<String, Frame>,
 }
@@ -130,6 +132,32 @@ impl Subagents {
             child.child_root.clone(),
             ordinal,
         ))
+    }
+
+    pub fn thread_of(&self, task: &str) -> Option<ThreadId> {
+        Some(self.by_task.get(task)?.child_thread.clone())
+    }
+
+    /// A subagent that had ended runs again while no turn does. Gives the call
+    /// it ran under; `None` when it was running, or is not known.
+    pub fn reopen(
+        &mut self,
+        task: &str,
+        run: Option<&str>,
+        now: Timestamp,
+    ) -> Option<Option<String>> {
+        let child = self.by_task.get_mut(task).filter(|child| !child.runs())?;
+        if let Some(run) = run {
+            child.result_item = format!("task:{task}:result:{run}");
+        }
+        child.result_ordinal = None;
+        child.task.progress = None;
+        child.task.status = OrchestrationV2SubagentStatus::Running;
+        child.task.result = None;
+        child.task.started_at = Some(now);
+        child.task.completed_at = None;
+        child.task.updated_at = now;
+        Some(child.run_tool_use.clone())
     }
 
     pub fn title(&self, task: &str) -> Option<&str> {
@@ -935,9 +963,14 @@ impl ClaudeEvents {
             Status::Failed
         };
         for task in tasks {
+            let outcome = self
+                .work_of(&closed.native_thread_id)
+                .and_then(|work| work.wakes.outcome_of(task));
+            let raw = outcome.as_ref().map(|message| &message.raw);
             let change = Change {
                 only_if_running_in: self.subagents.run_of(task),
-                ..Change::new(task, status)
+                result: raw.and_then(|raw| self.notification_result(task, raw)),
+                ..Change::new(task, raw.map_or(status, crate::handle::task_outcome))
             };
             self.update_subagent(&mut turn, change);
         }

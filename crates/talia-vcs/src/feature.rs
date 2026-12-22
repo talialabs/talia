@@ -63,10 +63,10 @@ struct Needs {
     env: Need<Env>,
     store: Need<Store>,
     settings: Need<dyn SettingsReader>,
+    pull_requests: Want<dyn BranchPullRequests>,
     terminals: Want<dyn ScriptTerminals>,
     reads: Want<dyn Reads>,
     ceiling: Want<dyn ManagedCeiling>,
-    pull_requests: Want<dyn BranchPullRequests>,
 }
 
 impl Needs {
@@ -143,10 +143,10 @@ impl Feature for VcsFeature {
             env: app.needs::<Env>(),
             store: app.needs::<Store>(),
             settings: app.needs::<dyn SettingsReader>(),
+            pull_requests: app.wants::<dyn BranchPullRequests>(),
             terminals: app.wants::<dyn ScriptTerminals>(),
             reads: app.wants::<dyn Reads>(),
             ceiling: app.wants::<dyn ManagedCeiling>(),
-            pull_requests: app.wants::<dyn BranchPullRequests>(),
         };
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
         app.provides::<dyn VcsStatusRefresh>(Arc::new(services.clone()));

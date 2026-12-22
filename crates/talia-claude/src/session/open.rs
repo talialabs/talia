@@ -1,5 +1,6 @@
 //! Starting a turn, and the CLI it runs on (`startTurn` and `openQuery`).
 
+use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,7 +17,6 @@ use tokio_util::sync::CancellationToken;
 use super::permissions::Handler;
 use super::{Live, Shared, TEN_SECONDS, history, required_native_id};
 use crate::adapter::driver;
-use crate::background::Background;
 use crate::catalog::Selection;
 use crate::launch::{self, LaunchError};
 use crate::lookup::{adopt_task_list, task_list_id};
@@ -121,11 +121,15 @@ impl Shared {
     pub(super) async fn start_turn(self: &Arc<Self>, input: StartTurn) -> Result<(), AdapterError> {
         let _turns = self.turns.lock().await;
         let mut starting = Starting(Some(self));
-        let result = self.start(&input).await;
+        let mut prepared = false;
+        let result = self.start(&input, &mut prepared).await;
         if result.is_ok() {
             starting.0 = None;
         }
         drop(starting);
+        if result.is_err() && prepared {
+            self.update(|state, now| state.events.start_failed(&input.provider_thread, now));
+        }
         result.map_err(|error| AdapterError::TurnStart {
             driver: driver(),
             thread: input.thread_id,
@@ -136,7 +140,8 @@ impl Shared {
         })
     }
 
-    async fn start(self: &Arc<Self>, input: &StartTurn) -> Result<(), Cause> {
+    /// `prepared` is set once a failure shows the thread.
+    async fn start(self: &Arc<Self>, input: &StartTurn, prepared: &mut bool) -> Result<(), Cause> {
         let known = required_native_id(&input.provider_thread).map_err(cause)?;
         let cwd = input.runtime_policy.cwd.clone();
         let native = {
@@ -161,6 +166,7 @@ impl Shared {
         {
             skills = Some(self.skills_in(cwd.clone()).await?);
         }
+        *prepared = true;
         let prompt = if sends_text {
             let named = skills.clone();
             Some(self.compose(input, &native, &selection, named).await?)
@@ -234,6 +240,10 @@ impl Shared {
         })
         .map_err(cause)?;
 
+        // Claude speaks already, or said all while no turn took it.
+        if continuation || self.lock().events.active_turn().is_none() {
+            return Ok(());
+        }
         let (message, spent) = match prompt {
             Some(prompt) => (
                 Some(prompt.message),
@@ -372,35 +382,57 @@ impl Shared {
         let suggestions = can_suggest_prompt(input) && self.prompt_suggestions;
 
         // The CLI of this native thread, if it is not on its way out.
-        let mine = |live: &&mut Live| live.native == native && !live.stopping;
-        if is_continuation(input)
-            && let Some(live) = self.lock().live.as_mut().filter(mine)
-        {
-            return Ok(live.ready());
+        let mine = |live: &&Live| live.native == native && !live.stopping;
+        if is_continuation(input) {
+            let live = {
+                let state = self.lock();
+                let live = state.live.as_ref().filter(mine);
+                live.map(|live| {
+                    let fits = live.opened_mode == policy.permission_mode.as_str();
+                    (live.ready(), live.selection.clone(), fits)
+                })
+            };
+            // Claude speaks already, whatever the thread's model is now. What
+            // the CLI can change is for the next time.
+            if let Some((ready, current, mode_fits)) = live {
+                if current.query_identity != selection.query_identity
+                    && current.can_become(&selection)
+                    && (current.api_model_id == selection.api_model_id || mode_fits)
+                {
+                    self.apply_before_wake(ready.process, &ready.query, &current, &selection)
+                        .await;
+                }
+                return Ok(ready);
+            }
         }
         let reusable = {
-            let mut state = self.lock();
-            state.live.as_mut().filter(mine).is_some_and(|live| {
-                let busy = live.background.is_running();
-                // Changed folders alone must not end background work; a later
-                // CLI picks them up.
-                let same_policy =
-                    live.key == key || (busy && live.key.differs_only_in_workspace(&key));
-                !input.resume
-                    && head.is_none()
-                    && same_policy
-                    && (live.prompt_suggestions == suggestions || busy)
+            let state = self.lock();
+            let events = &state.events;
+            state.live.as_ref().filter(mine).is_some_and(|live| {
+                let (works, owes) = (events.live_process_works(), events.owes_wake(native));
+                // Changed folders alone must not end background work, nor lose
+                // its outcome; a later CLI picks them up.
+                let same_policy = live.key == key
+                    || ((works || owes) && live.key.differs_only_in_workspace(&key));
+                let same_launch = live.prompt_suggestions == suggestions
+                    || owes
+                    || events.live_process_keeps_work()
+                    || events.thread_has_background_work(native, false);
+                !input.resume && head.is_none() && same_policy && same_launch
             })
         };
         if reusable && let Some(ready) = self.reuse(native, &policy, &selection).await? {
             return Ok(ready);
         }
 
-        let blocked = self.lock().live.as_ref().is_some_and(|live| {
-            (live.native == native || live.thread == input.thread_id)
-                && !live.stopping
-                && live.background.is_running()
-        });
+        let blocked = {
+            let state = self.lock();
+            state.live.as_ref().is_some_and(|live| {
+                (live.native == native || live.thread == input.thread_id)
+                    && !live.stopping
+                    && state.events.live_process_works()
+            })
+        };
         if blocked {
             return Err(cause(BackgroundWorkBlocksReplacement));
         }
@@ -413,7 +445,7 @@ impl Shared {
                 .await?
                 .map_err(cause)?
         };
-        self.replace_old(native).await;
+        let replaced = self.replace_old(native).await;
 
         let resume = head.is_some()
             || self.lock().opened.contains(native)
@@ -443,15 +475,19 @@ impl Shared {
         let options = self.for_resume_turn(input, native, options).await;
         let mode = options.permission_mode.unwrap_or(policy.permission_mode);
 
-        let (query, messages) = self.launch(options, mcp.as_ref(), phase).await?;
+        let launched = self.launch(options, mcp.as_ref(), phase).await;
+        if launched.is_err() && replaced {
+            self.update(|state, now| state.events.abandon_background(native, now));
+        }
+        let (query, messages) = launched?;
         let closed = CancellationToken::new();
-        let ready = {
-            let mut state = self.lock();
-            let process = state.events.process_opened(OpenedProcess {
-                native_thread_id: native.to_owned(),
-                resumed: resume,
-                permission_mode: mode.as_str().to_owned(),
-            });
+        let opened = OpenedProcess {
+            native_thread_id: native.to_owned(),
+            resumed: resume,
+            permission_mode: mode.as_str().to_owned(),
+        };
+        let opened = self.try_update(|state, now| {
+            let (process, step) = state.events.process_opened(opened, now);
             let live = state.live.insert(Live {
                 process,
                 query: query.clone(),
@@ -473,12 +509,12 @@ impl Shared {
                 opened_mode: mode.as_str().to_owned(),
                 initialized: false,
                 stopping: false,
-                background: Background::default(),
                 results: watch::Sender::new(0),
                 closed: closed.clone(),
             });
-            live.ready()
-        };
+            Ok::<_, Infallible>((step, live.ready()))
+        });
+        let ready = opened.unwrap_or_else(|never| match never {});
         if self.ended.is_cancelled() {
             // Closed while this started: nobody else will end it.
             query.close();
@@ -554,8 +590,9 @@ impl Shared {
     }
 
     /// Closes the CLI that is there. One of the same native thread still writes
-    /// the transcript that the next one reads, so it is waited for.
-    async fn replace_old(&self, native: &str) {
+    /// the transcript that the next one reads, so it is waited for. Whether it was
+    /// one.
+    async fn replace_old(&self, native: &str) -> bool {
         let same_thread = {
             let state = self.lock();
             state
@@ -565,12 +602,13 @@ impl Shared {
         };
         let old = self.lock().mark_stopping();
         let Some((_, query, closed)) = old else {
-            return;
+            return false;
         };
         query.close();
         if same_thread {
             self.gone(&query, &closed).await;
         }
+        same_thread
     }
 
     /// Starts a CLI and registers the MCP servers with it, before it gets a
