@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;
-use talia_app::{EnvironmentCapabilities, Feature, Need, Registry, ServerOptions, Want};
+use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerOptions, Want};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     BranchPullRequests, Cause, Dispatcher, Env, FolderLeases, ImportedWork, ManagedCeiling, Reads,
@@ -14,9 +14,10 @@ use talia_kernel::{
 };
 use talia_store::Store;
 use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 
 use crate::actions::GitActionHost;
-use crate::broadcaster::Broadcaster;
+use crate::broadcaster::{Broadcaster, follow_branches};
 use crate::leases::Leases;
 use crate::locks::Locks;
 use crate::neighbours::Neighbours;
@@ -41,6 +42,8 @@ pub(crate) struct Services {
     pub terminals: Want<dyn ScriptTerminals>,
     pub reads: Want<dyn Reads>,
     pub ceiling: Want<dyn ManagedCeiling>,
+    /// For what the server records by itself: a worktree's branch.
+    pub dispatcher: Want<dyn Dispatcher>,
     /// Where new worktrees go unless the settings say otherwise.
     pub worktrees: PathBuf,
     pub home: PathBuf,
@@ -87,6 +90,7 @@ struct Needs {
     reads: Want<dyn Reads>,
     ceiling: Want<dyn ManagedCeiling>,
     imported: Want<dyn ImportedWork>,
+    dispatcher: Want<dyn Dispatcher>,
     stopping: CancellationToken,
 }
 
@@ -133,6 +137,7 @@ impl Needs {
             terminals: self.terminals,
             reads: self.reads,
             ceiling: self.ceiling,
+            dispatcher: self.dispatcher,
             worktrees: base.join("worktrees"),
             home,
             imported: self.imported.get().cloned(),
@@ -143,6 +148,25 @@ impl Needs {
             branch_renames: Locks::default(),
         }
     }
+}
+
+/// Records the branch of each worktree on its threads while the server runs.
+fn follow_in_background(app: &mut Registry, services: &Shared) {
+    let (tasks, stop) = (TaskTracker::new(), CancellationToken::new());
+    let (shared, spawned, stopped) = (services.clone(), tasks.clone(), stop.clone());
+    app.on_start(Phase::StartWorkers, move |_| {
+        spawned.spawn(follow_branches(shared.clone(), stopped.clone()));
+        std::future::ready(Ok(()))
+    });
+    app.on_stop(move || {
+        let (tasks, stop) = (tasks.clone(), stop.clone());
+        async move {
+            stop.cancel();
+            tasks.close();
+            tasks.wait().await;
+            Ok(())
+        }
+    });
 }
 
 /// The `vcs.*` methods and the two streams of a folder's status.
@@ -191,6 +215,7 @@ impl Feature for VcsFeature {
             reads: app.wants::<dyn Reads>(),
             ceiling: app.wants::<dyn ManagedCeiling>(),
             imported: app.wants::<dyn ImportedWork>(),
+            dispatcher: app.wants::<dyn Dispatcher>(),
         };
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
         app.provides::<dyn VcsStatusRefresh>(Arc::new(services.clone()));
@@ -205,5 +230,6 @@ impl Feature for VcsFeature {
         let worktrees = Worktrees::new(services.clone(), app.wants::<dyn Dispatcher>());
         app.provides::<dyn ThreadWorktrees>(Arc::new(worktrees));
         rpc::register(app, &services);
+        follow_in_background(app, &services);
     }
 }

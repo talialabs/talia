@@ -4,6 +4,7 @@
 
 - `subscribeVcsStatus`, `subscribeVcsBranch`, `vcs.refreshStatus`, `vcs.refreshBranch`; the kernel's `VcsStatusRefresh` for `talia-checkpoints`.
 - `vcs.listRefs`, `switchRef`, `createRef`, `init`, `pull`, `createWorktree`, `removeWorktree`; `workspace.listFolders`, `workspace.scanFolders` (`scan.rs`; `tests/upstream/scan.sh` records upstream's answers for 14 folders).
+- A worktree's threads follow its branch (`broadcaster/sync.rs`, upstream's `WorktreeBranchSync.ts`): every branch a status read finds is recorded with `thread.metadata.update` on the threads of that folder. The cleanup does the same for a worktree it keeps because the branch moved (`storageCleanup.ts` `followBranch`). `tests/upstream/branch-sync.sh` records upstream's commands.
 - `orchestration.getWorktreeThreadIds` (`places.rs`): the threads of a worktree, archived ones too, so that the app asks "Delete the worktree too?" with the last one.
 - `launches.rs`: the kernel's `WorktreeLaunches` for `talia-launch`: `checkWorktreeBase`, and one attempt per launch (fetch, fallback base, branch, checkout, submodules, taking it back).
 - `setup.rs`: upstream's `WorktreeSetupTracker` behind `subscribeWorktreeSetup`, `worktreeSetup.cancel` and the kernel's `WorkspaceHolds`. A finished setup is kept for 30 s.
@@ -50,7 +51,7 @@ What deletes is in `tasks/remove.rs`. It never removes a folder recursively, and
 - on a detached `HEAD` with commits that no branch, remote branch or tag has. Commits of a branch are no reason, pushed or not: the branch stays;
 - in which a program runs, whoever started it: agents of the other server, the user's shells, dev servers. It is found by its current folder in `/proc` (Linux only) and has ten seconds to end, since the deleted thread's own agent is just being stopped. Projects and threads are looked at once more after that.
 
-`/proc` hides the folder of some programs of the same user: those of a login session, and what runs under another group (`sg docker -c ...`), which agents start all the time. If every one of them kept a worktree, none would ever go. So such a program counts unless its closest parent that shows its folder works elsewhere, it is older than the worktree, or it is `systemd`, `gpg-agent` and the like (`SESSION_PROGRAMS`); it always counts if a command on the way to that parent names the worktree. Not noticed: a hidden program that a parent elsewhere started straight in the worktree, and programs of other users, such as root's or a container's.
+`/proc` hides the folder of some programs of the same user: those of a login session, and what runs under another group (`sg docker -c ...`), which agents start all the time. If every one of them kept a worktree, none would ever go. So such a program counts unless its closest parent that shows its folder works elsewhere, it is older than the worktree, or it is `systemd`, `gpg-agent` and the like (`SESSION_PROGRAMS`), or a part of an ssh session: what the root part started as the user, and its `sftp-server`; it always counts if a command on the way to that parent names the worktree. Not noticed: a hidden program that a parent elsewhere started straight in the worktree, and programs of other users, such as root's or a container's.
 
 Also lost, as upstream: the last name of commits that only the worktree's `HEAD` reflog or its `refs/worktree/*` have, such as those before a `reset --hard`. git may delete them later.
 
@@ -66,7 +67,7 @@ These refusals go out as `EnvironmentAuthorizationError`, not as `GitCommandErro
 - Setup scripts are compared with upstream in bash only; the wrapping for the other shells is written from its code and untested. After a script upstream also looks for new provider commands and skills in the worktree (`rescanWorkspace`); talia does not.
 - Task folders: the storage cleanup leaves them alone, and checkpoints and diffs are of the thread's own folder only.
 - A folder that was kept at removal has no later way out: its thread is gone and nothing lists it.
-- `threads.moveWorkspace`, `pr`, `branchChanges`.
+- `threads.moveWorkspace`, `pr`.
 
 ## Surprises
 

@@ -113,7 +113,24 @@ pub async fn to_end(
     most_output: usize,
     clock: &dyn Clock,
 ) -> Result<Ended, Broken> {
-    let mut child = Command::new(program)
+    to_end_in(program, args, env, None, within, most_output, clock).await
+}
+
+/// [`to_end`] in a folder of the caller's choosing.
+pub async fn to_end_in(
+    program: &Path,
+    args: &[&str],
+    env: &Env,
+    cwd: Option<&Path>,
+    within: Duration,
+    most_output: usize,
+    clock: &dyn Clock,
+) -> Result<Ended, Broken> {
+    let mut command = Command::new(program);
+    if let Some(cwd) = cwd {
+        command.current_dir(cwd);
+    }
+    let mut child = command
         .args(args)
         .env_clear()
         .envs(env)
