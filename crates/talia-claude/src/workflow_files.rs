@@ -3,12 +3,13 @@
 //! (`orchestration-v2/workflowFileRead.ts`), and
 //! `orchestration.getWorkflowScript`.
 
-use std::io::{self, Read};
+use std::io::{self, Read, Seek, SeekFrom};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 use talia_app::{RpcError, RpcRequest};
+use talia_claude_events::{TranscriptCursor, TranscriptRead};
 
 /// The head of a script a client is shown.
 const SCRIPT_CAP: u64 = 256 * 1024;
@@ -110,14 +111,31 @@ fn whole_characters(bytes: &[u8]) -> &[u8] {
     bytes
 }
 
-/// The first `cap` bytes of a file under `root` whose name ends in
-/// `extension`, both as asked for and as it really is.
-pub(crate) fn read_head(
-    path: &str,
-    extension: &str,
-    cap: u64,
-    root: &Path,
-) -> Result<Head, Refused> {
+/// A file that passed every check, open for reading.
+struct Contained {
+    file: std::fs::File,
+    found: std::fs::Metadata,
+    /// Where it really is.
+    name: String,
+}
+
+impl Contained {
+    fn failed(&self, call: &'static str) -> impl FnOnce(io::Error) -> Refused {
+        read_failed(self.name.clone(), call)
+    }
+}
+
+fn read_failed(name: String, call: &'static str) -> impl FnOnce(io::Error) -> Refused {
+    move |error| Refused {
+        reason: Reason::ReadFailed,
+        failure: Some(node_message(&error, call, &name)),
+        path: name,
+    }
+}
+
+/// Opens a file under `root` whose name ends in `extension`, both as asked
+/// for and as it really is. Every read of Claude's folder goes through this.
+fn open(path: &str, extension: &str, root: &Path) -> Result<Contained, Refused> {
     let refused = |reason, path: &str, failure| Refused {
         reason,
         path: path.to_owned(),
@@ -145,14 +163,7 @@ pub(crate) fn read_head(
     if !named(&resolved) {
         return Err(refused(Reason::WrongExtension, &name, None));
     }
-    let failed = |call: &'static str| {
-        let name = name.clone();
-        move |error: io::Error| Refused {
-            reason: Reason::ReadFailed,
-            failure: Some(node_message(&error, call, &name)),
-            path: name,
-        }
-    };
+    let failed = |call: &'static str| read_failed(name.clone(), call);
     // Not to wait on a pipe somebody put there.
     let nonblocking = rustix::fs::OFlags::NONBLOCK.bits();
     let file = std::fs::OpenOptions::new()
@@ -169,11 +180,28 @@ pub(crate) fn read_head(
     if open.ino() != found.ino() || open.dev() != found.dev() {
         return Err(refused(Reason::ChangedDuringRead, &name, None));
     }
-    let truncated = open.len() > cap;
+    Ok(Contained {
+        file,
+        found: open,
+        name,
+    })
+}
+
+/// The first `cap` bytes of such a file.
+pub(crate) fn read_head(
+    path: &str,
+    extension: &str,
+    cap: u64,
+    root: &Path,
+) -> Result<Head, Refused> {
+    let mut contained = open(path, extension, root)?;
+    let length = contained.found.len();
+    let truncated = length > cap;
     let mut bytes = Vec::new();
-    file.take(open.len().min(cap))
+    (&mut contained.file)
+        .take(length.min(cap))
         .read_to_end(&mut bytes)
-        .map_err(failed("read"))?;
+        .map_err(contained.failed("read"))?;
     let shown = if truncated {
         whole_characters(&bytes)
     } else {
@@ -181,8 +209,66 @@ pub(crate) fn read_head(
     };
     Ok(Head {
         contents: String::from_utf8_lossy(shown).into_owned(),
-        path: name,
+        path: contained.name,
         truncated,
+    })
+}
+
+/// The most of an agent's transcript read at once.
+const TRANSCRIPT_CAP: u64 = 512 * 1024;
+
+/// The whole lines an agent's transcript gained after `from`
+/// (`workflowAgentTranscript.ts`): the file `agent-<agent>.jsonl` in `folder`.
+/// One that was replaced or shortened is read again from the start.
+pub(crate) fn read_agent_transcript(
+    folder: &str,
+    agent: &str,
+    from: TranscriptCursor,
+    root: &Path,
+) -> Result<TranscriptRead, Refused> {
+    let plain = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-';
+    if agent.is_empty() || agent.len() > 128 || !agent.bytes().all(plain) {
+        return Err(Refused {
+            reason: Reason::InvalidPath,
+            path: agent.to_owned(),
+            failure: None,
+        });
+    }
+    let path = Path::new(folder).join(format!("agent-{agent}.jsonl"));
+    let mut contained = open(&path.to_string_lossy(), "jsonl", root)?;
+    let length = contained.found.len();
+    let file = (contained.found.dev(), contained.found.ino());
+    let same = from.file == Some(file) && from.offset <= length;
+    let start = if same { from.offset } else { 0 };
+    let mut bytes = Vec::new();
+    contained
+        .file
+        .seek(SeekFrom::Start(start))
+        .map_err(contained.failed("read"))?;
+    (&mut contained.file)
+        .take((length - start).min(TRANSCRIPT_CAP))
+        .read_to_end(&mut bytes)
+        .map_err(contained.failed("read"))?;
+    // A half written line waits; one longer than the cap is passed over, so
+    // that the reading goes on.
+    let lines = bytes
+        .iter()
+        .rposition(|byte| *byte == b'\n')
+        .map_or(0, |at| at + 1);
+    let full = bytes.len() as u64 == TRANSCRIPT_CAP;
+    let used = if lines == 0 && full {
+        bytes.len()
+    } else {
+        lines
+    };
+    Ok(TranscriptRead {
+        contents: String::from_utf8_lossy(&bytes[..lines]).into_owned(),
+        start,
+        cursor: TranscriptCursor {
+            offset: start + used as u64,
+            file: Some(file),
+        },
+        truncated: length - start > TRANSCRIPT_CAP,
     })
 }
 
@@ -228,4 +314,101 @@ fn script_error(refused: &Refused) -> Value {
         "scriptPath": refused.path,
         "cause": cause,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::os::unix::fs::symlink;
+
+    use super::*;
+
+    fn read(folder: &Path, agent: &str, from: TranscriptCursor, root: &Path) -> (String, u64) {
+        let read = read_agent_transcript(&folder.to_string_lossy(), agent, from, root).unwrap();
+        (read.contents, read.cursor.offset)
+    }
+
+    fn refused(folder: &Path, agent: &str, root: &Path) -> Reason {
+        let folder = folder.to_string_lossy();
+        let from = TranscriptCursor::default();
+        read_agent_transcript(&folder, agent, from, root)
+            .unwrap_err()
+            .reason
+    }
+
+    #[test]
+    fn a_transcript_is_followed_line_by_line() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join("projects");
+        let run = root.join("p/run");
+        fs::create_dir_all(&run).unwrap();
+        let file = run.join("agent-a1.jsonl");
+        fs::write(&file, "one\ntwo").unwrap();
+        let first = read_agent_transcript(
+            &run.to_string_lossy(),
+            "a1",
+            TranscriptCursor::default(),
+            &root,
+        )
+        .unwrap();
+        assert_eq!((first.contents.as_str(), first.start), ("one\n", 0));
+        fs::write(&file, "one\ntwo\n").unwrap();
+        assert_eq!(
+            read(&run, "a1", first.cursor, &root),
+            ("two\n".to_owned(), 8)
+        );
+
+        // Another file of the same name is read from its start.
+        fs::write(run.join("new"), "three\nfour\nfive\n").unwrap();
+        fs::rename(run.join("new"), &file).unwrap();
+        let again = read(&run, "a1", first.cursor, &root);
+        assert_eq!(again, ("three\nfour\nfive\n".to_owned(), 16));
+    }
+
+    #[test]
+    fn a_line_longer_than_the_cap_is_passed() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join("projects");
+        fs::create_dir_all(&root).unwrap();
+        let long = "x".repeat(TRANSCRIPT_CAP as usize);
+        fs::write(root.join("agent-a1.jsonl"), format!("{long}\nlast\n")).unwrap();
+        let from = TranscriptCursor::default();
+        let read_one = read_agent_transcript(&root.to_string_lossy(), "a1", from, &root).unwrap();
+        assert_eq!(read_one.contents, "");
+        assert!(read_one.truncated);
+        let rest = read(&root, "a1", read_one.cursor, &root);
+        assert_eq!(rest, ("\nlast\n".to_owned(), TRANSCRIPT_CAP + 6));
+    }
+
+    #[test]
+    fn nothing_outside_claudes_folder_is_read() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join("projects");
+        let outside = home.path().join("elsewhere");
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("agent-a1.jsonl"), "secret\n").unwrap();
+        fs::write(outside.join("notes.txt"), "secret\n").unwrap();
+
+        assert_eq!(refused(&outside, "a1", &root), Reason::OutsideRoot);
+        symlink(outside.join("agent-a1.jsonl"), root.join("agent-a2.jsonl")).unwrap();
+        assert_eq!(refused(&root, "a2", &root), Reason::OutsideRoot);
+        symlink(&outside, root.join("link")).unwrap();
+        assert_eq!(
+            refused(&root.join("link"), "a1", &root),
+            Reason::OutsideRoot
+        );
+        fs::write(root.join("notes.txt"), "other\n").unwrap();
+        symlink(root.join("notes.txt"), root.join("agent-a3.jsonl")).unwrap();
+        assert_eq!(refused(&root, "a3", &root), Reason::WrongExtension);
+        fs::create_dir(root.join("agent-a4.jsonl")).unwrap();
+        assert_eq!(refused(&root, "a4", &root), Reason::NotRegularFile);
+        for name in ["", "../a1", "a1.jsonl", &"a".repeat(129)] {
+            assert_eq!(refused(&root, name, &root), Reason::InvalidPath, "{name}");
+        }
+        assert_eq!(
+            refused(Path::new("projects"), "a1", &root),
+            Reason::InvalidPath
+        );
+    }
 }

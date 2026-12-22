@@ -22,6 +22,7 @@ use talia_rules as rules;
 use crate::ask;
 use crate::dispatch::{Delivery, Send};
 use crate::moved::{self, Before};
+use crate::output;
 use crate::records::NewRun;
 use crate::refuse::{failed, handing_over, optional, value};
 
@@ -111,13 +112,7 @@ pub(crate) async fn start(
         run.status = RunStatus::Preparing;
         run.workspace_preparation = strategy.clone().map(Some);
     }
-    // A run that continues one cut short still owes that run's result.
-    let continued = value(&message.usage_limit_continuation_of_run_id)
-        .or_else(|| value(&message.manual_continuation_of_run_id));
-    if let Some(source) = continued {
-        let source = send.records.runs.iter().find(|run| &run.id == source);
-        run.output_schema = source.and_then(|run| optional(&run.output_schema));
-    }
+    output::owe(&mut run, message, &send.records.runs);
     let loaded = &send.records.turn_items;
     let item_ordinal =
         ask::next_item_ordinal(send.cx, &message.thread_id, loaded, send.created_here).await?;

@@ -11,11 +11,15 @@
 //   { permission: {toolName, toolInput, toolUseID} }  Claude asks canUseTool
 //   { stop: [job] }                     the Stop hook lists the scheduled jobs
 //   { exit: null | text }               stdout ends, or the run fails
+//   { file, text, replace? }            Claude writes to a file of its folder,
+//                                       which `<config>` stands for in the lines
 export interface Scenario {
   readonly name: string;
   readonly session?: string | undefined;
   readonly modelSelection?: Record<string, unknown>;
   readonly runtimePolicy?: Record<string, unknown>;
+  // Claude gets a folder of its own for the files the steps write.
+  readonly files?: boolean;
   readonly steps: ReadonlyArray<unknown>;
 }
 
@@ -265,11 +269,11 @@ const wakeup = (tool: string, seconds: number, more: Record<string, unknown> = {
 const job = (id: string, schedule: string) => ({ id, schedule, recurring: true, prompt: "Check the build" });
 
 // A workflow Claude runs in its own session.
-const workflowStarted = (task: string, tool: string) => [
+const workflowStarted = (task: string, tool: string, transcriptDir = "/nonexistent/wf_1") => [
   uses(`msg_${tool}`, tool, "Workflow", { script: "export const meta = { name: 'review' }" }),
   system("task_started", { task_id: task, tool_use_id: tool, description: "Review the files", task_type: "local_workflow", workflow_name: "review", prompt: "export const meta = { name: 'review' }" }),
   toolResult(tool, "Workflow launched in background.", {
-    tool_use_result: { status: "async_launched", taskType: "local_workflow", taskId: task, runId: "wf_1", transcriptDir: "/nonexistent/wf_1", scriptPath: "/nonexistent/review.js", workflowName: "review" },
+    tool_use_result: { status: "async_launched", taskType: "local_workflow", taskId: task, runId: "wf_1", transcriptDir, scriptPath: "/nonexistent/review.js", workflowName: "review" },
   }),
 ];
 const member = (index: number, state: string, more: Record<string, unknown> = {}) => ({
@@ -292,6 +296,19 @@ const snapshot = (task: string, tool: string, members: ReadonlyArray<unknown>, m
     ...more,
   });
 const running = { startedAt: 1_700_000_001_000, agentId: "agent-one", model: "claude-haiku-4-5", promptPreview: "Read a.ts" };
+
+// The transcripts of a workflow's agents.
+const RUN = "projects/-workspace/s1/subagents/workflows/wf_1";
+const writes = (uuid: string, type: string, message: Record<string, unknown>, more: Record<string, unknown> = {}) =>
+  `${JSON.stringify({ type, uuid, timestamp: "2026-01-02T03:04:06.000Z", ...more, message: { role: type, ...message } })}\n`;
+const replies = (uuid: string, id: string, content: ReadonlyArray<unknown>, stop_reason: string | null = null, more: Record<string, unknown> = {}) =>
+  writes(uuid, "assistant", { id, content, stop_reason }, more);
+const gets = (uuid: string, tool: string, content: string, more: Record<string, unknown> = {}) =>
+  writes(uuid, "user", { content: [{ type: "tool_result", tool_use_id: tool, content, ...more }] });
+const call = (id: string, name: string, input: unknown) => ({ type: "tool_use", id, name, input });
+const said = (value: string) => ({ type: "text", text: value });
+const transcript = (agent: string, ...lines: ReadonlyArray<string>) => ({ file: `${RUN}/agent-${agent}.jsonl`, text: lines.join("") });
+const done = { ...running, lastProgressAt: 1_700_000_005_000, resultPreview: "a.ts is fine" };
 
 export const scenarios = (tape: (name: string) => Scenario): ReadonlyArray<Scenario> => [
   ...TAPES.map(tape),
@@ -1433,6 +1450,83 @@ export const scenarios = (tape: (name: string) => Scenario): ReadonlyArray<Scena
       ...begin("Stop checking", 1),
       { stop: [] },
       result(),
+    ],
+  },
+  // Last, so that the lines of the others keep their ids.
+  {
+    name: "workflow_transcripts",
+    files: true,
+    steps: (() => {
+      const agents = (first: string, second: string, third: string, more: Record<string, unknown> = done) =>
+        snapshot("w1", "toolu_w", [
+          member(0, first, first === "done" ? more : { ...running, agentId: "a1" }),
+          member(1, second, { ...(second === "done" ? done : running), agentId: "a2", cached: true }),
+          member(2, third, { ...running, agentId: "a3" }),
+        ]);
+      const meta = [{ id: "toolu_m", display_name: "Find tickets", server_display_name: "Tracker" }];
+      const half = replies("a1-3", "m2", [said("Now the tickets.")], null, { effort: "high" });
+      return [
+        ...begin("Review it"),
+        ...workflowStarted("w1", "toolu_w", `<config>/${RUN}`),
+        agents("start", "start", "start"),
+        says("msg_2", "It reviews.", { user_message_uuids: ["$prompt:0"] }),
+        result(),
+        transcript(
+          "a1",
+          writes("a1-1", "user", { content: "Read a.ts" }),
+          replies("a1-2", "m1", [{ type: "thinking", thinking: "Let me look." }], null, { effort: "low" }),
+          replies("a1-4", "m1", [call("toolu_r", "Read", { file_path: "/workspace/a.ts" })], "tool_use", { effort: "low" }),
+          half.slice(0, 40),
+        ),
+        transcript(
+          "a2",
+          replies("a2-1", "m1", [said("An earlier answer,")]),
+          replies("a2-2", "m1", [said("in two blocks.")], "end_turn"),
+        ),
+        wait(1000),
+        transcript(
+          "a1",
+          half.slice(40),
+          gets("a1-5", "toolu_r", "export const a = 1;"),
+          writes("a1-6", "user", { content: "Caveat" }, { isMeta: true }),
+          `not a line\n${JSON.stringify({ type: "attachment", uuid: "a1-7" })}\n`,
+          writes("a1-8", "assistant", { id: "m3", content: [call("toolu_m", "mcp__claude_ai_tracker__find_tickets", { q: "a.ts" })], stop_reason: "tool_use", usage: { speed: "fast" } }, { tool_use_meta: meta, effort: "medium" }),
+          replies("a1-9", "m4", [call("toolu_b", "Bash", { command: "false" })], "tool_use"),
+          gets("a1-10", "toolu_b", "Exit code 1", { is_error: true }),
+          // A result whose call was not read.
+          gets("a1-11", "toolu_lost", "late"),
+        ),
+        wait(1000),
+        agents("done", "done", "start"),
+        wait(1000),
+        transcript("a1", replies("a1-12", "m5", [said("a.ts is fine, and there are no tickets.")], "end_turn")),
+        system("task_notification", { task_id: "w1", tool_use_id: "toolu_w", status: "completed", output_file: "", summary: "Read." }),
+        { wake: true },
+        init(),
+        says("msg_3", "The review is done."),
+        result(origin()),
+      ];
+    })(),
+  },
+  {
+    name: "workflow_transcript_replaced",
+    files: true,
+    steps: [
+      ...begin("Review it"),
+      ...workflowStarted("w1", "toolu_w", `<config>/${RUN}`),
+      snapshot("w1", "toolu_w", [member(0, "start", running)]),
+      says("msg_2", "It reviews.", { user_message_uuids: ["$prompt:0"] }),
+      result(),
+      transcript("agent-one", replies("b-1", "m1", [said("Looking.")]), replies("b-2", "m1", [call("toolu_r", "Read", { file_path: "/workspace/a.ts" })], "tool_use")),
+      wait(1000),
+      { ...transcript("agent-one", replies("b-3", "m2", [said("Again.")])), replace: true },
+      wait(1000),
+      // Another attempt ends the calls of the one before.
+      snapshot("w1", "toolu_w", [member(0, "start", { ...running, attempt: 2 })]),
+      transcript("agent-one", replies("b-4", "m3", [call("toolu_s", "Grep", { pattern: "a" })], "tool_use")),
+      wait(1000),
+      snapshot("w1", "toolu_w", [member(0, "error", { ...running, attempt: 2, lastProgressAt: 1_700_000_005_000 })]),
+      system("task_notification", { task_id: "w1", tool_use_id: "toolu_w", status: "failed", output_file: "", summary: "It failed." }),
     ],
   },
 ];

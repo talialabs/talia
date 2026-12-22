@@ -1114,6 +1114,7 @@ const record = (
       writeJson(file, {
         ...header(),
         environmentId,
+        ...(caller.thread.threadId === "t-running" ? {} : { caller: caller.thread.threadId }),
         providers,
         seed: seeded.map((one) => encode(one)),
         projects: PROJECTS,
@@ -1219,5 +1220,110 @@ const toolCalls = [
 it.live(
   "talia: the agents' other tools",
   () => record("wire/agent-tools.json", {}, scope, toolCalls, [...seed, ...toolSeed]),
+  120_000,
+);
+
+// Results asked for under a schema. The seed is apart, so that the other
+// recordings stay as they are.
+const answerSchema = {
+  type: "object",
+  properties: { answer: { type: "integer" }, note: { type: "string" } },
+  required: ["answer"],
+  additionalProperties: false,
+};
+const outputFrom = seed.length;
+thread("t-owing", 8);
+run("t-owing", 1, "completed", 5, { outputSchema: answerSchema });
+run("t-owing", 2, "running", 7);
+thread("t-forgot", 8);
+run("t-forgot", 1, "completed", 4, { outputSchema: answerSchema });
+run("t-forgot", 2, "completed", 5, { freshContext: true });
+run("t-forgot", 3, "running", 7);
+thread("t-owed", 8);
+run("t-owed", 1, "completed", 5, { outputSchema: answerSchema });
+const owedSeed = seed.splice(outputFrom);
+// The caller's run, asked for a result.
+run("t-running", 1, "running", 50, { outputSchema: answerSchema });
+const askedSeed = seed.splice(outputFrom);
+
+const submit = (label: string, json: string) =>
+  ({ tool: "t3_submit_output", label, arguments: { json } }) as const;
+const forOutput = (threadId: string, over: Record<string, unknown> = {}) =>
+  wait(`the result of ${threadId}`, { threadId, timeoutMs: 1, untilOutput: true, ...over });
+const asks = (label: string, args: Record<string, unknown>) =>
+  send(label, { message: "Count the files.", outputSchema: answerSchema, ...args });
+const askedCalls = [
+  submit("not JSON", "{nope"),
+  submit("nothing of it", "{}"),
+  submit("of another shape", '{"answer":"1","extra":true}'),
+  submit("a result", '{"note":"two","answer":1}'),
+  forOutput("t-running"),
+  submit("another instead", '{"answer":2}'),
+  forOutput("t-running"),
+  asks("asked of an idle thread", { threadId: "t-idle", clientRequestId: "ask-one" }),
+  forOutput("t-idle"),
+  asks("a steer that asks", { threadId: "t-owing", mode: "steer", clientRequestId: "ask-two" }),
+  asks("under no usable schema", { threadId: "t-idle", outputSchema: { $ref: "#/$defs/Missing" } }),
+  asks("asked of a command", { threadId: "t-idle", message: "/compact" }),
+  asks("asked of an archived thread", {
+    threadId: "t-archived",
+    outputSchema: { $ref: "#/$defs/Missing" },
+  }),
+  launch("a result without a message", { outputSchema: answerSchema }),
+  launch("a result of a blank message", { message: "  ", outputSchema: answerSchema }),
+  launch("a result under no usable schema", {
+    message: "Go.",
+    outputSchema: { $ref: "#/$defs/Missing" },
+  }),
+  launch("a launch that asks", {
+    message: "Count.",
+    outputSchema: answerSchema,
+    clientRequestId: "asks",
+  }),
+  wait("an owed result, not waited for", { threadId: "t-owed", timeoutMs: 1 }),
+  forOutput("t-owed"),
+];
+
+it.live(
+  "talia: a result under a schema",
+  () =>
+    record("wire/output-tools.json", {}, scope, askedCalls, [...seed, ...owedSeed, ...askedSeed]),
+  120_000,
+);
+
+const calling = (threadId: string) => ({
+  ...scope,
+  thread: { ...scope.thread!, threadId: ThreadId.make(threadId) },
+});
+
+it.live(
+  "talia: a result a later turn hands in",
+  () =>
+    record(
+      "wire/output-owed.json",
+      {},
+      calling("t-owing"),
+      [submit("what was owed", '{"answer":3}'), forOutput("t-owing", { runId: "run:t-owing:1" })],
+      [...seed, ...owedSeed],
+    ),
+  120_000,
+);
+
+it.live(
+  "talia: a result the conversation no longer reaches",
+  () =>
+    record(
+      "wire/output-forgotten.json",
+      {},
+      calling("t-forgot"),
+      [submit("after a fresh start", '{"answer":3}')],
+      [...seed, ...owedSeed],
+    ),
+  120_000,
+);
+
+it.live(
+  "talia: a result nobody asked for",
+  () => record("wire/output-not-asked.json", {}, scope, [submit("unasked", "1")], seed),
   120_000,
 );
