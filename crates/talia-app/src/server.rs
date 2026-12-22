@@ -88,6 +88,11 @@ pub trait Environment: Send + Sync {
     async fn descriptor(&self) -> Result<Value, HookError>;
 }
 
+/// Why a request was refused or failed, in the extensions of its response. It is
+/// never sent: a command that answers its own request says it.
+#[derive(Clone, Debug)]
+pub struct Reason(pub String);
+
 /// The capabilities a feature advertises in the descriptor once it is built,
 /// for example `commandOutputStreaming`:
 /// `app.slot::<EnvironmentCapabilities>().0.insert(..)`.
