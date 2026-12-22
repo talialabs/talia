@@ -20,13 +20,19 @@ pub mod ask;
 pub mod choose;
 pub mod clipboard;
 pub mod composer;
+mod diff_panel;
+pub mod diff_scenes;
 mod diff_stat;
+pub mod failed;
 pub mod field;
 pub mod icons;
 pub mod keys;
 pub mod kit;
 pub mod limits;
 pub mod look;
+mod media;
+pub mod mentions;
+pub mod new_thread;
 pub mod pairing;
 pub mod panel;
 pub mod printed;
@@ -113,12 +119,17 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Screen::Main(main) => main,
     };
     let width = cx.window_size().0;
-    let open = main.thread_row().is_some() && main.panel_tabs().is_some();
+    let new = main.new_draft();
+    let listed = new.is_none() && main.thread_row().is_some();
+    let open = listed && main.panel_tabs().is_some();
     // The panel takes the details card's place.
-    let offered = !open && width >= panel::FITS && main.thread_row().is_some();
+    let offered = !open && width >= panel::FITS && listed;
     let details = offered && !main.details_hidden;
     let right = open.then(|| right_panel::width(main, width));
-    let thread = thread::view(app, main, dark, details || open);
+    let thread = match new {
+        Some(draft) => new_thread::view(app, main, draft, dark),
+        None => thread::view(app, main, dark, details || open),
+    };
     row()
         .w_full()
         .h_full()
@@ -134,5 +145,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(right.map(|wide| right_panel::column(app, main, dark, wide)))
         .children(details.then(|| panel::column(app, main, dark)))
         .children(offered.then(|| panel::toggle(look, width, details)))
+        .children(media::preview(look, main))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
 }

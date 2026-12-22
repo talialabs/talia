@@ -59,7 +59,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
     let nothing = if searching {
         "No threads found"
     } else if all.is_empty() && main.view.shell.loaded {
-        "No threads yet. Start one in the web app; this one cannot do that so far."
+        "No threads yet."
     } else {
         ""
     };
@@ -222,7 +222,25 @@ fn search(look: &Look, main: &Main) -> El {
         .key("search")
         .fill(look.panel)
         .radius(8.0);
-    col().px(8.0).pt(4.0).child(field)
+    let new = tool(
+        look,
+        "new-thread",
+        &icons::SQUARE_PEN,
+        "New thread",
+        true,
+        |app, _| {
+            if let Some(main) = app.main_mut() {
+                main.new_thread();
+            }
+        },
+    );
+    row()
+        .px(8.0)
+        .pt(4.0)
+        .gap(4.0)
+        .items_center()
+        .child(col().grow(1.0).min_w(0.0).child(field))
+        .child(new)
 }
 
 fn cards(key: &str, threads: Threads, dark: bool) -> El {
