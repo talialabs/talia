@@ -55,6 +55,9 @@ Runs commands, the effects they ask for, and the reactors. Upstream:
   uploaded file is refused.
 - Usage-limit recovery when a command is repeated, `endRestartLoad` and
   worktree retries on Stop, `awaitLatestRunCapture`, `ensureLaunchWorktree`.
+- A Stop during a pending restart may change nothing whatever its type
+  (`pendingRestartStop`, `Orchestrator.ts:19470`); here only the listed types may.
+- Tree locks for archive and delete.
 - The advice sentences for SQLite failures and policy refusals in
   `userFacingDispatchErrorMessage`.
 - The internal commands `thread.pull-request-watch.sync` and `checks-reopen`.

@@ -1,0 +1,56 @@
+# talia-checkpoints
+
+Snapshots of a thread's folder before and after each run: git refs, and the
+records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
+`v2/CheckpointCaptureService.ts`. Git goes through `talia-git`.
+
+## What exists
+
+- `CheckpointsFeature`: provides `dyn CheckpointScopes` (root scope and baseline,
+  called by `talia-run` before a turn) and handles the effect
+  `checkpoint.capture`.
+- `Checkpoints` (`service.rs`): one writer per folder, the 5 seconds a turn waits
+  for its baseline, no further attempts after two captures in a row that ran out
+  of time.
+- `CaptureEffect` (`capture.rs`): reads the run, takes the snapshot, reads the
+  run again under the thread's lock and commits everything as one command
+  `command:effect:checkpoint.capture:<run>`. A Stop that came after the agent's
+  end becomes the run's end here. Then it tells the parent of a delegated task,
+  if `DelegationHooks` exists.
+
+What goes wrong with git is a checkpoint with the status `error` or `missing`,
+not a failed effect: the effect fails only when its run is missing or not over,
+or when the database does.
+
+## Proof
+
+`tests/upstream/record.sh` runs upstream's own services on the folders of
+`cases.mjs` and writes `expected/`: per step the stored records it found, the
+command it committed, and the refs, trees, index and files of the folder.
+`tests/it/upstream.rs` does the same steps in Rust and compares all of it.
+`tests/it/races.rs` has what the recorder cannot do: other commands while git
+works, cancellation, a git that hangs.
+
+## Missing
+
+- **Further repositories of a thread** (tracked folders and submodules:
+  `repositoryScopes`, `nestedScopePaths`, `captureRepository`). Only the thread's
+  own folder is captured. It needs `dyn ThreadFolders`, which nothing provides yet.
+- The diffs the web app asks for, and rollback.
+- The refresh of git status, workspace and pull request after a capture
+  (`RunFinalizationService`): a reactor on `checkpoint.captured` can do it.
+- Objects staged before a timeout are not reused by the next capture; `talia-git`
+  has no such option. Costs time only.
+- The crate makes its own `GitDriver`, so the limit of concurrent git commands
+  holds per crate, not for the server.
+
+## What surprised
+
+- The baseline is written to git when a run starts but recorded only by the
+  capture at its end, with the run's request time and that run's node.
+- The capture fills a baseline that is `missing` again and again: a folder
+  without git gets a record for ordinal 0 with every run.
+- `run.updated` leaves `delegatedCompletion` out on purpose: the stored value can
+  be newer, and an absent field keeps it.
+- Renamed files are listed under their new name with the kind `modified`, like
+  every other file.

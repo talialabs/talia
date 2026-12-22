@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::json;
-use talia_app::{Feature, Need, Registry};
+use talia_app::{App, Feature, Need, Registry};
 use talia_engine::EngineFeature;
 use talia_kernel::testing::{FakeReads, UpsertOverlay, env};
 use talia_kernel::*;
@@ -18,11 +18,11 @@ use tempfile::TempDir;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use crate::support::{archive, command, handler, thread};
+use crate::support::{Setup, archive, handler, may_change_nothing, simple, thread};
 
 struct Rest {
     store: Arc<Store>,
-    seen: mpsc::UnboundedSender<String>,
+    setup: Setup,
 }
 
 impl Feature for Rest {
@@ -39,52 +39,55 @@ impl Feature for Rest {
         }));
         app.provides::<dyn Reads>(Arc::new(FakeReads::default()));
         app.provides::<dyn Overlay>(Arc::new(UpsertOverlay));
-        // Creates the thread and asks for a title.
-        app.command(
-            "thread.archive",
-            handler(|cx, command| {
-                let thread_id = command.thread_id().clone();
-                let created = thread(thread_id.as_str(), json!({}));
-                cx.emit(EventDraft::new(
-                    thread_id.clone(),
-                    cx.now(),
-                    EventBody::ThreadCreated(Box::new(created)),
-                ));
-                cx.plan.effects.push(PendingEffect {
-                    id: format!("effect:{}", command.command_id()),
-                    command_id: command.command_id().clone(),
-                    thread_id,
-                    request: EffectRequest::TitleGenerate {
-                        kind: TitleKind::Regenerate,
-                    },
-                    available_at: None,
-                });
-                Box::pin(async { Ok(()) })
-            }),
-        );
-        app.command("thread.visit", handler(|_, _| Box::pin(async { Ok(()) })));
-        // Cancels the title.
-        app.command(
-            "thread.stop",
-            handler(|cx, command| {
-                let thread_id = command.thread_id().clone();
-                let stopped = thread(thread_id.as_str(), json!({ "title": "stopped" }));
-                cx.emit(EventDraft::new(
-                    thread_id,
-                    cx.now(),
-                    EventBody::ThreadMetadataUpdated(Box::new(stopped)),
-                ));
-                cx.plan.cancel_effects = Some(CancelEffects {
-                    thread_ids: Vec::new(),
-                    kinds: vec!["thread-title.generate"],
-                    reason: "stopped".into(),
-                });
-                Box::pin(async { Ok(()) })
-            }),
-        );
-        app.effect("thread-title.generate", Arc::new(Title(self.seen.clone())));
-        app.reactor(Arc::new(Sees(self.seen.clone())));
+        (self.setup)(app);
     }
+}
+
+fn title_commands(app: &mut Registry, seen: &mpsc::UnboundedSender<String>) {
+    // Creates the thread and asks for a title.
+    app.command(
+        "thread.archive",
+        handler(|cx, command| {
+            let thread_id = command.thread_id().clone();
+            let created = thread(thread_id.as_str(), json!({}));
+            cx.emit(EventDraft::new(
+                thread_id.clone(),
+                cx.now(),
+                EventBody::ThreadCreated(Box::new(created)),
+            ));
+            cx.plan.effects.push(PendingEffect {
+                id: format!("effect:{}", command.command_id()),
+                command_id: command.command_id().clone(),
+                thread_id,
+                request: EffectRequest::TitleGenerate {
+                    kind: TitleKind::Regenerate,
+                },
+                available_at: None,
+            });
+            Box::pin(async { Ok(()) })
+        }),
+    );
+    // Cancels the title.
+    app.command(
+        "thread.stop",
+        handler(|cx, command| {
+            let thread_id = command.thread_id().clone();
+            let stopped = thread(thread_id.as_str(), json!({ "title": "stopped" }));
+            cx.emit(EventDraft::new(
+                thread_id,
+                cx.now(),
+                EventBody::ThreadMetadataUpdated(Box::new(stopped)),
+            ));
+            cx.plan.cancel_effects = Some(CancelEffects {
+                thread_ids: Vec::new(),
+                kinds: vec!["thread-title.generate"],
+                reason: "stopped".into(),
+            });
+            Box::pin(async { Ok(()) })
+        }),
+    );
+    app.effect("thread-title.generate", Arc::new(Title(seen.clone())));
+    app.reactor(Arc::new(Sees(seen.clone())));
 }
 
 /// Works at once. On the thread `stuck` it waits for its end.
@@ -149,62 +152,98 @@ impl Feature for Probe {
     }
 }
 
+struct Server {
+    app: App,
+    dispatcher: Arc<dyn Dispatcher>,
+    outbox: Arc<dyn Outbox>,
+    stop: CancellationToken,
+    _directory: TempDir,
+}
+
+impl Server {
+    async fn start(setup: Setup) -> Self {
+        let directory = TempDir::new().expect("a directory");
+        let options = Options::new(StateDir::new(directory.path()));
+        let store = Arc::new(Store::open(options).await.expect("opens"));
+        let probe = Probe(Mutex::default());
+        let rest = Rest { store, setup };
+        let app = talia_app::assemble(&[&LogFeature, &EngineFeature, &rest, &probe]);
+        let app = app.expect("the features fit");
+        let (dispatcher, outbox) = probe.0.lock().expect("probe").take().expect("registered");
+        let stop = CancellationToken::new();
+        for (_, _, hook) in &app.start {
+            hook(stop.clone()).await.expect("starts");
+        }
+        Self {
+            app,
+            dispatcher: dispatcher.get().clone(),
+            outbox: outbox.get().clone(),
+            stop,
+            _directory: directory,
+        }
+    }
+
+    async fn dispatch(&self, command: Command) -> Result<Dispatched, DispatchError> {
+        let options = DispatchOptions::default();
+        self.dispatcher.dispatch(command, options).await
+    }
+
+    async fn stop(&self) {
+        for (_, hook) in &self.app.stop {
+            hook().await.expect("stops");
+        }
+        self.stop.cancel();
+    }
+}
+
 #[tokio::test]
 async fn a_command_runs_through_the_database_and_its_effect_follows() {
-    let directory = TempDir::new().expect("a directory");
-    let options = Options::new(StateDir::new(directory.path()));
-    let store = Arc::new(Store::open(options).await.expect("opens"));
     let (send, mut seen) = mpsc::unbounded_channel();
-    let rest = Rest { store, seen: send };
-    let probe = Probe(Mutex::default());
-    let app = talia_app::assemble(&[&LogFeature, &EngineFeature, &rest, &probe]);
-    let app = app.expect("the features fit");
-    let (dispatcher, outbox) = probe.0.lock().expect("probe").take().expect("registered");
-    let stop = CancellationToken::new();
-    for (_, _, hook) in &app.start {
-        hook(stop.clone()).await.expect("starts");
-    }
-    let dispatch = async |command: Command| {
-        let options = DispatchOptions::default();
-        dispatcher.get().dispatch(command, options).await
-    };
+    let server = Server::start(Box::new(move |app| title_commands(app, &send))).await;
 
-    let first = dispatch(archive("c1", "t")).await.expect("accepted");
+    let first = server.dispatch(archive("c1", "t")).await.expect("accepted");
     assert_eq!((first.sequence, first.events.len()), (1, 1));
     assert_eq!(next(&mut seen, 2).await, ["event 1", "title t true"]);
-    let again = dispatch(archive("c1", "t")).await.expect("replayed");
+    let again = server.dispatch(archive("c1", "t")).await.expect("replayed");
     assert!(again.replayed);
     assert_eq!(again.events, first.events);
 
-    // One that changes nothing has a receipt.
-    let visit = command(json!({
-        "type": "thread.visit", "commandId": "c2", "threadId": "t",
-        "visitedAt": "1970-01-01T00:00:00.000Z",
-    }));
-    let visited = dispatch(visit.clone()).await.expect("accepted");
-    assert_eq!((visited.sequence, visited.replayed), (1, false));
-    assert!(dispatch(visit).await.expect("replayed").replayed);
-
     // A refusal is stored.
-    let unpin = command(json!({ "type": "thread.unpin", "commandId": "c3", "threadId": "t" }));
-    dispatch(unpin.clone()).await.expect_err("not built");
-    let refused = dispatch(unpin).await.expect_err("stored");
+    let unpin = simple("thread.unpin", "c3", "t");
+    server.dispatch(unpin.clone()).await.expect_err("not built");
+    let refused = server.dispatch(unpin).await.expect_err("stored");
     assert!(matches!(refused, DispatchError::PreviouslyRejected { .. }));
 
     // A command stops a running effect.
-    dispatch(archive("c4", "stuck")).await.expect("accepted");
+    let archived = server.dispatch(archive("c4", "stuck")).await;
+    archived.expect("accepted");
     assert_eq!(next(&mut seen, 2).await, ["event 2", "title stuck true"]);
-    let stopping = command(json!({
-        "type": "thread.stop", "commandId": "c5", "threadId": "stuck",
-    }));
-    dispatch(stopping).await.expect("accepted");
+    let stopped = server.dispatch(simple("thread.stop", "c5", "stuck")).await;
+    stopped.expect("accepted");
     assert_eq!(next(&mut seen, 2).await, ["event 3", "title cancelled"]);
 
-    for (_, hook) in &app.stop {
-        hook().await.expect("stops");
-    }
-    stop.cancel();
+    server.stop().await;
     // Everything was settled.
-    let left = outbox.get().reconcile_after_process_loss().await;
+    let left = server.outbox.reconcile_after_process_loss().await;
     assert_eq!(left.expect("reads"), (0, 0));
+}
+
+#[tokio::test]
+async fn a_command_that_may_change_nothing_is_stored() {
+    let server = Server::start(Box::new(|app| {
+        for command in may_change_nothing() {
+            let silent = handler(|_, _| Box::pin(async { Ok(()) }));
+            app.command(command.kind(), silent);
+        }
+    }))
+    .await;
+    for command in may_change_nothing() {
+        for replayed in [false, true] {
+            let done = server.dispatch(command.clone()).await;
+            let done = done.unwrap_or_else(|error| panic!("{}: {error:?}", command.kind()));
+            assert_eq!((done.sequence, done.replayed), (0, replayed));
+            assert!(done.events.is_empty());
+        }
+    }
+    server.stop().await;
 }

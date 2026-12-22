@@ -368,7 +368,7 @@ impl GitDriver {
         };
         let (snapshot, current) = tokio::join!(
             self.snapshot(&paths.common_dir, refresh),
-            self.current_branch(cwd)
+            self.head_branch(cwd)
         );
         let (snapshot, current) = (snapshot?, or_default(current)?);
         let root = paths.worktree_root.as_deref();
