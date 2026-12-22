@@ -32,6 +32,8 @@ use crate::chrome::BrowserError;
 use crate::feature::Services;
 
 const TAB_GONE: u16 = 4404;
+/// `Service Restart`: the web app connects again.
+const RECONNECT: u16 = 1012;
 const UNAVAILABLE: u16 = 4500;
 const MOST_QUEUED_BYTES: usize = 8 * 1024 * 1024;
 const MOST_WIDTH: u32 = 7680;
@@ -284,6 +286,8 @@ struct Watch {
 /// How a viewer's socket ends.
 enum End {
     TabGone,
+    /// The tab has a new page.
+    Reconnect,
     Closed,
     /// Too slow to keep.
     Dropped,
@@ -437,6 +441,7 @@ impl Watch {
                 output = outputs.recv() => match output {
                     None => break End::Closed,
                     Some(Output::Gone) => break End::TabGone,
+                    Some(Output::Reconnect) => break End::Reconnect,
                     Some(Output::Message(value)) => writer.text(&value),
                     Some(Output::Frame { data, ack }) => {
                         pictures.frame(&writer, &*clock, data, ack)
@@ -460,6 +465,10 @@ impl Watch {
         match end {
             End::TabGone => {
                 writer.close(&*clock, TAB_GONE, "tab closed").await;
+                drain(&*clock, incoming).await;
+            }
+            End::Reconnect => {
+                writer.close(&*clock, RECONNECT, "reconnect").await;
                 drain(&*clock, incoming).await;
             }
             End::Closed => {
