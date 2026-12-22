@@ -1274,6 +1274,10 @@ async function everySettingsPage(walk) {
   mkdirSync(join(sandbox.dir, "claude-other"), { recursive: true });
   writeFileSync(join(sandbox.dir, "claude-other", ".claude.json"), server("other-server"));
   const logged = () => readFileSync(sandbox.serverLog, "utf8");
+  // A fresh load: what a step before had open would be read again after the
+  // restart below, from a GitHub that step has closed.
+  await page.goto(origin);
+  await settle();
   // From before the restart, after which the server names every missing call anew.
   const before = logged().length;
   // With Codex, whether or not the step of Codex came before.
