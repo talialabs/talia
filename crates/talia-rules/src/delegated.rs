@@ -19,6 +19,28 @@ const DELEGATED_RESULT_INLINE_BYTES: usize = 16_000;
 /// How many of a child's latest runs its controls read.
 pub const DELEGATED_CHILD_RUN_WINDOW: usize = 20;
 
+/// Some agents report the model's id with its thinking level appended.
+const THINKING_LEVELS: [&str; 6] = ["minimal", "low", "medium", "high", "xhigh", "max"];
+
+/// The text, led by a note when the provider ran another model than was asked for
+/// (`withExecutedModelNote`).
+#[must_use]
+pub fn with_model_note(text: String, requested: &str, executed: Option<&str>) -> String {
+    let is_requested = |executed: &str| {
+        let level = executed.strip_prefix(requested);
+        level.is_some_and(|rest| {
+            rest.is_empty() || { rest.strip_prefix('-') }
+                .is_some_and(|rest| THINKING_LEVELS.contains(&rest))
+        })
+    };
+    match executed {
+        Some(executed) if !is_requested(executed) => format!(
+            "Requested model {requested}; the provider reported running {executed}.\n\n{text}"
+        ),
+        _ => text,
+    }
+}
+
 /// Stop ended this task, so its result is not delivered to the parent agent
 /// (`cancelledAppOwnedTask`).
 #[must_use]

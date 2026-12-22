@@ -1,0 +1,364 @@
+[
+ {
+  "step": "the links an agent sees",
+  "answer": {
+   "environmentId": "<left>",
+   "links": [
+    {
+     "environmentId": "<right>",
+     "label": "right",
+     "status": "reachable",
+     "access": "full-access",
+     "expiresAt": "<time>",
+     "lastError": null
+    }
+   ],
+   "notListed": "Not listed: not linked yet. Call t3_environment_link with a hint from the user's words."
+  }
+ },
+ {
+  "step": "the projects there",
+  "answer": [
+   {
+    "id": "<id 1>",
+    "title": "Project"
+   }
+  ]
+ },
+ {
+  "step": "a task is handed over",
+  "answer": {
+   "taskId": "<id 2>",
+   "childThreadId": null,
+   "remoteChild": {
+    "environmentId": "<right>",
+    "threadId": "<id 3>",
+    "label": "right"
+   },
+   "link": "[A task there](t3-thread://v2/<right>/<id 3>)",
+   "childRunId": null,
+   "childNodeId": "<id 2>",
+   "status": "<under way>",
+   "workState": "working",
+   "hasPendingChildRuns": false,
+   "latestTerminalRunId": null,
+   "latestTerminalStatus": null,
+   "latestTerminalSummary": null,
+   "latestTerminalResultContextTransferId": null,
+   "providerInstanceId": "claudeAgent",
+   "model": "claude-sonnet-4-6",
+   "executedModel": null,
+   "options": [],
+   "summary": null,
+   "resultContextTransferId": null,
+   "hasPendingQuestion": false,
+   "pendingApproval": null,
+   "waitTimedOut": false
+  }
+ },
+ {
+  "step": "its result comes back",
+  "answer": "Delegated task \"A task there\" [completed] (…<end>):\nHello from the parity CLI.\n\nThis is the second paragraph."
+ },
+ {
+  "step": "its status",
+  "answer": {
+   "taskId": "<id 2>",
+   "childThreadId": null,
+   "remoteChild": {
+    "environmentId": "<right>",
+    "threadId": "<id 3>",
+    "label": "right"
+   },
+   "link": "[A task there](t3-thread://v2/<right>/<id 3>)",
+   "childRunId": null,
+   "childNodeId": "<id 2>",
+   "status": "completed",
+   "workState": "result_available",
+   "hasPendingChildRuns": false,
+   "latestTerminalRunId": null,
+   "latestTerminalStatus": "completed",
+   "latestTerminalSummary": null,
+   "latestTerminalResultContextTransferId": null,
+   "providerInstanceId": "claudeAgent",
+   "model": "claude-sonnet-4-6",
+   "executedModel": "claude-sonnet-4-6",
+   "options": [],
+   "summary": "Hello from the parity CLI.\n\nThis is the second paragraph.",
+   "resultContextTransferId": null,
+   "hasPendingQuestion": false,
+   "pendingApproval": null,
+   "waitTimedOut": false
+  }
+ },
+ {
+  "step": "the thread there",
+  "answer": {
+   "title": "A task there",
+   "runtimeMode": "full-access",
+   "interactionMode": "default",
+   "lineage": {
+    "parentThreadId": null,
+    "relationshipToParent": null,
+    "rootThreadId": "<id 3>"
+   },
+   "createdBy": "agent",
+   "creationSource": "mcp",
+   "linkOrigin": {
+    "sessionId": "<session>",
+    "label": "T3 Code · left",
+    "access": "full-access"
+   }
+  }
+ },
+ {
+  "step": "a follow-up",
+  "answer": {
+   "threadId": "<id 3>",
+   "link": "[A task there](t3-thread://v2/<right>/<id 3>)",
+   "messageId": "<id 4>",
+   "runId": "<id 5>",
+   "taskId": "<id 6>",
+   "status": "starting",
+   "delivery": "started"
+  }
+ },
+ {
+  "step": "and its result",
+  "answer": "Delegated task \"A task there\" [completed] (…<end>):\nIn .claude I recall plum."
+ },
+ {
+  "step": "a task that asks",
+  "answer": {
+   "taskId": "<id 7>",
+   "childThreadId": null,
+   "remoteChild": {
+    "environmentId": "<right>",
+    "threadId": "<id 8>",
+    "label": "right"
+   },
+   "link": "[A task there](t3-thread://v2/<right>/<id 8>)",
+   "childRunId": null,
+   "childNodeId": "<id 7>",
+   "status": "<under way>",
+   "workState": "working",
+   "hasPendingChildRuns": false,
+   "latestTerminalRunId": null,
+   "latestTerminalStatus": null,
+   "latestTerminalSummary": null,
+   "latestTerminalResultContextTransferId": null,
+   "providerInstanceId": "claudeAgent",
+   "model": "claude-sonnet-4-6",
+   "executedModel": null,
+   "options": [],
+   "summary": null,
+   "resultContextTransferId": null,
+   "hasPendingQuestion": false,
+   "pendingApproval": null,
+   "waitTimedOut": false
+  }
+ },
+ {
+  "step": "its question comes back",
+  "answer": "Delegated task <id 7> is blocked on a question. Use t3_pending_request with {\"environmentId\":\"<right>\",\"threadId\":\"<id 8>\",\"requestId\":\"<id 9>\"} for both actions. Read it with action read. If still pending, answer with action respond when the answer follows from the task or the user's instructions. Otherwise ask the user first."
+ },
+ {
+  "step": "what is asked there",
+  "answer": {
+   "requestIds": [
+    "<id 9>"
+   ]
+  }
+ },
+ {
+  "step": "the question",
+  "answer": {
+   "requestId": "<id 9>",
+   "questions": [
+    {
+     "id": "Which colour?",
+     "header": "Colour",
+     "question": "Which colour?",
+     "options": [
+      {
+       "label": "Red",
+       "description": "The red one"
+      },
+      {
+       "label": "Blue",
+       "description": "The blue one"
+      }
+     ],
+     "multiSelect": false
+    }
+   ]
+  }
+ },
+ {
+  "step": "the answer",
+  "answer": {
+   "sequence": "<sequence>"
+  }
+ },
+ {
+  "step": "the result after it",
+  "answer": "Delegated task \"A task there\" [completed] (…<end>):\nThe colour is Blue."
+ },
+ {
+  "step": "a task that goes on",
+  "answer": {
+   "taskId": "<id 10>",
+   "childThreadId": null,
+   "remoteChild": {
+    "environmentId": "<right>",
+    "threadId": "<id 11>",
+    "label": "right"
+   },
+   "link": "[A task there](t3-thread://v2/<right>/<id 11>)",
+   "childRunId": null,
+   "childNodeId": "<id 10>",
+   "status": "<under way>",
+   "workState": "working",
+   "hasPendingChildRuns": false,
+   "latestTerminalRunId": null,
+   "latestTerminalStatus": null,
+   "latestTerminalSummary": null,
+   "latestTerminalResultContextTransferId": null,
+   "providerInstanceId": "claudeAgent",
+   "model": "claude-sonnet-4-6",
+   "executedModel": null,
+   "options": [],
+   "summary": null,
+   "resultContextTransferId": null,
+   "hasPendingQuestion": false,
+   "pendingApproval": null,
+   "waitTimedOut": false
+  }
+ },
+ {
+  "step": "it is called off",
+  "answer": {
+   "taskId": "<id 10>",
+   "status": "cancel_requested"
+  }
+ },
+ {
+  "step": "its status then",
+  "answer": {
+   "taskId": "<id 10>",
+   "childThreadId": null,
+   "remoteChild": {
+    "environmentId": "<right>",
+    "threadId": "<id 11>",
+    "label": "right"
+   },
+   "link": "[A task there](t3-thread://v2/<right>/<id 11>)",
+   "childRunId": null,
+   "childNodeId": "<id 10>",
+   "status": "cancelled",
+   "workState": "result_available",
+   "hasPendingChildRuns": false,
+   "latestTerminalRunId": null,
+   "latestTerminalStatus": "cancelled",
+   "latestTerminalSummary": null,
+   "latestTerminalResultContextTransferId": null,
+   "providerInstanceId": "claudeAgent",
+   "model": "claude-sonnet-4-6",
+   "executedModel": null,
+   "options": [],
+   "summary": "Cancelled: Not needed",
+   "resultContextTransferId": null,
+   "hasPendingQuestion": false,
+   "pendingApproval": null,
+   "waitTimedOut": false
+  }
+ },
+ {
+  "step": "a task that waits",
+  "answer": {
+   "taskId": "<id 12>",
+   "childThreadId": null,
+   "remoteChild": {
+    "environmentId": "<right>",
+    "threadId": "<id 13>",
+    "label": "right"
+   },
+   "link": "[A task there](t3-thread://v2/<right>/<id 13>)",
+   "childRunId": null,
+   "childNodeId": "<id 12>",
+   "status": "<under way>",
+   "workState": "working",
+   "hasPendingChildRuns": false,
+   "latestTerminalRunId": null,
+   "latestTerminalStatus": null,
+   "latestTerminalSummary": null,
+   "latestTerminalResultContextTransferId": null,
+   "providerInstanceId": "claudeAgent",
+   "model": "claude-sonnet-4-6",
+   "executedModel": null,
+   "options": [],
+   "summary": null,
+   "resultContextTransferId": null,
+   "hasPendingQuestion": false,
+   "pendingApproval": null,
+   "waitTimedOut": false
+  }
+ },
+ {
+  "step": "its status after the linking side was away",
+  "answer": {
+   "taskId": "<id 12>",
+   "childThreadId": null,
+   "remoteChild": {
+    "environmentId": "<right>",
+    "threadId": "<id 13>",
+    "label": "right"
+   },
+   "link": "[A task there](t3-thread://v2/<right>/<id 13>)",
+   "childRunId": null,
+   "childNodeId": "<id 12>",
+   "status": "completed",
+   "workState": "result_available",
+   "hasPendingChildRuns": false,
+   "latestTerminalRunId": null,
+   "latestTerminalStatus": "completed",
+   "latestTerminalSummary": null,
+   "latestTerminalResultContextTransferId": null,
+   "providerInstanceId": "claudeAgent",
+   "model": "claude-sonnet-4-6",
+   "executedModel": "claude-sonnet-4-6",
+   "options": [],
+   "summary": "Hello from the parity CLI.\n\nThis is the second paragraph.",
+   "resultContextTransferId": null,
+   "hasPendingQuestion": false,
+   "pendingApproval": null,
+   "waitTimedOut": false
+  }
+ },
+ {
+  "step": "a launch",
+  "answer": {
+   "threadId": "<id 14>",
+   "link": "[Launched](t3-thread://v2/<right>/<id 14>)",
+   "projectId": "<id 1>",
+   "modelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-sonnet-4-6"
+   },
+   "runId": "<id 15>",
+   "status": "preparing"
+  }
+ },
+ {
+  "step": "its end is told",
+  "answer": "The thread you launched, [Launched](t3-thread://v2/<right>/<id 14>), ended: completed. Read it with t3_thread_read threadId <id 14> environmentId <right>."
+ },
+ {
+  "step": "a task for an environment that is not linked",
+  "answer": {
+   "_tag": "OrchestratorMcpFailure",
+   "code": "invalid_request",
+   "message": "This environment is not linked to nobody. t3_environment_links lists the linked ones."
+  }
+ }
+]

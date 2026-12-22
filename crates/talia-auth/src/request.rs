@@ -102,6 +102,11 @@ pub(crate) fn credential(parts: &Parts, cookies: &CookieNames) -> Option<Credent
     )
 }
 
+/// The token of an `Authorization: Bearer` header.
+pub(crate) fn bearer(parts: &Parts) -> Option<String> {
+    authorization(parts, "bearer")
+}
+
 /// Whether there is a token in the `DPoP` scheme, used or not.
 pub(crate) fn has_dpop_token(parts: &Parts) -> bool {
     authorization(parts, "dpop").is_some()

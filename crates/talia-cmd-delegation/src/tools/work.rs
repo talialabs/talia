@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use talia_contracts::OrchestrationV2NotificationSource as NotificationSource;
-use talia_kernel::{DispatchError, RecordFilter};
+use talia_kernel::{DelegatedWork, DispatchError, RecordFilter};
 use talia_model::*;
 use talia_rules as rules;
 
@@ -67,10 +67,13 @@ impl Delegation {
         thread_id: &ThreadId,
         run: &Run,
         anchor: Option<&Run>,
-    ) -> Result<Option<Run>, DispatchError> {
+    ) -> Result<DelegatedWork, DispatchError> {
         // A named run removed before it started has no work.
         if anchor.is_some() && rules::never_started(run) {
-            return Ok(Some(run.clone()));
+            return Ok(DelegatedWork {
+                result: Some(run.clone()),
+                runs: Vec::new(),
+            });
         }
         let records = self.records();
         let fields = [
@@ -117,7 +120,23 @@ impl Delegation {
             let tasks = &mut thread.pending_background_tasks;
             tasks.retain(|task| stays(progress::background_task_run(task)));
         }
-        let progress = progress::progress(&kept, false);
+        let result = self.settled_run(thread_id, &kept, dropped.is_empty());
+        let result = result.await?;
+        Ok(DelegatedWork {
+            result,
+            runs: kept.runs,
+        })
+    }
+
+    /// The run that answers for the work in `kept`, once all of it settled.
+    /// `whole` when nothing of the thread was left out.
+    async fn settled_run(
+        &self,
+        thread_id: &ThreadId,
+        kept: &ThreadRecords,
+        whole: bool,
+    ) -> Result<Option<Run>, DispatchError> {
+        let progress = progress::progress(kept, false);
         // A thread rolled back past all its work has no answer to wait for.
         if progress.result_run.is_none() && kept.runs.iter().all(progress::is_terminal) {
             return Ok(kept.runs.iter().max_by_key(|run| run.ordinal).cloned());
@@ -128,13 +147,13 @@ impl Delegation {
         if progress.state != State::ResultAvailable {
             return Ok(None);
         }
-        if dropped.is_empty() {
+        if whole {
             let pending = self.result_pending(thread_id, None).await?;
             return Ok((!pending).then(|| result.clone()));
         }
         for run in &kept.runs {
             let counts = run.id == result.id || rules::run_ran_after(run, result);
-            if counts && records.awaits_continuation(run).await? {
+            if counts && self.records().awaits_continuation(run).await? {
                 return Ok(None);
             }
         }

@@ -126,7 +126,31 @@ impl Tools {
     }
 }
 
-/// Adds one of upstream's tools. Its description, schemas and who sees it are
+/// A tool that acts as the thread of the agent that calls it. Nobody else may.
+struct ForAgents<T>(T);
+
+#[async_trait]
+impl<T: Tool> Tool for ForAgents<T> {
+    async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError> {
+        call.caller.agent()?;
+        self.0.call(call).await
+    }
+
+    fn is_available(&self) -> bool {
+        self.0.is_available()
+    }
+}
+
+/// Adds a tool that a linked environment may call as well. It checks every
+/// caller itself.
+pub(crate) fn add_open_tool(app: &mut Registry, name: &'static str, tool: impl Tool + 'static) {
+    if app.claim_in_slot(format!("the MCP tool {name}")) {
+        app.slot::<Tools>().0.insert(name, Arc::new(tool));
+    }
+}
+
+/// Adds one of upstream's tools, for the agents of threads here: a call of a
+/// linked environment is refused before it reaches the tool. Its description, schemas and who sees it are
 /// in the crate's catalogue already; a tool is only listed once it is added.
 ///
 /// ```
@@ -143,7 +167,5 @@ impl Tools {
 /// register(&mut Registry::new());
 /// ```
 pub fn add_tool(app: &mut Registry, name: &'static str, tool: impl Tool + 'static) {
-    if app.claim_in_slot(format!("the MCP tool {name}")) {
-        app.slot::<Tools>().0.insert(name, Arc::new(tool));
-    }
+    add_open_tool(app, name, ForAgents(tool));
 }

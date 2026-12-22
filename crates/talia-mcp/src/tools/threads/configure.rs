@@ -99,7 +99,6 @@ impl Configure {
         arguments: &Map<String, Value>,
     ) -> Result<ToolOutput, ToolError> {
         let services = &self.services;
-        services.only_here(arguments).await?;
         let named = id_argument(arguments, "threadId");
         let Some(asked) = arguments.get("modelSelection") else {
             let (_, thread) = services.thread(caller, named).await?;

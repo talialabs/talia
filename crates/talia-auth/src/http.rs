@@ -24,6 +24,7 @@ use crate::answer;
 use crate::check::TicketUse;
 use crate::core::{Descriptor, Issued, Verified};
 use crate::error::AuthError;
+use crate::links;
 use crate::request::{self, Source};
 use crate::rows::DeviceType;
 use crate::scopes::{self, Granted};
@@ -482,8 +483,22 @@ async fn pairing_code(service: Arc<Service>, parts: Parts, body: axum::body::Bod
         return Err(answer::malformed());
     }
     service.require(&session, Scope::AccessWrite)?;
-    if request.access.is_some() {
-        return Err(service.refuse(&AuthError::Unsupported, FAILED));
+    if let Some(access) = request.access {
+        // Codes that approve an agent's sign-in are not built: nothing here
+        // could spend one.
+        if request.purpose.is_none() {
+            return Err(service.refuse(&AuthError::Unsupported, FAILED));
+        }
+        for scope in links::scopes_of(access) {
+            service.require(&session, scope)?;
+        }
+        let label = request.label.map(String::from);
+        let code = service
+            .opened(FAILED)?
+            .write(move |core, tx| core.create_link_code(tx, &session.id, access, label))
+            .await
+            .map_err(|error| service.refuse(&error, FAILED))?;
+        return Ok(links::code_answer(code, access));
     }
     let scopes = request.scopes.unwrap_or_else(scopes::standard);
     let repeated = (1..scopes.len()).any(|index| scopes[..index].contains(&scopes[index]));

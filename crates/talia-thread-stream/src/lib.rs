@@ -16,7 +16,9 @@ mod turn_item;
 use std::sync::Arc;
 
 use serde::Serialize;
-use talia_app::{ConfigParts, EnvironmentCapabilities, Feature, FixedConfig, Registry};
+use talia_app::{
+    ConfigParts, EnvironmentCapabilities, Feature, FixedConfig, Registry, RpcRequest, Unary,
+};
 use talia_kernel::{CommandOutput, EventSink};
 use talia_model::{Event, ThreadId};
 use talia_store::Store;
@@ -101,7 +103,13 @@ impl Feature for ThreadStreamFeature {
             store: app.needs::<Store>(),
             output: Arc::clone(&hub),
         };
-        app.unary("orchestration.getTurnItem", item);
+        // `talia-peers` answers the same for a linked environment.
+        let item = Arc::new(item);
+        app.provides(Arc::clone(&item));
+        app.unary("orchestration.getTurnItem", move |request: RpcRequest| {
+            let item = Arc::clone(&item);
+            async move { item.call(request).await }
+        });
         http::register(app, hub);
         let config = FixedConfig::flags(&[
             "threadResumeCompletionMarker",

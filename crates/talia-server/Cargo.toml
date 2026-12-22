@@ -61,6 +61,7 @@ talia-launch = { path = "../talia-launch" }
 talia-log = { path = "../talia-log" }
 talia-mcp = { path = "../talia-mcp" }
 talia-memory = { path = "../talia-memory" }
+talia-peers = { path = "../talia-peers" }
 talia-placeholders = { path = "../talia-placeholders" }
 talia-prims = { path = "../talia-prims" }
 talia-projects = { path = "../talia-projects" }

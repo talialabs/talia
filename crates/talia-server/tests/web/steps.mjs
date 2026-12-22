@@ -1848,6 +1848,62 @@ async function pullRequestThreads(walk) {
   }
 }
 
+/** Links to another machine with a code from there, sees it listed, also after a restart, and forgets it. */
+async function linkMachine(walk) {
+  const { page, settle, shoot } = walk;
+  const other = await walk.another("other machine");
+  const json = { "content-type": "application/json", origin: other.origin };
+  const post = async (path, body, headers = {}) => {
+    const answer = await fetch(other.origin + path, { method: "POST", headers: { ...json, ...headers }, body: JSON.stringify(body) });
+    assert.ok(answer.ok, `${path} there: ${answer.status}`);
+    return answer;
+  };
+  const signedIn = await post("/api/auth/browser-session", { credential: other.token });
+  const cookie = signedIn.headers.getSetCookie()[0].split(";")[0];
+  const made = await post("/api/auth/pairing-token", { access: "approval-required", purpose: "peer-link" }, { cookie });
+  const { credential } = await made.json();
+
+  await openSettings(walk, "Environments");
+  // The page opens as a map; the list says of each link how it is.
+  const view = (name) => page.getByRole("button", { name, exact: true }).click();
+  await view("List");
+  await page.getByText("No linked environments").waitFor();
+  await page.getByRole("button", { name: "Link", exact: true }).click();
+  const dialog = page.getByRole("dialog").filter({ hasText: "Pairing code" });
+  await dialog.getByLabel("Address").fill(other.origin);
+  await dialog.getByLabel("Pairing code").fill(credential);
+  await shoot("link-dialog");
+  await dialog.getByRole("button", { name: "Link", exact: true }).click();
+  const listed = page.getByRole("heading", { name: "other machine", exact: true });
+  await listed.waitFor();
+  await page.getByText(/(^| · )Reachable$/).waitFor();
+  await settle();
+  await shoot("linked");
+  await view("Map");
+  await page.getByText("1 link", { exact: false }).first().waitFor();
+  await settle();
+  await shoot("linked-on-the-map");
+
+  await walk.restart();
+  await page.reload();
+  await page.getByText("1 link", { exact: false }).first().waitFor();
+  await view("List");
+  await listed.waitFor();
+  await page.getByText(/(^| · )Reachable$/).waitFor();
+  await settle();
+  await shoot("linked-after-restart");
+
+  await page.getByRole("button", { name: "Forget", exact: true }).click();
+  const question = page.getByRole("alertdialog");
+  await question.getByText(/^Forget other machine\?/).waitFor();
+  await shoot("forgetting");
+  await question.getByRole("button").last().click();
+  await page.getByText("No linked environments").waitFor();
+  await settle();
+  await shoot("forgotten");
+  await closeSettings(walk);
+}
+
 const IMPORTED = [
   { name: "sign in to the imported home", run: enter },
   { name: "an old long thread", run: oldThread, needs: ["sign in to the imported home"] },
@@ -1986,6 +2042,7 @@ const STEPS = [
   { name: "a pull request from the git menu", run: pullRequest, needs: ["add a project"] },
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
+  { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },

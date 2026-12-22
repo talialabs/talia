@@ -14,7 +14,7 @@ use talia_rules::WorkStatus;
 
 use super::arguments::CancelTask;
 use super::status::{Status, TaskRead};
-use super::{command_id, internal, latest_active_run, modes, refusal, told};
+use super::{command_id, internal, latest_active_run, missing, modes, refusal, told};
 use crate::Delegation;
 use crate::plan::delivery_state;
 use crate::stop::Stop;
@@ -27,6 +27,7 @@ struct Cancel<'a> {
     caller: &'a AgentCaller,
     task: Subagent,
     read: TaskRead,
+    child_id: ThreadId,
     key: String,
     reason: String,
     /// The caller's own modes.
@@ -72,16 +73,26 @@ impl Delegation {
     ) -> Result<Value, AgentToolFailure> {
         let input = CancelTask::read(arguments)?;
         let read = self.read_task(caller, &input.task_id, false, false).await?;
-        let key = self.request_key(input.client_request_id.as_ref().map(ToString::to_string));
+        let key = input.client_request_id.as_ref().map(ToString::to_string);
+        let Some(child_id) = read.child_thread_id.clone() else {
+            let Some(tasks) = self.services().remote_tasks.get() else {
+                return Err(missing());
+            };
+            let task = self.task(caller, &input.task_id).await?;
+            let reason = input.reason.as_deref();
+            return tasks.cancel(caller, &task, reason, key.as_deref()).await;
+        };
+        let key = self.request_key(key);
         let parent = self.thread(&caller.thread_id, &[], RecordFilter::default());
         let parent = parent.await?.thread;
         let limit = (parent.runtime_mode, parent.interaction_mode);
         // Every thread is checked before anything is stopped.
-        self.may_stop(&read.child_thread_id, limit).await?;
+        self.may_stop(&child_id, limit).await?;
         let cancel = Cancel {
             caller,
             task: self.task(caller, &input.task_id).await?,
             read,
+            child_id,
             key,
             reason: stop_reason(input.reason.as_deref()),
             limit,
@@ -123,7 +134,7 @@ impl Delegation {
             let status = if cancelled { Status::Cancelled } else { status };
             return Ok(status.as_str());
         }
-        let child_id = &cancel.read.child_thread_id;
+        let child_id = &cancel.child_id;
         let child = self.thread(child_id, &[RecordField::Runs], RecordFilter::default());
         let child = child.await?;
         let is_queued = child.runs.iter().any(|run| {
@@ -147,7 +158,7 @@ impl Delegation {
 
     async fn stop_task(&self, cancel: &Cancel<'_>) -> Result<(), AgentToolFailure> {
         let (caller, task_id) = (cancel.caller, &cancel.task.id);
-        let child_id = &cancel.read.child_thread_id;
+        let child_id = &cancel.child_id;
         let stop = Stop {
             command_id: command_id(caller, "cancel-task", &cancel.key)?,
             reason: Some(cancel.reason.clone()),
