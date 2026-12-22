@@ -158,12 +158,13 @@ fn decoded(text: &str) -> String {
         if next == '`' {
             code = !code;
         }
-        if !code && next == '\\' {
-            if let Some(escaped) = after.chars().next().filter(char::is_ascii_punctuation) {
-                out.push(escaped);
-                rest = &after[1..];
-                continue;
-            }
+        if !code
+            && next == '\\'
+            && let Some(escaped) = after.chars().next().filter(char::is_ascii_punctuation)
+        {
+            out.push(escaped);
+            rest = &after[1..];
+            continue;
         }
         if !code
             && next == '&'
