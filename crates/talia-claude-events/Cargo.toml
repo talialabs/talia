@@ -22,6 +22,7 @@ talia-json = { path = "../talia-json" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
+talia-timeline = { path = "../talia-timeline" }
 thiserror.workspace = true
 unicode-segmentation.workspace = true
 url.workspace = true

@@ -310,6 +310,7 @@ impl Feature for Stack {
         }));
         CmdDelegation.register(app);
         talia_cmd_control::CmdControl.register(app);
+        talia_feedback::FeedbackFeature.register(app);
         talia_themes::ThemesFeature.register(app);
         talia_search::SearchFeature.register(app);
         // Who reads the members of a thread group.
@@ -344,6 +345,13 @@ pub async fn stage(name: &str, settings: Value) -> Stage {
     let directory = tempfile::tempdir().unwrap();
     let environment = recorded["environmentId"].as_str().unwrap();
     fs::write(directory.path().join("environment-id"), environment).unwrap();
+    // Files that wait for a send.
+    for upload in recorded["uploads"].as_array().into_iter().flatten() {
+        let folder = directory.path().join("attachments");
+        fs::create_dir_all(&folder).unwrap();
+        let file = folder.join(upload["file"].as_str().unwrap());
+        fs::write(file, upload["text"].as_str().unwrap()).unwrap();
+    }
     let store = Store::open(Options::new(StateDir::new(directory.path())));
     let providers = serde_json::from_value(recorded["providers"].clone()).unwrap();
     let stack = Stack {
@@ -509,6 +517,8 @@ async fn replay(name: &str, settings: Value) -> Replay {
         }
         let expected = said(call);
         let (seen, expected) = (each_side_its_own(seen), each_side_its_own(expected));
+        // A digest over the caller's part of the ids, which each side has its own.
+        let (seen, expected) = (without_digest(seen), without_digest(expected));
         if seen != expected {
             wrong.push(format!(
                 "{}:\n  talia    {seen}\n  upstream {expected}",
@@ -657,7 +667,7 @@ async fn a_send_to_a_thread_whose_workspace_cannot_come_back_is_refused() {
 fn each_side_its_own(value: Value) -> Value {
     static GROUP: LazyLock<Regex> = LazyLock::new(|| {
         // A UUID, or what the test's source of random ids writes in its place.
-        Regex::new(r"^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|v4-\d+)$")
+        Regex::new(r"^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|v[47]-\d+)$")
             .unwrap()
     });
     static TIME: LazyLock<Regex> =
@@ -710,6 +720,43 @@ fn said(answer: &Value) -> Value {
 }
 
 #[tokio::test]
+async fn force_stop_answers_as_upstreams_does() {
+    replay("wire/force-stop.json", json!({})).await;
+    replay("wire/force-stop-agent.json", json!({})).await;
+}
+
+#[tokio::test]
+async fn feedback_is_answered_as_upstream_answers_it() {
+    let auto = json!({ "agentFeedback": { "mode": "auto" } });
+    replay("wire/feedback-tools.json", auto).await;
+    replay("wire/feedback-on-request.json", json!({})).await;
+}
+
+#[tokio::test]
 async fn the_theme_tools_answer_as_upstreams_do() {
     replay("wire/theme-tools.json", json!({})).await;
+}
+
+#[tokio::test]
+async fn the_attachment_send_answers_as_upstreams_does() {
+    replay("wire/attachment-tools.json", json!({})).await;
+}
+
+/// The answer with the digests of keyed attachment messages blanked.
+fn without_digest(value: Value) -> Value {
+    const START: &str = "message:mcp:attachments:";
+    let mut text = talia_json::stringify(&value);
+    let mut from = 0;
+    while let Some(at) = text[from..].find(START) {
+        let digest = from + at + START.len();
+        let end = digest + 64;
+        if text
+            .get(digest..end)
+            .is_some_and(|it| it.bytes().all(|c| c.is_ascii_hexdigit()))
+        {
+            text.replace_range(digest..end, "digest");
+        }
+        from = digest;
+    }
+    serde_json::from_str(&text).unwrap()
 }

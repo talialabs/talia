@@ -29,6 +29,7 @@ doc = false
 anyhow.workspace = true
 async-trait.workspace = true
 axum.workspace = true
+hyper.workspace = true
 regex.workspace = true
 rustix = { workspace = true, features = ["system"] }
 serde.workspace = true
@@ -96,6 +97,7 @@ talia-store = { path = "../talia-store" }
 talia-telemetry = { path = "../talia-telemetry" }
 talia-terminal = { path = "../talia-terminal" }
 talia-thread-stream = { path = "../talia-thread-stream" }
+talia-triage = { path = "../talia-triage" }
 talia-turn-start = { path = "../talia-turn-start" }
 talia-usage = { path = "../talia-usage" }
 talia-vcs = { path = "../talia-vcs" }

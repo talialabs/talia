@@ -8,6 +8,7 @@
 //   PARITY STEER     waits for a second prompt and answers with it
 //   PARITY ASK       asks whether a command may run, and says what the answer was
 //   PARITY QUESTION  asks the user a question, and says what the answer was
+//   PARITY TASK      a subagent in a session of its own
 //   PARITY FAIL      the turn fails
 //   anything else    one final answer
 //
@@ -194,10 +195,10 @@ function assistant(sessionID, parentID, body) {
       part({ ...value, text, time: { start: value.time.start, end: time() } });
       await delay(100);
     },
-    tool(tool, input, title) {
+    tool(tool, input, title, metadata = {}) {
       const value = { ...base(), type: "tool", callID: nextId("call"), tool };
       const start = time();
-      part({ ...value, state: { status: "running", input, title, metadata: {}, time: { start } } });
+      part({ ...value, state: { status: "running", input, title, metadata, time: { start } } });
       return {
         callID: value.callID,
         done(output, metadata = {}) {
@@ -325,6 +326,20 @@ async function turn(sessionID, body) {
     if (answer.reply === "reject") command.fail("The user rejected permission to use this specific tool call.");
     else command.done("asked\n", { exit: 0, output: "asked\n" });
     await reply.text(`The answer was ${answer.reply}.`);
+  } else if (text.includes("PARITY TASK")) {
+    const parent = session(sessionID);
+    // As OpenCode makes a subagent's session: with what its parent forbids.
+    const child = created(nextId("ses"), parent.directory, {}, {
+      parentID: sessionID,
+      permission: parent.permission.filter((rule) => rule.action === "deny" || rule.permission === "external_directory"),
+    });
+    saveSession(child);
+    emit("session.created", { sessionID: child.id, info: info(child) });
+    const input = { description: "Look", prompt: "look", subagent_type: "general" };
+    const task = reply.tool("task", input, "Look", { parentSessionId: sessionID, sessionId: child.id });
+    await delay(100);
+    task.done("done", { parentSessionId: sessionID, sessionId: child.id });
+    await reply.text("The helper is done.");
   } else if (text.includes("PARITY QUESTION")) {
     const answer = await ask("question", sessionID, {
       questions: [
@@ -404,7 +419,9 @@ async function route(method, path, directory, body) {
     }
     if (method === "DELETE") return true;
   }
-  if (third === "children") return [];
+  if (third === "children") {
+    return Object.values(read().sessions).filter((value) => value.parentID === second).map(info);
+  }
   if (third === "message" && method === "GET") return found.messages;
   if (third === "message") {
     // A question outside of any turn, as for a title.

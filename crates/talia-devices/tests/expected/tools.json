@@ -1,0 +1,682 @@
+{
+  "shell": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread-device-test",
+    "projectId": "project:device-test",
+    "title": "thread-device-test",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "pullRequests": [],
+    "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-device-test"
+    },
+    "forkedFrom": null,
+    "activeProviderThreadId": null,
+    "latestRunId": "run:thread-device-test",
+    "latestRunRequestedAt": "2026-01-01T00:00:00.000Z",
+    "latestRunStartedAt": "2026-01-01T00:00:00.000Z",
+    "latestRunCompletedAt": null,
+    "latestRunStopRequested": false,
+    "latestRunBackgroundWake": false,
+    "latestRunQuiet": false,
+    "activeRunId": "run:thread-device-test",
+    "activityRunStartedAt": "2026-01-01T00:00:00.000Z",
+    "activityRunStatus": "running",
+    "blockedOnThreadWait": false,
+    "handoffBlocked": true,
+    "status": "running",
+    "lastError": null,
+    "lastErrorClass": null,
+    "lastErrorCode": null,
+    "usageLimitResetAt": null,
+    "pendingRuntimeRequest": null,
+    "pendingGuestMessageCount": 0,
+    "latestVisibleMessage": null,
+    "latestUserMessageAt": null,
+    "latestUserAuthoredMessageAt": null,
+    "hasActionableProposedPlan": false,
+    "pendingBackgroundTasks": [],
+    "providerInstanceHistory": [],
+    "goal": null,
+    "itemCount": 0,
+    "visibleItemCount": 0,
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "unsettledAt": null,
+    "snoozedUntil": null,
+    "snoozedAt": null,
+    "limitRecovery": null,
+    "pinnedAt": null,
+    "autoSettleDisabledAt": null,
+    "pinOrderKey": null,
+    "lastVisitedAt": null,
+    "opens": null,
+    "titleRegeneration": null,
+    "lastTitleRegeneration": null,
+    "deletedAt": null
+  },
+  "cases": [
+    {
+      "name": "list_without_access",
+      "tool": "device_list",
+      "arguments": {},
+      "access": false,
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "DeviceToolUnavailableError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Agent device access is turned off for this environment. Ask the user to turn on the Device hub and Agent device access in Settings > Integrations > Devices; it applies when the agent session next starts, such as in a new thread."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "name": "list_disabled",
+      "tool": "device_list",
+      "arguments": {},
+      "disabled": true,
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "DeviceToolUnavailableError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Device support is off. Ask the user to enable it in the Device panel before installing or starting device tools."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "name": "list_unknown_host",
+      "tool": "device_list",
+      "arguments": {
+        "hostId": "nowhere"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "DeviceToolUnavailableError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "No device host nowhere. Known hosts: This machine (local)."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "name": "list",
+      "tool": "device_list",
+      "arguments": {},
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"hostStatuses\":{\"local\":{\"status\":\"ready\"}},\"hosts\":[{\"id\":\"local\",\"label\":\"This machine\",\"platforms\":[{\"platform\":\"ios\",\"available\":true},{\"platform\":\"android\",\"available\":true}],\"hubInstalled\":true,\"agentDeviceInstalled\":true,\"kind\":\"local\"}],\"devices\":[{\"hostId\":\"local\",\"id\":\"A1\",\"platform\":\"ios\",\"name\":\"iPhone 17\",\"version\":\"iOS 26.0\",\"booted\":true,\"physical\":false},{\"hostId\":\"local\",\"id\":\"B2\",\"platform\":\"ios\",\"name\":\"iPad\",\"version\":\"iOS 26.0\",\"booted\":false,\"physical\":false},{\"hostId\":\"local\",\"id\":\"emulator-5554\",\"platform\":\"android\",\"name\":\"Pixel 9\",\"version\":\"Android 16\",\"booted\":true,\"physical\":false}],\"open\":[]}"
+          }
+        ],
+        "structuredContent": {
+          "hostStatuses": {
+            "local": {
+              "status": "ready"
+            }
+          },
+          "hosts": [
+            {
+              "id": "local",
+              "label": "This machine",
+              "platforms": [
+                {
+                  "platform": "ios",
+                  "available": true
+                },
+                {
+                  "platform": "android",
+                  "available": true
+                }
+              ],
+              "hubInstalled": true,
+              "agentDeviceInstalled": true,
+              "kind": "local"
+            }
+          ],
+          "devices": [
+            {
+              "hostId": "local",
+              "id": "A1",
+              "platform": "ios",
+              "name": "iPhone 17",
+              "version": "iOS 26.0",
+              "booted": true,
+              "physical": false
+            },
+            {
+              "hostId": "local",
+              "id": "B2",
+              "platform": "ios",
+              "name": "iPad",
+              "version": "iOS 26.0",
+              "booted": false,
+              "physical": false
+            },
+            {
+              "hostId": "local",
+              "id": "emulator-5554",
+              "platform": "android",
+              "name": "Pixel 9",
+              "version": "Android 16",
+              "booted": true,
+              "physical": false
+            }
+          ],
+          "open": []
+        },
+        "isError": false
+      }
+    },
+    {
+      "name": "list_by_label",
+      "tool": "device_list",
+      "arguments": {
+        "hostId": "THIS MACHINE"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"hostStatuses\":{\"local\":{\"status\":\"ready\"}},\"hosts\":[{\"id\":\"local\",\"label\":\"This machine\",\"platforms\":[{\"platform\":\"ios\",\"available\":true},{\"platform\":\"android\",\"available\":true}],\"hubInstalled\":true,\"agentDeviceInstalled\":true,\"kind\":\"local\"}],\"devices\":[{\"hostId\":\"local\",\"id\":\"A1\",\"platform\":\"ios\",\"name\":\"iPhone 17\",\"version\":\"iOS 26.0\",\"booted\":true,\"physical\":false},{\"hostId\":\"local\",\"id\":\"B2\",\"platform\":\"ios\",\"name\":\"iPad\",\"version\":\"iOS 26.0\",\"booted\":false,\"physical\":false},{\"hostId\":\"local\",\"id\":\"emulator-5554\",\"platform\":\"android\",\"name\":\"Pixel 9\",\"version\":\"Android 16\",\"booted\":true,\"physical\":false}],\"open\":[]}"
+          }
+        ],
+        "structuredContent": {
+          "hostStatuses": {
+            "local": {
+              "status": "ready"
+            }
+          },
+          "hosts": [
+            {
+              "id": "local",
+              "label": "This machine",
+              "platforms": [
+                {
+                  "platform": "ios",
+                  "available": true
+                },
+                {
+                  "platform": "android",
+                  "available": true
+                }
+              ],
+              "hubInstalled": true,
+              "agentDeviceInstalled": true,
+              "kind": "local"
+            }
+          ],
+          "devices": [
+            {
+              "hostId": "local",
+              "id": "A1",
+              "platform": "ios",
+              "name": "iPhone 17",
+              "version": "iOS 26.0",
+              "booted": true,
+              "physical": false
+            },
+            {
+              "hostId": "local",
+              "id": "B2",
+              "platform": "ios",
+              "name": "iPad",
+              "version": "iOS 26.0",
+              "booted": false,
+              "physical": false
+            },
+            {
+              "hostId": "local",
+              "id": "emulator-5554",
+              "platform": "android",
+              "name": "Pixel 9",
+              "version": "Android 16",
+              "booted": true,
+              "physical": false
+            }
+          ],
+          "open": []
+        },
+        "isError": false
+      }
+    },
+    {
+      "name": "list_open",
+      "tool": "device_list",
+      "arguments": {},
+      "open": [
+        [
+          "thread-device-test",
+          "A1"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"hostStatuses\":{\"local\":{\"status\":\"ready\"}},\"hosts\":[{\"id\":\"local\",\"label\":\"This machine\",\"platforms\":[{\"platform\":\"ios\",\"available\":true},{\"platform\":\"android\",\"available\":true}],\"hubInstalled\":true,\"agentDeviceInstalled\":true,\"kind\":\"local\"}],\"devices\":[{\"hostId\":\"local\",\"id\":\"A1\",\"platform\":\"ios\",\"name\":\"iPhone 17\",\"version\":\"iOS 26.0\",\"booted\":true,\"physical\":false},{\"hostId\":\"local\",\"id\":\"B2\",\"platform\":\"ios\",\"name\":\"iPad\",\"version\":\"iOS 26.0\",\"booted\":false,\"physical\":false},{\"hostId\":\"local\",\"id\":\"emulator-5554\",\"platform\":\"android\",\"name\":\"Pixel 9\",\"version\":\"Android 16\",\"booted\":true,\"physical\":false}],\"open\":[{\"hostId\":\"local\",\"deviceId\":\"A1\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "hostStatuses": {
+            "local": {
+              "status": "ready"
+            }
+          },
+          "hosts": [
+            {
+              "id": "local",
+              "label": "This machine",
+              "platforms": [
+                {
+                  "platform": "ios",
+                  "available": true
+                },
+                {
+                  "platform": "android",
+                  "available": true
+                }
+              ],
+              "hubInstalled": true,
+              "agentDeviceInstalled": true,
+              "kind": "local"
+            }
+          ],
+          "devices": [
+            {
+              "hostId": "local",
+              "id": "A1",
+              "platform": "ios",
+              "name": "iPhone 17",
+              "version": "iOS 26.0",
+              "booted": true,
+              "physical": false
+            },
+            {
+              "hostId": "local",
+              "id": "B2",
+              "platform": "ios",
+              "name": "iPad",
+              "version": "iOS 26.0",
+              "booted": false,
+              "physical": false
+            },
+            {
+              "hostId": "local",
+              "id": "emulator-5554",
+              "platform": "android",
+              "name": "Pixel 9",
+              "version": "Android 16",
+              "booted": true,
+              "physical": false
+            }
+          ],
+          "open": [
+            {
+              "hostId": "local",
+              "deviceId": "A1"
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "name": "open_either_platform",
+      "tool": "device_open",
+      "arguments": {},
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "DeviceToolUnavailableError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Both iOS and Android devices are available; pass platform or deviceId."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "name": "open_unknown",
+      "tool": "device_open",
+      "arguments": {
+        "deviceId": "nope"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "DeviceToolUnavailableError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "No device nope on any host. Call device_list for current ids."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "name": "open_ios",
+      "tool": "device_open",
+      "arguments": {
+        "deviceId": "A1"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"device\":{\"hostId\":\"local\",\"id\":\"A1\",\"platform\":\"ios\",\"name\":\"iPhone 17\",\"version\":\"iOS 26.0\",\"booted\":true,\"physical\":false},\"agentDevice\":{\"command\":\"/state/device/targets/one session/agent-device\",\"targetArgs\":[\"--platform\",\"ios\",\"--udid\",\"A1\",\"--config\",\"/state/device/hosts/local.json\",\"--session\",\"t3-94af9b33821b1a71ad54ebbd\"],\"session\":\"t3-94af9b33821b1a71ad54ebbd\"},\"quickStart\":\"The user is watching iPhone 17 (iOS 26.0) in the Device panel.\\nDrive it with '/state/device/targets/one session/agent-device'. It is bound to this device and session, so it needs no --platform, --udid, --serial, --config or --session flags. Use this exact path; login shells may reset PATH.\\nEvery app launch, deep link, tap, text entry, alert, setting, screenshot and recording on this device goes through it. Run open <bundle-or-package-id> (apps lists them) before snapshots, CLI screenshots or input; it starts the session they need. Use device_screenshot just to look.\\n  '/state/device/targets/one session/agent-device' open <bundle-or-package-id> --relaunch  # restarts the app; Expo dev clients connect to their Metro, --metro-port <port> picks it\\n  '/state/device/targets/one session/agent-device' open <bundle-or-package-id> <deep-link-url>\\n  '/state/device/targets/one session/agent-device' snapshot -i  # accessibility tree with @eN refs\\n  '/state/device/targets/one session/agent-device' press \\\"@e3\\\" --settle\\n  '/state/device/targets/one session/agent-device' fill \\\"@e5\\\" \\\"text\\\" --settle\\n  '/state/device/targets/one session/agent-device' alert accept\\n  '/state/device/targets/one session/agent-device' settings appearance dark  # also text-size, permission grant <name>\\n  '/state/device/targets/one session/agent-device' screenshot /tmp/shot.png  # iOS saves 1x points; add --pixel-density <n> (3 on most iPhones) for device resolution, or call device_screenshot to look\\n  '/state/device/targets/one session/agent-device' record start --scope device /tmp/run.mp4  # then record stop\\n  '/state/device/targets/one session/agent-device' install <app> <path-to-.app-or-.apk>\\nPrefer snapshot refs over coordinates. Run '/state/device/targets/one session/agent-device' help <command> for flags and '/state/device/targets/one session/agent-device' help workflow for guides.\\nDo not use simctl, idb, adb or ssh for those actions. They stay fine for builds, installs, code sync, Metro, port forwards, logs, test runners and what this command cannot do; come back to it for every UI action and screenshot so the user can watch.\\nEach device_open returns its own command; opening another device does not retarget this one.\\nThe command is removed when the device closes or T3 Code restarts. If it is missing, call device_open again.\\nFirst use builds an XCTest runner and can take a couple of minutes; later commands are fast.\"}"
+          }
+        ],
+        "structuredContent": {
+          "device": {
+            "hostId": "local",
+            "id": "A1",
+            "platform": "ios",
+            "name": "iPhone 17",
+            "version": "iOS 26.0",
+            "booted": true,
+            "physical": false
+          },
+          "agentDevice": {
+            "command": "/state/device/targets/one session/agent-device",
+            "targetArgs": [
+              "--platform",
+              "ios",
+              "--udid",
+              "A1",
+              "--config",
+              "/state/device/hosts/local.json",
+              "--session",
+              "t3-94af9b33821b1a71ad54ebbd"
+            ],
+            "session": "t3-94af9b33821b1a71ad54ebbd"
+          },
+          "quickStart": "The user is watching iPhone 17 (iOS 26.0) in the Device panel.\nDrive it with '/state/device/targets/one session/agent-device'. It is bound to this device and session, so it needs no --platform, --udid, --serial, --config or --session flags. Use this exact path; login shells may reset PATH.\nEvery app launch, deep link, tap, text entry, alert, setting, screenshot and recording on this device goes through it. Run open <bundle-or-package-id> (apps lists them) before snapshots, CLI screenshots or input; it starts the session they need. Use device_screenshot just to look.\n  '/state/device/targets/one session/agent-device' open <bundle-or-package-id> --relaunch  # restarts the app; Expo dev clients connect to their Metro, --metro-port <port> picks it\n  '/state/device/targets/one session/agent-device' open <bundle-or-package-id> <deep-link-url>\n  '/state/device/targets/one session/agent-device' snapshot -i  # accessibility tree with @eN refs\n  '/state/device/targets/one session/agent-device' press \"@e3\" --settle\n  '/state/device/targets/one session/agent-device' fill \"@e5\" \"text\" --settle\n  '/state/device/targets/one session/agent-device' alert accept\n  '/state/device/targets/one session/agent-device' settings appearance dark  # also text-size, permission grant <name>\n  '/state/device/targets/one session/agent-device' screenshot /tmp/shot.png  # iOS saves 1x points; add --pixel-density <n> (3 on most iPhones) for device resolution, or call device_screenshot to look\n  '/state/device/targets/one session/agent-device' record start --scope device /tmp/run.mp4  # then record stop\n  '/state/device/targets/one session/agent-device' install <app> <path-to-.app-or-.apk>\nPrefer snapshot refs over coordinates. Run '/state/device/targets/one session/agent-device' help <command> for flags and '/state/device/targets/one session/agent-device' help workflow for guides.\nDo not use simctl, idb, adb or ssh for those actions. They stay fine for builds, installs, code sync, Metro, port forwards, logs, test runners and what this command cannot do; come back to it for every UI action and screenshot so the user can watch.\nEach device_open returns its own command; opening another device does not retarget this one.\nThe command is removed when the device closes or T3 Code restarts. If it is missing, call device_open again.\nFirst use builds an XCTest runner and can take a couple of minutes; later commands are fast."
+        },
+        "isError": false
+      }
+    },
+    {
+      "name": "open_android_held",
+      "tool": "device_open",
+      "arguments": {
+        "platform": "android"
+      },
+      "open": [
+        [
+          "thread-running",
+          "emulator-5554"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"device\":{\"hostId\":\"local\",\"id\":\"emulator-5554\",\"platform\":\"android\",\"name\":\"Pixel 9\",\"version\":\"Android 16\",\"booted\":true,\"physical\":false},\"agentDevice\":{\"command\":\"/state/device/targets/one session/agent-device\",\"targetArgs\":[\"--platform\",\"android\",\"--serial\",\"emulator-5554\",\"--config\",\"/state/device/hosts/local.json\",\"--session\",\"t3-144aaa1d0d9d74c5b980acc9\"],\"session\":\"t3-144aaa1d0d9d74c5b980acc9\"},\"quickStart\":\"Thread 'Fix login' (thread-running) also has this device open and may be driving it. If a command fails with DEVICE_IN_USE, open another device from device_list or wait for that thread.\\nThe user is watching Pixel 9 (Android 16) in the Device panel.\\nDrive it with '/state/device/targets/one session/agent-device'. It is bound to this device and session, so it needs no --platform, --udid, --serial, --config or --session flags. Use this exact path; login shells may reset PATH.\\nEvery app launch, deep link, tap, text entry, alert, setting, screenshot and recording on this device goes through it. Run open <bundle-or-package-id> (apps lists them) before snapshots, CLI screenshots or input; it starts the session they need. Use device_screenshot just to look.\\n  '/state/device/targets/one session/agent-device' open <bundle-or-package-id> --relaunch  # restarts the app; Expo dev clients connect to their Metro, --metro-port <port> picks it\\n  '/state/device/targets/one session/agent-device' open <bundle-or-package-id> <deep-link-url>\\n  '/state/device/targets/one session/agent-device' snapshot -i  # accessibility tree with @eN refs\\n  '/state/device/targets/one session/agent-device' press \\\"@e3\\\" --settle\\n  '/state/device/targets/one session/agent-device' fill \\\"@e5\\\" \\\"text\\\" --settle\\n  '/state/device/targets/one session/agent-device' alert accept\\n  '/state/device/targets/one session/agent-device' settings appearance dark  # also text-size, permission grant <name>\\n  '/state/device/targets/one session/agent-device' screenshot /tmp/shot.png  # or call device_screenshot to look\\n  '/state/device/targets/one session/agent-device' record start --scope device /tmp/run.mp4  # then record stop\\n  '/state/device/targets/one session/agent-device' install <app> <path-to-.app-or-.apk>\\nPrefer snapshot refs over coordinates. Run '/state/device/targets/one session/agent-device' help <command> for flags and '/state/device/targets/one session/agent-device' help workflow for guides.\\nDo not use simctl, idb, adb or ssh for those actions. They stay fine for builds, installs, code sync, Metro, port forwards, logs, test runners and what this command cannot do; come back to it for every UI action and screenshot so the user can watch.\\nEach device_open returns its own command; opening another device does not retarget this one.\\nThe command is removed when the device closes or T3 Code restarts. If it is missing, call device_open again.\\nThe Android snapshot helper installs itself on first use.\"}"
+          }
+        ],
+        "structuredContent": {
+          "device": {
+            "hostId": "local",
+            "id": "emulator-5554",
+            "platform": "android",
+            "name": "Pixel 9",
+            "version": "Android 16",
+            "booted": true,
+            "physical": false
+          },
+          "agentDevice": {
+            "command": "/state/device/targets/one session/agent-device",
+            "targetArgs": [
+              "--platform",
+              "android",
+              "--serial",
+              "emulator-5554",
+              "--config",
+              "/state/device/hosts/local.json",
+              "--session",
+              "t3-144aaa1d0d9d74c5b980acc9"
+            ],
+            "session": "t3-144aaa1d0d9d74c5b980acc9"
+          },
+          "quickStart": "Thread 'Fix login' (thread-running) also has this device open and may be driving it. If a command fails with DEVICE_IN_USE, open another device from device_list or wait for that thread.\nThe user is watching Pixel 9 (Android 16) in the Device panel.\nDrive it with '/state/device/targets/one session/agent-device'. It is bound to this device and session, so it needs no --platform, --udid, --serial, --config or --session flags. Use this exact path; login shells may reset PATH.\nEvery app launch, deep link, tap, text entry, alert, setting, screenshot and recording on this device goes through it. Run open <bundle-or-package-id> (apps lists them) before snapshots, CLI screenshots or input; it starts the session they need. Use device_screenshot just to look.\n  '/state/device/targets/one session/agent-device' open <bundle-or-package-id> --relaunch  # restarts the app; Expo dev clients connect to their Metro, --metro-port <port> picks it\n  '/state/device/targets/one session/agent-device' open <bundle-or-package-id> <deep-link-url>\n  '/state/device/targets/one session/agent-device' snapshot -i  # accessibility tree with @eN refs\n  '/state/device/targets/one session/agent-device' press \"@e3\" --settle\n  '/state/device/targets/one session/agent-device' fill \"@e5\" \"text\" --settle\n  '/state/device/targets/one session/agent-device' alert accept\n  '/state/device/targets/one session/agent-device' settings appearance dark  # also text-size, permission grant <name>\n  '/state/device/targets/one session/agent-device' screenshot /tmp/shot.png  # or call device_screenshot to look\n  '/state/device/targets/one session/agent-device' record start --scope device /tmp/run.mp4  # then record stop\n  '/state/device/targets/one session/agent-device' install <app> <path-to-.app-or-.apk>\nPrefer snapshot refs over coordinates. Run '/state/device/targets/one session/agent-device' help <command> for flags and '/state/device/targets/one session/agent-device' help workflow for guides.\nDo not use simctl, idb, adb or ssh for those actions. They stay fine for builds, installs, code sync, Metro, port forwards, logs, test runners and what this command cannot do; come back to it for every UI action and screenshot so the user can watch.\nEach device_open returns its own command; opening another device does not retarget this one.\nThe command is removed when the device closes or T3 Code restarts. If it is missing, call device_open again.\nThe Android snapshot helper installs itself on first use."
+        },
+        "isError": false
+      }
+    },
+    {
+      "name": "screenshot_nothing_open",
+      "tool": "device_screenshot",
+      "arguments": {},
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "No device is open in this thread. Call device_open first."
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "_tag": "DeviceToolUnavailableError",
+            "operation": "screenshot",
+            "failureCount": 1,
+            "message": "No device is open in this thread. Call device_open first."
+          }
+        },
+        "isError": true
+      }
+    },
+    {
+      "name": "screenshot_not_open",
+      "tool": "device_screenshot",
+      "arguments": {
+        "deviceId": "B2"
+      },
+      "open": [
+        [
+          "thread-device-test",
+          "A1"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Device B2 is not open in this thread. Call device_open first."
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "_tag": "DeviceToolUnavailableError",
+            "operation": "screenshot",
+            "failureCount": 1,
+            "message": "Device B2 is not open in this thread. Call device_open first."
+          }
+        },
+        "isError": true
+      }
+    },
+    {
+      "name": "screenshot",
+      "tool": "device_screenshot",
+      "arguments": {},
+      "open": [
+        [
+          "thread-device-test",
+          "A1"
+        ]
+      ],
+      "shot": "png",
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"device\":{\"hostId\":\"local\",\"id\":\"A1\",\"platform\":\"ios\",\"name\":\"iPhone 17\",\"version\":\"iOS 26.0\",\"booted\":true,\"physical\":false},\"screenshot\":{\"mimeType\":\"image/png\",\"width\":1,\"height\":1}}"
+          },
+          {
+            "type": "image",
+            "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+            "mimeType": "image/png"
+          }
+        ],
+        "structuredContent": {
+          "device": {
+            "hostId": "local",
+            "id": "A1",
+            "platform": "ios",
+            "name": "iPhone 17",
+            "version": "iOS 26.0",
+            "booted": true,
+            "physical": false
+          },
+          "screenshot": {
+            "mimeType": "image/png",
+            "width": 1,
+            "height": 1
+          }
+        },
+        "isError": false
+      }
+    },
+    {
+      "name": "screenshot_rejected",
+      "tool": "device_screenshot",
+      "arguments": {},
+      "open": [
+        [
+          "thread-device-test",
+          "A1"
+        ]
+      ],
+      "shot": "short",
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Device screenshot failed: The device hub could not complete the request. Call device_list to check the device state, and device_open if it needs to be reopened."
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "_tag": "DeviceOperationError",
+            "operation": "screenshot",
+            "failureCount": 1,
+            "message": "Device screenshot failed: The device hub could not complete the request. Call device_list to check the device state, and device_open if it needs to be reopened."
+          }
+        },
+        "isError": true
+      }
+    },
+    {
+      "name": "screenshot_without_access",
+      "tool": "device_screenshot",
+      "arguments": {},
+      "access": false,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Agent device access is turned off for this environment. Ask the user to turn on the Device hub and Agent device access in Settings > Integrations > Devices; it applies when the agent session next starts, such as in a new thread."
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "_tag": "DeviceToolUnavailableError",
+            "operation": "screenshot",
+            "failureCount": 1,
+            "message": "Agent device access is turned off for this environment. Ask the user to turn on the Device hub and Agent device access in Settings > Integrations > Devices; it applies when the agent session next starts, such as in a new thread."
+          }
+        },
+        "isError": true
+      }
+    },
+    {
+      "name": "close",
+      "tool": "device_close",
+      "arguments": {
+        "deviceId": "A1"
+      },
+      "open": [
+        [
+          "thread-device-test",
+          "A1"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{}"
+          }
+        ],
+        "structuredContent": {},
+        "isError": false
+      }
+    },
+    {
+      "name": "close_without_access",
+      "tool": "device_close",
+      "arguments": {},
+      "access": false,
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "DeviceToolUnavailableError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Agent device access is turned off for this environment. Ask the user to turn on the Device hub and Agent device access in Settings > Integrations > Devices; it applies when the agent session next starts, such as in a new thread."
+          }
+        ],
+        "isError": true
+      }
+    }
+  ]
+}

@@ -146,6 +146,13 @@ impl Listing {
     /// Answers the project's folder.
     pub async fn act(&self, method: &str, input: &Value) -> Result<String, Value> {
         blank(method, input).map_err(|refused| refused.0)?;
+        if method == "setLabels"
+            && let Some((gt, repository)) = self.on_forgejo(input).await
+        {
+            let root = repository.root.clone();
+            self.forgejo_set_labels(gt, &repository, input).await?;
+            return Ok(root);
+        }
         let repository = self.addressed(input).await?;
         let root = repository.root.clone();
         let done = self.acted(method, repository, input).await;
@@ -176,6 +183,11 @@ impl Listing {
 
     /// `labelCandidates` or `reviewerCandidates`, which only read.
     pub async fn choices(&self, method: &str, input: &Value) -> Result<Value, Value> {
+        if method == "labelCandidates"
+            && let Some((gt, repository)) = self.on_forgejo(input).await
+        {
+            return self.forgejo_label_choices(gt, &repository, input).await;
+        }
         let repository = self.addressed(input).await?;
         let listed = match Target::new(method, repository, input) {
             Ok(target) if method == "labelCandidates" => self.label_choices(&target).await,

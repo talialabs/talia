@@ -40,18 +40,6 @@ issues-retry-keeps-pending-environment	issues not built
 issues-shortcut-toggles-right-panel	issues not built
 issues-shows-failed-refresh	issues not built
 linear-settings-name-another-team	issues not built
-acp-failed-compaction-drops-cleared-summary	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-acp-location-only-update-names-edited-file	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-acp-mode-change-keeps-literal-choice	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-acp-refresh-keeps-deleted-session-removed	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-acp-refused-model-keeps-native-session	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-acp-session-list-keeps-empty-cursor	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-acp-session-list-keeps-full-pages	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-acp-session-list-keeps-pagination-token	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-acp-side-chat-switch-keeps-parent-history	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-acp-sign-in-error-keeps-whole-characters	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-acp-titled-empty-choice-label	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-acp-title-uses-replacement-after-clear	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 action-shortcut-error-retries-same-id	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 adding-folder-keeps-current-thread	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 agent-browser-devtools-port-not-a-server	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
@@ -112,7 +100,6 @@ edit-from-here-keeps-thread-mention	no generic ACP agent: the Replay (dev) agent
 enter-during-image-compression-sends-after	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 epub-narration-reports-playback-error	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 expanding-visible-diffs-keeps-hidden-tests-folded	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-failed-acp-import-protects-native-session	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 failed-background-worktree-setup-after-follow-up	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 failed-commit-keeps-excluded-files	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 failed-commit-message-stays-in-its-repository	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
@@ -127,7 +114,6 @@ finished-pr-checkout-keeps-new-dialog	no generic ACP agent: the Replay (dev) age
 finished-workspace-move-keeps-new-dialog	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 first-send-keeps-sidebar-scroll	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 folder-project-pull-request-link-shows-hover-card	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-fork-request-found-for-local-tracking-branch	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 fork-title-follows-language	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 fork-title-regenerates-from-inherited-history	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 held-scheduled-occurrence	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
@@ -292,17 +278,8 @@ volta-script-shim-offers-volta-update	not looked into
 opencode-background-result-wakes-thread	OpenCode and Pi providers not built
 pi-catalog-gap-keeps-chosen-model	OpenCode and Pi providers not built
 failed-pr-checkout-keeps-unsent-prompt	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
-fork-pr-checkout-uses-its-own-worktree	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
-merged-request-recognizes-local-head	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
-merged-request-reuses-its-recorded-head	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
-negated-pending-status-keeps-pull-request-results	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
-nested-pr-worktree-leaves-shared-checkout-alone	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
-partially-removed-pull-request-labels	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
 pr-checkout-keeps-moved-draft-branch	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
-pr-worktree-refresh-keeps-a-branch-switched-during-fetch	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
-pull-requests-continue-after-repository-error	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
 slower-pull-request-reference-keeps-newer-selection	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
-cleanup-retries-a-recovered-forge	storage cleanup and log retention not built
 cleanup-skips-dangling-log-symlink	storage cleanup and log retention not built
 orphan-worktree-cleanup-refreshes-size	storage cleanup and log retention not built
 restored-settings-directory-stays-live	storage cleanup and log retention not built

@@ -12,7 +12,7 @@ use talia_app::{
     ServerOptions, assemble,
 };
 use talia_contracts::ProjectId;
-use talia_kernel::{ProjectSettings, ProjectSettingsChange, SettingsReader};
+use talia_kernel::{ProjectSettings, ProjectSettingsChange, SettingsReader, SettingsWriter};
 use talia_settings::{SecretFiles, Settings, SettingsService};
 use talia_store::{Options, StateDir, Store};
 use tokio_util::sync::CancellationToken;
@@ -22,6 +22,7 @@ struct Server {
     store: Option<Arc<Store>>,
     reader: Arc<Mutex<Option<Need<dyn SettingsReader>>>>,
     projects: Arc<Mutex<Option<Need<dyn ProjectSettings>>>>,
+    writer: Arc<Mutex<Option<Need<dyn SettingsWriter>>>>,
     /// What the features before this one put into the config item.
     config: Arc<Mutex<ConfigParts>>,
 }
@@ -38,6 +39,7 @@ impl Feature for Server {
         }
         *self.reader.lock().unwrap() = Some(app.needs::<dyn SettingsReader>());
         *self.projects.lock().unwrap() = Some(app.needs::<dyn ProjectSettings>());
+        *self.writer.lock().unwrap() = Some(app.needs::<dyn SettingsWriter>());
         *self.config.lock().unwrap() = app.slot::<ConfigParts>().clone();
     }
 }
@@ -73,6 +75,7 @@ impl Started {
             store,
             reader: Arc::default(),
             projects: Arc::default(),
+            writer: Arc::default(),
             config: Arc::default(),
         };
         let app = assemble(&[&Settings, &server]).unwrap();
@@ -265,6 +268,26 @@ fn a_redacted_secret_is_read_from_its_file() {
         value["providerInstances"]["claudeAgent"]["environment"][0]["value"],
         "not-a-real-key"
     );
+}
+
+#[tokio::test]
+async fn a_lasting_yes_to_a_tool_is_kept_for_its_project() {
+    let state = tempfile::tempdir().unwrap();
+    let started = Started::new(state.path()).await;
+    let writer = started.server.writer.lock().unwrap().clone().unwrap();
+    let kept = json!({
+        "projectId": "p",
+        "instanceId": "codex",
+        "server": "t3-code",
+        "tool": "t3_thread_list",
+    });
+
+    let patch = json!({ "rememberCodexMcpToolApproval": kept });
+    writer.get().update(patch).await.unwrap();
+    let settings = serde_json::to_value(&*started.reader().current()).unwrap();
+    assert_eq!(settings["codexMcpToolApprovals"], json!([kept]));
+    let file = fs::read_to_string(state.path().join("settings.json")).unwrap();
+    assert!(file.contains("t3_thread_list"), "{file}");
 }
 
 #[tokio::test]

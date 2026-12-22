@@ -1,7 +1,10 @@
 //! Tests of talia-devices against what upstream answers on the same faked
 //! machines. `tests/upstream/regenerate.sh` records the answers.
 
+mod accounts;
+mod agents;
 mod fakes;
 mod panel;
 mod proxy;
+mod ssh;
 mod tools;

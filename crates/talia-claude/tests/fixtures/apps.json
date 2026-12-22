@@ -1,0 +1,1221 @@
+{
+ "resourceUri": [
+  {
+   "meta": null,
+   "uri": null
+  },
+  {
+   "meta": null,
+   "uri": null
+  },
+  {
+   "meta": {},
+   "uri": null
+  },
+  {
+   "meta": {
+    "ui": {
+     "resourceUri": "ui://show/card"
+    }
+   },
+   "uri": "ui://show/card"
+  },
+  {
+   "meta": {
+    "ui/resourceUri": "ui://flat"
+   },
+   "uri": "ui://flat"
+  },
+  {
+   "meta": {
+    "ui": {
+     "resourceUri": null
+    },
+    "ui/resourceUri": "ui://flat"
+   },
+   "uri": "ui://flat"
+  },
+  {
+   "meta": {
+    "ui": {
+     "resourceUri": 4
+    },
+    "ui/resourceUri": "ui://flat"
+   },
+   "uri": null
+  },
+  {
+   "meta": {
+    "ui": {
+     "resourceUri": "https://elsewhere"
+    }
+   },
+   "uri": null
+  },
+  {
+   "meta": {
+    "ui": {
+     "resourceUri": "ui://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   },
+   "uri": "ui://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "meta": {
+    "ui": {
+     "resourceUri": "ui://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   },
+   "uri": null
+  }
+ ],
+ "statuses": [
+  {
+   "name": "weather",
+   "status": "connected",
+   "tools": [
+    {
+     "name": "show"
+    },
+    {
+     "name": "a.b"
+    },
+    {
+     "name": "a_b"
+    }
+   ]
+  },
+  {
+   "name": "other",
+   "status": "connected",
+   "tools": [
+    {
+     "name": "show"
+    }
+   ]
+  },
+  {
+   "name": "a",
+   "status": "connected",
+   "tools": [
+    {
+     "name": "b__c"
+    }
+   ]
+  },
+  {
+   "name": "a__b",
+   "status": "needs-auth",
+   "tools": [
+    {
+     "name": "c"
+    }
+   ]
+  },
+  {
+   "name": "claude.ai My  Docs",
+   "status": "connected",
+   "tools": [
+    {
+     "name": "find"
+    }
+   ]
+  },
+  {
+   "name": "ü",
+   "status": "connected",
+   "tools": [
+    {
+     "name": "π"
+    }
+   ]
+  }
+ ],
+ "overlaps": [
+  false,
+  false,
+  true,
+  true,
+  false,
+  false
+ ],
+ "findTool": [
+  {
+   "name": "mcp__weather__show",
+   "found": [
+    "weather",
+    "show"
+   ]
+  },
+  {
+   "name": "mcp__weather__a_b",
+   "found": null
+  },
+  {
+   "name": "mcp__weather__gone",
+   "found": null
+  },
+  {
+   "name": "mcp__a__b__c",
+   "found": null
+  },
+  {
+   "name": "mcp__claude_ai_My_Docs__find",
+   "found": [
+    "claude.ai My  Docs",
+    "find"
+   ]
+  },
+  {
+   "name": "mcp_____",
+   "found": null
+  },
+  {
+   "name": "Bash",
+   "found": null
+  }
+ ],
+ "rules": [
+  {
+   "rules": [],
+   "deny": false,
+   "askOrDeny": false,
+   "tools": [
+    {
+     "name": "plain",
+     "inputSchema": {
+      "type": "object"
+     },
+     "annotations": {}
+    },
+    {
+     "name": "full",
+     "description": "Shows it",
+     "inputSchema": {
+      "type": "object"
+     },
+     "_meta": {
+      "ui": {
+       "resourceUri": "ui://x"
+      }
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": true
+     }
+    },
+    {
+     "name": "writes",
+     "inputSchema": {
+      "type": "object"
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
+     }
+    }
+   ]
+  },
+  {
+   "rules": [
+    {
+     "behavior": "allow",
+     "rule": "mcp__weather__show"
+    }
+   ],
+   "deny": false,
+   "askOrDeny": false,
+   "tools": [
+    {
+     "name": "plain",
+     "inputSchema": {
+      "type": "object"
+     },
+     "annotations": {}
+    },
+    {
+     "name": "full",
+     "description": "Shows it",
+     "inputSchema": {
+      "type": "object"
+     },
+     "_meta": {
+      "ui": {
+       "resourceUri": "ui://x"
+      }
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": true
+     }
+    },
+    {
+     "name": "writes",
+     "inputSchema": {
+      "type": "object"
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
+     }
+    }
+   ]
+  },
+  {
+   "rules": [
+    {
+     "behavior": "ask",
+     "rule": "mcp__weather"
+    }
+   ],
+   "deny": false,
+   "askOrDeny": true,
+   "tools": [
+    {
+     "name": "plain",
+     "inputSchema": {
+      "type": "object"
+     },
+     "annotations": {}
+    },
+    {
+     "name": "full",
+     "description": "Shows it",
+     "inputSchema": {
+      "type": "object"
+     },
+     "_meta": {
+      "ui": {
+       "resourceUri": "ui://x"
+      }
+     },
+     "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true
+     }
+    },
+    {
+     "name": "writes",
+     "inputSchema": {
+      "type": "object"
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
+     }
+    }
+   ]
+  },
+  {
+   "rules": [
+    {
+     "behavior": "deny",
+     "rule": "mcp__weather__show(x)"
+    }
+   ],
+   "deny": true,
+   "askOrDeny": true,
+   "tools": [
+    {
+     "name": "plain",
+     "inputSchema": {
+      "type": "object"
+     },
+     "annotations": {}
+    },
+    {
+     "name": "full",
+     "description": "Shows it",
+     "inputSchema": {
+      "type": "object"
+     },
+     "_meta": {
+      "ui": {
+       "resourceUri": "ui://x"
+      }
+     },
+     "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true
+     }
+    },
+    {
+     "name": "writes",
+     "inputSchema": {
+      "type": "object"
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
+     }
+    }
+   ]
+  },
+  {
+   "rules": [
+    {
+     "behavior": "deny",
+     "rule": "*"
+    }
+   ],
+   "deny": true,
+   "askOrDeny": true,
+   "tools": [
+    {
+     "name": "plain",
+     "inputSchema": {
+      "type": "object"
+     },
+     "annotations": {}
+    },
+    {
+     "name": "full",
+     "description": "Shows it",
+     "inputSchema": {
+      "type": "object"
+     },
+     "_meta": {
+      "ui": {
+       "resourceUri": "ui://x"
+      }
+     },
+     "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true
+     }
+    },
+    {
+     "name": "writes",
+     "inputSchema": {
+      "type": "object"
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
+     }
+    }
+   ]
+  },
+  {
+   "rules": [
+    {
+     "behavior": "deny",
+     "rule": "Bash(mcp__*)"
+    }
+   ],
+   "deny": false,
+   "askOrDeny": false,
+   "tools": [
+    {
+     "name": "plain",
+     "inputSchema": {
+      "type": "object"
+     },
+     "annotations": {}
+    },
+    {
+     "name": "full",
+     "description": "Shows it",
+     "inputSchema": {
+      "type": "object"
+     },
+     "_meta": {
+      "ui": {
+       "resourceUri": "ui://x"
+      }
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": true
+     }
+    },
+    {
+     "name": "writes",
+     "inputSchema": {
+      "type": "object"
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
+     }
+    }
+   ]
+  },
+  {
+   "rules": [
+    {
+     "behavior": "deny",
+     "rule": "Bash"
+    },
+    {
+     "behavior": "ask",
+     "rule": "mcp__x",
+     "notInEffect": true
+    }
+   ],
+   "deny": false,
+   "askOrDeny": false,
+   "tools": [
+    {
+     "name": "plain",
+     "inputSchema": {
+      "type": "object"
+     },
+     "annotations": {}
+    },
+    {
+     "name": "full",
+     "description": "Shows it",
+     "inputSchema": {
+      "type": "object"
+     },
+     "_meta": {
+      "ui": {
+       "resourceUri": "ui://x"
+      }
+     },
+     "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "openWorldHint": true
+     }
+    },
+    {
+     "name": "writes",
+     "inputSchema": {
+      "type": "object"
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
+     }
+    }
+   ]
+  },
+  {
+   "rules": [
+    {
+     "behavior": "deny",
+     "rule": "mcp__x",
+     "notInEffect": false
+    }
+   ],
+   "deny": true,
+   "askOrDeny": true,
+   "tools": [
+    {
+     "name": "plain",
+     "inputSchema": {
+      "type": "object"
+     },
+     "annotations": {}
+    },
+    {
+     "name": "full",
+     "description": "Shows it",
+     "inputSchema": {
+      "type": "object"
+     },
+     "_meta": {
+      "ui": {
+       "resourceUri": "ui://x"
+      }
+     },
+     "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true
+     }
+    },
+    {
+     "name": "writes",
+     "inputSchema": {
+      "type": "object"
+     },
+     "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true
+     }
+    }
+   ]
+  }
+ ],
+ "annotated": [
+  {
+   "name": "plain"
+  },
+  {
+   "name": "full",
+   "description": "Shows it",
+   "_meta": {
+    "ui": {
+     "resourceUri": "ui://x"
+    }
+   },
+   "annotations": {
+    "readOnly": true,
+    "destructive": false,
+    "openWorld": true
+   }
+  },
+  {
+   "name": "writes",
+   "annotations": {
+    "readOnly": false,
+    "destructive": true
+   }
+  }
+ ],
+ "unread": [
+  {
+   "name": "plain",
+   "inputSchema": {
+    "type": "object"
+   },
+   "annotations": {}
+  },
+  {
+   "name": "full",
+   "description": "Shows it",
+   "inputSchema": {
+    "type": "object"
+   },
+   "_meta": {
+    "ui": {
+     "resourceUri": "ui://x"
+    }
+   },
+   "annotations": {
+    "destructiveHint": false,
+    "openWorldHint": true
+   }
+  },
+  {
+   "name": "writes",
+   "inputSchema": {
+    "type": "object"
+   },
+   "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": true
+   }
+  }
+ ],
+ "results": [
+  {
+   "given": "text",
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "text"
+     }
+    ]
+   }
+  },
+  {
+   "given": [
+    {
+     "type": "text",
+     "text": "a"
+    }
+   ],
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "a"
+     }
+    ]
+   }
+  },
+  {
+   "given": {
+    "content": "b",
+    "structuredContent": {
+     "n": 1
+    },
+    "isError": false,
+    "_meta": {
+     "k": 1
+    }
+   },
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "b"
+     }
+    ],
+    "structuredContent": {
+     "n": 1
+    },
+    "_meta": {
+     "k": 1
+    }
+   }
+  },
+  {
+   "given": {
+    "content": [
+     {
+      "type": "text",
+      "text": "c"
+     }
+    ],
+    "isError": true,
+    "extra": 1
+   },
+   "result": {
+    "content": [
+     {
+      "type": "text",
+      "text": "c"
+     }
+    ],
+    "isError": true
+   }
+  },
+  {
+   "given": {
+    "structuredContent": null
+   },
+   "result": {
+    "content": [],
+    "structuredContent": null
+   }
+  },
+  {
+   "given": {
+    "content": 4
+   },
+   "result": {
+    "content": []
+   }
+  },
+  {
+   "given": null,
+   "result": {
+    "content": []
+   }
+  }
+ ],
+ "pages": [
+  {
+   "csp": null,
+   "html": "<p>hi</p>",
+   "made": "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'\"><p>hi</p>"
+  },
+  {
+   "csp": null,
+   "html": "<!DOCTYPE html><html></html>",
+   "made": "<!DOCTYPE html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'\"><html></html>"
+  },
+  {
+   "csp": {},
+   "html": "<p>hi</p>",
+   "made": "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'\"><p>hi</p>"
+  },
+  {
+   "csp": {},
+   "html": "<!DOCTYPE html><html></html>",
+   "made": "<!DOCTYPE html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'\"><html></html>"
+  },
+  {
+   "csp": {
+    "connectDomains": []
+   },
+   "html": "<p>hi</p>",
+   "made": "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'\"><p>hi</p>"
+  },
+  {
+   "csp": {
+    "connectDomains": []
+   },
+   "html": "<!DOCTYPE html><html></html>",
+   "made": "<!DOCTYPE html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'\"><html></html>"
+  },
+  {
+   "csp": {
+    "connectDomains": [
+     "https://api.example.com",
+     "wss://*.example.com:443",
+     "HTTP://UP.example"
+    ],
+    "resourceDomains": [
+     "https://cdn.example.com",
+     "data:",
+     "https://a.example.com/path",
+     "'self'"
+    ],
+    "frameDomains": [
+     "https://frame.example.com:123456",
+     "https://ok.example.com:80"
+    ],
+    "baseUriDomains": [
+     "ftp://no.example.com",
+     "https://.bad",
+     "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ]
+   },
+   "html": "<p>hi</p>",
+   "made": "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' https://cdn.example.com; style-src 'unsafe-inline' https://cdn.example.com; img-src data: blob: https://cdn.example.com; font-src data: https://cdn.example.com; media-src data: blob: https://cdn.example.com; connect-src https://api.example.com wss://*.example.com:443 HTTP://UP.example; frame-src blob: https://ok.example.com:80; object-src 'none'; base-uri 'none'; form-action 'none'\"><p>hi</p>"
+  },
+  {
+   "csp": {
+    "connectDomains": [
+     "https://api.example.com",
+     "wss://*.example.com:443",
+     "HTTP://UP.example"
+    ],
+    "resourceDomains": [
+     "https://cdn.example.com",
+     "data:",
+     "https://a.example.com/path",
+     "'self'"
+    ],
+    "frameDomains": [
+     "https://frame.example.com:123456",
+     "https://ok.example.com:80"
+    ],
+    "baseUriDomains": [
+     "ftp://no.example.com",
+     "https://.bad",
+     "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ]
+   },
+   "html": "<!DOCTYPE html><html></html>",
+   "made": "<!DOCTYPE html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' https://cdn.example.com; style-src 'unsafe-inline' https://cdn.example.com; img-src data: blob: https://cdn.example.com; font-src data: https://cdn.example.com; media-src data: blob: https://cdn.example.com; connect-src https://api.example.com wss://*.example.com:443 HTTP://UP.example; frame-src blob: https://ok.example.com:80; object-src 'none'; base-uri 'none'; form-action 'none'\"><html></html>"
+  },
+  {
+   "csp": {
+    "connectDomains": [
+     "https://api.example.com",
+     "wss://*.example.com:443",
+     "HTTP://UP.example"
+    ],
+    "resourceDomains": [
+     "https://cdn.example.com",
+     "data:",
+     "https://a.example.com/path",
+     "'self'"
+    ],
+    "frameDomains": [
+     "https://frame.example.com:123456",
+     "https://ok.example.com:80"
+    ],
+    "baseUriDomains": [
+     "ftp://no.example.com",
+     "https://.bad",
+     "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ]
+   },
+   "html": "﻿\n  <!doctype html PUBLIC \"x\">\n<p></p>",
+   "made": "﻿\n  <!doctype html PUBLIC \"x\"><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' https://cdn.example.com; style-src 'unsafe-inline' https://cdn.example.com; img-src data: blob: https://cdn.example.com; font-src data: https://cdn.example.com; media-src data: blob: https://cdn.example.com; connect-src https://api.example.com wss://*.example.com:443 HTTP://UP.example; frame-src blob: https://ok.example.com:80; object-src 'none'; base-uri 'none'; form-action 'none'\">\n<p></p>"
+  },
+  {
+   "csp": {
+    "connectDomains": [
+     "https://api.example.com",
+     "wss://*.example.com:443",
+     "HTTP://UP.example"
+    ],
+    "resourceDomains": [
+     "https://cdn.example.com",
+     "data:",
+     "https://a.example.com/path",
+     "'self'"
+    ],
+    "frameDomains": [
+     "https://frame.example.com:123456",
+     "https://ok.example.com:80"
+    ],
+    "baseUriDomains": [
+     "ftp://no.example.com",
+     "https://.bad",
+     "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ]
+   },
+   "html": "<!doctype",
+   "made": "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' https://cdn.example.com; style-src 'unsafe-inline' https://cdn.example.com; img-src data: blob: https://cdn.example.com; font-src data: https://cdn.example.com; media-src data: blob: https://cdn.example.com; connect-src https://api.example.com wss://*.example.com:443 HTTP://UP.example; frame-src blob: https://ok.example.com:80; object-src 'none'; base-uri 'none'; form-action 'none'\"><!doctype"
+  },
+  {
+   "csp": {
+    "connectDomains": [
+     "https://api.example.com",
+     "wss://*.example.com:443",
+     "HTTP://UP.example"
+    ],
+    "resourceDomains": [
+     "https://cdn.example.com",
+     "data:",
+     "https://a.example.com/path",
+     "'self'"
+    ],
+    "frameDomains": [
+     "https://frame.example.com:123456",
+     "https://ok.example.com:80"
+    ],
+    "baseUriDomains": [
+     "ftp://no.example.com",
+     "https://.bad",
+     "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ]
+   },
+   "html": "<!-- c --><!doctype html>",
+   "made": "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' https://cdn.example.com; style-src 'unsafe-inline' https://cdn.example.com; img-src data: blob: https://cdn.example.com; font-src data: https://cdn.example.com; media-src data: blob: https://cdn.example.com; connect-src https://api.example.com wss://*.example.com:443 HTTP://UP.example; frame-src blob: https://ok.example.com:80; object-src 'none'; base-uri 'none'; form-action 'none'\"><!-- c --><!doctype html>"
+  },
+  {
+   "csp": {
+    "connectDomains": [
+     "https://api.example.com",
+     "wss://*.example.com:443",
+     "HTTP://UP.example"
+    ],
+    "resourceDomains": [
+     "https://cdn.example.com",
+     "data:",
+     "https://a.example.com/path",
+     "'self'"
+    ],
+    "frameDomains": [
+     "https://frame.example.com:123456",
+     "https://ok.example.com:80"
+    ],
+    "baseUriDomains": [
+     "ftp://no.example.com",
+     "https://.bad",
+     "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ]
+   },
+   "html": "é<!doctype html>",
+   "made": "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' https://cdn.example.com; style-src 'unsafe-inline' https://cdn.example.com; img-src data: blob: https://cdn.example.com; font-src data: https://cdn.example.com; media-src data: blob: https://cdn.example.com; connect-src https://api.example.com wss://*.example.com:443 HTTP://UP.example; frame-src blob: https://ok.example.com:80; object-src 'none'; base-uri 'none'; form-action 'none'\">é<!doctype html>"
+  },
+  {
+   "csp": {
+    "resourceDomains": [
+     "https://d0.example.com",
+     "https://d1.example.com",
+     "https://d2.example.com",
+     "https://d3.example.com",
+     "https://d4.example.com",
+     "https://d5.example.com",
+     "https://d6.example.com",
+     "https://d7.example.com",
+     "https://d8.example.com",
+     "https://d9.example.com",
+     "https://d10.example.com",
+     "https://d11.example.com",
+     "https://d12.example.com",
+     "https://d13.example.com",
+     "https://d14.example.com",
+     "https://d15.example.com",
+     "https://d16.example.com",
+     "https://d17.example.com",
+     "https://d18.example.com",
+     "https://d19.example.com",
+     "https://d20.example.com",
+     "https://d21.example.com",
+     "https://d22.example.com",
+     "https://d23.example.com",
+     "https://d24.example.com",
+     "https://d25.example.com",
+     "https://d26.example.com",
+     "https://d27.example.com",
+     "https://d28.example.com",
+     "https://d29.example.com",
+     "https://d30.example.com",
+     "https://d31.example.com",
+     "https://d32.example.com",
+     "https://d33.example.com",
+     "https://d34.example.com",
+     "https://d35.example.com",
+     "https://d36.example.com",
+     "https://d37.example.com",
+     "https://d38.example.com",
+     "https://d39.example.com"
+    ]
+   },
+   "html": "<p>hi</p>",
+   "made": "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' https://d0.example.com https://d1.example.com https://d2.example.com https://d3.example.com https://d4.example.com https://d5.example.com https://d6.example.com https://d7.example.com https://d8.example.com https://d9.example.com https://d10.example.com https://d11.example.com https://d12.example.com https://d13.example.com https://d14.example.com https://d15.example.com https://d16.example.com https://d17.example.com https://d18.example.com https://d19.example.com https://d20.example.com https://d21.example.com https://d22.example.com https://d23.example.com https://d24.example.com https://d25.example.com https://d26.example.com https://d27.example.com https://d28.example.com https://d29.example.com https://d30.example.com https://d31.example.com; style-src 'unsafe-inline' https://d0.example.com https://d1.example.com https://d2.example.com https://d3.example.com https://d4.example.com https://d5.example.com https://d6.example.com https://d7.example.com https://d8.example.com https://d9.example.com https://d10.example.com https://d11.example.com https://d12.example.com https://d13.example.com https://d14.example.com https://d15.example.com https://d16.example.com https://d17.example.com https://d18.example.com https://d19.example.com https://d20.example.com https://d21.example.com https://d22.example.com https://d23.example.com https://d24.example.com https://d25.example.com https://d26.example.com https://d27.example.com https://d28.example.com https://d29.example.com https://d30.example.com https://d31.example.com; img-src data: blob: https://d0.example.com https://d1.example.com https://d2.example.com https://d3.example.com https://d4.example.com https://d5.example.com https://d6.example.com https://d7.example.com https://d8.example.com https://d9.example.com https://d10.example.com https://d11.example.com https://d12.example.com https://d13.example.com https://d14.example.com https://d15.example.com https://d16.example.com https://d17.example.com https://d18.example.com https://d19.example.com https://d20.example.com https://d21.example.com https://d22.example.com https://d23.example.com https://d24.example.com https://d25.example.com https://d26.example.com https://d27.example.com https://d28.example.com https://d29.example.com https://d30.example.com https://d31.example.com; font-src data: https://d0.example.com https://d1.example.com https://d2.example.com https://d3.example.com https://d4.example.com https://d5.example.com https://d6.example.com https://d7.example.com https://d8.example.com https://d9.example.com https://d10.example.com https://d11.example.com https://d12.example.com https://d13.example.com https://d14.example.com https://d15.example.com https://d16.example.com https://d17.example.com https://d18.example.com https://d19.example.com https://d20.example.com https://d21.example.com https://d22.example.com https://d23.example.com https://d24.example.com https://d25.example.com https://d26.example.com https://d27.example.com https://d28.example.com https://d29.example.com https://d30.example.com https://d31.example.com; media-src data: blob: https://d0.example.com https://d1.example.com https://d2.example.com https://d3.example.com https://d4.example.com https://d5.example.com https://d6.example.com https://d7.example.com https://d8.example.com https://d9.example.com https://d10.example.com https://d11.example.com https://d12.example.com https://d13.example.com https://d14.example.com https://d15.example.com https://d16.example.com https://d17.example.com https://d18.example.com https://d19.example.com https://d20.example.com https://d21.example.com https://d22.example.com https://d23.example.com https://d24.example.com https://d25.example.com https://d26.example.com https://d27.example.com https://d28.example.com https://d29.example.com https://d30.example.com https://d31.example.com; connect-src 'none'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'\"><p>hi</p>"
+  },
+  {
+   "csp": {
+    "resourceDomains": [
+     "https://d0.example.com",
+     "https://d1.example.com",
+     "https://d2.example.com",
+     "https://d3.example.com",
+     "https://d4.example.com",
+     "https://d5.example.com",
+     "https://d6.example.com",
+     "https://d7.example.com",
+     "https://d8.example.com",
+     "https://d9.example.com",
+     "https://d10.example.com",
+     "https://d11.example.com",
+     "https://d12.example.com",
+     "https://d13.example.com",
+     "https://d14.example.com",
+     "https://d15.example.com",
+     "https://d16.example.com",
+     "https://d17.example.com",
+     "https://d18.example.com",
+     "https://d19.example.com",
+     "https://d20.example.com",
+     "https://d21.example.com",
+     "https://d22.example.com",
+     "https://d23.example.com",
+     "https://d24.example.com",
+     "https://d25.example.com",
+     "https://d26.example.com",
+     "https://d27.example.com",
+     "https://d28.example.com",
+     "https://d29.example.com",
+     "https://d30.example.com",
+     "https://d31.example.com",
+     "https://d32.example.com",
+     "https://d33.example.com",
+     "https://d34.example.com",
+     "https://d35.example.com",
+     "https://d36.example.com",
+     "https://d37.example.com",
+     "https://d38.example.com",
+     "https://d39.example.com"
+    ]
+   },
+   "html": "<!DOCTYPE html><html></html>",
+   "made": "<!DOCTYPE html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline' https://d0.example.com https://d1.example.com https://d2.example.com https://d3.example.com https://d4.example.com https://d5.example.com https://d6.example.com https://d7.example.com https://d8.example.com https://d9.example.com https://d10.example.com https://d11.example.com https://d12.example.com https://d13.example.com https://d14.example.com https://d15.example.com https://d16.example.com https://d17.example.com https://d18.example.com https://d19.example.com https://d20.example.com https://d21.example.com https://d22.example.com https://d23.example.com https://d24.example.com https://d25.example.com https://d26.example.com https://d27.example.com https://d28.example.com https://d29.example.com https://d30.example.com https://d31.example.com; style-src 'unsafe-inline' https://d0.example.com https://d1.example.com https://d2.example.com https://d3.example.com https://d4.example.com https://d5.example.com https://d6.example.com https://d7.example.com https://d8.example.com https://d9.example.com https://d10.example.com https://d11.example.com https://d12.example.com https://d13.example.com https://d14.example.com https://d15.example.com https://d16.example.com https://d17.example.com https://d18.example.com https://d19.example.com https://d20.example.com https://d21.example.com https://d22.example.com https://d23.example.com https://d24.example.com https://d25.example.com https://d26.example.com https://d27.example.com https://d28.example.com https://d29.example.com https://d30.example.com https://d31.example.com; img-src data: blob: https://d0.example.com https://d1.example.com https://d2.example.com https://d3.example.com https://d4.example.com https://d5.example.com https://d6.example.com https://d7.example.com https://d8.example.com https://d9.example.com https://d10.example.com https://d11.example.com https://d12.example.com https://d13.example.com https://d14.example.com https://d15.example.com https://d16.example.com https://d17.example.com https://d18.example.com https://d19.example.com https://d20.example.com https://d21.example.com https://d22.example.com https://d23.example.com https://d24.example.com https://d25.example.com https://d26.example.com https://d27.example.com https://d28.example.com https://d29.example.com https://d30.example.com https://d31.example.com; font-src data: https://d0.example.com https://d1.example.com https://d2.example.com https://d3.example.com https://d4.example.com https://d5.example.com https://d6.example.com https://d7.example.com https://d8.example.com https://d9.example.com https://d10.example.com https://d11.example.com https://d12.example.com https://d13.example.com https://d14.example.com https://d15.example.com https://d16.example.com https://d17.example.com https://d18.example.com https://d19.example.com https://d20.example.com https://d21.example.com https://d22.example.com https://d23.example.com https://d24.example.com https://d25.example.com https://d26.example.com https://d27.example.com https://d28.example.com https://d29.example.com https://d30.example.com https://d31.example.com; media-src data: blob: https://d0.example.com https://d1.example.com https://d2.example.com https://d3.example.com https://d4.example.com https://d5.example.com https://d6.example.com https://d7.example.com https://d8.example.com https://d9.example.com https://d10.example.com https://d11.example.com https://d12.example.com https://d13.example.com https://d14.example.com https://d15.example.com https://d16.example.com https://d17.example.com https://d18.example.com https://d19.example.com https://d20.example.com https://d21.example.com https://d22.example.com https://d23.example.com https://d24.example.com https://d25.example.com https://d26.example.com https://d27.example.com https://d28.example.com https://d29.example.com https://d30.example.com https://d31.example.com; connect-src 'none'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'\"><html></html>"
+  },
+  {
+   "csp": {
+    "resourceDomains": "https://not-a-list.example.com",
+    "other": [
+     "https://x.example.com"
+    ]
+   },
+   "html": "<p>hi</p>",
+   "made": "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'\"><p>hi</p>"
+  },
+  {
+   "csp": {
+    "resourceDomains": "https://not-a-list.example.com",
+    "other": [
+     "https://x.example.com"
+    ]
+   },
+   "html": "<!DOCTYPE html><html></html>",
+   "made": "<!DOCTYPE html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'\"><html></html>"
+  }
+ ],
+ "permissions": [
+  {
+   "given": null,
+   "permissions": null
+  },
+  {
+   "given": null,
+   "permissions": null
+  },
+  {
+   "given": {},
+   "permissions": null
+  },
+  {
+   "given": {
+    "camera": {},
+    "clipboardWrite": {},
+    "extra": {},
+    "microphone": true
+   },
+   "permissions": {
+    "camera": {},
+    "clipboardWrite": {}
+   }
+  },
+  {
+   "given": {
+    "geolocation": []
+   },
+   "permissions": null
+  }
+ ],
+ "snapshots": [
+  {
+   "contents": [],
+   "reference": null,
+   "html": null
+  },
+  {
+   "contents": [
+    {
+     "uri": "ui://x",
+     "mimeType": "text/html",
+     "text": "<p>no</p>"
+    }
+   ],
+   "reference": null,
+   "html": null
+  },
+  {
+   "contents": [
+    {
+     "uri": "ui://other",
+     "mimeType": "text/html;profile=mcp-app",
+     "text": "<p>other</p>"
+    }
+   ],
+   "reference": null,
+   "html": null
+  },
+  {
+   "contents": [
+    {
+     "uri": "ui://x",
+     "mimeType": "Text/HTML; profile=mcp-app",
+     "text": "<p>spaced</p>"
+    }
+   ],
+   "reference": {
+    "attachmentId": "thread-one-<uuid>-html",
+    "server": "weather",
+    "tool": "show",
+    "resourceUri": "ui://x"
+   },
+   "html": "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'\"><p>spaced</p>"
+  },
+  {
+   "contents": [
+    {
+     "mimeType": "text/html;profile=mcp-app",
+     "text": "  "
+    },
+    {
+     "mimeType": "text/html;profile=mcp-app",
+     "text": "<p>second</p>"
+    }
+   ],
+   "reference": {
+    "attachmentId": "thread-one-<uuid>-html",
+    "server": "weather",
+    "tool": "show",
+    "resourceUri": "ui://x"
+   },
+   "html": "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'\"><p>second</p>"
+  },
+  {
+   "contents": [
+    {
+     "uri": "ui://x",
+     "mimeType": "text/html;profile=mcp-app",
+     "blob": "PHA+YmxvYiDDqTwvcD4="
+    }
+   ],
+   "reference": {
+    "attachmentId": "thread-one-<uuid>-html",
+    "server": "weather",
+    "tool": "show",
+    "resourceUri": "ui://x"
+   },
+   "html": "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'\"><p>blob é</p>"
+  },
+  {
+   "contents": [
+    {
+     "uri": "ui://x",
+     "mimeType": "text/html;profile=mcp-app",
+     "blob": "PHA+ aGk8 L3A+\n"
+    }
+   ],
+   "reference": {
+    "attachmentId": "thread-one-<uuid>-html",
+    "server": "weather",
+    "tool": "show",
+    "resourceUri": "ui://x"
+   },
+   "html": "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'\"><p>hi</p>"
+  },
+  {
+   "contents": [
+    {
+     "uri": "ui://x",
+     "mimeType": "text/html;profile=mcp-app",
+     "blob": "PHA-aGk_L3A"
+    }
+   ],
+   "reference": {
+    "attachmentId": "thread-one-<uuid>-html",
+    "server": "weather",
+    "tool": "show",
+    "resourceUri": "ui://x"
+   },
+   "html": "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'\"><p>hi?/p"
+  },
+  {
+   "contents": [
+    {
+     "uri": "ui://x",
+     "mimeType": "text/html;profile=mcp-app",
+     "text": "<p>meta</p>",
+     "_meta": {
+      "ui": {
+       "csp": {
+        "connectDomains": [
+         "https://api.example.com"
+        ]
+       },
+       "permissions": {
+        "camera": {}
+       },
+       "prefersBorder": false
+      }
+     }
+    }
+   ],
+   "reference": {
+    "attachmentId": "thread-one-<uuid>-html",
+    "server": "weather",
+    "tool": "show",
+    "resourceUri": "ui://x",
+    "csp": {
+     "connectDomains": [
+      "https://api.example.com"
+     ]
+    },
+    "permissions": {
+     "camera": {}
+    },
+    "prefersBorder": false
+   },
+   "html": "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src https://api.example.com; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'\"><p>meta</p>"
+  },
+  {
+   "contents": [
+    {
+     "uri": "ui://x",
+     "mimeType": "text/html;profile=mcp-app",
+     "text": "<p></p>",
+     "_meta": {
+      "ui": {
+       "prefersBorder": "yes"
+      }
+     }
+    }
+   ],
+   "reference": {
+    "attachmentId": "thread-one-<uuid>-html",
+    "server": "weather",
+    "tool": "show",
+    "resourceUri": "ui://x"
+   },
+   "html": "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src blob:; object-src 'none'; base-uri 'none'; form-action 'none'\"><p></p>"
+  },
+  {
+   "contents": "oversized",
+   "reference": null,
+   "html": null
+  }
+ ]
+}

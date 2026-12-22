@@ -399,6 +399,9 @@ impl Listing {
         if let Some((glab, repository)) = self.on_gitlab(input).await {
             return self.gitlab_detail(glab, &repository, input).await;
         }
+        if let Some((gt, repository)) = self.on_forgejo(input).await {
+            return self.forgejo_detail(gt, &repository, input).await;
+        }
         let repository = self.addressed(input).await?;
         let number = input["number"].as_u64().unwrap_or_default();
         let key = ref_key("detail", &repository, number);
@@ -437,6 +440,12 @@ impl Listing {
     /// The detail as the host has it now, for the watch: never an earlier
     /// answer, and from the background's share of the quota.
     pub(crate) async fn fresh_detail(&self, input: &Value) -> Result<Value, ReadFailure> {
+        if let Some((glab, repository)) = self.on_gitlab(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            self.release(&ref_key("detail", &repository, number));
+            let detail = self.gitlab_detail(glab, &repository, input).await;
+            return detail.map_err(|error| ReadFailure::of_wire(&error));
+        }
         let repository = self.addressed(input).await;
         let repository = repository.map_err(|error| ReadFailure::of_wire(&error))?;
         let number = input["number"].as_u64().unwrap_or_default();
@@ -455,7 +464,11 @@ impl Listing {
 
     /// Forgets the detail held of one pull request.
     pub(crate) async fn forget_detail(&self, input: &Value) {
-        if let Ok(repository) = self.addressed(input).await {
+        let repository = match self.on_gitlab(input).await {
+            Some((_, repository)) => Ok(repository),
+            None => self.addressed(input).await,
+        };
+        if let Ok(repository) = repository {
             let number = input["number"].as_u64().unwrap_or_default();
             self.release(&ref_key("detail", &repository, number));
         }

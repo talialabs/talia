@@ -2,6 +2,7 @@
 //!
 //! Every method has the answer of an agent without peculiarities.
 
+use std::any::Any;
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -45,6 +46,8 @@ pub struct Start {
     pub authenticate_eagerly: bool,
     pub client_info: Value,
     pub client_capabilities: Value,
+    /// Kept until the agent has been started: what keeps its program there.
+    pub keep: Option<Arc<dyn Any + Send + Sync>>,
 }
 
 /// What a permission card says beside the tool call.
@@ -260,6 +263,12 @@ pub trait Flavor: Send + Sync {
     /// Whether Stop starts the agent anew before the next turn.
     fn restarts_after_interrupt(&self) -> bool {
         false
+    }
+
+    /// Refuses a turn whose model the session no longer offers
+    /// (`validateModelSelection`). Asked before every turn.
+    fn check_model(&self, _runtime: &Runtime, _selection: &ModelSelection) -> Result<(), AcpError> {
+        Ok(())
     }
 
     async fn select_model(

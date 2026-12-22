@@ -40,7 +40,7 @@ pub(crate) struct Chosen<'a> {
     pub repositories: Option<&'a [String]>,
     /// The chosen ones may be left out when they fail, as default ones.
     pub discovered_optional: bool,
-    /// The default takes every repository, however many.
+    /// The default ones are all of them, however many.
     pub uncapped: bool,
 }
 
@@ -111,7 +111,7 @@ impl Services {
                         eligible.push((folder.clone(), *discovered));
                     }
                 }
-                if !chosen.uncapped && eligible.len() > DEFAULT_REPOSITORIES_MAX {
+                if eligible.len() > DEFAULT_REPOSITORIES_MAX && !chosen.uncapped {
                     eligible.clear();
                 }
                 let optional = eligible

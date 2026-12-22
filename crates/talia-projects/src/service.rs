@@ -163,6 +163,10 @@ impl Projects {
         self.store.get()
     }
 
+    pub(crate) fn env(&self) -> &Env {
+        self.env.get()
+    }
+
     /// Where the user's earlier sessions are looked for, and the time.
     pub(crate) fn places(&self) -> (history::Places, String) {
         let now = self.env.get().clock.now_millis();
@@ -265,9 +269,12 @@ impl Projects {
         &self,
     ) -> Result<(Vec<OrchestrationProjectShell>, Vec<String>), Cause> {
         let rows = self.store().read(rows::active).await;
+        let rows = rows.map_err(talia_kernel::cause)?;
+        for row in &rows {
+            self.identities.refresh_outdated(&row.workspace_root).await;
+        }
         let mut resolved = Vec::new();
         let shells = rows
-            .map_err(talia_kernel::cause)?
             .iter()
             .map(|row| {
                 self.sync_folders_later(row);

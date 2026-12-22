@@ -128,7 +128,7 @@ impl Launcher {
                 this.refuse_during_clone(&input)?;
                 let scheduled = server
                     .as_ref()
-                    .is_some_and(|it| it.scheduled_task_id.is_some());
+                    .is_some_and(|server| server.scheduled_task_id.is_some());
                 let mut checked = this.checked_strategy(&input, scheduled).await?;
                 checked.server = server;
                 this.intake(input, checked).await
@@ -533,7 +533,11 @@ impl Launcher {
         if (run_id.is_some() || receipt.is_none() || resumes_empty)
             && self.reserve_preparation(&command_id)
         {
+            let of_a_task = server
+                .as_ref()
+                .is_some_and(|server| server.scheduled_task_id.is_some());
             let preparation = Preparation {
+                scheduled: of_a_task,
                 command_id: command_id.clone(),
                 reservation: command_id.clone(),
                 project_id: project_id.clone(),

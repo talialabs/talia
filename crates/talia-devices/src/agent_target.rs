@@ -26,7 +26,6 @@ fn key(value: &str) -> String {
         .collect()
 }
 
-#[allow(dead_code, reason = "the agents' tools write these")]
 /// A stable file per host, so forwarded endpoints can change without
 /// retargeting other commands. Hosts with a daemon per device get one each.
 pub fn config_path(state_dir: &Path, host_id: &str, device_id: Option<&str>) -> PathBuf {
@@ -49,7 +48,6 @@ pub fn session_name(thread_id: &str, host_id: &str, device_id: &str) -> String {
     )
 }
 
-#[allow(dead_code, reason = "the agents' tools write these")]
 pub fn write_config(
     state_dir: &Path,
     file: &Path,

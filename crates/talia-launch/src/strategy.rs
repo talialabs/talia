@@ -189,11 +189,9 @@ impl Launcher {
         // The retry of an accepted launch only repeats its answer.
         let receipt = self.receipt(&input.command_id).await.unwrap_or(None);
         if receipt.is_none_or(|receipt| receipt.status != ReceiptStatus::Accepted) {
-            let wanted = WantedWorktree {
-                uncapped: scheduled,
-                ..wanted(&worktree)
-            };
-            { worktrees.check(project_id, &wanted).await }.map_err(LaunchError::Refused)?;
+            let mut asked = wanted(&worktree);
+            asked.uncapped = scheduled;
+            { worktrees.check(project_id, &asked).await }.map_err(LaunchError::Refused)?;
         }
         Ok(Checked {
             strategy: WorkspaceStrategy::Worktree(worktree),

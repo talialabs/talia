@@ -76,6 +76,8 @@ pub struct Probe {
     pub can_delete: bool,
     pub can_logout: bool,
     pub configurable_providers: bool,
+    /// The agent advertises a way to sign in.
+    pub can_sign_in: bool,
 }
 
 /// Why no test session could be made.
@@ -363,13 +365,18 @@ pub fn build(state: &State<'_>) -> Value {
             .and_then(|probe| probe.agent_version.clone())
             .filter(|_| state.agent.is_none() && installed),
     };
+    let can_sign_in = installed
+        && match (probe, state.agent) {
+            (Some(probe), _) => probe.can_sign_in,
+            (None, Some(agent)) => !agent.is_empty(),
+            (None, None) => failure.is_some_and(|failure| !failure.auth_methods.is_empty()),
+        };
     let found = probe.map(|probe| &probe.configuration);
     let offered = models(found, state.custom_models, &[]);
     let mut out = json!({
         "continuation": {"groupKey": format!("acpRegistry:instance:{}", state.instance)},
         "investigatesCheckout": false,
-        // Neither signing in nor installing works through this server yet.
-        "setup": {"canAuthenticate": false, "canInstall": false},
+        "setup": {"canAuthenticate": can_sign_in, "canInstall": false},
         "enabled": state.enabled,
         "installed": installed,
         "version": version,

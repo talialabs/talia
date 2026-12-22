@@ -6,6 +6,7 @@ use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
+use talia_antigravity::launch::add_install_path;
 use talia_antigravity::managed::{self, Runtimes};
 use talia_app::{
     Feature, Need, Phase as StartPhase, Registry, RpcError, RpcRequest, RpcSink, ServerOptions,
@@ -13,16 +14,18 @@ use talia_app::{
 };
 use talia_claude::launch::expand_home;
 use talia_claude::settings::{set, var};
+use talia_claude_cli::Env;
 use talia_claude_cli::executable::find_on_path;
-use talia_claude_cli::options::process_env;
-use talia_kernel::{Env, ProviderSnapshots, SettingsReader};
+use talia_kernel::{ProviderSnapshots, SettingsReader};
 use talia_providers::config::{self, Instance};
-use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::broadcast::{Receiver, error::RecvError};
 use tokio_util::sync::CancellationToken;
 
+use crate::Error;
 use crate::antigravity::{Installer, Limits, Setup};
 use crate::release::Source;
 use crate::state::{InstallState, Phase};
+use crate::vendor::{Check, Cli, Fallback, Job, Vendors};
 
 const ANTIGRAVITY: &str = "antigravity";
 const CODEX: &str = "codex";
@@ -35,19 +38,48 @@ const UNAVAILABLE: &str = "Installation is not available for this provider insta
 const NOT_REMOVED: &str =
     "Could not remove the managed Antigravity runtime. Check for open processes and try again.";
 const CUSTOM: &str = "This instance uses a custom executable. Clear its binary path to manage installation in T3 Code.";
+const NOT_OURS: &str =
+    "T3 Code did not install this CLI, so it cannot remove it. Use the vendor's uninstall steps.";
 
 /// What installs an instance's program.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Route {
-    Antigravity,
+    /// Google's script, then the server's own runtime.
+    Antigravity(Env),
+    /// The vendor's script.
+    Vendor(Cli, Env),
     /// An agent whose installation talia does not do yet.
     Unbuilt(&'static str),
 }
 
-pub struct Installs {
-    antigravity: Arc<Installer>,
-    settings: Option<Arc<dyn SettingsReader>>,
-    snapshots: Option<Arc<dyn ProviderSnapshots>>,
+/// What [`Installs`] works with.
+pub struct Parts {
+    pub antigravity: Arc<Installer>,
+    pub vendors: Arc<Vendors>,
+    /// The environment of the server, which each instance adds to.
+    pub host: Env,
+    pub home: PathBuf,
+    pub settings: Option<Arc<dyn SettingsReader>>,
+    pub snapshots: Option<Arc<dyn ProviderSnapshots>>,
+}
+
+pub struct Installs(Parts);
+
+/// The server's own runtime, behind Google's script.
+struct Managed(Arc<Installer>);
+
+#[async_trait]
+impl Fallback for Managed {
+    async fn start(&self) -> Result<InstallState, Error> {
+        self.0.start().await
+    }
+
+    fn watch(&self) -> (InstallState, Receiver<InstallState>) {
+        self.0.watch()
+    }
+
+    async fn cancel(&self, operation: &str) -> Result<(), Error> {
+        self.0.cancel(operation).await.map(drop)
+    }
 }
 
 /// The `binaryPath` of an instance, if it is set.
@@ -58,16 +90,16 @@ fn binary(instance: &Instance) -> Option<&str> {
 
 /// What an instance's `binaryPath` names: the path as written, with `~` taken
 /// for its home, and where its own `PATH` finds it.
-fn named_programs(instance: &Instance) -> Vec<PathBuf> {
+fn named_programs(instance: &Instance, host: &Env, home: &Path) -> Vec<PathBuf> {
     let Some(written) = binary(instance) else {
         return Vec::new();
     };
-    let mut env = process_env();
+    let mut env = host.clone();
     for variable in instance.entry.environment.iter().flatten() {
         set(&mut env, variable.name.as_str(), variable.value.as_str());
     }
-    let home = var(&env, "HOME").filter(|home| !home.is_empty());
-    let home = home.map_or_else(|| std::env::home_dir().unwrap_or_default(), PathBuf::from);
+    let own = var(&env, "HOME").filter(|own| !own.is_empty());
+    let home = own.map_or_else(|| home.to_owned(), PathBuf::from);
     let expanded = expand_home(written, &home);
     let found = find_on_path(&expanded, &env);
     std::iter::once(PathBuf::from(expanded))
@@ -89,26 +121,48 @@ fn wire(state: &InstallState) -> Value {
     serde_json::to_value(state).unwrap_or_default()
 }
 
+fn answer(id: &str, state: Result<InstallState, Error>) -> Result<Value, RpcError> {
+    state
+        .map(|state| wire(&state))
+        .map_err(|error| failure(id, error.operation, &error.detail))
+}
+
+/// The next state after a change that was heard, `None` when there will be none.
+fn heard(
+    changed: Result<InstallState, RecvError>,
+    current: impl FnOnce() -> InstallState,
+) -> Option<InstallState> {
+    match changed {
+        Ok(state) => Some(state),
+        Err(RecvError::Lagged(_)) => Some(current()),
+        Err(RecvError::Closed) => None,
+    }
+}
+
 impl Installs {
     #[must_use]
-    pub fn new(
-        antigravity: Arc<Installer>,
-        settings: Option<Arc<dyn SettingsReader>>,
-        snapshots: Option<Arc<dyn ProviderSnapshots>>,
-    ) -> Self {
-        Self {
-            antigravity,
-            settings,
-            snapshots,
-        }
+    pub fn new(parts: Parts) -> Self {
+        Self(parts)
     }
 
     fn instances(&self) -> Vec<Instance> {
-        let settings = match &self.settings {
+        let settings = match &self.0.settings {
             Some(settings) => settings.current(),
             None => Arc::new(config::default_settings()),
         };
         config::instances(&settings)
+    }
+
+    /// What an instance's installer and program get to see: the server's
+    /// environment, the instance's variables and the vendors' folder.
+    fn environment(&self, instance: &Instance) -> Env {
+        let mut env = self.0.host.clone();
+        for variable in instance.entry.environment.iter().flatten() {
+            let name = variable.name.as_str().into();
+            env.insert(name, variable.value.as_str().into());
+        }
+        add_install_path(&mut env, &self.0.home);
+        env
     }
 
     /// `requireRoute`
@@ -120,23 +174,54 @@ impl Installs {
             .find(|instance| instance.id.as_str() == id)
             .ok_or_else(unavailable)?;
         // The command a driver runs when no path was chosen.
-        let (route, usual) = match instance.driver() {
-            ANTIGRAVITY => (Route::Antigravity, None),
-            CODEX => (Route::Unbuilt(CODEX), Some("codex")),
-            config::CLAUDE => (Route::Unbuilt(config::CLAUDE), Some("claude")),
+        let usual = match instance.driver() {
+            ANTIGRAVITY => None,
+            CODEX => Some("codex"),
+            config::CLAUDE => Some("claude"),
             _ => return Err(unavailable()),
         };
         if refuses_custom && binary(instance).is_some_and(|it| Some(it) != usual) {
             return Err(failure(id, operation, CUSTOM));
         }
-        Ok(route)
+        let env = self.environment(instance);
+        let mode = instance.config("setupMode").and_then(Value::as_str);
+        Ok(match instance.driver() {
+            ANTIGRAVITY => Route::Antigravity(env),
+            // Upstream's private download of Codex.
+            CODEX if mode == Some("managed") => Route::Unbuilt(CODEX),
+            CODEX => Route::Vendor(Cli::Codex, env),
+            _ => Route::Vendor(Cli::Claude, env),
+        })
     }
 
-    fn built(&self, id: &str, operation: &str, refuses_custom: bool) -> Result<(), RpcError> {
-        match self.route(id, operation, refuses_custom)? {
-            Route::Antigravity => Ok(()),
-            Route::Unbuilt(_) => Err(failure(id, operation, UNAVAILABLE)),
+    async fn start_antigravity(&self, env: Env) -> Result<InstallState, Error> {
+        let Parts {
+            antigravity,
+            vendors,
+            ..
+        } = &self.0;
+        let script = vendors.state(Cli::Antigravity);
+        // A running vendor install owns the work, even after its fallback made
+        // a runtime. A runtime that is there keeps its own updates, and an
+        // `agy` that serves means the user asked for the server's own.
+        let own = !script.is_running()
+            && (antigravity.state().can_remove
+                || vendors
+                    .serving_agy(&env, antigravity.managed())
+                    .await
+                    .is_some());
+        if own {
+            return antigravity.start().await;
         }
+        let job = Job {
+            cli: Cli::Antigravity,
+            env,
+            check: Check::ServingAgy {
+                managed: antigravity.managed().to_owned(),
+            },
+            fallback: Some(Arc::new(Managed(Arc::clone(antigravity)))),
+        };
+        vendors.start(job).await
     }
 
     /// `provider.install.start`
@@ -144,11 +229,20 @@ impl Installs {
     /// # Errors
     /// `ProviderSetupError` when there is nothing to install.
     pub async fn start(&self, id: &str) -> Result<Value, RpcError> {
-        self.built(id, "install", true)?;
-        let started = self.antigravity.start().await;
-        started
-            .map(|state| wire(&state))
-            .map_err(|error| failure(id, error.operation, &error.detail))
+        let started = match self.route(id, "install", true)? {
+            Route::Antigravity(env) => self.start_antigravity(env).await,
+            Route::Vendor(cli, env) => {
+                let job = Job {
+                    cli,
+                    env,
+                    check: Check::Answers,
+                    fallback: None,
+                };
+                self.0.vendors.start(job).await
+            }
+            Route::Unbuilt(_) => return Err(failure(id, "install", UNAVAILABLE)),
+        };
+        answer(id, started)
     }
 
     /// `provider.install.cancel`
@@ -156,11 +250,19 @@ impl Installs {
     /// # Errors
     /// `ProviderSetupError` when that is not the current operation.
     pub async fn cancel(&self, id: &str, operation: &str) -> Result<Value, RpcError> {
-        self.built(id, "cancel-install", false)?;
-        let cancelled = self.antigravity.cancel(operation).await;
-        cancelled
-            .map(|state| wire(&state))
-            .map_err(|error| failure(id, error.operation, &error.detail))
+        let cancelled = match self.route(id, "cancel-install", false)? {
+            Route::Antigravity(_) => {
+                let script = self.0.vendors.cancel(Cli::Antigravity, operation).await;
+                match script {
+                    Ok(state) => Ok(state),
+                    // Not the script's: the runtime's own.
+                    Err(_) => self.0.antigravity.cancel(operation).await,
+                }
+            }
+            Route::Vendor(cli, _) => self.0.vendors.cancel(cli, operation).await,
+            Route::Unbuilt(_) => return Err(failure(id, "cancel-install", UNAVAILABLE)),
+        };
+        answer(id, cancelled)
     }
 
     /// `provider.install.remove`
@@ -168,13 +270,19 @@ impl Installs {
     /// # Errors
     /// `ProviderSetupError` when it is in use or cannot be removed.
     pub async fn remove(self: &Arc<Self>, id: &str) -> Result<Value, RpcError> {
-        self.built(id, "remove-install", true)?;
+        let Route::Antigravity(_) = self.route(id, "remove-install", true)? else {
+            return Err(failure(id, "remove-install", NOT_OURS));
+        };
         // A program that an instance names keeps the runtime it lies in.
-        let protected: Vec<PathBuf> = self.instances().iter().flat_map(named_programs).collect();
+        let protected: Vec<PathBuf> = self
+            .instances()
+            .iter()
+            .flat_map(|instance| named_programs(instance, &self.0.host, &self.0.home))
+            .collect();
         // On its own task: a client that goes away does not leave it half done.
         let this = Arc::clone(self);
         let removal = tokio::spawn(async move {
-            let removed = this.antigravity.remove(protected).await;
+            let removed = this.0.antigravity.remove(protected).await;
             if removed.is_ok() {
                 this.refresh_antigravity(false).await;
             }
@@ -193,7 +301,7 @@ impl Installs {
     /// # Errors
     /// `ProviderSetupError` for an instance that has no installer.
     pub async fn subscribe(
-        self: &Arc<Self>,
+        &self,
         id: &str,
         sink: &mut dyn RpcSink,
         cancelled: &CancellationToken,
@@ -206,85 +314,164 @@ impl Installs {
                     cancelled.cancelled().await;
                 }
             }
-            Route::Antigravity => {
-                // Watching is when the user can act on a newer release.
-                if self.antigravity.checks_for_updates() {
-                    let installer = Arc::clone(&self.antigravity);
-                    tokio::spawn(async move { installer.refresh(false).await });
-                }
-                let (state, mut changes) = self.antigravity.watch();
+            Route::Vendor(cli, _) => {
+                let (state, mut changes) = self.0.vendors.watch(cli);
                 let mut next = Some(state);
                 while let Some(state) = next {
                     if sink.send(vec![wire(&state)]).await.is_err() {
                         break;
                     }
-                    let changed = tokio::select! {
-                        changed = changes.recv() => changed,
-                        () = cancelled.cancelled() => break,
-                    };
-                    next = match changed {
-                        Ok(state) => Some(state),
-                        Err(RecvError::Lagged(_)) => Some(self.antigravity.state()),
-                        Err(RecvError::Closed) => None,
+                    next = tokio::select! {
+                        changed = changes.recv() => heard(changed, || self.0.vendors.state(cli)),
+                        () = cancelled.cancelled() => None,
                     };
                 }
             }
+            Route::Antigravity(_) => self.follow_antigravity(sink, cancelled).await,
         }
         Ok(())
     }
 
-    /// Looks at the instances again that run the managed runtime.
-    async fn refresh_antigravity(&self, only_managed: bool) {
-        let Some(snapshots) = &self.snapshots else {
-            return;
-        };
-        for instance in self.instances() {
-            let uses = instance.driver() == ANTIGRAVITY
-                && (!only_managed || (instance.enabled() && binary(&instance).is_none()));
-            if uses && let Ok(id) = instance.id.as_str().parse() {
-                snapshots.refresh(&id).await;
+    /// The script's operation is the news until the runtime changes and the
+    /// script's state goes idle.
+    async fn follow_antigravity(&self, sink: &mut dyn RpcSink, cancelled: &CancellationToken) {
+        let Parts {
+            antigravity,
+            vendors,
+            ..
+        } = &self.0;
+        // Watching is when the user can act on a newer release.
+        if antigravity.checks_for_updates() {
+            let installer = Arc::clone(antigravity);
+            tokio::spawn(async move { installer.refresh(false).await });
+        }
+        let (mut script, mut scripts) = vendors.watch(Cli::Antigravity);
+        let (mut own, mut owns) = antigravity.watch();
+        loop {
+            let shown = if script.phase == Phase::Idle {
+                &own
+            } else {
+                &script
+            };
+            if sink.send(vec![wire(shown)]).await.is_err() {
+                return;
+            }
+            tokio::select! {
+                changed = scripts.recv() => {
+                    match heard(changed, || vendors.state(Cli::Antigravity)) {
+                        Some(next) => script = next,
+                        None => return,
+                    }
+                }
+                changed = owns.recv() => match heard(changed, || antigravity.state()) {
+                    Some(next) => own = next,
+                    None => return,
+                },
+                () = cancelled.cancelled() => return,
             }
         }
     }
 
-    /// Every install, one a client never watched too, is followed by a look at
-    /// the instances that run it.
-    pub async fn follow(self: Arc<Self>, stop: CancellationToken) {
-        let (_, mut changes) = self.antigravity.watch();
+    /// Looks at the instances again that run the managed runtime.
+    async fn refresh_antigravity(&self, only_managed: bool) {
+        for instance in self.instances() {
+            let uses = instance.driver() == ANTIGRAVITY
+                && (!only_managed || (instance.enabled() && binary(&instance).is_none()));
+            if uses {
+                self.refresh(&instance).await;
+            }
+        }
+    }
+
+    async fn refresh(&self, instance: &Instance) {
+        if let Some(snapshots) = &self.0.snapshots
+            && let Ok(id) = instance.id.as_str().parse()
+        {
+            snapshots.refresh(&id).await;
+        }
+    }
+
+    /// Calls for a look at the instances each time an operation succeeds, one a
+    /// client never watched too.
+    async fn after_success(
+        &self,
+        (_, mut changes): (InstallState, Receiver<InstallState>),
+        current: impl Fn() -> InstallState,
+        stop: &CancellationToken,
+        of: Option<Cli>,
+    ) {
         let mut checked = None;
         loop {
             let changed = tokio::select! {
                 changed = changes.recv() => changed,
                 () = stop.cancelled() => return,
             };
-            let state = match changed {
-                Ok(state) => state,
-                Err(RecvError::Lagged(_)) => self.antigravity.state(),
-                Err(RecvError::Closed) => return,
+            let Some(state) = heard(changed, &current) else {
+                return;
             };
-            if state.phase == Phase::Succeeded
-                && state.operation_id.is_some()
-                && state.operation_id != checked
+            if state.phase != Phase::Succeeded
+                || state.operation_id.is_none()
+                || state.operation_id == checked
             {
-                checked = state.operation_id;
-                self.refresh_antigravity(true).await;
+                continue;
+            }
+            checked.clone_from(&state.operation_id);
+            match of {
+                None => self.refresh_antigravity(true).await,
+                // What its fallback did is heard of the runtime itself.
+                Some(Cli::Antigravity) => {
+                    if state.source == Some(Some("local")) {
+                        self.refresh_antigravity(true).await;
+                    }
+                }
+                Some(cli) => {
+                    for instance in self.instances() {
+                        if instance.driver() == cli.driver() {
+                            self.refresh(&instance).await;
+                        }
+                    }
+                }
             }
         }
     }
 
+    pub async fn follow(self: Arc<Self>, stop: CancellationToken) {
+        let Parts {
+            antigravity,
+            vendors,
+            ..
+        } = &self.0;
+        let script = |cli| {
+            self.after_success(
+                vendors.watch(cli),
+                move || vendors.state(cli),
+                &stop,
+                Some(cli),
+            )
+        };
+        tokio::join!(
+            self.after_success(antigravity.watch(), || antigravity.state(), &stop, None),
+            script(Cli::Claude),
+            script(Cli::Codex),
+            script(Cli::Antigravity),
+        );
+    }
+
     /// Reads what is installed, as the server starts.
     pub async fn load(&self) {
-        self.antigravity.load().await;
+        self.0.antigravity.load().await;
     }
 
     /// Ends what still runs, as the server stops.
     pub async fn close(&self) {
-        self.antigravity.close().await;
+        // The scripts first: one may be waiting for the runtime.
+        self.0.vendors.close().await;
+        self.0.antigravity.close().await;
     }
 }
 
 struct Needs {
-    env: Need<Env>,
+    env: Need<talia_kernel::Env>,
     options: Need<ServerOptions>,
     runtimes: Want<Runtimes>,
     settings: Want<dyn SettingsReader>,
@@ -301,6 +488,8 @@ impl Needs {
             .unwrap_or_else(Source::google);
         let settings = self.settings.get().cloned();
         let checks = settings.clone();
+        let home = std::env::home_dir().unwrap_or_default();
+        let vendors = Vendors::new(home.clone(), Arc::clone(&env.clock), Arc::clone(&env.uuids));
         let antigravity = Installer::new(Setup {
             managed: managed::directory(base),
             runtimes: self.runtimes.get().cloned().unwrap_or_default(),
@@ -314,11 +503,14 @@ impl Needs {
                     .is_none_or(|it| it.current().enable_provider_update_checks)
             }),
         });
-        Arc::new(Installs::new(
+        Arc::new(Installs::new(Parts {
             antigravity,
+            vendors,
+            host: talia_claude_cli::process_env(),
+            home,
             settings,
-            self.snapshots.get().cloned(),
-        ))
+            snapshots: self.snapshots.get().cloned(),
+        }))
     }
 }
 
@@ -352,7 +544,7 @@ impl Feature for InstallFeature {
 
     fn register(&self, app: &mut Registry) {
         let needs = Needs {
-            env: app.needs::<Env>(),
+            env: app.needs::<talia_kernel::Env>(),
             options: app.needs::<ServerOptions>(),
             runtimes: app.wants::<Runtimes>(),
             settings: app.wants::<dyn SettingsReader>(),

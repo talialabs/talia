@@ -456,8 +456,11 @@ fn snapshot(instance: &Instance, claude: &settings::Instance, found: Found) -> V
         "showInteractionModeToggle": true,
         "reportsContextWindow": true,
         "investigatesCheckout": true,
-        // Installing is not built, so the app must not offer it.
-        "setup": {"canAuthenticate": true, "canInstall": false},
+        "setup": {
+            "canAuthenticate": true,
+            // Anthropic's script installs the command, not a path of one's own.
+            "canInstall": matches!(claude.settings.binary_path.trim(), "" | "claude"),
+        },
         "enabled": enabled,
         "installed": found.installed,
         "version": found.version,

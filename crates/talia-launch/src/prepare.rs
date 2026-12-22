@@ -37,6 +37,8 @@ pub(crate) struct Preparation {
     /// Whether an earlier preparation made the worktree, which keeps its branch.
     pub is_reused: bool,
     pub project_check_started_at: Option<Timestamp>,
+    /// Whether a scheduled task launched it.
+    pub scheduled: bool,
 }
 
 /// How far the preparation of a worktree came, for its cleanup.
@@ -69,10 +71,7 @@ impl Launcher {
                 let mut wanted = strategy::wanted(worktree);
                 wanted.project_check_started_at = preparation.project_check_started_at;
                 wanted.asked_by = preparation.asked_by.clone();
-                let message = preparation.message.as_ref();
-                wanted.uncapped = message
-                    .and_then(|message| message.scheduled_task_id.as_ref())
-                    .is_some_and(Option::is_some);
+                wanted.uncapped = preparation.scheduled;
                 let hold = worktrees.hold(&preparation.thread_id);
                 Some((worktrees, wanted, hold))
             }

@@ -15,7 +15,7 @@ use talia_contracts::{
 };
 use talia_kernel::{Cause, Reactor, cause};
 use talia_model::*;
-use talia_provider::{ContinuationRequest, Continuations};
+use talia_provider::{ContinuationDelivery, ContinuationRequest, Continuations};
 use talia_rules as rules;
 
 use crate::Services;
@@ -156,7 +156,11 @@ fn message(request: &ContinuationRequest, message_id: MessageId) -> Result<Messa
         notification: Some(Some(notification)),
         guest_message_id: None,
         created_by: Actor::Agent,
-        creation_source: CreationSource::Provider,
+        // An agent that holds the news itself is not sent the message.
+        creation_source: match request.delivery {
+            ContinuationDelivery::Buffered => CreationSource::Provider,
+            ContinuationDelivery::MessageText => CreationSource::Server,
+        },
         scheduled_task_id: None,
         sender_thread_id: None,
         linked_sender: None,
