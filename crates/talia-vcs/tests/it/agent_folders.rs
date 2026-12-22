@@ -10,10 +10,12 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{Feature, Registry};
 use talia_kernel::{
-    DispatchError, DispatchOptions, Dispatched, Dispatcher, ReadError, Reads, RecordField,
-    RecordFilter, ThreadGuard, ThreadRecords, WantedWorktree, WorktreeHandoff,
+    DispatchError, DispatchOptions, Dispatched, Dispatcher, ReadError, Reads, RecordFilter,
+    ThreadGuard, WantedWorktree, WorktreeHandoff,
 };
-use talia_model::{Command, ProjectId, Thread, ThreadId, TurnItem, TurnItemId};
+use talia_model::{
+    Command, ProjectId, RecordField, Thread, ThreadId, ThreadRecords, TurnItem, TurnItemId,
+};
 
 use crate::fixture::Server;
 
@@ -177,5 +179,30 @@ async fn a_handoff_takes_every_repository_and_takes_back_what_it_cannot_use() ->
         let checkout = Path::new(worktree).join(format!("r{n}/.git"));
         assert!(checkout.is_file(), "{}", checkout.display());
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_launch_checks_out_a_repository_the_project_ignores() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    server.sh(
+        "git init -q shop; echo /inventory-api/ > shop/.gitignore; : > shop/README.md; \
+         git -C shop add --all; git -C shop commit -q -m one",
+    )?;
+    server.project("p", "shop", &json!([])).await?;
+    // Made after the project, as a scenario does.
+    server.sh("git init -q shop/inventory-api; \
+         git -C shop/inventory-api commit -q --allow-empty -m one")?;
+    let wanted = WantedWorktree {
+        base_ref: "main".to_owned(),
+        start_from_origin: true,
+        ..WantedWorktree::default()
+    };
+    server.launches.check(&project(), &wanted).await?;
+    let thread = talia_kernel::testing::id("thread:agent");
+    let attempt = server.launches.begin(&thread, &project(), wanted);
+    let made = attempt.create().await.map_err(anyhow::Error::msg)?;
+    let checkout = Path::new(&made.path).join("inventory-api/.git");
+    assert!(checkout.is_file(), "{}", checkout.display());
     Ok(())
 }

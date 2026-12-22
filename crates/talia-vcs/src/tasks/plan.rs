@@ -97,7 +97,9 @@ impl Services {
     ) -> Result<Option<Vec<String>>, String> {
         let detail = |error: TaskError| error.detail;
         let parent = match worktree {
-            Some(path) => store::find_containing(&self.store, path).await.map_err(detail)?,
+            Some(path) => store::find_containing(&self.store, path)
+                .await
+                .map_err(detail)?,
             None => None,
         };
         if let Some(parent) = parent {

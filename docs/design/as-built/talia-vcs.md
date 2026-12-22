@@ -63,7 +63,7 @@ These refusals go out as `EnvironmentAuthorizationError`, not as `GitCommandErro
 - Setup scripts are compared with upstream in bash only; the wrapping for the other shells is written from its code and untested. After a script upstream also looks for new provider commands and skills in the worktree (`rescanWorkspace`); talia does not.
 - Task folders: a missing one is not made again, a thread is not handed off into one, the storage cleanup leaves them alone, checkpoints and diffs are of the thread's own folder only, repositories are checked out one after another (upstream does four at once), and repositories checked out later by hand are not added to what the agent is told (`checkedOutSince`).
 - A folder that was kept at removal has no later way out: its thread is gone and nothing lists it.
-- From the review of the task folders, not built: a gitlink without `.gitmodules` keeps the project checkout; discovery scans can overlap; a create command that failed is rolled back without the remove command; two launches with one generated name do not become `-2`.
+- From the review of the task folders, not built: a gitlink without `.gitmodules` keeps the project checkout; discovery scans can overlap; a create command that failed, and a handoff that cannot move its thread, are rolled back without the remove command; two launches with one generated name do not become `-2`.
 - `threads.moveWorkspace`, `pr`, `branchChanges`.
 
 ## Surprises

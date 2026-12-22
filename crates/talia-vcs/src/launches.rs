@@ -379,7 +379,9 @@ impl WorktreeLaunches for Shared {
     ) -> Result<Option<Vec<String>>, WorktreeRefusal> {
         let services = self.get();
         let chosen = services.child_repositories(project_id.as_str(), worktree);
-        chosen.await.map_err(|detail| for_agent(refusal("OrchestratorMcpFailure", detail)))
+        chosen
+            .await
+            .map_err(|detail| for_agent(refusal("OrchestratorMcpFailure", detail)))
     }
 
     fn hold(&self, thread_id: &ThreadId) -> WorkspaceHold {
