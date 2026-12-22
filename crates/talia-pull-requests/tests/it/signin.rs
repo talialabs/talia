@@ -1,0 +1,229 @@
+//! Signing in with a code, against what upstream's server did with the same
+//! made-up GitHub (`upstream/signin.mjs`).
+
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use serde_json::{Map, Value, json};
+use talia_kernel::{Cause, SignInStore};
+use talia_prims::Clock;
+use talia_prims::clock::Sleep;
+use talia_pull_requests::SignIn;
+use talia_pull_requests::github::{
+    AppConfig, Context, GhProcess, GitHub, GitHubConfig, HostSettings, RestRequest,
+};
+use tokio::sync::Semaphore;
+
+use crate::fake::{Answer, Fake};
+
+/// The settings' sign-ins, held in memory.
+#[derive(Default)]
+struct Store(Mutex<Map<String, Value>>);
+
+impl Store {
+    fn held(&self) -> std::sync::MutexGuard<'_, Map<String, Value>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl HostSettings for Store {
+    fn github(&self) -> (Value, Value) {
+        (json!({ "signIns": self.held().clone() }), Value::Null)
+    }
+}
+
+#[async_trait]
+impl SignInStore for Store {
+    async fn save_sign_in(
+        &self,
+        kind: &str,
+        host: &str,
+        session: Option<String>,
+        replacing: Option<String>,
+    ) -> Result<Option<String>, Cause> {
+        assert_eq!(kind, "github");
+        let mut held = self.held();
+        let saved =
+            |held: &Map<String, Value>| held.get(host).and_then(Value::as_str).map(str::to_owned);
+        if replacing.is_none() || saved(&held) == replacing {
+            match session {
+                Some(session) => held.insert(host.to_owned(), session.into()),
+                None => held.remove(host),
+            };
+        }
+        Ok(saved(&held))
+    }
+}
+
+/// A clock whose short sleeps, the waits between two polls, end when the test
+/// lets them; the long ones, request deadlines, never do.
+struct Polls {
+    clock: talia_prims::ManualClock,
+    allowed: Arc<Semaphore>,
+}
+
+impl Clock for Polls {
+    fn now_millis(&self) -> i64 {
+        self.clock.now_millis()
+    }
+
+    fn monotonic(&self) -> Duration {
+        self.clock.monotonic()
+    }
+
+    fn sleep(&self, duration: Duration) -> Sleep {
+        if duration >= Duration::from_secs(10) {
+            return Box::pin(std::future::pending());
+        }
+        let allowed = Arc::clone(&self.allowed);
+        Box::pin(async move {
+            if let Ok(poll) = allowed.acquire().await {
+                poll.forget();
+            }
+        })
+    }
+}
+
+struct Signing {
+    fake: Fake,
+    store: Arc<Store>,
+    allowed: Arc<Semaphore>,
+    github: GitHub,
+    sign_in: SignIn,
+}
+
+async fn signing() -> anyhow::Result<Signing> {
+    let fake = Fake::start().await?;
+    let store = Arc::new(Store::default());
+    let allowed = Arc::new(Semaphore::new(0));
+    let clock = Polls {
+        clock: fake.clock.clone(),
+        allowed: Arc::clone(&allowed),
+    };
+    let base = fake.base.clone();
+    let github = GitHub::new(GitHubConfig {
+        gh: GhProcess {
+            program: fake.dir.path().join("gh").into(),
+            env: fake.env(),
+            cwd: fake.dir.path().to_owned(),
+        },
+        clock: Arc::new(clock),
+        settings: store.clone(),
+        endpoints: Arc::new(fake.endpoints()),
+    })
+    .with_app(AppConfig {
+        client_id: "Iv-made-up".to_owned(),
+        store: store.clone(),
+        web: Arc::new(move |_| base.clone()),
+    });
+    Ok(Signing {
+        sign_in: SignIn::new(github.clone()),
+        fake,
+        store,
+        allowed,
+        github,
+    })
+}
+
+fn queue(fake: &Fake, requests: &[Value]) {
+    for request in requests {
+        let status = request["status"].as_u64().unwrap();
+        fake.server.queue(Answer {
+            status: u16::try_from(status).unwrap(),
+            headers: Vec::new(),
+            body: match &request["reply"] {
+                Value::Null => String::new(),
+                reply => reply.to_string(),
+            },
+        });
+    }
+}
+
+/// Method, path, form and authorization of each request.
+fn asked(requests: &[Value]) -> Vec<Value> {
+    requests
+        .iter()
+        .map(|request| {
+            json!([
+                request["method"],
+                request["path"],
+                request["form"],
+                request["authorization"]
+            ])
+        })
+        .collect()
+}
+
+fn seen(fake: &Fake) -> Vec<Value> {
+    let form = |body: &str| {
+        let fields: Map<String, Value> = url::form_urlencoded::parse(body.as_bytes())
+            .map(|(name, value)| (name.into_owned(), Value::String(value.into_owned())))
+            .collect();
+        Value::Object(fields)
+    };
+    fake.server
+        .take_seen()
+        .into_iter()
+        .map(|seen| {
+            let body = seen.body.as_str().map_or_else(String::new, str::to_owned);
+            let posted = seen.path.starts_with("/login/");
+            json!([
+                seen.method,
+                seen.path,
+                if posted { form(&body) } else { Value::Null },
+                seen.header("authorization")
+            ])
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn signing_in_answers_as_upstream_does() -> anyhow::Result<()> {
+    let recorded: Vec<Value> =
+        serde_json::from_str(include_str!("../upstream/expected/signin.json"))?;
+    let signing = signing().await?;
+    let fake = &signing.fake;
+    for case in &recorded {
+        let name = case["name"].as_str().unwrap();
+        let method = case["method"].as_str().unwrap();
+        let requests = case["requests"].as_array().unwrap();
+        let input = &case["input"];
+        queue(fake, requests);
+        let polls = requests
+            .iter()
+            .filter(|request| request["path"] == "/login/oauth/access_token")
+            .count();
+        signing.allowed.add_permits(polls);
+        let sign_in = &signing.sign_in;
+        let answer = match method {
+            "sourceControl.signInStart" => sign_in.start(input).await.map(|mut prompt| {
+                prompt["expiresAt"] = json!("{expiresAt}");
+                prompt
+            }),
+            "sourceControl.signInWait" => sign_in.wait(input).await,
+            "sourceControl.signInCancel" => sign_in.cancel(input).await,
+            "sourceControl.appAccess" => Ok(sign_in.access(input).await),
+            "sourceControl.starred" => {
+                let context = Context::new("github.com", "isStarred").interactive(true);
+                let request = RestRequest::get("user/starred/octo/named");
+                let done = signing.github.rest(&context, request).await;
+                Ok(json!(done.is_ok()))
+            }
+            other => panic!("{other}"),
+        };
+        let answer = match answer {
+            Ok(done) => json!({ "ok": done }),
+            Err(error) => json!({ "error": error }),
+        };
+        assert_eq!(answer, case["answer"], "{name}");
+        assert_eq!(seen(fake), asked(requests), "{name}");
+        assert!(!fake.server.drop_queued(), "{name}");
+    }
+    // The last approved sign-in is what stays saved, and no other.
+    let saved = signing.store.held().clone();
+    let session: Value = serde_json::from_str(saved["github.com"].as_str().unwrap())?;
+    assert_eq!(session["accessToken"], "app-access");
+    assert_eq!(session["refreshToken"], "app-refresh");
+    Ok(())
+}

@@ -28,7 +28,7 @@ use talia_contracts_rpc::{
 };
 use talia_contracts_rpc::{
     SourceControlAppAccessInput, SourceControlPublishHostInput,
-    SourceControlPublishRepositoryInput, SourceControlStarredInput,
+    SourceControlPublishRepositoryInput, SourceControlSignInInput, SourceControlStarredInput,
 };
 use talia_git::{GitDriver, GitSettings};
 use talia_shell::ProjectShells;
@@ -45,7 +45,7 @@ use talia_kernel::{
     ForgeFailure, NamedPullRequest, OpenPullRequest, OrchestrationRegistry, ProjectFolders,
     PublishedHead, PullRequestCheckout, PullRequestCreation, PullRequestMerge,
     PullRequestReference, PullRequestSummary, Reactor, Reads, RepositoryCloner, SettingsReader,
-    SettlementPullRequests, cause,
+    SettlementPullRequests, SignInStore, cause,
 };
 use talia_model::{EventBody, Run, RunStatus, StoredEvent};
 
@@ -53,10 +53,14 @@ use crate::branch::BranchLookup;
 use crate::clone::Repositories;
 use crate::detail::ref_key;
 use crate::discovery::Discovery;
-use crate::github::{EndpointsFor, GhProcess, GitHub, GitHubConfig, HostSettings, api_endpoints};
+use crate::github::{
+    AppConfig, EndpointsFor, GhProcess, GitHub, GitHubConfig, HostSettings, Web, api_endpoints,
+    web_address,
+};
 use crate::links::{self, PullRequestCommands};
 use crate::live::Live;
 use crate::settlement::Settlement;
+use crate::sign_in::SignIn;
 use crate::summary::Summaries;
 
 /// The server's client for GitHub, which what else asks GitHub goes through,
@@ -79,6 +83,7 @@ struct Services {
     discovery: Discovery,
     settlement: Settlement,
     repositories: Repositories,
+    sign_in: SignIn,
     listing: Listing,
     live: Arc<Live>,
 }
@@ -255,6 +260,8 @@ struct Needs {
     settings: Need<dyn SettingsReader>,
     projects: Want<dyn ProjectFolders>,
     shells: Want<dyn ProjectShells>,
+    sign_ins: Want<dyn SignInStore>,
+    web: Web,
 }
 
 impl Needs {
@@ -263,7 +270,7 @@ impl Needs {
         let options = self.options.get();
         let base = options.base_dir.clone();
         let settings: Arc<dyn HostSettings> = Arc::new(Hosts(Arc::clone(self.settings.get())));
-        let github = GitHub::new(GitHubConfig {
+        let mut github = GitHub::new(GitHubConfig {
             gh: GhProcess {
                 program: "gh".into(),
                 env: self.environment.clone(),
@@ -273,6 +280,19 @@ impl Needs {
             settings: Arc::clone(&settings),
             endpoints: self.endpoints,
         });
+        // The sign-in needs the app this server is told of.
+        let flags = self
+            .environment
+            .iter()
+            .find(|(name, _)| name == "T3CODE_FEATURE_FLAGS")
+            .and_then(|(_, value)| value.to_str());
+        if let (Some(client_id), Some(store)) = (app_client_id(flags), self.sign_ins.get()) {
+            github = github.with_app(AppConfig {
+                client_id,
+                store: Arc::clone(store),
+                web: self.web,
+            });
+        }
         let variables: HashMap<String, String> = self
             .environment
             .iter()
@@ -301,6 +321,7 @@ impl Needs {
             default_host,
         )
         .with_clock(Arc::clone(&env.clock));
+        let sign_in = SignIn::new(github.clone());
         let branches = Arc::new(BranchLookup::new(git.clone(), github.clone(), variables));
         let summaries = Arc::new(Summaries::new(
             git.clone(),
@@ -328,6 +349,7 @@ impl Needs {
             discovery,
             settlement,
             repositories,
+            sign_in,
             listing,
             live,
         }
@@ -491,10 +513,20 @@ impl PullRequestCheckout for Shared {
     }
 }
 
+/// `github_app_client_id` of the `T3CODE_FEATURE_FLAGS` list.
+fn app_client_id(flags: Option<&str>) -> Option<String> {
+    let entry = flags?.split(',').rev().find_map(|entry| {
+        let (name, value) = entry.split_once('=').unwrap_or((entry, "true"));
+        (name.trim() == "github_app_client_id").then(|| value.trim().to_owned())
+    })?;
+    (!entry.is_empty()).then_some(entry)
+}
+
 /// The pull request of each branch a status is shown for.
 pub struct PullRequestsFeature {
     environment: Vec<(OsString, OsString)>,
     endpoints: EndpointsFor,
+    web: Web,
 }
 
 impl PullRequestsFeature {
@@ -504,7 +536,15 @@ impl PullRequestsFeature {
         Self {
             environment: environment.into_iter().collect(),
             endpoints: Arc::new(api_endpoints),
+            web: Arc::new(web_address),
         }
+    }
+
+    /// Where the sign-in pages of a host are, for such a test.
+    #[must_use]
+    pub fn with_web(mut self, web: Web) -> Self {
+        self.web = web;
+        self
     }
 
     /// Where the requests for a host go, for a test with a GitHub of its own.
@@ -660,10 +700,38 @@ fn register_source_control(app: &mut Registry, services: &Shared) {
             }
         },
     );
-    // The app sign-in is not built, so nothing is signed in through it.
-    app.unary("sourceControl.appAccess", |request: RpcRequest| async {
-        read_as::<SourceControlAppAccessInput>(request.payload)?;
-        Ok(json!({ "status": "signed-out" }))
+    let shared = services.clone();
+    app.unary("sourceControl.appAccess", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<SourceControlAppAccessInput>(request.payload)?;
+            Ok(shared.0.sign_in.access(&input).await)
+        }
+    });
+    let shared = services.clone();
+    app.unary("sourceControl.signInStart", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<SourceControlSignInInput>(request.payload)?;
+            shared.0.sign_in.start(&input).await.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
+    app.unary("sourceControl.signInWait", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<SourceControlSignInInput>(request.payload)?;
+            shared.0.sign_in.wait(&input).await.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
+    app.unary("sourceControl.signInCancel", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<SourceControlSignInInput>(request.payload)?;
+            let done = shared.0.sign_in.cancel(&input).await;
+            done.map_err(RpcError::Fail)
+        }
     });
     let shared = services.clone();
     app.unary("sourceControl.starred", move |request: RpcRequest| {
@@ -979,6 +1047,8 @@ impl Feature for PullRequestsFeature {
             settings: app.needs::<dyn SettingsReader>(),
             projects: app.wants::<dyn ProjectFolders>(),
             shells: app.wants::<dyn ProjectShells>(),
+            sign_ins: app.wants::<dyn SignInStore>(),
+            web: Arc::clone(&self.web),
         };
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
         app.provides::<dyn GitHubClient>(Arc::new(services.clone()));

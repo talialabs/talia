@@ -58,7 +58,8 @@ pub(super) fn failure(
         GitHubError::Credential(
             CredentialError::NotSignedIn { .. }
             | CredentialError::HostDisabled { .. }
-            | CredentialError::SecretUnresolved { .. },
+            | CredentialError::SecretUnresolved { .. }
+            | CredentialError::AppSession { .. },
         ) => (message.clone(), Some("unauthenticated")),
         GitHubError::Credential(
             CredentialError::CliFailed { .. } | CredentialError::CliTimeout { .. },

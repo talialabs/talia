@@ -3,6 +3,7 @@
 //! the pauses of a host (`GitHubRequestPolicy.ts`, `GitHubRest.ts`,
 //! `gitHubGraphQlClient.ts`).
 
+mod app;
 mod credentials;
 mod errors;
 mod limits;
@@ -12,9 +13,10 @@ mod summary;
 mod transport;
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
+pub use app::{APP_NAME, AppConfig, SignInFailure, SignInPrompt, Web, web_address};
 pub use hyper::Method;
 pub use hyper::header::HeaderMap;
 use hyper::header::{HeaderName, HeaderValue};
@@ -298,6 +300,7 @@ struct Inner {
     socket: OnceCell<Option<PathBuf>>,
     /// The last `etag` and answer of each polled REST read.
     validators: Mutex<IndexMap<String, Validator>>,
+    app: OnceLock<app::App>,
 }
 
 struct Validator {
@@ -319,6 +322,29 @@ struct Sent {
     credential: Credential,
     /// The pause's lease.
     lease: u64,
+}
+
+/// Whether an answer says the app's sign-in does not reach what was asked.
+fn refused_to_app(response: &RestResponse) -> bool {
+    let says_so = |message: &str| {
+        message
+            .to_ascii_lowercase()
+            .contains("not accessible by integration")
+    };
+    match response.status {
+        404 => true,
+        403 => rest_messages(&response.body).iter().any(|m| says_so(m)),
+        // GraphQL answers 200 and leaves out what this token may not see.
+        200 => response.json().is_some_and(|body| {
+            body["errors"].as_array().is_some_and(|errors| {
+                errors.iter().any(|error| {
+                    matches!(error["type"].as_str(), Some("NOT_FOUND" | "FORBIDDEN"))
+                        || error["message"].as_str().is_some_and(says_so)
+                })
+            })
+        }),
+        _ => false,
+    }
 }
 
 fn header_text(headers: &HeaderMap, name: &str) -> Option<String> {
@@ -370,20 +396,84 @@ impl GitHub {
             http: transport::Transport::default(),
             socket: OnceCell::new(),
             validators: Mutex::default(),
+            app: OnceLock::new(),
         }))
+    }
+
+    /// Lets the server's GitHub App sign in. Only the first is kept.
+    #[must_use]
+    pub fn with_app(self, config: AppConfig) -> Self {
+        let _ = self.0.app.set(app::App::new(config));
+        self
     }
 
     pub fn clock(&self) -> &Arc<dyn Clock> {
         &self.0.clock
     }
 
-    /// The credential requests about `repository` carry.
+    /// The credential requests about `repository` carry: a token saved in
+    /// Settings, else a login a rule of Settings picked, else the app's
+    /// sign-in, else the user's own (`GitHubRequestPolicy.choose`).
     pub async fn credential(
         &self,
         host: &str,
         repository: Option<&str>,
     ) -> Result<Credential, GitHubError> {
+        let credentials = &self.0.credentials;
+        if self.app_for(host).is_some()
+            && credentials.saved(host)?.is_none()
+            && !credentials.ruled(host, repository).await
+        {
+            match self.app_token(host).await {
+                Ok(Some(token)) => {
+                    let host = normalize_host(host);
+                    return Ok(Credential::new(&host, token, Source::App, None));
+                }
+                Ok(None) => {}
+                // A sign-in that cannot refresh just now steps aside for the
+                // user's own credential.
+                Err(failure) => {
+                    let own = self.own_credential(host, repository).await;
+                    return own.map_err(|_| failure.into());
+                }
+            }
+        }
+        self.own_credential(host, repository).await
+    }
+
+    /// The same without the app's sign-in.
+    pub async fn own_credential(
+        &self,
+        host: &str,
+        repository: Option<&str>,
+    ) -> Result<Credential, GitHubError> {
         Ok(self.0.credentials.get(host, repository).await?.0)
+    }
+
+    /// Sends, and once more under the user's own credential when GitHub told
+    /// the app's sign-in that it may not (`refusedToApp`).
+    async fn answered(
+        &self,
+        context: &Context<'_>,
+        resource: &str,
+        request: &RestRequest,
+        url: String,
+    ) -> Result<Sent, GitHubError> {
+        let sent = self.send(context, resource, request, url.clone()).await?;
+        if context.pinned.is_some()
+            || sent.credential.source != Source::App
+            || !refused_to_app(&sent.response)
+        {
+            return Ok(sent);
+        }
+        let Ok(own) = self.own_credential(context.host, context.repository).await else {
+            return Ok(sent);
+        };
+        let again = Context {
+            pinned: Some(&own),
+            ..*context
+        };
+        self.send(&again, resource, request, url).await
     }
 
     /// The fingerprint of that credential; empty when there is none, which the
@@ -525,6 +615,7 @@ impl GitHub {
         match sent.response.status {
             401 => {
                 // The source may hold a newer token than the one refused.
+                self.refuse_app_token(&host, sent.credential.token());
                 inner.credentials.invalidate(&host);
                 Err(GitHubError::Authentication { host, operation })
             }
@@ -558,7 +649,7 @@ impl GitHub {
         let base = (self.0.endpoints)(context.host).rest;
         let url = format!("{base}/{}", request.path.trim_start_matches('/'));
         // REST spends `core`; search would need another resource.
-        let sent = self.send(context, "core", &request, url).await?;
+        let sent = self.answered(context, "core", &request, url).await?;
         let response = &sent.response;
         let header = |name: &str| response.header(name);
         let limit = rate_limit_kind(response.status, &header, None, Some(&response.body));
@@ -653,7 +744,7 @@ impl GitHub {
             timeout: query.timeout,
             ..RestRequest::new(Method::POST, "")
         };
-        let sent = self.send(context, "graphql", &request, url).await?;
+        let sent = self.answered(context, "graphql", &request, url).await?;
         let response = &sent.response;
         let header = |name: &str| response.header(name);
         let success = (200..300).contains(&response.status);
