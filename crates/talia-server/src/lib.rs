@@ -9,6 +9,7 @@ mod features;
 mod front;
 pub mod listing;
 pub mod logfile;
+pub mod login_path;
 mod methods;
 pub mod options;
 mod run;

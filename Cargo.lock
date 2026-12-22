@@ -2928,6 +2928,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-rustls",
  "tokio-tungstenite",
  "tokio-util",
  "tracing",
@@ -3206,11 +3207,13 @@ dependencies = [
 name = "talia-import"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "rustix",
  "serde",
  "serde_json",
  "talia-app",
  "talia-contracts",
+ "talia-fold",
  "talia-json",
  "talia-kernel",
  "talia-log",
@@ -3624,7 +3627,6 @@ name = "talia-placeholders"
 version = "0.0.0"
 dependencies = [
  "async-trait",
- "axum",
  "serde_json",
  "talia-app",
  "talia-config",
@@ -4617,6 +4619,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "talia-app",
+ "talia-auth",
  "talia-contracts",
  "talia-documents",
  "talia-files",

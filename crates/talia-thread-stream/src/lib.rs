@@ -85,10 +85,12 @@ impl Feature for ThreadStreamFeature {
         let handler = ThreadStream {
             store: app.needs::<Store>(),
             sink: app.needs::<dyn EventSink>(),
+            transcripts: app.wants(),
         };
         app.stream("orchestration.subscribeThread", handler);
         let projection = projection::GetThreadProjection {
             store: app.needs::<Store>(),
+            transcripts: app.wants(),
         };
         app.unary("orchestration.getThreadProjection", projection);
         let hub = Arc::new(CommandOutputHub::default());

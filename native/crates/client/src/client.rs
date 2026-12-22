@@ -5,6 +5,10 @@
 //! misses the views in between, never the last one.
 
 mod details;
+mod run;
+
+use run::Run;
+pub use run::{RunView, Script};
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -65,6 +69,15 @@ pub enum Action {
     },
     /// Stops what runs in a thread.
     Stop { thread: String },
+    /// Runs a project action in a terminal in the thread's folder.
+    Run(Script),
+    /// Puts the terminal of the action away.
+    CloseRun,
+    /// Saves a project's actions.
+    SaveScripts {
+        project: String,
+        scripts: Vec<Value>,
+    },
     /// Loads the turns before those of the open thread.
     LoadOlder,
     /// Connects now instead of later.
@@ -119,6 +132,8 @@ pub struct View {
     pub thread: Option<Arc<ThreadView>>,
     /// The lines changed in the open thread's checkout, when it is a repository.
     pub changes: Option<Changes>,
+    /// The project action that was run last, and what its terminal shows.
+    pub run: Option<Arc<RunView>>,
     /// Of the rows that are open, by item.
     pub details: Arc<HashMap<String, Arc<Detail>>>,
     /// What a message can be run with.
@@ -153,6 +168,7 @@ impl Client {
             shell: Arc::default(),
             thread: None,
             changes: None,
+            run: None,
             details: Arc::default(),
             catalog: Arc::default(),
             branches: Arc::default(),
@@ -168,6 +184,7 @@ impl Client {
             shell: ShellFold::default(),
             thread: None,
             details: Details::default(),
+            run: None,
             commands: Vec::new(),
         };
         let worker = std::thread::Builder::new()
@@ -232,6 +249,13 @@ enum Followup {
     Message(Box<Sending>),
     /// The thread and its new branch.
     Branch(String, String),
+    Opened {
+        terminal: String,
+    },
+    Diff {
+        cwd: String,
+        preview: Option<(Option<String>, u64, u64)>,
+    },
 }
 
 /// What a command was for, to say when it did not work.
@@ -244,6 +268,14 @@ enum Origin {
     Switch {
         thread: String,
         branch: String,
+    },
+    /// The terminal of a project action, which is typed into once it is open.
+    Terminal {
+        terminal: String,
+    },
+    /// The diff of a folder's branch against its base.
+    Diff {
+        cwd: String,
     },
     /// A step of sending a message.
     Message(Box<Sending>),
@@ -266,6 +298,7 @@ struct Worker {
     shell: ShellFold,
     thread: Option<ThreadFold>,
     details: Details,
+    run: Option<Run>,
     commands: Vec<Command>,
 }
 
@@ -291,6 +324,24 @@ struct Checkout {
     /// None once the server has ended the stream.
     request: Option<RequestId>,
     cwd: String,
+    /// Of the last status the diff was asked for.
+    revision: String,
+    /// What the files of the branch's diff add up to, once they are known.
+    preview: Option<(Option<String>, u64, u64)>,
+    status: Option<Changes>,
+}
+
+impl Checkout {
+    /// The status, with the lines of the diff where there is one.
+    fn changes(&self) -> Option<Changes> {
+        let mut changes = self.status.clone()?;
+        if let Some((base, insertions, deletions)) = &self.preview {
+            changes.base.clone_from(base);
+            changes.insertions = *insertions;
+            changes.deletions = *deletions;
+        }
+        Some(changes)
+    }
 }
 
 /// An answer to [`Action::LoadOlder`].
@@ -350,9 +401,12 @@ impl Worker {
                     Action::Stop { .. }
                     | Action::Queued { .. }
                     | Action::Switch { .. }
+                    | Action::Run(_)
+                    | Action::SaveScripts { .. }
                     | Action::LoadOlder => {
                         self.fail("Not connected.");
                     }
+                    Action::CloseRun => self.drop_run(),
                     Action::Details { item, open } => self.want(item, open),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
@@ -387,7 +441,10 @@ impl Worker {
                     | Action::Branches { .. }
                     | Action::Switch { .. }
                     | Action::LoadOlder
+                    | Action::Run(_)
+                    | Action::SaveScripts { .. }
                     | Action::RetryNow => {}
+                    Action::CloseRun => self.drop_run(),
                     Action::Details { item, open } => self.want(item, open),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
@@ -429,6 +486,9 @@ impl Worker {
             command.request = None;
         }
         self.details.forget_requests();
+        if let Some(run) = &mut self.run {
+            run.request = None;
+        }
         if let Some(thread) = &mut self.thread
             && thread.view().older == crate::thread::Older::Loading
         {
@@ -505,6 +565,9 @@ impl Worker {
         self.subscribe_thread(link).await?;
         self.subscribe_vcs(link).await?;
         self.ask_details(link).await?;
+        if let Some(run) = &mut self.run {
+            run.attach(link).await?;
+        }
         for command in &mut self.commands {
             command.send(link).await?;
         }
@@ -577,6 +640,9 @@ impl Worker {
             link.vcs = Some(Checkout {
                 request: Some(request),
                 cwd,
+                revision: String::new(),
+                preview: None,
+                status: None,
             });
         }
         Ok(())
@@ -612,9 +678,32 @@ impl Worker {
                     else {
                         continue;
                     };
-                    let changes = vcs::changes(local);
+                    let revision = vcs::revision(&local);
+                    let Some(checkout) = &mut link.vcs else {
+                        break;
+                    };
+                    let changed = local.is_repo && checkout.revision != revision;
+                    checkout.revision = revision;
+                    checkout.status = vcs::changes(local);
+                    let changes = checkout.changes();
+                    let cwd = checkout.cwd.clone();
                     self.publish(|view| view.changes = changes);
+                    if changed {
+                        let payload = vcs::preview_request(&cwd);
+                        let origin = Origin::Diff { cwd };
+                        self.call(link, "review.getDiffPreview", payload, origin)
+                            .await?;
+                    }
                 }
+                Ok(())
+            }
+            Some(Message::Chunk(id, values))
+                if { self.run.as_ref() }.is_some_and(|run| run.request == Some(id)) =>
+            {
+                if let Some(run) = &mut self.run {
+                    run.events(&values);
+                }
+                self.publish_run();
                 Ok(())
             }
             Some(Message::Chunk(id, values)) if Some(id) == link.thread => {
@@ -665,6 +754,17 @@ impl Worker {
                     checkout.request = None;
                     return Ok(());
                 }
+                if let Some(run) = &mut self.run
+                    && run.request == Some(id)
+                {
+                    run.request = None;
+                    run.opened = false;
+                    if let Err(refusal) = result {
+                        run.failed(&refusal.text);
+                        self.publish_run();
+                    }
+                    return Ok(());
+                }
                 if Some(id) == link.thread {
                     link.thread = None;
                     if let (Some(thread), Err(refusal)) = (&mut self.thread, result) {
@@ -680,6 +780,26 @@ impl Worker {
                     return self.ask_details(link).await;
                 }
                 match self.answered(id, result) {
+                    Some(Followup::Diff { cwd, preview }) => {
+                        let checkout = { link.vcs.as_mut() }.filter(|it| it.cwd == cwd);
+                        if let Some(checkout) = checkout {
+                            checkout.preview = preview;
+                            let changes = checkout.changes();
+                            self.publish(|view| view.changes = changes);
+                        }
+                        Ok(())
+                    }
+                    Some(Followup::Opened { terminal }) => {
+                        let run = self.run.as_mut().filter(|run| run.terminal == terminal);
+                        let Some(run) = run else {
+                            return Ok(());
+                        };
+                        run.opened = true;
+                        run.attach(link).await?;
+                        let input = run.input();
+                        self.call(link, "terminal.write", input, Origin::Other)
+                            .await
+                    }
                     Some(Followup::Message(sending)) => self.step(link, sending).await,
                     Some(Followup::Branch(thread, branch)) => {
                         let id = commands::id("command", random());
@@ -715,6 +835,11 @@ impl Worker {
                 sending.goes_on(value).then_some(Followup::Message(sending))
             }
             Origin::Switch { thread, branch } => Some(Followup::Branch(thread, branch)),
+            Origin::Terminal { terminal } => Some(Followup::Opened { terminal }),
+            Origin::Diff { cwd } => Some(Followup::Diff {
+                cwd,
+                preview: value.as_ref().and_then(vcs::preview),
+            }),
             Origin::Config => {
                 let catalog = Arc::new(Catalog::read(&value?));
                 self.publish(|view| view.catalog = catalog);
@@ -732,6 +857,7 @@ impl Worker {
     fn unsent(&self, origin: Origin, reason: &str) {
         match origin {
             Origin::Message(sending) => self.not_sent(sending.thread, sending.message, reason),
+            Origin::Terminal { .. } => self.fail(reason),
             Origin::Request {
                 thread,
                 request,
@@ -743,7 +869,8 @@ impl Worker {
                 reason: reason.to_owned(),
             }),
             Origin::Other | Origin::Switch { .. } => self.fail(reason),
-            Origin::Config | Origin::Branches { .. } => {}
+            // The counts of the status stay.
+            Origin::Config | Origin::Branches { .. } | Origin::Diff { .. } => {}
         }
     }
 
@@ -814,6 +941,38 @@ impl Worker {
             Action::Stop { thread } => {
                 let id = commands::id("command", random());
                 self.command(link, commands::stop(&id, &thread), Origin::Other)
+                    .await
+            }
+            Action::Run(script) => {
+                if let Some(old) = self.run.take().and_then(|run| run.request) {
+                    link.interrupt(old).await?;
+                }
+                let run = Run::new(script, commands::id("terminal", random()));
+                let payload = run.open();
+                let terminal = run.terminal.clone();
+                self.run = Some(run);
+                self.publish_run();
+                let origin = Origin::Terminal { terminal };
+                self.call(link, "terminal.open", payload, origin).await
+            }
+            Action::CloseRun => {
+                let Some(run) = self.run.take() else {
+                    return Ok(());
+                };
+                self.publish_run();
+                if let Some(request) = run.request {
+                    link.interrupt(request).await?;
+                }
+                self.call(link, "terminal.close", run.close(), Origin::Other)
+                    .await
+            }
+            Action::SaveScripts { project, scripts } => {
+                let id = commands::id("command", random());
+                let payload = json!({
+                    "type": "project.update", "commandId": id, "projectId": project,
+                    "scripts": scripts,
+                });
+                self.call(link, "projects.mutate", payload, Origin::Other)
                     .await
             }
             Action::Details { item, open: true } => {
@@ -968,6 +1127,19 @@ impl Worker {
             let state = self.state.clone();
             self.publish(|view| view.connection = state);
         }
+    }
+
+    fn publish_run(&self) {
+        let run = self.run.as_ref().map(|run| Arc::new(run.view.clone()));
+        if self.publisher.borrow().run != run {
+            self.publish(|view| view.run = run);
+        }
+    }
+
+    /// The terminal stays on the server: it cannot be told while offline.
+    fn drop_run(&mut self) {
+        self.run = None;
+        self.publish_run();
     }
 
     fn publish_details(&self) {
