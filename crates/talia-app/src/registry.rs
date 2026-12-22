@@ -431,4 +431,27 @@ mod tests {
         assert_eq!(items, [json!(1)]);
         assert_eq!(end, Err(RpcError::Interrupted));
     }
+
+    #[tokio::test]
+    async fn an_unbuilt_stream_can_depend_on_what_was_asked() {
+        let feature = Named("f", |app| {
+            app.placeholder(
+                "s",
+                Placeholder::ThenOpenBy {
+                    field: "id",
+                    items: vec![("a", vec![json!(1)]), ("b", vec![json!(2)])],
+                },
+            );
+        });
+        let app = assemble(&[&feature]).expect("fits");
+        assert_eq!(app.rpc.kind("s"), Some(MethodKind::Stream));
+        for (id, expected) in [("b", vec![json!(2)]), ("c", vec![])] {
+            let request = RpcRequest::local("s", json!({ "id": id }));
+            request.cancelled.cancel();
+            let mut items = Vec::new();
+            let end = app.rpc.stream(request, &mut items).await;
+            assert_eq!(items, expected);
+            assert_eq!(end, Err(RpcError::Interrupted));
+        }
+    }
 }

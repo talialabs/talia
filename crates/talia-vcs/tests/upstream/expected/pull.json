@@ -1,0 +1,231 @@
+[
+ {
+  "_tag": "Success",
+  "value": {
+   "status": "skipped_up_to_date",
+   "refName": "main",
+   "upstreamRef": "origin/main"
+  }
+ },
+ null,
+ null,
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": true,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "3cea3bdb3686d81087378c6fbfce4d06bbf281f5",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": "origin/main",
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  },
+  "state": {
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": true,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "3cea3bdb3686d81087378c6fbfce4d06bbf281f5",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": "origin/main",
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": {
+    "hasUpstream": true,
+    "aheadCount": 0,
+    "behindCount": 1,
+    "aheadOfDefaultCount": 0,
+    "pr": null,
+    "refsRevision": 3
+   }
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "status": "pulled",
+   "refName": "main",
+   "upstreamRef": "origin/main"
+  }
+ },
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": true,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "3cea3bdb3686d81087378c6fbfce4d06bbf281f5",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": "origin/main",
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  },
+  "state": {
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": true,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "0ebed2b5ac78acf23d8105e7066e13ee024b8130",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": "origin/main",
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": {
+    "hasUpstream": true,
+    "aheadCount": 0,
+    "behindCount": 0,
+    "aheadOfDefaultCount": 0,
+    "pr": null,
+    "refsRevision": 3
+   }
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "status": "skipped_up_to_date",
+   "refName": "main",
+   "upstreamRef": "origin/main"
+  }
+ },
+ null,
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.pullCurrentBranch.pull",
+     "command": "git",
+     "cwd": "$ROOT/repo",
+     "argumentCount": 2,
+     "exitCode": 128,
+     "stdoutLength": 0,
+     "stderrLength": 356,
+     "detail": "git pull failed"
+    }
+   }
+  ]
+ },
+ null,
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.pullCurrentBranch",
+     "command": "git",
+     "cwd": "$ROOT/repo",
+     "argumentCount": 2,
+     "detail": "Current branch has no upstream configured. Push with upstream first."
+    }
+   }
+  ]
+ },
+ null,
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.pullCurrentBranch",
+     "command": "git",
+     "cwd": "$ROOT/repo",
+     "argumentCount": 2,
+     "detail": "Cannot pull from detached HEAD."
+    }
+   }
+  ]
+ },
+ null,
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.pullCurrentBranch.pull",
+     "command": "git",
+     "cwd": "$ROOT/repo",
+     "argumentCount": 2,
+     "exitCode": 1,
+     "stdoutLength": 26,
+     "stderrLength": 138,
+     "detail": "git pull failed"
+    }
+   }
+  ]
+ },
+ null,
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.pullCurrentBranch.pull",
+     "command": "git",
+     "cwd": "$ROOT/repo",
+     "argumentCount": 2,
+     "exitCode": 1,
+     "stdoutLength": 0,
+     "stderrLength": 216,
+     "reason": "remote_unreachable",
+     "detail": "Git could not access the remote repository. Check the remote URL and repository permissions on the server."
+    }
+   }
+  ]
+ }
+]

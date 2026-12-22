@@ -1,0 +1,403 @@
+//! A page of the history before a window (`ProjectionStore.ts`,
+//! `readThreadHistoryPage`): the newest rows before the cursor, cut for the
+//! wire and bounded by what they cost there.
+//!
+//! Upstream reads an index of the rows first and only the page's payloads, and
+//! keeps a shortcut over the newest rows. Here the whole thread is read.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use serde_json::{Map, Value};
+use talia_model::{MessageId, NodeId, RunId, Subagent, ThreadId, TurnItem};
+use talia_store::rusqlite::Connection;
+use talia_store::rusqlite::types::Value as Sql;
+
+use crate::dedupe::{self, Records, SubagentBodies};
+use crate::error::{Error, Result};
+use crate::item;
+use crate::paging::{self, Cursor, Page, Prefix, encoded_bytes, is_human_user_message};
+use crate::policy::{self, PagePolicy};
+use crate::projection::VisibleItem;
+use crate::read;
+use crate::response::{WireOptions, intern_top_ids};
+use crate::rows::{self, id_list};
+use crate::wire;
+
+/// What a client asked of `/history`.
+#[derive(Clone, Debug)]
+pub struct HistoryRequest {
+    pub cursor: Cursor,
+    /// A message or item the page is to reach.
+    pub through_entry_id: Option<String>,
+    /// Reach the first row of the thread.
+    pub through_start: bool,
+    /// Messages and what else a conversation shows, without the work.
+    pub conversation_only: bool,
+}
+
+/// What a conversation shows (`isConversationHistoryItem`).
+fn is_conversation(item: &TurnItem) -> bool {
+    !matches!(
+        item,
+        TurnItem::CommandExecution(_)
+            | TurnItem::Reasoning(_)
+            | TurnItem::FileChange(_)
+            | TurnItem::DynamicTool(_)
+    )
+}
+
+/// The policy of a page, which a jump to an entry widens
+/// (`olderHistoryPagePolicy`).
+fn page_policy(rows: &[VisibleItem], cursor: &Cursor, through: Option<&str>) -> PagePolicy {
+    let older = policy::OLDER_PAGE;
+    let Some(through) = through else {
+        return older;
+    };
+    let end = cursor.end_index(rows);
+    let target = rows.iter().position(|row| {
+        let id = item::message_id(&row.item)
+            .map_or_else(|| item::id(&row.item).as_str(), MessageId::as_str);
+        id == through
+    });
+    let Some(target) = target.filter(|target| *target < end) else {
+        return older;
+    };
+    // The page stops at the user turn that holds the target.
+    let turns = rows[target..end]
+        .iter()
+        .filter(|row| item::is_user_turn(&row.item))
+        .count() as i64;
+    PagePolicy {
+        max_user_turns: turns + i64::from(!item::is_user_turn(&rows[target].item)),
+        max_items: 4_000,
+        max_turn_items: 4_000,
+        max_raw_turns: i64::MAX,
+        max_encoded_bytes: 8 * 1024 * 1024,
+        trim_unmatched_turn: false,
+    }
+}
+
+/// The subagents of the thread's own rows, in their listed order.
+fn subagent_ids<'a>(rows: &'a [VisibleItem], thread_id: &ThreadId) -> Vec<&'a str> {
+    rows.iter()
+        .filter(|row| row.source_thread_id == *thread_id)
+        .filter_map(|row| match &*row.item {
+            TurnItem::Subagent(item) => Some(item.subagent_id.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// What each subagent record costs, as stored.
+fn subagent_sizes(
+    conn: &Connection,
+    thread_id: &ThreadId,
+    ids: &[&str],
+) -> Result<HashMap<String, usize>> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let mut statement = conn.prepare_cached(
+        "SELECT subagent_id, octet_length(payload_json)
+         FROM orchestration_v2_projection_subagents
+         WHERE thread_id = ?1 AND subagent_id IN (SELECT value FROM json_each(?2))",
+    )?;
+    let sizes = statement
+        .query_map([thread_id.as_str(), &id_list(ids.iter().copied())], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+        })?
+        .map(|row| row.map(|(id, bytes)| (id, usize::try_from(bytes).unwrap_or(0))))
+        .collect::<std::result::Result<_, _>>()?;
+    Ok(sizes)
+}
+
+/// The rows cut for the wire, newest first until they cost more than the page
+/// may: the first too many stays, so that the selection sees there is more.
+/// The cost of each is returned at its position.
+fn materialize(
+    conn: &Connection,
+    thread_id: &ThreadId,
+    candidates: &[VisibleItem],
+    policy: &PagePolicy,
+) -> Result<(Vec<VisibleItem>, HashMap<u64, usize>)> {
+    let sizes = subagent_sizes(conn, thread_id, &subagent_ids(candidates, thread_id))?;
+    let mut counted: HashSet<String> = HashSet::new();
+    let mut costs = HashMap::new();
+    let mut loaded = Vec::new();
+    let mut total = 0;
+    for row in candidates.iter().rev() {
+        let mut row = row.clone();
+        row.item = wire::turn_item(&row.item, false);
+        let subagent = match &*row.item {
+            TurnItem::Subagent(item) if row.source_thread_id == *thread_id => {
+                let id = item.subagent_id.as_str();
+                counted
+                    .insert(id.to_owned())
+                    .then(|| sizes.get(id).copied().unwrap_or(0))
+            }
+            _ => None,
+        };
+        // Measured at the position it has in the page, counted from the end.
+        let mut measured = row.clone();
+        measured.position = loaded.len() as u64;
+        let bytes = encoded_bytes(&measured) + subagent.unwrap_or(0);
+        costs.insert(row.position, bytes);
+        total += bytes;
+        let full = !loaded.is_empty() && total > policy.max_encoded_bytes;
+        loaded.push(row);
+        if full {
+            break;
+        }
+    }
+    loaded.reverse();
+    Ok((loaded, costs))
+}
+
+/// What came before the rows of a page.
+fn prefix_of(before: &[VisibleItem]) -> Prefix {
+    let started_runs: HashSet<RunId> = before
+        .iter()
+        .filter(|row| {
+            matches!(
+                *row.item,
+                TurnItem::UserMessage(_) | TurnItem::Notification(_)
+            )
+        })
+        .filter_map(|row| item::run_id(&row.item).cloned())
+        .collect();
+    Prefix {
+        started_runs,
+        has_user_turn: before.iter().any(|row| item::is_user_turn(&row.item)),
+        has_human_user_message: before.iter().any(|row| is_human_user_message(&row.item)),
+    }
+}
+
+/// The interrupt requests a page's results need and the page lacks: a client
+/// reads a result without its request as a steer, and hides it.
+fn missing_interrupt_requests(history: &[VisibleItem], page: &[VisibleItem]) -> Vec<VisibleItem> {
+    let mut runs: HashSet<&RunId> = page
+        .iter()
+        .filter(|row| matches!(*row.item, TurnItem::RunInterruptResult(_)))
+        .filter_map(|row| item::run_id(&row.item))
+        .collect();
+    for row in page {
+        if matches!(*row.item, TurnItem::RunInterruptRequest(_))
+            && let Some(run) = item::run_id(&row.item)
+        {
+            runs.remove(run);
+        }
+    }
+    history
+        .iter()
+        .filter(|row| {
+            matches!(*row.item, TurnItem::RunInterruptRequest(_))
+                && item::run_id(&row.item).is_some_and(|run| runs.contains(run))
+        })
+        .cloned()
+        .collect()
+}
+
+/// The first row of the thread, or of its conversation: how far `throughStart`
+/// reaches.
+fn first_entry(rows: &[VisibleItem], conversation_only: bool) -> Option<String> {
+    rows.iter()
+        .find(|row| {
+            !conversation_only
+                || matches!(
+                    *row.item,
+                    TurnItem::UserMessage(_) | TurnItem::AssistantMessage(_)
+                )
+        })
+        .map(|row| row.source_item_id.to_string())
+}
+
+/// The records a page's bodies may be left to.
+struct PageRecords<'a>(&'a [Subagent]);
+
+impl Records for PageRecords<'_> {
+    fn message_text(&self, _: &MessageId) -> Option<&str> {
+        None
+    }
+
+    fn checkpoint_files(
+        &self,
+        _: &talia_model::CheckpointId,
+    ) -> Option<&[talia_contracts::OrchestrationV2CheckpointFileSummary]> {
+        None
+    }
+
+    fn subagent(&self, id: &NodeId) -> Option<SubagentBodies<'_>> {
+        self.0
+            .iter()
+            .find(|subagent| subagent.id == *id)
+            .map(SubagentBodies::from)
+    }
+}
+
+/// The page's fields, from `snapshotSequence` on.
+pub fn history_page(
+    conn: &Connection,
+    thread_id: &ThreadId,
+    request: &HistoryRequest,
+    options: WireOptions,
+) -> Result<Map<String, Value>> {
+    let projection = read::projection(conn, thread_id)?;
+    if projection.thread.deleted_at.is_some() {
+        return Err(Error::NotFound(thread_id.clone()));
+    }
+    let sequence = read::snapshot_sequence(conn, thread_id)?;
+    let history = projection.visible_turn_items;
+    let cursor = &request.cursor;
+    let conversation = request.conversation_only;
+    let through = request
+        .through_start
+        .then(|| first_entry(&history, conversation))
+        .flatten()
+        .or_else(|| request.through_entry_id.clone());
+
+    let policy = page_policy(&history, cursor, through.as_deref());
+    let page: Page = paging::select_older(
+        &history,
+        cursor.end_index(&history),
+        sequence,
+        &policy,
+        |_| 0,
+        None,
+    );
+    // The selection renumbers its rows; here they keep their place in history.
+    let place: HashMap<(&ThreadId, &str), u64> = history
+        .iter()
+        .map(|row| {
+            (
+                (&row.source_thread_id, row.source_item_id.as_str()),
+                row.position,
+            )
+        })
+        .collect();
+    let at = |row: &VisibleItem| {
+        place
+            .get(&(&row.source_thread_id, row.source_item_id.as_str()))
+            .copied()
+            .unwrap_or(row.position)
+    };
+    let mut candidates: Vec<VisibleItem> = page.items.clone();
+    for row in &mut candidates {
+        row.position = at(row);
+    }
+    let end = candidates.last().map_or(0, |row| row.position + 1);
+    let has_user_turns = conversation
+        && history
+            .iter()
+            .any(|row| row.position < end && item::is_user_turn(&row.item));
+    let oldest = candidates.first().map(|row| row.position);
+    if has_user_turns {
+        candidates.retain(|row| is_conversation(&row.item));
+    }
+    let (items, costs) = materialize(conn, thread_id, &candidates, &policy)?;
+    let before_start = items.first().map(|row| row.position).or(oldest);
+    let before: &[VisibleItem] = match before_start {
+        Some(start) => &history[..history.partition_point(|row| row.position < start)],
+        None => &[],
+    };
+    let prefix = prefix_of(before);
+    let bounded = paging::select_older(
+        &items,
+        items.len(),
+        sequence,
+        &policy,
+        |row| costs.get(&row.position).copied().unwrap_or(0),
+        Some(&prefix),
+    );
+    // The cursor of the bounded rows is taken before they are renumbered.
+    let next = if bounded.has_more_history {
+        bounded.next_cursor
+    } else {
+        page.next_cursor
+    };
+
+    let requests = if bounded
+        .items
+        .iter()
+        .any(|row| matches!(*row.item, TurnItem::RunInterruptResult(_)))
+    {
+        let mut requests = missing_interrupt_requests(&history, &bounded.items);
+        for row in &mut requests {
+            row.item = wire::turn_item(&row.item, false);
+        }
+        requests
+    } else {
+        Vec::new()
+    };
+    let mut rows: Vec<VisibleItem> = requests.into_iter().chain(bounded.items).collect();
+    for (position, row) in rows.iter_mut().enumerate() {
+        row.position = position as u64;
+    }
+    if conversation {
+        rows.retain(|row| is_conversation(&row.item));
+    }
+
+    let ids = subagent_ids(&rows, thread_id);
+    let mut subagents: Vec<Subagent> = if ids.is_empty() {
+        Vec::new()
+    } else {
+        rows::named_all(
+            conn,
+            "SELECT payload_json FROM orchestration_v2_projection_subagents
+             WHERE thread_id = :thread
+               AND subagent_id IN (SELECT value FROM json_each(:ids))
+             ORDER BY COALESCE(started_at, ''), subagent_id ASC",
+            &[
+                (":thread", Sql::Text(thread_id.as_str().to_owned())),
+                (":ids", Sql::Text(id_list(ids.iter().copied()))),
+            ],
+        )?
+    };
+    let has_more = bounded.has_more_history || page.has_more_history;
+    let earlier_user = has_more
+        && if bounded.has_more_history {
+            bounded.has_earlier_user_message
+        } else {
+            page.has_earlier_user_message
+        };
+
+    if options.compact_item_bodies {
+        for row in &mut rows {
+            if let Some(compacted) = wire::compact_item(&row.item) {
+                row.item = Arc::new(compacted);
+            }
+        }
+        for subagent in &mut subagents {
+            if let Some(compacted) = wire::compact_subagent(subagent) {
+                *subagent = compacted;
+            }
+        }
+    }
+    if options.dedupe_bodies && !subagents.is_empty() {
+        let records = PageRecords(&subagents);
+        for row in &mut rows {
+            if let Some(deduped) = dedupe::turn_item(&row.item, &records) {
+                row.item = Arc::new(deduped);
+            }
+        }
+    }
+
+    let mut fields = Map::new();
+    fields.insert("snapshotSequence".into(), sequence.into());
+    fields.insert("items".into(), serde_json::to_value(&rows)?);
+    fields.insert(
+        "nextCursor".into(),
+        next.map(|cursor| cursor.encode()).into(),
+    );
+    fields.insert("hasMoreHistory".into(), has_more.into());
+    if !subagents.is_empty() {
+        fields.insert("subagents".into(), serde_json::to_value(&subagents)?);
+    }
+    if earlier_user {
+        fields.insert("hasEarlierUserMessage".into(), true.into());
+    }
+    if options.compact_ids {
+        intern_top_ids(&mut fields);
+    }
+    Ok(fields)
+}

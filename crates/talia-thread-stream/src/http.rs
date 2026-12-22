@@ -2,7 +2,8 @@
 //! window with an `ETag`, and the history before the window.
 //!
 //! Refusals come in upstream's order: sign-in, then the protocol header and
-//! the query (400 with no body), then the scope.
+//! the query (400 with no body), then the scope. CORS and compression are the
+//! server's (`talia_web::around_routes`), as for every route.
 //!
 //! `deferWork` and `deferTurns` are not looked at: deferred work is not built,
 //! so finished work goes out in full.
@@ -15,9 +16,8 @@ use axum::body::{Body, Bytes};
 use axum::extract::Path;
 use axum::http::request::Parts;
 use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
-use axum::middleware::from_fn;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{MethodRouter, get};
+use axum::routing::get;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_app::{Need, Registry};
@@ -27,6 +27,7 @@ use talia_kernel::Env;
 use talia_model::ThreadId;
 use talia_store::Store;
 use talia_store::rusqlite::Connection;
+use talia_timeline::history::{HistoryRequest, history_page};
 use talia_timeline::paging::Cursor;
 use talia_timeline::{
     SnapshotOptions, WireOptions, bounded_snapshot, full_snapshot, policy, snapshot,
@@ -88,12 +89,8 @@ pub(crate) fn register(app: &mut Registry) {
         (format!("{base}/bounded"), bounded),
         (format!("{base}/history"), history),
     ] {
-        app.http(Method::GET, &path, compressed(route));
+        app.http(Method::GET, &path, route);
     }
-}
-
-fn compressed(route: MethodRouter) -> MethodRouter {
-    route.layer(from_fn(talia_web::compression))
 }
 
 /// The query's `known` keys, or `None` where one is given twice, which is no
@@ -111,8 +108,8 @@ fn query(uri: &Uri, known: &[&'static str]) -> Option<HashMap<&'static str, Stri
     Some(found)
 }
 
-/// What `history`'s schema makes of its query: the trimmed cursor.
-fn history_cursor(uri: &Uri) -> Option<String> {
+/// What `history`'s schema makes of its query: the query, its text trimmed.
+fn history_query(uri: &Uri) -> Option<HashMap<&'static str, String>> {
     let query = query(uri, HISTORY_QUERY)?;
     let filled = |text: &String| !js_trim(text).is_empty();
     let start = query.get("throughStart").is_none_or(|value| value == "1");
@@ -120,8 +117,17 @@ fn history_cursor(uri: &Uri) -> Option<String> {
         .get("view")
         .is_none_or(|view| matches!(view.as_str(), "conversation" | "activity" | "work"));
     let through = query.get("throughEntryId").is_none_or(filled);
-    let cursor = query.get("cursor").filter(|cursor| filled(cursor))?;
-    (start && view && through).then(|| js_trim(cursor).to_owned())
+    query.get("cursor").filter(|cursor| filled(cursor))?;
+    if !(start && view && through) {
+        return None;
+    }
+    let mut query = query;
+    for key in ["cursor", "throughEntryId"] {
+        if let Some(value) = query.get_mut(key) {
+            *value = js_trim(value).to_owned();
+        }
+    }
+    Some(query)
 }
 
 /// The id that goes into an error, so that it can be found in the log.
@@ -333,12 +339,12 @@ async fn bounded(services: Services, id: String, parts: Parts) -> Response {
 }
 
 async fn history(services: Services, id: String, parts: Parts) -> Response {
-    let input = ThreadId::new(id).ok().zip(history_cursor(&parts.uri));
-    let ((_, cursor), trace) = match services.admit(&parts, input).await {
+    let input = ThreadId::new(id).ok().zip(history_query(&parts.uri));
+    let ((id, mut query), trace) = match services.admit(&parts, input).await {
         Ok(admitted) => admitted,
         Err(refusal) => return refusal,
     };
-    if Cursor::decode(&cursor).is_err() {
+    let Ok(cursor) = Cursor::decode(&query.remove("cursor").unwrap_or_default()) else {
         return trace.refuse(
             StatusCode::BAD_REQUEST,
             json!({
@@ -347,7 +353,25 @@ async fn history(services: Services, id: String, parts: Parts) -> Response {
                 "reason": "invalid_history_cursor",
             }),
         );
+    };
+    let flag = |name: &str| query.get(name).is_some_and(|value| value == "1");
+    let request = HistoryRequest {
+        cursor,
+        through_start: flag("throughStart"),
+        conversation_only: query.get("view").is_some_and(|view| view == "conversation"),
+        through_entry_id: query.get("throughEntryId").cloned(),
+    };
+    let wire = WireOptions {
+        dedupe_bodies: flag("dedupeBodies"),
+        compact_ids: flag("compactIds"),
+        compact_item_bodies: flag("compactItemBodies"),
+        ..WireOptions::default()
+    };
+    let load = move |conn: &Connection, id: &ThreadId| {
+        Ok(Value::Object(history_page(conn, id, &request, wire)?))
+    };
+    match services.body(id, load).await {
+        Ok(body) => json_body(body),
+        Err(error) => trace.failed(&error, "orchestration_thread_history_failed"),
     }
-    // The pages before the window are not built yet.
-    trace.internal("orchestration_thread_history_failed")
 }

@@ -24,12 +24,12 @@ const { ThreadManagementService, ThreadManagementProviderInstanceDisabledError }
 );
 const { ProjectionStoreV2 } = await v2("ProjectionStore");
 const { ProviderSessionManagerV2 } = await v2("ProviderSessionManager");
+const { ProviderTurnStartServiceV2 } = await v2("ProviderTurnStartService");
 const { EventSinkV2 } = await v2("EventSink");
 const { McpAppModelContext } = await server("mcpApps/McpAppModelContext");
 const unused = [
   (await v2("RunFinalizationService")).RunFinalizationService,
   (await v2("CheckpointRollbackService")).CheckpointRollbackServiceV2,
-  (await v2("ProviderTurnStartService")).ProviderTurnStartServiceV2,
   (await v2("ThreadTitleRegenerationService")).ThreadTitleRegenerationService,
   (await v2("ProjectionMaintenance")).ProjectionMaintenanceV2,
   (await server("serverSettings")).ServerSettingsService,
@@ -237,13 +237,41 @@ async function run(scenario) {
                     ),
             };
           }),
+        getRun: (_, id) => Effect.sync(() => records.runs.find((r) => r.id === id)),
         getRuntimeRequest: (_, id) =>
           Effect.sync(() => records.runtimeRequests.find((r) => r.id === id)),
       },
     ],
     [
       ProviderSessionManagerV2,
-      { get: () => Effect.sync(() => (live ? Option.some(session) : Option.none())) },
+      {
+        get: () => Effect.sync(() => (live ? Option.some(session) : Option.none())),
+        detach: ({ handoffProviderThread: native, ...input }) =>
+          Effect.suspend(() => {
+            calls.push({
+              call: "detach",
+              ...plain(input),
+              ...(native && {
+                handoffProviderThread: encode(C.OrchestrationV2ProviderThread, native),
+              }),
+            });
+            return agent.detach === undefined
+              ? Effect.void
+              : Effect.fail(new Refused({ message: "release", cause: agent.detach }));
+          }),
+      },
+    ],
+    [
+      ProviderTurnStartServiceV2,
+      {
+        failStartingRun: (input) =>
+          Effect.suspend(() => {
+            calls.push({ call: "failStartingRun", ...plain(input) });
+            return agent.failRun === undefined
+              ? Effect.void
+              : Effect.fail(new Refused({ message: "run", cause: agent.failRun }));
+          }),
+      },
     ],
     [
       EventSinkV2,
@@ -274,7 +302,15 @@ async function run(scenario) {
     id: "effect:command:1:what",
     commandId: "command:1",
     threadId: records.thread.id,
-    request,
+    request: request.handoffProviderThread
+      ? {
+          ...request,
+          handoffProviderThread: decode(
+            C.OrchestrationV2ProviderThread,
+            request.handoffProviderThread,
+          ),
+        }
+      : request,
     createdAt: at(7),
   };
   let took;

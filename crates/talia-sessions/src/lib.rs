@@ -8,6 +8,7 @@
 mod exposed;
 mod failure;
 mod feature;
+mod idle;
 mod items;
 mod manager;
 mod pump;

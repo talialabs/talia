@@ -133,7 +133,7 @@ impl GitDriver {
         Ok(Some(format!("{refs}\0{}\0{shallow}", head.stdout)))
     }
 
-    async fn picker_refs(&self, cwd: &Path) -> Result<Option<String>> {
+    pub(crate) async fn picker_refs(&self, cwd: &Path) -> Result<Option<String>> {
         crate::status::or_default(self.read_picker_refs(cwd).await)
     }
 

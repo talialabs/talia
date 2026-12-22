@@ -84,6 +84,15 @@ const describe = (error) => {
   return chain;
 };
 
+/** The messages from the error down to what is under it. */
+const messages = (error) => {
+  const chain = [];
+  for (let at = error; at !== undefined && at !== null; at = at.cause) {
+    chain.push(typeof at === "string" ? at : at.message);
+  }
+  return chain;
+};
+
 /** The text itself, or for a long one its length, its end and its hash. */
 const short = (text) =>
   text.length <= 6000
@@ -261,6 +270,13 @@ function record(test) {
       );
     });
 
+    // Git is tried again after a locked file; the test clock has to move for that.
+    const ticking = Effect.forever(
+      Effect.promise(() => new Promise((done) => setTimeout(done, 20))).pipe(
+        Effect.andThen(TestClock.adjust(20)),
+      ),
+    );
+
     const answers = [];
     for (const step of test.steps) {
       if (step.sh !== undefined) {
@@ -322,12 +338,6 @@ function record(test) {
         const at = yield* now;
         const stored = yield* records;
         committed = null;
-        // Git is tried again after a locked file; the test clock has to move for that.
-        const ticking = Effect.forever(
-          Effect.promise(() => new Promise((done) => setTimeout(done, 20))).pipe(
-            Effect.andThen(TestClock.adjust(20)),
-          ),
-        );
         const error = yield* captures
           .execute({ threadId: THREAD, runId: `run:${step.capture}`, scopeId: scope.id })
           .pipe(
@@ -344,6 +354,21 @@ function record(test) {
           committed,
           files: files(),
         });
+      } else if (step.restore !== undefined || step.deleteStale !== undefined) {
+        const stored = yield* records;
+        const ordinals = step.deleteStale ?? [step.restore];
+        const chosen = ordinals.map((ordinal) =>
+          stored.checkpoints.find((checkpoint) => checkpoint.ordinalWithinScope === ordinal),
+        );
+        const work =
+          step.restore === undefined
+            ? checkpoints.deleteStaleRefs({ scope, checkpoints: chosen })
+            : checkpoints.restore({ targets: [{ scope, checkpoint: chosen[0] }], scopes: [scope] });
+        const error = yield* work.pipe(
+          Effect.match({ onFailure: messages, onSuccess: () => null }),
+          test.waits ? Effect.raceFirst(ticking) : (it) => it,
+        );
+        answers.push({ scope: plain(scope), checkpoints: chosen, error, files: files() });
       } else if (step.diffs !== undefined) {
         const answered = [];
         for (const input of step.diffs) {

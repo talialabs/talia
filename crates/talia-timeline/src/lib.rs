@@ -3,7 +3,9 @@
 
 pub mod bounded;
 pub mod dedupe;
+mod detail;
 mod error;
+pub mod history;
 pub mod item;
 pub mod paging;
 pub mod policy;
@@ -18,6 +20,7 @@ pub mod visibility;
 mod window;
 pub mod wire;
 
+pub use detail::{detail, turn_item};
 pub use error::{Error, Result};
 pub use item::Item;
 pub use projection::{Projection, VisibleItem};

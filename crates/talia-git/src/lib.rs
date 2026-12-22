@@ -12,6 +12,7 @@ mod patch_path;
 mod paths;
 mod process;
 mod project_file;
+mod pull;
 mod refs;
 mod status;
 mod text;
@@ -40,7 +41,8 @@ pub use process::{Env, OutputMode, OutputStream};
 pub use project_file::SubmoduleMode;
 pub use refs::refs_digest;
 pub use status::{
-    LocalStatusOptions, RemoteStatusDetails, RemoteStatusOptions, StatusDetails, refresh,
+    LocalStatusOptions, RemoteStatusDetails, RemoteStatusOptions, StatusDetails, StatusPoll,
+    refresh,
 };
 pub use vcs::{GIT_INDEX_LOCKED_DETAIL, GitSettings};
 pub use worktrees::{
