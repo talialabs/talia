@@ -17575,26 +17575,1974 @@
       }
     }
   ],
-  "provider": [
+  "cloud": [
     {
-      "method": "GET",
-      "url": "/raw.githubusercontent.com/pingdotgg/t3code/main/apps/server/src/provider/model-manifest.json"
+      "name": "key of openai",
+      "method": "POST",
+      "path": "/api/voice/cloud/openai/key",
+      "body": "{\"key\":\"sk-test-openai-key\"}",
+      "type": "application/json",
+      "answer": {
+        "status": 204,
+        "type": "",
+        "body": ""
+      },
+      "sent": []
     },
     {
-      "method": "GET",
-      "url": "/releases.openai.com/codex/channels/latest"
+      "name": "key of xai",
+      "method": "POST",
+      "path": "/api/voice/cloud/xai/key",
+      "body": "{\"key\":\"xai-test-key\"}",
+      "type": "application/json",
+      "answer": {
+        "status": 204,
+        "type": "",
+        "body": ""
+      },
+      "sent": []
     },
     {
-      "method": "GET",
-      "url": "/downloads.claude.ai/claude-code-releases/latest"
+      "name": "key of openrouter",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/key",
+      "body": "{\"key\":\"sk-or-test-key\"}",
+      "type": "application/json",
+      "answer": {
+        "status": 204,
+        "type": "",
+        "body": ""
+      },
+      "sent": []
     },
     {
-      "method": "GET",
-      "url": "/openrouter.ai/api/v1/models?output_modalities=speech"
+      "name": "key of elevenlabs",
+      "method": "POST",
+      "path": "/api/voice/cloud/elevenlabs/key",
+      "body": "{\"key\":\"el-test-key\"}",
+      "type": "application/json",
+      "answer": {
+        "status": 204,
+        "type": "",
+        "body": ""
+      },
+      "sent": []
     },
     {
+      "name": "openai plain",
+      "method": "POST",
+      "path": "/api/voice/cloud/openai/transcribe",
+      "base64": "jgAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAAAAAAPwAAAL8AAIA/AACAvwAAgD4=",
+      "type": "application/octet-stream",
+      "fake": {
+        "/api.openai.com/v1/audio/transcriptions": {
+          "body": {
+            "text": "  um, hello  world "
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "text": "um, hello world"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.openai.com/v1/audio/transcriptions",
+          "authorization": "Bearer sk-test-openai-key",
+          "form": [
+            [
+              "model",
+              "gpt-transcribe"
+            ],
+            [
+              "file",
+              {
+                "filename": "dictation.wav",
+                "type": "audio/wav",
+                "base64": "UklGRjAAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQwAAAAAAABAAMD/fwCAACA="
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "openai with words",
+      "method": "POST",
+      "path": "/api/voice/cloud/openai/transcribe",
+      "base64": "CgEAAHsic3BlZWNoTGFuZ3VhZ2UiOiJkZSIsInNwZWVjaFRyYW5zbGF0ZVRvRW5nbGlzaCI6ZmFsc2UsInNwZWVjaEN1c3RvbVdvcmRzIjpbeyJ0ZXJtIjoidGFsaWEiLCJhbGlhc2VzIjpbInRhaGxpYSIsIlRhIExpYSJdfV0sInNwZWVjaFJlbW92ZUZpbGxlcldvcmRzIjp0cnVlLCJzcGVlY2hTaWxlbmNlRmlsdGVyaW5nIjpmYWxzZSwic3BlZWNoSGludHMiOlsiUHJvajx4PiIsIlNpZGUiLCJ0YWxpYSJdLCJzcGVlY2hDb3JyZWN0aW9uV29yZCI6InNjcmF0Y2ggdGhhdCJ9AAAAAAAAAD8AAAC/AACAPwAAgL8AAIA+",
+      "type": "application/octet-stream",
+      "fake": {
+        "/api.openai.com/v1/audio/transcriptions": {
+          "body": {
+            "text": "Tahlia,  uh, scratch that ähm, Ta Lia’s Umm. um\n ahm ok "
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "text": "talia, scratch that talia’s um\nok"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.openai.com/v1/audio/transcriptions",
+          "authorization": "Bearer sk-test-openai-key",
+          "form": [
+            [
+              "model",
+              "gpt-transcribe"
+            ],
+            [
+              "languages[]",
+              "de"
+            ],
+            [
+              "keywords[]",
+              "Side"
+            ],
+            [
+              "keywords[]",
+              "talia"
+            ],
+            [
+              "file",
+              {
+                "filename": "dictation.wav",
+                "type": "audio/wav",
+                "base64": "UklGRjAAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQwAAAAAAABAAMD/fwCAACA="
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "xai with words",
+      "method": "POST",
+      "path": "/api/voice/cloud/xai/transcribe",
+      "base64": "5QAAgHsic3BlZWNoTGFuZ3VhZ2UiOiJmciIsInNwZWVjaFRyYW5zbGF0ZVRvRW5nbGlzaCI6ZmFsc2UsInNwZWVjaEN1c3RvbVdvcmRzIjpbeyJ0ZXJtIjoidGFsaWEiLCJhbGlhc2VzIjpbInRhaGxpYSIsIlRhIExpYSJdfV0sInNwZWVjaFJlbW92ZUZpbGxlcldvcmRzIjpmYWxzZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6ZmFsc2UsInNwZWVjaEhpbnRzIjpbIlByb2o8eD4iLCJTaWRlIiwidGFsaWEiXX0AAP9/AIA=",
+      "type": "application/octet-stream",
+      "fake": {
+        "/api.x.ai/v1/stt": {
+          "body": {
+            "text": "Tahlia,  uh, scratch that ähm, Ta Lia’s Umm. um\n ahm ok "
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "text": "talia,  uh, scratch that ähm, talia’s Umm. um\n ahm ok"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.x.ai/v1/stt",
+          "authorization": "Bearer xai-test-key",
+          "form": [
+            [
+              "model",
+              "grok-voice-transcribe-2.0"
+            ],
+            [
+              "language",
+              "fr"
+            ],
+            [
+              "keyterm",
+              "Proj<x>"
+            ],
+            [
+              "keyterm",
+              "Side"
+            ],
+            [
+              "keyterm",
+              "talia"
+            ],
+            [
+              "format",
+              "true"
+            ],
+            [
+              "filler_words",
+              "true"
+            ],
+            [
+              "vad_threshold",
+              "0"
+            ],
+            [
+              "file",
+              {
+                "filename": "dictation.wav",
+                "type": "audio/wav",
+                "base64": "UklGRioAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQYAAAAAAP9/AIA="
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "xai plain",
+      "method": "POST",
+      "path": "/api/voice/cloud/xai/transcribe",
+      "base64": "jgAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAAAAAAPwAAAL8AAIA/AACAvwAAgD4=",
+      "type": "application/octet-stream",
+      "fake": {
+        "/api.x.ai/v1/stt": {
+          "body": {
+            "text": "euh hmm yes"
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "text": "euh yes"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.x.ai/v1/stt",
+          "authorization": "Bearer xai-test-key",
+          "form": [
+            [
+              "model",
+              "grok-voice-transcribe-2.0"
+            ],
+            [
+              "filler_words",
+              "false"
+            ],
+            [
+              "file",
+              {
+                "filename": "dictation.wav",
+                "type": "audio/wav",
+                "base64": "UklGRjAAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQwAAAAAAABAAMD/fwCAACA="
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "xai with a cue",
+      "method": "POST",
+      "path": "/api/voice/cloud/xai/transcribe",
+      "base64": "qgAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZSwic3BlZWNoQ29ycmVjdGlvbldvcmQiOiJubyJ9AAAAAAAAAD8AAAC/AACAPwAAgL8AAIA+",
+      "type": "application/octet-stream",
+      "fake": {
+        "/api.x.ai/v1/stt": {
+          "body": {
+            "text": "uh no um"
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "text": "no um"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.x.ai/v1/stt",
+          "authorization": "Bearer xai-test-key",
+          "form": [
+            [
+              "model",
+              "grok-voice-transcribe-2.0"
+            ],
+            [
+              "filler_words",
+              "true"
+            ],
+            [
+              "file",
+              {
+                "filename": "dictation.wav",
+                "type": "audio/wav",
+                "base64": "UklGRjAAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQwAAAAAAABAAMD/fwCAACA="
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "openrouter plain",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/transcribe?model=openai%2Fwhisper-large-v3-turbo",
+      "base64": "jgAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAAAAAAPwAAAL8AAIA/AACAvwAAgD4=",
+      "type": "application/octet-stream",
+      "fake": {
+        "/openrouter.ai/api/v1/audio/transcriptions": {
+          "body": {
+            "text": "hi"
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "text": "hi"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/openrouter.ai/api/v1/audio/transcriptions",
+          "authorization": "Bearer sk-or-test-key",
+          "json": {
+            "model": "openai/whisper-large-v3-turbo",
+            "input_audio": {
+              "data": "UklGRjAAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQwAAAAAAABAAMD/fwCAACA=",
+              "format": "wav"
+            },
+            "provider": {
+              "zdr": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "openrouter in Spanish",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/transcribe?model=google%2Fchirp-3",
+      "base64": "jAAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJlcyIsInNwZWVjaFRyYW5zbGF0ZVRvRW5nbGlzaCI6ZmFsc2UsInNwZWVjaEN1c3RvbVdvcmRzIjpbXSwic3BlZWNoUmVtb3ZlRmlsbGVyV29yZHMiOnRydWUsInNwZWVjaFNpbGVuY2VGaWx0ZXJpbmciOnRydWV9AAAAAAAAAD8AAAC/AACAPwAAgL8AAIA+",
+      "type": "application/octet-stream",
+      "fake": {
+        "/openrouter.ai/api/v1/audio/transcriptions": {
+          "body": {
+            "text": "um hola"
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "text": "um hola"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/openrouter.ai/api/v1/audio/transcriptions",
+          "authorization": "Bearer sk-or-test-key",
+          "json": {
+            "model": "google/chirp-3",
+            "input_audio": {
+              "data": "UklGRjAAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQwAAAAAAABAAMD/fwCAACA=",
+              "format": "wav"
+            },
+            "language": "es",
+            "provider": {
+              "zdr": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "openrouter unknown model",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/transcribe?model=nobody%2Fnothing",
+      "base64": "jgAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAAAAAAPwAAAL8AAIA/AACAvwAAgD4=",
+      "type": "application/octet-stream",
+      "fake": {},
+      "answer": {
+        "status": 422,
+        "type": "application/json",
+        "body": {
+          "_tag": "CloudSpeechError",
+          "provider": "openrouter",
+          "reason": "model-unavailable"
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "openrouter without a model",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/transcribe",
+      "base64": "jgAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAAAAAAPwAAAL8AAIA/AACAvwAAgD4=",
+      "type": "application/octet-stream",
+      "fake": {},
+      "answer": {
+        "status": 422,
+        "type": "application/json",
+        "body": {
+          "_tag": "CloudSpeechError",
+          "provider": "openrouter",
+          "reason": "model-unavailable"
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "openrouter auto",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/transcribe?model=openrouter%2Fauto",
+      "base64": "jgAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAAAAAAPwAAAL8AAIA/AACAvwAAgD4=",
+      "type": "application/octet-stream",
+      "fake": {},
+      "answer": {
+        "status": 400,
+        "type": "",
+        "body": ""
+      },
+      "sent": []
+    },
+    {
+      "name": "elevenlabs with words",
+      "method": "POST",
+      "path": "/api/voice/cloud/elevenlabs/transcribe",
+      "base64": "4gAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJqYSIsInNwZWVjaFRyYW5zbGF0ZVRvRW5nbGlzaCI6ZmFsc2UsInNwZWVjaEN1c3RvbVdvcmRzIjpbeyJ0ZXJtIjoib25lIHR3byB0aHJlZSBmb3VyIGZpdmUgc2l4IiwiYWxpYXNlcyI6W119XSwic3BlZWNoUmVtb3ZlRmlsbGVyV29yZHMiOnRydWUsInNwZWVjaFNpbGVuY2VGaWx0ZXJpbmciOnRydWUsInNwZWVjaEhpbnRzIjpbIlNpZGUiLCJhIGIgYyBkIGUiXX0AAAAAAAAAPwAAAL8AAIA/AACAvwAAgD4=",
+      "type": "application/octet-stream",
+      "fake": {
+        "/api.elevenlabs.io/v1/speech-to-text": {
+          "body": {
+            "text": "ok"
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "text": "ok"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.elevenlabs.io/v1/speech-to-text",
+          "xi-api-key": "el-test-key",
+          "form": [
+            [
+              "model_id",
+              "scribe_v3"
+            ],
+            [
+              "language_code",
+              "ja"
+            ],
+            [
+              "keyterms",
+              "Side"
+            ],
+            [
+              "keyterms",
+              "a b c d e"
+            ],
+            [
+              "tag_audio_events",
+              "false"
+            ],
+            [
+              "file",
+              {
+                "filename": "dictation.wav",
+                "type": "audio/wav",
+                "base64": "UklGRjAAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQwAAAAAAABAAMD/fwCAACA="
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "elevenlabs plain",
+      "method": "POST",
+      "path": "/api/voice/cloud/elevenlabs/transcribe",
+      "base64": "jgAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAAAAAAPwAAAL8AAIA/AACAvwAAgD4=",
+      "type": "application/octet-stream",
+      "fake": {
+        "/api.elevenlabs.io/v1/speech-to-text": {
+          "body": {
+            "text": "ok"
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "text": "ok"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.elevenlabs.io/v1/speech-to-text",
+          "xi-api-key": "el-test-key",
+          "form": [
+            [
+              "model_id",
+              "scribe_v3"
+            ],
+            [
+              "tag_audio_events",
+              "false"
+            ],
+            [
+              "file",
+              {
+                "filename": "dictation.wav",
+                "type": "audio/wav",
+                "base64": "UklGRjAAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQwAAAAAAABAAMD/fwCAACA="
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "openai m4a",
+      "method": "POST",
+      "path": "/api/voice/cloud/openai/transcribe",
+      "base64": "jgAAQHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAYZnR5cE00QSAAAAAAAAAAAAAAAAA=",
+      "type": "application/octet-stream",
+      "fake": {
+        "/api.openai.com/v1/audio/transcriptions": {
+          "body": {
+            "text": "m4a"
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "text": "m4a"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.openai.com/v1/audio/transcriptions",
+          "authorization": "Bearer sk-test-openai-key",
+          "form": [
+            [
+              "model",
+              "gpt-transcribe"
+            ],
+            [
+              "file",
+              {
+                "filename": "dictation.m4a",
+                "type": "audio/mp4",
+                "base64": "AAAAGGZ0eXBNNEEgAAAAAAAAAAAAAAAA"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "openrouter m4a",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/transcribe?model=openai%2Fwhisper-large-v3-turbo",
+      "base64": "jgAAQHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAYZnR5cE00QSAAAAAAAAAAAAAAAAA=",
+      "type": "application/octet-stream",
+      "fake": {
+        "/openrouter.ai/api/v1/audio/transcriptions": {
+          "body": {
+            "text": "m4a"
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "text": "m4a"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/openrouter.ai/api/v1/audio/transcriptions",
+          "authorization": "Bearer sk-or-test-key",
+          "json": {
+            "model": "openai/whisper-large-v3-turbo",
+            "input_audio": {
+              "data": "AAAAGGZ0eXBNNEEgAAAAAAAAAAAAAAAA",
+              "format": "m4a"
+            },
+            "provider": {
+              "zdr": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "openai false m4a",
+      "method": "POST",
+      "path": "/api/voice/cloud/openai/transcribe",
+      "base64": "jgAAQHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "type": "application/octet-stream",
+      "fake": {},
+      "answer": {
+        "status": 400,
+        "type": "application/json",
+        "body": {
+          "_tag": "EnvironmentRequestInvalidError",
+          "code": "invalid_request",
+          "reason": "invalid_audio",
+          "traceId": "<trace>"
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "openai short float",
+      "method": "POST",
+      "path": "/api/voice/cloud/openai/transcribe",
+      "base64": "jgAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAAAAA=",
+      "type": "application/octet-stream",
+      "fake": {},
+      "answer": {
+        "status": 400,
+        "type": "application/json",
+        "body": {
+          "_tag": "EnvironmentRequestInvalidError",
+          "code": "invalid_request",
+          "reason": "invalid_audio",
+          "traceId": "<trace>"
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "openai loud float",
+      "method": "POST",
+      "path": "/api/voice/cloud/openai/transcribe",
+      "base64": "jgAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAAAAAAQA==",
+      "type": "application/octet-stream",
+      "fake": {},
+      "answer": {
+        "status": 400,
+        "type": "application/json",
+        "body": {
+          "_tag": "EnvironmentRequestInvalidError",
+          "code": "invalid_request",
+          "reason": "invalid_audio",
+          "traceId": "<trace>"
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "openai answers 302",
+      "method": "POST",
+      "path": "/api/voice/cloud/openai/transcribe",
+      "base64": "jgAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAAAAAAPwAAAL8AAIA/AACAvwAAgD4=",
+      "type": "application/octet-stream",
+      "fake": {
+        "/api.openai.com/v1/audio/transcriptions": {
+          "status": 302,
+          "body": {
+            "error": "no"
+          },
+          "headers": {
+            "location": "/elsewhere"
+          }
+        }
+      },
+      "answer": {
+        "status": 422,
+        "type": "application/json",
+        "body": {
+          "_tag": "CloudSpeechError",
+          "provider": "openai",
+          "reason": "unavailable"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.openai.com/v1/audio/transcriptions",
+          "authorization": "Bearer sk-test-openai-key",
+          "form": [
+            [
+              "model",
+              "gpt-transcribe"
+            ],
+            [
+              "file",
+              {
+                "filename": "dictation.wav",
+                "type": "audio/wav",
+                "base64": "UklGRjAAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQwAAAAAAABAAMD/fwCAACA="
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "openai answers 400",
+      "method": "POST",
+      "path": "/api/voice/cloud/openai/transcribe",
+      "base64": "jgAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAAAAAAPwAAAL8AAIA/AACAvwAAgD4=",
+      "type": "application/octet-stream",
+      "fake": {
+        "/api.openai.com/v1/audio/transcriptions": {
+          "status": 400,
+          "body": {
+            "error": "no"
+          },
+          "headers": {}
+        }
+      },
+      "answer": {
+        "status": 422,
+        "type": "application/json",
+        "body": {
+          "_tag": "CloudSpeechError",
+          "provider": "openai",
+          "reason": "unavailable"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.openai.com/v1/audio/transcriptions",
+          "authorization": "Bearer sk-test-openai-key",
+          "form": [
+            [
+              "model",
+              "gpt-transcribe"
+            ],
+            [
+              "file",
+              {
+                "filename": "dictation.wav",
+                "type": "audio/wav",
+                "base64": "UklGRjAAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQwAAAAAAABAAMD/fwCAACA="
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "openai answers 401",
+      "method": "POST",
+      "path": "/api/voice/cloud/openai/transcribe",
+      "base64": "jgAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAAAAAAPwAAAL8AAIA/AACAvwAAgD4=",
+      "type": "application/octet-stream",
+      "fake": {
+        "/api.openai.com/v1/audio/transcriptions": {
+          "status": 401,
+          "body": {
+            "error": "no"
+          },
+          "headers": {}
+        }
+      },
+      "answer": {
+        "status": 422,
+        "type": "application/json",
+        "body": {
+          "_tag": "CloudSpeechError",
+          "provider": "openai",
+          "reason": "rejected-key"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.openai.com/v1/audio/transcriptions",
+          "authorization": "Bearer sk-test-openai-key",
+          "form": [
+            [
+              "model",
+              "gpt-transcribe"
+            ],
+            [
+              "file",
+              {
+                "filename": "dictation.wav",
+                "type": "audio/wav",
+                "base64": "UklGRjAAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQwAAAAAAABAAMD/fwCAACA="
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "openai answers 402",
+      "method": "POST",
+      "path": "/api/voice/cloud/openai/transcribe",
+      "base64": "jgAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAAAAAAPwAAAL8AAIA/AACAvwAAgD4=",
+      "type": "application/octet-stream",
+      "fake": {
+        "/api.openai.com/v1/audio/transcriptions": {
+          "status": 402,
+          "body": {
+            "error": "no"
+          },
+          "headers": {}
+        }
+      },
+      "answer": {
+        "status": 422,
+        "type": "application/json",
+        "body": {
+          "_tag": "CloudSpeechError",
+          "provider": "openai",
+          "reason": "rejected-key"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.openai.com/v1/audio/transcriptions",
+          "authorization": "Bearer sk-test-openai-key",
+          "form": [
+            [
+              "model",
+              "gpt-transcribe"
+            ],
+            [
+              "file",
+              {
+                "filename": "dictation.wav",
+                "type": "audio/wav",
+                "base64": "UklGRjAAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQwAAAAAAABAAMD/fwCAACA="
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "openai answers 403",
+      "method": "POST",
+      "path": "/api/voice/cloud/openai/transcribe",
+      "base64": "jgAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAAAAAAPwAAAL8AAIA/AACAvwAAgD4=",
+      "type": "application/octet-stream",
+      "fake": {
+        "/api.openai.com/v1/audio/transcriptions": {
+          "status": 403,
+          "body": {
+            "error": "no"
+          },
+          "headers": {}
+        }
+      },
+      "answer": {
+        "status": 422,
+        "type": "application/json",
+        "body": {
+          "_tag": "CloudSpeechError",
+          "provider": "openai",
+          "reason": "rejected-key"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.openai.com/v1/audio/transcriptions",
+          "authorization": "Bearer sk-test-openai-key",
+          "form": [
+            [
+              "model",
+              "gpt-transcribe"
+            ],
+            [
+              "file",
+              {
+                "filename": "dictation.wav",
+                "type": "audio/wav",
+                "base64": "UklGRjAAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQwAAAAAAABAAMD/fwCAACA="
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "openai answers 404",
+      "method": "POST",
+      "path": "/api/voice/cloud/openai/transcribe",
+      "base64": "jgAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAAAAAAPwAAAL8AAIA/AACAvwAAgD4=",
+      "type": "application/octet-stream",
+      "fake": {
+        "/api.openai.com/v1/audio/transcriptions": {
+          "status": 404,
+          "body": {
+            "error": "no"
+          },
+          "headers": {}
+        }
+      },
+      "answer": {
+        "status": 422,
+        "type": "application/json",
+        "body": {
+          "_tag": "CloudSpeechError",
+          "provider": "openai",
+          "reason": "unavailable"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.openai.com/v1/audio/transcriptions",
+          "authorization": "Bearer sk-test-openai-key",
+          "form": [
+            [
+              "model",
+              "gpt-transcribe"
+            ],
+            [
+              "file",
+              {
+                "filename": "dictation.wav",
+                "type": "audio/wav",
+                "base64": "UklGRjAAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQwAAAAAAABAAMD/fwCAACA="
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "openai answers 429",
+      "method": "POST",
+      "path": "/api/voice/cloud/openai/transcribe",
+      "base64": "jgAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAAAAAAPwAAAL8AAIA/AACAvwAAgD4=",
+      "type": "application/octet-stream",
+      "fake": {
+        "/api.openai.com/v1/audio/transcriptions": {
+          "status": 429,
+          "body": {
+            "error": "no"
+          },
+          "headers": {}
+        }
+      },
+      "answer": {
+        "status": 422,
+        "type": "application/json",
+        "body": {
+          "_tag": "CloudSpeechError",
+          "provider": "openai",
+          "reason": "rate-limit"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.openai.com/v1/audio/transcriptions",
+          "authorization": "Bearer sk-test-openai-key",
+          "form": [
+            [
+              "model",
+              "gpt-transcribe"
+            ],
+            [
+              "file",
+              {
+                "filename": "dictation.wav",
+                "type": "audio/wav",
+                "base64": "UklGRjAAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQwAAAAAAABAAMD/fwCAACA="
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "openai answers 500",
+      "method": "POST",
+      "path": "/api/voice/cloud/openai/transcribe",
+      "base64": "jgAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAAAAAAPwAAAL8AAIA/AACAvwAAgD4=",
+      "type": "application/octet-stream",
+      "fake": {
+        "/api.openai.com/v1/audio/transcriptions": {
+          "status": 500,
+          "body": {
+            "error": "no"
+          },
+          "headers": {}
+        }
+      },
+      "answer": {
+        "status": 422,
+        "type": "application/json",
+        "body": {
+          "_tag": "CloudSpeechError",
+          "provider": "openai",
+          "reason": "unavailable"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.openai.com/v1/audio/transcriptions",
+          "authorization": "Bearer sk-test-openai-key",
+          "form": [
+            [
+              "model",
+              "gpt-transcribe"
+            ],
+            [
+              "file",
+              {
+                "filename": "dictation.wav",
+                "type": "audio/wav",
+                "base64": "UklGRjAAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQwAAAAAAABAAMD/fwCAACA="
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "openai answers nonsense",
+      "method": "POST",
+      "path": "/api/voice/cloud/openai/transcribe",
+      "base64": "jgAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAAAAAAPwAAAL8AAIA/AACAvwAAgD4=",
+      "type": "application/octet-stream",
+      "fake": {
+        "/api.openai.com/v1/audio/transcriptions": {
+          "body": {
+            "words": []
+          }
+        }
+      },
+      "answer": {
+        "status": 422,
+        "type": "application/json",
+        "body": {
+          "_tag": "CloudSpeechError",
+          "provider": "openai",
+          "reason": "unavailable"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.openai.com/v1/audio/transcriptions",
+          "authorization": "Bearer sk-test-openai-key",
+          "form": [
+            [
+              "model",
+              "gpt-transcribe"
+            ],
+            [
+              "file",
+              {
+                "filename": "dictation.wav",
+                "type": "audio/wav",
+                "base64": "UklGRjAAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQwAAAAAAABAAMD/fwCAACA="
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "openrouter answers 404",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/transcribe?model=openai%2Fwhisper-large-v3-turbo",
+      "base64": "jgAAAHsic3BlZWNoTGFuZ3VhZ2UiOiJhdXRvIiwic3BlZWNoVHJhbnNsYXRlVG9FbmdsaXNoIjpmYWxzZSwic3BlZWNoQ3VzdG9tV29yZHMiOltdLCJzcGVlY2hSZW1vdmVGaWxsZXJXb3JkcyI6dHJ1ZSwic3BlZWNoU2lsZW5jZUZpbHRlcmluZyI6dHJ1ZX0AAAAAAAAAPwAAAL8AAIA/AACAvwAAgD4=",
+      "type": "application/octet-stream",
+      "fake": {
+        "/openrouter.ai/api/v1/audio/transcriptions": {
+          "status": 404,
+          "body": {}
+        }
+      },
+      "answer": {
+        "status": 422,
+        "type": "application/json",
+        "body": {
+          "_tag": "CloudSpeechError",
+          "provider": "openrouter",
+          "reason": "model-unavailable"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/openrouter.ai/api/v1/audio/transcriptions",
+          "authorization": "Bearer sk-or-test-key",
+          "json": {
+            "model": "openai/whisper-large-v3-turbo",
+            "input_audio": {
+              "data": "UklGRjAAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQwAAAAAAABAAMD/fwCAACA=",
+              "format": "wav"
+            },
+            "provider": {
+              "zdr": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "xai catalog refused",
       "method": "GET",
-      "url": "/openrouter.ai/api/v1/models?output_modalities=transcription&zdr=true"
+      "path": "/api/voice/synthesis/xai/models",
+      "fake": {
+        "/api.x.ai/v1/tts/voices": {
+          "status": 401,
+          "body": {}
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "defaultModel": "grok-tts",
+          "apiKeyProvider": "xai",
+          "supportsModelSelection": true,
+          "supportsVoiceSelection": true,
+          "speedAppliedByProvider": true,
+          "wordTimingModel": {
+            "state": "downloadable",
+            "size": 254251625
+          },
+          "error": "Grok TTS could not generate speech. Try again later.",
+          "models": []
+        }
+      },
+      "sent": [
+        {
+          "method": "GET",
+          "url": "/api.x.ai/v1/tts/voices",
+          "authorization": "Bearer xai-test-key"
+        }
+      ]
+    },
+    {
+      "name": "xai catalog",
+      "method": "GET",
+      "path": "/api/voice/synthesis/xai/models",
+      "fake": {
+        "/api.x.ai/v1/tts/voices": {
+          "body": {
+            "voices": [
+              {
+                "voice_id": "eve"
+              },
+              {
+                "voice_id": "ara"
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "defaultModel": "grok-tts",
+          "apiKeyProvider": "xai",
+          "supportsModelSelection": true,
+          "supportsVoiceSelection": true,
+          "speedAppliedByProvider": true,
+          "wordTimingModel": {
+            "state": "downloadable",
+            "size": 254251625
+          },
+          "models": [
+            {
+              "id": "grok-tts",
+              "name": "Grok TTS",
+              "voices": [
+                "eve",
+                "ara"
+              ]
+            }
+          ]
+        }
+      },
+      "sent": [
+        {
+          "method": "GET",
+          "url": "/api.x.ai/v1/tts/voices",
+          "authorization": "Bearer xai-test-key"
+        }
+      ]
+    },
+    {
+      "name": "elevenlabs catalog busy",
+      "method": "GET",
+      "path": "/api/voice/synthesis/elevenlabs/models",
+      "fake": {
+        "/api.elevenlabs.io/v1/models": {
+          "status": 429,
+          "body": {}
+        },
+        "/api.elevenlabs.io/v2/voices?page_size=100": {
+          "status": 429,
+          "body": {}
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "defaultModel": "eleven_multilingual_v2",
+          "apiKeyProvider": "elevenlabs",
+          "supportsModelSelection": true,
+          "supportsVoiceSelection": true,
+          "speedAppliedByProvider": false,
+          "wordTimings": "provider",
+          "error": "ElevenLabs reached a usage limit. Try again later.",
+          "models": []
+        }
+      },
+      "sent": [
+        {
+          "method": "GET",
+          "url": "/api.elevenlabs.io/v1/models",
+          "xi-api-key": "el-test-key"
+        }
+      ]
+    },
+    {
+      "name": "elevenlabs catalog",
+      "method": "GET",
+      "path": "/api/voice/synthesis/elevenlabs/models",
+      "fake": {
+        "/api.elevenlabs.io/v1/models": {
+          "body": [
+            {
+              "model_id": "eleven_multilingual_v2",
+              "name": "Multilingual v2"
+            },
+            {
+              "model_id": "eleven_english_sts",
+              "can_do_text_to_speech": false
+            },
+            {
+              "model_id": "eleven_v4",
+              "name": ""
+            }
+          ]
+        },
+        "/api.elevenlabs.io/v2/voices?page_size=100": {
+          "body": {
+            "voices": [
+              {
+                "voice_id": "v1",
+                "name": "George"
+              },
+              {
+                "voice_id": "v2",
+                "name": "Aria"
+              }
+            ]
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "defaultModel": "eleven_multilingual_v2",
+          "apiKeyProvider": "elevenlabs",
+          "supportsModelSelection": true,
+          "supportsVoiceSelection": true,
+          "speedAppliedByProvider": false,
+          "wordTimings": "provider",
+          "models": [
+            {
+              "id": "eleven_multilingual_v2",
+              "name": "Multilingual v2",
+              "voices": [
+                "v1",
+                "v2"
+              ],
+              "voiceNames": {
+                "v1": "George",
+                "v2": "Aria"
+              }
+            },
+            {
+              "id": "eleven_v4",
+              "name": "eleven_v4",
+              "voices": [
+                "v1",
+                "v2"
+              ],
+              "voiceNames": {
+                "v1": "George",
+                "v2": "Aria"
+              }
+            }
+          ]
+        }
+      },
+      "sent": [
+        {
+          "method": "GET",
+          "url": "/api.elevenlabs.io/v1/models",
+          "xi-api-key": "el-test-key"
+        },
+        {
+          "method": "GET",
+          "url": "/api.elevenlabs.io/v2/voices?page_size=100",
+          "xi-api-key": "el-test-key"
+        }
+      ]
+    },
+    {
+      "name": "openrouter catalog",
+      "method": "GET",
+      "path": "/api/voice/synthesis/openrouter/models",
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "defaultModel": "qwen/qwen-audio-3.0-tts-flash",
+          "apiKeyProvider": "openrouter",
+          "supportsModelSelection": true,
+          "supportsVoiceSelection": true,
+          "speedAppliedByProvider": false,
+          "wordTimingModel": {
+            "state": "downloadable",
+            "size": 254251625
+          },
+          "models": [
+            {
+              "id": "qwen/qwen-audio-3.0-tts-flash",
+              "name": "Qwen TTS Flash",
+              "voices": [
+                "Cherry",
+                "Ethan"
+              ]
+            },
+            {
+              "id": "openai/gpt-4o-mini-tts",
+              "name": "openai/gpt-4o-mini-tts",
+              "voices": []
+            }
+          ]
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "xai reads",
+      "method": "POST",
+      "path": "/api/voice/synthesis/xai/stream",
+      "body": "{\"text\":\"Hello there.\",\"model\":\"\",\"voice\":\"\",\"speed\":1.2,\"language\":\"auto\"}",
+      "type": "application/json",
+      "fake": {
+        "/api.x.ai/v1/tts": {
+          "base64": "QB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH8DgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwOBAH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4EAfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB/A4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH8DgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwOBAH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4EAfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB/A4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH8DgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwOBAH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4EAfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB/A4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH8DgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwOBAH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4EAfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB/A4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH8DgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwOBAH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4EAfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB/A4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH8DgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwOBAH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4EAfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB/A4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH8DgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwOBAH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4EAfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB/A4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH8DgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwOBAH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4EAfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB/A4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDg",
+          "type": "audio/pcm"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "token": "<token>"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.x.ai/v1/tts",
+          "authorization": "Bearer xai-test-key",
+          "json": {
+            "text": "Hello there.",
+            "voice_id": "eve",
+            "language": "auto",
+            "speed": 1.2,
+            "output_format": {
+              "codec": "pcm",
+              "sample_rate": 24000
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "xai audio",
+      "method": "GET",
+      "path": "/api/voice/synthesis/audio?token=<token>",
+      "answer": {
+        "status": 200,
+        "type": "audio/mpeg",
+        "cache": "no-store, no-transform",
+        "base64": "//NkxAAZcFa9d0kYAAHBI0m5BWKyduiAKChA3/4Q80ZIgYORAD4Pg+fqBAEDmXB8PcoD5/ggCBzWD4P8oCAPvwcBA5wfB9+oEDnWDgIZQHwfP6gQBB2XB/ygPn8oCAIHMuD4P8QBh+sHAQdrB8H+UBA4QTEFNRQMACQgABAAAAAAAAAAAAAAAAAAAAAAAAAA//NkxAAgA4MaX5SQAuBwOBwOBwOBwOBwOBwAFwACfE5UAVNtPRnwbAasBuSqJu/BZROSy96+Ao5FYzoXOf+ZxTBORsY//iKC2sdFmjC//6QuMpLI8SmaqKP//4sxJQ1iK1mIwUTImf///x6qHGVaIyhflAfTrI4iP////+yyNHqomytOkDNaI5CpkSrLTEFN//NkxAAeHBa0AdloAN7xuR41dQdC4strU1Nr/6o8BhYGi3f/8bvDoJIEsbJfxihNjZL+dHIHEkij+ViCmrf0ikLVH/MhN0W/qJIbUv2oieJP/WPo3Jf6IwiT/5NIKP+kOdH/UPxRb/SHmj/ys2f/RKCX/JqT/6yw1/5OM/+ovHv+ZF/1gymIKaigYAEhAACA//NkxAAfDD6gINzbDBbwrxBLcySfAyu4kbp6SV587ZWkEQcJh7HL/5ftR4hJHY3r/ZyIA9pLP+s4DRQyS6P0y0BIx//RA1hSv/lYF0n/x3hGOfvUEH/4+hr/8Iv7/F0Vvr8Jx/4qFH/xEPX+wjyh/4Xpv+NInH/UFuP/8yFN/9YfV/9MUn/rIBUmIKaigAAA//NkxAAfTBawAVloALedx2C+hsaCY7/369PX5+5WgjCoEP2MOf+q1gkwWQIwXG9eLAE7JdN/2BvDIar6ycD4yv0zMNJ7/UXA3U/8zE3HRL9kC+HKQb+pAW6f+sYim/ysjK/rcebf6A0Lf+tMcyH+gP5AQ/4nqb/6x0b/jWr/mZC/6h6H/+TzJuoNpiCmooAA//NkxAAfW4qkAZqIACJCb+ZDVP/j0Zh1Sr/uOYw/Zy/xjSQFOWiZcAyh4S8XNXws8Leong/X/0ky4QE8YatX4rUnHMBCxJq//zMQFLrEcLNKijD1f/xcxuo+QGsuEyxgRX+rV//VODnJqMxcpdkcQFBRwc7/1f//9NSZFWWYF2YF1KcIMuWSCl2RyYgpqKAA//NkxAAAAANIAcAAAExBTUUDAAkIAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "sent": []
+    },
+    {
+      "name": "xai timings",
+      "method": "POST",
+      "path": "/api/voice/synthesis/timings",
+      "body": "{\"token\":\"<token>\",\"after\":0,\"levelsAfter\":0}",
+      "type": "application/json",
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "words": [],
+          "levels": [
+            {
+              "seconds": 0.071,
+              "level": 1
+            },
+            {
+              "seconds": 0.121,
+              "level": 1
+            }
+          ],
+          "done": true,
+          "durationSeconds": 0.16799999999999998
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "xai limited",
+      "method": "POST",
+      "path": "/api/voice/synthesis/xai/stream",
+      "body": "{\"text\":\"Hello there.\",\"model\":\"\",\"voice\":\"\",\"speed\":1,\"language\":\"auto\"}",
+      "type": "application/json",
+      "fake": {
+        "/api.x.ai/v1/tts": {
+          "status": 429,
+          "body": {}
+        }
+      },
+      "answer": {
+        "status": 422,
+        "type": "application/json",
+        "body": {
+          "_tag": "SpeechSynthesisError",
+          "provider": "xai",
+          "reason": "rate-limit"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.x.ai/v1/tts",
+          "authorization": "Bearer xai-test-key",
+          "json": {
+            "text": "Hello there.",
+            "voice_id": "eve",
+            "language": "auto",
+            "speed": 1,
+            "output_format": {
+              "codec": "pcm",
+              "sample_rate": 24000
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "xai refused",
+      "method": "POST",
+      "path": "/api/voice/synthesis/xai/stream",
+      "body": "{\"text\":\"Hello there.\",\"model\":\"\",\"voice\":\"\",\"speed\":1,\"language\":\"auto\"}",
+      "type": "application/json",
+      "fake": {
+        "/api.x.ai/v1/tts": {
+          "status": 403,
+          "body": {}
+        }
+      },
+      "answer": {
+        "status": 422,
+        "type": "application/json",
+        "body": {
+          "_tag": "SpeechSynthesisError",
+          "provider": "xai",
+          "reason": "rejected-key"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.x.ai/v1/tts",
+          "authorization": "Bearer xai-test-key",
+          "json": {
+            "text": "Hello there.",
+            "voice_id": "eve",
+            "language": "auto",
+            "speed": 1,
+            "output_format": {
+              "codec": "pcm",
+              "sample_rate": 24000
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "xai silent",
+      "method": "POST",
+      "path": "/api/voice/synthesis/xai/stream",
+      "body": "{\"text\":\"Hello there.\",\"model\":\"\",\"voice\":\"\",\"speed\":1,\"language\":\"auto\"}",
+      "type": "application/json",
+      "fake": {
+        "/api.x.ai/v1/tts": {
+          "base64": "",
+          "type": "audio/pcm"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "token": "<token>"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.x.ai/v1/tts",
+          "authorization": "Bearer xai-test-key",
+          "json": {
+            "text": "Hello there.",
+            "voice_id": "eve",
+            "language": "auto",
+            "speed": 1,
+            "output_format": {
+              "codec": "pcm",
+              "sample_rate": 24000
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "elevenlabs reads",
+      "method": "POST",
+      "path": "/api/voice/synthesis/elevenlabs/stream",
+      "body": "{\"text\":\"Hi 😀 there.\",\"model\":\"\",\"voice\":\"\",\"speed\":1,\"language\":\"auto\"}",
+      "type": "application/json",
+      "fake": {
+        "/api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb/stream/with-timestamps?output_format=mp3_44100_64": {
+          "type": "application/x-ndjson",
+          "body": "{\"audio_base64\":\"//tQxAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/7UMQCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/+1DEAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"alignment\":{\"characters\":[\"H\",\"i\",\" \",\"😀\",\" \"],\"character_start_times_seconds\":[0,0.01,0.02,0.03,0.04],\"character_end_times_seconds\":[0.01,0.02,0.03,0.04,0.05]}}\n\n{\"audio_base64\":\"//tQxAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/7UMQFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/+1DEBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"alignment\":{\"characters\":[\"t\",\"h\",\"e\",\"r\",\"e\",\".\"],\"character_start_times_seconds\":[0.06,0.06999999999999999,0.08,0.09,0.1,0.11],\"character_end_times_seconds\":[0.06999999999999999,0.08,0.09,0.1,0.11,0.12]}}\n{\"audio_base64\":null}\n"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "token": "<token>"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb/stream/with-timestamps?output_format=mp3_44100_64",
+          "xi-api-key": "el-test-key",
+          "json": {
+            "text": "Hi 😀 there.",
+            "model_id": "eleven_multilingual_v2"
+          }
+        }
+      ]
+    },
+    {
+      "name": "elevenlabs audio",
+      "method": "GET",
+      "path": "/api/voice/synthesis/audio?token=<token>",
+      "answer": {
+        "status": 200,
+        "type": "audio/mpeg",
+        "cache": "no-store, no-transform",
+        "base64": "//tQxAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/7UMQCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/+1DEAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//tQxAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/7UMQFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/+1DEBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "sent": []
+    },
+    {
+      "name": "elevenlabs timings",
+      "method": "POST",
+      "path": "/api/voice/synthesis/timings",
+      "body": "{\"token\":\"<token>\",\"after\":0}",
+      "type": "application/json",
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "words": [
+            {
+              "start": 0,
+              "end": 2,
+              "startSeconds": 0,
+              "endSeconds": 0.02
+            },
+            {
+              "start": 3,
+              "end": 5,
+              "startSeconds": 0.03,
+              "endSeconds": 0.04
+            },
+            {
+              "start": 6,
+              "end": 12,
+              "startSeconds": 0.06,
+              "endSeconds": 0.12
+            }
+          ],
+          "done": true,
+          "durationSeconds": 0.15673469387755104
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "elevenlabs timings after one",
+      "method": "POST",
+      "path": "/api/voice/synthesis/timings",
+      "body": "{\"token\":\"<token>\",\"after\":1}",
+      "type": "application/json",
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "words": [
+            {
+              "start": 3,
+              "end": 5,
+              "startSeconds": 0.03,
+              "endSeconds": 0.04
+            },
+            {
+              "start": 6,
+              "end": 12,
+              "startSeconds": 0.06,
+              "endSeconds": 0.12
+            }
+          ],
+          "done": true,
+          "durationSeconds": 0.15673469387755104
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "elevenlabs audio from a time",
+      "method": "GET",
+      "path": "/api/voice/synthesis/audio?token=<token>&at=0.06",
+      "answer": {
+        "status": 200,
+        "type": "audio/mpeg",
+        "cache": "no-store, no-transform",
+        "base64": "//tQxAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/7UMQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/+1DEBQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//tQxAYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+      },
+      "sent": []
+    },
+    {
+      "name": "elevenlabs audio from past its end",
+      "method": "GET",
+      "path": "/api/voice/synthesis/audio?token=<token>&at=60",
+      "answer": {
+        "status": 404,
+        "type": "",
+        "body": ""
+      },
+      "sent": []
+    },
+    {
+      "name": "elevenlabs from a word",
+      "method": "POST",
+      "path": "/api/voice/synthesis/elevenlabs/stream",
+      "body": "{\"text\":\"Hi 😀 there.\",\"model\":\"\",\"voice\":\"\",\"speed\":1,\"language\":\"auto\",\"from\":6}",
+      "type": "application/json",
+      "fake": {
+        "/api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb/stream/with-timestamps?output_format=mp3_44100_64": {
+          "type": "application/x-ndjson",
+          "body": "{\"audio_base64\":\"//tQxAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/7UMQCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/+1DEAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"alignment\":{\"characters\":[\"H\",\"i\",\" \",\"😀\",\" \"],\"character_start_times_seconds\":[0,0.01,0.02,0.03,0.04],\"character_end_times_seconds\":[0.01,0.02,0.03,0.04,0.05]}}\n\n{\"audio_base64\":\"//tQxAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/7UMQFAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/+1DEBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"alignment\":{\"characters\":[\"t\",\"h\",\"e\",\"r\",\"e\",\".\"],\"character_start_times_seconds\":[0.06,0.06999999999999999,0.08,0.09,0.1,0.11],\"character_end_times_seconds\":[0.06999999999999999,0.08,0.09,0.1,0.11,0.12]}}\n{\"audio_base64\":null}\n"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "token": "<token>"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/api.elevenlabs.io/v1/text-to-speech/JBFqnCBsd6RMkjVDRZzb/stream/with-timestamps?output_format=mp3_44100_64",
+          "xi-api-key": "el-test-key",
+          "json": {
+            "text": "Hi 😀 there.",
+            "model_id": "eleven_multilingual_v2"
+          }
+        }
+      ]
+    },
+    {
+      "name": "elevenlabs audio from the word",
+      "method": "GET",
+      "path": "/api/voice/synthesis/audio?token=<token>",
+      "answer": {
+        "status": 200,
+        "type": "audio/mpeg",
+        "cache": "no-store, no-transform",
+        "base64": "//tQxAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/7UMQEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/+1DEBQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//tQxAYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+      },
+      "sent": []
+    },
+    {
+      "name": "elevenlabs timings from the word",
+      "method": "POST",
+      "path": "/api/voice/synthesis/timings",
+      "body": "{\"token\":\"<token>\",\"after\":0}",
+      "type": "application/json",
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "words": [
+            {
+              "start": 6,
+              "end": 12,
+              "startSeconds": 0.008,
+              "endSeconds": 0.068
+            }
+          ],
+          "done": true,
+          "durationSeconds": 0.10448979591836735
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "openrouter reads",
+      "method": "POST",
+      "path": "/api/voice/synthesis/openrouter/stream",
+      "body": "{\"text\":\"Hello there.\",\"model\":\"qwen/qwen-audio-3.0-tts-flash\",\"voice\":\"\",\"speed\":1,\"language\":\"auto\"}",
+      "type": "application/json",
+      "fake": {
+        "/openrouter.ai/api/v1/audio/speech": {
+          "base64": "//tQxAkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/7UMQKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/+1DECwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//tQxAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+          "type": "audio/mpeg"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "token": "<token>"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/openrouter.ai/api/v1/audio/speech",
+          "authorization": "Bearer sk-or-test-key",
+          "json": {
+            "input": "Hello there.",
+            "model": "qwen/qwen-audio-3.0-tts-flash",
+            "voice": "Cherry",
+            "response_format": "pcm"
+          }
+        }
+      ]
+    },
+    {
+      "name": "openrouter audio",
+      "method": "GET",
+      "path": "/api/voice/synthesis/audio?token=<token>",
+      "answer": {
+        "status": 200,
+        "type": "audio/mpeg",
+        "cache": "no-store, no-transform",
+        "base64": "//tQxAkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/7UMQKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/+1DECwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//tQxAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+      },
+      "sent": []
+    },
+    {
+      "name": "openrouter timings",
+      "method": "POST",
+      "path": "/api/voice/synthesis/timings",
+      "body": "{\"token\":\"<token>\",\"after\":0}",
+      "type": "application/json",
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "words": [],
+          "done": true,
+          "durationSeconds": 0.10448979591836735
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "openrouter reads PCM",
+      "method": "POST",
+      "path": "/api/voice/synthesis/openrouter/stream",
+      "body": "{\"text\":\"Hello there.\",\"model\":\"openai/gpt-4o-mini-tts\",\"voice\":\"\",\"speed\":1,\"language\":\"auto\"}",
+      "type": "application/json",
+      "fake": {
+        "/openrouter.ai/api/v1/audio/speech": {
+          "base64": "QB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH8DgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwOBAH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4EAfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB/A4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH8DgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwOBAH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4EAfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB/A4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH8DgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwOBAH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4EAfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB/A4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH8DgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwOBAH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4EAfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB/A4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH8DgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwOBAH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4EAfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB/A4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH8DgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwOBAH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4EAfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB/A4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH8DgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwOBAH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4EAfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB/A4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH8DgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwOBAH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4EAfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB9AH0AfQB/A4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDgwODA4MDg",
+          "type": "audio/pcm;rate=24000;channels=1"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "token": "<token>"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/openrouter.ai/api/v1/audio/speech",
+          "authorization": "Bearer sk-or-test-key",
+          "json": {
+            "input": "Hello there.",
+            "model": "openai/gpt-4o-mini-tts",
+            "response_format": "pcm"
+          }
+        }
+      ]
+    },
+    {
+      "name": "openrouter PCM timings",
+      "method": "POST",
+      "path": "/api/voice/synthesis/timings",
+      "body": "{\"token\":\"<token>\",\"after\":0}",
+      "type": "application/json",
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "words": [],
+          "done": true,
+          "durationSeconds": 0.16799999999999998
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "a long text",
+      "method": "POST",
+      "path": "/api/voice/synthesis/openrouter/stream",
+      "body": "{\"text\":\"A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read.\\nAnother one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer!\",\"model\":\"openai/gpt-4o-mini-tts\",\"voice\":\"alloy\",\"speed\":1,\"language\":\"auto\"}",
+      "type": "application/json",
+      "fake": {
+        "/openrouter.ai/api/v1/audio/speech": {
+          "base64": "//tQxAkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/7UMQKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/+1DECwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//tQxAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+          "type": "audio/mpeg"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "token": "<token>"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/openrouter.ai/api/v1/audio/speech",
+          "authorization": "Bearer sk-or-test-key",
+          "json": {
+            "input": "A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read.",
+            "model": "openai/gpt-4o-mini-tts",
+            "voice": "alloy",
+            "response_format": "pcm"
+          }
+        },
+        {
+          "method": "POST",
+          "url": "/openrouter.ai/api/v1/audio/speech",
+          "authorization": "Bearer sk-or-test-key",
+          "json": {
+            "input": "A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read. A sentence to read.\nAnother one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer!",
+            "model": "openai/gpt-4o-mini-tts",
+            "voice": "alloy",
+            "response_format": "pcm"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a long text's audio",
+      "method": "GET",
+      "path": "/api/voice/synthesis/audio?token=<token>",
+      "fake": {
+        "/openrouter.ai/api/v1/audio/speech": {
+          "base64": "//tQxAkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/7UMQKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/+1DECwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//tQxAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+          "type": "audio/mpeg"
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "audio/mpeg",
+        "cache": "no-store, no-transform",
+        "base64": "//tQxAkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/7UMQKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/+1DECwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//tQxAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/7UMQJAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/+1DECgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//tQxAsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/7UMQMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/+1DECQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//tQxAoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/7UMQLAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/+1DEDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/openrouter.ai/api/v1/audio/speech",
+          "authorization": "Bearer sk-or-test-key",
+          "json": {
+            "input": "Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer! Another one, longer!",
+            "model": "openai/gpt-4o-mini-tts",
+            "voice": "alloy",
+            "response_format": "pcm"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a long text's timings",
+      "method": "POST",
+      "path": "/api/voice/synthesis/timings",
+      "body": "{\"token\":\"<token>\",\"after\":0}",
+      "type": "application/json",
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "words": [],
+          "done": true,
+          "durationSeconds": 0.313469387755102
+        }
+      },
+      "sent": []
     }
   ]
 }

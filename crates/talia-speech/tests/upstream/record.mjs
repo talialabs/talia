@@ -20,22 +20,44 @@ const freePort = () =>
     });
   });
 
+/** A request as a provider got it: who asks, and what. A form is read into its fields. */
+async function received(request, body) {
+  const type = request.headers["content-type"] ?? "";
+  const got = { method: request.method, url: request.url };
+  for (const name of ["authorization", "xi-api-key"])
+    if (request.headers[name]) got[name] = request.headers[name];
+  if (type.startsWith("multipart/form-data")) {
+    const form = await new Response(body, { headers: { "content-type": type } }).formData();
+    got.form = [];
+    for (const [name, value] of form.entries()) {
+      if (typeof value === "string") got.form.push([name, value]);
+      else {
+        const bytes = Buffer.from(await value.arrayBuffer()).toString("base64");
+        got.form.push([name, { filename: value.name, type: value.type, base64: bytes }]);
+      }
+    }
+  } else if (body.length) got.json = JSON.parse(body);
+  return got;
+}
+
 // The providers, in one: a catalog for each public list, a refusal otherwise.
+// `fake` holds a step's own answers, by path.
 const seen = [];
-let next;
+let fake = {};
 const provider = createHttp((request, response) => {
   const chunks = [];
   request.on("data", (chunk) => chunks.push(chunk));
-  request.on("end", () => {
-    seen.push({ method: request.method, url: request.url });
-    const answer = next ?? catalogs[request.url];
-    next = undefined;
+  request.on("end", async () => {
+    seen.push(await received(request, Buffer.concat(chunks)));
+    const answer = fake[request.url] ?? catalogs[request.url];
     if (!answer) {
       response.writeHead(404).end();
       return;
     }
-    response.writeHead(answer.status ?? 200, { "content-type": answer.type ?? "application/json" });
-    response.end(typeof answer.body === "string" ? answer.body : JSON.stringify(answer.body));
+    const headers = { "content-type": answer.type ?? "application/json", ...answer.headers };
+    response.writeHead(answer.status ?? 200, headers);
+    if (answer.base64 !== undefined) response.end(Buffer.from(answer.base64, "base64"));
+    else response.end(typeof answer.body === "string" ? answer.body : JSON.stringify(answer.body));
   });
 });
 const catalogs = {
@@ -185,6 +207,10 @@ get("status without a login", "/api/voice/status", { anonymous: true });
 get("status read only", "/api/voice/status", { readOnly: true });
 post("acceleration read only", "/api/voice/acceleration", json({ acceleration: "cpu" }), { readOnly: true });
 
+const { cloudSteps } = await import("./record-cloud.mjs").then((module) =>
+  module.cloud({ json, binary, upload, OPTIONS, SILENCE, SYNTHESIS }),
+);
+
 const environment = await ready();
 const token = issue();
 const readOnly = issue("--scope", "orchestration:read");
@@ -199,15 +225,20 @@ const run = async (step) => {
     body: step.base64 ? Buffer.from(step.base64, "base64") : step.body,
     redirect: "manual",
   });
+  const type = response.headers.get("content-type")?.split(";")[0] ?? "";
+  if (type === "audio/mpeg") {
+    const bytes = Buffer.from(await response.arrayBuffer());
+    const cache = response.headers.get("cache-control");
+    return { status: response.status, type, cache, base64: bytes.toString("base64") };
+  }
   const text = await response.text();
   let body = text;
-  const type = response.headers.get("content-type")?.split(";")[0] ?? "";
   if (type === "application/json") body = JSON.parse(text);
   if (body && typeof body === "object" && "traceId" in body) body.traceId = "<trace>";
   return { status: response.status, type, body };
 };
 
-const recorded = { capabilities: {}, steps: [], socket: [] };
+const recorded = { capabilities: {}, steps: [], socket: [], cloud: [] };
 for (const key of ["voiceTranscription", "cloudVoiceTranscription", "voicePcm16", "voiceM4a"])
   recorded.capabilities[key] = environment.capabilities[key];
 for (const step of steps) recorded.steps.push({ ...step, answer: await run(step) });
@@ -247,7 +278,24 @@ const refused = await fetch(`${origin}/ws/voice`, {
   headers: { upgrade: "websocket", connection: "upgrade" },
 }).catch(() => undefined);
 recorded.socketWithoutTicket = refused?.status;
-recorded.provider = seen;
+// Speech through the providers, with keys that are none, against the fake one.
+let token_ = "";
+for (const step of cloudSteps) {
+  const fill = (text) => text?.replaceAll("<token>", token_);
+  fake = step.fake ?? {};
+  seen.length = 0;
+  // A stream that fails part of the way breaks off.
+  const answer = await run({ ...step, path: fill(step.path), body: fill(step.body) }).catch(
+    (error) => ({ broken: `${step.name}: ${error.cause?.code ?? error.message}` }),
+  );
+  if (answer.body?.token) {
+    token_ = answer.body.token;
+    answer.body.token = "<token>";
+  }
+  // Pieces of a long text are asked for two at a time, in no promised order.
+  recorded.cloud.push({ ...step, answer, sent: [...seen] });
+  fake = {};
+}
 
 writeFileSync(output, `${JSON.stringify(recorded, null, 2)}\n`);
 child.kill("SIGTERM");
