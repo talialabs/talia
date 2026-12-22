@@ -47,7 +47,7 @@ pub use api::{
 pub use background::Unmatched;
 pub use session::ClaudeEvents;
 pub use subagents::{SubagentEnd, SubagentToStop};
-pub use suggestion::can_suggest_prompt;
+pub use suggestion::{can_suggest_prompt, offerable};
 
 pub use output::call_tool_result;
 
