@@ -15,7 +15,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::emit::{Names, record};
 use super::requests::Grants;
-use super::{AcpAdapter, Configured, Ear, Shared, State, timer, turns};
+use super::{AcpAdapter, Configured, Ear, Shared, State, Undo, timer, turns};
 use crate::error::{AcpError, INVALID_PARAMS};
 use crate::flavor::Flavor;
 use crate::policy::Policy;
@@ -71,6 +71,9 @@ pub(super) async fn open(
         runtime: None,
         restart: false,
         active: None,
+        loading: None,
+        unprompted: None,
+        lost: None,
         configured: None,
         policy: policy_of(&input.runtime_policy),
         turn: None,
@@ -96,6 +99,8 @@ pub(super) async fn open(
         input,
         adapter,
     });
+    // Also when the caller gives the opening up.
+    let given_up = shared.ended.clone().drop_guard();
     tokio::spawn(timer(
         Arc::downgrade(&shared),
         Arc::clone(&shared.changed),
@@ -104,7 +109,7 @@ pub(super) async fn open(
     let native = shared.input.initial_native_thread_id.clone();
     let started = async {
         shared.launch().await?;
-        shared.activate(native.as_deref()).await?;
+        shared.begin(native.as_deref()).await?;
         let (selection, policy) = (&shared.input.model_selection, &shared.input.runtime_policy);
         shared.configure(selection, policy).await
     };
@@ -135,6 +140,7 @@ pub(super) async fn open(
         state.report_phase(None, out, now);
         opened
     });
+    given_up.disarm();
     Ok(OpenAdapterSession {
         runtime: Arc::new(turns::AcpSession::new(shared, opened)),
         events: receiver,
@@ -245,35 +251,87 @@ impl Shared {
         let clock = Arc::clone(&host.env.clock);
         *self.rewrite.lock().unwrap_or_else(PoisonError::into_inner) = flavor.rewrite();
         let runtime = Runtime::start(&*host.spawner, launch, clock, ear).await?;
+        {
+            let mut state = self.lock();
+            // Looked at under the lock `end` cancels under: it either finds
+            // the process or has said so here.
+            if !self.ended.is_cancelled() {
+                state.runtime = Some(runtime);
+                state.restart = false;
+                state.active = None;
+                state.unprompted = None;
+                state.configured = None;
+                state.told.clear();
+                return Ok(());
+            }
+        }
+        // The session was closed during the handshake.
+        runtime.kill();
+        runtime.gone().await;
+        Err(AcpError::Ended)
+    }
+
+    /// Opens the session the adapter is for: the one it had, or a new one. One
+    /// that cannot be reopened is not tried for good: a new one is opened in a
+    /// new process, and the thread's next resume fails so that its history is
+    /// handed over.
+    async fn begin(self: &Arc<Self>, native: Option<&str>) -> Result<(), AcpError> {
+        let Some(native) = native else {
+            return self.activate(None).await.map(drop);
+        };
+        let Err(error) = self.activate(Some(native)).await else {
+            return Ok(());
+        };
+        tracing::warn!(%error, "an ACP session could not be reopened; a new one starts");
+        let old = self.lock().runtime.take();
+        if let Some(old) = old {
+            old.kill();
+            old.gone().await;
+        }
+        self.launch().await?;
+        self.activate(None).await?;
         let mut state = self.lock();
-        state.runtime = Some(runtime);
-        state.restart = false;
-        state.active = None;
-        state.configured = None;
-        state.told.clear();
+        state.lost = Some((native.to_owned(), error));
+        state.names.scoped = true;
         Ok(())
     }
 
     /// Opens a native session, or a new one, and makes it the active one.
     pub(super) async fn activate(&self, native: Option<&str>) -> Result<String, AcpError> {
         let runtime = self.runtime().ok_or(AcpError::Ended)?;
+        if let Some(native) = native {
+            let lost = self.lock().lost.take_if(|(id, _)| id == native);
+            if let Some((_, error)) = lost {
+                return Err(error);
+            }
+            let flavor = &self.adapter.flavor;
+            if let Some(error) = flavor.reopen_refusal(native, &self.cwd).await {
+                return Err(error);
+            }
+        }
         {
             let mut state = self.lock();
             state.active = None;
             state.configured = None;
             state.history.clear();
-            // What the agent repeats of an old session is its history.
-            state.active = native.map(str::to_owned);
+            state.loading = native.map(str::to_owned);
         }
         let meta = self.adapter.flavor.session_meta(&runtime.initialized());
         if native.is_some() {
             self.update(|state, out, now| state.report_phase(Some("resume"), out, now));
         }
+        let shown = Undo::new(|| self.update(|state, out, now| state.report_phase(None, out, now)));
         let opened = runtime.open(native, meta).await;
-        self.update(|state, out, now| {
+        {
+            let mut state = self.lock();
+            state.loading = None;
+            // Only now: an opening that is given up leaves no session behind.
             state.active = opened.as_ref().ok().cloned();
-            state.report_phase(None, out, now);
-        });
+            if native.is_some() && runtime.reopen_method() == Some("session/resume") {
+                state.unprompted = opened.as_ref().ok().cloned();
+            }
+        }
+        drop(shown);
         if opened.is_ok() {
             self.adapter.flavor.opened(&runtime);
         }

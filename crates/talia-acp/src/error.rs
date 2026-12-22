@@ -22,6 +22,8 @@ pub enum AcpError {
     Exited { how: String, stderr: String },
     #[error("ACP input stream ended.")]
     Ended,
+    #[error("The agent sent a protocol line that is too large.")]
+    LineTooLong,
     /// The client gave up on the agent.
     #[error("ACP transport operation failed for method {method}: {detail}.")]
     Transport { method: String, detail: String },
