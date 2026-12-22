@@ -339,5 +339,13 @@
     },
     "links": { "brew/bin/pi": "brew/Cellar/pi/1.0.0/bin/pi" },
     "path": ["brew/bin"]
+  },
+  {
+    "name": "pi behind a script that runs mise",
+    "driver": "pi",
+    "files": {
+      "home/.local/bin/pi": "#!/bin/sh\nexec mise x node@22 -- pi \"$@\"\n"
+    },
+    "path": ["home/.local/bin"]
   }
 ]

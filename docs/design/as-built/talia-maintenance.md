@@ -41,7 +41,9 @@ neither, as upstream.
   except fx's, Antigravity's and Pi's: upstream also says of the other
   providers' that a newer one is out.
 - mise, Vite+, Volta, MacPorts and Windows installations are not recognised
-  (MacPorts is for fx and Pi, mise for fx).
+  (MacPorts is for fx and Pi, mise for fx). A mise data folder of another name
+  with `MISE_DATA_DIR` unset is not seen: upstream asks `mise which` and
+  `mise ls`, talia takes what lies there for npm's and would update it.
 - Installing a chosen version (`targetVersion`): talia has no list of
   compatible versions. `canInstallVersion` is false.
 - Automatic updates (`autoUpdateProviders`).

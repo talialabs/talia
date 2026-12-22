@@ -649,6 +649,12 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
             env: env.clone(),
         })
     };
+    // A script that runs mise is mise's (`isMiseWrapperScript`), which upstream
+    // has its owner update: Pi's own updater would put another release into the
+    // folder mise keeps for one.
+    if mise_wrapper(&real) {
+        return if pi { manual(None) } else { None };
+    }
     // Owned by a manager that is not ported.
     if any(&|path| {
         path.contains("/mise/") && !path.contains("/mise/installs/node/")
