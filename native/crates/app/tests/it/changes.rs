@@ -321,6 +321,7 @@ fn the_diff_of_a_real_checkout_and_of_a_turn() {
     write("signal.txt", "one\ntwo\n");
     git(&["add", "."]);
     git(&["commit", "--quiet", "--message=signal"]);
+    git(&["branch", "half"]);
     write("lamp.txt", "on\n");
     let (server, link) = tokio.block_on(async {
         let server = Server::start(&home, 0).await;
@@ -352,6 +353,19 @@ fn the_diff_of_a_real_checkout_and_of_a_turn() {
     press(&mut runtime, "Expand lamp.txt");
     until(&mut runtime, "its patch", |runtime| {
         lines(runtime, 0) == Some((1, 1))
+    });
+
+    // Against a branch that already has the commit, only what is not committed is left.
+    press(&mut runtime, "Change comparison target. Currently main");
+    until(&mut runtime, "the refs", |runtime| says(runtime, "half"));
+    press(&mut runtime, "half");
+    until_shown(&mut runtime, "the diff against it", |runtime| {
+        paths(runtime) == ["lamp.txt"]
+    });
+    press(&mut runtime, "Change comparison target. Currently half");
+    press(&mut runtime, "Automatic");
+    until_shown(&mut runtime, "the diff against main", |runtime| {
+        paths(runtime) == ["lamp.txt", "signal.txt"]
     });
 
     // The list beside the diff opens a file and reads its patch.
@@ -530,4 +544,47 @@ fn the_list_beside_the_diff_opens_files_and_folders() {
 
     press(&mut runtime, "Hide file tree");
     assert!(runtime.find("diff-tree").is_none());
+}
+
+#[test]
+fn the_base_of_the_branch_is_chosen_from_its_refs() {
+    let mut runtime = scene("panel");
+    press(&mut runtime, "Change comparison target. Currently main");
+    assert_eq!(asked(&runtime, "vcs.listRefs")["limit"], 100);
+    runtime.update(|app, _| diff_scenes::answer_refs(app.main_mut().expect("the main screen")));
+    settle(&mut runtime);
+    for name in ["Automatic", "main", "fog-signal", "origin/tide-tables"] {
+        assert!(says(&runtime, name), "{name}");
+    }
+
+    // The branch and its remote one are one line with a switch.
+    assert!(!says(&runtime, "origin/main"));
+    press(&mut runtime, "Use remote version of main");
+    assert_eq!(asked(&runtime, PREVIEW)["baseRef"], "origin/main");
+    assert!(runtime.find("diff-menu").is_some());
+    press(&mut runtime, "fog-signal");
+    assert!(runtime.find("diff-menu").is_none());
+    assert_eq!(asked(&runtime, PREVIEW)["baseRef"], "fog-signal");
+
+    // What is typed is asked for, and what has it stays.
+    press(
+        &mut runtime,
+        "Change comparison target. Currently fog-signal",
+    );
+    runtime.update(|app, _| diff_scenes::answer_refs(app.main_mut().expect("the main screen")));
+    settle(&mut runtime);
+    enter(&mut runtime, "tide");
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "vcs.listRefs")["query"], "tide");
+    assert!(says(&runtime, "origin/tide-tables") && !says(&runtime, "fog-signal"));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("diff-menu").is_none());
+
+    press(
+        &mut runtime,
+        "Change comparison target. Currently fog-signal",
+    );
+    press(&mut runtime, "Automatic");
+    assert!(asked(&runtime, PREVIEW).get("baseRef").is_none());
 }

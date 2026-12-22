@@ -153,3 +153,39 @@ pub fn tree(app: &mut App) {
         main.changes.picked = Some("README.md".to_owned());
     }
 }
+
+/// Answers both requests of the list of bases: the local branches and the remote ones.
+pub fn answer_refs(main: &mut Main) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let asked: Vec<(u64, bool)> = { actions.iter() }
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.method == "vcs.listRefs" => {
+                Some((*number, call.payload["refKind"] == "remote"))
+            }
+            _ => None,
+        })
+        .collect();
+    for (number, remote) in asked {
+        let refs = if remote {
+            json!([{"name": "origin/main", "remoteName": "origin"},
+                   {"name": "origin/tide-tables", "remoteName": "origin"}])
+        } else {
+            json!([{"name": "main"}, {"name": "fog-signal"}])
+        };
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(json!({"isRepo": true, "refs": refs})),
+        });
+    }
+}
+
+/// The list of what the branch can be compared with.
+pub fn base(app: &mut App) {
+    opened(app);
+    if let Some(main) = app.main_mut() {
+        main.open_diff_menu(Menu::Base);
+        answer_refs(main);
+    }
+}

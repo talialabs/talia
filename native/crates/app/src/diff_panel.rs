@@ -9,6 +9,7 @@ use talia_native_client::time;
 
 use crate::app::changes::{File, Menu, Phase, Scope};
 use crate::app::{App, Main};
+use crate::diff_base;
 use crate::diff_stat::grouped;
 use crate::diff_tree;
 use crate::icons;
@@ -92,10 +93,34 @@ fn header(look: &Look, main: &Main) -> El {
         .child(text(words).font(SMALL_MEDIUM).color(look.text))
         .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted));
     let base = main.diff_base().map(|base| {
-        text(format!("vs {base}"))
-            .font(SMALL)
-            .color(look.muted)
-            .truncate()
+        row()
+            .key("diff-base")
+            .role("button")
+            .focusable(true)
+            .label(format!("Change comparison target. Currently {base}"))
+            .expanded(main.changes.menu == Some(Menu::Base))
+            .h(28.0)
+            .min_w(0.0)
+            .px(8.0)
+            .gap(6.0)
+            .radius(8.0)
+            .items_center()
+            .hover_fill(look.hover)
+            .on_press(|app: &mut App, tx: &mut Tx| {
+                if let Some(main) = app.main_mut() {
+                    main.open_diff_menu(Menu::Base);
+                    // The press has left the focus on the button.
+                    tx.focus_when_shown("base-search", false);
+                }
+            })
+            .child(
+                text(format!("vs {base}"))
+                    .font(SMALL)
+                    .color(look.muted)
+                    .truncate()
+                    .min_w(0.0),
+            )
+            .child(icon(&icons::CHEVRON_DOWN, 12.0).color(look.muted))
     });
     let split = main.changes.split;
     let split_words = if split {
@@ -520,6 +545,12 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
             rune::Align::Start,
             scopes(look, main, app.now),
         ),
+        Menu::Base => (
+            "diff-base",
+            "Comparison target",
+            rune::Align::Start,
+            diff_base::rows(look, main),
+        ),
         Menu::More => (
             "diff-more",
             "More diff actions",
@@ -543,7 +574,7 @@ pub fn menu(app: &App, main: &Main, dark: bool) -> Vec<El> {
         .role("menu")
         .label(label)
         .anchored(anchor, rune::Side::Bottom, align, 4.0)
-        .w(230.0)
+        .w(if menu == Menu::Base { 290.0 } else { 230.0 })
         .max_h(360.0)
         .scroll(ScrollSpec {
             stick_bottom: false,

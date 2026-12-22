@@ -3,11 +3,11 @@
 
 use std::collections::{HashMap, HashSet};
 
-use rune::Tx;
+use rune::{TextEdit, Tx};
 use rune_kit::diff::{DiffMode, DiffState, FileDiff, FileStatus};
 use talia_native_client::Call;
-use talia_native_client::changes::tree;
 use talia_native_client::changes::{self, Against, Changed, Preview, Turn};
+use talia_native_client::changes::{base, tree};
 use talia_native_client::time::Millis;
 
 use super::Main;
@@ -31,6 +31,8 @@ pub enum Scope {
 pub enum Menu {
     Scope,
     More,
+    /// What the branch is compared with.
+    Base,
 }
 
 /// What a diff was asked with. Another of these is another diff.
@@ -39,6 +41,8 @@ struct Of {
     thread: String,
     cwd: String,
     what: What,
+    /// The chosen base, for the branch's changes.
+    base: Option<String>,
     spaces: bool,
     /// Of the checkout's status when it was asked.
     revision: String,
@@ -144,6 +148,20 @@ pub struct State {
     numbers: u64,
     /// What the view draws the files from.
     pub diff: DiffState,
+    /// The base chosen for a thread's branch; none for the one git finds.
+    bases: HashMap<String, String>,
+    /// What is typed in the list of bases.
+    pub base_search: TextEdit,
+    refs: Option<Refs>,
+}
+
+/// The refs a base is chosen from, as far as the server has answered.
+#[derive(Debug, Default)]
+struct Refs {
+    cwd: String,
+    query: String,
+    local: Option<Vec<base::Ref>>,
+    remote: Option<Vec<base::Ref>>,
 }
 
 impl Main {
@@ -189,6 +207,89 @@ impl Main {
 
     pub fn open_diff_menu(&mut self, menu: Menu) {
         self.changes.menu = (self.changes.menu != Some(menu)).then_some(menu);
+        if self.changes.menu == Some(Menu::Base) {
+            self.changes.base_search = TextEdit::new("");
+            self.changes.refs = None;
+            self.search_bases();
+        }
+    }
+
+    /// The base the user chose for this thread; none for the one git finds.
+    #[must_use]
+    pub fn chosen_diff_base(&self) -> Option<&str> {
+        let base = self.changes.bases.get(self.thread_id()?);
+        base.map(String::as_str)
+    }
+
+    pub fn choose_diff_base(&mut self, base: Option<String>) {
+        self.changes.menu = None;
+        self.set_diff_base(base);
+    }
+
+    /// As [`Main::choose_diff_base`], with the list left open.
+    pub fn set_diff_base(&mut self, base: Option<String>) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        match base {
+            Some(base) => self.changes.bases.insert(thread, base),
+            None => self.changes.bases.remove(&thread),
+        };
+        self.follow_diff();
+    }
+
+    /// Asks for the refs that have what is typed in their name, unless they have been asked for.
+    pub fn search_bases(&mut self) {
+        let Some(cwd) = self.thread_row().map(|row| row.cwd.clone()) else {
+            return;
+        };
+        let query = self.changes.base_search.text.trim().to_owned();
+        let asked = self.changes.refs.as_ref();
+        if asked.is_some_and(|refs| refs.cwd == cwd && refs.query == query) {
+            return;
+        }
+        let before = self.changes.refs.take().filter(|refs| refs.cwd == cwd);
+        // What was there stays until the answer.
+        let (local, remote) = before.map_or((None, None), |refs| (refs.local, refs.remote));
+        self.changes.refs = Some(Refs {
+            cwd: cwd.clone(),
+            query: query.clone(),
+            local,
+            remote,
+        });
+        for remote in [false, true] {
+            let payload = base::payload(&cwd, remote, &query);
+            let asked = (cwd.clone(), query.clone());
+            let call = Call::read("vcs.listRefs", payload);
+            self.call(call, move |main, answer| {
+                let Some(refs) = &mut main.changes.refs else {
+                    return;
+                };
+                if (&refs.cwd, &refs.query) != (&asked.0, &asked.1) {
+                    return;
+                }
+                let read = answer.ok().and_then(|answer| base::read(&answer));
+                let side = if remote {
+                    &mut refs.remote
+                } else {
+                    &mut refs.local
+                };
+                *side = Some(read.unwrap_or_default());
+            });
+        }
+    }
+
+    /// The bases to choose from, or none while they are being read.
+    #[must_use]
+    pub fn base_choices(&self) -> Option<Vec<base::Choice>> {
+        let refs = self.changes.refs.as_ref()?;
+        let (local, remote) = (refs.local.as_ref()?, refs.remote.as_ref()?);
+        let shown = self.changes.shown.as_ref();
+        let head = shown.and_then(|shown| shown.preview.head.as_deref());
+        let typed = &self.changes.base_search.text;
+        let mut choices = base::choices(local, remote, head);
+        choices.retain(|choice| base::matches(choice, typed));
+        Some(choices)
     }
 
     /// Whether the diff shown is being read, is there, or could not be read. None: there is nothing
@@ -210,14 +311,19 @@ impl Main {
         shown.is_some_and(|shown| shown.preview.truncated)
     }
 
-    /// What the branch is compared with.
+    /// What the branch is compared with, while the branch's changes are shown.
     #[must_use]
     pub fn diff_base(&self) -> Option<&str> {
         let shown = self.changes.shown.as_ref()?;
         if shown.of.what != What::Checkout(Against::Base) {
             return None;
         }
-        shown.preview.base.as_deref()
+        let found = shown.preview.base.as_deref();
+        Some(
+            found
+                .or_else(|| self.chosen_diff_base())
+                .unwrap_or("Automatic"),
+        )
     }
 
     pub fn toggle_file(&mut self, index: usize) {
@@ -339,10 +445,14 @@ impl Main {
             What::Turn(_) => String::new(),
             What::Checkout(_) => self.view.changes.as_ref()?.revision.clone(),
         };
+        let base = (what == What::Checkout(Against::Base))
+            .then(|| self.chosen_diff_base().map(str::to_owned))
+            .flatten();
         Some(Of {
             thread,
             cwd,
             what,
+            base,
             spaces: self.changes.spaces,
             revision,
         })
@@ -370,7 +480,8 @@ impl Main {
         // Of the same changes read again, what is there stays until the answer.
         let before = self.changes.shown.take().filter(|shown| {
             let shown = &shown.of;
-            (&shown.thread, &shown.cwd, shown.spaces) == (&of.thread, &of.cwd, of.spaces)
+            (&shown.thread, &shown.cwd, &shown.base, shown.spaces)
+                == (&of.thread, &of.cwd, &of.base, of.spaces)
                 && shown.what.same_changes(of.what)
         });
         let (mut phase, preview, mut files) = match before {
@@ -395,10 +506,13 @@ impl Main {
                 "orchestration.getTurnDiff",
                 changes::turn(&of.thread, turn.ordinal, ignore),
             )),
-            What::Checkout(against) => Some(Call::read(
-                "review.getDiffPreview",
-                changes::preview(&of.cwd, against, ignore),
-            )),
+            What::Checkout(against) => {
+                let mut payload = changes::preview(&of.cwd, against, ignore);
+                if let Some(base) = &of.base {
+                    payload["baseRef"] = serde_json::json!(base);
+                }
+                Some(Call::read("review.getDiffPreview", payload))
+            }
         };
         let what = of.what;
         self.changes.shown = Some(Shown {

@@ -62,6 +62,8 @@ pub const ALL: &[(&str, Scene)] = &[
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),
     ("diff-tree", |app| diff(app, false, diff_scenes::tree)),
+    ("diff-base", |app| diff(app, false, diff_scenes::base)),
+    ("diff-base-dark", |app| diff(app, true, diff_scenes::base)),
     ("diff-tree-dark", |app| diff(app, true, diff_scenes::tree)),
     ("diff-scopes", |app| diff(app, false, diff_scenes::scopes)),
     ("diff-scopes-dark", |app| {
