@@ -22,7 +22,7 @@ use talia_sign_ins::chatgpt::Place;
 use talia_sign_ins::service::{
     ChatGpt, Deps, HandOff, SignIns, Source, Subscribe, answer, consume_reset_credit,
 };
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{Notify, mpsc, watch};
 
 const LINK: &str = "https://claude.ai/oauth/authorize?abc123";
 
@@ -79,7 +79,14 @@ impl Reads for Threads {
 }
 
 #[derive(Default)]
-struct Released(Mutex<Vec<String>>);
+struct Released(Mutex<Vec<String>>, Held);
+
+/// The session "held" ends when it is let go.
+#[derive(Default)]
+struct Held {
+    reached: Notify,
+    let_go: Notify,
+}
 
 #[async_trait]
 impl Sessions for Released {
@@ -100,6 +107,10 @@ impl Sessions for Released {
         self.0.lock().unwrap().push(id.to_string());
         if id.as_str() == "stuck" {
             return Err(SessionError::WorkspaceMissing("/secret".to_owned()));
+        }
+        if id.as_str() == "held" {
+            self.1.reached.notify_one();
+            self.1.let_go.notified().await;
         }
         Ok(())
     }
@@ -713,6 +724,31 @@ async fn a_person_signs_out_in_a_message() {
     let signed_out = said(&google, " /logout\n", true).await;
     assert_eq!(signed_out, Err(failed.to_owned()));
     assert_eq!(*world.released.0.lock().unwrap(), ["stuck"]);
+}
+
+/// Whoever stops the turn drops what waits for the sign-out.
+#[tokio::test]
+async fn a_typed_sign_out_goes_on_when_its_turn_is_stopped() {
+    let world = World::new(vec![("held", "google", "ready")]);
+    world.configure(&json!({"google": {"driver": "antigravity", "enabled": true}}));
+    let google = id("google");
+    let held = &world.released.1;
+    tokio::select! {
+        ended = world.sign_ins.prompt_command(&google, "/logout", true) => panic!("{ended:?}"),
+        () = held.reached.notified() => {}
+    }
+    assert!(world.admits("google").is_err());
+    let mut states = world.follow("google");
+    held.let_go.notify_one();
+    let ended = async { while states.recv().await.unwrap()["message"] == Value::Null {} };
+    let ended = tokio::time::timeout(Duration::from_secs(20), ended).await;
+    ended.expect("the sign-out did not end");
+    assert!(world.admits("google").is_ok());
+    // A sign-in ends the sessions too.
+    held.let_go.notify_one();
+    let started = world.call("start", json!({"instanceId": "google"})).await;
+    assert!(started.is_ok(), "{started:?}");
+    world.sign_ins.close().await;
 }
 
 #[tokio::test]
