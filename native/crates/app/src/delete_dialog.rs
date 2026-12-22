@@ -1,11 +1,13 @@
 //! What is asked before a thread and its worktree are removed. Leaving a question, by Escape or
-//! Cancel, is a no; a press beside the card does nothing (`ConfirmDialogHost.tsx`).
+//! its first button, is a no; a press beside the card does nothing (`ConfirmDialogHost.tsx`).
+//! No button answers until a double click would be over: the second press of one that opened a
+//! question, or answered the one before, must not answer this one.
 
-use rune::{Color, El, col, el, row, text};
+use rune::{Color, El, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant};
 use talia_native_client::threads::delete;
 
-use crate::app::threads::delete::Step;
+use crate::app::threads::delete::{Asking, Step};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, TITLE};
 
@@ -13,41 +15,63 @@ struct Question {
     key: &'static str,
     title: &'static str,
     said: String,
+    /// What says no. Of the worktree, not "Cancel": the thread is to go all the same.
+    keep: &'static str,
     yes: &'static str,
-    /// What Cancel and Escape do.
+    /// What that button and Escape do.
     no: fn(&mut Main),
     confirm: fn(&mut Main),
 }
 
-fn question(step: &Step) -> Question {
-    match step {
-        Step::Thread { title } => Question {
-            key: "delete-thread",
-            title: "Delete thread?",
-            said: format!("This deletes \"{title}\" and its chat history. You can't undo this."),
-            yes: "Delete thread",
-            no: Main::keep_thread,
-            confirm: Main::delete_confirmed,
-        },
-        Step::Worktree { path, .. } => Question {
-            key: "delete-worktree",
-            title: "Delete the worktree too?",
-            said: format!(
-                "This thread is the only one linked to this worktree:\n{}",
-                delete::worktree_name(path)
-            ),
-            yes: "Delete worktree",
-            no: |main| main.answer_worktree(false),
-            confirm: |main| main.answer_worktree(true),
-        },
+fn question(asking: &Asking) -> Question {
+    match &asking.step {
+        Step::Thread { also } => {
+            let more = match *also {
+                0 => String::new(),
+                1 => ", and the one side chat or subagent thread it has".to_owned(),
+                count => format!(", and its {count} side chats and subagent threads"),
+            };
+            Question {
+                key: "delete-thread",
+                title: "Delete thread?",
+                said: format!(
+                    "This deletes \"{}\" and its chat history{more}. You can't undo this.",
+                    asking.row.title
+                ),
+                keep: "Cancel",
+                yes: "Delete thread",
+                no: Main::keep_thread,
+                confirm: Main::delete_confirmed,
+            }
+        }
+        Step::Worktree { along } => {
+            let who = if along.is_empty() {
+                "This thread is the only one linked to this worktree:"
+            } else {
+                "No thread that stays is linked to this worktree:"
+            };
+            Question {
+                key: "delete-worktree",
+                title: "Delete the worktree too?",
+                said: format!(
+                    "{who}\n{}\nThe thread is deleted either way.",
+                    delete::worktree_name(&asking.row.cwd)
+                ),
+                keep: "Keep worktree",
+                yes: "Delete worktree",
+                no: |main| main.answer_worktree(false),
+                confirm: |main| main.answer_worktree(true),
+            }
+        }
     }
 }
 
 fn button(look: &Look, key: &str, label: &str, variant: ButtonVariant, press: fn(&mut Main)) -> El {
     Button::new(label)
         .variant(variant)
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            let Some(main) = app.main_mut() else { return };
+            if main.takes_an_answer(tx.clock(), tx.double_click_interval()) {
                 press(main);
             }
         })
@@ -62,7 +86,7 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         return;
     };
     let look = &app.look(dark);
-    let question = question(&asking.step);
+    let question = question(asking);
     let no = question.no;
     let card = col()
         .key(question.key)
@@ -75,6 +99,11 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         .fill(look.raised)
         .border(1.0, look.line)
         .box_shadow(look.raised_shadow)
+        .on_mount(|app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                main.question_shown(tx.clock());
+            }
+        })
         .modal(false, move |app: &mut App| {
             if let Some(main) = app.main_mut() {
                 no(main);
@@ -94,7 +123,14 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
                 .child(el().grow(1.0))
                 // It has the keyboard when the question opens, so that Return says no.
                 .child(
-                    button(look, "delete-cancel", "Cancel", ButtonVariant::Neutral, no).autofocus(),
+                    button(
+                        look,
+                        "delete-cancel",
+                        question.keep,
+                        ButtonVariant::Neutral,
+                        no,
+                    )
+                    .autofocus(),
                 )
                 .child(button(
                     look,

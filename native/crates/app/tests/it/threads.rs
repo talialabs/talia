@@ -4,7 +4,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::threads::Stage;
 use talia_native::app::{App, Main};
@@ -593,14 +593,40 @@ fn press_at(runtime: &mut Runtime<App>, x: f32, y: f32) {
     settle(runtime);
 }
 
+/// Lets the time of a double click pass, after which a question takes an answer.
+fn wait_out_a_double_click(runtime: &mut Runtime<App>) {
+    for _ in 0..8 {
+        runtime.frame(0.1);
+    }
+    settle(runtime);
+}
+
+/// Presses a button of the question, once it takes a press.
+fn say_to(runtime: &mut Runtime<App>, button: &str) {
+    wait_out_a_double_click(runtime);
+    runtime.click(button);
+    settle(runtime);
+}
+
 fn ask_delete(runtime: &mut Runtime<App>, thread: &str) {
     right_click(runtime, thread);
     choose(runtime, "Delete…");
+    wait_out_a_double_click(runtime);
 }
 
 #[test]
 fn nothing_is_deleted_before_the_button_that_says_so() {
     let mut runtime = scene("tools");
+    // The second press of a double click does not answer the question it opened.
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Delete…");
+    runtime.click("delete-confirm");
+    settle(&mut runtime);
+    assert!(runtime.find("delete-thread").is_some());
+    assert!(commands(&runtime).is_empty());
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+
     ask_delete(&mut runtime, "t3");
     assert!(runtime.find("delete-thread").is_some());
     // Return presses what has the keyboard, which is Cancel.
@@ -618,8 +644,7 @@ fn nothing_is_deleted_before_the_button_that_says_so() {
     assert!(commands(&runtime).is_empty());
 
     ask_delete(&mut runtime, "t3");
-    runtime.click("delete-confirm");
-    settle(&mut runtime);
+    say_to(&mut runtime, "delete-confirm");
     assert_eq!(
         commands(&runtime),
         [json!({"type": "thread.delete", "threadId": "t3"})]
@@ -635,24 +660,55 @@ fn nothing_is_deleted_before_the_button_that_says_so() {
     );
 }
 
-/// A scene in which `t3` works in a worktree of its own, and its deletion is confirmed; the
-/// server answers that `users` use the folder.
-fn deleting_in_a_worktree(users: &[&str]) -> Runtime<App> {
-    let mut runtime = scene("tools");
-    runtime.update(|app, _| {
+/// `t3` works in a worktree of its own, of a project in `root`.
+fn in_a_worktree(runtime: &mut Runtime<App>, root: &str) {
+    let root = root.to_owned();
+    runtime.update(move |app, _| {
         let main = app.main_mut().expect("the main screen");
         let mut shell = (*main.view.shell).clone();
         for row in shell.threads.iter_mut().filter(|row| row.id == "t3") {
             let row = Arc::make_mut(row);
             row.worktree = true;
             row.cwd = "/trees/lamp".into();
-            row.root = "/code/lighthouse".into();
+            row.root = root.clone();
         }
         main.view.shell = Arc::new(shell);
     });
+    settle(runtime);
+}
+
+/// The middle of a button of the question.
+fn middle(runtime: &Runtime<App>, button: &str) -> (f32, f32) {
+    let found = runtime.elements().iter().find_map(|one| {
+        let it = one.key.as_deref() == Some(button);
+        it.then_some(one.rect)
+    });
+    let [x, y, w, h] = found.expect(button);
+    (x + w / 2.0, y + h / 2.0)
+}
+
+fn said(runtime: &Runtime<App>, words: &str) -> bool {
+    let said = |one: &ElementInfo| one.text.as_deref().is_some_and(|text| text.contains(words));
+    runtime.elements().iter().any(said)
+}
+
+fn family_answer(runtime: &mut Runtime<App>, along: &[&str]) {
+    let members = along
+        .iter()
+        .map(|id| json!({"id": id, "lineage": {"parentThreadId": "t3", "sideChat": true}}));
+    let members: Vec<Value> = members.collect();
+    let family = json!({"threads": members});
+    answer(runtime, "orchestration.getThreadFamily", Ok(family));
+}
+
+/// A scene in which `t3` works in a worktree of its own, and its deletion is confirmed; the
+/// server answers that `users` use the folder.
+fn deleting_in_a_worktree(users: &[&str]) -> Runtime<App> {
+    let mut runtime = scene("tools");
+    in_a_worktree(&mut runtime, "/code/lighthouse");
     ask_delete(&mut runtime, "t3");
-    runtime.click("delete-confirm");
-    settle(&mut runtime);
+    say_to(&mut runtime, "delete-confirm");
+    family_answer(&mut runtime, &["aside"]);
     // Who uses the folder is asked before anything is removed.
     assert!(commands(&runtime).is_empty());
     let users = json!({"threadIds": users});
@@ -687,8 +743,15 @@ fn a_worktree_is_removed_only_if_asked_and_still_nobody_elses() {
     answer(&mut runtime, "orchestration.dispatchCommand", Ok(json!({})));
     assert!(asked(&runtime, "vcs.removeWorktree").is_none());
 
-    // Return, too: Cancel has the keyboard.
+    // Nor does the second press of a double click on "Delete thread" answer this one.
     let mut runtime = deleting_in_a_worktree(&["t3"]);
+    runtime.click("delete-confirm");
+    settle(&mut runtime);
+    assert!(runtime.find("delete-worktree").is_some());
+    assert!(commands(&runtime).is_empty());
+
+    // Return, too: "Keep worktree" has the keyboard.
+    wait_out_a_double_click(&mut runtime);
     runtime.key(KeyEvent::from(Key::Enter));
     settle(&mut runtime);
     answer(&mut runtime, "orchestration.dispatchCommand", Ok(json!({})));
@@ -696,8 +759,7 @@ fn a_worktree_is_removed_only_if_asked_and_still_nobody_elses() {
 
     // Somebody joined it while the question was open.
     let mut runtime = deleting_in_a_worktree(&["t3"]);
-    runtime.click("delete-confirm");
-    settle(&mut runtime);
+    say_to(&mut runtime, "delete-confirm");
     answer(&mut runtime, "orchestration.dispatchCommand", Ok(json!({})));
     let users = json!({"threadIds": ["t9"]});
     answer(
@@ -708,8 +770,7 @@ fn a_worktree_is_removed_only_if_asked_and_still_nobody_elses() {
     assert!(asked(&runtime, "vcs.removeWorktree").is_none());
 
     let mut runtime = deleting_in_a_worktree(&["t3"]);
-    runtime.click("delete-confirm");
-    settle(&mut runtime);
+    say_to(&mut runtime, "delete-confirm");
     answer(&mut runtime, "orchestration.dispatchCommand", Ok(json!({})));
     let users = json!({"threadIds": []});
     answer(
@@ -720,7 +781,7 @@ fn a_worktree_is_removed_only_if_asked_and_still_nobody_elses() {
     let (_, removal) = asked(&runtime, "vcs.removeWorktree").expect("a removal");
     assert_eq!(
         removal.payload,
-        json!({"cwd": "/code/lighthouse", "path": "/trees/lamp", "force": true})
+        json!({"cwd": "/code/lighthouse", "path": "/trees/lamp", "force": false})
     );
     let refusal = Refusal {
         tag: String::new(),
@@ -750,16 +811,18 @@ fn delete_with_its_worktree(remove: bool) {
     assert!(folder.is_dir());
 
     ask_delete(&mut runtime, &thread.id);
-    runtime.click("delete-confirm");
+    say_to(&mut runtime, "delete-confirm");
     until(&mut runtime, "the question about the worktree", |runtime| {
         runtime.find("delete-worktree").is_some()
     });
-    settle(&mut runtime);
-    runtime.click(if remove {
-        "delete-confirm"
-    } else {
-        "delete-cancel"
-    });
+    say_to(
+        &mut runtime,
+        if remove {
+            "delete-confirm"
+        } else {
+            "delete-cancel"
+        },
+    );
     until(&mut runtime, "the thread gone", |runtime| {
         let main = runtime.state.main();
         main.is_some_and(|main| {
@@ -784,4 +847,126 @@ fn a_deleted_thread_takes_its_worktree_along_on_the_real_server() {
 #[test]
 fn a_deleted_threads_worktree_stays_when_said_on_the_real_server() {
     delete_with_its_worktree(false);
+}
+
+#[test]
+fn two_clicks_at_one_point_delete_no_worktree() {
+    let mut runtime = scene("tools");
+    in_a_worktree(&mut runtime, "/code/lighthouse");
+    ask_delete(&mut runtime, "t3");
+    let first = middle(&runtime, "delete-confirm");
+    press_at(&mut runtime, first.0, first.1);
+    family_answer(&mut runtime, &[]);
+    let users = json!({"threadIds": ["t3"]});
+    answer(
+        &mut runtime,
+        "orchestration.getWorktreeThreadIds",
+        Ok(users),
+    );
+    // The second click, where the first was and where the new button is.
+    press_at(&mut runtime, first.0, first.1);
+    let second = middle(&runtime, "delete-confirm");
+    press_at(&mut runtime, second.0, second.1);
+    assert!(runtime.find("delete-worktree").is_some());
+    assert!(commands(&runtime).is_empty());
+}
+
+#[test]
+fn the_question_says_what_else_is_deleted() {
+    let mut runtime = scene("tools");
+    ask_delete(&mut runtime, "t3");
+    assert!(!said(&runtime, "side chat"));
+    family_answer(&mut runtime, &["aside", "agent"]);
+    assert!(said(&runtime, "its 2 side chats and subagent threads"));
+}
+
+#[test]
+fn side_chats_in_the_folder_are_nobody_else() {
+    let runtime = deleting_in_a_worktree(&["t3", "aside"]);
+    assert!(runtime.find("delete-worktree").is_some());
+    assert!(said(&runtime, "The thread is deleted either way."));
+    assert!(said(&runtime, "Keep worktree"));
+}
+
+#[test]
+fn a_thread_without_a_projects_folder_is_not_asked_about_its_worktree() {
+    let mut runtime = scene("tools");
+    in_a_worktree(&mut runtime, "");
+    ask_delete(&mut runtime, "t3");
+    say_to(&mut runtime, "delete-confirm");
+    assert!(runtime.find("delete-worktree").is_none());
+    assert!(asked(&runtime, "orchestration.getWorktreeThreadIds").is_none());
+    assert_eq!(commands(&runtime).len(), 1);
+}
+
+#[test]
+fn what_was_not_done_or_may_not_have_been_is_said() {
+    // While it is under way, the row says so and it cannot be asked for again.
+    let mut runtime = scene("tools");
+    ask_delete(&mut runtime, "t3");
+    say_to(&mut runtime, "delete-confirm");
+    assert!(said(&runtime, "Deleting…"));
+    right_click(&mut runtime, "t3");
+    choose(&mut runtime, "Delete…");
+    assert!(runtime.find("delete-thread").is_none());
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    let lost = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: "The connection broke.".into(),
+    };
+    answer(
+        &mut runtime,
+        "orchestration.dispatchCommand",
+        Err(lost.clone()),
+    );
+    assert_eq!(
+        main_of(&runtime).notice.as_deref(),
+        Some("It is not known whether the thread was deleted. The connection broke.")
+    );
+    assert!(!said(&runtime, "Deleting…"));
+
+    // The thread left the list while the question was open: the server is still asked.
+    ask_delete(&mut runtime, "t3");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut shell = (*main.view.shell).clone();
+        shell.threads.retain(|row| row.id != "t3");
+        main.view.shell = Arc::new(shell);
+    });
+    let sent = commands(&runtime).len();
+    say_to(&mut runtime, "delete-confirm");
+    assert_eq!(commands(&runtime).len(), sent + 1);
+
+    // The second check fails, or finds somebody: the folder stays, and that is said.
+    for (second, why) in [
+        (
+            Err(lost.clone()),
+            "it is not known who else uses it. The connection broke.",
+        ),
+        (Ok(json!({"threadIds": ["t9"]})), "another thread uses it."),
+    ] {
+        let mut runtime = deleting_in_a_worktree(&["t3"]);
+        say_to(&mut runtime, "delete-confirm");
+        answer(&mut runtime, "orchestration.dispatchCommand", Ok(json!({})));
+        answer(&mut runtime, "orchestration.getWorktreeThreadIds", second);
+        assert!(asked(&runtime, "vcs.removeWorktree").is_none());
+        let notice = format!("The worktree lamp was kept: {why}");
+        assert_eq!(main_of(&runtime).notice.as_deref(), Some(notice.as_str()));
+    }
+
+    let mut runtime = deleting_in_a_worktree(&["t3"]);
+    say_to(&mut runtime, "delete-confirm");
+    answer(&mut runtime, "orchestration.dispatchCommand", Ok(json!({})));
+    let users = json!({"threadIds": []});
+    answer(
+        &mut runtime,
+        "orchestration.getWorktreeThreadIds",
+        Ok(users),
+    );
+    answer(&mut runtime, "vcs.removeWorktree", Err(lost));
+    assert_eq!(
+        main_of(&runtime).notice.as_deref(),
+        Some("It is not known whether the worktree lamp was removed. The connection broke.")
+    );
 }

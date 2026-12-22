@@ -29,7 +29,10 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         }
         let (id, action) = (row.id.clone(), entry.action);
         let item = MenuItem::new(action.words())
-            .aria_disabled(!entry.enabled)
+            // Once is enough.
+            .aria_disabled(
+                !entry.enabled || action == RowAction::Delete && main.is_deleting(&row.id),
+            )
             .on_select_tx(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.row_action(&id, action);

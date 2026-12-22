@@ -3,43 +3,103 @@
 //! client's `threads/delete.rs`.
 //!
 //! Nothing is removed before the user has pressed the button that says so, and a worktree only
-//! when the server has said that no other thread uses it.
+//! when the server has said that nobody else uses it. No end is silent: what was not done, or may
+//! not have been, is said.
 
 use std::sync::Arc;
 
 use serde_json::Value;
-use talia_native_client::Call;
 use talia_native_client::shell::{Section, ThreadRow};
 use talia_native_client::threads::delete;
+use talia_native_client::{Call, NOT_REACHED, Refusal};
 
 use crate::app::Main;
 
+/// Seconds after a question came up in which no button of it answers: the second press of a double
+/// click must not.
+const DOUBLE_CLICK: f64 = 0.5;
+
 /// A question that is on the screen.
 pub struct Asking {
-    pub thread: String,
+    /// The thread as it was when the deletion was asked for.
+    pub row: Arc<ThreadRow>,
     pub step: Step,
+    /// When its card came up, by the window's clock.
+    shown: Option<f64>,
 }
 
 pub enum Step {
-    /// "Delete thread?"
-    Thread { title: String },
-    /// The thread is to go; its worktree, which only it uses, too?
-    Worktree { path: String, project: String },
+    /// "Delete thread?" `also`: how many side chats and subagent threads go with it.
+    Thread { also: usize },
+    /// The thread is to go; its worktree, which only it uses, too? `along`: the threads that go
+    /// with it.
+    Worktree { along: Vec<String> },
+}
+
+impl Asking {
+    fn new(row: Arc<ThreadRow>, step: Step) -> Self {
+        Self {
+            row,
+            step,
+            shown: None,
+        }
+    }
+}
+
+/// The side chats and subagents that are deleted with the thread, as far as the server says.
+fn family(answer: &Result<Value, Refusal>, thread: &str) -> Vec<String> {
+    let answer = answer.as_ref().ok();
+    answer.map_or_else(Vec::new, |answer| delete::goes_along(answer, thread))
+}
+
+fn kept(path: &str, why: &str) -> String {
+    let name = delete::worktree_name(path);
+    format!("The worktree {name} was kept: {why}")
 }
 
 impl Main {
-    pub(super) fn ask_delete(&mut self, row: &ThreadRow) {
-        self.threads.asking = Some(Asking {
-            thread: row.id.clone(),
-            step: Step::Thread {
-                title: row.title.clone(),
-            },
+    pub(super) fn ask_delete(&mut self, row: &Arc<ThreadRow>) {
+        if self.is_deleting(&row.id) {
+            return;
+        }
+        let asked = Asking::new(Arc::clone(row), Step::Thread { also: 0 });
+        self.threads.asking = Some(asked);
+        // The question says what else goes, as soon as the server has said.
+        let thread = row.id.clone();
+        let call = Call::read("orchestration.getThreadFamily", delete::family_of(&thread));
+        self.call(call, move |main, answer| {
+            let count = family(&answer, &thread).len();
+            if let Some(asking) = &mut main.threads.asking
+                && asking.row.id == thread
+                && let Step::Thread { also } = &mut asking.step
+            {
+                *also = count;
+            }
         });
     }
 
     #[must_use]
     pub fn asking_delete(&self) -> Option<&Asking> {
         self.threads.asking.as_ref()
+    }
+
+    #[must_use]
+    pub fn is_deleting(&self, thread: &str) -> bool {
+        self.threads.deleting.contains(thread)
+    }
+
+    /// The question's card came up.
+    pub fn question_shown(&mut self, clock: f64) {
+        if let Some(asking) = &mut self.threads.asking {
+            asking.shown = Some(clock);
+        }
+    }
+
+    /// Whether a button of the question answers: not until a double click would be over.
+    #[must_use]
+    pub fn takes_an_answer(&self, clock: f64, double_click: f64) -> bool {
+        let shown = self.threads.asking.as_ref().and_then(|asking| asking.shown);
+        shown.is_some_and(|shown| clock - shown >= double_click.max(DOUBLE_CLICK))
     }
 
     /// The first question was answered with no, or left: nothing happens.
@@ -50,37 +110,47 @@ impl Main {
     /// The button of the first question.
     pub fn delete_confirmed(&mut self) {
         let Some(Asking {
-            thread,
+            row,
             step: Step::Thread { .. },
+            ..
         }) = self.threads.asking.take()
         else {
             return;
         };
-        let Some(row) = self.listed(&thread).map(Arc::clone) else {
-            return;
-        };
         if !row.worktree || !self.asks_about_worktree(&row) {
-            self.delete_thread(thread, None);
+            self.delete_thread(row, None, None);
             return;
         }
+        // From here on the row says that it is going.
+        self.threads.deleting.insert(row.id.clone());
+        let call = Call::read("orchestration.getThreadFamily", delete::family_of(&row.id));
+        self.call(call, move |main, answer| {
+            let along = family(&answer, &row.id);
+            main.ask_about_worktree(row, along);
+        });
+    }
+
+    fn ask_about_worktree(&mut self, row: Arc<ThreadRow>, along: Vec<String>) {
         let call = Call::read(
             "orchestration.getWorktreeThreadIds",
             delete::occupants(&row.cwd),
         );
-        self.call(call, move |main, answer| {
-            // Without an answer the folder stays; with another question on the screen too.
-            let orphaned = answer.is_ok_and(|answer| main.orphans(&row.cwd, &thread, &answer));
-            if orphaned && main.threads.asking.is_none() {
-                main.threads.asking = Some(Asking {
-                    thread,
-                    step: Step::Worktree {
-                        path: row.cwd.clone(),
-                        project: row.root.clone(),
-                    },
-                });
-            } else {
-                main.delete_thread(thread, None);
+        self.call(call, move |main, answer| match answer {
+            // Without an answer the folder stays.
+            Err(refusal) => {
+                let why = format!("it is not known who else uses it. {}", refusal.text);
+                let note = kept(&row.cwd, &why);
+                main.delete_thread(row, None, Some(note));
             }
+            Ok(answer) if !main.orphans(&row, &along, &answer) => {
+                main.delete_thread(row, None, None);
+            }
+            // Another question is on the screen.
+            Ok(_) if main.threads.asking.is_some() => {
+                let note = kept(&row.cwd, "another question was open.");
+                main.delete_thread(row, None, Some(note));
+            }
+            Ok(_) => main.threads.asking = Some(Asking::new(row, Step::Worktree { along })),
         });
     }
 
@@ -89,75 +159,104 @@ impl Main {
         let Some(asking) = self.threads.asking.take() else {
             return;
         };
-        let Step::Worktree { path, project } = asking.step else {
+        let Step::Worktree { along } = asking.step else {
             return;
         };
-        self.delete_thread(asking.thread, remove.then_some((project, path)));
+        self.delete_thread(asking.row, remove.then_some(along), None);
     }
 
     /// Not where the server's own rule removes them, nor for a thread without a project.
     fn asks_about_worktree(&self, row: &ThreadRow) -> bool {
         let config = self.server_config().value();
-        !delete::removed_by_server(config, &row.project_id) && !delete::scratch(config, &row.root)
+        !row.root.is_empty()
+            && !delete::removed_by_server(config, &row.project_id)
+            && !delete::scratch(config, &row.root)
     }
 
-    fn orphans(&self, worktree: &str, thread: &str, answer: &Value) -> bool {
+    fn orphans(&self, row: &ThreadRow, along: &[String], answer: &Value) -> bool {
         let projects = self.view.shell.projects.iter();
         let projects = projects.map(|project| project.workspace_root.as_str());
-        delete::orphaned(worktree, thread, answer, projects)
+        delete::orphaned(&row.cwd, &row.id, along, answer, projects)
     }
 
-    fn delete_thread(&mut self, thread: String, worktree: Option<(String, String)>) {
-        let Some(row) = self.listed(&thread).map(Arc::clone) else {
-            return;
-        };
-        let open = self.thread_id() == Some(thread.as_str());
+    /// `remove`: its worktree goes afterwards, which the threads in here may have used besides it.
+    /// `note`: what is said once the thread is gone.
+    fn delete_thread(
+        &mut self,
+        row: Arc<ThreadRow>,
+        remove: Option<Vec<String>>,
+        note: Option<String>,
+    ) {
+        self.threads.deleting.insert(row.id.clone());
+        let open = self.thread_id() == Some(row.id.as_str());
         // Where the user goes from the open thread: the next in the list, else the one above.
-        let next = open.then(|| self.beside(&thread)).flatten();
+        let next = open.then(|| self.beside(&row.id)).flatten();
         let command = self.new_id("command");
-        let payload = delete::delete(&command, &thread);
+        let payload = delete::delete(&command, &row.id);
         self.call(Call::command(payload), move |main, answer| {
+            main.threads.deleting.remove(&row.id);
             if let Err(refusal) = answer {
-                main.notice = Some(format!("Failed to delete thread. {}", refusal.text));
+                let said = if refusal.tag == NOT_REACHED {
+                    "It is not known whether the thread was deleted."
+                } else {
+                    "Failed to delete thread."
+                };
+                main.notice = Some(format!("{said} {}", refusal.text));
                 return;
             }
-            main.drafts.remove(&thread);
-            main.field.forget(&thread);
-            if let Some((project, path)) = worktree {
-                main.remove_worktree(thread.clone(), project, path);
+            main.drafts.remove(&row.id);
+            main.field.forget(&row.id);
+            if let Some(note) = note {
+                main.notice = Some(note);
             }
             // Unless the user has gone elsewhere since.
-            if !open || main.thread_id() != Some(&thread) {
+            let leaves = open && main.thread_id() == Some(&row.id);
+            let project = row.project_id.clone();
+            if let Some(along) = remove {
+                main.remove_worktree(row, along);
+            }
+            if !leaves {
                 return;
             }
             match next {
                 Some(next) => main.open_thread(&next),
-                None => main.new_thread_in(&row.project_id),
+                None => main.new_thread_in(&project),
             }
         });
     }
 
     /// Asks the server once more who uses the folder, since another thread may have joined it
-    /// while the question was open, and removes it only if still nobody does.
-    fn remove_worktree(&mut self, thread: String, project: String, path: String) {
+    /// while the question was open, and removes it only if still nobody does. The server is not
+    /// told to force it, so it keeps a folder with changes.
+    fn remove_worktree(&mut self, row: Arc<ThreadRow>, along: Vec<String>) {
         let call = Call::read(
             "orchestration.getWorktreeThreadIds",
-            delete::occupants(&path),
+            delete::occupants(&row.cwd),
         );
         self.call(call, move |main, answer| {
-            if !answer.is_ok_and(|answer| main.orphans(&path, &thread, &answer)) {
-                return;
+            match answer {
+                Err(refusal) => {
+                    let why = format!("it is not known who else uses it. {}", refusal.text);
+                    main.notice = Some(kept(&row.cwd, &why));
+                    return;
+                }
+                Ok(answer) if !main.orphans(&row, &along, &answer) => {
+                    main.notice = Some(kept(&row.cwd, "another thread uses it."));
+                    return;
+                }
+                Ok(_) => {}
             }
-            let payload = delete::remove_worktree(&project, &path);
+            let payload = delete::remove_worktree(&row.root, &row.cwd);
             let call = Call::change("vcs.removeWorktree", payload);
             main.call(call, move |main, answer| {
-                if let Err(refusal) = answer {
-                    main.notice = Some(format!(
-                        "Failed to delete worktree. Could not remove {}. {}",
-                        delete::worktree_name(&path),
-                        refusal.text
-                    ));
-                }
+                let Err(refusal) = answer else { return };
+                let name = delete::worktree_name(&row.cwd);
+                let said = if refusal.tag == NOT_REACHED {
+                    format!("It is not known whether the worktree {name} was removed.")
+                } else {
+                    format!("Failed to delete worktree. Could not remove {name}.")
+                };
+                main.notice = Some(format!("{said} {}", refusal.text));
             });
         });
     }

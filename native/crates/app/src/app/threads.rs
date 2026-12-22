@@ -8,6 +8,8 @@ pub mod delete;
 pub mod menu;
 mod setup;
 
+use std::collections::HashSet;
+
 use rune::{PointerPress, Tx};
 use serde_json::{Value, json};
 use talia_native_client::connection::State as Connection;
@@ -37,6 +39,8 @@ pub struct State {
     rename: Option<menu::Rename>,
     /// What a deletion is asking.
     asking: Option<delete::Asking>,
+    /// The threads whose deletion is under way.
+    deleting: HashSet<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

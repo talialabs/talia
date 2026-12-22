@@ -75,10 +75,13 @@ on the right (where the thread runs, its changed lines, the filled context).
   (`orchestration.launchThread`), in the project's folder or a new worktree,
   whose setup is shown above the answer.
 - Right-click on a row: pin, settle, mark unread, rename, archive, delete.
+- Side chats, subagents and workflow steps are in no list
+  (`Section::Unlisted`); a deletion takes the first two along
+  (`orchestration.getThreadFamily`), and the question says so.
 - A worktree is removed only after its own question, and only if
-  `orchestration.getWorktreeThreadIds` names nobody else, asked again after
-  the thread is gone. A side chat or subagent in the folder keeps it: the web
-  app leaves those out of the count.
+  `orchestration.getWorktreeThreadIds` names nobody who stays, asked again
+  after the thread is gone, and without force. No button of a question answers
+  until a double click would be over.
 - On the desktop, Return on a focused button does not press it unless it has
   `press_on_return`; the dialog's buttons do.
 - Not built: snooze, the hover button to settle, "Copy link" and the other

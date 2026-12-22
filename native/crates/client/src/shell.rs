@@ -194,6 +194,8 @@ pub enum Section {
     /// A run goes on and needs nothing from the user.
     Working,
     Settled,
+    /// In no list: it is shown inside another thread's view.
+    Unlisted,
 }
 
 impl Section {
@@ -269,7 +271,11 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
     let settled = thread.settled_override.as_deref() == Some("settled")
         || (thread.settled_at.is_some() && thread.settled_override.is_none());
     let pinned = thread.pinned_at.is_some() && !settled;
-    let section = Section::of(state, settled, pinned);
+    let section = if thread.lineage.is_listed() {
+        Section::of(state, settled, pinned)
+    } else {
+        Section::Unlisted
+    };
     let created = crate::time::millis(&thread.created_at);
     let requested = optional(thread.latest_run_requested_at.as_ref());
     let started = optional(thread.latest_run_started_at.as_ref());
@@ -299,6 +305,7 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             .max(optional(thread.latest_user_authored_message_at.as_ref()).or(requested))
             .unwrap_or_default(),
         Section::Settled => optional(thread.settled_at.as_ref()).unwrap_or(at),
+        Section::Unlisted => at,
     };
     ThreadRow {
         id: thread.id.clone(),
@@ -547,6 +554,38 @@ mod tests {
             "latestUserMessageAt": format!("2026-12-21T10:{minute:02}:00.000Z"),
             "latestRunRequestedAt": format!("2026-12-21T10:{minute:02}:00.000Z"),
         })
+    }
+
+    #[test]
+    fn side_chats_and_subagents_are_in_no_list() {
+        let child = |id: &str, lineage: serde_json::Value| {
+            let mut child = thread(id, 1, "running");
+            child["lineage"] = lineage;
+            child
+        };
+        let mut fold = ShellFold::default();
+        assert!(fold.apply(item(json!({"kind": "snapshot", "snapshot": {
+            "schemaVersion": 1, "snapshotSequence": 1, "archivedThreads": [],
+            "projects": [{"id": "p", "title": "A project"}],
+            "threads": [
+                child("agent", json!({"parentThreadId": "a", "relationshipToParent": "subagent"})),
+                child("aside", json!({"parentThreadId": "a", "relationshipToParent": "fork",
+                    "sideChat": true})),
+                child("step", json!({"workflowStep": true})),
+                child("fork", json!({"parentThreadId": "a", "relationshipToParent": "fork"})),
+                thread("a", 2, "idle"),
+            ],
+        }}))));
+        let view = fold.view();
+        let sections: Vec<(&str, Section)> = { view.threads.iter() }
+            .map(|row| (row.id.as_str(), row.section))
+            .collect();
+        let of = |id: &str| sections.iter().find(|(one, _)| *one == id).unwrap().1;
+        for id in ["agent", "aside", "step"] {
+            assert_eq!(of(id), Section::Unlisted, "{id}");
+        }
+        assert_eq!(of("fork"), Section::Working);
+        assert_eq!(of("a"), Section::Active);
     }
 
     #[test]
