@@ -36,6 +36,10 @@ const DRIVER_ORDER: [&str; 7] = [
     "kiro",
 ];
 
+/// The drivers whose agent looks into the checkout by itself. The app takes an
+/// entry without `investigatesCheckout` for one of them, so every entry says.
+const INVESTIGATES_CHECKOUT: [&str; 2] = ["codex", CLAUDE];
+
 /// Who answers for an instance.
 enum Answers {
     Status(Arc<dyn ProviderStatus>),
@@ -351,6 +355,9 @@ impl Providers {
         snapshot["instanceId"] = instance.id.as_str().into();
         snapshot["driver"] = instance.driver().into();
         snapshot["checkedAt"] = crate::iso(now).into();
+        // Here for all, whatever a driver's status says (`withLivePresentation`).
+        let investigates = INVESTIGATES_CHECKOUT.contains(&instance.driver());
+        snapshot["investigatesCheckout"] = investigates.into();
         if let Some(name) = instance.display_name() {
             snapshot["displayName"] = name.into();
         }

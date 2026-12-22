@@ -3,6 +3,7 @@
 //! its own.
 
 use std::collections::HashSet;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
@@ -24,6 +25,14 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use super::TitleError;
 
 const TIMEOUT: Duration = Duration::from_secs(180);
+/// `INVESTIGATION_TIMEOUT_MS`: reading a checkout takes longer.
+const INVESTIGATION_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+/// `CLAUDE_INVESTIGATION_TOOLS`, and what of them is let through. In `dontAsk`
+/// every other call is refused.
+const TOOLS: &str = "Read,Grep,Glob,Bash";
+const ALLOWED: &str = "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*)";
+/// Denying wins over allowing: `--output` would let an allowed command write.
+const DENIED: &str = "Bash(git * --output*),Bash(git * -o *)";
 const NO_SESSION_PERSISTENCE: &str = "--no-session-persistence";
 /// Claude Code before 2.0.63 exits with this; the run is repeated without.
 const NO_SESSION_REJECTED: &str = "error: unknown option '--no-session-persistence'";
@@ -66,7 +75,10 @@ struct Job<'a> {
     instance: &'a Instance,
     model: &'a str,
     effort: Option<&'a str>,
+    /// `--settings`: the JSON itself, or the file it is in.
     settings: &'a str,
+    /// The model reads the folder.
+    investigates: bool,
 }
 
 impl ClaudeTitles {
@@ -98,8 +110,12 @@ impl ClaudeTitles {
     }
 
     /// The object the model answered with. Whether it fits the schema is for the
-    /// caller to check.
-    async fn answer(&self, request: &TextQuestion) -> Result<Value, TitleError> {
+    /// caller to check. With `project` the model may read the question's folder.
+    async fn answer(
+        &self,
+        request: &TextQuestion,
+        project: Option<&Path>,
+    ) -> Result<Value, TitleError> {
         let (settings, variables) =
             parse_instance(&request.instance).map_err(|error| TitleError(error.to_string()))?;
         let custom = settings.custom_models.clone();
@@ -123,14 +139,30 @@ impl ClaudeTitles {
             instance.model_settings_key(folder.to_str())
         });
         let selection = routed.unwrap_or(catalog).compile(&request.selection);
-        let settings = cli_settings(&instance, &request.cwd, &selection.settings)?;
+        let written = match project {
+            None => Settings::Inline(talia_json::stringify(&Value::Object(cli_settings(
+                launch_settings(&instance, &request.cwd)?,
+                &selection.settings,
+            )))),
+            Some(project) => {
+                // Settings files are not read, so what of them must still hold
+                // is passed on. It can hold credentials: a file keeps them out
+                // of the process list.
+                let user = user_settings(&instance, &folder);
+                let launch = launch_settings(&instance, &project.display().to_string())?;
+                let merged = investigation_settings(user, launch);
+                let settings = cli_settings(merged, &selection.settings);
+                Settings::File(settings_file(&Value::Object(settings))?)
+            }
+        };
         let job = Job {
             folder: &folder,
             schema: request.schema,
             instance: &instance,
             model: &selection.api_model_id,
             effort: selection.effort.as_deref(),
-            settings: &settings,
+            settings: written.argument(),
+            investigates: project.is_some(),
         };
 
         let prompt = &request.prompt;
@@ -165,7 +197,11 @@ impl ClaudeTitles {
             }
             read(&ran)
         };
-        tokio::time::timeout(TIMEOUT, attempts)
+        let limit = match project {
+            Some(_) => INVESTIGATION_TIMEOUT,
+            None => TIMEOUT,
+        };
+        tokio::time::timeout(limit, attempts)
             .await
             .map_err(|_| TitleError("Claude CLI request timed out.".to_owned()))?
     }
@@ -227,7 +263,13 @@ impl ClaudeTitles {
             args.extend(["--effort", effort]);
         }
         args.extend(["--settings", job.settings]);
-        args.extend(["--tools", "", "--disable-slash-commands"]);
+        if job.investigates {
+            args.extend(["--tools", TOOLS, "--allowedTools", ALLOWED]);
+            args.extend(["--disallowedTools", DENIED, "--setting-sources", ""]);
+        } else {
+            args.extend(["--tools", ""]);
+        }
+        args.push("--disable-slash-commands");
         if no_session {
             args.push(NO_SESSION_PERSISTENCE);
         }
@@ -293,23 +335,32 @@ impl TextGenerator for ClaudeTitles {
     }
 
     async fn ask(&self, question: &TextQuestion) -> Result<Value, String> {
-        self.answer(question).await.map_err(|error| error.0)
+        let answer = self.answer(question, None).await;
+        answer.map_err(|error| error.0)
+    }
+
+    async fn investigate(&self, question: &TextQuestion, project: &Path) -> Result<Value, String> {
+        let answer = self.answer(question, Some(project)).await;
+        answer.map_err(|error| error.0)
     }
 }
 
-/// `--settings`: the launch argument's, with hooks off and the model's switches.
-fn cli_settings(
-    instance: &Instance,
-    cwd: &str,
-    model: &Map<String, Value>,
-) -> Result<String, TitleError> {
+/// What the launch argument `--settings` says, read from `cwd`.
+fn launch_settings(instance: &Instance, cwd: &str) -> Result<Map<String, Value>, TitleError> {
     let launch = talia_claude::launch::settings(
         &instance.settings.launch_args,
         Some(cwd),
         &instance.places.home,
     )
     .map_err(|error| TitleError(error.to_string()))?;
-    let mut settings = launch.unwrap_or_default();
+    Ok(launch.unwrap_or_default())
+}
+
+/// `--settings`: `settings` with hooks off and the model's switches.
+fn cli_settings(
+    mut settings: Map<String, Value>,
+    model: &Map<String, Value>,
+) -> Map<String, Value> {
     settings.insert("disableAllHooks".into(), true.into());
     for (key, value) in model {
         // Fast mode is written only when it is on.
@@ -317,7 +368,86 @@ fn cli_settings(
             settings.insert(key.clone(), value.clone());
         }
     }
-    Ok(talia_json::stringify(&Value::Object(settings)))
+    settings
+}
+
+/// The user's `settings.json` as written, when it is a JSON object.
+fn user_settings(instance: &Instance, cwd: &Path) -> Map<String, Value> {
+    let folder = instance.config_dir_in(cwd.to_str());
+    let text = std::fs::read_to_string(folder.join("settings.json")).unwrap_or_default();
+    match talia_json::parse_lenient(&text) {
+        Ok(Value::Object(object)) => object,
+        _ => Map::new(),
+    }
+}
+
+/// `deepMerge` of `@t3tools/shared/Struct`.
+fn merge(mut current: Map<String, Value>, patch: Map<String, Value>) -> Map<String, Value> {
+    for (key, value) in patch {
+        let merged = match (current.get_mut(&key).map(Value::take), value) {
+            (Some(Value::Object(held)), Value::Object(patch)) => Value::Object(merge(held, patch)),
+            (_, value) => value,
+        };
+        current.insert(key, merged);
+    }
+    current
+}
+
+/// `investigationSettings`: the user's settings and the launch argument's as
+/// Claude Code would merge them, keeping of `permissions` only what is denied.
+/// What they allow would let calls through that the investigation does not.
+fn investigation_settings(
+    user: Map<String, Value>,
+    launch: Map<String, Value>,
+) -> Map<String, Value> {
+    let mut deny: Vec<Value> = Vec::new();
+    for source in [&user, &launch] {
+        let listed = source.get("permissions").and_then(|it| it.get("deny"));
+        for rule in listed.and_then(Value::as_array).into_iter().flatten() {
+            if !deny.contains(rule) {
+                deny.push(rule.clone());
+            }
+        }
+    }
+    let mut settings = merge(user, launch);
+    settings.shift_remove("permissions");
+    if !deny.is_empty() {
+        settings.insert("permissions".into(), json!({ "deny": deny }));
+    }
+    settings
+}
+
+/// What `--settings` is given.
+enum Settings {
+    Inline(String),
+    /// The file, removed when the run is over.
+    File((tempfile::TempPath, String)),
+}
+
+impl Settings {
+    fn argument(&self) -> &str {
+        match self {
+            Self::Inline(text) => text,
+            Self::File((_, path)) => path,
+        }
+    }
+}
+
+/// Readable by us alone, as `tempfile` makes it. Written at once through the
+/// open file: a write left behind by a dropped run would make it again, open
+/// to all, after its removal.
+fn settings_file(settings: &Value) -> Result<(tempfile::TempPath, String), TitleError> {
+    let failed = |_| TitleError("Failed to write Claude CLI settings".to_owned());
+    let mut file = tempfile::Builder::new()
+        .prefix("talia-claude-settings-")
+        .suffix(".json")
+        .tempfile()
+        .map_err(failed)?;
+    file.write_all(talia_json::stringify(settings).as_bytes())
+        .map_err(failed)?;
+    let file = file.into_temp_path();
+    let path = file.display().to_string();
+    Ok((file, path))
 }
 
 fn spawn_error(error: &Error) -> TitleError {

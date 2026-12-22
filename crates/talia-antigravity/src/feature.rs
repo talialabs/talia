@@ -31,6 +31,7 @@ impl Feature for AntigravityFeature {
     fn register(&self, app: &mut Registry) {
         let catalogs = Arc::new(Catalogs::default());
         app.provides(Arc::clone(&catalogs));
+        talia_acp::remember_program();
         let driver = Driver {
             env: app.needs::<Env>(),
             options: app.needs::<ServerOptions>(),
