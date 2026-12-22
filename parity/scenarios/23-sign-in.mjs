@@ -26,7 +26,7 @@ export default {
       const config = await t.subscribe(label, "subscribeServerConfig", {}, { recorded: false });
       const { config: current } = await config.waitFor((item) => item.type === "snapshot", "the snapshot");
       const provider = current.providers.find((entry) => entry.instanceId === instanceId);
-      t.record(label, { auth: provider.auth, status: provider.status, message: provider.message, setup: provider.setup });
+      t.record(label, { auth: provider.auth, status: provider.status, message: provider.message, canAuthenticate: provider.setup?.canAuthenticate });
       await config.close();
     };
     await account("the account before");

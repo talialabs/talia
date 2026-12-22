@@ -80,6 +80,7 @@ talia-settlement = { path = "../talia-settlement" }
 talia-storage = { path = "../talia-storage" }
 talia-settings = { path = "../talia-settings" }
 talia-shell = { path = "../talia-shell" }
+talia-sign-ins = { path = "../talia-sign-ins" }
 talia-store = { path = "../talia-store" }
 talia-terminal = { path = "../talia-terminal" }
 talia-thread-stream = { path = "../talia-thread-stream" }

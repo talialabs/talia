@@ -20,6 +20,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_mcp::McpFeature::default()),
         Box::new(talia_mcp::AgentToolsFeature),
         Box::new(talia_sessions::SessionsFeature),
+        Box::new(talia_sign_ins::SignInsFeature),
         // Ends what is still open once the features below have stopped.
         Box::new(talia_recovery::RecoveryFeature),
         Box::new(talia_session_effects::SessionEffects),
