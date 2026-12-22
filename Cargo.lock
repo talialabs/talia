@@ -4217,6 +4217,7 @@ dependencies = [
  "talia-speech",
  "talia-storage",
  "talia-store",
+ "talia-tailscale",
  "talia-telemetry",
  "talia-terminal",
  "talia-themes",
@@ -4491,6 +4492,29 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
+name = "talia-tailscale"
+version = "0.0.0"
+dependencies = [
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "regex",
+ "rustls",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-json",
+ "talia-prims",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
  "tracing",
  "url",
 ]

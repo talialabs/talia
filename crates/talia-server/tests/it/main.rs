@@ -14,5 +14,6 @@ mod pairing;
 mod server;
 mod sign_in;
 mod start_stop;
+mod tailscale;
 mod token;
 mod updates;

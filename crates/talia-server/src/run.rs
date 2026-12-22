@@ -10,6 +10,8 @@ use talia_auth::{SessionCheck, StartupPairing};
 use talia_kernel::Env;
 use talia_prims::{Clock, SystemClock, SystemRandom, Uuids, timeout};
 use talia_store::{StateDir, Store};
+use talia_tailscale::serve::Publication;
+use talia_tailscale::{Serving, Tailscale};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -148,6 +150,11 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
             return Err(error);
         }
     };
+    let publication = options.tailscale_serve.map(|serve_port| Publication {
+        url_host: loopback_url_host(listener.address),
+        local_port: listener.port,
+        serve_port,
+    });
     let mut server = options.server;
     server.port = listener.port;
     let origin = front::origin(server.host.as_deref(), server.port);
@@ -183,6 +190,7 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
         log: Arc::new(MethodLog::default()),
         headless: options.headless,
         private_network_only: private,
+        publication,
     };
     let result = running
         .serve(options.test_session, &origin, shutdown.as_mut())
@@ -240,7 +248,18 @@ pub(crate) async fn open_store(
 
 struct Listener {
     socket: TcpListener,
+    address: IpAddr,
     port: u16,
+}
+
+/// `loopbackUrlHostForAddress`: how this machine reaches what it listens on,
+/// as a URL names it.
+fn loopback_url_host(address: IpAddr) -> String {
+    match address {
+        address if address.is_unspecified() => Ipv4Addr::LOCALHOST.to_string(),
+        IpAddr::V4(address) => address.to_string(),
+        IpAddr::V6(address) => format!("[{address}]"),
+    }
 }
 
 async fn listen(host: Option<&str>, port: Port) -> Result<Listener, Error> {
@@ -256,7 +275,11 @@ async fn listen(host: Option<&str>, port: Port) -> Result<Listener, Error> {
     let bind = async |port| -> std::io::Result<Listener> {
         let socket = TcpListener::bind((address, port)).await?;
         let port = socket.local_addr()?.port();
-        Ok(Listener { socket, port })
+        Ok(Listener {
+            socket,
+            address,
+            port,
+        })
     };
     let (first, second) = match port {
         Port::Fixed(port) => (port, None),
@@ -299,6 +322,8 @@ struct Running {
     log: Arc<MethodLog>,
     headless: bool,
     private_network_only: bool,
+    /// `--tailscale-serve`.
+    publication: Option<Publication>,
     /// The log's way into the trace file.
     recorder: Recorder,
 }
@@ -324,6 +349,10 @@ impl Running {
             TestSession(secret).replace_sign_in(&mut features);
         }
         features.insert(0, Box::new(core));
+        let serving = self.serving().await?;
+        if let Some(serving) = &serving {
+            features.push(Box::new(serving.clone()));
+        }
         let Assembled {
             mut app,
             sessions,
@@ -365,6 +394,9 @@ impl Running {
         ));
 
         let mut published = None;
+        // Its own token: the route comes down while the port is still ours.
+        let serve_stop = CancellationToken::new();
+        let mut served = None;
         let work = async {
             let (late, early): (Vec<Start>, Vec<Start>) = start
                 .into_iter()
@@ -378,10 +410,20 @@ impl Running {
                 Err(error) => tracing::warn!(%error, "could not publish the runtime state"),
             }
             tracing::info!("ready on {origin}");
-            if let Some(pairing) = pairing {
-                self.show_the_way_in(&*pairing, origin).await?;
-            }
-            self.start(late).await?;
+            served = serving
+                .as_ref()
+                .map(|serving| serving.start(serve_stop.clone()));
+            // The way in waits for Tailscale Serve; the late hooks do not.
+            let way_in = async {
+                match &pairing {
+                    Some(pairing) => {
+                        self.show_the_way_in(&**pairing, origin, serving.as_ref())
+                            .await
+                    }
+                    None => Ok(()),
+                }
+            };
+            tokio::try_join!(way_in, self.start(late))?;
             std::future::pending::<Result<(), Error>>().await
         };
         let result = tokio::select! {
@@ -389,21 +431,51 @@ impl Running {
             () = shutdown.as_mut() => Ok(()),
             true = &mut lost => Err(Error::OwnershipLost),
         };
+        serve_stop.cancel();
         self.stop(&app).await;
+        if let Some(served) = served
+            && let Err(error) = served.await
+        {
+            tracing::warn!(%error, "Tailscale Serve did not end");
+        }
         if let Some(published) = published {
             published.clear();
         }
         result
     }
 
+    async fn serving(&self) -> Result<Option<Serving>, Error> {
+        let Some(publication) = self.publication.clone() else {
+            return Ok(None);
+        };
+        let failed = |source: talia_app::HookError| Error::Start {
+            feature: "tailscale",
+            source,
+        };
+        let state_dir = self.server.state_dir.clone();
+        let uuids = Arc::clone(&self.env.uuids);
+        let id =
+            tokio::task::spawn_blocking(move || talia_auth::environment_id(&state_dir, &*uuids))
+                .await
+                .map_err(|error| failed(error.into()))?
+                .map_err(|error| failed(error.into()))?;
+        let tailscale = Tailscale::new(Arc::clone(&self.env.clock));
+        Ok(Some(Serving::new(tailscale, publication, id)))
+    }
+
     async fn show_the_way_in(
         &self,
         pairing: &dyn StartupPairing,
         origin: &str,
+        serving: Option<&Serving>,
     ) -> Result<(), Error> {
         let reach = access::Reach::of(self.server.host.as_deref(), self.private_network_only);
         let shown = if self.headless {
-            access::print_details(pairing, reach, self.server.port).await
+            let served = match serving {
+                Some(serving) => serving.origin().await,
+                None => None,
+            };
+            access::print_details(pairing, reach, self.server.port, served).await
         } else {
             access::open(pairing, reach, origin, !self.server.no_browser).await
         };

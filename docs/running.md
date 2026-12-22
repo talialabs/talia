@@ -125,11 +125,11 @@ is enough to report a problem**; the times in the log are UTC.
   second computer start talia with `--lan`; `talia serve --lan` prints the QR code too.
 - Without `--port` it is 4773, or a free one when that is taken; the link has the real one, and
   `ssh -L` needs it too. A browser is signed in per port.
-- Only the machine itself can reach talia. `tailscale serve --https=8443 4773` in front of it
-  makes it `https://<machine>.<tailnet>.ts.net:8443` for your devices; open the printed link
-  with that in place of `http://127.0.0.1:4773`. (Tried with a proxy that sends the same
-  headers, not with Tailscale: page, sign-in and socket work, and a page of another origin is
-  refused. 8443, because T3 Code may have the usual port.)
+- Only the machine itself can reach talia. `--tailscale-serve` publishes it for your devices as
+  `https://<machine>.<tailnet>.ts.net` and takes that down when it stops; add
+  `--tailscale-serve-port 8443` if T3 Code has the usual port. `talia serve` prints the link with
+  that address, and in the app Settings > Connections makes links with it. (Tried with a scripted
+  `tailscale`, not with Tailscale itself.)
 - `--lan` listens on every address and closes every connection that is not from this
   machine, a local network or the tailnet; `--host <address>` listens on one address and
   filters nothing. Both are plain HTTP: use them on a network you trust. The filter sees
