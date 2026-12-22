@@ -144,8 +144,14 @@ mod tests {
         }
     }
 
-    async fn waiting(clock: &ManualClock) {
-        while clock.sleepers() != 1 {
+    /// Lets the intervals pass until the machine has been read `samples` times.
+    /// A sample also sleeps, to bound its look at the disk, so the sleepers
+    /// cannot be counted.
+    async fn sampled(clock: &ManualClock, read: &Flapping, samples: usize) {
+        while read.0.load(Ordering::SeqCst) < samples {
+            if clock.sleepers() > 0 {
+                clock.advance(INTERVAL).await;
+            }
             tokio::task::yield_now().await;
         }
     }
@@ -182,14 +188,10 @@ mod tests {
         let first = listener.next().await.expect("a reading");
         assert_eq!(first["memory"], "none");
         // The same again is not sent: the next one to arrive is the stall.
-        for _ in 0..2 {
-            waiting(&clock).await;
-            clock.advance(INTERVAL).await;
-        }
+        sampled(&clock, &read, 3).await;
         let second = listener.next().await.expect("a change");
         assert_eq!(second["memory"], "severe");
         // Another listener gets the latest without a sample of its own.
-        waiting(&clock).await;
         let samples = read.0.load(Ordering::SeqCst);
         assert_eq!(monitor.read().await, second);
         assert_eq!(read.0.load(Ordering::SeqCst), samples);
