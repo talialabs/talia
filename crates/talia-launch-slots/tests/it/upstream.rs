@@ -340,6 +340,7 @@ async fn launches_as_upstream_does() {
     assert!(
         wrong.is_empty(),
         "{count} of {all} differ:\n{}",
-        wrong[..count.min(6)].join("\n")
+        wrong[..count.min(std::env::var("TALIA_SHOW").map_or(6, |n| n.parse().unwrap()))]
+            .join("\n")
     );
 }

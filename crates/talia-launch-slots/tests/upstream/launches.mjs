@@ -217,7 +217,7 @@ const drive = (steps) =>
             // A written script may ask for a task that still waits.
             return {
               valid: ready.includes(step.attempt)
-                ? yield* jobs.get(step.attempt).admission.valid
+                ? (jobs.get(step.attempt).valid = yield* jobs.get(step.attempt).admission.valid)
                 : null,
             };
           case "retry": {
@@ -897,11 +897,79 @@ const invented = (seed, length) => {
   };
 };
 
+/** Many tasks for one account that is refused now and then; each start goes on
+ * as a real one does. This is what the slowing down is for. */
+const burst = (seed, length) => {
+  const r = random(100_000 + seed);
+  const one = makeInstance({ id: "claude-key", driver: "claudeAgent", credentials: null });
+  one.auth = { status: "authenticated", type: "apiKey" };
+  const total = 6 + r.int(25);
+  let count = 0;
+  const next = new Map();
+  return ({ i, now, ready, jobs }) => {
+    if (i === 0) return instances([one]);
+    if (i > length) return;
+    if (count < total && r.chance(count < total / 2 ? 0.8 : 0.3))
+      return acquire(++count, one.id, {
+        model: "claude-opus-5-5",
+        parent: `thread:${r.int(4)}`,
+        checkout: r.chance(0.1) ? `/work/${r.int(3)}` : null,
+        capacity: 19,
+        resend: false,
+      });
+    if (r.chance(0.12)) {
+      const failure = {
+        class: "provider_error",
+        code: "overloaded",
+        message: "Overloaded",
+        ...(r.chance(0.2) ? { resetAt: iso(now + r.pick([5_000, MINUTE])) } : {}),
+      };
+      const more = {
+        id: `item:${i}`,
+        providerThreadId: "provider-thread:0",
+        startedAt: iso(now),
+        status: "failed",
+      };
+      return observe(one.id, errorItem(now, more, failure), {
+        run: `run:${i}`,
+        model: "claude-opus-5-5",
+        rateLimited: false,
+        loginCurrent: null,
+        cooldown: null,
+      });
+    }
+    const starts = ready.filter((attempt) => jobs.has(attempt) && next.get(attempt) !== "over");
+    if (starts.length && r.chance(0.7)) {
+      const attempt = r.chance(0.7) ? starts[0] : r.pick(starts);
+      const step = next.get(attempt) ?? "valid";
+      if (step === "valid") {
+        next.set(attempt, "accepted");
+        return { op: "valid", attempt };
+      }
+      if (step === "accepted") {
+        if (jobs.get(attempt).valid === false) {
+          next.delete(attempt);
+          return { op: "retry", attempt };
+        }
+        next.set(attempt, "finish");
+        return { op: "accepted", attempt };
+      }
+      next.set(attempt, "over");
+      return { op: "finish", attempt, succeeded: r.chance(0.9) };
+    }
+    return advance(r.pick([1, 100, 500, 1_000, 2_000, 2_000, 10_000, 31_000]));
+  };
+};
+
 const scenarios = [
   ...written,
-  ...Array.from({ length: Number(process.env.TALIA_SEEDS ?? 60) }, (_, seed) => ({
+  ...Array.from({ length: Number(process.env.TALIA_SEEDS ?? 20) }, (_, seed) => ({
     name: `invented ${seed + 1}`,
     steps: invented(seed + 1, 60),
+  })),
+  ...Array.from({ length: Number(process.env.TALIA_BURSTS ?? 15) }, (_, seed) => ({
+    name: `burst ${seed + 1}`,
+    steps: burst(seed + 1, 90),
   })),
 ];
 

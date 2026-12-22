@@ -35,6 +35,7 @@ pub struct Job {
     instance: ProviderInstanceId,
     model: Option<String>,
     account: String,
+    account_made: u64,
     attempt: RunAttemptId,
     parent: ThreadId,
     capacity: usize,
@@ -94,7 +95,7 @@ struct Hold {
 enum Verdict {
     Unchanged,
     Over,
-    Holds(Hold),
+    Holds(Box<Hold>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,6 +116,8 @@ struct Launch {
 }
 
 struct Account {
+    /// Tells it from an account that had its key before and was dropped.
+    made: u64,
     login: Option<(Auth, f64)>,
     quota: Option<Hold>,
     pressure: Pressure,
@@ -126,6 +129,7 @@ struct Account {
 impl Default for Account {
     fn default() -> Self {
         Self {
+            made: 0,
             login: None,
             quota: None,
             pressure: Pressure::Healthy,
@@ -267,9 +271,18 @@ fn reconcile(hold: &Hold, reports: &[Report], now: f64) -> Verdict {
     }
     match next {
         _ if !changed => Verdict::Unchanged,
-        Some(hold) => Verdict::Holds(hold),
+        Some(hold) => Verdict::Holds(Box::new(hold)),
         None => Verdict::Over,
     }
+}
+
+/// What a start may learn of the login before the next reading is published
+/// (`provider` of `accountKey`). An instance that shares its limits with no
+/// other has to wait for the reading.
+fn shown_login(instance: Option<&Instance>) -> Option<&Report> {
+    instance
+        .filter(|instance| instance.driver != OPENCODE && instance.credentials.is_some())
+        .map(|instance| &instance.shown)
 }
 
 impl Account {
@@ -354,6 +367,7 @@ pub struct State {
     /// Which account an instance had last, and with which credentials.
     known: HashMap<ProviderInstanceId, (Credentials, String)>,
     sequence: u64,
+    accounts_made: u64,
 }
 
 impl State {
@@ -364,7 +378,12 @@ impl State {
 
     fn account(&mut self, key: &str) -> &mut Account {
         if !self.accounts.contains_key(key) {
-            self.accounts.insert(key.to_owned(), Account::default());
+            self.accounts_made += 1;
+            let account = Account {
+                made: self.accounts_made,
+                ..Account::default()
+            };
+            self.accounts.insert(key.to_owned(), account);
         }
         &mut self.accounts[key]
     }
@@ -448,13 +467,23 @@ impl State {
         key
     }
 
+    fn wait_on(&mut self, key: &str, id: JobId) {
+        let account = self.account(key);
+        account.pending.push(id);
+        let made = account.made;
+        if let Some(job) = self.jobs.get_mut(&id) {
+            key.clone_into(&mut job.account);
+            job.account_made = made;
+        }
+    }
+
     /// `movePending`: tasks wait on the account their instance has now.
     fn move_pending(&mut self, binding: impl Fn(&ProviderInstanceId) -> Option<String>) {
         let mut at = 0;
         while let Some((key, account)) = self.accounts.get_index(at) {
             let (key, waiting) = (key.clone(), account.pending.clone());
             for id in waiting {
-                let Some(job) = self.jobs.get_mut(&id) else {
+                let Some(job) = self.jobs.get(&id) else {
                     continue;
                 };
                 let Some(binding) = binding(&job.instance) else {
@@ -464,9 +493,8 @@ impl State {
                 if next == key {
                     continue;
                 }
-                job.account.clone_from(&next);
                 self.accounts[&key].pending.retain(|other| *other != id);
-                self.account(&next).pending.push(id);
+                self.wait_on(&next, id);
             }
             at += 1;
         }
@@ -587,7 +615,7 @@ impl State {
             match reconcile(hold, reports, now) {
                 Verdict::Unchanged => {}
                 Verdict::Holds(next) => {
-                    account.model_resets.insert(id, next);
+                    account.model_resets.insert(id, *next);
                 }
                 Verdict::Over => {
                     account.model_resets.shift_remove(&id);
@@ -655,7 +683,7 @@ impl State {
                 };
                 for pool in pools {
                     let resets = &mut self.account(&pool).model_resets;
-                    resets.insert(window.id.clone(), next.clone());
+                    resets.insert(window.id.clone(), (*next).clone());
                 }
             }
         }
@@ -689,7 +717,7 @@ impl State {
                     if is_set(quota.reset) && !is_refused {
                         account.refuse(now, now);
                     }
-                    account.quota = Some(quota);
+                    account.quota = Some(*quota);
                 }
                 Verdict::Over => {
                     account.quota = None;
@@ -935,8 +963,8 @@ impl State {
         let key = launch_key(&binding, ask.model.as_deref());
         let instance = instances.iter().find(|one| one.id == ask.instance);
         let account = self.account(&key);
-        if let Some(instance) = instance {
-            account.update_login(&instance.shown);
+        if let Some(shown) = shown_login(instance) {
+            account.update_login(shown);
         }
         let arrival = self.next();
         let ready = Arc::new(Notify::new());
@@ -945,6 +973,7 @@ impl State {
             instance: ask.instance,
             model: ask.model,
             account: key.clone(),
+            account_made: 0,
             attempt: ask.attempt,
             parent: ask.parent,
             capacity: ask.capacity,
@@ -954,7 +983,7 @@ impl State {
             ready: Arc::clone(&ready),
         };
         self.jobs.insert(arrival, job);
-        self.account(&key).pending.push(arrival);
+        self.wait_on(&key, arrival);
         (arrival, ready)
     }
 
@@ -991,9 +1020,8 @@ impl State {
         let key = launch_key(&binding, model.as_deref());
         let ready = Arc::new(Notify::new());
         let job = self.jobs.get_mut(&id)?;
-        job.account.clone_from(&key);
         job.ready = Arc::clone(&ready);
-        self.account(&key).pending.push(id);
+        self.wait_on(&key, id);
         Some(ready)
     }
 
@@ -1006,15 +1034,17 @@ impl State {
         };
         let (instance, attempt) = (job.instance.clone(), job.attempt.clone());
         let (key, capacity, model) = (job.account.clone(), job.capacity, job.model.clone());
+        let made = job.account_made;
         let binding = self.account_key(&instance, instances);
         if launch_key(&binding, model.as_deref()) != key {
             return NO;
         }
-        let Some(account) = self.accounts.get_mut(&key) else {
+        let account = self.accounts.get_mut(&key);
+        let Some(account) = account.filter(|account| account.made == made) else {
             return NO;
         };
-        if let Some(instance) = instances.iter().find(|one| one.id == instance) {
-            account.update_login(&instance.shown);
+        if let Some(shown) = shown_login(instances.iter().find(|one| one.id == instance)) {
+            account.update_login(shown);
         }
         let quota = account.quota.as_ref();
         if quota.is_some_and(|hold| is_set(hold.reset)) || account.blocks_model(model.as_deref()) {
@@ -1201,7 +1231,7 @@ impl State {
         }
         let quota = match current.map(|current| reconcile(&hold, current, now)) {
             None | Some(Verdict::Unchanged) => Some(hold),
-            Some(Verdict::Holds(hold)) => Some(hold),
+            Some(Verdict::Holds(hold)) => Some(*hold),
             Some(Verdict::Over) => None,
         };
         let has_reset = quota.as_ref().is_some_and(|quota| is_set(quota.reset));
