@@ -49,7 +49,8 @@ What the server does by itself for the user: settling threads that went quiet
 
 - The recovery worker has no proof of its own against upstream's worker: its queries, decisions and commands
   have. Not tried: a Stop that arrives between reading and arming, and the retry under a new command id.
-- Settle scripts do not keep their worktree from automatic cleanup: there is none yet.
+- Upstream's cleanup knows which settle scripts are queued. `talia-storage` keeps a worktree for a minute after its
+  thread settled and while a terminal or any program is in it, which covers a script once it started.
 - Threads of links (another machine's) do not exist, so nothing about them is checked beyond the fence
   `talia-vcs` applies to scripts.
 

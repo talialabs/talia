@@ -431,7 +431,7 @@ pub type ClientServerSettingsPatchProjectSettingsOverrides = IndexMap<ProjectId,
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ClientServerSettingsPatchProjectSettingsOverridesValue {
-    #[serde(rename = "worktreeCleanup", default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "worktreeCleanup", default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
     pub worktree_cleanup: Option<WorktreeCleanup>,
     #[serde(rename = "defaultModelSelection", default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
     pub default_model_selection: Option<Option<ModelSelection>>,
@@ -1571,7 +1571,7 @@ pub type ServerSettingsFullWireProjectSettingsOverrides = IndexMap<ProjectId, Se
 /// Written inline upstream, in `packages/contracts/src/settings.ts`; the name comes from where it sits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ServerSettingsFullWireProjectSettingsOverridesValue {
-    #[serde(rename = "worktreeCleanup", default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "worktreeCleanup", default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
     pub worktree_cleanup: Option<WorktreeCleanup>,
     #[serde(rename = "defaultModelSelection", default, skip_serializing_if = "Option::is_none", with = "crate::serde_util::double_option")]
     pub default_model_selection: Option<Option<ModelSelection>>,

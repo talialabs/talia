@@ -1,7 +1,8 @@
 # CI
 
-`.github/workflows/ci.yml` runs on a push to `main`, `rewrite` or `ci/**` (not one that changes only
-`README.md` or `progress/`) and on pull requests. Test a commit with `~/talia-restart/bin/away HEAD`.
+`.github/workflows/ci.yml` runs on a push to `main` or `ci/**` (not one that changes only
+`README.md` or `progress/`) and on pull requests. `rewrite` is not tested again when it is pushed: its
+commits passed on a `ci/` branch first. Test a commit with `~/talia-restart/bin/away HEAD`.
 A run is seven jobs; the organisation has twenty at once.
 
 | job | what | warm | cold |

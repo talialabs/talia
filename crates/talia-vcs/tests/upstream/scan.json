@@ -1,0 +1,42 @@
+{
+  "setup": [
+    "git init -q root; cd root",
+    "git init -q own; git init -q .github; mkdir .hidden; git init -q .hidden/inside",
+    "git init -q node_modules; mkdir -p src/deeper; git init -q src/b; git init -q src/B; git init -q src/.dot; git init -q src/deeper/too-deep",
+    "mkdir plain; echo a > file",
+    "(cd own; git commit -q --allow-empty -m one; git worktree add -q ../worktree; git worktree add -q -b two ../src/worktree)",
+    "git init -q --separate-git-dir ../elsewhere separate",
+    "mkdir declared; git init -q --separate-git-dir ../elsewhere2 declared/sub; git init -q 'module two'; git init -q declared/quoted",
+    "printf '[submodule \"a\"] path = declared/sub/ # why\\n[core]\\n path = own\\n[submodule \"b\"]\\n\\tpath = \"module two\"  \\n[Submodule.C \"x\"]\\n PATH = declared/quo\\\\\\nted ; more\\n' > .gitmodules",
+    "ln -s ../root itself; ln -s own link; ln -s nowhere dangling; ln -s src aaa",
+    "mkdir broken; echo 'gitdir: nowhere' > broken/.git; mkdir broken2; echo nothing > broken2/.git",
+    "cd ..",
+    "mkdir -p mix/deps/dep mix/lib; touch mix/mix.exs; git init -q mix/deps/dep; git init -q mix/lib/a",
+    "mkdir -p code/sub code/listed; git init -q code/repo; git init -q outside",
+    "echo '{' > code/a.code-workspace",
+    "printf '// first\\n{\"folders\": [{\"path\": \".\"}, {\"path\": \"..\"}, {\"path\": \"repo\", \"name\": \" The repo \"}, {\"path\": \"./listed/\"}, {\"path\": \"gone\"}, {\"name\": \"no path\"}, {\"path\": \"\"}, {\"path\": \"../outside\"}, {\"path\": \" sub\"}, {\"path\": \"sub \"}, {\"path\": \"a.code-workspace\", \"name\": \"  \"}, {\"path\": \"repo/../repo\"},], /* end */}' > code/b.code-workspace",
+    "echo '{\"folders\": [{\"path\": \"sub\"}]}' > code/c.code-workspace",
+    "mkdir typed; git init -q typed/x; echo '{\"folders\": [{\"path\": null}]}' > typed/a.code-workspace; echo '{\"folders\": {}}' > typed/b.code-workspace; echo '{\"folders\": [\"x\"]}' > typed/c.code-workspace",
+    "mkdir names; for name in 'ZZ' 'aa' 'é' '10' '9'; do git init -q \"names/$name\"; done",
+    "git init -q names/$(printf 'x%.0s' $(seq 130)); git init -q names/$(printf 'y%.0s' $(seq 127))👩‍💻",
+    "mkdir many; for i in $(seq 140); do mkdir -p many/d$i/.git; done",
+    "mkdir -p home/in-home; git init -q home/in-home/repo",
+    "mkdir empty; echo a > file"
+  ],
+  "scans": {
+    "a project folder": "$ROOT/root",
+    "from inside a repository": "$ROOT/root/declared",
+    "through a link, unresolved": "$ROOT/root/itself/../code",
+    "through a link to the folder": "$ROOT/root/itself",
+    "a Mix project": "$ROOT/mix",
+    "a workspace file": "$ROOT/code",
+    "workspace files of another shape": "$ROOT/typed",
+    "names": "$ROOT/names",
+    "too many": "$ROOT/many",
+    "the home folder": "~",
+    "in the home folder": " ~/in-home/ ",
+    "nothing in it": "$ROOT/empty",
+    "a file": "$ROOT/file",
+    "nothing there": "$ROOT/gone/../missing"
+  }
+}
