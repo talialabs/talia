@@ -41,6 +41,7 @@ use crate::ssh::hosts::SshHosts;
 use crate::ssh::{SshContext, assigned_here};
 use crate::toolchain;
 use crate::tools::{self, DeviceTools};
+use crate::{accounts, expo};
 
 /// How long stopping what devices had started may hold up the server.
 const STOP_LIMIT: Duration = Duration::from_secs(30);
@@ -73,6 +74,9 @@ struct Needs {
     os: Os,
     ports: PortSource,
     working_directory: PathBuf,
+    expo_url: String,
+    /// For Expo and for Simlock gateways.
+    accounts: Http,
     options: Need<ServerOptions>,
     env: Need<Env>,
     settings: Need<dyn SettingsReader>,
@@ -192,6 +196,8 @@ pub struct DeviceFeature {
     /// upstream's, not the project's, whose `.npmrc` could name another
     /// registry for what is installed.
     pub working_directory: PathBuf,
+    /// Expo's API, which tests replace with a server of their own.
+    pub expo_url: String,
 }
 
 impl Default for DeviceFeature {
@@ -201,6 +207,7 @@ impl Default for DeviceFeature {
             os: Os::current(),
             ports: Arc::new(reserve_loopback_port),
             working_directory: std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/")),
+            expo_url: expo::API_URL.to_owned(),
         }
     }
 }
@@ -256,6 +263,11 @@ impl Tool for AgentTool {
 fn payload<T: DeserializeOwned>(request: &RpcRequest) -> Result<T, RpcError> {
     serde_json::from_value(request.payload.clone())
         .map_err(|error| RpcError::Die(error.to_string()))
+}
+
+/// The error of a credential check, which holds only what may reach the client.
+fn refused(tag: &'static str) -> impl FnOnce(String) -> RpcError {
+    move |reason| RpcError::Fail(json!({ "_tag": tag, "reason": reason }))
 }
 
 fn fail(error: DeviceError) -> RpcError {
@@ -385,6 +397,8 @@ impl Feature for DeviceFeature {
                 os: self.os,
                 ports: self.ports.clone(),
                 working_directory: self.working_directory.clone(),
+                expo_url: self.expo_url.clone(),
+                accounts: Http::default(),
                 options: app.needs(),
                 env: app.needs(),
                 settings: app.needs(),
@@ -408,6 +422,31 @@ impl Feature for DeviceFeature {
             }
         });
         unary(app, &devices, "device.configure", configure);
+        // Neither needs a host: they check a credential before one is saved.
+        let checking = devices.needs.clone();
+        app.unary("device.easAccount", move |request: RpcRequest| {
+            let needs = checking.clone();
+            async move {
+                let input = payload(&request)?;
+                let settings = needs.settings.get().current();
+                let env = needs.host_env();
+                accounts::eas_account(&env, &needs.accounts, &needs.expo_url, &settings, input)
+                    .await
+                    .map_err(refused("DeviceEasAccountError"))
+            }
+        });
+        let checking = devices.needs.clone();
+        app.unary("device.simlockIdentity", move |request: RpcRequest| {
+            let needs = checking.clone();
+            async move {
+                let input = payload(&request)?;
+                let settings = needs.settings.get().current();
+                let env = needs.host_env();
+                accounts::simlock_identity(&env, &needs.accounts, &settings, input)
+                    .await
+                    .map_err(refused("DeviceSimlockIdentityError"))
+            }
+        });
         unary(
             app,
             &devices,

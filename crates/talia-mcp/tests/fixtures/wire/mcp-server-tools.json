@@ -1,0 +1,2627 @@
+[
+  {
+    "says": "nothing yet",
+    "tool": "t3_mcp_servers_read",
+    "arguments": {},
+    "answer": {
+      "isFailure": false,
+      "result": {
+        "servers": {}
+      }
+    },
+    "servers": {},
+    "projects": null
+  },
+  {
+    "says": "an http server with secrets",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "name": "linear",
+      "server": {
+        "url": "  https://mcp.example.test/mcp ",
+        "headers": {
+          "Authorization": {
+            "secretRef": "secret-ref:token",
+            "prefix": "Bearer "
+          },
+          "X-Team": "${TEAM}"
+        },
+        "oauth": {
+          "clientId": "client-1",
+          "clientSecret": {
+            "secretRef": "secret-ref:client"
+          }
+        }
+      }
+    },
+    "answer": {
+      "isFailure": false,
+      "result": {
+        "servers": {
+          "linear": {
+            "enabled": true,
+            "url": "https://mcp.example.test/mcp",
+            "headers": {
+              "Authorization": {
+                "stored": true
+              },
+              "X-Team": "${TEAM}"
+            },
+            "oauth": {
+              "clientId": "client-1",
+              "clientSecret": {
+                "stored": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/mcp",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            },
+            {
+              "name": "X-Team",
+              "value": "${TEAM}",
+              "sensitive": false
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      }
+    },
+    "projects": null
+  },
+  {
+    "says": "read back",
+    "tool": "t3_mcp_servers_read",
+    "arguments": {},
+    "answer": {
+      "isFailure": false,
+      "result": {
+        "servers": {
+          "linear": {
+            "enabled": true,
+            "url": "https://mcp.example.test/mcp",
+            "headers": {
+              "Authorization": {
+                "stored": true
+              },
+              "X-Team": "${TEAM}"
+            },
+            "oauth": {
+              "clientId": "client-1",
+              "clientSecret": {
+                "stored": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/mcp",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            },
+            {
+              "name": "X-Team",
+              "value": "${TEAM}",
+              "sensitive": false
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      }
+    },
+    "projects": null
+  },
+  {
+    "says": "stored values kept at a new address",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "name": "linear",
+      "server": {
+        "url": "https://mcp.example.test/v2",
+        "headers": {
+          "Authorization": {
+            "stored": true
+          }
+        },
+        "oauth": {
+          "clientId": "client-1",
+          "clientSecret": {
+            "stored": true
+          }
+        }
+      }
+    },
+    "answer": {
+      "isFailure": false,
+      "result": {
+        "servers": {
+          "linear": {
+            "enabled": true,
+            "url": "https://mcp.example.test/v2",
+            "headers": {
+              "Authorization": {
+                "stored": true
+              }
+            },
+            "oauth": {
+              "clientId": "client-1",
+              "clientSecret": {
+                "stored": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      }
+    },
+    "projects": null
+  },
+  {
+    "says": "a plain client secret",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "name": "plain",
+      "server": {
+        "url": "https://plain.example.test/mcp",
+        "oauth": {
+          "clientId": "c",
+          "clientSecret": "s"
+        }
+      }
+    },
+    "answer": {
+      "isFailure": false,
+      "result": {
+        "servers": {
+          "linear": {
+            "enabled": true,
+            "url": "https://mcp.example.test/v2",
+            "headers": {
+              "Authorization": {
+                "stored": true
+              }
+            },
+            "oauth": {
+              "clientId": "client-1",
+              "clientSecret": {
+                "stored": true
+              }
+            }
+          },
+          "plain": {
+            "enabled": true,
+            "url": "https://plain.example.test/mcp",
+            "headers": {},
+            "oauth": {
+              "clientId": "c",
+              "clientSecret": "s"
+            }
+          }
+        }
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      }
+    },
+    "projects": null
+  },
+  {
+    "says": "no secret is stored under that name",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "name": "linear",
+      "server": {
+        "url": "https://mcp.example.test/v2",
+        "headers": {
+          "Other": {
+            "stored": true
+          }
+        }
+      }
+    },
+    "answer": {
+      "isFailure": true,
+      "result": {
+        "_tag": "OrchestratorMcpFailure",
+        "code": "invalid_request",
+        "message": "No secret is stored for Other."
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      }
+    },
+    "projects": null
+  },
+  {
+    "says": "a header's secret does not become a variable's",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "name": "linear",
+      "server": {
+        "command": "run",
+        "env": {
+          "Authorization": {
+            "stored": true
+          }
+        }
+      }
+    },
+    "answer": {
+      "isFailure": true,
+      "result": {
+        "_tag": "OrchestratorMcpFailure",
+        "code": "invalid_request",
+        "message": "No secret is stored for Authorization."
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      }
+    },
+    "projects": null
+  },
+  {
+    "says": "no client secret is stored",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "name": "plain",
+      "server": {
+        "url": "https://plain.example.test/mcp",
+        "oauth": {
+          "clientId": "c",
+          "clientSecret": {
+            "stored": true
+          }
+        }
+      }
+    },
+    "answer": {
+      "isFailure": true,
+      "result": {
+        "_tag": "OrchestratorMcpFailure",
+        "code": "invalid_request",
+        "message": "No OAuth client secret is stored for this server."
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      }
+    },
+    "projects": null
+  },
+  {
+    "says": "both command and url",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "name": "both",
+      "server": {
+        "command": "run",
+        "url": "https://both.example.test"
+      }
+    },
+    "answer": {
+      "isFailure": true,
+      "result": {
+        "_tag": "OrchestratorMcpFailure",
+        "code": "invalid_request",
+        "message": "Give either `command` or `url`."
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      }
+    },
+    "projects": null
+  },
+  {
+    "says": "neither command nor url",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "name": "none",
+      "server": {
+        "enabled": true
+      }
+    },
+    "answer": {
+      "isFailure": true,
+      "result": {
+        "_tag": "OrchestratorMcpFailure",
+        "code": "invalid_request",
+        "message": "Give either `command` or `url`."
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      }
+    },
+    "projects": null
+  },
+  {
+    "says": "headers with a command",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "name": "bad",
+      "server": {
+        "command": "run",
+        "headers": {
+          "A": "b"
+        }
+      }
+    },
+    "answer": {
+      "isFailure": true,
+      "result": {
+        "_tag": "OrchestratorMcpFailure",
+        "code": "invalid_request",
+        "message": "`headers` go with `url`."
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      }
+    },
+    "projects": null
+  },
+  {
+    "says": "args with a url",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "name": "bad",
+      "server": {
+        "url": "https://bad.example.test",
+        "args": [
+          "x"
+        ]
+      }
+    },
+    "answer": {
+      "isFailure": true,
+      "result": {
+        "_tag": "OrchestratorMcpFailure",
+        "code": "invalid_request",
+        "message": "`args` and `env` go with `command`."
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      }
+    },
+    "projects": null
+  },
+  {
+    "says": "env with a url",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "name": "bad",
+      "server": {
+        "url": "https://bad.example.test",
+        "env": {
+          "A": "b"
+        }
+      }
+    },
+    "answer": {
+      "isFailure": true,
+      "result": {
+        "_tag": "OrchestratorMcpFailure",
+        "code": "invalid_request",
+        "message": "`args` and `env` go with `command`."
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      }
+    },
+    "projects": null
+  },
+  {
+    "says": "oauth with a command",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "name": "bad",
+      "server": {
+        "command": "run",
+        "oauth": {
+          "clientId": "c"
+        }
+      }
+    },
+    "answer": {
+      "isFailure": true,
+      "result": {
+        "_tag": "OrchestratorMcpFailure",
+        "code": "invalid_request",
+        "message": "`oauth` goes with `url`."
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      }
+    },
+    "projects": null
+  },
+  {
+    "says": "a ref nothing is kept for",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "name": "bad",
+      "server": {
+        "url": "https://bad.example.test",
+        "headers": {
+          "A": {
+            "secretRef": "secret-ref:missing"
+          }
+        }
+      }
+    },
+    "answer": {
+      "isFailure": true,
+      "result": {
+        "_tag": "OrchestratorMcpFailure",
+        "code": "invalid_request",
+        "message": "That secretRef is not valid."
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      }
+    },
+    "projects": null
+  },
+  {
+    "says": "a command, switched off",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "name": "files",
+      "server": {
+        "enabled": false,
+        "command": " npx ",
+        "args": [
+          "-y",
+          " files "
+        ],
+        "env": {
+          "TOKEN": {
+            "secretRef": "secret-ref:env"
+          },
+          "PLAIN": "v",
+          "REF": "${HOME}",
+          "EMPTY": ""
+        }
+      }
+    },
+    "answer": {
+      "isFailure": false,
+      "result": {
+        "servers": {
+          "linear": {
+            "enabled": true,
+            "url": "https://mcp.example.test/v2",
+            "headers": {
+              "Authorization": {
+                "stored": true
+              }
+            },
+            "oauth": {
+              "clientId": "client-1",
+              "clientSecret": {
+                "stored": true
+              }
+            }
+          },
+          "plain": {
+            "enabled": true,
+            "url": "https://plain.example.test/mcp",
+            "headers": {},
+            "oauth": {
+              "clientId": "c",
+              "clientSecret": "s"
+            }
+          },
+          "files": {
+            "enabled": false,
+            "command": "npx",
+            "args": [
+              "-y",
+              " files "
+            ],
+            "env": {
+              "TOKEN": {
+                "stored": true
+              },
+              "PLAIN": "v",
+              "REF": "${HOME}",
+              "EMPTY": ""
+            }
+          }
+        }
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      },
+      "files": {
+        "enabled": false,
+        "transport": {
+          "type": "stdio",
+          "command": "npx",
+          "args": [
+            "-y",
+            " files "
+          ],
+          "env": [
+            {
+              "name": "TOKEN",
+              "value": "made-up-env-value",
+              "sensitive": true,
+              "valueRedacted": true
+            },
+            {
+              "name": "PLAIN",
+              "value": "v",
+              "sensitive": false
+            },
+            {
+              "name": "REF",
+              "value": "${HOME}",
+              "sensitive": false
+            },
+            {
+              "name": "EMPTY",
+              "value": "",
+              "sensitive": false
+            }
+          ]
+        }
+      }
+    },
+    "projects": null
+  },
+  {
+    "says": "the variable's secret kept",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "name": "files",
+      "server": {
+        "command": "npx",
+        "env": {
+          "TOKEN": {
+            "stored": true
+          }
+        }
+      }
+    },
+    "answer": {
+      "isFailure": false,
+      "result": {
+        "servers": {
+          "linear": {
+            "enabled": true,
+            "url": "https://mcp.example.test/v2",
+            "headers": {
+              "Authorization": {
+                "stored": true
+              }
+            },
+            "oauth": {
+              "clientId": "client-1",
+              "clientSecret": {
+                "stored": true
+              }
+            }
+          },
+          "plain": {
+            "enabled": true,
+            "url": "https://plain.example.test/mcp",
+            "headers": {},
+            "oauth": {
+              "clientId": "c",
+              "clientSecret": "s"
+            }
+          },
+          "files": {
+            "enabled": true,
+            "command": "npx",
+            "args": [],
+            "env": {
+              "TOKEN": {
+                "stored": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      },
+      "files": {
+        "enabled": true,
+        "transport": {
+          "type": "stdio",
+          "command": "npx",
+          "args": [],
+          "env": [
+            {
+              "name": "TOKEN",
+              "value": "made-up-env-value",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ]
+        }
+      }
+    },
+    "projects": null
+  },
+  {
+    "says": "a project switches the environment's off",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "projectId": "project:talia",
+      "name": "linear",
+      "server": {
+        "enabled": false
+      }
+    },
+    "answer": {
+      "isFailure": false,
+      "result": {
+        "servers": {
+          "linear": {
+            "enabled": false
+          }
+        }
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      },
+      "files": {
+        "enabled": true,
+        "transport": {
+          "type": "stdio",
+          "command": "npx",
+          "args": [],
+          "env": [
+            {
+              "name": "TOKEN",
+              "value": "made-up-env-value",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ]
+        }
+      }
+    },
+    "projects": {
+      "linear": {
+        "enabled": false
+      }
+    }
+  },
+  {
+    "says": "nothing of that name to switch",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "projectId": "project:talia",
+      "name": "ghost",
+      "server": {
+        "enabled": true
+      }
+    },
+    "answer": {
+      "isFailure": true,
+      "result": {
+        "_tag": "OrchestratorMcpFailure",
+        "code": "invalid_request",
+        "message": "The environment has no server by that name to switch."
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      },
+      "files": {
+        "enabled": true,
+        "transport": {
+          "type": "stdio",
+          "command": "npx",
+          "args": [],
+          "env": [
+            {
+              "name": "TOKEN",
+              "value": "made-up-env-value",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ]
+        }
+      }
+    },
+    "projects": {
+      "linear": {
+        "enabled": false
+      }
+    }
+  },
+  {
+    "says": "args without a command for a project",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "projectId": "project:talia",
+      "name": "linear",
+      "server": {
+        "args": [
+          "x"
+        ]
+      }
+    },
+    "answer": {
+      "isFailure": true,
+      "result": {
+        "_tag": "OrchestratorMcpFailure",
+        "code": "invalid_request",
+        "message": "Give `command` or `url`, or only `enabled` to switch the environment's."
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      },
+      "files": {
+        "enabled": true,
+        "transport": {
+          "type": "stdio",
+          "command": "npx",
+          "args": [],
+          "env": [
+            {
+              "name": "TOKEN",
+              "value": "made-up-env-value",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ]
+        }
+      }
+    },
+    "projects": {
+      "linear": {
+        "enabled": false
+      }
+    }
+  },
+  {
+    "says": "a project's own server",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "projectId": "project:talia",
+      "name": "docs",
+      "server": {
+        "url": "https://docs.example.test/mcp",
+        "headers": {
+          "Authorization": {
+            "secretRef": "secret-ref:project"
+          }
+        }
+      }
+    },
+    "answer": {
+      "isFailure": false,
+      "result": {
+        "servers": {
+          "linear": {
+            "enabled": false
+          },
+          "docs": {
+            "enabled": true,
+            "url": "https://docs.example.test/mcp",
+            "headers": {
+              "Authorization": {
+                "stored": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      },
+      "files": {
+        "enabled": true,
+        "transport": {
+          "type": "stdio",
+          "command": "npx",
+          "args": [],
+          "env": [
+            {
+              "name": "TOKEN",
+              "value": "made-up-env-value",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ]
+        }
+      }
+    },
+    "projects": {
+      "linear": {
+        "enabled": false
+      },
+      "docs": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://docs.example.test/mcp",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "made-up-project-value",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "says": "a project's secret kept",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "projectId": "project:talia",
+      "name": "docs",
+      "server": {
+        "url": "https://docs.example.test/mcp",
+        "headers": {
+          "Authorization": {
+            "stored": true
+          }
+        }
+      }
+    },
+    "answer": {
+      "isFailure": false,
+      "result": {
+        "servers": {
+          "linear": {
+            "enabled": false
+          },
+          "docs": {
+            "enabled": true,
+            "url": "https://docs.example.test/mcp",
+            "headers": {
+              "Authorization": {
+                "stored": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      },
+      "files": {
+        "enabled": true,
+        "transport": {
+          "type": "stdio",
+          "command": "npx",
+          "args": [],
+          "env": [
+            {
+              "name": "TOKEN",
+              "value": "made-up-env-value",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ]
+        }
+      }
+    },
+    "projects": {
+      "linear": {
+        "enabled": false
+      },
+      "docs": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://docs.example.test/mcp",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "made-up-project-value",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "says": "the project's entries",
+    "tool": "t3_mcp_servers_read",
+    "arguments": {
+      "projectId": "project:talia"
+    },
+    "answer": {
+      "isFailure": false,
+      "result": {
+        "servers": {
+          "linear": {
+            "enabled": false
+          },
+          "docs": {
+            "enabled": true,
+            "url": "https://docs.example.test/mcp",
+            "headers": {
+              "Authorization": {
+                "stored": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      },
+      "files": {
+        "enabled": true,
+        "transport": {
+          "type": "stdio",
+          "command": "npx",
+          "args": [],
+          "env": [
+            {
+              "name": "TOKEN",
+              "value": "made-up-env-value",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ]
+        }
+      }
+    },
+    "projects": {
+      "linear": {
+        "enabled": false
+      },
+      "docs": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://docs.example.test/mcp",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "made-up-project-value",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "says": "no such project",
+    "tool": "t3_mcp_servers_read",
+    "arguments": {
+      "projectId": "project:none"
+    },
+    "answer": {
+      "isFailure": true,
+      "result": {
+        "_tag": "OrchestratorMcpFailure",
+        "code": "invalid_request",
+        "message": "The project was not found."
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      },
+      "files": {
+        "enabled": true,
+        "transport": {
+          "type": "stdio",
+          "command": "npx",
+          "args": [],
+          "env": [
+            {
+              "name": "TOKEN",
+              "value": "made-up-env-value",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ]
+        }
+      }
+    },
+    "projects": {
+      "linear": {
+        "enabled": false
+      },
+      "docs": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://docs.example.test/mcp",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "made-up-project-value",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "says": "no such project to change",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "projectId": "project:none",
+      "name": "docs",
+      "server": null
+    },
+    "answer": {
+      "isFailure": true,
+      "result": {
+        "_tag": "OrchestratorMcpFailure",
+        "code": "invalid_request",
+        "message": "The project was not found."
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      },
+      "files": {
+        "enabled": true,
+        "transport": {
+          "type": "stdio",
+          "command": "npx",
+          "args": [],
+          "env": [
+            {
+              "name": "TOKEN",
+              "value": "made-up-env-value",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ]
+        }
+      }
+    },
+    "projects": {
+      "linear": {
+        "enabled": false
+      },
+      "docs": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://docs.example.test/mcp",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "made-up-project-value",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "says": "a project's entry goes",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "projectId": "project:talia",
+      "name": "docs",
+      "server": null
+    },
+    "answer": {
+      "isFailure": false,
+      "result": {
+        "servers": {
+          "linear": {
+            "enabled": false
+          }
+        }
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      },
+      "files": {
+        "enabled": true,
+        "transport": {
+          "type": "stdio",
+          "command": "npx",
+          "args": [],
+          "env": [
+            {
+              "name": "TOKEN",
+              "value": "made-up-env-value",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ]
+        }
+      }
+    },
+    "projects": {
+      "linear": {
+        "enabled": false
+      }
+    }
+  },
+  {
+    "says": "it was not there",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "projectId": "project:talia",
+      "name": "docs",
+      "server": null
+    },
+    "answer": {
+      "isFailure": false,
+      "result": {
+        "servers": {
+          "linear": {
+            "enabled": false
+          }
+        }
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "plain": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://plain.example.test/mcp",
+          "headers": [],
+          "oauth": {
+            "clientId": "c",
+            "clientSecret": {
+              "value": "s",
+              "sensitive": false
+            }
+          }
+        }
+      },
+      "files": {
+        "enabled": true,
+        "transport": {
+          "type": "stdio",
+          "command": "npx",
+          "args": [],
+          "env": [
+            {
+              "name": "TOKEN",
+              "value": "made-up-env-value",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ]
+        }
+      }
+    },
+    "projects": {
+      "linear": {
+        "enabled": false
+      }
+    }
+  },
+  {
+    "says": "a server goes",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "name": "plain",
+      "server": null
+    },
+    "answer": {
+      "isFailure": false,
+      "result": {
+        "servers": {
+          "linear": {
+            "enabled": true,
+            "url": "https://mcp.example.test/v2",
+            "headers": {
+              "Authorization": {
+                "stored": true
+              }
+            },
+            "oauth": {
+              "clientId": "client-1",
+              "clientSecret": {
+                "stored": true
+              }
+            }
+          },
+          "files": {
+            "enabled": true,
+            "command": "npx",
+            "args": [],
+            "env": {
+              "TOKEN": {
+                "stored": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "files": {
+        "enabled": true,
+        "transport": {
+          "type": "stdio",
+          "command": "npx",
+          "args": [],
+          "env": [
+            {
+              "name": "TOKEN",
+              "value": "made-up-env-value",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ]
+        }
+      }
+    },
+    "projects": {
+      "linear": {
+        "enabled": false
+      }
+    }
+  },
+  {
+    "says": "a server that is not there goes",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "name": "plain",
+      "server": null
+    },
+    "answer": {
+      "isFailure": false,
+      "result": {
+        "servers": {
+          "linear": {
+            "enabled": true,
+            "url": "https://mcp.example.test/v2",
+            "headers": {
+              "Authorization": {
+                "stored": true
+              }
+            },
+            "oauth": {
+              "clientId": "client-1",
+              "clientSecret": {
+                "stored": true
+              }
+            }
+          },
+          "files": {
+            "enabled": true,
+            "command": "npx",
+            "args": [],
+            "env": {
+              "TOKEN": {
+                "stored": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "files": {
+        "enabled": true,
+        "transport": {
+          "type": "stdio",
+          "command": "npx",
+          "args": [],
+          "env": [
+            {
+              "name": "TOKEN",
+              "value": "made-up-env-value",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ]
+        }
+      }
+    },
+    "projects": {
+      "linear": {
+        "enabled": false
+      }
+    }
+  },
+  {
+    "says": "the reserved name",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "name": "t3-code",
+      "server": null
+    },
+    "answer": {
+      "isFailure": true,
+      "result": {
+        "_tag": "AiError",
+        "module": "Toolkit",
+        "method": "t3_mcp_server_update.handle",
+        "reason": {
+          "_tag": "ToolParameterValidationError",
+          "toolName": "t3_mcp_server_update",
+          "description": "\"t3-code\" is reserved for T3 Code.\n  at [\"name\"]"
+        }
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "files": {
+        "enabled": true,
+        "transport": {
+          "type": "stdio",
+          "command": "npx",
+          "args": [],
+          "env": [
+            {
+              "name": "TOKEN",
+              "value": "made-up-env-value",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ]
+        }
+      }
+    },
+    "projects": {
+      "linear": {
+        "enabled": false
+      }
+    }
+  },
+  {
+    "says": "a name with capitals",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "name": "Linear",
+      "server": null
+    },
+    "answer": {
+      "isFailure": true,
+      "result": {
+        "_tag": "AiError",
+        "module": "Toolkit",
+        "method": "t3_mcp_server_update.handle",
+        "reason": {
+          "_tag": "ToolParameterValidationError",
+          "toolName": "t3_mcp_server_update",
+          "description": "Expected a string matching the RegExp ^[a-z][a-z0-9_-]*$\n  at [\"name\"]"
+        }
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "files": {
+        "enabled": true,
+        "transport": {
+          "type": "stdio",
+          "command": "npx",
+          "args": [],
+          "env": [
+            {
+              "name": "TOKEN",
+              "value": "made-up-env-value",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ]
+        }
+      }
+    },
+    "projects": {
+      "linear": {
+        "enabled": false
+      }
+    }
+  },
+  {
+    "says": "a padded name",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "name": " files ",
+      "server": null
+    },
+    "answer": {
+      "isFailure": false,
+      "result": {
+        "servers": {
+          "linear": {
+            "enabled": true,
+            "url": "https://mcp.example.test/v2",
+            "headers": {
+              "Authorization": {
+                "stored": true
+              }
+            },
+            "oauth": {
+              "clientId": "client-1",
+              "clientSecret": {
+                "stored": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      }
+    },
+    "projects": {
+      "linear": {
+        "enabled": false
+      }
+    }
+  },
+  {
+    "says": "a padded variable name",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "name": "padded",
+      "server": {
+        "command": "run",
+        "env": {
+          " KEY ": "v"
+        }
+      }
+    },
+    "answer": {
+      "isFailure": false,
+      "result": {
+        "servers": {
+          "linear": {
+            "enabled": true,
+            "url": "https://mcp.example.test/v2",
+            "headers": {
+              "Authorization": {
+                "stored": true
+              }
+            },
+            "oauth": {
+              "clientId": "client-1",
+              "clientSecret": {
+                "stored": true
+              }
+            }
+          },
+          "padded": {
+            "enabled": true,
+            "command": "run",
+            "args": [],
+            "env": {
+              "KEY": "v"
+            }
+          }
+        }
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "padded": {
+        "enabled": true,
+        "transport": {
+          "type": "stdio",
+          "command": "run",
+          "args": [],
+          "env": [
+            {
+              "name": "KEY",
+              "value": "v",
+              "sensitive": false
+            }
+          ]
+        }
+      }
+    },
+    "projects": {
+      "linear": {
+        "enabled": false
+      }
+    }
+  },
+  {
+    "says": "stored: false",
+    "tool": "t3_mcp_server_update",
+    "arguments": {
+      "name": "padded",
+      "server": {
+        "command": "run",
+        "env": {
+          "KEY": {
+            "stored": false
+          }
+        }
+      }
+    },
+    "answer": {
+      "isFailure": true,
+      "result": {
+        "_tag": "AiError",
+        "module": "Toolkit",
+        "method": "t3_mcp_server_update.handle",
+        "reason": {
+          "_tag": "ToolParameterValidationError",
+          "toolName": "t3_mcp_server_update",
+          "description": "Missing key\n  at [\"server\"][\"env\"][\"KEY\"][\"secretRef\"]"
+        }
+      }
+    },
+    "servers": {
+      "linear": {
+        "enabled": true,
+        "transport": {
+          "type": "http",
+          "url": "https://mcp.example.test/v2",
+          "headers": [
+            {
+              "name": "Authorization",
+              "value": "Bearer made-up-token",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          ],
+          "oauth": {
+            "clientId": "client-1",
+            "clientSecret": {
+              "value": "made-up-client-secret",
+              "sensitive": true,
+              "valueRedacted": true
+            }
+          }
+        }
+      },
+      "padded": {
+        "enabled": true,
+        "transport": {
+          "type": "stdio",
+          "command": "run",
+          "args": [],
+          "env": [
+            {
+              "name": "KEY",
+              "value": "v",
+              "sensitive": false
+            }
+          ]
+        }
+      }
+    },
+    "projects": {
+      "linear": {
+        "enabled": false
+      }
+    }
+  }
+]
