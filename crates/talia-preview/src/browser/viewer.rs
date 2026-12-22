@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+use super::sign_in::DialogAnswer;
 use super::tab::Tab;
 use super::text;
 use crate::address;
@@ -671,8 +672,15 @@ impl Viewer {
                     && let Some(accept) = message["accept"].as_bool()
                 {
                     // Not queued: what is running may be waiting for this answer.
-                    tab.answer_dialog(accept, message["promptText"].as_str())
-                        .await?;
+                    let text = |name: &str| message[name].as_str();
+                    tab.answer_dialog(DialogAnswer {
+                        accept,
+                        prompt_text: text("promptText"),
+                        auth_challenge_id: text("authChallengeId"),
+                        username: text("username"),
+                        password: text("password"),
+                    })
+                    .await?;
                 }
             }
             _ => match merged(message) {

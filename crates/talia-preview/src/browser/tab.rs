@@ -19,6 +19,7 @@ use super::downloads::{self, Address, Kept, Saved};
 use super::engine::Frames;
 use super::profiles;
 use super::recording::Recording;
+use super::sign_in::{Paused, SignIn};
 use super::snapshot::Refs;
 use super::text;
 use super::viewer::{Output, Viewer};
@@ -69,6 +70,21 @@ pub struct Dialog {
     pub kind: String,
     pub message: String,
     pub default_value: String,
+    /// Set for an HTTP sign-in, which is no dialog of the page's script.
+    pub auth: Option<SignIn>,
+}
+
+/// The dialog as a status says it, to agents and viewers.
+pub(super) fn dialog_status(dialog: &Dialog) -> Value {
+    let mut status = json!({
+        "type": dialog.kind,
+        "message": text::cut(&dialog.message, 4_000),
+        "defaultValue": text::cut(&dialog.default_value, 4_000),
+    });
+    if let Some(auth) = &dialog.auth {
+        status["authChallengeId"] = auth.challenge_id.clone().into();
+    }
+    status
 }
 
 #[derive(Clone, Debug)]
@@ -178,6 +194,7 @@ pub struct Tab {
     /// What the page downloaded.
     pub(crate) kept: Kept,
     pub(super) choosers: Choosers,
+    pub(super) paused: Paused,
     /// Cancelled when the tab closes.
     pub(crate) gone: CancellationToken,
     pub(crate) created: u64,
@@ -344,6 +361,7 @@ impl Tab {
             copying: Copying::default(),
             kept: Kept::default(),
             choosers: Choosers::default(),
+            paused: Paused::default(),
             gone: CancellationToken::new(),
             created: place.created,
             used_at: AtomicI64::new(now),
@@ -418,6 +436,7 @@ impl Tab {
         self.call("Page.setLifecycleEventsEnabled", json!({ "enabled": true }))
             .await?;
         self.record_copies().await?;
+        self.hear_sign_in().await?;
         // Its own picker would be on the server's screen.
         let intercept = json!({ "enabled": true });
         self.call("Page.setInterceptFileChooserDialog", intercept)
@@ -787,7 +806,9 @@ impl Tab {
             _ => None,
         };
         if let Some(url) = crashed {
-            return self.navigate(&url).await.map(drop);
+            // A sign-in holds the load until somebody answers.
+            let loaded = self.unless_signing_in(self.navigate(&url)).await;
+            return loaded.map_or(Ok(()), |loaded| loaded.map(drop));
         }
         self.call("Page.reload", json!({ "ignoreCache": ignore_cache }))
             .await
@@ -1098,7 +1119,10 @@ impl Tab {
                 let request = params["requestId"].as_str().unwrap_or_default();
                 self.lock().requests.remove(request);
             }
+            "Fetch.requestPaused" => self.request_paused(params),
+            "Fetch.authRequired" => self.sign_in_asked(params),
             "Page.javascriptDialogOpening" => {
+                self.abandon_sign_in(None);
                 let dialog = Dialog {
                     id: self.uuids.v4(),
                     kind: params["type"].as_str().unwrap_or_default().to_owned(),
@@ -1107,12 +1131,13 @@ impl Tab {
                         .as_str()
                         .unwrap_or_default()
                         .to_owned(),
+                    auth: None,
                 };
                 self.lock().dialog = Some(dialog);
                 self.broadcast_control();
             }
             "Page.javascriptDialogClosed" => {
-                if self.lock().dialog.take().is_some() {
+                if self.dialog_closed() {
                     self.broadcast_control();
                 }
             }
@@ -1246,6 +1271,7 @@ impl Tab {
             main
         };
         if main {
+            self.abandon_sign_in(Some(request));
             self.report(NavStatus::Loading {
                 url: shown_url(&url),
                 title: String::new(),
@@ -1403,22 +1429,51 @@ impl Tab {
         self.lock().dialog.clone()
     }
 
-    /// Answers the dialog that is showing.
-    pub(crate) async fn answer_dialog(
-        &self,
-        accept: bool,
-        prompt: Option<&str>,
-    ) -> Result<(), CdpError> {
-        let mut params = json!({ "accept": accept });
-        if let Some(prompt) = prompt {
-            params["promptText"] = prompt.into();
+    /// Shows a dialog, unless one is showing or the tab is closing.
+    pub(super) fn show_dialog(&self, dialog: Dialog) -> bool {
+        {
+            let mut state = self.lock();
+            if state.dialog.is_some() || self.gone.is_cancelled() {
+                return false;
+            }
+            state.dialog = Some(dialog);
         }
-        self.call("Page.handleJavaScriptDialog", params).await?;
-        self.lock().dialog = None;
-        // What the dialog held up may change the page.
-        self.refs().end();
         self.broadcast_control();
-        Ok(())
+        self.changed.send_replace(());
+        true
+    }
+
+    /// The page's dialog is gone; true if one was showing.
+    pub(super) fn dialog_closed(&self) -> bool {
+        let mut state = self.lock();
+        let of_the_page = state
+            .dialog
+            .as_ref()
+            .is_some_and(|dialog| dialog.auth.is_none());
+        if of_the_page {
+            state.dialog = None;
+        }
+        of_the_page
+    }
+
+    /// Takes down the sign-in prompt, if one shows and is as `wanted`.
+    pub(super) fn take_dialog_if(&self, wanted: impl Fn(&SignIn) -> bool) -> Option<SignIn> {
+        let mut state = self.lock();
+        let found = state
+            .dialog
+            .as_ref()
+            .and_then(|dialog| dialog.auth.as_ref())
+            .is_some_and(wanted);
+        if found {
+            state.dialog.take()?.auth
+        } else {
+            None
+        }
+    }
+
+    /// Told of each thing that may have changed where the page is.
+    pub(super) fn changes(&self) -> watch::Receiver<()> {
+        self.changed.subscribe()
     }
 
     pub(crate) fn add_viewer(&self, viewer: Arc<Viewer>) {
@@ -1449,12 +1504,9 @@ impl Tab {
             None => "unclaimed",
         };
         let dialog = self.dialog().map(|dialog| {
-            json!({
-                "dialogId": dialog.id,
-                "type": dialog.kind,
-                "message": text::cut(&dialog.message, 4_000),
-                "defaultValue": text::cut(&dialog.default_value, 4_000),
-            })
+            let mut shown = dialog_status(&dialog);
+            shown["dialogId"] = dialog.id.into();
+            shown
         });
         json!({
             "type": "control",

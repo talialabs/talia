@@ -109,6 +109,14 @@ offered each one and answers it at `POST /api/preview-stream/upload` (`stream/fi
 files of the server. As upstream, the person's files go into the page as bytes, never onto the
 server's disk, and 50 MB or more is refused (409): Playwright takes no more.
 
+## HTTP sign-in
+
+A document that asks for a user name and password shows as a dialog of type `auth`
+(`browser/sign_in.rs`). The viewer who holds the tab answers it with the credentials, which go to
+Chromium and are not kept, logged or said in a status; an agent may only turn it down. A navigation
+waited for ends with the prompt, and the next navigation gives the prompt up. As upstream, only
+documents are held for this: what a page loads besides is refused without a word.
+
 ## The browser's download
 
 The browser is checked against upstream's size and SHA-256 before anything is unpacked. Beyond
@@ -119,7 +127,7 @@ still for 60 s. After an install, other versions go, but for the newest of them.
 
 Not built:
 
-- HTTP sign-in, PDF pages.
+- PDF pages.
 - A file picker of a frame of another site that Chromium runs in a process of its own: a click
   on it does nothing.
 - Copying from such a frame: copy and cut reach the person's clipboard from the other frames
