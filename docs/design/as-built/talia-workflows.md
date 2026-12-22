@@ -5,13 +5,10 @@ Not Claude's `Workflow` tool (`orchestration.getWorkflowScript`, `stopWorkflow`)
 
 ## What a user has upstream
 
-- A switch: Settings → Labs → Workflows (`workflowsEnabled`, off by default).
-- Files in `<base dir>/workflows/` (`.ts .mts .js .mjs`): JavaScript that calls `T3.workflow(name,
-  {version, payload, returns, triggers, asks, concurrency, resumeAfter, onEnd}, body)`.
-- The Workflows page: definitions to read, edit, delete; runs with steps and results; "Needs you"
-  (open questions); resume and cancel. It cannot start a run.
-- A run is started by a schedule, a webhook, a new issue or pull request, another run
-  (`invoke`), or `t3 workflow start` / the MCP tool `t3_workflow`.
+A switch (Settings → Labs → Workflows, off by default); definition files in `<base
+dir>/workflows/` that call `T3.workflow(name, {version, payload, …}, body)`; a page to read and
+edit them and to watch, resume and cancel runs (it cannot start one). Runs are started by
+schedules, webhooks, issues, pull requests, other runs, `t3 workflow start` and an MCP tool.
 
 ## Running code (security)
 
@@ -61,9 +58,8 @@ The tests of these run a real Node.js and pass without one, except where `CI` is
 
 ## What surprised
 
-- Cancel ends the run at once but does not interrupt the step under way. The cleanup waits for
-  it, so a step that never settles keeps the cleanup waiting until a restart.
-- There are no orchestration events of its own: agent steps are ordinary threads and turns.
+Cancel ends the run at once but does not interrupt the step under way: the cleanup waits for it.
+Agent steps have no events of their own: they are ordinary threads and turns.
 
 ## Missing
 
@@ -79,12 +75,10 @@ The tests of these run a real Node.js and pass without one, except where `CI` is
 - `talia-schedules` has no webhooks yet; when it has, they share the route `/api/hooks/…` with
   this crate's `wf-` ids.
 
-## What to build on for the rest
+## For the rest
 
-`talia-schedules` (`schedule.rs`, next times) for `every` and `daily`; `talia-launch` /
-`ServerLaunches` and `CommandIntake` for an agent step's thread; `run.output.submit` for its
-data. Upstream's agent steps do not use delegation, so `talia-cmd-delegation` is not needed.
-Issue and pull request triggers need the trackers and pull request listing.
+`talia-schedules` (`schedule.rs`) for `every` and `daily`; `ServerLaunches` and `CommandIntake`
+for an agent step's thread; `run.output.submit` for its data. Not `talia-cmd-delegation`.
 
 ## Compared with upstream
 
