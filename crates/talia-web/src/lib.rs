@@ -193,7 +193,9 @@ impl Web {
 /// around every route:
 /// `router.layer(axum::middleware::from_fn(talia_web::around_routes))`.
 ///
-/// A body whose size is not known goes out as it is.
+/// JSON of unknown length (the whole-thread route streams it) is compressed and
+/// stays without a length. Any other body whose size is not known goes out as
+/// it is: an event stream may never end.
 pub async fn around_routes(request: Request, next: Next) -> Response {
     if request.method() == Method::OPTIONS {
         return reply::preflight();
@@ -202,29 +204,14 @@ pub async fn around_routes(request: Request, next: Next) -> Response {
     let headers = request.headers().clone();
     let mut response = next.run(request).await;
     let size = response.body().size_hint().exact();
-    if size.is_none_or(|size| size == 0) || response.status().is_informational() {
+    let left_alone = match size {
+        None => !reply::is_json(response.headers()),
+        Some(size) => size == 0,
+    };
+    if left_alone || response.status().is_informational() {
         reply::add_cors(response.headers_mut());
         return response;
     }
-    let (parts, body) = response.into_parts();
-    let mut reply = Reply::empty(parts.status);
-    reply.headers = parts.headers;
-    match axum::body::to_bytes(body, usize::MAX).await {
-        Ok(bytes) => reply.body = reply::Body::Bytes(bytes),
-        Err(error) => {
-            tracing::error!(%error, "could not read a route's answer");
-            reply = Reply::empty(StatusCode::INTERNAL_SERVER_ERROR);
-        }
-    }
-    reply.send(&method, &headers, &Kept::default()).await
-}
-
-/// Upstream's response compression for a route of another feature, with the
-/// CORS headers. A body of unknown length stays one and goes out in chunks.
-pub async fn compression(request: Request, next: Next) -> Response {
-    let method = request.method().clone();
-    let headers = request.headers().clone();
-    let response = next.run(request).await;
     reply::around(response, &method, &headers).await
 }
 

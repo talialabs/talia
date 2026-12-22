@@ -1959,6 +1959,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
+ "flate2",
  "futures-util",
  "rustix",
  "serde",

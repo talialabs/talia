@@ -14,7 +14,8 @@ One thread for a client. Upstream: `ws.ts` (the subscription and
   `turnItems` and `messages` named, its bounded window. Never the whole of a
   long thread.
 - `GET /api/orchestration/threads/:id`, `/bounded` (ETag, 304) and `/history`
-  (its refusals), behind `SessionCheck`, compressed by `talia_web::compression`.
+  (its refusals), behind `SessionCheck`. CORS and compression are the server's
+  `talia_web::around_routes`, as for every feature route.
 - The scripts in `upstream/` record what upstream's own code answers;
   `tests/it` compares values, key order and, for the routes, bytes, status and
   headers. The sessions in the route recordings are ones upstream issued.
@@ -40,8 +41,6 @@ One thread for a client. Upstream: `ws.ts` (the subscription and
 - The web app's first call for a thread it has not cached is `/bounded`, then
   `subscribeThread` with `afterSequence`. Once `threadSnapshotPagination` is
   advertised it goes to the socket alone first.
-- Compression is upstream's global middleware. Here it is a layer on these
-  routes only; other features' JSON routes go out uncompressed.
 - Upstream's router takes a path segment of at most 512 characters and answers
   404 beyond it. These routes have no limit.
 - A query key the schema knows, given twice, is a 400 upstream.
