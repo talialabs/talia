@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rune::{App as Host, AppSpec, Cx, El, Titlebar, row};
+use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, row};
 use talia_native_client::Store;
 use talia_native_client::time::Millis;
 
@@ -17,18 +17,23 @@ pub mod actions;
 pub mod app;
 pub mod approval;
 pub mod ask;
+pub mod attachments;
 pub mod choose;
 pub mod clipboard;
 pub mod composer;
+mod diff_panel;
+pub mod diff_scenes;
 mod diff_stat;
 pub mod failed;
 pub mod field;
+mod file_view;
 pub mod git_actions;
 pub mod icons;
 pub mod keys;
 pub mod kit;
 pub mod limits;
 pub mod look;
+mod media;
 pub mod mentions;
 pub mod new_thread;
 pub mod pairing;
@@ -37,6 +42,7 @@ pub mod printed;
 pub mod right_panel;
 pub mod rows;
 pub mod scenes;
+pub mod settings_page;
 pub mod settings_scenes;
 pub mod sidebar;
 mod tables;
@@ -128,6 +134,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         None => thread::view(app, main, dark, details || open),
     };
     row()
+        .on_window_focus(|app: &mut App, focused, _: &mut Tx| {
+            let now = app.time();
+            if let Some(main) = app.main_mut() {
+                main.set_viewing(focused);
+                main.visit(now);
+            }
+        })
         .w_full()
         .h_full()
         .fill(look.window)
@@ -143,4 +156,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(details.then(|| panel::column(app, main, dark)))
         .children(offered.then(|| panel::toggle(look, width, details)))
         .children(git_actions::layers(app, main, dark))
+        .children(media::preview(look, main))
+        .children(settings_page::overlay(app, main, dark, cx.window_size()))
 }

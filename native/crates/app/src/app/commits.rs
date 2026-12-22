@@ -268,7 +268,7 @@ impl Main {
         self.commits.excluded.contains(path)
     }
 
-    pub fn toggle_file(&mut self, path: &str) {
+    pub fn toggle_commit_file(&mut self, path: &str) {
         if !self.commits.excluded.remove(path) {
             self.commits.excluded.insert(path.to_owned());
         }

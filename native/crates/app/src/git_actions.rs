@@ -715,7 +715,7 @@ fn file_list(look: &Look, main: &Main, status: Option<&Status>) -> El {
             .hide_label()
             .on_toggle(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.toggle_file(&path);
+                    main.toggle_commit_file(&path);
                 }
             })
             .build(&look.kit)
