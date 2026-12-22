@@ -127,7 +127,9 @@ impl DocumentText {
     }
 
     async fn make(&self, path: &Path, format: Format, sidecar: &Path) -> Option<PathBuf> {
-        let permit = SLOTS.acquire().await.ok()?;
+        // A message is not held up for good by documents that do not end.
+        let slot = timeout(self.clock.as_ref(), TIME_LIMIT, SLOTS.acquire()).await;
+        let permit = slot?.ok()?;
         if exists(sidecar).await {
             return Some(sidecar.to_owned());
         }
