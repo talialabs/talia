@@ -21,6 +21,23 @@ pub fn client(command: &Command) -> Option<&ClientCommand> {
     }
 }
 
+/// The threads whose transcript a command needs (`existingThreadIdsForCommand`,
+/// `ThreadManagementService.ts:134-168`). Read state is kept without it.
+pub fn spoken_in(command: &Command) -> Vec<&ThreadId> {
+    let thread = command.thread_id();
+    let other = match client(command) {
+        Some(ClientCommand::ThreadCreate(_))
+        | Some(ClientCommand::ThreadVisit(_))
+        | Some(ClientCommand::ThreadMarkUnread(_)) => return Vec::new(),
+        Some(ClientCommand::ThreadFork(fork)) => return vec![&fork.source_thread_id],
+        Some(ClientCommand::ThreadMergeBack(merge)) => Some(&merge.source_thread_id),
+        Some(ClientCommand::ThreadCreatedRecord(record)) => Some(&record.target_thread_id),
+        _ => None,
+    };
+    let other = other.filter(|other| *other != thread);
+    std::iter::once(thread).chain(other).collect()
+}
+
 /// Commands that may change nothing and still succeed (`Orchestrator.ts:19463-19487`).
 pub fn may_change_nothing(command: &Command) -> bool {
     match command {
