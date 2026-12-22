@@ -16,3 +16,4 @@ mod links;
 mod list;
 mod settlement;
 mod summary;
+mod talk;
