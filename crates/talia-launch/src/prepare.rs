@@ -69,6 +69,10 @@ impl Launcher {
                 let mut wanted = strategy::wanted(worktree);
                 wanted.project_check_started_at = preparation.project_check_started_at;
                 wanted.asked_by = preparation.asked_by.clone();
+                let message = preparation.message.as_ref();
+                wanted.uncapped = message
+                    .and_then(|message| message.scheduled_task_id.as_ref())
+                    .is_some_and(Option::is_some);
                 let hold = worktrees.hold(&preparation.thread_id);
                 Some((worktrees, wanted, hold))
             }

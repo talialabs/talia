@@ -18,13 +18,16 @@
 
 `tests/upstream/tasks.sh` records upstream's service over six scripted cases (a plain folder, a repository with others beside it, names that are taken, a failing hook, a layout command); `tests/it/tasks.rs` compares answers, what is on disk and the branches. The walk has a step in both looks.
 
-What deletes is in `tasks/remove.rs`. It never removes a folder recursively and never passes `force` to git for a removal a person asked for: a checkout with work in it stays (the reasons above), as does anything somebody put beside the checkouts, and the message names what stayed. Upstream passes the app's `force` on.
+What deletes is in `tasks/remove.rs`. It never removes a folder recursively, and a removal a person asked for does not pass `force` to git: a checkout with work in it stays (the reasons above), as does anything somebody put beside the checkouts, and the message names what stayed. Upstream passes the app's `force` on. The one exception is upstream's `nestedGitlinksOnly`: when the project's repository holds a gitlink where a nested checkout was, git removes it only with force. Then it is forced after the same look, if each gitlink without its folder is one of a checkout this folder records, and such a checkout stays recorded until the checkout that holds it has gone.
 
 - git follows a link, so before every removal, forced or not, the checkout must be no link and really lie in the task folder (`lies_in`).
 - The project's own remove command cannot be told what to keep. It runs only when every checkout, asked by itself without the ones nested in it, loses nothing, and only links are beside them.
-- Every wait is followed by a new look: who uses the folder after programs ended and after a command ran, the record after the folder's lock, and the command, its approval, the branches and the work when the command's turn comes. Who asked for a launch is not looked at again then.
+- Every wait is followed by a new look: who uses the folder after programs ended and after a command ran, the record after the folder's lock, and the command, its approval, who asks for it, the branches and the work when the command's turn comes.
 - A launch that is taken back holds the folder's lock, reads the record again and stays if another thread works anywhere in the folder.
 - `vcs.createWorktree` and `removeWorktree` run a project command only for a session with `orchestration:operate` or `terminal:operate`.
+- A creation that fails after the project's create command was started, and a launch that is taken back, run the project's remove command first, for whoever asked, if it may still run and no other thread is in the folder.
+- A task's branch is renamed in one repository at a time, so two launches that picked one name get `x` and `x-2`.
+- A scheduled run takes every repository, and a delegated child takes its parent's, or all when the default would take none (`childWorktreeRepositories`).
 
 `tests/it/task_losses.rs` and `losses.rs` have a case for each; a new way to lose work gets one there.
 
@@ -63,7 +66,6 @@ These refusals go out as `EnvironmentAuthorizationError`, not as `GitCommandErro
 - Setup scripts are compared with upstream in bash only; the wrapping for the other shells is written from its code and untested. After a script upstream also looks for new provider commands and skills in the worktree (`rescanWorkspace`); talia does not.
 - Task folders: a missing one is not made again, a thread is not handed off into one, the storage cleanup leaves them alone, checkpoints and diffs are of the thread's own folder only, repositories are checked out one after another (upstream does four at once), and repositories checked out later by hand are not added to what the agent is told (`checkedOutSince`).
 - A folder that was kept at removal has no later way out: its thread is gone and nothing lists it.
-- From the review of the task folders, not built: a gitlink without `.gitmodules` keeps the project checkout; discovery scans can overlap; a create command that failed is rolled back without the remove command; two launches with one generated name do not become `-2`; more than eight repositories are refused for scheduled runs and agents' children too.
 - `threads.moveWorkspace`, `pr`, `branchChanges`.
 
 ## Surprises

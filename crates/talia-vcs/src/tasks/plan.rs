@@ -9,7 +9,7 @@ use crate::feature::Services;
 use crate::records;
 
 /// `TASK_FOLDER_DEFAULT_REPOSITORIES_MAX`.
-const DEFAULT_REPOSITORIES_MAX: usize = 8;
+pub(crate) const DEFAULT_REPOSITORIES_MAX: usize = 8;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Tracked {
@@ -40,6 +40,8 @@ pub(crate) struct Chosen<'a> {
     pub repositories: Option<&'a [String]>,
     /// The chosen ones may be left out when they fail, as default ones.
     pub discovered_optional: bool,
+    /// The default takes every repository, however many.
+    pub uncapped: bool,
 }
 
 /// The deepest folder that holds the project and every repository.
@@ -109,7 +111,7 @@ impl Services {
                         eligible.push((folder.clone(), *discovered));
                     }
                 }
-                if eligible.len() > DEFAULT_REPOSITORIES_MAX {
+                if !chosen.uncapped && eligible.len() > DEFAULT_REPOSITORIES_MAX {
                     eligible.clear();
                 }
                 let optional = eligible

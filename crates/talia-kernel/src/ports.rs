@@ -599,6 +599,17 @@ pub struct UnusedFolder {
     pub bytes: Option<u64>,
 }
 
+/// What [`WorktreeLaunches::child_worktree`] answers.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ChildWorktree {
+    pub base_ref: String,
+    /// The repositories the child gets, which the agent cannot name; `None`
+    /// leaves the launch its default ones (`childWorktreeRepositories`).
+    pub repositories: Option<Vec<String>>,
+    /// As [`WantedWorktree::discovered_optional`].
+    pub discovered_optional: bool,
+}
+
 /// Makes the worktrees of launched threads and shows clients how far each is
 /// (the git part of `ThreadLaunchService.ts`, and `WorktreeSetupTracker.ts`).
 /// Always `wants`: without it such a launch is refused. `talia-vcs`.
@@ -619,17 +630,17 @@ pub trait WorktreeLaunches: Send + Sync {
         project_id: &ProjectId,
         wanted: &WantedWorktree,
     ) -> Result<(), WorktreeRefusal>;
-    /// The base of a worktree for a task that a thread of the project delegates:
+    /// The worktree for a task that a thread of the project delegates, from
     /// what the parent has checked out, in `worktree` or else in the project's
-    /// folder. It is `branch`, the parent's, while that points there, else the
-    /// commit (`delegateTask`, `OrchestratorMcpService.ts:3406-3490`). The refusal
-    /// is written for the agent that delegates.
-    async fn base_of_child(
+    /// folder. The base is `branch`, the parent's, while that points there,
+    /// else the commit (`delegateTask`, `OrchestratorMcpService.ts:3406-3490`).
+    /// The refusal is written for the agent that delegates.
+    async fn child_worktree(
         &self,
         project_id: &ProjectId,
         worktree: Option<&str>,
         branch: Option<&str>,
-    ) -> Result<String, WorktreeRefusal>;
+    ) -> Result<ChildWorktree, WorktreeRefusal>;
     /// Messages to the thread wait until the hold drops (`holdWorkspace`).
     fn hold(&self, thread_id: &ThreadId) -> WorkspaceHold;
     /// Remembers why the thread has no worktree (`failWorkspace`).
@@ -674,6 +685,9 @@ pub struct WantedWorktree {
     /// The chosen ones were picked for an agent that could not name them, so a
     /// found one that fails is left out.
     pub discovered_optional: bool,
+    /// Nobody is there to choose repositories, as for a scheduled run: the
+    /// default takes all of them, not at most eight.
+    pub uncapped: bool,
     /// When the launch began to look for the base the client did not name.
     pub project_check_started_at: Option<Timestamp>,
     /// The thread of the agent that asked for it, if one did. The project's own

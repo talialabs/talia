@@ -23,10 +23,10 @@ use serde_json::{Value, json};
 use talia_app::RpcError;
 
 pub(crate) use create::Creation;
-pub(crate) use layout::Commands;
-pub(crate) use plan::{Chosen, Plan};
+pub(crate) use layout::{Asker, Commands};
+pub(crate) use plan::{Chosen, DEFAULT_REPOSITORIES_MAX, Plan};
 pub(crate) use remove::{ELSEWHERE, lies_in};
-pub use repositories::project_folders;
+pub use repositories::{discover_folders, merge_project_folders, project_folders};
 
 /// Upstream's `TaskFolder`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

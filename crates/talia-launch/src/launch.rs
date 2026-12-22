@@ -126,7 +126,10 @@ impl Launcher {
             .tasks
             .spawn(async move {
                 this.refuse_during_clone(&input)?;
-                let mut checked = this.checked_strategy(&input).await?;
+                let scheduled = server
+                    .as_ref()
+                    .is_some_and(|it| it.scheduled_task_id.is_some());
+                let mut checked = this.checked_strategy(&input, scheduled).await?;
                 checked.server = server;
                 this.intake(input, checked).await
             })

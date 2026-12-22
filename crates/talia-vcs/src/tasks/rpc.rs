@@ -14,7 +14,7 @@ use talia_contracts_rpc::{
 use talia_model::ProjectId;
 use tokio_util::sync::CancellationToken;
 
-use super::layout::Commands;
+use super::layout::{Asker, Commands};
 use super::plan::Chosen;
 use super::repositories::project_file;
 use super::{Creation, Operation, TaskError, approvals, failed, store};
@@ -125,7 +125,7 @@ impl Services {
                 branch: branch.to_string(),
                 project_start: (reference, base.clone()),
                 base_branch: Some(base),
-                commands,
+                asker: Asker::Request(commands),
                 cancel: CancellationToken::new(),
                 progress: None,
                 on_claimed: None,

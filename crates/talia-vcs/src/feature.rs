@@ -50,6 +50,8 @@ pub(crate) struct Services {
     pub environment: Vec<(OsString, OsString)>,
     /// One layout command of a project at a time.
     pub layouts: Locks,
+    /// One rename of a task's branch in a repository at a time.
+    pub branch_renames: Locks,
 }
 
 /// Made at its first use: features get their services only after all have
@@ -133,6 +135,7 @@ impl Needs {
             neighbours,
             environment: self.environment,
             layouts: Locks::default(),
+            branch_renames: Locks::default(),
         }
     }
 }

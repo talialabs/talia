@@ -3,23 +3,24 @@
 //! commands.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result};
 use serde_json::{Value, json};
-use talia_kernel::WantedWorktree;
+use talia_kernel::{WantedWorktree, WorktreeAttempt};
 use talia_model::{ProjectId, ThreadId};
 use talia_store::Query as _;
 
 use crate::fixture::{Server, add_thread};
 
-const PROJECT: &str = "project:shop";
+pub(crate) const PROJECT: &str = "project:shop";
 
 /// The command that takes the whole task folder.
 pub(crate) const REMOVE_ALL: &str = "rm -rf \"$T3_WORKTREE_ROOT\"";
 
 /// The first run of a command waits until the test says to go on.
-const WAIT_ONCE: &str = "if rm \"$T3_PROJECT_ROOT/../block\" 2>/dev/null; then \
+pub(crate) const WAIT_ONCE: &str = "if rm \"$T3_PROJECT_ROOT/../block\" 2>/dev/null; then \
     echo > \"$T3_PROJECT_ROOT/../started\"; read line < \"$T3_PROJECT_ROOT/../go\"; fi";
 
 /// A project in `$ROOT/shop` with a repository `api` inside, and a task folder
@@ -40,7 +41,7 @@ impl Shop {
         self.server.call("vcs.removeWorktree", payload).await
     }
 
-    async fn create(&self, branch: &str) -> Value {
+    pub async fn create(&self, branch: &str) -> Value {
         let payload = create(&self.project, branch);
         self.server.call("vcs.createWorktree", payload).await
     }
@@ -51,25 +52,29 @@ impl Shop {
     }
 }
 
-fn create(project: &str, branch: &str) -> Value {
+pub(crate) fn create(project: &str, branch: &str) -> Value {
     json!({ "cwd": project, "refName": "main", "newRefName": branch, "path": null })
 }
 
-fn made_path(exit: &Value) -> Result<String> {
+pub(crate) fn made_path(exit: &Value) -> Result<String> {
     let path = exit["value"]["worktree"]["path"].as_str();
     Ok(path
         .with_context(|| format!("no worktree: {exit}"))?
         .to_owned())
 }
 
-fn repository(server: &Server, folder: &str) -> Result<()> {
+pub(crate) fn repository(server: &Server, folder: &str) -> Result<()> {
     server.sh(&format!(
         "git init -q {folder} && git -C {folder} commit -q --allow-empty -m first"
     ))
 }
 
 /// Writes and approves the project's commands. Each says that it ran.
-async fn lay_out(server: &Server, project: &str, commands: &[(&str, &str)]) -> Result<()> {
+pub(crate) async fn lay_out(
+    server: &Server,
+    project: &str,
+    commands: &[(&str, &str)],
+) -> Result<()> {
     let mut layout = serde_json::Map::new();
     let mut approvals = Vec::new();
     for (kind, command) in commands {
@@ -116,7 +121,7 @@ pub(crate) async fn shop(plain: bool, commands: &[(&str, &str)]) -> Result<Shop>
 /// Lets the other calls go on until they wait. Nothing tells when one has
 /// reached a lock, so this makes round trips of its own for a while. Too short
 /// a while lets a broken server pass; it never fails a good one.
-async fn let_the_others_wait(server: &Server) -> Result<()> {
+pub(crate) async fn let_the_others_wait(server: &Server) -> Result<()> {
     let until = Instant::now() + Duration::from_secs(1);
     while Instant::now() < until {
         let nothing = server.store.read(|_| Ok::<_, talia_store::Error>(()));
@@ -126,19 +131,19 @@ async fn let_the_others_wait(server: &Server) -> Result<()> {
 }
 
 /// Returns when the command of [`WAIT_ONCE`] or a hook waits.
-async fn started(server: &Server) -> Result<()> {
+pub(crate) async fn started(server: &Server) -> Result<()> {
     let pipe = Path::new(&server.root).join("started");
     tokio::task::spawn_blocking(move || std::fs::read_to_string(pipe)).await??;
     Ok(())
 }
 
-async fn go_on(server: &Server) -> Result<()> {
+pub(crate) async fn go_on(server: &Server) -> Result<()> {
     let pipe = Path::new(&server.root).join("go");
     tokio::task::spawn_blocking(move || std::fs::write(pipe, "go\n")).await??;
     Ok(())
 }
 
-fn pipes(server: &Server) -> Result<()> {
+pub(crate) fn pipes(server: &Server) -> Result<()> {
     server.sh("mkfifo started go; touch block")
 }
 
@@ -394,5 +399,152 @@ async fn a_branch_made_while_the_command_waited_for_its_turn_stays() -> Result<(
     assert_eq!(second["_tag"], "Failure", "{second}");
     let last = server.output("git -C shop/api log -1 --format=%s second")?;
     assert_eq!(last.trim(), "only-here");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_repository_that_the_project_holds_as_a_gitlink_goes_with_its_folder() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    repository(&server, "shop")?;
+    repository(&server, "shop/api")?;
+    // Without `.gitmodules`: a repository that was added by mistake, or kept so.
+    server.sh("git -C shop add api 2>/dev/null; git -C shop commit -qm api")?;
+    server.project(PROJECT, "shop", &json!([])).await?;
+    let project = format!("{}/shop", server.root);
+    let made = server.call("vcs.createWorktree", create(&project, "task"));
+    let made = made_path(&made.await)?;
+    let api = Path::new(&made).join("api");
+    assert!(api.join(".git").is_file());
+    let remove = async || {
+        let payload = json!({ "cwd": project, "path": made, "force": true });
+        server.call("vcs.removeWorktree", payload).await
+    };
+
+    // A file of the user's own keeps the project's checkout; the repository's
+    // goes, and its gitlink reads as deleted from then on.
+    std::fs::write(format!("{made}/notes.md"), "mine")?;
+    let removed = remove().await;
+    assert_eq!(removed["_tag"], "Failure", "{removed}");
+    assert!(!api.exists());
+
+    // git says nothing of files where such a checkout was.
+    std::fs::create_dir(&api)?;
+    std::fs::write(api.join("plan.md"), "plan")?;
+    std::fs::remove_file(format!("{made}/notes.md"))?;
+    let removed = remove().await;
+    assert_eq!(removed["_tag"], "Failure", "{removed}");
+    assert!(api.join("plan.md").exists());
+
+    std::fs::remove_dir_all(&api)?;
+    let removed = remove().await;
+    assert_eq!(removed["_tag"], "Success", "{removed}");
+    assert!(!Path::new(&made).exists());
+    Ok(())
+}
+
+/// Checks out each repository where the thread's branch belongs.
+const CHECK_OUT: &str = "for of in . api; do \
+    git -C \"$T3_PROJECT_ROOT/$of\" worktree add -q -b \"$T3_WORKTREE_BRANCH\" \
+      \"$T3_WORKTREE_PROJECT_PATH/$of\" || exit 1; done";
+
+fn launch(server: &Server, wanted: WantedWorktree) -> Result<Arc<dyn WorktreeAttempt>> {
+    Ok(server.launches.begin(
+        &ThreadId::new("thread:launch")?,
+        &ProjectId::new(PROJECT)?,
+        wanted,
+    ))
+}
+
+fn wanted(branch: &str) -> WantedWorktree {
+    WantedWorktree {
+        base_ref: "main".to_owned(),
+        branch: Some(branch.to_owned()),
+        ..WantedWorktree::default()
+    }
+}
+
+#[tokio::test]
+async fn a_folder_that_is_taken_back_gets_the_projects_remove_command() -> Result<()> {
+    let shop = shop(false, &[("create", "exit 1"), ("remove", "true")]).await?;
+    let server = &shop.server;
+    let ran = Path::new(&server.root).join("ran");
+
+    // The create command failed: what it may have started is taken down.
+    let made = shop.create("second").await;
+    assert_eq!(made["_tag"], "Failure", "{made}");
+    assert_eq!(std::fs::read_to_string(&ran)?, "create\nremove\n");
+
+    // So is what a launch made and then gives up.
+    std::fs::remove_file(&ran)?;
+    let commands = [("create", CHECK_OUT), ("remove", "true")];
+    lay_out(server, &shop.project, &commands).await?;
+    let attempt = launch(server, wanted("third"))?;
+    let made = attempt.create().await;
+    let made = made.map_err(|it| anyhow::anyhow!("{it}"))?;
+    assert!(attempt.discard().await);
+    assert!(!Path::new(&made.path).exists());
+    assert_eq!(std::fs::read_to_string(&ran)?, "create\nremove\n");
+    Ok(())
+}
+
+/// A thread of an agent as the permission check reads it.
+async fn agent(server: &Server, id: &str, runtime_mode: &str) -> Result<()> {
+    let at = "2026-01-01T00:00:00.000Z";
+    let payload = json!({
+        "createdBy": "user", "creationSource": "web", "id": id, "projectId": PROJECT,
+        "title": id, "providerInstanceId": "claudeAgent",
+        "modelSelection": { "instanceId": "claudeAgent", "model": "claude-sonnet-4-6" },
+        "runtimeMode": runtime_mode, "interactionMode": "default",
+        "branch": null, "worktreePath": null, "activeProviderThreadId": null,
+        "lineage": { "parentThreadId": null, "relationshipToParent": null, "rootThreadId": id },
+        "forkedFrom": null, "createdAt": at, "updatedAt": at, "archivedAt": null,
+        "deletedAt": null,
+    });
+    let (id, mode, payload) = (id.to_owned(), runtime_mode.to_owned(), payload.to_string());
+    let made = server.store.write(move |tx| {
+        tx.run(
+            "INSERT OR REPLACE INTO orchestration_v2_projection_threads
+               (thread_id, project_id, title, default_provider, runtime_mode,
+                interaction_mode, created_at, updated_at, payload_json)
+             VALUES (?1, ?2, ?1, 'claudeAgent', ?3, 'default', 'x', 'x', ?4)",
+            [id, PROJECT.to_owned(), mode, payload],
+        )
+    });
+    made.await
+        .map_err(|error: talia_store::Error| error.into())
+        .map(drop)
+}
+
+#[tokio::test]
+async fn an_agent_that_lost_full_access_while_its_launch_waited_starts_nothing() -> Result<()> {
+    let command = format!("{WAIT_ONCE}; {CHECK_OUT}");
+    let shop = shop(false, &[]).await?;
+    let server = &shop.server;
+    lay_out(server, &shop.project, &[("create", &command)]).await?;
+    pipes(server)?;
+    agent(server, "thread:asker", "full-access").await?;
+    let asked = WantedWorktree {
+        asked_by: Some(ThreadId::new("thread:asker")?),
+        ..wanted("second")
+    };
+    let attempt = launch(server, asked)?;
+
+    let meanwhile = async {
+        started(server).await?;
+        let release = async {
+            let_the_others_wait(server).await?;
+            agent(server, "thread:asker", "approval-required").await?;
+            go_on(server).await
+        };
+        let (made, released) = tokio::join!(attempt.create(), release);
+        released?;
+        anyhow::Ok(made)
+    };
+    let (first, second) = tokio::join!(shop.create("first"), meanwhile);
+    assert_eq!(first["_tag"], "Success", "{first}");
+    let refused = second?.err().context("the command ran")?.to_string();
+    assert!(refused.contains("Full access"), "{refused}");
+    let ran = std::fs::read_to_string(Path::new(&server.root).join("ran"))?;
+    assert_eq!(ran, "create\n");
     Ok(())
 }

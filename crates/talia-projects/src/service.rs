@@ -1,7 +1,7 @@
 //! `ProjectService` (`project/ProjectService.ts`): create, update and delete a
 //! project, each committed once per command id.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::sync::{Arc, Weak};
 
@@ -19,6 +19,7 @@ use talia_prims::DateTimeUtc;
 use talia_store::{Store, rusqlite};
 use tokio::sync::{Mutex, watch};
 
+use crate::discovery::FolderSyncs;
 use crate::error::{Defect, Operation, ProjectError};
 use crate::identity::Identities;
 use crate::log::{self, NewEvent, NewReceipt, Receipt};
@@ -108,8 +109,8 @@ pub struct Projects {
     pub(crate) identities: Arc<Identities>,
     /// What the server was started with.
     variables: Arc<BTreeMap<OsString, OsString>>,
-    /// When each project's folder may be looked through again.
-    pub(crate) folder_syncs: std::sync::Mutex<HashMap<(String, String), i64>>,
+    /// The looks into project folders for repositories.
+    pub(crate) folder_syncs: FolderSyncs,
     /// For what goes on after a call.
     pub(crate) this: Weak<Projects>,
 }
@@ -141,7 +142,7 @@ fn now(env: Need<Env>) -> Box<dyn Fn() -> i64 + Send + Sync> {
 impl Projects {
     pub fn new(parts: Parts) -> Arc<Self> {
         Arc::new_cyclic(|this| Self {
-            folder_syncs: std::sync::Mutex::default(),
+            folder_syncs: FolderSyncs::default(),
             this: this.clone(),
             variables: Arc::new(parts.processes.clone()),
             identities: Identities::new(now(parts.env.clone()), parts.processes),

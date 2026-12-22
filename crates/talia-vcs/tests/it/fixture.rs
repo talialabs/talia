@@ -19,12 +19,13 @@ use talia_app::{
 use talia_contracts::ServerSettings;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
-    BranchHead, BranchPullRequest, BranchPullRequests, Env, ImportedWork, SettingsReader,
+    BranchHead, BranchPullRequest, BranchPullRequests, Env, ImportedWork, Reads, SettingsReader,
     ThreadFolders, WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
 };
 use talia_model::ThreadId;
 use talia_prims::clock::Sleep;
 use talia_prims::{Clock, SystemClock};
+use talia_reads::SqlReads;
 use talia_store::{Options, Query, StateDir, Store};
 use talia_vcs::VcsFeature;
 use tokio::sync::watch;
@@ -120,6 +121,7 @@ impl Feature for Around {
 
     fn register(&self, app: &mut Registry) {
         app.provides::<Store>(Arc::new(self.store.clone()));
+        app.provides::<dyn Reads>(Arc::new(SqlReads::new(self.store.clone())));
         app.provides::<ServerOptions>(Arc::new(self.options.clone()));
         app.provides::<Env>(Arc::new(Env {
             clock: Arc::new(Impatient(SystemClock::new(), Arc::clone(&self.meanwhile))),

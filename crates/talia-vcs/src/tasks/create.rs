@@ -12,7 +12,7 @@ use talia_git::{
 };
 use tokio_util::sync::CancellationToken;
 
-use super::layout::{Cleared, Commands, LayoutRun, refused_detail};
+use super::layout::{Asker, Cleared, LayoutRun, refused_detail};
 use super::names::{collides, free_branch_name, nests_under_any};
 use super::repositories::{is_repository, occupied};
 use super::{Folder, Operation, Plan, Repository, TaskError, detail_of, joined, store};
@@ -36,11 +36,20 @@ pub(crate) struct Creation {
     /// from its own default branch.
     pub base_branch: Option<String>,
     pub start_from_origin: bool,
-    pub commands: Commands,
+    pub asker: Asker,
     pub cancel: CancellationToken,
     pub progress: Option<WorktreeProgress>,
     pub on_claimed: Option<OnClaimed>,
     pub on_repository: Option<OnRepository>,
+}
+
+/// What a creation has done, for taking it back.
+#[derive(Default)]
+struct Made {
+    /// The repositories where this call made the branch.
+    made_in: Vec<String>,
+    /// The project's create command was started.
+    laid_out: bool,
 }
 
 #[derive(Debug)]
@@ -258,9 +267,11 @@ impl Services {
         if let Some(claimed) = &creation.on_claimed {
             claimed(&folder, &branch);
         }
-        let mut made_in = Vec::new();
-        let built = self.build(&creation, &mut folder, &branch, &missing_in, &mut made_in);
-        match built.await {
+        let mut made = Made::default();
+        let built = self.build(&creation, &mut folder, &branch, &missing_in, &mut made);
+        let built = built.await;
+        let Made { made_in, laid_out } = made;
+        match built {
             Ok(skipped) => Ok(Created {
                 folder,
                 branch,
@@ -274,7 +285,9 @@ impl Services {
                 if let Err(error) = store::put(&self.store, &folder, now).await {
                     tracing::warn!(%error, "could not record a failed task folder");
                 }
-                self.discard_created(&folder, &branch, &made_in).await;
+                let laid_out = laid_out.then_some(&creation.asker);
+                self.discard_created(&folder, &branch, &made_in, laid_out)
+                    .await;
                 Err(error)
             }
         }
@@ -287,7 +300,7 @@ impl Services {
         folder: &mut Folder,
         branch: &str,
         missing_in: &[String],
-        made_in: &mut Vec<String>,
+        made: &mut Made,
     ) -> Result<Vec<(String, String)>, TaskError> {
         let plan = &creation.plan;
         let go_on = || match creation.cancel.is_cancelled() {
@@ -295,14 +308,14 @@ impl Services {
             false => Ok(()),
         };
         std::fs::create_dir_all(&folder.root).map_err(create_failed)?;
-        let layout = self.layout_command(folder, Kind::Create, creation.commands);
+        let layout = self.layout_command(folder, Kind::Create, &creation.asker);
         match layout.await {
             Some(Cleared::Refused(reason)) => {
                 return Err(TaskError::new(Operation::Create, refused_detail(reason)));
             }
             Some(Cleared::Run(command)) => {
                 return self
-                    .lay_out(creation, folder, branch, &command, made_in)
+                    .lay_out(creation, folder, branch, &command, made)
                     .await
                     .map(|()| Vec::new());
             }
@@ -326,7 +339,7 @@ impl Services {
                 .await;
             let ours = missing_in.contains(&plan.project_root);
             if ours && !refused_branch(&made) {
-                made_in.push(plan.project_root.clone());
+                made.made_in.push(plan.project_root.clone());
             }
             made.map_err(|error| create_failed(detail_of(&error)))?;
         } else {
@@ -368,7 +381,7 @@ impl Services {
             match made {
                 Ok(()) => {
                     if missing_in.contains(&repository.path) {
-                        made_in.push(repository.path.clone());
+                        made.made_in.push(repository.path.clone());
                     }
                     folder.repositories.push(Repository {
                         repository_path: repository.path.clone(),
@@ -393,7 +406,7 @@ impl Services {
                     if !optional || occupied(Path::new(&worktree)) {
                         let ours = ours && missing_in.contains(&repository.path);
                         if removed && ours {
-                            made_in.push(repository.path.clone());
+                            made.made_in.push(repository.path.clone());
                         }
                         return Err(TaskError::new(Operation::Create, detail));
                     }
@@ -467,7 +480,7 @@ impl Services {
         folder: &mut Folder,
         branch: &str,
         command: &str,
-        made_in: &mut Vec<String>,
+        made: &mut Made,
     ) -> Result<(), TaskError> {
         let plan = &creation.plan;
         let project = plan.project_is_repository.then_some(&plan.project_root);
@@ -476,7 +489,7 @@ impl Services {
         let turn = turn.await.ok_or_else(|| create_failed("cancelled"))?;
         // The wait can be long, so the command is looked at again, and only now
         // the branches: one made meanwhile is not this call's to delete.
-        self.still_cleared(folder, Kind::Create, creation.commands, command)
+        self.still_cleared(folder, Kind::Create, &creation.asker, command)
             .await
             .map_err(|reason| TaskError::new(Operation::Create, refused_detail(reason)))?;
         let mut new_in = Vec::new();
@@ -500,9 +513,10 @@ impl Services {
             repositories: &chosen,
             cancel: &creation.cancel,
         };
+        made.laid_out = true;
         let ran = self.run_layout(&turn, run).await;
         drop(turn);
-        made_in.extend(new_in);
+        made.made_in.extend(new_in);
         let mut refused = Vec::new();
         for repository in &plan.tracked {
             let worktree = folder.mapped(repository);
@@ -573,7 +587,7 @@ impl Services {
 }
 
 /// The git folder the checkouts of one repository share.
-async fn common_dir(git: &GitDriver, checkout: &str) -> Option<PathBuf> {
+pub(super) async fn common_dir(git: &GitDriver, checkout: &str) -> Option<PathBuf> {
     let found = git.detect_repository(Path::new(checkout)).await.ok()??;
     let common = talia_git::resolve_path(Path::new(checkout), &found.metadata_path?);
     tokio::fs::canonicalize(common).await.ok()

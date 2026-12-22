@@ -6,7 +6,9 @@ use talia_contracts::{
     OrchestrationV2CommandDelegatedTaskRequestCompletionWake as Wake,
     OrchestrationV2CreationSource as Source, OrchestrationV2SubagentOrigin as Origin,
     OrchestrationV2ThreadLaunchWorkspaceStrategy as WorkspaceStrategy,
-    OrchestrationV2ThreadLaunchWorkspaceStrategyWorktree as NewWorktree, TrimmedNonEmptyString,
+    OrchestrationV2ThreadLaunchWorkspaceStrategyWorktree as NewWorktree,
+    OrchestrationV2ThreadLaunchWorkspaceStrategyWorktreeRepositoriesItem as Repository,
+    TrimmedNonEmptyString,
 };
 use talia_kernel::{AgentCaller, AgentToolFailure, RecordFilter};
 use talia_model::*;
@@ -187,17 +189,28 @@ impl Delegation {
             return Err(refusal("invalid_request", why));
         };
         let (folder, branch) = (parent.worktree_path.as_deref(), parent.branch.as_deref());
-        let base = worktrees.base_of_child(&parent.project_id, folder, branch);
-        let base = { base.await }.map_err(|refused| refusal("invalid_request", refused.message))?;
+        let child = worktrees.child_worktree(&parent.project_id, folder, branch);
+        let child =
+            { child.await }.map_err(|refused| refusal("invalid_request", refused.message))?;
+        let blank = |error: talia_contracts::BlankStringError| internal(error);
+        let repositories = match child.repositories {
+            None => None,
+            Some(paths) => {
+                let mut chosen = Vec::new();
+                for path in paths {
+                    let path = path.try_into().map_err(blank)?;
+                    chosen.push(Repository { path });
+                }
+                Some(Some(chosen))
+            }
+        };
         Ok(WorkspaceStrategy::Worktree(NewWorktree {
             r#type: Default::default(),
-            base_ref: base
-                .try_into()
-                .map_err(|error: talia_contracts::BlankStringError| internal(error))?,
+            base_ref: child.base_ref.try_into().map_err(blank)?,
             branch: None,
             start_from_origin: Some(Some(false)),
-            repositories: None,
-            discovered_optional: None,
+            repositories,
+            discovered_optional: child.discovered_optional.then_some(Some(true)),
         }))
     }
 
