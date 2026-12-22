@@ -14,7 +14,7 @@ use talia_app::{
 use talia_auth::LinkSessions;
 use talia_kernel::{
     Dispatcher, Env, McpCredentials, OrchestrationRegistry as _, ProjectFolders, ProviderSnapshots,
-    Reads, SettingsReader,
+    Reads, SecretRefs, SettingsReader,
 };
 use talia_prims::{Random, SystemRandom};
 use talia_provider::{AdapterCatalog, McpSessions};
@@ -235,6 +235,7 @@ fn register_secrets(app: &mut Registry, random: &Arc<dyn Random>) {
         Arc::clone(random),
     ));
     app.provides::<Secrets>(Arc::clone(&secrets));
+    app.provides::<dyn SecretRefs>(Arc::clone(&secrets) as Arc<dyn SecretRefs>);
     app.command(secrets::COMMAND, Arc::new(secrets::Card));
     let own = Arc::clone(&secrets);
     app.unary("secrets.answerRequest", move |request: RpcRequest| {

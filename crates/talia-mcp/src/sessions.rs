@@ -17,6 +17,8 @@ struct Session {
     open_posts: usize,
     /// When it was last idle: the count of all such moments.
     idle_since: u64,
+    /// Its client can put a question to a person.
+    asks_people: bool,
 }
 
 #[derive(Default)]
@@ -58,7 +60,7 @@ impl Sessions {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub fn add(&self, id: String) {
+    pub fn add(&self, id: String, asks_people: bool) {
         let mut state = self.state();
         while state.by_id.len() >= MAX_SESSIONS {
             let idle = state.by_id.iter().filter(|(_, it)| it.open_posts == 0);
@@ -71,6 +73,7 @@ impl Sessions {
         state.moments += 1;
         let session = Session {
             idle_since: state.moments,
+            asks_people,
             ..Session::default()
         };
         state.by_id.insert(id, session);
@@ -78,6 +81,13 @@ impl Sessions {
 
     pub fn exists(&self, id: &str) -> bool {
         self.state().by_id.contains_key(id)
+    }
+
+    pub fn asks_people(&self, id: &str) -> bool {
+        self.state()
+            .by_id
+            .get(id)
+            .is_some_and(|session| session.asks_people)
     }
 
     /// Ends a session. What it is still answering ends without an answer.

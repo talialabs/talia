@@ -6,10 +6,6 @@ it loads and no feature answers yet, and takes the app's browser traces
 these methods replaces the answer without touching this crate. Streams that are
 not listed stay open and silent through `talia-app`.
 
-It also handles the effect `preview.cleanup` (a deleted thread's browser
-previews): there are none, so it succeeds and does nothing. Whoever builds
-previews takes it over.
-
 ## What is still a placeholder
 
 `talia methods --placeholder` lists them. "Home" is an imported T3 Code home.
@@ -18,7 +14,6 @@ previews takes it over.
 | Method | Built by | True with several Claude accounts, MCP servers, worktrees, a home? |
 | --- | --- | --- |
 | `agentSessions.import` | no task | Refuses, truly. No account's history is imported; T3 Code's threads come with `talia import`. |
-| `preview.list` | no task | True: this server opens no previews. |
 | `preview.reportProfiles` | no task | True: accepted and dropped. |
 | `provider.install.subscribe` | T48 (sign-ins) | True for every account: nothing is being installed. |
 | `server.getTraceDiagnostics` | no task | Says that no trace files are written. |

@@ -12,7 +12,7 @@ use talia_acp::flavor::Flavor;
 use talia_antigravity::catalog::Catalog;
 use talia_antigravity::flavor::Antigravity;
 use talia_antigravity::launch::Instance;
-use talia_antigravity::session_files::belongs_to_other_workspace;
+use talia_antigravity::session_files::{belongs_to_other_workspace, remove};
 
 fn varint(out: &mut Vec<u8>, mut value: usize) {
     while value >= 0x80 {
@@ -147,4 +147,39 @@ async fn the_adapter_does_not_resume_a_session_of_another_folder() {
     assert!(same.is_none(), "{same:?}");
     let other = flavor.reopen_refusal(&id, &folder("worktree")).await;
     assert_eq!(other.unwrap().code(), Some(-32602));
+}
+
+/// `removeAntigravitySessionFiles` takes only what is surely its own.
+#[test]
+fn a_session_of_more_folders_than_ours_stays() {
+    const SESSION: &str = "00000000-0000-4000-8000-000000000001";
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path().canonicalize().unwrap();
+    let conversations = root.join("antigravity-acp/conversations");
+    fs::create_dir_all(&conversations).unwrap();
+    let ours = root.join("setup");
+    fs::create_dir(&ours).unwrap();
+    let database = conversations.join(format!("{SESSION}.db"));
+    let sidecar = conversations.join(format!("{SESSION}.meta"));
+    let is_removed = |folders: &[&str]| {
+        let _ = fs::remove_file(&database);
+        let row = serde_json::json!({"workspaces": folders, "flat": [], "session": SESSION});
+        let made = Connection::open(&database).unwrap();
+        made.execute_batch("CREATE TABLE trajectory_metadata_blob (data BLOB)")
+            .unwrap();
+        let blob = blob(&row, root.to_str().unwrap());
+        made.execute("INSERT INTO trajectory_metadata_blob VALUES (?1)", [blob])
+            .unwrap();
+        drop(made);
+        remove(&root, SESSION, &ours);
+        !database.exists()
+    };
+    let (own, other) = ("file://{root}/setup", "file://{root}");
+    assert!(is_removed(&[own]));
+    assert!(is_removed(&[own, own]));
+    assert!(!is_removed(&[own, other]));
+    assert!(!is_removed(&[]));
+    // It is there and cannot be read, so whose it is stays unknown.
+    fs::create_dir(&sidecar).unwrap();
+    assert!(!is_removed(&[own]));
 }

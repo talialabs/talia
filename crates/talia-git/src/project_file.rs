@@ -40,6 +40,11 @@ pub(crate) struct ProjectFile {
     pub icon_path: Option<String>,
 }
 
+/// The `worktreeSubmodules` of a `t3.json`, when the whole file is valid.
+pub fn project_submodules(contents: &str) -> Option<SubmoduleMode> {
+    parse_project_file(contents)?.submodules
+}
+
 /// The `iconPath` of a `t3.json`, when the whole file is valid.
 pub fn project_icon_path(contents: &str) -> Option<String> {
     parse_project_file(contents)?.icon_path

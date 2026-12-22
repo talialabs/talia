@@ -363,6 +363,7 @@ pub struct Plain {
     pub restarts_after_interrupt: bool,
     pub steers_with_prompt: bool,
     pub cancels_resumed_work: bool,
+    pub follows_work_state: bool,
     /// What the agent's records say of its subagents.
     pub outliving: Vec<Outliving>,
     /// Native sessions that may not be reopened.
@@ -391,6 +392,10 @@ impl Flavor for Plain {
 
     fn harness(&self) -> &'static str {
         "Plain"
+    }
+
+    fn follows_work_state(&self) -> bool {
+        self.follows_work_state
     }
 
     fn capabilities(&self) -> ProviderCapabilities {
