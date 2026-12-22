@@ -33,6 +33,8 @@ pub trait Listener: Send + Sync {
     fn update(&self, runtime: &Arc<Runtime>, params: Object) -> Option<Later>;
     /// A request of the agent, to be answered through [`Runtime::respond`].
     fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, params: Object);
+    /// A notification the protocol does not name.
+    fn notification(&self, _runtime: &Arc<Runtime>, _method: &str, _params: &Value) {}
     /// The process is gone.
     fn closed(&self, runtime: &Arc<Runtime>, error: &AcpError);
     /// The way to sign in that is asked for, where one is configured and the
@@ -110,9 +112,12 @@ impl Ears {
 
 impl Peer for Ears {
     fn notification(&self, method: &str, params: Value) -> Option<Later> {
-        let (Some(runtime), "session/update", Value::Object(mut params)) =
-            (self.runtime(), method, params)
-        else {
+        let runtime = self.runtime()?;
+        if method != "session/update" {
+            self.listener.notification(&runtime, method, &params);
+            return None;
+        }
+        let Value::Object(mut params) = params else {
             return None;
         };
         let v2 = runtime.settings().v2;
@@ -620,16 +625,28 @@ impl Runtime {
 
     /// Sets a config option unless it has the value already.
     pub async fn set_config_option(&self, id: &str, value: &Value) -> Result<(), AcpError> {
-        self.set_option(id, value, true).await
+        self.set_option(id, value, true, false).await
+    }
+
+    /// [`Self::set_config_option`] for an agent whose session does not say
+    /// which value it really uses (`resendCurrentValue`).
+    pub async fn resend_config_option(&self, id: &str, value: &Value) -> Result<(), AcpError> {
+        self.set_option(id, value, true, true).await
     }
 
     /// [`Self::set_config_option`] for an agent that takes a value it does not
     /// list, or an option it has not offered yet (`allowUnlistedValue`).
     pub async fn set_unlisted_option(&self, id: &str, value: &Value) -> Result<(), AcpError> {
-        self.set_option(id, value, false).await
+        self.set_option(id, value, false, false).await
     }
 
-    async fn set_option(&self, id: &str, value: &Value, listed: bool) -> Result<(), AcpError> {
+    async fn set_option(
+        &self,
+        id: &str,
+        value: &Value,
+        listed: bool,
+        resend: bool,
+    ) -> Result<(), AcpError> {
         let (session, revision) = {
             let settings = self.settings();
             let option = settings
@@ -637,7 +654,7 @@ impl Runtime {
                 .iter()
                 .find(|option| trimmed(option.get("id")) == Some(id));
             if let Some(option) = option {
-                if option.get("currentValue") == Some(value) {
+                if !resend && option.get("currentValue") == Some(value) {
                     return Ok(());
                 }
                 if let (true, Some(wanted), true) =

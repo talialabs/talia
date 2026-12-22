@@ -197,6 +197,7 @@ impl World {
             worktrees: Want::absent(),
             leases: Want::absent(),
             sign_ins: Want::ready(self.clone()),
+            launches: Want::absent(),
             handoffs: Want::ready(Arc::new(talia_cmd_fork::Handoffs {
                 adapters: Want::absent(),
             })),

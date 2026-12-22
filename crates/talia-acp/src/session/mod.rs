@@ -273,6 +273,15 @@ impl Listener for Ear {
         }
     }
 
+    fn notification(&self, _runtime: &Arc<Runtime>, method: &str, params: &Value) {
+        let Some(shared) = self.0.upgrade() else {
+            return;
+        };
+        if let Some((session, failure)) = shared.adapter.flavor.retry_notice(method, params) {
+            shared.update(|state, out, now| state.retrying(&session, failure, out, now));
+        }
+    }
+
     fn closed(&self, runtime: &Arc<Runtime>, error: &AcpError) {
         if let Some(shared) = self.0.upgrade() {
             tracing::warn!(%error, "an ACP agent's process ended");

@@ -73,7 +73,11 @@ upstream's `LegacyV1ThreadImporter`, and `ImportFeature` runs it in every server
 The old tables are only read. A conversion that stops goes on where it was. Clients are told through the
 lifecycle event `legacyThreadMigration`, their "Migrating threads" toast.
 
-One difference: upstream writes a shell and the note that its transcript is missing in one transaction. Here the
+A thread whose old row does not read (a blank project id, bytes for a title, broken JSON of a pull request) is
+left out with a warning and tried again at the next start; an error of the database still stops the start.
+Upstream stops the start for both. Such a thread counts in the toast again at every start.
+
+One difference more: upstream writes a shell and the note that its transcript is missing in one transaction. Here the
 note comes first, so a stop in between leaves a thread without a shell, which the next start does.
 
 ## Proof

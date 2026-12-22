@@ -1,0 +1,98 @@
+//! Requests of the server with what is to happen after them. A new request needs no new case
+//! anywhere:
+//!
+//! ```ignore
+//! main.call(Call::command(commands::settle(&thread)), move |main, answer| {
+//!     if let Err(refusal) = answer {
+//!         main.notice = Some(refusal.text);
+//!     }
+//! });
+//! ```
+//!
+//! In a scene or a test the request is an `Action::Call` in the list of `Server::Scripted`, and
+//! `main.heard(Event::Answered { number, answer })` answers it.
+
+use std::collections::HashMap;
+
+use serde_json::Value;
+use talia_native_client::{Action, Call, Follow, News, Refusal};
+
+use super::{Main, Server};
+
+type Then = Box<dyn FnOnce(&mut Main, Result<Value, Refusal>)>;
+type Hear = Box<dyn FnMut(&mut Main, News)>;
+
+#[derive(Default)]
+pub(super) struct Waiting {
+    last: u64,
+    calls: HashMap<u64, Then>,
+    /// None while its own news are being heard.
+    streams: HashMap<u64, Option<Hear>>,
+    ids: u64,
+}
+
+impl Waiting {
+    fn next(&mut self) -> u64 {
+        self.last += 1;
+        self.last
+    }
+}
+
+impl Main {
+    /// Asks the server. `then` runs once, on this thread, also when there is no connection; the
+    /// thread that is open can be another one by then.
+    pub fn call(
+        &mut self,
+        call: Call,
+        then: impl FnOnce(&mut Self, Result<Value, Refusal>) + 'static,
+    ) {
+        let number = self.waiting.next();
+        self.waiting.calls.insert(number, Box::new(then));
+        self.act(Action::Call { number, call });
+    }
+
+    /// Follows a stream until [`Main::unfollow`] or its end. The number is for [`Main::unfollow`].
+    pub fn follow(&mut self, follow: Follow, hear: impl FnMut(&mut Self, News) + 'static) -> u64 {
+        let number = self.waiting.next();
+        self.waiting.streams.insert(number, Some(Box::new(hear)));
+        self.act(Action::Follow { number, follow });
+        number
+    }
+
+    pub fn unfollow(&mut self, number: u64) {
+        if self.waiting.streams.remove(&number).is_some() {
+            self.act(Action::Unfollow { number });
+        }
+    }
+
+    /// A new id for something this app creates, such as a thread. Without a server they are counted,
+    /// so that tests know them.
+    pub fn new_id(&mut self, kind: &str) -> String {
+        if matches!(self.server, Server::Live(_)) {
+            return talia_native_client::new_id(kind);
+        }
+        self.waiting.ids += 1;
+        format!("{kind}-{}", self.waiting.ids)
+    }
+
+    pub(super) fn answered(&mut self, number: u64, answer: Result<Value, Refusal>) {
+        if let Some(then) = self.waiting.calls.remove(&number) {
+            then(self, answer);
+        }
+    }
+
+    pub(super) fn streamed(&mut self, number: u64, news: News) {
+        let Some(hear) = self.waiting.streams.get_mut(&number) else {
+            return;
+        };
+        let Some(mut hear) = hear.take() else { return };
+        let ended = matches!(news, News::Ended(_));
+        hear(self, news);
+        if ended {
+            self.waiting.streams.remove(&number);
+        } else if let Some(place) = self.waiting.streams.get_mut(&number) {
+            // Still wanted.
+            *place = Some(hear);
+        }
+    }
+}
