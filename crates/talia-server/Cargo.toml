@@ -34,6 +34,7 @@ rustix = { workspace = true, features = ["system"] }
 serde.workspace = true
 serde_json.workspace = true
 subtle.workspace = true
+talia-antigravity = { path = "../talia-antigravity" }
 talia-app = { path = "../talia-app" }
 talia-auth = { path = "../talia-auth" }
 talia-checkpoints = { path = "../talia-checkpoints" }
@@ -52,6 +53,7 @@ talia-engine = { path = "../talia-engine" }
 talia-files = { path = "../talia-files" }
 talia-fold = { path = "../talia-fold" }
 talia-git-actions = { path = "../talia-git-actions" }
+talia-host = { path = "../talia-host" }
 talia-import = { path = "../talia-import" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }

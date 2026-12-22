@@ -293,7 +293,7 @@ impl Listing {
     }
 
     async fn current(&self, target: &Target<'_>) -> Result<Value, Refused> {
-        let found = self.core(&target.repository, target.number).await;
+        let found = self.core(&target.repository, target.number, true).await;
         found.map_err(|failure| {
             let mut wire = failure.wire();
             if wire["_tag"] == "PullRequestOperationError" {
@@ -627,6 +627,7 @@ impl Listing {
             head_branch: pr["headRefName"].as_str().unwrap_or_default(),
             head_owner: Some(head_owner),
             cross_repository: pr["isCrossRepository"] == true,
+            interactive: true,
         };
         let waiting = self.waiting(&pull).await.map_err(refused("runAction"))?;
         let Some(waiting) = waiting else {

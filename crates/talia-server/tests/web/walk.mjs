@@ -20,6 +20,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+import { antigravity } from "../../../../parity/scenarios/shared/antigravity.mjs";
 import { createRoot, createSandbox, removeRoot } from "../../../../parity/lib/run/sandbox.mjs";
 import { freePort, killEverything, startServer } from "../../../../parity/lib/run/server.mjs";
 import { Calls } from "./calls.mjs";
@@ -205,7 +206,7 @@ const failed = [];
 let shoot;
 let sandbox;
 try {
-  sandbox = made ? importedSandbox(root) : createSandbox(root, "web");
+  sandbox = made ? importedSandbox(root) : createSandbox(root, "web", antigravity);
   if (real) forgetClaude = useRealClaude(sandbox);
   const port = await freePort();
   server = await startServer({ command, upstream, sandbox, port });
@@ -315,7 +316,8 @@ try {
       server = await startServer({ command, upstream, sandbox, port });
     },
   };
-  const steps = stepsFor({ real, small: width < 640, only: values.only, imported: Boolean(made) });
+  const small = width < 640;
+  const steps = stepsFor({ real, small, only: values.only, imported: Boolean(made), upstream: isUpstream });
   if (steps.length === 0) throw new Error(`no step has ${values.only} in its name`);
   for (const step of steps) {
     const unmet = (step.needs ?? []).filter((name) => failed.includes(name));

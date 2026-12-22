@@ -27,18 +27,22 @@ export function removeRoot(root) {
   rmSync(root, { recursive: true, force: true, maxRetries: 3 });
 }
 
-/** Puts the scripted `codex` on the PATH of a sandbox. */
-export function addCodex({ bin }) {
-  const path = join(bin, "codex");
-  writeFileSync(path, `#!/bin/sh\nexec '${process.execPath}' '${join(PARITY, "fake-codex", "codex.mjs")}' "$@"\n`);
+/** Puts the scripted stand-in of an agent on the PATH of a sandbox. */
+export function addAgent({ bin }, name) {
+  const path = join(bin, name);
+  const script = join(PARITY, `fake-${name}`, `${name}.mjs`);
+  writeFileSync(path, `#!/bin/sh\nexec '${process.execPath}' '${script}' "$@"\n`);
   chmodSync(path, 0o755);
 }
 
+export const addCodex = (sandbox) => addAgent(sandbox, "codex");
+
 /**
  * A fresh sandbox at `<root>/<side>`; sides of one root have paths of equal
- * length. `codex` puts a scripted one beside the `claude`.
+ * length. A scenario may add to the first `settings`, and have a scripted
+ * `codex` or another `agent` beside the `claude`.
  */
-export function createSandbox(root, side, { codex = false } = {}) {
+export function createSandbox(root, side, { settings = {}, agent, codex = false } = {}) {
   const dir = join(root, side);
   const paths = {
     dir,
@@ -54,13 +58,12 @@ export function createSandbox(root, side, { codex = false } = {}) {
   for (const path of [paths.home, paths.base, paths.project, paths.bin, paths.tmp, join(paths.base, "userdata")]) {
     mkdirSync(path, { recursive: true });
   }
-  writeFileSync(join(paths.base, "userdata", "settings.json"), JSON.stringify(SETTINGS));
+  writeFileSync(join(paths.base, "userdata", "settings.json"), JSON.stringify({ ...SETTINGS, ...settings }));
 
   symlinkSync(process.execPath, join(paths.bin, "node"));
-  const claude = join(paths.bin, "claude");
-  writeFileSync(claude, `#!/bin/sh\nexec '${process.execPath}' '${join(PARITY, "fake-claude", "claude.mjs")}' "$@"\n`);
-  chmodSync(claude, 0o755);
+  addAgent(paths, "claude");
   if (codex) addCodex(paths);
+  if (agent) addAgent(paths, agent);
 
   const gitconfig = join(paths.home, ".gitconfig");
   writeFileSync(

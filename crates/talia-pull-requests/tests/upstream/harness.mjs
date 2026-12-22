@@ -47,7 +47,7 @@ export const layers = (answer) => {
             : null;
         const seen = { method: request.method, path: `${url.pathname}${query}`, body };
         requests.push(seen);
-        const reply = answer(seen);
+        const reply = answer(seen, request.headers);
         const status = reply.status ?? 200;
         return HttpClientResponse.fromWeb(
           request,

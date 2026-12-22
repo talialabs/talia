@@ -1,0 +1,369 @@
+[
+ {
+  "name": "the account of a pull request",
+  "method": "routing",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "reply": {
+     "status": 200,
+     "body": {
+      "id": 42,
+      "login": "octo"
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "host": "github.com",
+    "provider": "github",
+    "accountId": "42",
+    "viewer": "octo",
+    "projectTitle": "app",
+    "workspaceRoot": "/work/app"
+   }
+  }
+ },
+ {
+  "name": "another repository of the host",
+  "method": "routing",
+  "input": {
+   "projectId": "app",
+   "repository": "Other/Repo",
+   "number": 7,
+   "host": "github.com"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "reply": {
+     "status": 200,
+     "body": {
+      "id": 42,
+      "login": "octo"
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "host": "github.com",
+    "provider": "github",
+    "accountId": "42",
+    "viewer": "octo",
+    "projectTitle": "app",
+    "workspaceRoot": "/work/app"
+   }
+  }
+ },
+ {
+  "name": "a token that may not read the user",
+  "method": "routing",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "reply": {
+     "status": 403,
+     "body": {
+      "message": "Resource not accessible by integration"
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RoutingIdentityViewer{rateLimit{cost} viewer{databaseId login}}",
+      "operationName": "RoutingIdentityViewer",
+      "variables": {}
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "viewer": {
+        "databaseId": 43,
+        "login": "app-bot"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "host": "github.com",
+    "provider": "github",
+    "accountId": "43",
+    "viewer": "app-bot",
+    "projectTitle": "app",
+    "workspaceRoot": "/work/app"
+   }
+  }
+ },
+ {
+  "name": "an account without a number",
+  "method": "routing",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "reply": {
+     "status": 200,
+     "body": {
+      "login": "octo"
+     }
+    }
+   }
+  ],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "routeIdentity",
+    "detail": "GitHub returned no login for the authenticated account."
+   }
+  }
+ },
+ {
+  "name": "a project nobody has",
+  "method": "routing",
+  "input": {
+   "projectId": "gone",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestUnavailableError",
+    "reason": "provider-unsupported"
+   }
+  }
+ },
+ {
+  "name": "the account on a host",
+  "method": "routingIdentity",
+  "input": {
+   "host": "GitHub.com"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "reply": {
+     "status": 200,
+     "body": {
+      "id": 42,
+      "login": "octo"
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "accountId": "42",
+    "viewer": "octo",
+    "host": "github.com",
+    "provider": "github"
+   }
+  }
+ },
+ {
+  "name": "the account for a repository",
+  "method": "routingIdentity",
+  "input": {
+   "host": "github.com",
+   "repository": "Other/Repo"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "reply": {
+     "status": 200,
+     "body": {
+      "id": 42,
+      "login": "octo"
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "accountId": "42",
+    "viewer": "octo",
+    "host": "github.com",
+    "provider": "github"
+   }
+  }
+ },
+ {
+  "name": "a host no project is on",
+  "method": "routingIdentity",
+  "input": {
+   "host": "example.com"
+  },
+  "exchanges": [],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestUnavailableError",
+    "reason": "provider-unsupported"
+   }
+  }
+ },
+ {
+  "name": "no account named",
+  "method": "verify",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [],
+  "answer": {
+   "ok": null
+  }
+ },
+ {
+  "name": "the same account",
+  "method": "verify",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "host": "github.com",
+   "expectedAccountId": "42"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "reply": {
+     "status": 200,
+     "body": {
+      "id": 42,
+      "login": "octo"
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": null
+  }
+ },
+ {
+  "name": "another account",
+  "method": "verify",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "host": "github.com",
+   "expectedAccountId": "7"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "reply": {
+     "status": 200,
+     "body": {
+      "id": 42,
+      "login": "octo"
+     }
+    }
+   }
+  ],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "routeIdentity",
+    "detail": "The signed-in account could not be verified before starting the operation."
+   }
+  }
+ },
+ {
+  "name": "no host named",
+  "method": "verify",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "expectedAccountId": "42"
+  },
+  "exchanges": [],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "routeIdentity",
+    "detail": "The signed-in account could not be verified before starting the operation."
+   }
+  }
+ },
+ {
+  "name": "another host",
+  "method": "verify",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "host": "example.com",
+   "expectedAccountId": "42"
+  },
+  "exchanges": [],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "routeIdentity",
+    "detail": "The signed-in account could not be verified before starting the operation."
+   }
+  }
+ }
+]

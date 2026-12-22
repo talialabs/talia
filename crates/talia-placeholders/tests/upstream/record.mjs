@@ -34,7 +34,6 @@ const calls = {
   "issueTrackers.list": {},
   "issues.list": { state: "open", involvement: "all", limit: 50 },
   "mcpGateway.servers": {},
-  "tools.agentMcpServers": {},
   "orchestration.getArchivedShellSnapshot": {},
   "orchestration.getOlderSettledThreads": {
     before: { settledAt: "2026-01-02T03:04:05.000Z" },
@@ -55,6 +54,21 @@ const streams = {
 // The answer depends on the agent asked about.
 const agents = ["claudeAgent", "codex", "antigravity"];
 const agentStreams = ["provider.install.subscribe", "provider.auth.subscribe"];
+// A second account of an agent, which the settings page asks about as well.
+const SECOND = { claude_work: { driver: "claudeAgent", displayName: "Work" } };
+
+const second = await withUpstream(
+  async ({ connect, scrub }) => {
+    const client = await connect();
+    const found = {};
+    for (const tag of agentStreams) {
+      const payload = { instanceId: "claude_work" };
+      found[tag] = scrub({ payload, ...(await client.stream(tag, payload)) });
+    }
+    return found;
+  },
+  { settings: { enableProviderUpdateChecks: false, providerInstances: SECOND } },
+);
 
 await withUpstream(async ({ connect, scrub, sandbox }) => {
   const client = await connect();
@@ -71,6 +85,7 @@ await withUpstream(async ({ connect, scrub, sandbox }) => {
       const payload = { instanceId };
       answers.agentStreams[tag].push({ payload, ...(await client.stream(tag, payload)) });
     }
+    answers.agentStreams[tag].push(second[tag]);
   }
   // Last, as the answers before are those without a project.
   const projectId = "project:recorded";

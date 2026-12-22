@@ -51,7 +51,7 @@ impl Listing {
         let mut input = input.clone();
         if let Some(wanted) = input["commit"].as_str() {
             let wanted = wanted.to_lowercase();
-            input["commit"] = json!(self.listed_commit(&input, &wanted).await?);
+            input["commit"] = json!(self.listed_commit(&input, "diff", &wanted).await?);
         }
         let key = format!("diff {input}");
         let ttl = if input["commit"].is_string() {
@@ -77,13 +77,52 @@ impl Listing {
         if found["patch"].as_str().map_or(0, str::len) <= KEPT_BYTES {
             self.hold(key, found.clone());
         }
+        // Which files it names is kept also where the patch is not; one
+        // withheld file is not the page's file list.
+        if input["path"].is_null() {
+            self.hold(paths_key(&input), changed_paths(&found));
+        }
         Ok(found)
+    }
+
+    /// Whether the diff the pull request shows has this pair of paths
+    /// (`changesFile`): the credential must not read any other file.
+    pub(crate) async fn changes_file(&self, input: &Value) -> Result<bool, Value> {
+        let wanted = json!([input["oldPath"], input["newPath"]]);
+        let mut page = Map::new();
+        for field in ["projectId", "repository", "host", "number", "commit"] {
+            if let Some(value) = input.get(field) {
+                page.insert(field.to_owned(), value.clone());
+            }
+        }
+        let mut page = Value::Object(page);
+        loop {
+            let slice = match self.held(&paths_key(&page), TTL_MS, TTL_MS) {
+                Some(slice) => slice,
+                None => changed_paths(&self.diff(&page).await?),
+            };
+            let files = slice["files"].as_array();
+            if files.is_some_and(|files| files.contains(&wanted)) {
+                return Ok(true);
+            }
+            let next = &slice["nextCursor"];
+            // A cursor handed out twice would walk for ever.
+            if next.is_null() || *next == page["cursor"] {
+                return Ok(false);
+            }
+            page["cursor"] = next.clone();
+        }
     }
 
     /// A host reads a commit's diff from the repository, not from the pull
     /// request, so only a commit the pull request lists is asked for
     /// (`withListedCommit`).
-    async fn listed_commit(&self, input: &Value, wanted: &str) -> Result<String, Value> {
+    pub(crate) async fn listed_commit(
+        &self,
+        input: &Value,
+        operation: &str,
+        wanted: &str,
+    ) -> Result<String, Value> {
         let mut of = input.as_object().cloned().unwrap_or_default();
         for key in ["commit", "cursor", "path"] {
             of.remove(key);
@@ -100,6 +139,7 @@ impl Listing {
             (Some(oid), None) => Ok(oid.to_owned()),
             _ => {
                 let mut error = told("This commit is not part of the change request.");
+                error["operation"] = json!(operation);
                 error["reason"] = json!("not-found");
                 Err(error)
             }
@@ -404,13 +444,67 @@ fn header_paths(rest: &str) -> [Option<String>; 2] {
     }
 }
 
+/// Where the paths of one page of a diff are kept.
+fn paths_key(input: &Value) -> String {
+    format!(
+        "paths {} {} {} {} {} {}",
+        input["projectId"],
+        input["host"],
+        input["repository"]
+            .as_str()
+            .unwrap_or_default()
+            .to_lowercase(),
+        input["number"],
+        input["cursor"],
+        input["commit"],
+    )
+}
+
+/// The `[old, new]` of every file a page of a diff names, and where the next
+/// page starts (`parseDiffFilePaths`).
+fn changed_paths(slice: &Value) -> Value {
+    let patch = slice["patch"].as_str().unwrap_or_default();
+    let next = |from: usize| {
+        let found = patch[from..].find(&format!("\n{ENTRY}"));
+        found.map(|at| from + at + 1)
+    };
+    let mut start = if patch.starts_with(ENTRY) {
+        Some(0)
+    } else {
+        next(0)
+    };
+    let mut files = Vec::new();
+    while let Some(at) = start {
+        start = next(at);
+        let section = &patch[at..start.unwrap_or(patch.len())];
+        let [old, new] = section_sides(section.strip_suffix('\n').unwrap_or(section));
+        if old.is_some() || new.is_some() {
+            files.push(json!([
+                old.as_ref().or(new.as_ref()),
+                new.as_ref().or(old.as_ref())
+            ]));
+        }
+    }
+    json!({ "files": files, "nextCursor": slice["nextCursor"] })
+}
+
 /// The path a section of a patch is about: the new one, or the old one.
 fn section_path(section: &str) -> Option<String> {
+    let [old, new] = section_sides(section);
+    new.or(old)
+}
+
+/// The old and new paths a section's header lines name.
+fn section_sides(section: &str) -> [Option<String>; 2] {
     let header = section
         .split_once("\n@@")
         .map_or(section, |(header, _)| header);
     let mut lines = header.split('\n');
-    let [mut old, mut new] = header_paths(lines.next()?.strip_prefix(ENTRY)?);
+    let first = lines.next().and_then(|line| line.strip_prefix(ENTRY));
+    let Some(first) = first else {
+        return [None, None];
+    };
+    let [mut old, mut new] = header_paths(first);
     // Git ends a name with a tab when it holds a space.
     let side = |rest: &str, prefix: &str| {
         let token = rest.split_once('\t').map_or(rest, |(token, _)| token);
@@ -434,7 +528,7 @@ fn section_path(section: &str) -> Option<String> {
             new = side(rest, "b/");
         }
     }
-    new.or(old)
+    [old, new]
 }
 
 /// The one file's section of a patch of many.

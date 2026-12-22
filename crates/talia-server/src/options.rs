@@ -31,6 +31,7 @@ pub const TEST_SESSION: &str = "TALIA_TEST_SESSION";
 pub const USAGE: &str = "\
 Usage: talia [start|serve] [options] [cwd]
        talia import [--from <dir>] [--to <dir>] [--replace]
+       talia methods [--missing] [--placeholder]
 
   start  (default) opens a browser; `serve` does not, and creates no project
 
@@ -54,6 +55,9 @@ Usage: talia [start|serve] [options] [cwd]
     --from <dir>     the app's data directory. Default: ~/.t3
     --to <dir>       the new data directory. Default: ~/.talia
     --replace        keep what is in it as a backup, and import over it
+
+  methods lists the calls of the web app as built, placeholder (a fixed, empty
+  or refusing answer) or missing.
 
 Boolean options also take =true and =false.
 ";
@@ -82,6 +86,7 @@ pub struct Options {
 pub enum Command {
     Run(Box<Options>),
     Import(Import),
+    Methods(crate::listing::Show),
     Help,
     Version,
 }
@@ -342,6 +347,10 @@ pub fn parse(
     if arguments.next_if(|first| first == "import").is_some() {
         return import(arguments, around);
     }
+    if arguments.next_if(|first| first == "methods").is_some() {
+        let show = crate::listing::flags(arguments).map_err(UsageError)?;
+        return Ok(show.map_or(Command::Help, Command::Methods));
+    }
     let flags = Flags::read(arguments)?;
     if flags.help {
         return Ok(Command::Help);
@@ -474,6 +483,7 @@ mod tests {
             Ok(Command::Help) => Err("help".to_owned()),
             Ok(Command::Version) => Err("version".to_owned()),
             Ok(Command::Import(_)) => Err("import".to_owned()),
+            Ok(Command::Methods(_)) => Err("methods".to_owned()),
             Err(error) => Err(error.to_string()),
         }
     }

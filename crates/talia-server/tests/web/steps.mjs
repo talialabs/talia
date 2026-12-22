@@ -8,7 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { addCodex } from "../../../../parity/lib/run/sandbox.mjs";
 import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
-import { PAGE, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
+import { PAGE, replies, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
 
 /** What the guard of the real `claude` lets through (`real-claude.mjs`). */
 export const REAL = {
@@ -54,8 +54,11 @@ const LOOKS = {
     },
     /** The composer has this list, and so has the panel beside it. */
     openBranches: (page) => page.getByRole("combobox", { name: /^Branch: / }).first().click(),
+    /** Shows the lines of a file above its first hunk. */
+    expandAbove: (page) => page.locator("[data-expand-button]").first().click(),
   },
   redesign: {
+    expandAbove: (page) => page.getByText("19 unmodified lines").first().click(),
     openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
     /** The panel is a pane with tabs and goes with the last of them. */
     openThreads: (page) => page.getByRole("button", { name: "Toggle main sidebar" }).click(),
@@ -850,7 +853,7 @@ async function codex(walk) {
   await page.reload();
   await settle();
   await newThread(walk);
-  await page.getByRole("button", { name: /^(Claude|GPT)/ }).last().click();
+  await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
   const picker = page.getByRole("dialog", { name: "Choose model" });
   await picker.getByRole("button", { name: "Codex", exact: true }).click();
   await shoot("codex-models");
@@ -923,12 +926,12 @@ async function addAccount(walk) {
   await settle();
 }
 
-/** Moves the open thread to the account of that name, keeping the model. */
-async function pickAccount({ page }, account) {
+/** Moves the open thread to the account of that name, keeping the model if it can. */
+async function pickAccount({ page }, account, model = /^Claude Opus 5\.5/) {
   await page.getByRole("button", { name: /^Claude Opus/ }).last().click();
   const picker = page.getByRole("dialog", { name: "Choose model" });
   await picker.getByRole("button", { name: account, exact: true }).click();
-  await picker.getByRole("option", { name: /^Claude Opus 5\.5/ }).first().click();
+  await picker.getByRole("option", { name: model }).first().click();
   // The menu stays open for the options of the model.
   await page.keyboard.press("Escape");
   await picker.waitFor({ state: "hidden" });
@@ -959,6 +962,27 @@ async function otherAccount(walk) {
   await say("PARITY RECALL", "In .claude I recall PLUM and FIG.");
   await shoot("first-account-again");
   await remember(walk, "account");
+}
+
+/** A thread on another agent: text and a tool, a question, Stop, and a turn after it. */
+async function antigravity(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await pickAccount(walk, "Antigravity", /^Gemini Parity Pro/);
+  await send(page, "PARITY WRITE a file");
+  await said(page, "The file is written.").waitFor({ timeout: 30_000 });
+  await settle();
+  await page.getByRole("button", { name: /^Worked for/ }).last().click();
+  await shoot("antigravity-tool-call");
+  await send(page, "PARITY HOLD please");
+  await said(page, "Holding until interrupted.").waitFor();
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await said(page, "Run interrupted").waitFor();
+  await settle();
+  await send(page, "PARITY RECALL it");
+  await said(page, "This is prompt 3.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("antigravity-after-stop");
 }
 
 /**
@@ -1169,11 +1193,110 @@ async function smallWindow(walk) {
   await shoot("small-settings");
 }
 
+const SETTINGS = [
+  "general", "appearance", "keybindings", "chat", "threads", "diffs", "projects", "providers",
+  "tools", "secrets", "source-control", "worktrees", "storage", "scheduled-tasks", "browser",
+  "integrations", "devices", "snap-shot", "voice", "labs", "beta", "archived", "connections",
+  "access", "diagnostics", "maintenance", "about", "open-source-licenses",
+];
+
 /**
- * `needs`: the steps before it that it cannot work without. `real`: whether the
- * real agent takes it too, or only that one. `small`: the same for a window as
- * narrow as a phone's, where the list of threads is not beside the conversation.
+ * The calls a settings page makes that no feature answers, and why that does no
+ * harm. Any other one fails the step.
  */
+const UNANSWERED = {
+  "issueTrackers.list": "no issue trackers, and the page lists none",
+  "mcpGateway.servers": "the gateway is off, which is what the answer says",
+  // The next two come from a thread an earlier step left open behind the settings.
+  "orchestration.subscribePromptSuggestion": "nothing suggests a next prompt",
+  "workspace.taskFolder": "no task folders, which is right for a plain project",
+  "provider.auth.subscribe": "no sign-in from here yet: idle, with no way to sign in",
+  "provider.install.subscribe": "nothing is installed from here: idle",
+  "server.getProcessResourceHistory": "its error field says that no history is recorded",
+  "server.getProviderRuntimeModeLimits": "no limits, so every permission level is offered",
+  "server.getResourceTelemetryHistory": "empty, below the monitor's \"Unavailable\"",
+  "server.getTraceDiagnostics": "its error field says that no trace files are written",
+  "server.reportClientActivity": "nothing reads it yet",
+  "server.searchAcpRegistry": "its error says that the registry is not built",
+  subscribeDeviceState: "device tools are not built; the page calls their version unknown",
+  subscribeDiscoveredLocalServers: "no local servers are looked for",
+  subscribeProjectClones: "nothing is ever cloning",
+  subscribeResourceTelemetry: "the monitor is \"Unavailable\", and the page says why",
+};
+
+/** A text of loading, and one of an error nobody can do anything with. */
+const LOADING =
+  /\b(Loading|Checking|Discovering|Collecting|Fetching|Scanning|Connecting|Detecting)\b[^|]{0,60}(…|\.\.\.)|\bWaiting for\b|^(\.\.\.|…)$/;
+const BROKEN =
+  /\w+\.\w+ is not available on this server yet|Defect|SchemaError|_tag|\[object |\bundefined\b|\bNaN\b|An error occurred|went wrong|Unknown request|Failed to|Could not/;
+/** Upstream's own words, which are right here: its tree without a monitor. */
+const EXPECTED = ["Waiting for the native process monitor."];
+
+/**
+ * Every page of the settings, with a second Claude account and MCP servers of
+ * both: none is left loading, none shows a raw error, and the server is asked
+ * for nothing that is missing without a reason.
+ */
+async function everySettingsPage(walk) {
+  const { page, origin, settle, shoot, sandbox } = walk;
+  const server = (name) => JSON.stringify({ mcpServers: { [name]: { command: name } } });
+  writeFileSync(join(sandbox.home, ".claude.json"), server("walk-server"));
+  mkdirSync(join(sandbox.dir, "claude-other"), { recursive: true });
+  writeFileSync(join(sandbox.dir, "claude-other", ".claude.json"), server("other-server"));
+  const logged = () => readFileSync(sandbox.serverLog, "utf8");
+  // From before the restart, after which the server names every missing call anew.
+  const before = logged().length;
+  await addAccount(walk);
+
+  const wrong = [];
+  const check = async (name) => {
+    const body = await page.locator("body").innerText();
+    for (const line of body.split("\n").map((line) => line.trim())) {
+      if ((LOADING.test(line) || BROKEN.test(line)) && !EXPECTED.includes(line)) wrong.push(`${name}: ${line.slice(0, 200)}`);
+    }
+    const spinning = await page.locator('[role="status"][aria-label="Loading"], [data-slot="skeleton"]').filter({ visible: true }).count();
+    if (spinning > 0) wrong.push(`${name}: ${spinning} spinners or placeholders`);
+    await shoot(`settings-${name}`);
+  };
+  const visit = async (name) => {
+    await page.goto(`${origin}/settings/${name}`);
+    await settle();
+  };
+  // The redesigned app has one page more.
+  for (const name of walk.look === "redesign" ? [...SETTINGS, "layout"] : SETTINGS) {
+    await visit(name);
+    await check(name);
+    if (name === "tools") {
+      await page.getByText("walk-server").first().waitFor();
+      await page.getByText("other-server").first().waitFor();
+    }
+  }
+  // The sign-in of a provider that was only just added.
+  await visit("providers");
+  await page.getByRole("button", { name: "Add provider" }).first().click();
+  await settle();
+  await page.getByRole("button", { name: "Show more" }).click();
+  await settle();
+  await page.getByText("The ACP Registry is not built into this server yet.").first().waitFor();
+  await check("add-provider");
+  await page.getByRole("button", { name: "Sign in to Codex" }).click();
+  await settle();
+  await check("add-provider-sign-in");
+  // Signed in where the Codex step has put one; else nothing to sign in with.
+  const signIn = existsSync(join(sandbox.bin, "codex")) ? "Signed in." : "No in-app sign-in advertised.";
+  await page.getByText(signIn).first().waitFor();
+  await page.keyboard.press("Escape");
+
+  const since = logged().slice(before);
+  const missed = [...new Set(Array.from(since.matchAll(/missing {2}(\S+) \(/g), (found) => found[1]))];
+  assert.deepEqual(missed.filter((method) => !(method in UNANSWERED)), [], "calls nobody answers that are not on the list");
+  // A listed call may refuse, in its own error; nothing else may fail.
+  const failed = Array.from(since.matchAll(/^.*(failed|defect) {3}(\S+):.*$/gm));
+  assert.deepEqual(failed.filter(([, kind, method]) => kind === "defect" || !(method in UNANSWERED)).map(([line]) => line), [], "calls that failed");
+  assert.deepEqual(wrong, [], "pages left loading or showing an error");
+  await page.goto(origin);
+}
+
 /**
  * A connection to the server that can be cut off as a laptop's is when its lid
  * closes: nothing arrives, nothing says so, and on waking the old sockets are
@@ -1698,6 +1821,96 @@ const IMPORTED = [
   { name: "these threads after a restart", run: restartAgain, needs: ["an old long thread"] },
 ];
 
+/**
+ * What a pull request page asks for one part at a time: the rest of a thread,
+ * the lines around a hunk and the names for a mention.
+ */
+async function pullRequestParts(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const github = join(sandbox.dir, "github-parts");
+  mkdirSync(github);
+  const socket = join(github, "api.sock");
+  writeGh(sandbox.bin, github, socket);
+  writeNoSsh(sandbox.bin);
+  if (git("remote").includes("origin")) git("remote", "remove", "origin");
+  git("remote", "add", "origin", "git@github.com:Acme/App.git");
+  // One hunk in the middle of a file, with a thread on its changed line.
+  const whole = (changed) => `${Array.from({ length: 30 }, (_, at) => (at === 20 ? changed : `line ${at + 1}`)).join("\n")}\n`;
+  const diff =
+    "diff --git a/src/a.rs b/src/a.rs\nindex 1111111..2222222 100644\n--- a/src/a.rs\n+++ b/src/a.rs\n" +
+    "@@ -20,3 +20,3 @@\n line 20\n-before\n+after\n line 22\n";
+  const [base, head, merged] = ["a", "b", "c"].map((digit) => digit.repeat(40));
+  const threads = structuredClone(replies("activity").get("ReviewThreads"));
+  const found = threads.data.repository.pullRequest.reviewThreads;
+  const [first] = found.nodes;
+  const comments = { totalCount: 4, pageInfo: { hasNextPage: true, endCursor: "m2" }, nodes: first.comments.nodes.slice(0, 1) };
+  found.nodes = [{ ...first, path: "src/a.rs", line: 21, isResolved: false, isOutdated: false, comments }];
+  found.totalCount = 1;
+  const next = structuredClone(replies("parts", "the next comments").get("ReviewThreadComments"));
+  next.data.node.comments.pageInfo = { hasNextPage: false, endCursor: null };
+  next.data.node.comments.nodes = [{ ...next.data.node.comments.nodes[0], body: "Remark NEXT" }];
+  const authors = replies("parts", "authors matching").get("RepositoryAuthors");
+  const fake = await servePage(socket, (name, body, { path, accept }) => {
+    if (name === "ReviewThreads") return threads;
+    if (name === "ReviewThreadComments") return next;
+    if (name === "RepositoryAuthors") return authors;
+    if (name === "GET /repos/Acme/App/pulls/7") {
+      return accept.endsWith(".diff") ? diff : { base: { sha: base }, head: { sha: head } };
+    }
+    if (name.startsWith("GET /repos/Acme/App/compare/")) return { merge_base_commit: { sha: merged } };
+    if (name === "GET /repos/Acme/App/contents/src/a.rs") {
+      return whole(path.endsWith(merged) ? "before" : "after");
+    }
+    return undefined;
+  });
+  try {
+    await walk.restart();
+    const from = walk.calls.list.length;
+    await page.goto(`${origin}/pull-requests`);
+    await page.getByText(PAGE.row, { exact: true }).first().click();
+    await page.getByText(PAGE.title, { exact: true }).first().waitFor();
+    const tab = (name) => page.getByRole("tab", { name }).or(page.getByRole("button", { name, exact: true })).first();
+    await tab("Code").click();
+    // A file opens folded.
+    await page.getByText("src/a.rs", { exact: true }).first().click();
+    await page.getByRole("button", { name: "Load more comments" }).click();
+    await page.getByText("Remark NEXT", { exact: true }).waitFor();
+    await settle();
+    await shoot("pull-request-more-comments");
+    await LOOKS[walk.look].expandAbove(page);
+    await page.getByText("line 1", { exact: true }).first().waitFor();
+    await settle();
+    await shoot("pull-request-expanded");
+    await tab("Summary").click();
+    await page.getByRole("button", { name: "Comment on pull request" }).click();
+    await page.getByPlaceholder("Leave a comment").pressSequentially("@oct");
+    await page.getByText("Octo Cat").first().waitFor();
+    await settle();
+    await shoot("pull-request-mention");
+    const calls = walk.calls.list.slice(from).filter(({ method }) => method.startsWith("pullRequests."));
+    for (const wanted of ["threadComments", "diffFileContents", "filterOptions", "changeBreakdown"]) {
+      assert.ok(calls.some(({ method, status }) => method === `pullRequests.${wanted}` && status === "ok"), `${wanted} is answered`);
+    }
+    const refused = calls
+      .filter(({ status }) => status === "FAILS" || status === "missing")
+      .filter(({ payload }) => !JSON.stringify(payload).includes("acme/walk"))
+      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+    assert.deepEqual(refused, [], "every call of the page is answered");
+    // Back among the threads, where a step that follows starts.
+    await page.keyboard.press("Escape");
+    await newThread(walk);
+  } finally {
+    fake.close();
+  }
+}
+
+/**
+ * `needs`: the steps before it that it cannot work without. `real`: whether the
+ * real agent takes it too, or only that one. `small`: the same for a window as
+ * narrow as a phone's, where the list of threads is not beside the conversation.
+ * `ours`: about talia's gaps, so not for upstream's server.
+ */
 const STEPS = [
   { name: "sign in", run: signIn, real: true, small: true },
   { name: "add a project", run: addProject, needs: ["sign in"], real: true, small: true },
@@ -1734,14 +1947,19 @@ const STEPS = [
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
-  // The last one: a new thread prefers Codex once it is there.
+  { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
+  // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
+  { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
+  // Last: it adds accounts and MCP servers that the other steps do not expect.
+  { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
 ];
 
 /** The steps to take: all, or those whose name has one of the words and what they need. */
-export function stepsFor({ real, small, only, imported }) {
+export function stepsFor({ real, small, only, imported, upstream }) {
   const all = imported ? IMPORTED : STEPS;
   const possible = all
+    .filter((step) => !(upstream && step.ours))
     .filter((step) => imported || (real ? step.real : step.real !== "only"))
     .filter((step) => imported || (small ? step.small : step.small !== "only"));
   if (!only) return possible;

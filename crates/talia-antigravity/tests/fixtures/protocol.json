@@ -1,0 +1,3423 @@
+{
+ "updates": [
+  {
+   "input": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "title": "<<a 900>>",
+     "rawInput": {
+      "CommandLine": "<<a 900>>",
+      "note": "<<a 900>>"
+     }
+    }
+   },
+   "output": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "title": "[Earlier output truncated]\n\n<<a 800>>",
+     "rawInput": {
+      "CommandLine": "<<a 900>>",
+      "note": "[Earlier output truncated]\n\n<<a 800>>"
+     }
+    }
+   }
+  },
+  {
+   "input": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "status": "completed",
+     "rawInput": {
+      "CommandLine": "<<a 900>>"
+     }
+    }
+   },
+   "output": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "status": "completed",
+     "rawInput": {
+      "CommandLine": "<<a 800>>\n\n[Command truncated]"
+     }
+    }
+   }
+  },
+  {
+   "input": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "rawInput": {
+      "path": "<<a 900>>",
+      "filePath": "/x/<<y 9000>>",
+      "file_path": "/a"
+     }
+    }
+   },
+   "output": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "rawInput": {
+      "path": "",
+      "filePath": "",
+      "file_path": "/a"
+     }
+    }
+   }
+  },
+  {
+   "input": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "rawOutput": {
+      "combinedOutput": "<<a 900>>",
+      "formatted_output": "<<a 900>>",
+      "exitCode": 0
+     }
+    }
+   },
+   "output": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "rawOutput": {
+      "combinedOutput": "[Earlier output truncated]\n\n<<a 800>>",
+      "exitCode": 0
+     }
+    }
+   }
+  },
+  {
+   "input": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "rawOutput": {
+      "type": "image",
+      "data": "aGFsbG8=",
+      "mimeType": "image/png"
+     }
+    }
+   },
+   "output": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "rawOutput": {
+      "type": "image",
+      "data": "aGFsbG8=",
+      "mimeType": "image/png"
+     }
+    }
+   }
+  },
+  {
+   "input": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "rawOutput": {
+      "type": "image",
+      "data": "not base64",
+      "blob": "x"
+     }
+    }
+   },
+   "output": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "rawOutput": {
+      "type": "image"
+     }
+    }
+   }
+  },
+  {
+   "input": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "rawOutput": {
+      "text": "data:image/png;base64,xx",
+      "list": [
+       1,
+       null,
+       "a",
+       {
+        "b": true
+       }
+      ]
+     }
+    }
+   },
+   "output": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "rawOutput": {
+      "list": [
+       1,
+       null,
+       "a",
+       {
+        "b": true
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "input": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "title": "Run mcp_t3-code_t3_thread_read",
+     "rawInput": {
+      "threadId": "x",
+      "toolSummary": "s"
+     }
+    }
+   },
+   "output": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "title": "Run mcp_t3-code_t3_thread_read",
+     "rawInput": {
+      "threadId": "x"
+     }
+    }
+   }
+  },
+  {
+   "input": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "title": "Run mcp_other_tool",
+     "rawInput": {
+      "a": 1,
+      "toolSummary": "s"
+     }
+    }
+   },
+   "output": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "title": "Run mcp_other_tool",
+     "rawInput": {
+      "a": 1,
+      "toolSummary": "s"
+     }
+    }
+   }
+  },
+  {
+   "input": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "title": "MCP Tool t3_thread_read",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "t3_thread_read",
+      "Arguments": {
+       "threadId": "x",
+       "toolSummary": "s"
+      },
+      "toolSummary": "s"
+     }
+    }
+   },
+   "output": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "title": "MCP Tool t3_thread_read",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "t3_thread_read",
+      "Arguments": {
+       "threadId": "x"
+      }
+     }
+    }
+   }
+  },
+  {
+   "input": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "rawInput": {
+      "name": "x",
+      "arguments": {
+       "a": 1,
+       "toolSummary": "s"
+      },
+      "toolSummary": "s"
+     }
+    }
+   },
+   "output": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "rawInput": {
+      "name": "x",
+      "arguments": {
+       "a": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "input": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "content": [
+      {
+       "type": "content",
+       "content": {
+        "type": "text",
+        "text": "<<a 900>>"
+       }
+      }
+     ]
+    }
+   },
+   "output": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "content": [
+      {
+       "type": "content",
+       "content": {
+        "type": "text",
+        "text": "[Earlier output truncated]\n\n<<a 800>>"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "input": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "content": [
+      {
+       "type": "diff",
+       "path": "/a",
+       "oldText": "a",
+       "newText": "b"
+      }
+     ]
+    }
+   },
+   "output": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "content": [
+      {
+       "type": "diff",
+       "path": "/a",
+       "oldText": "a",
+       "newText": "b"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "input": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "content": [
+      {
+       "type": "diff",
+       "path": "<<a 900>>",
+       "oldText": "a",
+       "newText": "b"
+      },
+      {
+       "type": "strange"
+      }
+     ]
+    }
+   },
+   "output": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "content": [
+      {
+       "type": "diff",
+       "path": "[Earlier output truncated]\n\n<<a 800>>",
+       "oldText": "a",
+       "newText": "b"
+      },
+      {
+       "type": "_t3_unknown",
+       "originalType": "unread",
+       "raw": null
+      },
+      {
+       "type": "_t3_unknown",
+       "originalType": "unread",
+       "raw": null
+      }
+     ]
+    }
+   }
+  },
+  {
+   "input": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "content": [
+      {
+       "type": "diff",
+       "path": "/f0",
+       "oldText": "<<a 900>>",
+       "newText": "<<a 900>>"
+      },
+      {
+       "type": "diff",
+       "path": "/f1",
+       "oldText": "<<a 900>>",
+       "newText": "<<a 900>>"
+      },
+      {
+       "type": "diff",
+       "path": "/f2",
+       "oldText": "<<a 900>>",
+       "newText": "<<a 900>>"
+      },
+      {
+       "type": "diff",
+       "path": "/f3",
+       "oldText": "<<a 900>>",
+       "newText": "<<a 900>>"
+      },
+      {
+       "type": "diff",
+       "path": "/f4",
+       "oldText": "<<a 900>>",
+       "newText": "<<a 900>>"
+      },
+      {
+       "type": "diff",
+       "path": "/f5",
+       "oldText": "<<a 900>>",
+       "newText": "<<a 900>>"
+      }
+     ]
+    }
+   },
+   "output": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "content": [
+      {
+       "type": "diff",
+       "path": "/f0",
+       "oldText": "[Earlier output truncated]\n\n<<a 800>>",
+       "newText": "[Earlier output truncated]\n\n<<a 800>>"
+      },
+      {
+       "type": "diff",
+       "path": "/f1",
+       "oldText": "[Earlier output truncated]\n\n<<a 800>>",
+       "newText": "[Earlier output truncated]\n\nij<<a 790>>"
+      },
+      {
+       "type": "_t3_unknown",
+       "originalType": "unread",
+       "raw": null
+      },
+      {
+       "type": "_t3_unknown",
+       "originalType": "unread",
+       "raw": null
+      },
+      {
+       "type": "_t3_unknown",
+       "originalType": "unread",
+       "raw": null
+      },
+      {
+       "type": "_t3_unknown",
+       "originalType": "unread",
+       "raw": null
+      }
+     ]
+    }
+   }
+  },
+  {
+   "input": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "_meta": {
+      "deep": {
+       "a": 1
+      }
+     },
+     "content": null
+    }
+   },
+   "output": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "_meta": {
+      "deep": {
+       "a": 1
+      }
+     },
+     "content": []
+    }
+   }
+  },
+  {
+   "input": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "_meta": null
+    }
+   },
+   "output": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "tool_call_update",
+     "toolCallId": "c1",
+     "_meta": null
+    }
+   }
+  },
+  {
+   "input": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "<<a 900>>"
+     }
+    }
+   },
+   "output": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "update": {
+     "sessionUpdate": "agent_message_chunk",
+     "content": {
+      "type": "text",
+      "text": "<<a 900>>"
+     }
+    }
+   }
+  }
+ ],
+ "calls": [
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "CommandLine": " ls -l ",
+      "Cwd": "/w"
+     }
+    },
+    "title": "Running run_command",
+    "kind": "execute",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "CommandLine": " ls -l ",
+      "Cwd": "/w"
+     },
+     "kind": "execute",
+     "command": "ls -l",
+     "cwd": "/w",
+     "item": {
+      "command": "ls -l",
+      "cwd": "/w"
+     }
+    },
+    "title": "Running run_command",
+    "kind": "execute",
+    "status": "in_progress",
+    "command": "ls -l",
+    "approvalCommand": " ls -l ",
+    "detail": "ls -l"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "CommandLine": "false"
+     },
+     "rawOutput": {
+      "combinedOutput": "no\n",
+      "exitCode": 1,
+      "workingDir": "/w"
+     }
+    },
+    "kind": "execute",
+    "status": "completed"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "CommandLine": "false"
+     },
+     "rawOutput": {
+      "combinedOutput": "no\n",
+      "exitCode": 1,
+      "workingDir": "/w"
+     },
+     "kind": "execute",
+     "command": "false",
+     "cwd": "/w",
+     "item": {
+      "command": "false",
+      "cwd": "/w",
+      "aggregatedOutput": "no\n",
+      "exitCode": 1
+     }
+    },
+    "kind": "execute",
+    "status": "failed",
+    "command": "false",
+    "detail": "false"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawOutput": {
+      "commandLine": "true",
+      "combined_output": "<<a 900>>",
+      "exit_code": 0
+     }
+    },
+    "kind": "execute",
+    "status": "completed"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawOutput": {
+      "commandLine": "true",
+      "combined_output": "[Earlier output truncated]\n\n<<a 800>>",
+      "exit_code": 0
+     },
+     "kind": "execute",
+     "command": "true",
+     "item": {
+      "command": "true",
+      "aggregatedOutput": "[Earlier output truncated]\n\n<<a 800>>",
+      "exitCode": 0
+     }
+    },
+    "kind": "execute",
+    "status": "completed",
+    "command": "true",
+    "detail": "true"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {}
+    },
+    "status": "pending",
+    "command": "`x`",
+    "approvalCommand": "x y z"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {},
+     "kind": "execute",
+     "command": "`x`",
+     "item": {
+      "command": "`x`"
+     }
+    },
+    "status": "pending",
+    "command": "`x`",
+    "kind": "execute",
+    "approvalCommand": "x y z",
+    "detail": "`x`"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "command": "abc\n\n[Command truncated]"
+     }
+    },
+    "status": "pending",
+    "approvalCommand": "abcdef"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "command": "abc\n\n[Command truncated]"
+     },
+     "kind": "execute",
+     "command": "abc\n\n[Command truncated]",
+     "item": {
+      "command": "abc\n\n[Command truncated]"
+     }
+    },
+    "status": "pending",
+    "kind": "execute",
+    "command": "abc\n\n[Command truncated]",
+    "approvalCommand": "abcdef",
+    "detail": "abc\n\n[Command truncated]"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "other": 1
+     }
+    },
+    "status": "pending",
+    "approvalCommand": "abcdef"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "other": 1
+     }
+    },
+    "status": "pending"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "CommandLine": "<<a 900>>"
+     }
+    },
+    "status": "completed",
+    "approvalCommand": "<<a 900>>"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "CommandLine": "<<a 800>>\n\n[Command truncated]"
+     },
+     "kind": "execute",
+     "command": "<<a 800>>\n\n[Command truncated]",
+     "item": {
+      "command": "<<a 800>>\n\n[Command truncated]"
+     }
+    },
+    "status": "completed",
+    "kind": "execute",
+    "command": "<<a 800>>\n\n[Command truncated]",
+    "detail": "<<a 800>>\n\n[Command truncated]"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "CommandLine": "<<a 900>>"
+     }
+    },
+    "status": "pending"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "CommandLine": "<<a 800>>\n\n[Command truncated]"
+     },
+     "kind": "execute",
+     "command": "<<a 800>>\n\n[Command truncated]",
+     "item": {
+      "command": "<<a 800>>\n\n[Command truncated]"
+     }
+    },
+    "status": "pending",
+    "kind": "execute",
+    "command": "<<a 800>>\n\n[Command truncated]",
+    "approvalCommand": "<<a 900>>",
+    "detail": "<<a 800>>\n\n[Command truncated]"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "exitCode": "x"
+     },
+     "rawOutput": {
+      "exitCode": "one",
+      "combinedOutput": "a"
+     }
+    },
+    "status": "completed",
+    "kind": "other"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "exitCode": "x"
+     },
+     "rawOutput": {
+      "exitCode": "one",
+      "combinedOutput": "a"
+     },
+     "kind": "other"
+    },
+    "status": "completed",
+    "kind": "other"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawOutput": {
+      "imagePath": " /tmp/x.png "
+     }
+    },
+    "status": "completed",
+    "kind": "other",
+    "title": "Image",
+    "detail": "<<a 900>>"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawOutput": {
+      "imagePath": " /tmp/x.png "
+     },
+     "kind": "other",
+     "imagePath": "/tmp/x.png"
+    },
+    "status": "completed",
+    "kind": "other",
+    "title": "Image",
+    "detail": "[Earlier output truncated]\n\n<<a 800>>"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawOutput": {
+      "imagePath": "file:///tmp/a%20b.png"
+     }
+    },
+    "status": "completed",
+    "kind": "other"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawOutput": {
+      "imagePath": "file:///tmp/a%20b.png"
+     },
+     "kind": "other",
+     "imagePath": "/tmp/a b.png"
+    },
+    "status": "completed",
+    "kind": "other"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawOutput": {
+      "imagePath": "https://x.y/z.png"
+     }
+    },
+    "status": "completed",
+    "kind": "other"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawOutput": {
+      "imagePath": "https://x.y/z.png"
+     },
+     "kind": "other"
+    },
+    "status": "completed",
+    "kind": "other"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "path": "/a"
+     }
+    },
+    "status": "completed",
+    "kind": "edit"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "path": "/a"
+     },
+     "kind": "edit",
+     "content": [
+      {
+       "type": "diff",
+       "patch": {
+        "format": "omitted"
+       }
+      }
+     ]
+    },
+    "status": "completed",
+    "kind": "edit"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "content": [
+      {
+       "type": "diff",
+       "patch": {
+        "format": "omitted"
+       }
+      },
+      {
+       "type": "content",
+       "content": {
+        "type": "text",
+        "text": "no"
+       }
+      }
+     ]
+    },
+    "status": "failed",
+    "kind": "edit"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "content": [
+      {
+       "type": "content",
+       "content": {
+        "type": "text",
+        "text": "no"
+       }
+      }
+     ],
+     "kind": "edit"
+    },
+    "status": "failed",
+    "kind": "edit"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "content": [
+      {
+       "type": "diff",
+       "path": "/nowhere/a.txt",
+       "oldText": "a",
+       "newText": "b"
+      }
+     ],
+     "rawInput": {
+      "TargetContent": "a",
+      "ReplacementContent": "b",
+      "StartLine": 3
+     }
+    },
+    "status": "pending",
+    "kind": "edit"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "content": [
+      {
+       "type": "diff",
+       "path": "/nowhere/a.txt",
+       "oldText": "a",
+       "newText": "b",
+       "patch": {
+        "format": "snippet",
+        "text": "--- /nowhere/a.txt\n+++ /nowhere/a.txt\n@@ -1,1 +1,1 @@ snippet, line unknown\n-a\n+b\n"
+       }
+      }
+     ],
+     "rawInput": {
+      "TargetContent": "a",
+      "ReplacementContent": "b",
+      "StartLine": 3
+     },
+     "kind": "edit"
+    },
+    "status": "pending",
+    "kind": "edit"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "content": [
+      {
+       "type": "diff",
+       "path": "/nowhere/a.txt",
+       "oldText": "a",
+       "newText": "b"
+      }
+     ],
+     "rawInput": {
+      "replacement_chunks": [
+       {
+        "TargetContent": "a\n",
+        "ReplacementContent": "b\n"
+       },
+       {
+        "TargetContent": "c\nd\n",
+        "ReplacementContent": ""
+       }
+      ]
+     }
+    },
+    "status": "pending",
+    "kind": "edit"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "content": [
+      {
+       "type": "diff",
+       "path": "/nowhere/a.txt",
+       "oldText": "a",
+       "newText": "b",
+       "patch": {
+        "format": "snippet",
+        "text": "--- /nowhere/a.txt\n+++ /nowhere/a.txt\n@@ -1,1 +1,1 @@ snippet, line unknown\n-a\n+b\n@@ -1,2 +0,0 @@ snippet, line unknown\n-c\n-d\n"
+       }
+      }
+     ],
+     "rawInput": {
+      "replacement_chunks": [
+       {
+        "TargetContent": "a\n",
+        "ReplacementContent": "b\n"
+       },
+       {
+        "TargetContent": "c\nd\n",
+        "ReplacementContent": ""
+       }
+      ]
+     },
+     "kind": "edit"
+    },
+    "status": "pending",
+    "kind": "edit"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "content": [
+      {
+       "type": "diff",
+       "path": "/nowhere/a.txt",
+       "oldText": "a",
+       "newText": "b"
+      }
+     ],
+     "rawInput": {
+      "TargetContent": "a\n",
+      "ReplacementContent": "b"
+     }
+    },
+    "status": "pending",
+    "kind": "edit"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "content": [
+      {
+       "type": "diff",
+       "path": "/nowhere/a.txt",
+       "oldText": "a",
+       "newText": "b",
+       "patch": {
+        "format": "omitted"
+       }
+      }
+     ],
+     "rawInput": {
+      "TargetContent": "a\n",
+      "ReplacementContent": "b"
+     },
+     "kind": "edit"
+    },
+    "status": "pending",
+    "kind": "edit"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "content": [
+      {
+       "type": "diff",
+       "path": "/nowhere/a.txt",
+       "oldText": "a",
+       "newText": "b",
+       "patch": {
+        "text": "kept"
+       }
+      }
+     ]
+    },
+    "status": "pending",
+    "kind": "edit"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "content": [
+      {
+       "type": "diff",
+       "path": "/nowhere/a.txt",
+       "oldText": "a",
+       "newText": "b",
+       "patch": {
+        "text": "kept"
+       }
+      }
+     ],
+     "kind": "edit"
+    },
+    "status": "pending",
+    "kind": "edit"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "content": [
+      {
+       "type": "diff",
+       "path": "/nowhere/a.txt",
+       "oldText": "a",
+       "newText": "b"
+      }
+     ]
+    },
+    "status": "pending",
+    "kind": "edit"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "content": [
+      {
+       "type": "diff",
+       "path": "/nowhere/a.txt",
+       "oldText": "a",
+       "newText": "b"
+      }
+     ],
+     "kind": "edit"
+    },
+    "status": "pending",
+    "kind": "edit"
+   }
+  }
+ ],
+ "cards": [
+  {
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "execute",
+     "title": "Run ls?",
+     "rawInput": {
+      "CommandLine": "ls\n -l"
+     }
+    }
+   },
+   "output": {
+    "prompt": "ls\n -l"
+   }
+  },
+  {
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "execute",
+     "rawInput": {}
+    }
+   },
+   "tracked": {
+    "toolCallId": "c1",
+    "data": {},
+    "approvalCommand": "whole"
+   },
+   "output": {
+    "prompt": "whole"
+   }
+  },
+  {
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "execute",
+     "rawInput": {
+      "command": "wh\n\n[Command truncated]"
+     }
+    }
+   },
+   "tracked": {
+    "toolCallId": "c1",
+    "data": {},
+    "approvalCommand": "whole"
+   },
+   "output": {
+    "prompt": "whole"
+   }
+  },
+  {
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "edit",
+     "rawInput": {
+      "TargetFile": "/a/b"
+     }
+    }
+   },
+   "output": {
+    "prompt": "/a/b"
+   }
+  },
+  {
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "edit",
+     "rawInput": {
+      "TargetFile": "/a/b"
+     },
+     "locations": [
+      {
+       "path": "/a/c"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "read",
+     "rawInput": {
+      "AbsolutePath": "/a/b"
+     }
+    }
+   },
+   "output": {
+    "prompt": "Read /a/b"
+   }
+  },
+  {
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "fetch",
+     "rawInput": {
+      "Path": "/a/b"
+     }
+    }
+   }
+  }
+ ],
+ "policies": [
+  {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_t3_thread_read?",
+     "rawInput": {
+      "threadId": "x"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "t3_thread_read"
+      }
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "nothing"
+      }
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool t3_thread_read",
+     "rawInput": {
+      "ServerName": "other",
+      "ToolName": "t3_thread_read"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_tool_search?",
+     "rawInput": {
+      "CommandLine": "x"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "execute",
+     "title": "Run ls?",
+     "rawInput": {
+      "CommandLine": "ls"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "read",
+     "title": "Read a",
+     "locations": [
+      {
+       "path": "/w/a"
+      }
+     ]
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_t3_thread_read?",
+     "rawInput": {
+      "threadId": "x"
+     }
+    }
+   },
+   "output": "deny"
+  },
+  {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "t3_thread_read"
+      }
+     }
+    }
+   },
+   "output": "deny"
+  },
+  {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "nothing"
+      }
+     }
+    }
+   },
+   "output": "deny"
+  },
+  {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool t3_thread_read",
+     "rawInput": {
+      "ServerName": "other",
+      "ToolName": "t3_thread_read"
+     }
+    }
+   },
+   "output": "deny"
+  },
+  {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_tool_search?",
+     "rawInput": {
+      "CommandLine": "x"
+     }
+    }
+   },
+   "output": "deny"
+  },
+  {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "execute",
+     "title": "Run ls?",
+     "rawInput": {
+      "CommandLine": "ls"
+     }
+    }
+   },
+   "output": "deny"
+  },
+  {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "read",
+     "title": "Read a",
+     "locations": [
+      {
+       "path": "/w/a"
+      }
+     ]
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_t3_thread_read?",
+     "rawInput": {
+      "threadId": "x"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "t3_thread_read"
+      }
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "nothing"
+      }
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool t3_thread_read",
+     "rawInput": {
+      "ServerName": "other",
+      "ToolName": "t3_thread_read"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_tool_search?",
+     "rawInput": {
+      "CommandLine": "x"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "execute",
+     "title": "Run ls?",
+     "rawInput": {
+      "CommandLine": "ls"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "approval-required",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "read",
+     "title": "Read a",
+     "locations": [
+      {
+       "path": "/w/a"
+      }
+     ]
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_t3_thread_read?",
+     "rawInput": {
+      "threadId": "x"
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "t3_thread_read"
+      }
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "nothing"
+      }
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool t3_thread_read",
+     "rawInput": {
+      "ServerName": "other",
+      "ToolName": "t3_thread_read"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_tool_search?",
+     "rawInput": {
+      "CommandLine": "x"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "execute",
+     "title": "Run ls?",
+     "rawInput": {
+      "CommandLine": "ls"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "read",
+     "title": "Read a",
+     "locations": [
+      {
+       "path": "/w/a"
+      }
+     ]
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_t3_thread_read?",
+     "rawInput": {
+      "threadId": "x"
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "t3_thread_read"
+      }
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "nothing"
+      }
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool t3_thread_read",
+     "rawInput": {
+      "ServerName": "other",
+      "ToolName": "t3_thread_read"
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_tool_search?",
+     "rawInput": {
+      "CommandLine": "x"
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "execute",
+     "title": "Run ls?",
+     "rawInput": {
+      "CommandLine": "ls"
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "read",
+     "title": "Read a",
+     "locations": [
+      {
+       "path": "/w/a"
+      }
+     ]
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_t3_thread_read?",
+     "rawInput": {
+      "threadId": "x"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "t3_thread_read"
+      }
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "nothing"
+      }
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool t3_thread_read",
+     "rawInput": {
+      "ServerName": "other",
+      "ToolName": "t3_thread_read"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_tool_search?",
+     "rawInput": {
+      "CommandLine": "x"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "execute",
+     "title": "Run ls?",
+     "rawInput": {
+      "CommandLine": "ls"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto-accept-edits",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "read",
+     "title": "Read a",
+     "locations": [
+      {
+       "path": "/w/a"
+      }
+     ]
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_t3_thread_read?",
+     "rawInput": {
+      "threadId": "x"
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "t3_thread_read"
+      }
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "nothing"
+      }
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool t3_thread_read",
+     "rawInput": {
+      "ServerName": "other",
+      "ToolName": "t3_thread_read"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_tool_search?",
+     "rawInput": {
+      "CommandLine": "x"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "execute",
+     "title": "Run ls?",
+     "rawInput": {
+      "CommandLine": "ls"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "read",
+     "title": "Read a",
+     "locations": [
+      {
+       "path": "/w/a"
+      }
+     ]
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_t3_thread_read?",
+     "rawInput": {
+      "threadId": "x"
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "t3_thread_read"
+      }
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "nothing"
+      }
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool t3_thread_read",
+     "rawInput": {
+      "ServerName": "other",
+      "ToolName": "t3_thread_read"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_tool_search?",
+     "rawInput": {
+      "CommandLine": "x"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "execute",
+     "title": "Run ls?",
+     "rawInput": {
+      "CommandLine": "ls"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "read",
+     "title": "Read a",
+     "locations": [
+      {
+       "path": "/w/a"
+      }
+     ]
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_t3_thread_read?",
+     "rawInput": {
+      "threadId": "x"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "t3_thread_read"
+      }
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "nothing"
+      }
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool t3_thread_read",
+     "rawInput": {
+      "ServerName": "other",
+      "ToolName": "t3_thread_read"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_tool_search?",
+     "rawInput": {
+      "CommandLine": "x"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "execute",
+     "title": "Run ls?",
+     "rawInput": {
+      "CommandLine": "ls"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "auto",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "read",
+     "title": "Read a",
+     "locations": [
+      {
+       "path": "/w/a"
+      }
+     ]
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "full-access",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_t3_thread_read?",
+     "rawInput": {
+      "threadId": "x"
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "full-access",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "t3_thread_read"
+      }
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "full-access",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "nothing"
+      }
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "full-access",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool t3_thread_read",
+     "rawInput": {
+      "ServerName": "other",
+      "ToolName": "t3_thread_read"
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "full-access",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_tool_search?",
+     "rawInput": {
+      "CommandLine": "x"
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "full-access",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "execute",
+     "title": "Run ls?",
+     "rawInput": {
+      "CommandLine": "ls"
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "full-access",
+    "cwd": "/w"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "read",
+     "title": "Read a",
+     "locations": [
+      {
+       "path": "/w/a"
+      }
+     ]
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "full-access",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_t3_thread_read?",
+     "rawInput": {
+      "threadId": "x"
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "full-access",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "t3_thread_read"
+      }
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "full-access",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "nothing"
+      }
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "full-access",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool t3_thread_read",
+     "rawInput": {
+      "ServerName": "other",
+      "ToolName": "t3_thread_read"
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "full-access",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_tool_search?",
+     "rawInput": {
+      "CommandLine": "x"
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "full-access",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "execute",
+     "title": "Run ls?",
+     "rawInput": {
+      "CommandLine": "ls"
+     }
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "full-access",
+    "cwd": "/w",
+    "approvalPolicy": "never"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "read",
+     "title": "Read a",
+     "locations": [
+      {
+       "path": "/w/a"
+      }
+     ]
+    }
+   },
+   "output": "allow"
+  },
+  {
+   "policy": {
+    "runtimeMode": "full-access",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_t3_thread_read?",
+     "rawInput": {
+      "threadId": "x"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "full-access",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "t3_thread_read"
+      }
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "full-access",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool tool_call",
+     "rawInput": {
+      "ServerName": "t3-code",
+      "ToolName": "tool_call",
+      "Arguments": {
+       "name": "nothing"
+      }
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "full-access",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "MCP Tool t3_thread_read",
+     "rawInput": {
+      "ServerName": "other",
+      "ToolName": "t3_thread_read"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "full-access",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "other",
+     "title": "Run mcp_t3-code_tool_search?",
+     "rawInput": {
+      "CommandLine": "x"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "full-access",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "execute",
+     "title": "Run ls?",
+     "rawInput": {
+      "CommandLine": "ls"
+     }
+    }
+   },
+   "output": "ask"
+  },
+  {
+   "policy": {
+    "runtimeMode": "full-access",
+    "cwd": "/w",
+    "approvalPolicy": "on-request"
+   },
+   "request": {
+    "sessionId": "11111111-1111-4111-8111-111111111111",
+    "options": [],
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "read",
+     "title": "Read a",
+     "locations": [
+      {
+       "path": "/w/a"
+      }
+     ]
+    }
+   },
+   "output": "allow"
+  }
+ ],
+ "file": "one\ntwo\r\nthree\nfour\ntwo\nfive\nsix\nseven\neight\nnine\n",
+ "edits": [
+  {
+   "rawInput": {
+    "TargetContent": "three",
+    "ReplacementContent": "3"
+   },
+   "output": "--- /w/a.txt\n+++ /w/a.txt\n@@ -3,1 +3,1 @@\n-three\n+3\n"
+  },
+  {
+   "rawInput": {
+    "TargetContent": "two",
+    "ReplacementContent": "2"
+   },
+   "output": "--- /w/a.txt\n+++ /w/a.txt\n@@ -1,1 +1,1 @@ snippet, line unknown\n-two\n+2\n"
+  },
+  {
+   "rawInput": {
+    "TargetContent": "two",
+    "ReplacementContent": "2",
+    "StartLine": 3
+   },
+   "output": "--- /w/a.txt\n+++ /w/a.txt\n@@ -5,1 +5,1 @@\n-two\n+2\n"
+  },
+  {
+   "rawInput": {
+    "TargetContent": "two",
+    "ReplacementContent": "2",
+    "StartLine": 1,
+    "EndLine": 3
+   },
+   "output": "--- /w/a.txt\n+++ /w/a.txt\n@@ -2,1 +2,1 @@\n-two\n+2\n"
+  },
+  {
+   "rawInput": {
+    "TargetContent": "two",
+    "ReplacementContent": "2"
+   },
+   "locations": [
+    {
+     "line": 4
+    }
+   ],
+   "output": "--- /w/a.txt\n+++ /w/a.txt\n@@ -5,1 +5,1 @@\n-two\n+2\n"
+  },
+  {
+   "rawInput": {
+    "ReplacementChunks": [
+     {
+      "TargetContent": "eight\n",
+      "ReplacementContent": "8\n8.5\n"
+     },
+     {
+      "TargetContent": "one\n",
+      "ReplacementContent": ""
+     }
+    ]
+   },
+   "output": "--- /w/a.txt\n+++ /w/a.txt\n@@ -1,1 +0,0 @@\n-one\n@@ -9,1 +8,2 @@\n-eight\n+8\n+8.5\n"
+  },
+  {
+   "rawInput": {
+    "ReplacementChunks": [
+     {
+      "TargetContent": "eight\n",
+      "ReplacementContent": "8\n"
+     },
+     {
+      "TargetContent": "nothing\n",
+      "ReplacementContent": "x\n"
+     }
+    ]
+   },
+   "output": {
+    "omitted": true
+   }
+  },
+  {
+   "rawInput": {
+    "TargetContent": "hre",
+    "ReplacementContent": "x"
+   },
+   "output": "--- /w/a.txt\n+++ /w/a.txt\n@@ -1,1 +1,1 @@ snippet, line unknown\n-hre\n+x\n"
+  },
+  {
+   "rawInput": {
+    "TargetContent": "three",
+    "ReplacementContent": ""
+   },
+   "output": {
+    "omitted": true
+   }
+  },
+  {
+   "rawInput": {
+    "TargetContent": "three\n",
+    "ReplacementContent": "a\nb\nc\n"
+   },
+   "output": "--- /w/a.txt\n+++ /w/a.txt\n@@ -3,1 +3,3 @@\n-three\n+a\n+b\n+c\n"
+  },
+  {
+   "rawInput": {
+    "TargetContent": "a",
+    "ReplacementContent": "b"
+   },
+   "output": "--- /w/a.txt\n+++ /w/a.txt\n@@ -1,1 +1,1 @@ snippet, line unknown\n-a\n+b\n"
+  },
+  {
+   "rawInput": {
+    "target_content": "six",
+    "replacement_content": "6\n7",
+    "start_line": "4"
+   },
+   "output": "--- /w/a.txt\n+++ /w/a.txt\n@@ -7,1 +7,2 @@\n-six\n+6\n+7\n"
+  },
+  {
+   "rawInput": {
+    "TargetContent": "three\r\n",
+    "ReplacementContent": "three\n"
+   },
+   "output": {
+    "omitted": true
+   }
+  },
+  {
+   "rawInput": {
+    "TargetContent": "same",
+    "ReplacementContent": "same"
+   }
+  },
+  {
+   "rawInput": {
+    "TargetContent": 1
+   }
+  }
+ ],
+ "meta": [
+  {
+   "version": "1.6.1",
+   "append": true,
+   "steers": true,
+   "output": {
+    "antigravity": {
+     "systemPrompt": {
+      "append": "WORDS"
+     },
+     "eagerMcpServers": [
+      "t3-code"
+     ]
+    }
+   }
+  },
+  {
+   "version": "1.6.1",
+   "append": false,
+   "steers": true,
+   "output": {
+    "antigravity": {
+     "eagerMcpServers": [
+      "t3-code"
+     ]
+    }
+   }
+  },
+  {
+   "version": "1.5.26",
+   "append": true,
+   "steers": true,
+   "output": {
+    "antigravity": {
+     "systemPrompt": {
+      "append": "WORDS"
+     },
+     "eagerMcpServers": [
+      "t3-code"
+     ]
+    }
+   }
+  },
+  {
+   "version": "1.5.26",
+   "append": false,
+   "steers": true,
+   "output": {
+    "antigravity": {
+     "eagerMcpServers": [
+      "t3-code"
+     ]
+    }
+   }
+  },
+  {
+   "version": "1.5.25",
+   "append": true,
+   "steers": true,
+   "output": {
+    "antigravity": {
+     "systemPrompt": {
+      "append": "WORDS"
+     }
+    }
+   }
+  },
+  {
+   "version": "1.5.25",
+   "append": false,
+   "steers": true
+  },
+  {
+   "version": "1.5.0",
+   "append": true,
+   "steers": true,
+   "output": {
+    "antigravity": {
+     "systemPrompt": {
+      "append": "WORDS"
+     }
+    }
+   }
+  },
+  {
+   "version": "1.5.0",
+   "append": false,
+   "steers": true
+  },
+  {
+   "version": "1.4.9",
+   "append": true,
+   "steers": false,
+   "output": {
+    "antigravity": {
+     "systemPrompt": {
+      "append": "WORDS"
+     }
+    }
+   }
+  },
+  {
+   "version": "1.4.9",
+   "append": false,
+   "steers": false
+  },
+  {
+   "version": "",
+   "append": true,
+   "steers": false,
+   "output": {
+    "antigravity": {
+     "systemPrompt": {
+      "append": "WORDS"
+     }
+    }
+   }
+  },
+  {
+   "version": "",
+   "append": false,
+   "steers": false
+  },
+  {
+   "version": "agy_acp_server_1.5.30-x",
+   "append": true,
+   "steers": true,
+   "output": {
+    "antigravity": {
+     "systemPrompt": {
+      "append": "WORDS"
+     },
+     "eagerMcpServers": [
+      "t3-code"
+     ]
+    }
+   }
+  },
+  {
+   "version": "agy_acp_server_1.5.30-x",
+   "append": false,
+   "steers": true,
+   "output": {
+    "antigravity": {
+     "eagerMcpServers": [
+      "t3-code"
+     ]
+    }
+   }
+  }
+ ]
+}
