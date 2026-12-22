@@ -42,6 +42,7 @@ const KNOWN: &[&str] = &[
     "RunControls::inherited_background_items",
     // talia-import: one pass over a copied home, during which no settings change.
     "SettingsReader::changes",
+    "SettingsReader::values",
     // talia-acp-registry, talia-opencode and talia-pi read no checkout, as
     // upstream: no review guide is asked of them.
     "TextGenerator::investigate",
