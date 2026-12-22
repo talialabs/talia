@@ -9,16 +9,18 @@ The configured provider instances: the `AdapterCatalog` built from the driver li
 - **Other drivers** are listed as upstream lists them while off. One the settings have on (Codex by default) is listed on, with status `error` and "not available on this server yet": the web app decides from the settings what is on and starts a new thread with the first such agent that has no error. Unknown drivers and unreadable Claude configs are "unavailable".
 - **Continuation key**: `AdapterCatalog::metadata` gives each Claude instance `claude:home:<real path>`, upstream's `continuationKey`. Instances with the same key share their native conversations.
 - **Refresh**: all at once, requests made during a check share it; a failed check after a ready one keeps the models. Checks run at start, when settings change and, while a client watches the list, every `providerHealthRefreshInterval`.
+- **Folders**: `server.refreshProviders` with an `instanceId` and a `cwd` asks the instance what it offers in that folder (skills from `talia_claude`, slash commands from the CLI run there) and puts it into that instance's `workspaceSnapshots`. The composer's `$` list needs it. Up to 16 folders an instance, good for five minutes; simultaneous requests share one scan. A client that asks on demand gets only the folder it named, and its config stream carries none.
 
 ## Proof
 
-`tests/oracle/regenerate.sh` starts upstream's real server with a private home and about thirty scripted `claude` instances (`tests/fixtures/scenarios.json`) and records `providers`. `tests/it/upstream.rs` builds the same folder and compares every field and the order, apart from `checkedAt` and `usageLimits`. The same script writes `data/disabled.json` and `data/claude-policy.json`.
+`tests/oracle/regenerate.sh` starts upstream's real server with a private home and about thirty scripted `claude` instances (`tests/fixtures/scenarios.json`) and records `providers`. `tests/it/upstream.rs` builds the same folder and compares every field and the order, apart from `checkedAt` and `usageLimits`. It also records two folders asked on demand. The same script writes `data/disabled.json` and `data/claude-policy.json`.
 
 An instance's environment and Claude home are `talia_claude::settings::Instance`, so a probe runs as the sessions do.
 
 ## What is missing
 
-- Every driver but Claude, installation, sign-in, usage limits, per-folder catalogs (skills and commands of a project), the downloaded model manifest and the look-up of the newest CLI version.
+- Every driver but Claude, installation, sign-in, the downloaded model manifest and the look-up of the newest CLI version.
+- Of the folder catalogs: a deleted worktree is not replaced by its project's root (`fallbackCwd`), `workspaceRescannedAt` is not sent, the config stream has no digests, and a catalog that is still pending is only tried again when a client asks.
 - No status cache on disk: after a restart an instance is "not checked" until its first check ends.
 - Upstream holds back a failed periodic check over a ready instance and tries again after 30 s; talia publishes it, keeping the models.
 - Upstream refuses to open a session on a version rated "broken". The bundled policy has none for Claude.

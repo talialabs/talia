@@ -2975,6 +2975,7 @@ dependencies = [
  "futures-util",
  "serde",
  "serde_json",
+ "sha2",
  "talia-app",
  "talia-claude",
  "talia-claude-cli",

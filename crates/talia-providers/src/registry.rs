@@ -1,6 +1,7 @@
 //! The snapshots of every configured instance and the checks that renew them
 //! (upstream's `ProviderRegistry.ts`).
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -18,6 +19,7 @@ use tokio_util::sync::CancellationToken;
 use crate::adapters::Settings;
 use crate::claude;
 use crate::config::{self, CLAUDE, Instance};
+use crate::folders::Folders;
 use crate::host::Host;
 use crate::usage::{self, Limits, Published, Reason};
 use crate::{disabled, merge};
@@ -64,6 +66,20 @@ struct Slot {
     /// Held while a check runs, so that requests made meanwhile share it.
     checking: tokio::sync::Mutex<()>,
     checks: AtomicU64,
+    folders: Mutex<Folders>,
+    /// The scans by folder. Each is held while it runs and counts how often it
+    /// has, so that requests made meanwhile share it.
+    scans: Mutex<HashMap<String, Arc<tokio::sync::Mutex<u64>>>>,
+}
+
+impl Slot {
+    fn shown(&self) -> Value {
+        let mut snapshot = lock(&self.snapshot).clone();
+        let added = snapshot
+            .as_object_mut()
+            .is_some_and(|snapshot| lock(&self.folders).add_to(snapshot));
+        if added { encoded(snapshot) } else { snapshot }
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -163,6 +179,8 @@ impl Providers {
                     usage: Mutex::default(),
                     reading: tokio::sync::Mutex::new(()),
                     readings: AtomicU64::new(0),
+                    folders: Mutex::default(),
+                    scans: Mutex::default(),
                 })
             })
             .collect();
@@ -173,10 +191,7 @@ impl Providers {
 
     /// The list as it is now.
     pub fn current(&self) -> Vec<Value> {
-        self.slots()
-            .iter()
-            .map(|slot| lock(&slot.snapshot).clone())
-            .collect()
+        self.slots().iter().map(|slot| slot.shown()).collect()
     }
 
     /// Tells the revision of the list each time it changes.
@@ -223,7 +238,11 @@ impl Providers {
                 } else if probed.is_some() || usage.published.reports() == reports {
                     usage.published.checked(probed);
                 }
-                *snapshot = with_limits(next, usage.published.limits());
+                let next = with_limits(next, usage.published.limits());
+                if next["models"] != snapshot["models"] {
+                    lock(&slot.folders).expire();
+                }
+                *snapshot = next;
             }
             None => *lock(&slot.snapshot) = self.unchecked(instance),
         }
@@ -240,6 +259,68 @@ impl Providers {
             .filter(|slot| instance.is_none_or(|id| slot.instance.id.as_str() == id));
         join_all(wanted.map(|slot| self.check(slot))).await;
         self.current()
+    }
+
+    /// Finds out what `instance` offers in a folder, unless that is known
+    /// (`refreshWorkspaceSnapshot`), and returns the list. `fresh` asks again,
+    /// the machine too, and has the other instances forget the folder.
+    pub async fn refresh_folder(&self, instance: &str, cwd: &str, fresh: bool) -> Vec<Value> {
+        let slots = self.slots();
+        if fresh {
+            for slot in &slots {
+                if slot.instance.id.as_str() != instance {
+                    lock(&slot.folders).forget(cwd);
+                }
+            }
+            self.changed();
+        }
+        let slot = slots
+            .iter()
+            .find(|slot| slot.instance.id.as_str() == instance);
+        if let Some(slot) = slot
+            && slot.instance.enabled()
+        {
+            self.scan(slot, cwd, fresh).await;
+        }
+        self.current()
+    }
+
+    async fn scan(&self, slot: &Slot, cwd: &str, fresh: bool) {
+        if slot.instance.driver() != CLAUDE {
+            return;
+        }
+        let Ok(claude) = claude::read(&self.host, &slot.instance) else {
+            return;
+        };
+        let scan = Arc::clone(lock(&slot.scans).entry(cwd.to_owned()).or_default());
+        {
+            let mut scans = match scan.try_lock() {
+                Ok(scans) => scans,
+                Err(_) => {
+                    let scans = scan.lock().await;
+                    // The one that ran meanwhile serves this request too, if
+                    // it came to an end.
+                    if !fresh && *scans > 0 {
+                        return;
+                    }
+                    scans
+                }
+            };
+            let now = self.now();
+            if !fresh && lock(&slot.folders).is_current(cwd, now) {
+                return;
+            }
+            if fresh {
+                self.check(slot).await;
+            }
+            let machine = lock(&slot.snapshot)["slashCommands"].clone();
+            let found = claude::folder(&self.host, claude, cwd, &machine).await;
+            lock(&slot.folders).insert(cwd, found, now);
+            *scans += 1;
+        }
+        // Whoever waits holds the scan itself; the map need not keep it.
+        lock(&slot.scans).remove(cwd);
+        self.changed();
     }
 
     async fn read_limits(&self, slot: &Slot) {
