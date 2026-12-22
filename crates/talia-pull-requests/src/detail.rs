@@ -57,7 +57,7 @@ fn nodes(value: &Value) -> impl Iterator<Item = &Value> {
     nodes.into_iter().flatten().filter(|node| !node.is_null())
 }
 
-fn can_write(permission: &Value, also: &[&str]) -> bool {
+pub(crate) fn can_write(permission: &Value, also: &[&str]) -> bool {
     match permission {
         Value::Null => true,
         _ => trimmed(permission).is_some_and(|permission| {
@@ -210,8 +210,8 @@ fn checks(contexts: &[&Value]) -> Vec<Value> {
     shown.into_iter().map(|(_, check)| check).collect()
 }
 
-struct Run {
-    id: u64,
+pub(crate) struct Run {
+    pub(crate) id: u64,
     name: String,
     url: Option<String>,
     pull_requests: Vec<u64>,
@@ -262,13 +262,41 @@ struct Workflows {
     unfinished: Vec<Run>,
 }
 
-struct Pull<'a> {
-    repository: &'a Repository,
-    number: u64,
-    head_sha: &'a str,
-    head_branch: &'a str,
-    head_owner: Option<&'a str>,
-    cross_repository: bool,
+pub(crate) struct Pull<'a> {
+    pub repository: &'a Repository,
+    pub number: u64,
+    pub head_sha: &'a str,
+    pub head_branch: &'a str,
+    pub head_owner: Option<&'a str>,
+    pub cross_repository: bool,
+}
+
+/// The actions the viewer's access allows, in the order upstream names them.
+pub(crate) fn allowed_actions(
+    writes: bool,
+    deletes_head: bool,
+    auto_merge: bool,
+    can_update: bool,
+    updates_branch: bool,
+) -> Vec<&'static str> {
+    let mut actions = Vec::new();
+    if deletes_head {
+        actions.push("delete-branch");
+    }
+    if writes {
+        actions.push("merge");
+        if auto_merge {
+            actions.push("enable-auto-merge");
+        }
+        actions.extend(["disable-auto-merge", "revert", "approve-workflows"]);
+    }
+    if can_update {
+        actions.extend(["ready", "draft", "close", "reopen"]);
+    }
+    if updates_branch {
+        actions.push("update-branch");
+    }
+    actions
 }
 
 impl Listing {
@@ -342,7 +370,11 @@ impl Listing {
     }
 
     /// The pull request and what its repository allows, as GitHub has them.
-    async fn core(&self, repository: &Repository, number: u64) -> Result<Value, ReadFailure> {
+    pub(crate) async fn core(
+        &self,
+        repository: &Repository,
+        number: u64,
+    ) -> Result<Value, ReadFailure> {
         let invalid = || ReadFailure {
             reason: Reason::Unsupported,
             detail: String::new(),
@@ -421,7 +453,7 @@ impl Listing {
     /// The runs waiting for approval. An answer is refused when the head is
     /// not this pull request's alone, since approving would start runs of
     /// another.
-    async fn waiting(&self, pull: &Pull<'_>) -> Result<Option<Vec<Run>>, GitHubError> {
+    pub(crate) async fn waiting(&self, pull: &Pull<'_>) -> Result<Option<Vec<Run>>, GitHubError> {
         let Some(head_owner) = pull.head_owner else {
             return Ok(None);
         };
@@ -697,23 +729,13 @@ impl Listing {
         );
         let has_head = !pr["headRef"].is_null();
         let head_permission = pr["headRepository"].get("viewerPermission");
-        let mut actions = Vec::new();
-        if has_head && head_permission.is_some_and(|permission| can_write(permission, &[])) {
-            actions.push("delete-branch");
-        }
-        if writes {
-            actions.push("merge");
-            if found["autoMergeAllowed"] == true && !merges_now {
-                actions.push("enable-auto-merge");
-            }
-            actions.extend(["disable-auto-merge", "revert", "approve-workflows"]);
-        }
-        if pr["viewerCanUpdate"] != false {
-            actions.extend(["ready", "draft", "close", "reopen"]);
-        }
-        if updates_branch {
-            actions.push("update-branch");
-        }
+        let actions = allowed_actions(
+            writes,
+            has_head && head_permission.is_some_and(|permission| can_write(permission, &[])),
+            found["autoMergeAllowed"] == true && !merges_now,
+            pr["viewerCanUpdate"] != false,
+            updates_branch,
+        );
         let mut permissions = Map::new();
         let mut allow = |key: &str, value: Value| permissions.insert(key.to_owned(), value);
         if writes {

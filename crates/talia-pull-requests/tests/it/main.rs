@@ -3,6 +3,7 @@
 
 #![allow(clippy::unwrap_used, reason = "test helpers")]
 
+mod act;
 mod branch;
 mod clone;
 mod detail;
