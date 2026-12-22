@@ -7,7 +7,7 @@ What a user does with git in the web app, beside following the branch.
 - `review.getDiffPreview`, `review.getDiffFileContents`, `review.getBranchCommits`. The git
   commands are in `talia-git/src/review/`; this crate has the methods, the errors and which
   folders may be read (`workspace/KnownWorkspaces.ts`).
-- `git.runStackedAction` for commit and push: hooks and their output, chosen files, a new
+- `git.runStackedAction` for commit, push and opening a pull request: hooks and their output, chosen files, a new
   feature branch, a new upstream, progress events, the closing notice. The git commands are in
   `talia-git/src/actions/`; the checkout lease, the idle check and the status refresh come from
   `talia-vcs` (`GitActionHost`).
@@ -16,17 +16,28 @@ What a user does with git in the web app, beside following the branch.
   and the cleaning of the answer are here (`writing.rs`), the call is the kernel's
   `SourceControlModel`, which `talia-launch` provides with `claude -p` and the model of
   `sourceControlWriterModelSelection`.
-- The change request actions answer as upstream does without a forge login: `gh` installed or
+- A pull request on GitHub: its base, the one already open, the repository's template, the
+  digest of the thread's messages and the models that ran, title and body from the model, and the
+  link to the thread (`pull_request.rs`, `template.rs`, `thread_context.rs`). GitHub itself is
+  asked through the kernel's `PullRequestCreation`, which `talia-pull-requests` provides.
+- Without a forge login the change request actions answer as upstream does: `gh` installed or
   not for GitHub, no provider for other hosts. A commit and push happen first, as upstream.
 - Proof: `tests/upstream/record.sh` runs upstream's server on the cases in `cases/` and records
   its answers; `cargo test` replays them. Not compared: `generatedAt`, the completion token, the
   length of git's output in errors, error causes (talia sends none on a text generation
   error), how long a hook took, and whether a line of
   output came before or after a hook event.
+- Pull requests are compared against a fake GitHub (`upstream/github.mjs`, `it/github.rs`):
+  results, the requests that change or decide something, and the questions to the model. The
+  server's own status lookups are left out, as they are made when it pleases.
 
 ## Missing
 
-- `git.resolvePullRequest`, `git.preparePullRequestThread`, `sourceControl.*`, cloning.
+- `git.resolvePullRequest`, `git.preparePullRequestThread`, `sourceControl.publishRepository`.
+  (Lookup, clone and discovery are `talia-pull-requests`'.)
+- Pull requests on forges other than GitHub.
+- A forked thread's digest lacks what it inherited from the thread it came from.
+- Upstream's `refreshPushedPullRequests` after a push.
 - A run is not held back from starting while a commit is being made (upstream's turn-start
   lease).
 - Only Claude writes: a writer set to another provider gets Claude's small model.
