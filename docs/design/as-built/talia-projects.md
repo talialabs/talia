@@ -33,7 +33,7 @@ server asks about them.
   **The other programs' files are only read**: opened read-only in
   `read.rs`, which leaves a file that changes while it is read.
   `upstream/make-transcripts.mjs` records upstream's parser on 51 made-up
-  session files (`import/tests.rs`); `parity/scenarios/34-agent-import.mjs`
+  session files (`import/tests.rs`); `parity/scenarios/36-agent-import.mjs`
   compares the calls.
 - It provides `dyn ProjectFolders`, `dyn ProjectShells` (the sidebar) and
   `Projects`. It needs `Store`, `Env` and `ServerOptions`, and takes

@@ -13,7 +13,8 @@ use serde_json::Value;
 use talia_app::ClientSession;
 pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
 use talia_contracts::{
-    OrchestrationV2CommandMessageDispatch, OrchestrationV2RemoteTaskChild, Project,
+    OrchestrationV2CommandMessageDispatch, OrchestrationV2RemoteTaskChild,
+    OrchestrationV2ThreadHistoryOrigin, Project,
 };
 use talia_model::*;
 use talia_provider::{
@@ -94,6 +95,34 @@ pub struct Dispatched {
 #[async_trait]
 pub trait DeletedContent: Send + Sync {
     async fn purge_deleted_thread(&self, thread_id: &ThreadId) -> Result<(), Cause>;
+}
+
+/// Copies the history of a thread's native session into it
+/// (`importNativeHistory`). The thread is bound to that session already, as a
+/// launch with an imported native thread leaves it. `talia-projects`; asked by
+/// the ACP registry's session import.
+#[async_trait]
+pub trait NativeHistory: Send + Sync {
+    /// How many messages were copied. None once the thread has its history or
+    /// has run a turn ([`native_history_pending`]), so a call after a failed
+    /// read repairs the thread and any later one does nothing. The session is
+    /// opened in the thread's worktree, or else in `workspace_root`.
+    async fn import_native_history(
+        &self,
+        thread_id: &ThreadId,
+        workspace_root: &str,
+    ) -> Result<usize, Cause>;
+}
+
+/// Whether a thread bound to a native session still lacks its history
+/// (`isNativeHistoryPending`): not once a turn has run, the session then
+/// holding that turn too.
+#[must_use]
+pub fn native_history_pending(
+    origin: Option<OrchestrationV2ThreadHistoryOrigin>,
+    has_run: bool,
+) -> bool {
+    origin != Some(OrchestrationV2ThreadHistoryOrigin::V1Import) && !has_run
 }
 
 /// Holds back clients' commands until startup has repaired what the last
