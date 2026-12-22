@@ -33,6 +33,11 @@ const LOOKS = {
     openTerminal: (page) => page.getByRole("button", { name: "Toggle terminal drawer" }).click(),
     /** The panel beside the conversation lists the agents of this thread. */
     openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
+    closeSideChat: (page) =>
+      page.getByTestId("side-thread-pane").getByRole("button", { name: "Close side chat" }).click(),
+    commitAndPush: (page) => page.getByRole("button", { name: "Commit & push", exact: true }).click(),
+    committed: (page) => page.getByText(/^Committed [0-9a-f]{7}$/).waitFor(),
+    pushed: (page) => page.getByText(/^Pushed [0-9a-f]{7} to /).waitFor(),
   },
   redesign: {
     openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
@@ -56,6 +61,15 @@ const LOOKS = {
       await page.getByRole("button", { name: "New tab" }).last().click();
       await page.getByRole("listitem").getByRole("button", { name: /^Terminal/ }).click();
     },
+    /** A side chat is a tab too; the button beside the tabs would delete it. */
+    closeSideChat: (page) => LOOKS.redesign.closePanel(page),
+    /** In the menu; no notice says that it worked, git does. */
+    commitAndPush: async (page) => {
+      await page.getByRole("button", { name: "Git action options" }).click();
+      await page.getByRole("menuitem", { name: "Commit & push", exact: true }).click();
+    },
+    committed: async () => {},
+    pushed: async () => {},
   },
 };
 
@@ -77,9 +91,13 @@ async function send(page, text) {
   await page.getByRole("button", { name: "Submit message" }).click();
 }
 
-/** The rows of the timeline as text, without times of day. */
+/**
+ * The rows of the timeline as text, without times of day. A panel beside it that
+ * is just closing still has the rows of its own thread.
+ */
 async function conversation(page) {
-  const rows = await page.locator("[data-timeline-row-id]").allInnerTexts();
+  const main = page.getByRole("region", { name: "Conversation" }).first();
+  const rows = await main.locator("[data-timeline-row-id]").allInnerTexts();
   const lines = rows.flatMap((row) => row.split("\n")).map((line) => line.trim());
   return lines.filter((line) => line && !/^\d+:\d\d [AP]M$/.test(line));
 }
@@ -613,7 +631,8 @@ async function commit(walk) {
   await dialog.getByRole("textbox").fill("Committed by the walk");
   await shoot("commit-dialog");
   await dialog.getByRole("button", { name: "Commit", exact: true }).click();
-  await page.getByText(/^Committed [0-9a-f]{7}$/).waitFor();
+  await LOOKS[walk.look].committed(page);
+  await waitUntil(() => git("status", "--porcelain") === "", "the commit");
   await shoot("committed");
   assert.equal(git("log", "-1", "--format=%s"), "Committed by the walk\n", "the commit");
   assert.equal(git("status", "--porcelain"), "", "nothing is left");
@@ -627,9 +646,13 @@ async function commit(walk) {
   // The end of a turn has the app look at the checkout again.
   await send(page, "Changed");
   await said(page, "Changed").waitFor();
-  await page.getByRole("button", { name: "Commit & push", exact: true }).click();
+  await LOOKS[walk.look].commitAndPush(page);
   await page.getByRole("button", { name: "Commit & push to main" }).click();
-  await page.getByText(/^Pushed [0-9a-f]{7} to /).waitFor();
+  await LOOKS[walk.look].pushed(page);
+  await waitUntil(
+    () => git("status", "--porcelain") === "" && git("rev-parse", "origin/main") === git("rev-parse", "HEAD"),
+    "the push",
+  );
   await shoot("committed-with-a-written-message");
   assert.equal(git("log", "-1", "--format=%B").trim(), "Parity subject\n\nParity body", "the written message");
   assert.equal(git("rev-parse", "origin/main"), git("rev-parse", "HEAD"), "pushed");
@@ -836,7 +859,7 @@ async function sideChat(walk) {
   await ask("PARITY RECALL", "In .claude I recall PLUM.");
   await ask("The password is FIG", HELLO);
   await shoot("side-chat");
-  await pane.getByRole("button", { name: "Close side chat" }).click();
+  await LOOKS[walk.look].closeSideChat(page);
   await pane.waitFor({ state: "detached" });
   await send(page, "PARITY RECALL");
   await said(page, "In .claude I recall PLUM.").waitFor({ timeout: 30_000 });

@@ -96,7 +96,11 @@ pub async fn against_recording(
                 Some(exchange) => Answer {
                     status: exchange["reply"]["status"].as_u64().unwrap_or(200) as u16,
                     headers: Vec::new(),
-                    body: exchange["reply"]["body"].to_string(),
+                    body: match &exchange["reply"]["body"] {
+                        // A patch is sent as it is.
+                        Value::String(text) => text.clone(),
+                        body => body.to_string(),
+                    },
                 },
                 None => Answer {
                     status: 418,

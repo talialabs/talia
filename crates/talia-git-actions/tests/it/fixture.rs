@@ -150,15 +150,16 @@ impl Server {
         environment.insert("HOME".into(), home.into());
         environment.insert("GIT_CONFIG_GLOBAL".into(), config.into());
         environment.insert("TMPDIR".into(), scratch.into());
-        // As `record.sh`'s sandbox has it: no `gh` of the person running this.
-        let mut path = OsString::from("/usr/bin:/bin");
+        // As `record.sh`'s sandbox has it: no `gh` of the person running this,
+        // and no `ssh` that leaves the machine.
+        let bin = top.join("bin");
+        std::fs::create_dir(&bin)?;
+        github::write_no_ssh(&bin)?;
         if has_gh {
-            let bin = top.join("bin");
-            std::fs::create_dir(&bin)?;
             github::write_gh(&bin, &root)?;
-            path = bin.into_os_string();
-            path.push(":/usr/bin:/bin");
         }
+        let mut path = bin.into_os_string();
+        path.push(":/usr/bin:/bin");
         environment.insert("PATH".into(), path);
         let github = GitHub::serve(root.clone()).await?;
         let store = Store::open(Options::new(StateDir::new(&state))).await?;

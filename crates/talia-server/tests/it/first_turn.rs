@@ -34,6 +34,7 @@ mod scheduled;
 mod scratch;
 mod search;
 mod settlement;
+mod several;
 mod tool_servers;
 mod tools;
 mod wakes;

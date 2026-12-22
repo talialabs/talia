@@ -8,6 +8,7 @@ mod activity;
 mod branch;
 mod clone;
 mod detail;
+mod diff;
 mod discovery;
 mod fake;
 mod github;

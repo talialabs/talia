@@ -113,6 +113,16 @@ function answer(root, method, path, body) {
   return [201, rest(made), {}];
 }
 
+/**
+ * An `ssh` that goes nowhere. The server's background fetch does not take a
+ * repository's own `core.sshCommand`, and would reach the real host otherwise.
+ */
+export function writeNoSsh(bin) {
+  const ssh = join(bin, "ssh");
+  writeFileSync(ssh, `#!/bin/sh\necho "no ssh in this sandbox" >&2\nexit 255\n`);
+  chmodSync(ssh, 0o755);
+}
+
 /** `gh` in the sandbox, signed in unless $ROOT/signed-out exists. */
 export function writeGh(bin, root, socket) {
   const gh = join(bin, "gh");
