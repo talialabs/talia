@@ -15,6 +15,7 @@ mod message;
 pub mod places;
 pub mod right;
 pub mod settings;
+pub mod sign_in;
 pub mod terminal;
 pub mod threads;
 pub mod turns;
@@ -58,6 +59,8 @@ pub struct App {
     clock: fn() -> Millis,
     /// The clipboard's picture, for a paste. Tests give their own.
     pub clipboard: fn() -> Option<Picture>,
+    /// Opens a sign-in page in the system's browser; false when it cannot. Tests give their own.
+    pub open_link: fn(&mut Tx, &str) -> bool,
     store: Store,
     waker: Option<Waker>,
 }
@@ -141,6 +144,7 @@ pub struct Main {
     pub places: places::State,
     pub right: right::State,
     pub settings: settings::State,
+    sign_in: sign_in::State,
     pub terminal: terminal::State,
     pub threads: threads::State,
     pub turns: turns::State,
@@ -229,6 +233,7 @@ impl App {
         Self {
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
+            open_link: |tx, link| tx.open_url(link).is_ok(),
             looks: [Look::new(false), Look::new(true)],
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
@@ -285,6 +290,7 @@ impl App {
     fn enter(&mut self, session: Session) {
         let waker = self.waker.clone();
         let environment = session.label.clone();
+        let origin = session.origin.clone();
         let client = Client::start(session, move || {
             if let Some(waker) = &waker {
                 waker();
@@ -294,6 +300,7 @@ impl App {
             Ok(client) => {
                 let mut main = Main::new(Server::Live(client));
                 main.environment = environment;
+                main.sign_in = sign_in::State::at(&origin);
                 main.watch_config();
                 Screen::Main(Box::new(main))
             }
@@ -439,6 +446,7 @@ impl Main {
             places: places::State::default(),
             right: right::State::default(),
             settings: settings::State::default(),
+            sign_in: sign_in::State::default(),
             terminal: terminal::State::default(),
             threads: threads::State::default(),
             turns: turns::State::default(),

@@ -108,11 +108,13 @@ impl Main {
         self.settings.choosing = None;
         self.settings.problem = None;
         self.close_menu();
+        self.sync_sign_in();
     }
 
     pub fn close_settings(&mut self) {
         self.settings.page = None;
         self.settings.choosing = None;
+        self.close_sign_in();
     }
 
     #[must_use]
@@ -145,6 +147,17 @@ impl Main {
 
     pub fn show_provider(&mut self, instance: &str) {
         self.settings.provider = Some(instance.to_owned());
+        self.sync_sign_in();
+    }
+
+    /// The provider whose state the page shows: the chosen one, else the first.
+    #[must_use]
+    pub fn picked_provider(&self) -> Option<String> {
+        let all = settings::providers(&self.settings.config);
+        all.iter()
+            .find(|one| Some(one.instance.as_str()) == self.shown_provider())
+            .or_else(|| all.first())
+            .map(|one| one.instance.clone())
     }
 
     /// Changes settings of the server; the web app hears of it from the server.
@@ -182,6 +195,7 @@ impl Main {
     pub fn configured(&mut self, event: &Value) {
         if self.settings.config.apply(event) {
             self.settings.reread();
+            self.sync_sign_in();
         }
     }
 
