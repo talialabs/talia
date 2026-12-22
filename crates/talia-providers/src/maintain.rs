@@ -279,7 +279,7 @@ mod tests {
         let settings = serde_json::from_value(json!({})).expect("settings");
         let instances = crate::config::instances(&settings);
         let claude = instances.iter().find(|it| it.driver() == CLAUDE);
-        let program = program(&host, claude.expect("an instance"), None).expect("a program");
+        let program = program(&host, claude.expect("an instance"), None, None).expect("a program");
         for env in [&program.server, &program.env] {
             assert_eq!(env.get(std::ffi::OsStr::new("APPIMAGE")), None);
             assert_eq!(env.get(std::ffi::OsStr::new("APPDIR")), None);
