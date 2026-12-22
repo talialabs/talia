@@ -152,7 +152,10 @@ mod tests {
             "config": { "shadowHomePath": "/work" },
         }));
         assert_eq!(env["CODEX_SQLITE_HOME"], here("main"));
-        for (driver, variable) in [("codex", "CODEX_HOME"), ("claudeAgent", "CLAUDE_CONFIG_DIR")] {
+        for (driver, variable) in [
+            ("codex", "CODEX_HOME"),
+            ("claudeAgent", "CLAUDE_CONFIG_DIR"),
+        ] {
             let config = serde_json::json!({ "homePath": "main" });
             let env = environment(serde_json::json!({ "driver": driver, "config": config }));
             assert_eq!(env[variable], here("main"));

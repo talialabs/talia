@@ -133,8 +133,7 @@ impl Instance {
         }
         let home = self.home.clone();
         let locks = tokio::task::spawn_blocking(move || home.prepare()).await;
-        let locks =
-            locks.unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()))?;
+        let locks = locks.unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()))?;
         *prepared = locks.is_empty();
         Ok(locks)
     }

@@ -1,5 +1,6 @@
 // A second Codex account: a home with its own login that shares everything else.
-// A thread of the first account goes on with the second.
+// A thread of the first account goes on with the second, and with the first
+// again.
 //
 // Two orders vary from run to run: whether the end of the resume
 // (`provider-session.updated`) is stored before or after the start of the run
@@ -38,6 +39,8 @@ export default {
       [join(shared, "auth.json"), "the first login"],
       [join(shared, "models_cache.json"), "{}"],
       [join(shared, "state_5.sqlite"), ""],
+      // As after Codex has run once. Without it only talia makes the link.
+      [join(shared, ".sqlite-maintenance.lock"), ""],
       [join(own, "auth.json"), "the second login"],
     ]) {
       writeFileSync(path, text);
@@ -61,6 +64,9 @@ export default {
     const second = { ...t.model, instanceId: "codex_work" };
     await sendMessage(t, threadId, "second", "PARITY hello from the second", { modelSelection: second });
     await turnEnds(thread, "completed", 2);
+    await t.settle();
+    await sendMessage(t, threadId, "back", "PARITY hello from the first again", { modelSelection: t.model });
+    await turnEnds(thread, "completed", 3);
     await t.settle();
     await thread.close();
 

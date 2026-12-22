@@ -4,6 +4,8 @@
 
 #![allow(clippy::unwrap_used)]
 
+mod codex;
+mod status;
 mod unload;
 
 #[test]
