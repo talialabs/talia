@@ -2583,9 +2583,9 @@ async function moveThread(walk) {
   // The app may open on the thread that left, which has no message box. Only then is a new
   // thread asked for: with one open, the button asks for its project first.
   await page.goto(origin);
-  const departed = page.getByText("Read-only", { exact: true });
-  await composer(page).or(departed).first().waitFor();
-  if (await departed.isVisible()) await newThread(walk);
+  // It shows the new thread it starts from for a moment before it goes there.
+  await settle(2_000, 8_000);
+  if (await page.getByText("Read-only", { exact: true }).isVisible()) await newThread(walk);
   await openSettings(walk, "Environments");
   await page.getByRole("button", { name: "List", exact: true }).click();
   await forgetLink(walk, "second machine");

@@ -1,10 +1,10 @@
-//! What the diagnostics page asks and talia cannot tell: upstream's answers
-//! for a server that has no trace files, with the reason in upstream's own
+//! What the app asks and talia cannot tell: upstream's answers for a server
+//! that has no trace files and no T3 Connect, with the reason in upstream's own
 //! error fields, and one thing it cannot do yet.
 
 use serde_json::{Value, json};
 use talia_app::{Answer, Need, Placeholder, Registry, RpcError, ServerOptions};
-use talia_kernel::Env;
+use talia_kernel::{Env, SettingsReader};
 use talia_store::StateDir;
 
 use crate::storage::compact_command;
@@ -55,7 +55,25 @@ fn traces(state: &StateDir, read_at: Value) -> Value {
     })
 }
 
+/// `guestShare.create` of a server without T3 Connect. A guest link lives on
+/// the host Connect serves, so talia has none and nothing of
+/// `apps/server/src/guest` is here.
+fn guest_links(app: &mut Registry) {
+    let settings = app.needs::<dyn SettingsReader>();
+    let refused = Answer::new(move |_| {
+        let reason = match settings.get().current().guest_sharing_enabled {
+            true => "connect_unavailable",
+            false => "disabled",
+        };
+        Err(RpcError::Fail(
+            json!({"_tag": "GuestShareCreateError", "reason": reason}),
+        ))
+    });
+    app.placeholder("guestShare.create", Placeholder::AnswerWith(refused));
+}
+
 pub(crate) fn register(app: &mut Registry) {
+    guest_links(app);
     let env = app.needs::<Env>();
     let options = app.needs::<ServerOptions>();
     let now = |env: &Need<Env>| json!(env.get().now());
