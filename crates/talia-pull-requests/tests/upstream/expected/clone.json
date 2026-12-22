@@ -1,0 +1,113 @@
+[
+ {
+  "name": "a clone",
+  "method": "clone",
+  "input": {
+   "remoteUrl": "{dir}/source",
+   "destinationPath": "{dir}/made/here"
+  },
+  "answer": {
+   "ok": {
+    "cwd": "{dir}/made/here",
+    "remoteUrl": "{dir}/source",
+    "repository": null
+   }
+  }
+ },
+ {
+  "name": "into a folder that is not empty",
+  "method": "clone",
+  "input": {
+   "remoteUrl": "{dir}/source",
+   "destinationPath": "{dir}/full"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "unknown",
+    "operation": "cloneRepository",
+    "detail": "Destination path already exists and is not empty."
+   }
+  }
+ },
+ {
+  "name": "onto a file",
+  "method": "clone",
+  "input": {
+   "remoteUrl": "{dir}/source",
+   "destinationPath": "{dir}/file"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "unknown",
+    "operation": "cloneRepository",
+    "detail": "Destination path already exists and is not a directory."
+   }
+  }
+ },
+ {
+  "name": "nothing to clone",
+  "method": "clone",
+  "input": {
+   "destinationPath": "{dir}/none"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "unknown",
+    "operation": "cloneRepository",
+    "detail": "Enter a repository path or clone URL before cloning."
+   }
+  }
+ },
+ {
+  "name": "no such repository",
+  "method": "clone",
+  "input": {
+   "remoteUrl": "{dir}/nowhere",
+   "destinationPath": "{dir}/from-nowhere"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "unknown",
+    "operation": "cloneRepository",
+    "detail": "fatal: repository '{dir}/nowhere' does not exist"
+   }
+  }
+ },
+ {
+  "name": "no provider chosen",
+  "method": "clone",
+  "input": {
+   "provider": "unknown",
+   "repository": "a/b",
+   "destinationPath": "{dir}/x"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "unknown",
+    "operation": "lookupRepository",
+    "detail": "Choose a source control provider before continuing."
+   }
+  }
+ },
+ {
+  "name": "looked up without a provider",
+  "method": "lookup",
+  "input": {
+   "provider": "unknown",
+   "repository": "a/b"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "unknown",
+    "operation": "lookupRepository",
+    "detail": "Choose a source control provider before continuing."
+   }
+  }
+ }
+]
