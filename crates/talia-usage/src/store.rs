@@ -18,6 +18,7 @@ use crate::scan::{Library, Saved, Transcript};
 
 const TRANSCRIPTS: &str = "usage-scan-cache-v21.json";
 const CONVERSATIONS: &str = "usage-antigravity-cache-v1.json";
+const DATABASES: &str = "usage-opencode-cache-v1.json";
 const VERSION: u64 = 21;
 const SPEEDS: [Speed; 3] = [Speed::Standard, Speed::Fast, Speed::Ultrafast];
 
@@ -82,8 +83,10 @@ impl Serialize for Row<'_> {
         row.serialize_element(&self.priced_as)?;
         let many = record.calls > 1;
         if many || totals.created_1h > 0 {
-            row.serialize_element(&Value::Null)?;
+            row.serialize_element(&record.unresolved.as_deref())?;
             row.serialize_element(&totals.created_1h)?;
+        } else if let Some(turn) = record.unresolved.as_deref() {
+            row.serialize_element(turn)?;
         }
         if many {
             row.serialize_element(&record.calls)?;
@@ -220,6 +223,7 @@ fn row(
             created_1h: row.get(13).map_or(Some(0), whole)?,
         },
         key: row[8].as_str().map(Into::into),
+        unresolved: optional(12).and_then(Value::as_str).map(Into::into),
         cost: row[9].as_f64(),
         speed: *SPEEDS.get(at_index(&row[10])?)?,
         calls: match row.get(14) {
@@ -364,6 +368,9 @@ pub(crate) fn load(state_dir: &Path, library: &mut Library) {
     load_file(&state_dir.join(CONVERSATIONS), |text| {
         library.conversations.decode(text, &mut library.names)
     });
+    load_file(&state_dir.join(DATABASES), |text| {
+        library.databases.decode(text, &mut library.names)
+    });
 }
 
 /// Replaces `file` in one step. A new one only its owner may read, and a
@@ -378,12 +385,14 @@ pub(crate) fn replace(file: &Path, text: &str) -> io::Result<()> {
 pub(crate) fn save(state_dir: &Path, writing: &Mutex<()>, library: &Mutex<Library>) {
     let lock = || library.lock().unwrap_or_else(PoisonError::into_inner);
     let _one = writing.lock().unwrap_or_else(PoisonError::into_inner);
-    let (read, conversations) = {
+    let (read, conversations, databases) = {
         let mut library = lock();
         let read = std::mem::take(&mut library.changed).then(|| transcripts(&library));
         let changed = std::mem::take(&mut library.conversations.changed);
         let conversations = changed.then(|| library.conversations.encode());
-        (read, conversations)
+        let changed = std::mem::take(&mut library.databases.changed);
+        let databases = changed.then(|| library.databases.encode());
+        (read, conversations, databases)
     };
     let write = |name: &str, text: serde_json::Result<String>| {
         let text = text.map_err(io::Error::other)?;
@@ -412,6 +421,12 @@ pub(crate) fn save(state_dir: &Path, writing: &Mutex<()>, library: &Mutex<Librar
     {
         tracing::warn!(%error, "the read conversations are not saved");
         lock().conversations.changed = true;
+    }
+    if let Some(text) = databases
+        && let Err(error) = write(DATABASES, text)
+    {
+        tracing::warn!(%error, "the read databases are not saved");
+        lock().databases.changed = true;
     }
 }
 
