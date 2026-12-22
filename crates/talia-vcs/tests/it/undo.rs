@@ -204,7 +204,9 @@ async fn a_failed_retry_leaves_the_worktree_and_what_was_set_aside() -> Result<(
     leave_files(&server)?;
     killed(made(&server, MissingWorktree::Leftover).await?)?;
     server.sh(&format!("echo later > {TREE}/later"))?;
-    drop(made(&server, MissingWorktree::SetAside).await?);
+    let again = made(&server, MissingWorktree::SetAside).await?;
+    assert!(again.is_some());
+    drop(again);
     assert_eq!(read(&server, "later").as_deref(), Some("later\n"));
     assert_eq!(aside(&server)?.len(), 1);
 
@@ -216,5 +218,11 @@ async fn a_failed_retry_leaves_the_worktree_and_what_was_set_aside() -> Result<(
     )?;
     server.sh(&format!("git -C repo worktree add -q -b two ../{TREE}-two"))?;
     assert_eq!(server.restores.missing_for_undo(&other, true).await, None);
+    // And the other way round.
+    server.sh(&format!(
+        "cd {TREE}/..; rm -r .replaced-*; mkdir -p .replaced-one-two-abcd1234/folder"
+    ))?;
+    let thread = thread(&server)?;
+    assert_eq!(server.restores.missing_for_undo(&thread, true).await, None);
     Ok(())
 }
