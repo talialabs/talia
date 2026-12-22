@@ -252,9 +252,12 @@ impl Projects {
         &self,
     ) -> Result<(Vec<OrchestrationProjectShell>, Vec<String>), Cause> {
         let rows = self.store().read(rows::active).await;
+        let rows = rows.map_err(talia_kernel::cause)?;
+        for row in &rows {
+            self.identities.refresh_outdated(&row.workspace_root).await;
+        }
         let mut resolved = Vec::new();
         let shells = rows
-            .map_err(talia_kernel::cause)?
             .iter()
             .map(|row| {
                 let mut shell = row.to_shell().map_err(talia_kernel::cause)?;
