@@ -39,6 +39,8 @@ checkout's pull requests and pages that read and change labels.
   pasted URL names another host or port.
 - The pull request pages of a GitLab project (`gitlab_page.rs`), to read only: the list, a
   merge request, its conversation and its changes. Held against `record.sh gitlab`.
+  Another repository of a GitLab is read through any checkout on that host; with none on
+  gitlab.com the answer is that a project is missing.
 - The pull request pages of a Forgejo or Gitea project, over `gt` (`forgejo.rs`,
   `forgejo_page.rs`, `forgejo_checks.rs`): the list (carried on from page to page), a pull
   request with its statuses and the ones the branch requires, its conversation with reactions,
