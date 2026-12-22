@@ -1,0 +1,368 @@
+#!/usr/bin/env python3
+"""Installs a package that scripts/package.sh made, beside the versions before it:
+
+  scripts/install <package folder> [--home <dir>]
+
+  <home>/.local/share/talia-apps/<commit>/  one folder a version, never changed
+  <home>/.local/share/talia-app             a link to the one that is used
+
+The package is copied and the copy checked, then the link is switched in one
+step. The version before stays; older ones are removed if no process runs from
+them. A `talia-app` that is a folder, as older installations are, is moved into
+talia-apps first, if nothing runs from it. Nothing is started, stopped or
+restarted: a running talia keeps the files it started with.
+
+--home is the home folder to install for; default: yours. See docs/running.md.
+"""
+import argparse, fcntl, hashlib, os, re, shlex, shutil, subprocess, sys
+
+INSTALLING = ".installing"
+
+
+class Refused(Exception):
+    pass
+
+
+def read_version(folder):
+    """The text of VERSION, or None when the folder is no package."""
+    try:
+        with open(os.path.join(folder, "VERSION"), encoding="utf-8") as file:
+            text = file.read().strip()
+    except (OSError, UnicodeError):
+        return None
+    return text if text.startswith("talia ") else None
+
+
+def commit_of(version):
+    words = version.splitlines()[0].split()
+    if len(words) >= 2 and re.fullmatch("[0-9a-f]{7,40}", words[1]):
+        return words[1]
+    return None
+
+
+def check_package(folder):
+    version = read_version(folder)
+    if version is None:
+        raise Refused(f"{folder} is not a package of talia: it has no VERSION that says so")
+    program = os.path.join(folder, "talia")
+    if not os.path.isfile(program) or not os.access(program, os.X_OK):
+        raise Refused(f"{folder} is not a package of talia: {program} is not a program")
+    if not os.path.isfile(os.path.join(folder, "web", "index.html")):
+        raise Refused(f"{folder} is not a package of talia: web/index.html is missing")
+    if commit_of(version) is None or "uncommitted" in version.splitlines()[0]:
+        raise Refused(f"{folder} does not name the commit it was built from: {version.splitlines()[0]}")
+    return version
+
+
+def files_of(folder):
+    """What every file holds and whether it runs."""
+    found = {}
+    for at, folders, files in os.walk(folder, followlinks=True):
+        for name in folders + files:
+            path = os.path.join(at, name)
+            relative = os.path.relpath(path, folder)
+            if os.path.isdir(path):
+                found[relative] = None
+                continue
+            digest = hashlib.sha256()
+            with open(path, "rb") as file:
+                for block in iter(lambda: file.read(1 << 20), b""):
+                    digest.update(block)
+            found[relative] = (digest.hexdigest(), os.access(path, os.X_OK))
+    return found
+
+
+def sync(path):
+    descriptor = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def run(program, argument, home):
+    """Asks a talia something that changes nothing."""
+    env = {"HOME": home, "PATH": os.environ.get("PATH", "/usr/bin:/bin")}
+    try:
+        return subprocess.run([program, argument], env=env, cwd="/", capture_output=True,
+                              text=True, errors="replace", timeout=30, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return subprocess.CompletedProcess([program], 1, "", str(error))
+
+
+def copy(source, target, home):
+    staging = os.path.join(os.path.dirname(target), f".{os.path.basename(target)}{INSTALLING}")
+    shutil.copytree(source, staging)
+    try:
+        if files_of(staging) != files_of(source):
+            raise Refused(f"the copy of {source} differs from it: was it changed meanwhile?")
+        program = os.path.join(staging, "talia")
+        ran = run(program, "--help", home)
+        if ran.returncode != 0:
+            raise Refused(f"the copied program does not run: {(ran.stderr or ran.stdout).strip()}")
+        # A package from before `--version` refuses it; a newer one must agree.
+        said = run(program, "--version", home)
+        if said.returncode == 0 and said.stdout.strip() != read_version(staging):
+            raise Refused(f"the copied program says it is {said.stdout.strip()!r}")
+        for at, _, files in os.walk(staging):
+            for name in files:
+                sync(os.path.join(at, name))
+            sync(at)
+        os.rename(staging, target)
+        sync(os.path.dirname(target))
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def free_name(apps, name):
+    """`name`, or with a number when a version of that name is there."""
+    number = 1
+    while True:
+        path = os.path.join(apps, name if number == 1 else f"{name}-{number}")
+        if not os.path.lexists(path):
+            return path
+        number += 1
+
+
+class Process:
+    def __init__(self, pid, exe, cwd, arguments):
+        self.pid, self.exe, self.cwd, self.arguments = pid, exe, cwd, arguments
+
+    def is_talia(self):
+        names = [self.exe or ""] + self.arguments[:2]
+        return any(os.path.basename(name) == "talia" for name in names)
+
+    def path(self, argument):
+        return os.path.normpath(os.path.join(self.cwd, argument))
+
+    def runs_from(self, folder):
+        """Its program is there, or it is a talia that was given something there."""
+        folder = os.path.realpath(folder)
+        if self.exe and below(self.exe, folder):
+            return True
+        if not self.is_talia():
+            return False
+        given = [a.split("=", 1)[-1] if a.startswith("--") else a for a in self.arguments]
+        return any(below(os.path.realpath(self.path(a)), folder) for a in given)
+
+    def static_dir(self):
+        named = None
+        for at, argument in enumerate(self.arguments):
+            if argument == "--static-dir" and at + 1 < len(self.arguments):
+                named = self.arguments[at + 1]
+            elif argument.startswith("--static-dir="):
+                named = argument.split("=", 1)[1]
+        return None if named is None else self.path(named)
+
+    def program(self):
+        if self.exe and os.path.basename(self.exe) == "talia":
+            # The very program, also when its file is gone.
+            return f"/proc/{self.pid}/exe"
+        for argument in self.arguments[:2]:
+            if os.path.basename(argument) == "talia":
+                return self.path(argument)
+        return None
+
+
+def processes():
+    """The processes of this machine, or None where they cannot be listed."""
+    if not os.path.exists("/proc/self/exe"):
+        return None
+    found = []
+    for entry in os.listdir("/proc"):
+        if not entry.isdigit() or int(entry) == os.getpid():
+            continue
+        base = f"/proc/{entry}"
+        try:
+            with open(f"{base}/cmdline", "rb") as file:
+                arguments = [os.fsdecode(a) for a in file.read().split(b"\0") if a]
+        except OSError:
+            continue
+        try:
+            exe = os.readlink(f"{base}/exe").removesuffix(" (deleted)")
+        except OSError:
+            exe = None
+        try:
+            cwd = os.readlink(f"{base}/cwd")
+        except OSError:
+            cwd = "/"
+        found.append(Process(int(entry), exe, cwd, arguments))
+    return found
+
+
+def below(path, folder):
+    return path == folder or path.startswith(folder + os.sep)
+
+
+def goes_through(path, link):
+    while path != os.path.dirname(path):
+        parent, name = os.path.split(path)
+        if os.path.join(os.path.realpath(parent), name) == link:
+            return True
+        path = parent
+    return False
+
+
+def refuse_followers(link, home):
+    """A talia from before it resolved --static-dir at its start reads every file
+    through the link, so switching it would change the page of a running server."""
+    for process in processes() or []:
+        folder = process.static_dir() if process.is_talia() else None
+        if folder is None or not goes_through(folder, link):
+            continue
+        program = process.program()
+        if program and run(program, "--version", home).returncode == 0:
+            continue
+        raise Refused(
+            f"talia (process {process.pid}) was started with --static-dir {folder}, and is of a "
+            "version that follows the talia-app link: switching it would change the page under "
+            "that server. Stop it (Ctrl+C in its terminal), then install again.")
+
+
+def running_from(folder, running):
+    return [p.pid for p in running if p.runs_from(folder)]
+
+
+def switch(link, target):
+    new = os.path.join(os.path.dirname(link), ".talia-app.new")
+    if os.path.lexists(new):
+        os.remove(new)
+    os.symlink(os.path.relpath(target, os.path.dirname(link)), new)
+    os.replace(new, link)
+    sync(os.path.dirname(link))
+
+
+def said(version):
+    return ", ".join(version.splitlines()) if version else "of unknown version"
+
+
+def install(package, home, home_given):
+    home = os.path.abspath(home)
+    share = os.path.join(home, ".local", "share")
+    os.makedirs(share, exist_ok=True)
+    share = os.path.realpath(share)
+    link = os.path.join(share, "talia-app")
+    apps = os.path.join(share, "talia-apps")
+    os.makedirs(apps, exist_ok=True)
+    apps = os.path.realpath(apps)
+    with open(os.path.join(apps, ".lock"), "a", encoding="utf-8") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise Refused("another install is running") from None
+        for name in os.listdir(apps):
+            if name.startswith(".") and name.endswith(INSTALLING):
+                shutil.rmtree(os.path.join(apps, name))
+
+        source = os.path.realpath(package)
+        version = check_package(source)
+
+        is_folder = os.path.isdir(link) and not os.path.islink(link)
+        current = None
+        if is_folder:
+            if source == link:
+                raise Refused(f"{link} is the installed one; name the new package")
+            if read_version(link) is None:
+                raise Refused(f"{link} exists and holds something else than talia")
+            running = processes()
+            if running is None:
+                raise Refused(f"{link} is a folder, and whether something runs from it cannot be "
+                              "seen here. Stop talia, move the folder away and install again.")
+            pids = running_from(link, running)
+            if pids:
+                raise Refused(f"{link} is a folder that process {pids[0]} runs from. Stop it "
+                              "(Ctrl+C in its terminal), then install again.")
+        elif os.path.islink(link):
+            current = os.path.realpath(link) if os.path.isdir(link) else None
+            refuse_followers(link, home)
+        elif os.path.lexists(link):
+            raise Refused(f"{link} exists and is neither a folder nor a link")
+
+        # The folder of this version. One that is there is never written to.
+        if os.path.dirname(source) == apps:
+            target = source
+        else:
+            commit = commit_of(version)
+            number = 1
+            while True:
+                target = os.path.join(apps, commit if number == 1 else f"{commit}-{number}")
+                if not os.path.lexists(target):
+                    copy(source, target, home)
+                    break
+                if files_of(target) == files_of(source):
+                    break
+                number += 1
+        check_package(target)
+
+        app = os.path.join(link, "talia")
+        start = f"{shlex.quote(app)} serve --port 4773"
+        if current == target:
+            print(f"{said(version)} is installed already, in {target}. Nothing was changed.")
+            return
+
+        previous = current
+        if is_folder:
+            old = read_version(link)
+            previous = free_name(apps, commit_of(old) or "earlier")
+            os.rename(link, previous)
+        try:
+            switch(link, target)
+        except OSError:
+            if is_folder:
+                os.rename(previous, link)
+            raise
+
+        print(f"Installed {said(version)} in {target}; {link} points to it.")
+        if previous:
+            before = read_version(previous)
+            back = [os.path.realpath(__file__), previous]
+            if home_given:
+                back += ["--home", home]
+            print(f"The version before, {said(before)}, stays in {previous}. To go back to it:")
+            print(f"    {shlex.join(back)}")
+            for name in sorted(os.listdir(previous)):
+                if os.path.isdir(os.path.join(previous, name)) and not os.path.isdir(os.path.join(target, name)):
+                    print(f"Note: the new package has no {name}/, which the one before has. "
+                          f"To have it, copy {os.path.join(previous, name)} into {source} and "
+                          "install again.")
+
+        running = processes()
+        for name in sorted(os.listdir(apps)):
+            old = os.path.join(apps, name)
+            if old in (target, previous) or name.startswith(".") or os.path.islink(old):
+                continue
+            if read_version(old) is None:
+                continue
+            pids = None if running is None else running_from(old, running)
+            if pids is None:
+                print(f"Kept {old}: whether something runs from it cannot be seen here.")
+            elif pids:
+                print(f"Kept {old}: process {pids[0]} runs from it.")
+            else:
+                shutil.rmtree(old)
+                print(f"Removed {old}.")
+
+        print("Nothing was restarted: a talia that runs goes on as it was. To use the new one, "
+              "press Ctrl+C in its terminal (`tmux -L talia attach`) and start it again:")
+        print(f"    {start}")
+        if os.path.isdir(os.path.join(target, "web-redesign")):
+            print("or, for the redesigned web app:")
+            print(f"    {start} --static-dir {shlex.quote(os.path.join(link, 'web-redesign'))}")
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="scripts/install", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("package", help="a folder that scripts/package.sh made")
+    parser.add_argument("--home", help="the home folder to install for")
+    arguments = parser.parse_args()
+    try:
+        install(arguments.package, arguments.home or os.path.expanduser("~"),
+                arguments.home is not None)
+    except Refused as refused:
+        sys.exit(f"Not installed: {refused}")
+    except OSError as error:
+        sys.exit(f"Not installed: {error}")
+
+
+main()
