@@ -55,9 +55,11 @@ impl State {
     /// Drops the turns that are over and nothing more can be said of.
     pub(super) fn prune_past(&mut self) {
         let settled = self.thread.as_ref().and_then(|it| it.settled.as_ref());
-        let open = &self.open_tools;
+        let (open, subagents) = (&self.open_tools, &self.subagents);
         self.past.retain(|turn| {
-            settled == Some(&turn.id) || open.values().any(|owner| *owner == turn.id)
+            settled == Some(&turn.id)
+                || open.values().any(|owner| *owner == turn.id)
+                || subagents.runs_in(&turn.id)
         });
     }
 
@@ -67,6 +69,11 @@ impl State {
         let hosted =
             |id: &ProviderThreadId| self.thread.as_ref().is_some_and(|it| it.record.id == *id);
         if self.wake.is_some() && thread.is_none_or(hosted) {
+            return true;
+        }
+        // Upstream counts background runs for one thread only when the start
+        // of a turn asks, which this cannot tell from the others.
+        if thread.is_none() && !self.subagents.idle() {
             return true;
         }
         let current = self.turn().map(|turn| &turn.id);

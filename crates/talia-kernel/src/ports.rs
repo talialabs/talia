@@ -715,6 +715,11 @@ pub trait WorktreeRestore: Send + Sync {
     /// failed before. False when nothing had to be done. The message of an error
     /// is for the user.
     async fn set_up(&self, thread: &Thread) -> Result<bool, Cause>;
+    /// The folder to scan for what `cwd` offers: the project's own for a
+    /// worktree of a thread that is gone (`workspaceScanDirectory`).
+    async fn scan_directory(&self, cwd: &str) -> String {
+        cwd.to_owned()
+    }
 }
 
 /// Keeps those who use a folder apart (`workspaceLease.ts`): what one of them
@@ -1821,6 +1826,28 @@ pub trait ProviderStatus: Send + Sync {
     /// reading said about the account: `email`, `workspaceId`, `label`.
     async fn limits(&self, _now: i64) -> Option<serde_json::Value> {
         None
+    }
+    /// [`Self::limits`] where no person asked for a new reading (`fresh` is
+    /// off): a driver may answer `None` and read in its own time.
+    async fn recent_limits(&self, now: i64) -> Option<serde_json::Value> {
+        self.limits(now).await
+    }
+    /// The periodic [`check`](Self::check) of a ready entry. A failure of it
+    /// is not shown until a check soon after has found it too, so it is not to
+    /// be recorded either (`DeferringFailedCheck`).
+    async fn check_deferring(&self, now: i64) -> serde_json::Value {
+        self.check(now).await
+    }
+    /// Whether the periodic check asks the agent again about an entry that
+    /// shows `shown` (`refreshOnInterval`).
+    fn checks_on_interval(&self, _shown: &serde_json::Value) -> bool {
+        true
+    }
+    /// Whether the periodic check reads the limits alone instead, of a ready,
+    /// signed-in entry that shows windows of them or whose last reading of them
+    /// failed (`refreshUsageOnInterval`, `recoverUsageOnInterval`).
+    fn rereads_limits(&self) -> bool {
+        false
     }
     /// The windows of the limits that a turn's report changes, as an array of
     /// `ServerProviderUsageWindow`. The default takes the report for just that.

@@ -194,6 +194,8 @@ pub(crate) async fn open(
         thread: None,
         prompts: IndexMap::new(),
         approvals: HashSet::new(),
+        follow_ups: HashMap::new(),
+        subagents: Default::default(),
         choices: Choices::default(),
         leaf: None,
         leaf_stale: false,
@@ -235,6 +237,7 @@ pub(crate) async fn open(
         rolling_back: AtomicBool::new(false),
         drained: Notify::new(),
         asked: Arc::default(),
+        samplers: StdMutex::default(),
         ended: CancellationToken::new(),
         instance: Arc::clone(&instance),
     });
@@ -350,6 +353,7 @@ impl Shared {
             // Its calls and what it started by itself ended with it.
             state.open_tools.clear();
             state.past.clear();
+            state.subagents = Default::default();
             self.drop_wake(&mut state);
         }
         pump::spawn(Arc::clone(self), generation, events);
@@ -500,10 +504,16 @@ impl Shared {
                     ..Choices::default()
                 };
             }
-            let switched = if let Some(resume) = &resume {
+            let switched = if let Some((resume, existing)) = resume.as_ref().zip(existing) {
                 self.state.lock().await.set_startup_phase(Some("resume"));
-                let command = json!({ "type": "switch_session", "sessionPath": resume });
-                let switched = self.lifecycle_request(command).await;
+                // A thread that moved goes on in a copy that names this folder.
+                let switched = match self.file_in_cwd(resume, existing.created_at).await {
+                    Ok(path) => {
+                        let command = json!({ "type": "switch_session", "sessionPath": path });
+                        self.lifecycle_request(command).await
+                    }
+                    Err(error) => Err(error),
+                };
                 self.state.lock().await.set_startup_phase(None);
                 switched
             } else {

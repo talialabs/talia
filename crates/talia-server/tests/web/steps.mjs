@@ -2149,6 +2149,19 @@ async function antigravityLogin(walk) {
   await enter("https://antigravity.google/oauth-callback?state=parity-state&code=4/good");
   await look.signedIn(page);
   await setup.getByText("Signed in.", { exact: true }).waitFor({ timeout: 30_000 });
+
+  // What the account has left, once its usage may be read: `agy usage`.
+  await page.getByRole("switch", { name: "Usage access for Antigravity" }).click();
+  await page.goto(`${origin}/usage`);
+  await page.getByText("Limits", { exact: true }).first().click();
+  // The page first asks about the agents that nobody has answered for.
+  const weekly = page.getByText("Weekly", { exact: true }).first();
+  const deny = page.getByRole("button", { name: "Don't allow", exact: true });
+  await weekly.or(deny).first().waitFor({ timeout: 30_000 });
+  if (await deny.isVisible()) await deny.click();
+  await weekly.waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("antigravity-limits");
   await page.goto(origin);
   await settle();
 }
@@ -5666,7 +5679,23 @@ async function textGenerator(walk) {
     assert.ok(asked.filter((url) => url === "/v1/chat/completions").length >= 2, `asked ${asked}`);
 
     await page.goto(`${origin}/settings/providers`);
+    // Off and on again, then another name: each is a change of the one there is.
+    const enabled = (checked) => page.getByRole("switch", { name: "Enable Walk API", checked });
+    await enabled(true).click();
+    await enabled(false).click();
+    await enabled(true).waitFor();
     await page.getByRole("button", { name: "More actions for Walk API" }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    const edit = page.getByRole("dialog", { name: /^Edit / });
+    await edit.getByLabel("Name (optional)").fill("Walk API two");
+    await edit.getByRole("button", { name: "Save and continue" }).click();
+    await edit.getByText("Walk API two is connected", { exact: false }).waitFor();
+    await edit.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("switch", { name: "Enable Walk API two" }).waitFor();
+    await settle();
+    await shoot("text-generator-edited");
+
+    await page.getByRole("button", { name: "More actions for Walk API two" }).click();
     await page.getByRole("menuitem", { name: "Remove" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove", exact: true }).click();
     await page.getByText("No text generators yet").waitFor();

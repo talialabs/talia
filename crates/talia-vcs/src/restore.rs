@@ -440,8 +440,34 @@ impl Services {
     }
 }
 
+impl Services {
+    /// The project's own folder, for a worktree of a thread that is gone.
+    async fn project_of_gone(&self, cwd: &str) -> Option<String> {
+        if exists_or(Path::new(cwd), true).await || !self.is_managed_worktree(cwd).await {
+            return None;
+        }
+        let read = async {
+            let project = records::project_of_worktree(&self.store, cwd).await?;
+            match project {
+                Some(project) => records::folder_of_project(&self.store, &project).await,
+                None => Ok(None),
+            }
+        };
+        let found: talia_store::Result<Option<String>> = read.await;
+        found.unwrap_or_else(|error| {
+            tracing::warn!(%error, "could not read the project of a worktree");
+            None
+        })
+    }
+}
+
 #[async_trait]
 impl WorktreeRestore for Shared {
+    async fn scan_directory(&self, cwd: &str) -> String {
+        let project = self.get().project_of_gone(cwd).await;
+        project.unwrap_or_else(|| cwd.to_owned())
+    }
+
     async fn removed(&self, thread: &Thread) -> Option<String> {
         let (Some(path), Some(_)) = (&thread.worktree_path, &thread.branch) else {
             return None;
