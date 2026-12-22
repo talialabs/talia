@@ -39,6 +39,20 @@ pub fn default_settings() -> Result<Value, serde_json::Error> {
     serde_json::to_value(settings)
 }
 
+/// What a direct connection may upload (`PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES`).
+const MAX_DIRECT_FILE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
+/// The server's descriptor as this client is told: a direct connection takes
+/// larger files (`ws.ts`, `directFileAttachments`).
+fn told_to(session: &ClientSession, mut environment: Value) -> Value {
+    if session.direct_route()
+        && let Some(files) = environment["capabilities"].get_mut("fileAttachments")
+    {
+        *files = json!({ "maxUploadBytes": MAX_DIRECT_FILE_BYTES });
+    }
+    environment
+}
+
 /// Through the contract's type, which checks the values and fixes their order.
 pub(crate) fn encode(config: Map<String, Value>) -> Result<Value, HookError> {
     let config: ServerConfig = serde_json::from_value(Value::Object(config))?;
@@ -87,7 +101,8 @@ impl Config {
         let mut set = |key: &str, value: Value| {
             config.insert(key.to_owned(), value);
         };
-        set("environment", self.environment.get().descriptor().await?);
+        let environment = self.environment.get().descriptor().await?;
+        set("environment", told_to(session, environment));
         // Sign-in replaces this with what it enforces.
         set(
             "auth",
@@ -112,12 +127,7 @@ impl Config {
             "keybindingsConfigPath",
             json!(state.join("keybindings.json").to_string_lossy()),
         );
-        for empty in [
-            "keybindings",
-            "issues",
-            "providers",
-            "availableEditors",
-        ] {
+        for empty in ["keybindings", "issues", "providers", "availableEditors"] {
             set(empty, json!([]));
         }
         set("remoteOpenTargets", Value::Array(targets));
@@ -233,6 +243,7 @@ impl Streaming for ConfigStream {
             if kind == "settingsUpdated" {
                 let environment = config.environment.get().descriptor().await.map_err(die)?;
                 if environment["label"] != current["environment"]["label"] {
+                    let environment = told_to(&request.session, environment);
                     current.insert("environment".to_owned(), environment);
                     sink.send(vec![snapshot(&current, &mut compactors)?])
                         .await?;

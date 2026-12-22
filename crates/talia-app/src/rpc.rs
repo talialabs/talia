@@ -20,9 +20,28 @@ pub struct ClientSession {
     pub query: BTreeMap<String, String>,
 }
 
+/// Where [`ClientSession::set_direct_route`] keeps its answer: no name a URL's
+/// query can hold, as the setter removes it first.
+const DIRECT_ROUTE: &str = "\0direct-route";
+
 impl ClientSession {
     pub fn has_scope(&self, scope: &str) -> bool {
         self.scopes.contains(scope)
+    }
+
+    /// Whether the socket came over a route that carries large uploads
+    /// ([`crate::is_direct_route`]).
+    #[must_use]
+    pub fn direct_route(&self) -> bool {
+        self.query.contains_key(DIRECT_ROUTE)
+    }
+
+    /// Set from the upgrade request, over whatever its query says.
+    pub fn set_direct_route(&mut self, direct: bool) {
+        self.query.remove(DIRECT_ROUTE);
+        if direct {
+            self.query.insert(DIRECT_ROUTE.to_owned(), String::new());
+        }
     }
 }
 

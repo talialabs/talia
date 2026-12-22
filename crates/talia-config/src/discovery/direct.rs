@@ -68,9 +68,9 @@ pub fn bound_endpoints(bound: &Bound<'_>) -> Vec<Value> {
             .collect()
     } else {
         let host = bound.host.unwrap_or_default();
-        let told = host.parse::<IpAddr>().is_ok_and(|ip| {
-            may_be_told(ip) || ip.is_ipv6() && host::is_tailnet(host)
-        });
+        let told = host
+            .parse::<IpAddr>()
+            .is_ok_and(|ip| may_be_told(ip) || ip.is_ipv6() && host::is_tailnet(host));
         told.then(|| host.to_owned()).into_iter().collect()
     };
     let mut seen = HashSet::new();

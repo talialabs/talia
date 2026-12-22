@@ -50,11 +50,13 @@
 
 mod lifecycle;
 mod registry;
+mod route;
 mod rpc;
 mod server;
 
 pub use lifecycle::{HookError, HookFuture, Phase, StartHook, StopHook};
 pub use registry::{App, Feature, HttpRoute, Need, Problem, Problems, Registry, Want, assemble};
+pub use route::is_direct_route;
 pub use rpc::{
     Answer, BoxFuture, ClientSession, Items, MethodKind, Placeholder, RpcError, RpcRequest,
     RpcSink, RpcTable, SinkClosed, Streaming, Unary,

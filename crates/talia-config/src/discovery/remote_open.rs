@@ -56,18 +56,16 @@ fn parse_status(text: &str) -> Option<Tailscale> {
 
 /// `RunSSH`, unless `tailscale down` cleared `WantRunning`.
 fn parse_ssh_enabled(text: &str) -> bool {
-    serde_json::from_str::<Value>(text).is_ok_and(|prefs| {
-        prefs["RunSSH"] == true && prefs["WantRunning"] != Value::Bool(false)
-    })
+    serde_json::from_str::<Value>(text)
+        .is_ok_and(|prefs| prefs["RunSSH"] == true && prefs["WantRunning"] != Value::Bool(false))
 }
 
 async fn any_listens(machine: &dyn Machine, addresses: &[String]) -> bool {
     for batch in addresses.chunks(PROBE_BATCH) {
-        let probes = batch.iter().map(|address| machine.listens(address, SSH_PORT));
-        if futures_util::future::join_all(probes)
-            .await
-            .contains(&true)
-        {
+        let probes = batch
+            .iter()
+            .map(|address| machine.listens(address, SSH_PORT));
+        if futures_util::future::join_all(probes).await.contains(&true) {
             return true;
         }
     }
@@ -76,7 +74,13 @@ async fn any_listens(machine: &dyn Machine, addresses: &[String]) -> bool {
 
 fn link_local(address: &str) -> bool {
     let mut start = address.bytes().map(|byte| byte.to_ascii_lowercase());
-    let head = [start.next(), start.next(), start.next(), start.next(), start.next()];
+    let head = [
+        start.next(),
+        start.next(),
+        start.next(),
+        start.next(),
+        start.next(),
+    ];
     matches!(
         head,
         [Some(b'f'), Some(b'e'), Some(b'8' | b'9' | b'a' | b'b'), Some(third), Some(b':')]

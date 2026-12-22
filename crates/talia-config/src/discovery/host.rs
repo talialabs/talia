@@ -22,9 +22,7 @@ pub fn is_wildcard(host: &str) -> bool {
 pub fn is_loopback_bind(host: Option<&str>) -> bool {
     match host {
         None | Some("") => true,
-        Some(host) => {
-            matches!(host, "localhost" | "::1" | "[::1]") || host.starts_with("127.")
-        }
+        Some(host) => matches!(host, "localhost" | "::1" | "[::1]") || host.starts_with("127."),
     }
 }
 
@@ -83,8 +81,20 @@ pub fn is_shared_address(address: &str) -> bool {
 #[must_use]
 pub fn is_virtual_interface(name: &str, linux: bool) -> bool {
     const PREFIXES: [&str; 14] = [
-        "docker", "veth", "virbr", "vmnet", "vboxnet", "vEthernet", "podman", "cni", "flannel",
-        "cali", "tunl", "kube-ipvs", "lxcbr", "lxdbr",
+        "docker",
+        "veth",
+        "virbr",
+        "vmnet",
+        "vboxnet",
+        "vEthernet",
+        "podman",
+        "cni",
+        "flannel",
+        "cali",
+        "tunl",
+        "kube-ipvs",
+        "lxcbr",
+        "lxdbr",
     ];
     // The host sides of systemd-nspawn's and NixOS's containers.
     const LINUX_PREFIXES: [&str; 3] = ["ve-", "vb-", "vz-"];

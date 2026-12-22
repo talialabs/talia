@@ -20,6 +20,7 @@ mod mime;
 mod pending;
 mod persist;
 mod reply;
+mod room;
 mod serve;
 mod signer;
 mod static_files;
@@ -51,6 +52,7 @@ use tokio::sync::OnceCell;
 
 pub use environment::{HostFacts, SERVER_VERSION};
 pub use intake::IntakeFeature;
+pub use room::FreeDisk;
 
 use crate::environment::Descriptor;
 use crate::reply::{Kept, Reply};
@@ -63,6 +65,7 @@ pub struct WebFeature {
     /// For the key that signs URLs.
     random: Arc<dyn Random>,
     host: Option<HostFacts>,
+    free_disk: FreeDisk,
 }
 
 impl Default for WebFeature {
@@ -70,6 +73,7 @@ impl Default for WebFeature {
         Self {
             random: Arc::new(SystemRandom),
             host: None,
+            free_disk: room::of_this_machine(),
         }
     }
 }
@@ -86,7 +90,15 @@ impl WebFeature {
         Self {
             random,
             host: Some(host),
+            free_disk: room::of_this_machine(),
         }
+    }
+
+    /// With made-up free disk space, for tests.
+    #[must_use]
+    pub fn free_disk(mut self, free: FreeDisk) -> Self {
+        self.free_disk = free;
+        self
     }
 }
 
@@ -124,6 +136,7 @@ struct Web {
     files: Want<dyn FileAssets>,
     reads: Want<dyn Reads>,
     documents: std::sync::OnceLock<DocumentText>,
+    room: room::Room,
 }
 
 impl Web {
@@ -216,7 +229,8 @@ impl Web {
         }
         if parts.method == Method::POST && raw.starts_with(upload::ROUTE) {
             let token = pathname.get(upload::ROUTE.len()..).unwrap_or_default();
-            return upload::receive(self, token, &parts.headers, body).await;
+            let direct = talia_app::is_direct_route(parts);
+            return upload::receive(self, token, &parts.headers, direct, body).await;
         }
         if !read {
             return Reply::empty(StatusCode::NOT_FOUND);
@@ -315,6 +329,7 @@ impl Feature for WebFeature {
             files: app.wants::<dyn FileAssets>(),
             reads: app.wants::<dyn Reads>(),
             documents: std::sync::OnceLock::new(),
+            room: room::Room::new(self.free_disk.clone()),
         });
 
         let handler = web.clone();

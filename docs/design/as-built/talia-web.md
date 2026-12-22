@@ -20,6 +20,9 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
   `T3CODE_ENVIRONMENT_LABEL` and `T3CODE_ENVIRONMENT_MACHINE_KIND` name the
   machine and its kind; the `environmentName` setting goes before the first.
 - Attachment uploads and asset URLs for attachments, with ranges and validators.
+  Over 50 MiB (to 2 GiB) only on a direct route (`talia_app::is_direct_route`):
+  room for twice the file and 1 GiB must be free (`room.rs`), a quiet upload is
+  given up after five minutes, and an unfinished file goes with its request.
 - Asset URLs for `media-file`, `workspace-file` and `draft-workspace-file`
   (what may be served is `talia-files`' `assets.rs`; signing and the answer are
   here), images in tool output, and upstream's headers, sandbox policies,
@@ -48,7 +51,6 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
 - Private pull request media is not fetched with the host's credential.
 - Native app icons and theme backgrounds are signed and then not found (there
   are none on Linux, and talia publishes no themes).
-- Uploads over 50 MiB: refused, as talia cannot tell a direct connection.
 - Text extraction from documents.
   An answer therefore names no extracted text.
 - In the intake: the import of legacy transcripts before a command

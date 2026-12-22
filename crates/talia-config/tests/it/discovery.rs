@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Map, Value, json};
+use talia_app::RpcRequest;
 use talia_config::discovery::direct::{Bound, bound_endpoints, isolated_bridges};
 use talia_config::discovery::machine::{Machine, ThisMachine};
 use talia_config::discovery::{Interface, remote_open};
@@ -44,7 +45,10 @@ impl Machine for Made {
         port == 22 && self.listening.iter().any(|a| a == address)
     }
     async fn tailscale(&self, args: &[&str]) -> Option<String> {
-        self.asked.lock().expect("not poisoned").push(args.join(" "));
+        self.asked
+            .lock()
+            .expect("not poisoned")
+            .push(args.join(" "));
         if args[0] == "debug" {
             self.prefs.clone()
         } else {
@@ -114,8 +118,14 @@ fn direct_endpoints_are_those_upstream_tells() {
     let cases = read("discovery/cases.json");
     let expected = read("expected/discovery.json");
     let cases = cases["direct"].as_array().expect("cases");
-    assert_eq!(cases.len(), expected["direct"].as_array().map_or(0, Vec::len));
-    for (case, expected) in cases.iter().zip(expected["direct"].as_array().expect("answers")) {
+    assert_eq!(
+        cases.len(),
+        expected["direct"].as_array().map_or(0, Vec::len)
+    );
+    for (case, expected) in cases
+        .iter()
+        .zip(expected["direct"].as_array().expect("answers"))
+    {
         let interfaces = interfaces(&case["interfaces"]);
         let isolated: HashSet<String> = strings(&case["isolatedBridges"]).into_iter().collect();
         let found = bound_endpoints(&Bound {
@@ -126,7 +136,12 @@ fn direct_endpoints_are_those_upstream_tells() {
             on_cloud_vm: case["onCloudVm"] == true,
             isolated_bridges: &isolated,
         });
-        assert_eq!(Value::Array(found), expected["endpoints"], "{}", case["name"]);
+        assert_eq!(
+            Value::Array(found),
+            expected["endpoints"],
+            "{}",
+            case["name"]
+        );
     }
 }
 
@@ -135,8 +150,14 @@ async fn ssh_targets_are_those_upstream_finds() {
     let cases = read("discovery/cases.json");
     let expected = read("expected/discovery.json");
     let cases = cases["remote"].as_array().expect("cases");
-    assert_eq!(cases.len(), expected["remote"].as_array().map_or(0, Vec::len));
-    for (case, expected) in cases.iter().zip(expected["remote"].as_array().expect("answers")) {
+    assert_eq!(
+        cases.len(),
+        expected["remote"].as_array().map_or(0, Vec::len)
+    );
+    for (case, expected) in cases
+        .iter()
+        .zip(expected["remote"].as_array().expect("answers"))
+    {
         let tunnel = strings(&case["tunnel"]);
         let machine = Made {
             // One interface an address, without a link layer for a tunnel's.
@@ -154,7 +175,10 @@ async fn ssh_targets_are_those_upstream_finds() {
             prefs: case["prefs"].as_str().map(ToOwned::to_owned),
             listening: strings(&case["listening"]),
             local_host_name: if case["platform"] == "darwin" {
-                case["localHostName"].as_str().unwrap_or_default().to_owned()
+                case["localHostName"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned()
             } else {
                 String::new()
             },
@@ -286,7 +310,8 @@ async fn a_cloud_machine_that_was_not_asked_to_listen_offers_no_lan_address() {
 #[tokio::test]
 async fn the_stream_does_not_wait_for_ssh_and_sends_it_after() {
     let server_ = server("0.0.0.0", network(), false);
-    let mut deltas = server_.subscribe_with("subscribeServerConfig", json!({ "discoveryDeltas": true }));
+    let mut deltas =
+        server_.subscribe_with("subscribeServerConfig", json!({ "discoveryDeltas": true }));
     let first = deltas.next().await;
     assert_eq!(first["type"], "snapshot");
     assert_eq!(first["config"]["directEndpoints"], lan());
@@ -309,4 +334,40 @@ async fn the_stream_does_not_wait_for_ssh_and_sends_it_after() {
     // Once found they are in the first message, and nothing follows them.
     let mut again = server_.subscribe("subscribeServerConfig");
     assert_eq!(again.next().await["config"]["remoteOpenTargets"], mdns());
+}
+
+/// A client on a direct route is told the larger limit of a file, also in the
+/// snapshot that a rename sends.
+#[tokio::test]
+async fn a_direct_connection_is_told_it_may_upload_more() {
+    let server_ = server("0.0.0.0", network(), false);
+    let asked = |method: &str, direct: bool| {
+        let mut request = RpcRequest::local(method, json!({}));
+        let mut session = (*request.session).clone();
+        session.set_direct_route(direct);
+        request.session = Arc::new(session);
+        request
+    };
+    let limit = |config: &Value| {
+        config["environment"]["capabilities"]["fileAttachments"]["maxUploadBytes"].clone()
+    };
+    for (direct, expected) in [(false, 52_428_800_u64), (true, 2_147_483_648)] {
+        let request = asked("server.getConfig", direct);
+        let config = server_.app.rpc.call(request).await.expect("a config");
+        assert_eq!(limit(&config), json!(expected));
+    }
+    let request = asked("subscribeServerConfig", true);
+    let mut stream = server_.subscribe_request(request);
+    assert_eq!(
+        limit(&stream.next().await["config"]),
+        json!(2_147_483_648_u64)
+    );
+    server_.settings.name("renamed");
+    server_
+        .events
+        .send(json!({ "version": 1, "type": "settingsUpdated", "payload": { "settings": {} } }))
+        .expect("listening");
+    let renamed = stream.next().await;
+    assert_eq!(renamed["config"]["environment"]["label"], "renamed");
+    assert_eq!(limit(&renamed["config"]), json!(2_147_483_648_u64));
 }

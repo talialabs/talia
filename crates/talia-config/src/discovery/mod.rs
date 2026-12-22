@@ -63,10 +63,7 @@ impl Discovery {
         port: u16,
     ) -> Vec<Value> {
         let on_cloud_vm = self.private_network_only
-            && *self
-                .cloud
-                .get_or_init(|| self.machine.in_a_cloud())
-                .await;
+            && *self.cloud.get_or_init(|| self.machine.in_a_cloud()).await;
         let machine = self.machine.clone();
         let found = tokio::task::spawn_blocking(move || {
             let interfaces = machine.interfaces();

@@ -96,10 +96,7 @@ impl Machine for ThisMachine {
             return false;
         };
         let connect = tokio::net::TcpStream::connect(SocketAddr::new(ip, port));
-        matches!(
-            tokio::time::timeout(SSH_TIMEOUT, connect).await,
-            Ok(Ok(_))
-        )
+        matches!(tokio::time::timeout(SSH_TIMEOUT, connect).await, Ok(Ok(_)))
     }
 
     async fn tailscale(&self, args: &[&str]) -> Option<String> {

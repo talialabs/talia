@@ -238,8 +238,11 @@ impl Server {
     }
 
     fn subscribe_with(&self, method: &str, input: Value) -> Subscription {
+        self.subscribe_request(RpcRequest::local(method, input))
+    }
+
+    fn subscribe_request(&self, request: RpcRequest) -> Subscription {
         let (sender, items) = mpsc::unbounded_channel();
-        let request = RpcRequest::local(method, input);
         let stop = request.cancelled.clone();
         let rpc = self.app.rpc.clone();
         tokio::spawn(async move { rpc.stream(request, &mut Sink(sender)).await });
