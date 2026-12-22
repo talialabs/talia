@@ -45,6 +45,11 @@ pub enum Inspection {
         agent: String,
         version: String,
     },
+    /// A binary agent that was never downloaded here.
+    Unprepared {
+        agent: String,
+        version: String,
+    },
     /// An agent this server cannot run.
     Unsupported(String),
     Failed(String),
@@ -310,6 +315,13 @@ pub fn build(state: &State<'_>) -> Value {
                 "ACP Registry agent '{agent}' has no compatible distribution for this environment."
             )),
         ),
+        Inspection::Unprepared { agent, .. } => (
+            false,
+            "warning",
+            Some(format!(
+                "ACP Registry agent '{agent}' has not been prepared on this environment."
+            )),
+        ),
         Inspection::Unsupported(reason) | Inspection::Failed(reason) => {
             (false, "error", Some(reason.clone()))
         }
@@ -343,9 +355,9 @@ pub fn build(state: &State<'_>) -> Value {
     // A registry agent's version is the registry's; a local one says its own.
     let version = match state.inspection {
         Inspection::Registry { version, .. } => version.clone(),
-        Inspection::NoRunner { version, .. } | Inspection::Incompatible { version, .. } => {
-            Some(version.clone())
-        }
+        Inspection::NoRunner { version, .. }
+        | Inspection::Incompatible { version, .. }
+        | Inspection::Unprepared { version, .. } => Some(version.clone()),
         _ => probe
             .and_then(|probe| probe.agent_version.clone())
             .filter(|_| state.agent.is_none() && installed),

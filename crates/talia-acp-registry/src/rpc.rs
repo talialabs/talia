@@ -6,7 +6,10 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use talia_app::{Registry as App, RpcError, RpcRequest};
 use talia_claude_cli::process_env;
-use talia_contracts_rpc::{AcpRegistryPrepareInput, AcpRegistrySearchInput};
+use talia_contracts_rpc::{
+    AcpRegistryManagedBinaryUninstallInput, AcpRegistryPrepareInput, AcpRegistrySearchInput,
+};
+use talia_kernel::SettingsReader;
 
 use crate::agents::{Agents, Shared};
 use crate::refusal::Refusal;
@@ -27,7 +30,35 @@ fn agents(shared: &Shared) -> Result<&Agents, RpcError> {
         .ok_or_else(|| RpcError::Die("This server has no ACP Registry.".to_owned()))
 }
 
+/// Whether an instance of the settings still is the registry agent `id`.
+fn referenced(settings: &dyn SettingsReader, id: &str) -> bool {
+    let settings = settings.current();
+    settings.provider_instances.values().any(|instance| {
+        let Some(config) = instance.config.as_ref().and_then(Value::as_object) else {
+            return false;
+        };
+        let text = |key: &str| config.get(key).and_then(Value::as_str);
+        instance.driver == "acpRegistry"
+            && text("source") != Some("local")
+            && text("agentId").is_some_and(|agent| talia_prims::js::trim(agent) == id)
+    })
+}
+
 pub fn register(app: &mut App, shared: &Arc<Shared>) {
+    let settings = app.needs::<dyn SettingsReader>();
+    let own = Arc::clone(shared);
+    app.unary(
+        "server.uninstallAcpRegistryManagedBinary",
+        move |request: RpcRequest| {
+            let (own, settings) = (Arc::clone(&own), settings.clone());
+            async move {
+                let input: AcpRegistryManagedBinaryUninstallInput = read(request.payload)?;
+                let id = input.agent_id.as_str();
+                let referenced = referenced(&**settings.get(), id);
+                agents(&own)?.uninstall(id, referenced).map_err(refused)
+            }
+        },
+    );
     let own = Arc::clone(shared);
     app.unary("server.searchAcpRegistry", move |request: RpcRequest| {
         let own = Arc::clone(&own);

@@ -8,6 +8,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_acp_registry::agents::Agents;
+use talia_acp_registry::binaries::Binaries;
 use talia_acp_registry::catalog::Catalog;
 use talia_acp_registry::fetch::{Body, Fetch, FetchError};
 use talia_acp_registry::packages::Packages;
@@ -104,7 +105,8 @@ impl Machine {
             Arc::new(Listed),
             clock.clone(),
         );
-        let agents = Agents::new(catalog, Packages::new(&base, clock));
+        let binaries = Binaries::new(&base, Arc::new(Listed), clock.clone());
+        let agents = Agents::new(catalog, Packages::new(&base, clock), binaries);
         Self { folder, agents }
     }
 

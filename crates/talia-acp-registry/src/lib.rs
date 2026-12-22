@@ -6,6 +6,7 @@
 //! an agent starts, what it offers, and what the provider list shows of it.
 
 pub mod agents;
+pub mod binaries;
 pub mod catalog;
 pub mod command;
 pub mod configuration;

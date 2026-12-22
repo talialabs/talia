@@ -9,13 +9,14 @@ use serde_json::{Value, json};
 use talia_app::{Need, ServerOptions};
 use talia_claude::settings::set;
 use talia_claude_cli::executable::find_on_path;
-use talia_claude_cli::{Command, Env};
+use talia_claude_cli::{Command, Env, process_env};
 use talia_contracts_rpc::AcpRegistryOperationErrorReason as Reason;
 use talia_kernel::Env as Kernel;
 
+use crate::binaries::Binaries;
 use crate::catalog::{Catalog, REGISTRY};
-use crate::fetch::Https;
-use crate::index::{self, Agent, Distribution, Index, Kind};
+use crate::fetch::{Fetch, Https};
+use crate::index::{self, Agent, Binary, Distribution, Index, Kind};
 use crate::packages::{Packages, with_first};
 use crate::refusal::Refusal;
 use crate::settings::{Instance, Source};
@@ -23,11 +24,11 @@ use crate::snapshot::Inspection;
 
 /// Stands in for the registry, for a test on this computer.
 const OTHER_REGISTRY: &str = "TALIA_ACP_REGISTRY_URL";
-const NO_BINARIES: &str = "Agents that ship as a binary cannot be installed on this server yet.";
 
 pub struct Agents {
     catalog: Catalog,
     packages: Packages,
+    binaries: Binaries,
     /// This computer as the index names it.
     platform: Option<String>,
 }
@@ -79,12 +80,31 @@ fn identity(agent: &Agent, distribution: &Distribution<'_>, own_command: &str) -
 
 impl Agents {
     #[must_use]
-    pub fn new(catalog: Catalog, packages: Packages) -> Self {
+    pub fn new(catalog: Catalog, packages: Packages, binaries: Binaries) -> Self {
         Self {
             catalog,
             packages,
+            binaries,
             platform: index::platform(),
         }
+    }
+
+    /// The platforms whose downloads run here, the own one first.
+    fn platforms(&self) -> Vec<&str> {
+        let own = self.platform.as_deref();
+        let emulated = (own == Some("windows-aarch64")).then_some("windows-x86_64");
+        own.into_iter().chain(emulated).collect()
+    }
+
+    /// The key of the index's download that `binary` is.
+    fn platform_of<'a>(&'a self, agent: &Agent, binary: &Binary) -> &'a str {
+        let found = self.platforms().into_iter().find(|platform| {
+            agent
+                .binary
+                .get(*platform)
+                .is_some_and(|it| std::ptr::eq(it, binary))
+        });
+        found.or(self.platform.as_deref()).unwrap_or_default()
     }
 
     #[must_use]
@@ -126,8 +146,12 @@ impl Agents {
                 let kind = distribution.kind();
                 self.packages.ensure(agent, kind, package, env).await?;
             }
-            Distribution::Binary(_) => {
-                return Err(Refusal::new(Reason::InstallFailed, NO_BINARIES));
+            // Only a command of the user's own may take a program of the PATH,
+            // which may be another build.
+            Distribution::Binary(binary) => {
+                let platform = self.platform_of(agent, binary);
+                self.binaries.install(agent, binary, platform, env).await?;
+                self.binaries.reserve(&agent.id);
             }
         }
         Ok(json!({
@@ -136,6 +160,13 @@ impl Agents {
             "distribution": distribution.kind().name(),
             "prepared": true,
         }))
+    }
+
+    /// Removes the binaries installed for an agent no instance names
+    /// (`AcpRegistryManagedBinaryUninstallResult`).
+    pub fn uninstall(&self, id: &str, referenced: bool) -> Result<Value, Refusal> {
+        let removed = self.binaries.uninstall(id, referenced)?;
+        Ok(json!({"agentId": id, "removed": removed}))
     }
 
     /// What an instance of the registry agent `id` has, without installing.
@@ -177,10 +208,31 @@ impl Agents {
                 None => no_runner(&own),
             };
         }
-        match distribution.kind().manager() {
-            Some(manager) if find_on_path(manager, &instance.env).is_none() => no_runner(manager),
-            Some(_) => ready(Some(agent.version.clone())),
-            None => Inspection::Unsupported(NO_BINARIES.to_owned()),
+        let Distribution::Binary(binary) = distribution else {
+            return match distribution.kind().manager() {
+                Some(manager) if find_on_path(manager, &instance.env).is_none() => {
+                    no_runner(manager)
+                }
+                _ => ready(Some(agent.version.clone())),
+            };
+        };
+        self.binaries.unreserve(&agent.id);
+        let has = self
+            .binaries
+            .has(agent, binary, self.platform_of(agent, binary));
+        match has {
+            // Any version keeps the agent ready; a start installs the current
+            // one.
+            Ok(false) if !self.binaries.has_any(&agent.id, &self.platforms()) => {
+                Inspection::Unprepared {
+                    agent: agent.id.clone(),
+                    version: agent.version.clone(),
+                }
+            }
+            Ok(_) => ready(Some(agent.version.clone())),
+            Err(refusal) => {
+                Inspection::Failed(format!("Could not inspect ACP Registry agent: {refusal}"))
+            }
         }
     }
 
@@ -200,7 +252,34 @@ impl Agents {
             ));
         }
         let index = self.catalog.loaded().await?;
-        let agent = find(&index, id)?;
+        let refusal = match self.command_from(&index, instance, id, cwd, extra).await {
+            Err(refusal) if refusal.reason == Reason::DownloadFailed => refusal,
+            done => return done,
+        };
+        // An index held for long can name an archive that is gone.
+        let Ok(latest) = self.catalog.latest().await else {
+            return Err(refusal);
+        };
+        let listed = |index: &Index| {
+            let agent = find(index, id).ok()?;
+            let distribution = self.compatible(agent, instance.distribution, false).ok()?;
+            Some(identity(agent, &distribution, ""))
+        };
+        if listed(&latest) == listed(&index) {
+            return Err(refusal);
+        }
+        self.command_from(&latest, instance, id, cwd, extra).await
+    }
+
+    async fn command_from(
+        &self,
+        index: &Index,
+        instance: &Instance,
+        id: &str,
+        cwd: &Path,
+        extra: &[(String, String)],
+    ) -> Result<Command, Refusal> {
+        let agent = find(index, id)?;
         let own = instance.expanded(&instance.command_path);
         let distribution = self.compatible(agent, instance.distribution, !own.is_empty())?;
         let mut env = instance.env.clone();
@@ -228,8 +307,14 @@ impl Agents {
                     env = with_first(&env, &installed.bin_directory);
                     installed.executable
                 }
-                Distribution::Binary(_) => {
-                    return Err(Refusal::new(Reason::InstallFailed, NO_BINARIES));
+                Distribution::Binary(binary) => {
+                    let platform = self.platform_of(agent, binary);
+                    let program = self
+                        .binaries
+                        .install(agent, binary, platform, &process_env())
+                        .await?;
+                    self.binaries.unreserve(&agent.id);
+                    program
                 }
             }
         };
@@ -287,13 +372,18 @@ impl Shared {
                 let url = std::env::var(OTHER_REGISTRY).unwrap_or_else(|_| REGISTRY.to_owned());
                 let base = &options.get().base_dir;
                 let clock = &env.get().clock;
+                let fetch: Arc<dyn Fetch> = Arc::new(Https::default());
                 let catalog = Catalog::new(
                     url,
                     &base.join("caches"),
-                    Arc::new(Https::default()),
+                    Arc::clone(&fetch),
                     Arc::clone(clock),
                 );
-                Agents::new(catalog, Packages::new(base, Arc::clone(clock)))
+                Agents::new(
+                    catalog,
+                    Packages::new(base, Arc::clone(clock)),
+                    Binaries::new(base, fetch, Arc::clone(clock)),
+                )
             }));
         }
         self.agents.get()
