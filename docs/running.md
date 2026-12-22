@@ -324,6 +324,10 @@ installs of the development tools.)
   Jira and Linear.
 - A **title, commit message or branch name** of a Codex, Antigravity or OpenCode thread is
   written by Claude.
+- **Going back to an earlier turn** in a thread with several repositories puts back only the
+  thread's own folder. The other repositories keep their changes, and the app names each that
+  the turns changed ("Some repositories were not rewound"); T3 Code puts them back in a task
+  folder.
 - **Feedback reports** about talia stay on this machine: nothing is sent.
 
 ## New since the first version
