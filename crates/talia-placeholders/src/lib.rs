@@ -118,16 +118,6 @@ fn refuse(refusal: impl Fn() -> RpcError + Send + Sync + 'static) -> Placeholder
     Placeholder::AnswerWith(Answer::new(move |_| Err(refusal())))
 }
 
-/// `agentSessions.import`. None of the method's errors carries a sentence, and
-/// the welcome page shows its own: "Could not import thread history."
-fn no_history_import() -> RpcError {
-    RpcError::Die(
-        "This server cannot import history from an agent's own files yet. Threads kept by \
-         T3 Code come over with `talia import`."
-            .to_owned(),
-    )
-}
-
 /// `server.searchAcpRegistry`, which "Add provider" asks as it opens. The app
 /// shows the message where the agents of the registry would be.
 fn no_registry() -> RpcError {
@@ -190,7 +180,6 @@ impl Feature for PlaceholdersFeature {
             per_instance(move |instance| installation(&settings, instance)),
         );
         app.placeholder("server.searchAcpRegistry", refuse(no_registry));
-        app.placeholder("agentSessions.import", refuse(no_history_import));
         app.http(Method::POST, TRACES, axum::routing::post(drop_traces));
     }
 }

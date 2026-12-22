@@ -156,6 +156,10 @@ impl Projects {
         self.store.get()
     }
 
+    pub(crate) fn env(&self) -> &Env {
+        self.env.get()
+    }
+
     /// Where the user's earlier sessions are looked for, and the time.
     pub(crate) fn places(&self) -> (history::Places, String) {
         let now = self.env.get().clock.now_millis();

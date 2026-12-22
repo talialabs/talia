@@ -2924,6 +2924,47 @@ eval "exec $last"
   git(sandbox.dir, "config", "--global", "--unset", "core.sshCommand");
 }
 
+/** A session left in another folder, brought in from the welcome page and taken up. */
+async function importedSession(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const folder = join(sandbox.dir, "imported-project");
+  mkdirSync(folder, { recursive: true });
+  const sessionId = "0f0e0d0c-0b0a-4988-8766-554433221100";
+  const timestamp = new Date().toISOString();
+  const line = (uuid, parentUuid, type, content) =>
+    `${JSON.stringify({ type, uuid, parentUuid, sessionId, cwd: folder, timestamp, message: { role: type, content } })}\n`;
+  const transcripts = join(sandbox.home, ".claude", "projects", folder.replaceAll(/[^A-Za-z0-9]/g, "-"));
+  mkdirSync(transcripts, { recursive: true });
+  const transcript = join(transcripts, `${sessionId}.jsonl`);
+  const planted =
+    line("planted-1", null, "user", "The password is heron.") +
+    line("planted-2", "planted-1", "assistant", [{ type: "text", text: "Kept." }]);
+  writeFileSync(transcript, planted);
+
+  // The way back to the welcome page's projects.
+  await page.goto(`${origin}/settings/projects`);
+  const open = { name: "Open", exact: true };
+  await page.getByRole("link", open).or(page.getByRole("button", open)).click();
+  await page.waitForURL(/\/welcome#projects:/);
+  const environment = new URL(page.url()).hash.slice("#projects:".length);
+  const bring = page.getByRole("button", { name: /^Import \d+ projects? and start$/ });
+  await bring.waitFor();
+  await settle();
+  await shoot("import-found");
+  await bring.click();
+  await page.getByText(/^Imported \d+ threads?$/).waitFor();
+
+  await page.goto(`${origin}/${environment}/import:claudeAgent:${sessionId}`);
+  await page.getByText("The password is heron.").first().waitFor();
+  await page.getByText("Kept.", { exact: true }).waitFor();
+  // The agent takes up the session it left, and knows what it was told there.
+  await send(page, "PARITY RECALL");
+  await page.getByText("In .claude I recall heron.").first().waitFor();
+  await settle();
+  await shoot("import-taken-up");
+  assert.ok(readFileSync(transcript, "utf8").startsWith(planted), "the server only reads the session file");
+}
+
 /** The server's machine has an editor, a script that writes down how it was started. */
 async function openInEditor(walk) {
   const { page, origin, sandbox, settle, shoot } = walk;
@@ -3014,6 +3055,7 @@ const STEPS = [
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
   // Late: it leaves the app in a project of its own.
   { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
+  { name: "an agent's session brought in from the welcome page", run: importedSession, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
 ];

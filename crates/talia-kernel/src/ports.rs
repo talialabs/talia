@@ -88,6 +88,13 @@ pub struct Dispatched {
     pub replayed: bool,
 }
 
+/// Removes what is left of a deleted thread, so that it can be made anew
+/// (`purgeDeletedThread`). `talia-log`.
+#[async_trait]
+pub trait DeletedContent: Send + Sync {
+    async fn purge_deleted_thread(&self, thread_id: &ThreadId) -> Result<(), Cause>;
+}
+
 /// Holds back clients' commands until startup has repaired what the last
 /// process left behind, and refuses them once the server stops
 /// (`makeCommandGate`, `serverRuntimeStartup.ts:107-151`). Server code that

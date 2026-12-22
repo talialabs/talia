@@ -22,6 +22,19 @@ server asks about them.
   account that is on, a linked worktree counted to its checkout, the server's
   own folders and temporary ones left out. `upstream/sessions.sh` records
   upstream's server scanning a made-up home; a test plants the same home.
+- `agentSessions.import` (`src/history/import/`, upstream's
+  `AgentSessionImporter.ts` and the reading half of `AgentSessionScanner.ts`):
+  the sessions Claude, Codex and Pi left in a project's folder or a linked
+  worktree of it within 30 days, newest first, at most 100 and 4 GiB a call,
+  become settled threads with `historyOrigin: v1_import` and their latest 200
+  messages. The next turn resumes the agent's own session. Importing again adds
+  what was said since, never to a thread that was taken up here, and makes a
+  deleted one anew (`dyn DeletedContent`, a new port, `talia-log`).
+  **The other programs' files are only read**: opened read-only in
+  `read.rs`, which leaves a file that changes while it is read.
+  `upstream/make-transcripts.mjs` records upstream's parser on 51 made-up
+  session files (`import/tests.rs`); `parity/scenarios/34-agent-import.mjs`
+  compares the calls.
 - It provides `dyn ProjectFolders`, `dyn ProjectShells` (the sidebar) and
   `Projects`. It needs `Store`, `Env` and `ServerOptions`, and takes
   `dyn ProjectSettings` and `dyn Dispatcher` if somebody provides them.
@@ -89,19 +102,16 @@ and the settings overrides; `tests/it/scenario.rs` compares all of them.
 
 ## What is missing
 
-- `agentSessions.import`: the welcome page adds the chosen projects and then
-  says "Could not import thread history." The scan reads git's small files
-  itself where upstream runs `cat` with two seconds to answer, so a network
-  folder that hangs holds one blocking thread. It does not know which sessions
-  an import has taken over, so it reads their folder again.
-
+- The scan reads git's small files itself where upstream runs `cat` with two
+  seconds to answer, so a network folder that hangs holds one blocking thread.
+  It reads the folder of an imported session again, where upstream takes it
+  from the import's record.
 - Favicons are not looked for. Identities are not refined by the forge's API
   (upstream's `refine`: forks and canonical names), not pushed after a turn
   that adds a first remote (the next read finds it), and a config file change
   does not end the 15 minutes a found identity is kept.
 - `discoverTrackedFolders` and folder scanning. Folders a client lists are
   stored; the ones upstream finds inside a project folder are not.
-- Session import.
 - Upstream says in a project's favicon address whether its clone is still
   running (`projectCheckout`); there are no favicons here to say it of.
 - `isScratchProject` is not asked yet by the scheduled tasks or the MCP project

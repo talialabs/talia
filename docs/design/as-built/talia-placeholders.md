@@ -17,7 +17,6 @@ previews takes it over.
 
 | Method | Built by | True with several Claude accounts, MCP servers, worktrees, a home? |
 | --- | --- | --- |
-| `agentSessions.import` | no task | Refuses, truly. No account's history is imported; T3 Code's threads come with `talia import`. |
 | `preview.list` | no task | True: this server opens no previews. |
 | `preview.reportProfiles` | no task | True: accepted and dropped. |
 | `provider.install.subscribe` | T48 (sign-ins) | True for every account: nothing is being installed. |
@@ -36,13 +35,6 @@ features answer all of those.
 
 The install state answers for every instance id, whether or not the settings name
 it, and names the instance's driver from the settings; upstream fails for an instance it cannot install.
-
-## Refused
-
-- `agentSessions.import`: none of the method's errors carries a sentence, and the
-  welcome page shows its own ("Could not import thread history.") whatever the
-  server says. No capability or setting hides the import. The sentence, which names
-  `talia import`, only reaches the logs.
 
 ## Proof
 

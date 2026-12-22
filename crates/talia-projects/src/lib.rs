@@ -36,7 +36,8 @@ use talia_app::{
 use talia_auth::SessionCheck;
 use talia_contracts::{OrchestrationProjectShell, Project, RepositoryIdentity};
 use talia_kernel::{
-    Cause, OrchestrationRegistry, ProjectClones, ProjectFolders, ScratchFolders, SettingsReader,
+    Cause, DeletedContent, Dispatcher, EventSink, OrchestrationRegistry, ProjectClones,
+    ProjectFolders, Reads, ScratchFolders, SettingsReader,
 };
 use talia_model::ProjectId;
 use talia_shell::{ProjectChange, ProjectShells};
@@ -285,6 +286,20 @@ impl Feature for ProjectsFeature {
         app.unary("agentSessions.scan", move |_| {
             history::answer(Arc::clone(&service), settings.clone())
         });
+        let import = history::import::Ports {
+            projects: Arc::clone(&projects),
+            settings: app.wants::<dyn SettingsReader>(),
+            reads: app.wants::<dyn Reads>(),
+            sink: app.wants::<dyn EventSink>(),
+            dispatcher: app.wants::<dyn Dispatcher>(),
+            purge: app.wants::<dyn DeletedContent>(),
+        };
+        app.unary(
+            "agentSessions.import",
+            move |request: talia_app::RpcRequest| {
+                history::import::answer(import.clone(), request.payload)
+            },
+        );
         app.on_start(Phase::Welcome, move |_stop| {
             let (projects, options) = (Arc::clone(&projects), options.clone());
             async move {

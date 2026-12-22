@@ -151,12 +151,6 @@ async fn what_cannot_be_done_is_refused_in_a_sentence() {
     };
     serde_json::from_value::<talia_contracts_rpc::AcpRegistryOperationError>(error)
         .expect("upstream's error");
-
-    let request = RpcRequest::local("agentSessions.import", json!({}));
-    let Err(RpcError::Die(sentence)) = app.rpc.call(request).await else {
-        panic!("a defect");
-    };
-    assert!(sentence.contains("talia import"), "{sentence}");
 }
 
 #[tokio::test]

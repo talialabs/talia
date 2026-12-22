@@ -87,6 +87,11 @@ impl Excluded {
         is_below(path, base) || format!("{path}/").contains("/.t3/worktrees/")
     }
 
+    /// `isExcludedProjectPath`: scratch, or the server's own.
+    pub(super) fn excludes(&self, path: &str) -> bool {
+        self.is_scratch(path) || Self::is_own(path, &self.base)
+    }
+
     /// Whether a session's folder says nothing about its project, though the
     /// server did not make it (`projectCwd`).
     pub(super) fn is_only_scratch(&self, cwd: &str) -> bool {
@@ -332,6 +337,19 @@ fn checkout(folder: &str) -> Checkout {
         main,
         git: Some(git),
     }
+}
+
+/// The metadata folder of a linked worktree, `None` for any other folder.
+pub(super) fn worktree_git_dir(folder: &str) -> Option<String> {
+    let pointer = format!("{folder}/.git");
+    if fs::metadata(&pointer).ok()?.is_dir() {
+        return None;
+    }
+    let text = git_file(&pointer);
+    let target = text.strip_prefix("gitdir: ")?;
+    let target = target.trim_end_matches(['\r', '\n']);
+    let git_dir = resolve(folder, target);
+    (!target.is_empty() && is_linked(&git_dir)).then_some(git_dir)
 }
 
 /// The project a folder counts toward.
