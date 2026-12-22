@@ -8,6 +8,7 @@ mod feature;
 mod held;
 mod outcome;
 mod protocol;
+mod questions;
 mod resolve;
 mod session;
 mod session_files;
