@@ -1,6 +1,7 @@
 //! Changed files, their diffs, commits and pull requests.
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
@@ -10,9 +11,9 @@ use talia_native::app::{App, Main};
 use talia_native::{SIZE, diff_scenes, host_with};
 use talia_native_client::Store;
 use talia_native_client::changes::{Totals, Turn};
-use talia_native_testing::{Home, Server};
+use talia_native_testing::{Home, PATIENCE, Server};
 
-use crate::server::{now, until};
+use crate::server::{command_of, now, until};
 use crate::{FRAME, enter, scene, settle};
 
 fn says(runtime: &rune::Runtime<talia_native::app::App>, label: &str) -> bool {
@@ -132,6 +133,23 @@ fn paths(runtime: &Runtime<App>) -> Vec<&str> {
     files.iter().map(|file| file.entry.path.as_str()).collect()
 }
 
+/// As [`until`], and says on failure what the Diff tab shows.
+fn until_shown(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runtime<App>) -> bool) {
+    let start = Instant::now();
+    while !done(runtime) {
+        assert!(
+            start.elapsed() < PATIENCE,
+            "{what} did not happen: {:?} {:?}, files {:?}, turns {:?}",
+            main_of(runtime).diff_scope(),
+            main_of(runtime).diff_phase(),
+            paths(runtime),
+            main_of(runtime).diff_turns(),
+        );
+        runtime.frame(FRAME);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
 const PREVIEW: &str = "review.getDiffPreview";
 const PATCH: &str = "diff --git a/notes.txt b/notes.txt\nnew file mode 100644\n--- /dev/null\n\
                      +++ b/notes.txt\n@@ -0,0 +1 @@\n+trim the wick\n";
@@ -219,6 +237,35 @@ fn a_turn_is_read_as_one_patch() {
     assert_eq!(paths(&runtime), ["notes.txt"]);
     press(&mut runtime, "Expand notes.txt");
     assert!(says(&runtime, "Collapse notes.txt"));
+
+    // The checkpoint was not there yet when it was asked: once it is, the diff is read again.
+    let turn_of = |runtime: &mut Runtime<App>, ready: bool| {
+        runtime.update(|app, _| {
+            let main = app.main_mut().expect("the main screen");
+            let mut view = main.view.clone();
+            let thread = Arc::make_mut(view.thread.as_mut().expect("a thread"));
+            let mut turns = thread.turns.to_vec();
+            let last = turns.last_mut().expect("a turn");
+            (last.ready, last.completed) = (ready, ready.then_some(1));
+            thread.turns = turns.into();
+            main.show_at_once(view);
+        });
+        settle(runtime);
+    };
+    let number = |runtime: &Runtime<App>| {
+        diff_scenes::asked(main_of(runtime), "orchestration.getTurnDiff").map(|asked| asked.0)
+    };
+    turn_of(&mut runtime, false);
+    let missing = number(&runtime);
+    turn_of(&mut runtime, true);
+    assert!(number(&runtime) > missing);
+    // What was there stays until the answer.
+    assert_eq!(paths(&runtime), ["notes.txt"]);
+    answer(
+        &mut runtime,
+        "orchestration.getTurnDiff",
+        json!({"diff": PATCH}),
+    );
 
     press(&mut runtime, "Diff scope: Latest turn");
     press(&mut runtime, "Turn 1");
@@ -314,17 +361,20 @@ fn the_diff_of_a_real_checkout_and_of_a_turn() {
 
     runtime.click("message");
     enter(&mut runtime, "wait for me");
-    until(&mut runtime, "a running turn", |runtime| {
-        main_of(runtime).is_running() && runtime.find("stop").is_some()
+    // The turn's first snapshot is taken before its agent does anything: only a file written
+    // after the agent's command is there is the turn's.
+    until(&mut runtime, "the agent's command", |runtime| {
+        command_of(runtime).is_some() && runtime.find("stop").is_some()
     });
     write("wick.txt", "trim\n");
     runtime.click("stop");
-    until(&mut runtime, "the turn's checkpoint", |runtime| {
-        !main_of(runtime).diff_turns().is_empty()
+    until_shown(&mut runtime, "the turn's checkpoint", |runtime| {
+        let turns = main_of(runtime).diff_turns();
+        turns.first().is_some_and(|turn| turn.ready)
     });
     press(&mut runtime, "Diff scope: Working tree");
     press(&mut runtime, "Latest turn");
-    until(&mut runtime, "what the turn changed", |runtime| {
+    until_shown(&mut runtime, "what the turn changed", |runtime| {
         paths(runtime) == ["wick.txt"] && lines(runtime, 0) == Some((1, 0))
     });
     drop(runtime);

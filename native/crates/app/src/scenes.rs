@@ -752,7 +752,9 @@ fn sent_pictures(app: &mut App, dark: bool) {
             ("south", 320, 240, 120),
             ("quay", 240, 320, 270),
         ] {
-            main.keep_picture(id.into(), invented(width, height, hue));
+            if let Some(file) = invented(width, height, hue) {
+                main.keep_picture_file(id, file);
+            }
         }
     }
 }
