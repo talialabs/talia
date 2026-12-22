@@ -10,7 +10,7 @@ use talia_app::Want;
 use talia_contracts::stored;
 use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::testing::{FakeSession, id};
-use talia_kernel::{FolderLease, FolderLeases, FolderUser, SessionError};
+use talia_kernel::{Cause, FolderLease, FolderLeases, FolderUser, SessionError};
 use talia_model::*;
 use talia_vcs::Leases;
 use tokio_util::sync::CancellationToken;
@@ -149,9 +149,13 @@ impl FolderLeases for Folders {
     async fn undo(&self, worktree: &str, restores_files: bool) -> FolderLease {
         self.0.undo(worktree, restores_files).await
     }
-    async fn start_turn(&self, _project_id: &ProjectId, worktree: Option<&str>) -> FolderLease {
+    async fn start_turn(
+        &self,
+        _project_id: &ProjectId,
+        worktree: Option<&str>,
+    ) -> Result<FolderLease, Cause> {
         let worktree = worktree.unwrap();
-        self.0.start_turn(worktree, &[worktree.to_owned()]).await
+        Ok(self.0.start_turn(worktree, &[worktree.to_owned()]).await)
     }
     async fn open_terminal(&self, folder: &str) -> FolderLease {
         self.0.open_terminal(folder).await
@@ -161,7 +165,7 @@ impl FolderLeases for Folders {
 impl Folders {
     async fn turn_in(&self, folder: &Path) -> FolderLease {
         let id = id("project:p");
-        self.start_turn(&id, folder.to_str()).await
+        self.start_turn(&id, folder.to_str()).await.unwrap()
     }
 }
 
@@ -220,7 +224,9 @@ async fn an_undo_that_is_cancelled_while_it_waits_for_a_turn_changes_nothing() {
     let repo = case.place.repo();
     let turn = folders.turn_in(&repo).await;
     let (undone, ()) = tokio::join!(case.run(false), async {
-        tokio::task::yield_now().await;
+        while folders.0.waiting() == 0 {
+            tokio::task::yield_now().await;
+        }
         case.cancel.cancel();
     });
     undone.unwrap_err();

@@ -669,8 +669,13 @@ pub trait FolderLeases: Send + Sync {
     /// (`withTurnStartReservation`, `withTurnStartLeases`). No branch switch, pull
     /// or commit meanwhile, no terminal opens and nobody removes the folder.
     /// Without a worktree the thread works in its project's folder and in those
-    /// the project lists.
-    async fn start_turn(&self, project_id: &ProjectId, worktree: Option<&str>) -> FolderLease;
+    /// the project lists, as they are once this returns. When they cannot be read
+    /// nothing is kept free, so the turn must not start.
+    async fn start_turn(
+        &self,
+        project_id: &ProjectId,
+        worktree: Option<&str>,
+    ) -> Result<FolderLease, Cause>;
     /// For opening a terminal in the folder, until its shell runs
     /// (`withTerminalLease`).
     async fn open_terminal(&self, folder: &str) -> FolderLease;

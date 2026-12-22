@@ -10,7 +10,8 @@ What a user does with git in the web app, beside following the branch.
 - `git.runStackedAction` for commit, push and opening a pull request: hooks and their output, chosen files, a new
   feature branch, a new upstream, progress events, the closing notice. The git commands are in
   `talia-git/src/actions/`; the checkout lease, the idle check and the status refresh come from
-  `talia-vcs` (`GitActionHost`).
+  `talia-vcs` (`GitActionHost`). No turn starts in the checkout while a step changes files or
+  the branch; during the push one may.
 - A commit without a typed message gets one from a model (and a new branch its name, in the
   same question, as upstream): the prompt, the diff's limits, the writing style of the project
   and the cleaning of the answer are here (`writing.rs`), the call is the kernel's
@@ -76,8 +77,6 @@ As upstream, by its recorded answers (`cases/pr_*.json`), but for the last two p
 - Pull requests on forges other than GitHub.
 - A forked thread's digest lacks what it inherited from the thread it came from.
 - Upstream's `refreshPushedPullRequests` after a push.
-- A run is not held back from starting while a commit is being made (upstream's turn-start
-  lease).
 - Only Claude writes: a writer set to another provider gets Claude's small model.
 - Forges other than GitHub without a login answer with a sentence of our own, not compared.
 - Text in GB18030 or EUC-KR is read as UTF-8 with replacement characters.

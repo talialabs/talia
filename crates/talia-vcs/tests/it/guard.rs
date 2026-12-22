@@ -62,7 +62,8 @@ async fn a_switch_waits_for_a_turn_that_starts_and_then_sees_its_run() -> Result
          git commit -q --allow-empty -m one; git branch -f other; cd \"$OLDPWD\"; done",
     )?;
     let project = serde_json::from_str("\"project\"")?;
-    let turn = server.leases.start_turn(&project, None).await;
+    let turn = { server.leases.start_turn(&project, None).await }
+        .map_err(|error| anyhow::anyhow!("{error}"))?;
     let mut switches = std::pin::pin!(async {
         tokio::join!(switched(&server), switched_in(&server, "repo/nested"))
     });

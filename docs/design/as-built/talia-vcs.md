@@ -11,6 +11,7 @@
 - `handoff.rs`, `tools.rs`: the kernel's `ThreadWorktrees` for the agents' `t3_worktree_handoff`, `_status` and `_list` (`WorktreeMcpService.ts`). The project's folder is only read, so uncommitted work stays in it; the worktree and branch are removed again if the thread cannot be moved. A handoff goes on when the call is dropped, since moving the thread ends the session that made it. A project with repositories of its own moves the thread into a task folder with a worktree of every one, however many. `tests/upstream/handoff.sh` records upstream's service over 23 scripted repositories (dirty tree, conflict, taken branch or folder, failing hook, refused move, missing remote); `tests/it/handoff.rs` compares answers, the command and what is left on disk. As upstream: when `git worktree add` itself fails half way (a failing `post-checkout` hook), the worktree and branch it made stay.
 - `restore.rs`: the kernel's `WorktreeRestore` for `talia-turn-start`, `talia-terminal` and `t3_thread_send` (`restoreMissingWorktree.ts`). A worktree that is gone, or holds only `node_modules` and `.next`, is made again at its path: from the local branch, else the pushed one, else a new branch from what the project has checked out. Only below the folders for worktrees, and below those of the server the data was imported from. The need for a setup is a file in `userdata/pending-worktree-setup` until a setup worked. A stop (the restore's caller going away) ends git and the hooks it runs; the checkout that is left is noted and the next restore fills its submodules.
 - Who may run it (`TaskFolders.ts`): nothing runs for a linked thread below full access, nor for an agent that lacks full access itself. For the latter the caller sets `WantedWorktree::asked_by` (and `run_setup_script(.., asked_by)`).
+- `leases.rs`: who waits for whom in a folder (`workspaceLease.ts`), behind the kernel's `FolderLeases`. The order in which claims are taken is at the top of the file; keep to it. A turn's start holds every checkout of its project (`sharedCheckoutRoots`) until its run is stored as running, so a switch, pull or commit either comes first or sees the run and refuses. When the project cannot be read the start fails and is tried again. The lock is not fair on purpose.
 
 ## Task folders
 
@@ -65,6 +66,7 @@ These refusals go out as `EnvironmentAuthorizationError`, not as `GitCommandErro
 - A folder that was kept at removal has no later way out: its thread is gone and nothing lists it.
 - From the review of the task folders, not built: a gitlink without `.gitmodules` keeps the project checkout; discovery scans can overlap; a create command that failed, and a handoff that cannot move its thread, are rolled back without the remove command; two launches with one generated name do not become `-2`.
 - `threads.moveWorkspace`, `pr`, `branchChanges`.
+- A turn's start whose policy names a folder outside the thread's own (`retryCheckout` in `ProviderTurnStartService.ts`) does not hold that folder. The session driver that upstream asks in `checkCompatible` is not asked.
 
 ## Surprises
 

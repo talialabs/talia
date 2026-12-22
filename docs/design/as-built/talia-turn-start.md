@@ -58,6 +58,15 @@ thread's branch out again before anything else is read, runs the project's setup
 script there, and then starts from the beginning. `/compact` does not bring a
 worktree back. `talia-server/tests/it/launches.rs` compares this with upstream.
 
+## The folder while a turn starts
+
+From before the records are read until the run is stored as running, the start
+holds the folder (`FolderLeases::start_turn`, `talia-vcs`), so that no undo,
+switch, pull or commit works in it. The setup script of a restored worktree runs
+without the lease, since it opens a terminal, which waits for starts; then the
+start begins again (`Halt::NeedsSetUp`). It also begins again when the thread
+has moved while it waited (`Halt::Moved`). `tests/it/folders.rs` has these.
+
 A message `/logout` never reaches the agent of an instance whose sign-in takes it
 (Antigravity): `checks.rs` asks the kernel's `SignInGate::prompt_command`
 (`talia-sign-ins`), and the run ends with the card "Provider signed out". Only a

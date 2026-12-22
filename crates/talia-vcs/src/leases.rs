@@ -25,12 +25,13 @@
 //! Who stops waiting leaves nothing behind.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use futures_util::StreamExt as _;
 use talia_git::resolve_path;
-use talia_kernel::{FolderLease, FolderLeases};
+use talia_kernel::{Cause, FolderLease, FolderLeases, cause};
 use talia_model::ProjectId;
 use tokio::sync::Notify;
 
@@ -72,6 +73,8 @@ impl Claim {
 #[derive(Debug, Default)]
 struct Claims {
     held: Mutex<Vec<Arc<Claim>>>,
+    /// How many wait.
+    waiting: AtomicUsize,
     released: Notify,
 }
 
@@ -104,6 +107,21 @@ impl Drop for Held {
     }
 }
 
+struct Waits<'a>(&'a AtomicUsize);
+
+impl<'a> Waits<'a> {
+    fn of(claims: &'a Claims) -> Self {
+        claims.waiting.fetch_add(1, Ordering::Relaxed);
+        Self(&claims.waiting)
+    }
+}
+
+impl Drop for Waits<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Leases(Arc<Claims>);
 
@@ -114,6 +132,12 @@ async fn real(folder: &str) -> PathBuf {
 }
 
 impl Leases {
+    /// How many wait for a folder now, for tests.
+    #[must_use]
+    pub fn waiting(&self) -> usize {
+        self.0.waiting.load(Ordering::Relaxed)
+    }
+
     async fn claim(&self, what: Claimed, folder: &Path, excludes: bool) -> Held {
         let claim = Arc::new(Claim {
             what,
@@ -143,6 +167,7 @@ impl Leases {
                     _ => tracing::debug!(?claim, "waits for others in a folder"),
                 }
             }
+            let _waits = Waits::of(&self.0);
             released.await;
         }
     }
@@ -223,25 +248,26 @@ impl Leases {
 }
 
 impl Services {
-    /// The top folders of everything a thread in its project's folder can change:
-    /// the project's checkout and those it lists (`sharedCheckoutRoots`).
-    async fn project_checkouts(&self, project_id: &str, root: &str) -> Vec<String> {
-        let tracked = records::tracked_folders(&self.store, project_id).await;
-        let tracked = tracked.unwrap_or_else(|error| {
-            tracing::warn!(%error, project_id, "could not read the folders of a project");
-            None
-        });
-        let folders = project_folders(root, tracked.unwrap_or_default()).await;
-        let folders = std::iter::once(root.to_owned())
+    /// A project's folder, and the top folders of everything a thread there can
+    /// change: the project's checkout and those it lists (`sharedCheckoutRoots`).
+    /// `None` without such a project.
+    async fn project_checkouts(
+        &self,
+        project_id: &str,
+    ) -> talia_store::Result<Option<(String, Vec<String>)>> {
+        let Some(root) = records::folder_of_project(&self.store, project_id).await? else {
+            return Ok(None);
+        };
+        let tracked = records::tracked_folders(&self.store, project_id).await?;
+        let folders = project_folders(&root, tracked.unwrap_or_default()).await;
+        let folders = std::iter::once(root.clone())
             .chain(folders.into_iter().map(|folder| folder.path.to_string()));
         let roots = folders.map(|folder| async move {
             let root = self.workflow.root(&folder).await;
             root.unwrap_or(folder)
         });
-        futures_util::stream::iter(roots)
-            .buffered(8)
-            .collect()
-            .await
+        let roots = futures_util::stream::iter(roots).buffered(8);
+        Ok(Some((root, roots.collect().await)))
     }
 }
 
@@ -251,24 +277,30 @@ impl FolderLeases for Shared {
         self.get().leases.undo(worktree, restores_files).await
     }
 
-    async fn start_turn(&self, project_id: &ProjectId, worktree: Option<&str>) -> FolderLease {
+    async fn start_turn(
+        &self,
+        project_id: &ProjectId,
+        worktree: Option<&str>,
+    ) -> Result<FolderLease, Cause> {
         let services = self.get();
         if let Some(worktree) = worktree {
             let checkouts = [worktree.to_owned()];
-            return services.leases.start_turn(worktree, &checkouts).await;
+            return Ok(services.leases.start_turn(worktree, &checkouts).await);
         }
         let id = project_id.as_str();
-        match records::folder_of_project(&services.store, id).await {
-            Ok(Some(root)) => {
-                let checkouts = services.project_checkouts(id, &root).await;
-                services.leases.start_turn(&root, &checkouts).await
+        let mut found = services.project_checkouts(id).await.map_err(cause)?;
+        loop {
+            let Some((root, checkouts)) = &found else {
+                // The start says itself that it has no folder.
+                return Ok(FolderLease::new(()));
+            };
+            let lease = services.leases.start_turn(root, checkouts).await;
+            // The project can have moved or got folders while this waited.
+            let now = services.project_checkouts(id).await.map_err(cause)?;
+            if now == found {
+                return Ok(lease);
             }
-            // The start says itself that it has no folder.
-            Ok(None) => FolderLease::new(()),
-            Err(error) => {
-                tracing::warn!(%error, project = %project_id, "could not read the folder of a project");
-                FolderLease::new(())
-            }
+            found = now;
         }
     }
 

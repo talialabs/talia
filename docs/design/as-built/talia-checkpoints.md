@@ -31,7 +31,8 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
   checkpoints go last. Only the last attempt tells the client.
   With files it first reserves the folder (`FolderLeases::undo` of the kernel,
   `talia-vcs`) until everything is recorded: no turn starts in it, above it or
-  below it, so nobody comes to it after `Isolation` looked.
+  below it, so nobody comes to it after `Isolation` looked. A rewind of the
+  conversation alone reserves only the folder itself.
 - `Isolation` (`isolation.rs`): files go back only in a worktree where no other
   thread works. Side chats that only answered and tasks that ended do not count.
 

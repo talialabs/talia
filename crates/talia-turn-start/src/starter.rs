@@ -175,7 +175,8 @@ impl Starter {
             return Ok(None);
         };
         let worktree = thread.worktree_path.as_ref().map(|path| path.as_str());
-        let lease = leases.start_turn(&thread.project_id, worktree).await;
+        let lease = leases.start_turn(&thread.project_id, worktree);
+        let lease = lease.await.map_err(Halt::Failed)?;
         Ok(Some((lease, folder_of(&thread))))
     }
 }
