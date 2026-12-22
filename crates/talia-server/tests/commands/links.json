@@ -18,7 +18,7 @@
   {"args": ["environment", "list"]},
   {"args": ["environment", "list", "--json"]},
   {"pair": "again"},
-  {"args": ["environment", "link", "--url", "http://127.0.0.1:2", "$peer", "--access", "read-only", "--pairing-code", "$again"]},
+  {"args": ["environment", "link", "--url", "http://127.0.0.1:2", "--url", "http://127.0.0.1:3", "$peer", "--access", "read-only", "--pairing-code", "$again"]},
   {"args": ["environment", "list", "--json"]},
   {"pair": "second"},
   {"args": ["environment", "link", "--from", "-"], "stdin": "# the fleet\n\n$peer $second\nhttp://somebody:secret@127.0.0.1:2/path?key=1 CODE\nonlyanaddress\nftp://files.invalid CODE more\n"},

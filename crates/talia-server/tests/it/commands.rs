@@ -13,6 +13,7 @@ use talia_store::{StateDir, Store};
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::process::Command;
 
+use crate::client::Client;
 use crate::first_turn::use_fake_claude;
 use crate::server::{Home, PATIENCE, Server, path};
 use crate::sign_in::{http, start};
@@ -299,9 +300,17 @@ struct Peer {
 }
 
 impl Peer {
+    async fn stop(mut self) {
+        self.server.take().expect("it runs").stop().await;
+    }
+
     async fn start() -> Self {
+        Self::called("Peer box").await
+    }
+
+    async fn called(label: &str) -> Self {
         let home = Home::new();
-        name(&home, "Peer box");
+        name(&home, label);
         let (server, _) = start(&home, "0").await;
         let server = Some(server);
         Self { home, server }
@@ -664,6 +673,204 @@ fn link_tokens(home: &Home) -> Vec<u32> {
         .collect()
 }
 
+/// The names the server gives the web app for its links.
+async fn link_names(client: &mut Client) -> Vec<String> {
+    let id = client.request("peerLinks.names", json!({})).await;
+    let exit = client.next(&id).await["exit"].take();
+    assert_eq!(exit["_tag"], "Success", "{exit}");
+    let links = exit["value"]["links"].as_array().expect("links");
+    links
+        .iter()
+        .map(|link| link["label"].as_str().expect("a label").to_owned())
+        .collect()
+}
+
+/// Links `peer` from `home` with a fresh code; the id of the link.
+async fn link_to(home: &Home, peer: &Peer) -> String {
+    let (address, code) = peer.pair().await;
+    let args = ["environment", "link", &address, "--pairing-code", &code];
+    let linked = talia(home, &args).await;
+    assert_eq!(linked.code, 0, "{}", linked.stderr);
+    let (_, rest) = linked.stdout.split_once('(').expect("an id");
+    rest.split_once(')').expect("an id").0.to_owned()
+}
+
+/// A data folder that a server ran on and no longer does.
+async fn served_once(home: &Home) {
+    let (server, _) = start(home, "0").await;
+    server.stop().await;
+}
+
+/// `routes` on a port of its own; the address.
+async fn listening(routes: axum::Router) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("a port");
+    let address = format!("http://{}", listener.local_addr().expect("an address"));
+    tokio::spawn(async move { axum::serve(listener, routes).await });
+    address
+}
+
+/// Sessions that are still good, of everyone.
+fn good_sessions(home: &Home) -> u32 {
+    let query = "SELECT COUNT(*) FROM auth_sessions WHERE revoked_at IS NULL";
+    database(home)
+        .query_row(query, [], |row| row.get(0))
+        .expect("the sessions")
+}
+
+#[tokio::test]
+async fn a_link_that_is_refused_or_broken_is_told_and_can_be_forgotten() {
+    let home = Home::new();
+    served_once(&home).await;
+    let peer = Peer::start().await;
+
+    // Nothing is made of a mistyped folder, and the code is not spent on it.
+    let missing = home.path().join("nowhere");
+    let base = missing.display().to_string();
+    let (address, code) = peer.pair().await;
+    let link = ["environment", "link", &address, "--pairing-code", &code];
+    for args in [
+        &link[..],
+        &["environment", "list"],
+        &["environment", "unlink", "x"],
+    ] {
+        let mut args = args.to_vec();
+        args.extend(["--base-dir", &base]);
+        let refused = run(command(&home, &home.project(), &args), "").await;
+        assert_eq!(refused.code, 1, "{}", refused.stdout);
+        let said = "Could not sign in to the server's data: there is no signing key in ";
+        assert!(refused.stderr.starts_with(said), "{}", refused.stderr);
+        assert!(!missing.exists());
+    }
+    let linked = talia(&home, &link).await;
+    assert_eq!(linked.code, 0, "{}", linked.stderr);
+
+    // An address does not move a link that is good.
+    let (address, code) = peer.pair().await;
+    let other = address.replace("127.0.0.1", "localhost");
+    let args = ["environment", "link", &other, "--pairing-code", &code];
+    let moved = talia(&home, &args).await;
+    let said = format!(
+        "\nERROR\n  {other} answers as Peer box, which is already linked at another address. If \
+         Peer box moved, forget that link first.\n"
+    );
+    assert_eq!((moved.code, moved.stderr), (1, said));
+
+    // One that answers as an environment that keeps no limits, and one that
+    // sends the question elsewhere. What it calls itself does not draw.
+    let route = "GET /.well-known/t3/environment";
+    let running = peer.server.as_ref().expect("it runs");
+    let mut old = http(running, route, None, None).await.body;
+    old["environmentId"] = "an-old-one".into();
+    old["label"] = "Old\u{1b}[2Jbox".into();
+    old["capabilities"] = json!({ "repositoryIdentity": true });
+    let old = listening(axum::Router::new().route(
+        "/.well-known/t3/environment",
+        axum::routing::get(move || std::future::ready(axum::Json(old.clone()))),
+    ))
+    .await;
+    let elsewhere = listening(axum::Router::new().route(
+        "/.well-known/t3/environment",
+        axum::routing::get(|| async { axum::response::Redirect::temporary("/elsewhere") }),
+    ))
+    .await;
+    let limits = "Old\u{fffd}[2Jbox runs a T3 Code version that cannot keep a linked agent's \
+                  limits. Update it, then link again.";
+    let not_one =
+        format!("{elsewhere} answered, but not as a T3 Code environment this version understands.");
+    for (address, said) in [(&old, limits), (&elsewhere, not_one.as_str())] {
+        let args = ["environment", "link", address, "--pairing-code", "CODE"];
+        let refused = talia(&home, &args).await;
+        let said = format!("\nERROR\n  {said}\n");
+        assert_eq!((refused.code, refused.stderr), (1, said));
+    }
+
+    let change = |sql: &str| {
+        let data = StateDir::new(home.state_dir()).database();
+        let done = Connection::open(data)
+            .expect("the database")
+            .execute(sql, []);
+        assert_eq!(done.expect("a change"), 1, "{sql}");
+    };
+    change("UPDATE peer_environment_links SET expires_at = '2000-01-01T00:00:00.000Z'");
+    let listed = talia(&home, &["environment", "list"]).await;
+    let line = "\n  expired, access approval-required, expires 2000-01-01T00:00:00.000Z\n";
+    assert!(listed.stdout.contains(line), "{}", listed.stdout);
+    let (_, rest) = listed.stdout.split_once('(').expect("an id");
+    let id = rest.split_once(')').expect("an id").0.to_owned();
+
+    // A row that cannot be read can still be forgotten, and its session ended.
+    change("UPDATE peer_environment_links SET access = 'something newer'");
+    let unlinked = talia(&home, &["environment", "unlink", &id]).await;
+    let forgot = format!("Forgot {id} and ended its session there.\n\n");
+    assert_eq!(unlinked.stdout, forgot, "{}", unlinked.stderr);
+    assert_eq!(link_tokens(&home), Vec::<u32>::new());
+
+    // A token that cannot be removed: the other one is asked to end it all the
+    // same, and the command says what stays.
+    let secrets = home.state_dir().join("secrets");
+    let mode = |mode: u32| {
+        let permissions = std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(&secrets, permissions).expect("the secrets");
+    };
+    let good = good_sessions(&peer.home);
+    let id = link_to(&home, &peer).await;
+    mode(0o500);
+    let stuck = talia(&home, &["environment", "unlink", &id]).await;
+    mode(0o700);
+    assert_eq!(stuck.code, 1, "{}", stuck.stdout);
+    let start =
+        format!("\nERROR\n  Forgot {id}, but the file with its token could not be removed: ");
+    let end = ". Its session there was ended.\n";
+    assert!(stuck.stderr.starts_with(&start), "{}", stuck.stderr);
+    assert!(stuck.stderr.ends_with(end), "{}", stuck.stderr);
+    assert_eq!(good_sessions(&peer.home), good);
+
+    // Saving fails after the other one accepted: its session is ended.
+    std::fs::remove_dir_all(&secrets).expect("the secrets");
+    std::fs::write(&secrets, "not a folder").expect("a file");
+    let good = good_sessions(&peer.home);
+    let (address, code) = peer.pair().await;
+    let args = ["environment", "link", &address, "--pairing-code", &code];
+    let failed = talia(&home, &args).await;
+    assert_eq!(failed.code, 1, "{}", failed.stdout);
+    let start = "\nERROR\n  Linked environments could not be read or saved here: ";
+    let end = ". The session on the other machine was ended.\n";
+    assert!(failed.stderr.starts_with(start), "{}", failed.stderr);
+    assert!(failed.stderr.ends_with(end), "{}", failed.stderr);
+    assert_eq!(good_sessions(&peer.home), good);
+    peer.stop().await;
+}
+
+#[tokio::test]
+async fn a_server_starts_while_a_link_waits_for_the_other_machine() {
+    let home = Home::new();
+    served_once(&home).await;
+    // What a killed server leaves.
+    let record = home.state_dir().join("server-runtime.json");
+    std::fs::write(&record, "{}").expect("a record");
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("a port");
+    let address = format!("http://{}", listener.local_addr().expect("an address"));
+    let base = home.base_dir().display().to_string();
+    let mut args = vec!["environment", "link", &address];
+    args.extend(["--pairing-code", "CODE", "--base-dir", &base]);
+    let mut waiting = command(&home, &home.project(), &args)
+        .spawn()
+        .expect("talia runs");
+    let _asked = tokio::time::timeout(PATIENCE, listener.accept())
+        .await
+        .expect("it asks")
+        .expect("a connection");
+    assert!(!record.exists());
+    let server = Server::start(&home).await;
+    server.stop().await;
+    waiting.kill().await.expect("it ends");
+}
+
 #[tokio::test]
 async fn link_commands_beside_a_server_print_what_upstreams_do() {
     let home = Home::new();
@@ -696,6 +903,20 @@ async fn link_commands_beside_a_server_print_what_upstreams_do() {
         itself.stderr,
         "\nERROR\n  That address is this environment.\n"
     );
+
+    // The server reads the rows and the tokens for each call, so it has a new
+    // link at once, and no removed one.
+    let issued = talia(&home, &["auth", "session", "issue", "--token-only"]).await;
+    assert_eq!(issued.code, 0, "{}", issued.stderr);
+    let mut client = Client::connect_bearer(&running.0, issued.stdout.trim()).await;
+    let peer = Peer::start().await;
+    let id = link_to(&home, &peer).await;
+    assert_eq!(link_names(&mut client).await, ["Peer box"]);
+    let unlinked = talia(&home, &["environment", "unlink", &id]).await;
+    assert_eq!(unlinked.code, 0, "{}", unlinked.stderr);
+    assert_eq!(link_names(&mut client).await, Vec::<String>::new());
+    drop(client);
+    peer.stop().await;
     running.0.stop().await;
 }
 
@@ -704,6 +925,8 @@ async fn link_commands_without_a_server_print_what_upstreams_do() {
     let home = Home::new();
     folders(&home);
     name(&home, "Home box");
+    // Upstream's commands make the data where there is none; talia's refuse.
+    served_once(&home).await;
     let mut peer = Peer::start().await;
     compare_with(
         &home,
@@ -714,15 +937,21 @@ async fn link_commands_without_a_server_print_what_upstreams_do() {
     )
     .await;
 
-    // The token is a file only its owner reads.
-    let mut peer = Peer::start().await;
+    // The token is a file only its owner reads, and a name that would draw on
+    // the terminal does not get to.
+    let mut peer = Peer::called("Peer\u{1b}[2Jbox").await;
     let (address, code) = peer.pair().await;
     let args = ["environment", "link", &address, "--pairing-code", &code];
     let linked = talia(&home, &args).await;
     assert_eq!(linked.code, 0, "{}", linked.stderr);
     assert!(!linked.stdout.contains(&code));
     assert_eq!(link_tokens(&home), vec![0o600]);
-    peer.server.take().expect("it runs").stop().await;
+    let listed = talia(&home, &["environment", "list"]).await;
+    for told in [linked.stdout, listed.stdout] {
+        assert!(told.contains("Peer\u{fffd}[2Jbox"), "{told:?}");
+        assert!(!told.contains('\u{1b}'), "{told:?}");
+    }
+    peer.stop().await;
 }
 
 #[tokio::test]

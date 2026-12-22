@@ -233,7 +233,7 @@ fn suggestion(wrong: &str, known: impl Iterator<Item = String>) -> String {
 }
 
 /// The flags that may be given more than once. Upstream takes each other once.
-const REPEATED: &[&str] = &["scope", "option", "track"];
+const REPEATED: &[&str] = &["scope", "option", "track", "url"];
 
 /// Effect's words for booleans.
 fn boolean(value: &str) -> Option<&'static str> {

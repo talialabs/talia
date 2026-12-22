@@ -6,7 +6,8 @@
 //! **Secrets**: a pairing code goes from the line, the file or stdin to
 //! `talia-peers` and nowhere else; nothing here prints or logs one, and a batch
 //! names an address by its origin only. **What deletes**: `unlink` removes the
-//! link's row and token (`talia-peers`, as the app's does).
+//! link's row and token (`talia-peers`, as the app's does). What the other
+//! environment said of itself goes through `plain` before a terminal sees it.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -16,14 +17,15 @@ use talia_contracts_rpc::{
     AuthMcpClientAccess as Access, EnvironmentId, PeerLinkCreateInput, PeerLinkErrorReason,
     PeerLinkSummary,
 };
-use talia_peers::{Failure as LinkFailure, PeerLinks};
+use talia_peers::{Failure as LinkFailure, PeerLinks, There};
 use talia_prims::js;
 use talia_store::{StateDir, Store};
 
+use crate::access_text::plain;
 use crate::failure::Failure;
 use crate::spec::Line;
 use crate::theme::read_settings;
-use crate::{Around, LocalError, server};
+use crate::{Around, LocalError, change, server};
 
 /// Pairings a batch opens at once.
 const BATCH_CONCURRENCY: usize = 4;
@@ -39,17 +41,32 @@ async fn open(line: &Line, around: &Around) -> Result<Open, Failure> {
     let base_dir = server::data_dir(around, line.get("base-dir"))?;
     let options = server::options(around, &base_dir);
     let state_dir = options.state_dir.clone();
+    let data = StateDir::new(&state_dir);
+    // A mistyped folder would be made, and the link kept where no server looks:
+    // this makes nothing, and says of such a folder what `talia auth` says.
+    if !data.database().exists() && !data.legacy_database().exists() {
+        server::sessions(around, &base_dir).await?;
+    }
     let cannot = |error: String| Failure::new(format!("Could not open the data: {error}"));
-    let beside = async || Store::beside(StateDir::new(&state_dir)).await;
-    let store = match server::running(&base_dir) {
-        Some(_) => beside().await.map_err(|error| cannot(error.to_string()))?,
-        None => match (around.data)(options.clone()).await {
-            Ok(store) => store,
+    // Without a server the data is brought up to date under its owner lock,
+    // which is given up again: what follows may wait minutes for another
+    // machine, and a server that starts meanwhile must get it.
+    let mut held = None;
+    if server::running(&base_dir).is_none() {
+        match (around.data)(options.clone()).await {
+            Ok(store) => {
+                // Whoever wrote a record is gone, as `change` has it.
+                let _ = std::fs::remove_file(change::record(&base_dir));
+                store.close().await;
+            }
             // A server that is still starting has no record yet.
-            Err(LocalError::Running(held)) => beside().await.map_err(|_| cannot(held))?,
+            Err(LocalError::Running(message)) => held = Some(message),
             Err(LocalError::Failed(error)) => return Err(cannot(error)),
-        },
-    };
+        }
+    }
+    let store = Store::beside(StateDir::new(&state_dir))
+        .await
+        .map_err(|error| cannot(held.unwrap_or_else(|| error.to_string())))?;
     let settings = read_settings(&state_dir.join("settings.json"));
     let name = settings.ok().and_then(|(_, settings)| {
         let name = settings.get("environmentName")?.as_str()?;
@@ -68,9 +85,29 @@ async fn open(line: &Line, around: &Around) -> Result<Open, Failure> {
     Ok(Open { links, store })
 }
 
+/// What a link failed of. Where upstream points to a server log, a command has
+/// none, so it says the cause, and what is left on the other machine.
+fn said(failure: &LinkFailure) -> String {
+    let Some(cause) = &failure.cause else {
+        return plain(&failure.message);
+    };
+    let there = match failure.there {
+        None => "",
+        Some(There::Ended) => " The session on the other machine was ended.",
+        Some(There::Left) => {
+            " A session is left on the other machine: revoke it in its Settings → Sharing & \
+             access."
+        }
+    };
+    format!(
+        "Linked environments could not be read or saved here: {}.{there}",
+        plain(cause.trim_end_matches('.'))
+    )
+}
+
 /// A refused or unreachable link, as upstream prints it.
 fn refused(failure: &LinkFailure) -> Failure {
-    Failure::new(format!("\nERROR\n  {}", failure.message))
+    Failure::new(format!("\nERROR\n  {}", said(failure)))
 }
 
 fn access(line: &Line) -> Result<Access, Failure> {
@@ -135,8 +172,8 @@ pub(crate) async fn link(line: &Line, around: &Around) -> Result<(), Failure> {
     let (link, _) = linked.map_err(|failure| refused(&failure))?;
     crate::print(&format!(
         "Linked {} ({}) with {} access, until {}.\n",
-        link.label,
-        link.environment_id.as_str(),
+        plain(&link.label),
+        plain(link.environment_id.as_str()),
         link.access.as_str(),
         link.expires_at
     ));
@@ -248,7 +285,7 @@ async fn link_batch(links: &PeerLinks, entries: &[Entry], access: Access) -> Res
         let name = entry.name();
         match links.link(&input, true).await {
             Ok((link, kept)) => {
-                let (label, id) = (&link.label, link.environment_id.as_str());
+                let (label, id) = (plain(&link.label), plain(link.environment_id.as_str()));
                 let text = if kept {
                     format!("{name}: already linked as {label} ({id}), left as it is")
                 } else {
@@ -258,7 +295,7 @@ async fn link_batch(links: &PeerLinks, entries: &[Entry], access: Access) -> Res
                 (true, text)
             }
             Err(failure) => {
-                let text = format!("{name}: {}: {}", kind(&failure), failure.message);
+                let text = format!("{name}: {}: {}", kind(&failure), said(&failure));
                 (false, text)
             }
         }
@@ -288,13 +325,13 @@ fn formatted(links: &[PeerLinkSummary]) -> String {
         return "No linked environments.\n".to_owned();
     }
     let entries = links.iter().map(|link| {
-        let urls: Vec<&str> = link.urls.iter().map(|url| url.as_str()).collect();
-        let error = link.last_error.as_ref();
+        let urls: Vec<String> = link.urls.iter().map(|url| plain(url.as_str())).collect();
+        let error = link.last_error.as_deref().map(plain);
         let error = error.map_or_else(String::new, |error| format!("\n  last error: {error}"));
         format!(
             "{} ({})\n  {}, access {}, expires {}\n  {}{error}",
-            link.label,
-            link.environment_id.as_str(),
+            plain(&link.label),
+            plain(link.environment_id.as_str()),
             link.status.as_str(),
             link.access.as_str(),
             link.expires_at,
@@ -329,8 +366,25 @@ pub(crate) async fn unlink(line: &Line, around: &Around) -> Result<(), Failure> 
     let open = open(line, around).await?;
     let done = open.links.unlink(&id).await;
     open.store.close().await;
-    let done = done.map_err(|failure| refused(&failure))?;
     let id = id.as_str();
+    let done = done.map_err(|failure| match (&failure.cause, failure.there) {
+        // The row is gone already, which "could not be saved" would not say.
+        (Some(cause), Some(there)) => {
+            let there = match there {
+                There::Ended => "Its session there was ended.",
+                There::Left => {
+                    "It did not answer, so revoke it in that environment's Sharing & access to \
+                     end its session there."
+                }
+            };
+            let cause = plain(cause.trim_end_matches('.'));
+            Failure::new(format!(
+                "\nERROR\n  Forgot {id}, but the file with its token could not be removed: \
+                 {cause}. {there}"
+            ))
+        }
+        _ => refused(&failure),
+    })?;
     crate::print(&match (done.removed, done.ended_there) {
         (false, _) => format!("No linked environment {id}.\n"),
         (true, Some(true)) => format!("Forgot {id} and ended its session there.\n"),

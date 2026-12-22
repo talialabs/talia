@@ -23,8 +23,8 @@ use talia_prims::{Clock, Random, timeout};
 use talia_settings::SecretFiles;
 use talia_store::Store;
 
-pub use failure::Failure;
 pub(crate) use failure::Reason;
+pub use failure::{Failure, There};
 pub(crate) use pairing::For;
 use rows::Stored;
 
@@ -297,6 +297,8 @@ impl PeerLinks {
                     reason: Reason::Unreachable,
                     message: format!("{origin} answered as another environment, {label}."),
                     answered_as: Some(label),
+                    cause: None,
+                    there: None,
                 });
             }
             Ok((origin, peer))
@@ -331,6 +333,8 @@ impl PeerLinks {
                     messages.join(" ")
                 ),
                 answered_as: failures.iter().find_map(|one| one.answered_as.clone()),
+                cause: None,
+                there: None,
             }
         })
     }
@@ -450,27 +454,20 @@ impl PeerLinks {
         self.0.random.fill(&mut bytes);
         let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
         let secret = format!("peer-link-{hex}");
-        let name = secret.clone();
-        self.secrets(move |files| files.set(&name, token.as_bytes()))
-            .await?
-            .map_err(Failure::storage)?;
         let environment = link.environment_id.clone();
         let stored = Stored {
-            link,
+            link: link.clone(),
             secret: secret.clone(),
         };
-        let replaced = self
-            .write(move |conn| {
-                let before = rows::one(conn, stored.link.environment_id.as_str())?;
-                rows::upsert(conn, &stored)?;
-                Ok(before)
-            })
-            .await;
-        let replaced = match replaced {
+        let replaced = match self.keep(stored, &token).await {
             Ok(replaced) => replaced,
-            Err(failure) => {
+            Err(mut failure) => {
                 // No row names it, so nothing would ever remove it.
                 let _ = self.forget_token(&secret).await;
+                // And the other one has a session whose token is nowhere.
+                let urls = link.urls.iter().map(|url| url.as_str());
+                let ended = self.end_there(&environment, urls, &token).await;
+                failure.there = Some(There::of(ended));
                 return Err(failure);
             }
         };
@@ -478,17 +475,37 @@ impl PeerLinks {
             let token = self.token(&before.secret).await.ok().flatten();
             let _ = self.forget_token(&before.secret).await;
             if let Some(token) = token {
-                self.end_there(&environment, &before.link, &token).await;
+                let urls = before.link.urls.iter().map(|url| url.as_str());
+                self.end_there(&environment, urls, &token).await;
             }
         }
         Ok(())
     }
 
+    /// The token's file, then the row that names it. Returns the row that was
+    /// there before.
+    async fn keep(&self, stored: Stored, token: &str) -> Result<Option<Stored>, Failure> {
+        let (name, token) = (stored.secret.clone(), token.to_owned());
+        self.secrets(move |files| files.set(&name, token.as_bytes()))
+            .await?
+            .map_err(Failure::storage)?;
+        self.write(move |conn| {
+            let before = rows::one(conn, stored.link.environment_id.as_str())?;
+            rows::upsert(conn, &stored)?;
+            Ok(before)
+        })
+        .await
+    }
+
     /// Asks the other environment to end the session of a token. Best effort:
     /// one that is gone lets it expire.
-    async fn end_there(&self, environment: &EnvironmentId, link: &PeerLink, token: &str) -> bool {
-        let attempts = link.urls.iter().map(async |url| {
-            let url = url.as_str();
+    async fn end_there(
+        &self,
+        environment: &EnvironmentId,
+        urls: impl Iterator<Item = &str>,
+        token: &str,
+    ) -> bool {
+        let attempts = urls.map(async |url| {
             // An address can change hands; only the linked one sees the token.
             self.answers_as(url, environment).await?;
             let form = Body::Form(vec![("token", token.to_owned())]);
@@ -578,19 +595,21 @@ impl PeerLinks {
     ) -> Result<PeerLinkRemoveResult, Failure> {
         let id = environment.clone();
         let removed = self
-            .write(move |conn| {
-                let stored = rows::one(conn, id.as_str())?;
-                rows::delete(conn, id.as_str())?;
-                Ok(stored)
-            })
+            .write(move |conn| rows::remove(conn, id.as_str()))
             .await?;
         let mut ended = false;
-        if let Some(stored) = &removed {
+        if let Some(removed) = &removed {
             // One that cannot be read is still removed.
-            let token = self.token(&stored.secret).await.ok().flatten();
-            self.forget_token(&stored.secret).await?;
+            let token = self.token(&removed.secret).await.ok().flatten();
+            let forgotten = self.forget_token(&removed.secret).await;
             if let Some(token) = token {
-                ended = self.end_there(environment, &stored.link, &token).await;
+                let urls = removed.urls.iter().map(String::as_str);
+                ended = self.end_there(environment, urls, &token).await;
+            }
+            // The row is gone either way, so no second try would ask there.
+            if let Err(mut failure) = forgotten {
+                failure.there = Some(There::of(ended));
+                return Err(failure);
             }
         }
         Ok(PeerLinkRemoveResult {

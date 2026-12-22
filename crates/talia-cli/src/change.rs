@@ -135,7 +135,7 @@ async fn in_process(
     })
 }
 
-fn record(base_dir: &Path) -> PathBuf {
+pub(crate) fn record(base_dir: &Path) -> PathBuf {
     base_dir.join("userdata/server-runtime.json")
 }
 
