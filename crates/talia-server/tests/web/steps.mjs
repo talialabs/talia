@@ -1076,6 +1076,8 @@ async function claudeLogin(walk) {
   const button = (name) => setup.getByRole("button", { name, exact: true });
   const signedInAs = async (email) => {
     await setup.getByText("Signed in as").waitFor({ timeout: 30_000 });
+    // The list of providers follows a moment later, and another address is hidden again.
+    await settle();
     await button("Toggle account email visibility").click();
     await setup.getByText(email).waitFor();
   };
@@ -1100,7 +1102,6 @@ async function claudeLogin(walk) {
   await page.getByLabel("Paste the code").fill("good-ada");
   await button("Continue").click();
   await signedInAs("ada@localhost");
-  await settle();
   await shoot("claude-login-changed");
 
   await button("Sign out").click();
