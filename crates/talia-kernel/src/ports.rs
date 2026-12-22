@@ -126,6 +126,23 @@ pub trait SettingsReader: Send + Sync {
     }
 }
 
+/// What this server's data has in common with another server that it was
+/// imported from (`talia import`) and that may still run on this machine: the
+/// same threads go on there, with the same worktrees and the same sessions of
+/// the agents' programs. Whoever would write to one of these, remove it or run
+/// a script that does (such as a project's settle script) asks first. Always
+/// `wants`: without it nothing is shared. `talia-import`.
+pub trait ImportedWork: Send + Sync {
+    /// The thread was imported; the other server has it too.
+    fn has_thread(&self, thread_id: &ThreadId) -> bool;
+    /// The other server resumes this session of an agent's program, so nothing
+    /// may be added to it.
+    fn has_native_session(&self, native_id: &str) -> bool;
+    /// Removing or moving this folder would take one along that the other
+    /// server uses.
+    fn has_folder(&self, folder: &std::path::Path) -> bool;
+}
+
 /// Project folders. `talia-projects`.
 #[async_trait]
 pub trait ProjectFolders: Send + Sync {

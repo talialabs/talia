@@ -1,0 +1,168 @@
+{
+ "setup": [
+  "git init -q --bare repo.git && git init -q repo && cd repo && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin \"$PWD/../repo.git\" && git push -qu origin main && git remote set-head origin main",
+  "git init -q fresh && printf 'x\\n' > fresh/x.txt",
+  "git init -q --bare detached.git && git init -q detached && cd detached && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git remote add origin \"$PWD/../detached.git\" && git push -qu origin main && git remote set-head origin main && git switch -q --detach && printf 'd\\n' >> a.txt",
+  "git init -q taken && cd taken && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git branch feature/add-search && git branch feature/add-search-2 && printf 'w\\n' > w.txt"
+ ],
+ "steps": [
+  {
+   "sh": "cd repo && printf 'b\\n' >> a.txt"
+  },
+  {
+   "run": {
+    "actionId": "a15",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "featureBranch": true,
+    "commitMessage": "Add the Search box!\n\nWith a body"
+   }
+  },
+  {
+   "show": "cd repo && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "sh": "cd repo && git switch -q main && printf 'c\\n' >> a.txt"
+  },
+  {
+   "run": {
+    "actionId": "a16",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "featureBranch": true,
+    "commitMessage": "Add the Search box!"
+   }
+  },
+  {
+   "show": "cd repo && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "show": "git -C repo.git log --all --format='%H %s%d' --topo-order"
+  },
+  {
+   "run": {
+    "actionId": "a17",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "featureBranch": true,
+    "commitMessage": "Nothing"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a18",
+    "cwd": "$ROOT/repo",
+    "action": "push",
+    "featureBranch": true
+   }
+  },
+  {
+   "sh": "cd repo && printf 'z\\n' > z.txt"
+  },
+  {
+   "run": {
+    "actionId": "a19",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "featureBranch": true,
+    "commitMessage": "fix: a thing",
+    "expectedBranch": "main"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a20",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "featureBranch": false,
+    "commitMessage": "On the new branch"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a21",
+    "cwd": "$ROOT/fresh",
+    "action": "commit",
+    "featureBranch": true,
+    "commitMessage": "First things"
+   }
+  },
+  {
+   "show": "cd fresh && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "run": {
+    "actionId": "a22",
+    "cwd": "$ROOT/taken",
+    "action": "commit",
+    "featureBranch": true,
+    "commitMessage": "Add search",
+    "filePaths": [
+     "w.txt"
+    ]
+   }
+  },
+  {
+   "show": "cd taken && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "run": {
+    "actionId": "a23",
+    "cwd": "$ROOT/detached",
+    "action": "push"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a24",
+    "cwd": "$ROOT/detached",
+    "action": "commit_push",
+    "commitMessage": "Detached"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a25",
+    "cwd": "$ROOT/detached",
+    "action": "create_pr"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a26",
+    "cwd": "$ROOT/detached",
+    "action": "commit_push_pr",
+    "commitMessage": "Detached"
+   }
+  },
+  {
+   "run": {
+    "actionId": "a27",
+    "cwd": "$ROOT/detached",
+    "action": "commit",
+    "commitMessage": "Detached work"
+   }
+  },
+  {
+   "show": "cd detached && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "sh": "cd detached && printf 'e\\n' >> a.txt"
+  },
+  {
+   "run": {
+    "actionId": "a28",
+    "cwd": "$ROOT/detached",
+    "action": "commit_push",
+    "featureBranch": true,
+    "commitMessage": "Keep the detached work"
+   }
+  },
+  {
+   "show": "cd detached && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "show": "git -C detached.git log --all --format='%H %s%d' --topo-order"
+  }
+ ]
+}

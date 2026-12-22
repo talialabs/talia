@@ -22,13 +22,13 @@ talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
 talia-rules = { path = "../talia-rules" }
 thiserror.workspace = true
+tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
 serde.workspace = true
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
-tokio.workspace = true
 
 [[test]]
 name = "it"

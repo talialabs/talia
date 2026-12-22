@@ -133,7 +133,7 @@ pub(crate) fn open(
     }))?;
     let files = Arc::new(Files::new(
         Arc::clone(&adapter.instance),
-        input.thread_id.as_str(),
+        &adapter.host.task_list(&input.thread_id),
     ));
     let events = ClaudeEvents::new(Config {
         instance_id: adapter.id.clone(),

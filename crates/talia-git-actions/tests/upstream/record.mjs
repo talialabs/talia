@@ -7,11 +7,16 @@
 //   {"var": "$NAME", "sh": line}          and what it printed, for later steps
 //   {"call": method, "payload": {}}       the exit, as on the wire
 //   {"call": ..., "save": {"$NAME": "completionToken"}}  keeps part of the value
+//   {"run": payload}                      git.runStackedAction: what it streamed
+//                                         and how it ended
+//   {"show": line}                        something done in a terminal whose
+//                                         output is kept
 //   {"project": id, "folder", "tracked"}  a project in $ROOT/folder
 //   {"thread": id, "project", "worktree"} an idle thread, titled by its id
 // `$ROOT` stands for the case's folder everywhere and `$BASE` for the server's
 // base directory. `generatedAt` and `completionToken` read `some`, as they
-// differ each time, and a long string is its length and digest.
+// differ each time, and a long string is its length and digest. How long a hook
+// took reads `some` too.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -29,7 +34,10 @@ const replaced = (value, from, to) => JSON.parse(JSON.stringify(value).replaceAl
 const settled = (value) =>
   JSON.parse(
     JSON.stringify(value, (key, inner) =>
-      (key === "generatedAt" || key === "completionToken") && typeof inner === "string" ? "some" : inner,
+      ((key === "generatedAt" || key === "completionToken") && typeof inner === "string") ||
+      (key === "durationMs" && typeof inner === "number")
+        ? "some"
+        : inner,
     ),
   );
 
@@ -87,6 +95,14 @@ async function record(name) {
       } else if (step.sh) {
         sh(step.sh);
         answers.push(null);
+      } else if (step.show) {
+        answers.push(sh(step.show));
+      } else if (step.run) {
+        const stream = await client.subscribe("git.runStackedAction", step.run);
+        await stream.waitFor(() => false, 60_000);
+        const { items, exit, clientError } = await stream.close({ quietMs: 0, maxMs: 0 });
+        if (!exit || clientError) throw new Error(`git.runStackedAction: ${clientError ?? "no end"}`);
+        answers.push(settled({ items, exit }));
       } else if (step.thread) {
         await made("orchestration.dispatchCommand", {
           type: "thread.create",

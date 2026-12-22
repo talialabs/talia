@@ -1,0 +1,935 @@
+[
+ null,
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a1",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a1",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a1",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main 40df551] Add notes."
+   },
+   {
+    "actionId": "a1",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "4 files changed, 3 insertions(+), 1 deletion(-)"
+   },
+   {
+    "actionId": "a1",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "delete mode 100644 gone.txt"
+   },
+   {
+    "actionId": "a1",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 new.txt"
+   },
+   {
+    "actionId": "a1",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 s.txt"
+   },
+   {
+    "actionId": "a1",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "40df5519872088bc79dea02d428748bf07918444",
+      "subject": "Add notes."
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 40df551",
+      "description": "Add notes.",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/main\n40df5519872088bc79dea02d428748bf07918444 Add notes. (HEAD -> main)\n    indented code\nand text\n\na435d5accb138614189c8fa332e7459fa6f81251 More\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start\n\n",
+ {
+  "items": [
+   {
+    "actionId": "a2",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a2",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a2",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "skipped_no_changes"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Done",
+      "cta": {
+       "kind": "none"
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a3",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a3",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Generating commit message..."
+   },
+   {
+    "actionId": "a3",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "skipped_no_changes"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Done",
+      "cta": {
+       "kind": "none"
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a4",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a4",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a4",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main 397e633] xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx."
+   },
+   {
+    "actionId": "a4",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "a4",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "397e633d28d9176c9d700582848d7d1560723bee",
+      "subject": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx."
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 397e633",
+      "description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/main\n397e633d28d9176c9d700582848d7d1560723bee xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx. (HEAD -> main)\n\n40df5519872088bc79dea02d428748bf07918444 Add notes.\n    indented code\nand text\n\na435d5accb138614189c8fa332e7459fa6f81251 More\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start\n\n",
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a5",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a5",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a5",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main 0b4b8c6b03782483c58d8a2bf86b5a7a70ca6784] Pick a few"
+   },
+   {
+    "actionId": "a5",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "4 files changed, 2 insertions(+), 1 deletion(-)"
+   },
+   {
+    "actionId": "a5",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 forced.log"
+   },
+   {
+    "actionId": "a5",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "delete mode 100644 gone.txt"
+   },
+   {
+    "actionId": "a5",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "rename old.txt => renamed.txt (100%)"
+   },
+   {
+    "actionId": "a5",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "0b4b8c6b03782483c58d8a2bf86b5a7a70ca6784",
+      "subject": "Pick a few"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 0b4b8c6",
+      "description": "Pick a few",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/main\n0b4b8c6b03782483c58d8a2bf86b5a7a70ca6784 Pick a few (HEAD -> main)\n\ncc1db07995fb0b88bd0dfdb4227fb736c7335f5d More\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start\n\nA  other.txt\n M sub/s.txt\n?? loose.txt\n?? new.txt\n",
+ "100644 397b4a7624e35fa60563a9c03b1213d93f7b6546 0\t.gitignore\n100644 422c2b7ab3b3c668038da977e4e93a5fc623169c 0\ta.txt\n100644 4d8aad6a484bc3f4c7814fa4334c659e190fab1d 0\tforced.log\n100644 e45c9c2666d44e0327c1f9c239a74c508336053e 0\tother.txt\n100644 631f5c103010e85c04416016ee0bb37d1ce82528 0\trenamed.txt\n100644 b4785957bc986dc39c629de9fac9df46972c00fc 0\tsub/s.txt\nA  other.txt\n M sub/s.txt\n?? loose.txt\n?? new.txt\n",
+ {
+  "items": [
+   {
+    "actionId": "a6",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a6",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a6",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "skipped_no_changes"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Done",
+      "cta": {
+       "kind": "none"
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a7",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a7",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a7",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "kind": "action_failed",
+    "phase": "commit",
+    "message": "Git command failed in GitVcsDriver.commit.addSelected ($ROOT/picked): Git command exited with a non-zero status."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitCommandError",
+      "operation": "GitVcsDriver.commit.addSelected",
+      "command": "git",
+      "cwd": "$ROOT/picked",
+      "argumentCount": 8,
+      "exitCode": 128,
+      "stdoutLength": 0,
+      "stderrLength": 68,
+      "detail": "Git command exited with a non-zero status."
+     }
+    }
+   ]
+  }
+ },
+ "100644 397b4a7624e35fa60563a9c03b1213d93f7b6546 0\t.gitignore\n100644 422c2b7ab3b3c668038da977e4e93a5fc623169c 0\ta.txt\n100644 4d8aad6a484bc3f4c7814fa4334c659e190fab1d 0\tforced.log\n100644 e45c9c2666d44e0327c1f9c239a74c508336053e 0\tother.txt\n100644 631f5c103010e85c04416016ee0bb37d1ce82528 0\trenamed.txt\n100644 b4785957bc986dc39c629de9fac9df46972c00fc 0\tsub/s.txt\nA  other.txt\n M sub/s.txt\n?? loose.txt\n?? new.txt\n",
+ {
+  "items": [
+   {
+    "actionId": "a8",
+    "cwd": "$ROOT/picked/sub",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a8",
+    "cwd": "$ROOT/picked/sub",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a8",
+    "cwd": "$ROOT/picked/sub",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main 1774fc30ac84492f625cc2331533c5661c779e60] From a folder below"
+   },
+   {
+    "actionId": "a8",
+    "cwd": "$ROOT/picked/sub",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "2 files changed, 2 insertions(+)"
+   },
+   {
+    "actionId": "a8",
+    "cwd": "$ROOT/picked/sub",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 new.txt"
+   },
+   {
+    "actionId": "a8",
+    "cwd": "$ROOT/picked/sub",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "1774fc30ac84492f625cc2331533c5661c779e60",
+      "subject": "From a folder below"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 1774fc3",
+      "description": "From a folder below",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/main\n1774fc30ac84492f625cc2331533c5661c779e60 From a folder below (HEAD -> main)\n\n0b4b8c6b03782483c58d8a2bf86b5a7a70ca6784 Pick a few\n\ncc1db07995fb0b88bd0dfdb4227fb736c7335f5d More\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start\n\nA  other.txt\n?? loose.txt\n",
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a9",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a9",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a9",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main 20bd492591df5e69971bbc9756270447c32df36f] Odd names"
+   },
+   {
+    "actionId": "a9",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "2 files changed, 2 insertions(+)"
+   },
+   {
+    "actionId": "a9",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 :(top)x"
+   },
+   {
+    "actionId": "a9",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a*.txt"
+   },
+   {
+    "actionId": "a9",
+    "cwd": "$ROOT/picked",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "20bd492591df5e69971bbc9756270447c32df36f",
+      "subject": "Odd names"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 20bd492",
+      "description": "Odd names",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/main\n20bd492591df5e69971bbc9756270447c32df36f Odd names (HEAD -> main)\n\n1774fc30ac84492f625cc2331533c5661c779e60 From a folder below\n\n0b4b8c6b03782483c58d8a2bf86b5a7a70ca6784 Pick a few\n\ncc1db07995fb0b88bd0dfdb4227fb736c7335f5d More\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start\n\n M a.txt\nA  other.txt\n?? loose.txt\n",
+ {
+  "items": [
+   {
+    "actionId": "a10",
+    "cwd": "$ROOT/fresh",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a10",
+    "cwd": "$ROOT/fresh",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a10",
+    "cwd": "$ROOT/fresh",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main (root-commit) daa5474c0706113b5e98a7f41213141a5e77abb0] First"
+   },
+   {
+    "actionId": "a10",
+    "cwd": "$ROOT/fresh",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "a10",
+    "cwd": "$ROOT/fresh",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 x.txt"
+   },
+   {
+    "actionId": "a10",
+    "cwd": "$ROOT/fresh",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "daa5474c0706113b5e98a7f41213141a5e77abb0",
+      "subject": "First"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed daa5474",
+      "description": "First",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/main\ndaa5474c0706113b5e98a7f41213141a5e77abb0 First (HEAD -> main)\n\n",
+ {
+  "items": [],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitManagerError",
+      "operation": "GitWorkflowService.runStackedAction",
+      "cwd": "$ROOT/plain",
+      "detail": "Failed to resolve the VCS driver for this Git workflow.",
+      "cause": {
+       "name": "VcsUnsupportedOperationError",
+       "message": "VCS operation is unsupported for unknown in VcsDriverRegistry.resolve: No supported VCS repository was detected at $ROOT/plain."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "items": [],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitManagerError",
+      "operation": "GitWorkflowService.runStackedAction",
+      "cwd": "$ROOT/nowhere",
+      "detail": "Failed to resolve the VCS driver for this Git workflow.",
+      "cause": {
+       "name": "VcsUnsupportedOperationError",
+       "message": "VCS operation is unsupported for unknown in VcsDriverRegistry.resolve: No supported VCS repository was detected at $ROOT/nowhere."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a13",
+    "cwd": "$ROOT/moved",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a13",
+    "cwd": "$ROOT/moved",
+    "action": "commit",
+    "kind": "action_failed",
+    "phase": null,
+    "message": "Git manager failed in runStackedAction: other is no longer checked out at $ROOT/moved. Nothing was changed."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitManagerError",
+      "operation": "runStackedAction",
+      "cwd": "$ROOT/moved",
+      "detail": "other is no longer checked out at $ROOT/moved. Nothing was changed."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a14",
+    "cwd": "$ROOT/moved",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a14",
+    "cwd": "$ROOT/moved",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a14",
+    "cwd": "$ROOT/moved",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main cbfb2df] On main"
+   },
+   {
+    "actionId": "a14",
+    "cwd": "$ROOT/moved",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "a14",
+    "cwd": "$ROOT/moved",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 w.txt"
+   },
+   {
+    "actionId": "a14",
+    "cwd": "$ROOT/moved",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "cbfb2df956daa953e4f13bfc6d3c0f8fdc1961e0",
+      "subject": "On main"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed cbfb2df",
+      "description": "On main",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/main\ncbfb2df956daa953e4f13bfc6d3c0f8fdc1961e0 On main (HEAD -> main)\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (other)\n\n"
+]

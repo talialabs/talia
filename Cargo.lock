@@ -2674,6 +2674,7 @@ name = "talia-git"
 version = "0.0.0"
 dependencies = [
  "base64",
+ "futures-util",
  "icu_normalizer",
  "regex",
  "ring",
@@ -2699,6 +2700,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "regex",
  "serde",
  "serde_json",
  "sha2",
@@ -2710,9 +2712,36 @@ dependencies = [
  "talia-kernel",
  "talia-prims",
  "talia-store",
+ "talia-vcs",
  "tempfile",
  "tokio",
  "tokio-util",
+ "tracing",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "talia-import"
+version = "0.0.0"
+dependencies = [
+ "rustix",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-log",
+ "talia-model",
+ "talia-prims",
+ "talia-reads",
+ "talia-recovery",
+ "talia-rules",
+ "talia-schema",
+ "talia-store",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
  "tracing",
 ]
 
@@ -2954,6 +2983,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
+ "futures-util",
  "http-body-util",
  "hyper",
  "hyper-rustls",
@@ -2966,9 +2996,12 @@ dependencies = [
  "serde_json",
  "sha2",
  "talia-app",
+ "talia-contracts",
  "talia-contracts-rpc",
+ "talia-fold",
  "talia-git",
  "talia-kernel",
+ "talia-model",
  "talia-prims",
  "talia-vcs",
  "tempfile",
@@ -3129,6 +3162,7 @@ dependencies = [
  "async-trait",
  "icu_normalizer",
  "icu_properties",
+ "pulldown-cmark",
  "regress",
  "serde",
  "serde_json",
@@ -3138,7 +3172,9 @@ dependencies = [
  "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-rules",
  "talia-store",
+ "talia-timeline",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
