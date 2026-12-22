@@ -4354,11 +4354,16 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "base64",
+ "flate2",
  "futures-util",
+ "serde",
  "serde_json",
  "talia-app",
  "talia-contracts",
  "talia-contracts-rpc",
+ "talia-git",
+ "talia-json",
  "talia-kernel",
  "talia-model",
  "talia-prims",
@@ -4369,6 +4374,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
