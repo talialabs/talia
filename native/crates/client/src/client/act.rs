@@ -146,6 +146,10 @@ impl Worker {
                 Ok(())
             }
             Action::RetryNow => Ok(()),
+            Action::Fetch { number, path } => {
+                self.get(number, path);
+                Ok(())
+            }
             Action::Call { number, call } => {
                 let call = call.ready();
                 let mut command = Command {

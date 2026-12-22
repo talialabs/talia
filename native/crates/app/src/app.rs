@@ -486,6 +486,7 @@ impl Main {
     pub fn show_at_once(&mut self, view: View) {
         self.view = view;
         self.settle_requests();
+        self.load_pictures();
         self.refold();
     }
 
@@ -512,6 +513,7 @@ impl Main {
             Event::Failed { reason } => self.notice = Some(reason),
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
+            Event::Fetched { number, bytes } => self.fetched(number, bytes),
             Event::NotAnswered {
                 thread,
                 request,

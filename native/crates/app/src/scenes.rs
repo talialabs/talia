@@ -66,6 +66,8 @@ pub const ALL: &[(&str, Scene)] = &[
     ("stopped", stopped),
     ("run-failed", |app| run_failed(app, false)),
     ("run-failed-dark", |app| run_failed(app, true)),
+    ("sent-pictures", |app| sent_pictures(app, false)),
+    ("sent-pictures-dark", |app| sent_pictures(app, true)),
     ("output", |app| output(app, false)),
     ("output-dark", |app| output(app, true)),
     ("approval", |app| approval(app, false)),
@@ -527,6 +529,85 @@ fn output(app: &mut App, dark: bool) {
         ],
     );
     open(app, &["group:failed", "failed", "long", "call"]);
+}
+
+/// Messages that carried pictures and a file: one picture keeps its shape, several share one.
+fn sent_pictures(app: &mut App, dark: bool) {
+    let picture = |id: &str, name: &str| {
+        serde_json::json!({"type": "image", "id": id, "name": name, "mimeType": "image/png",
+            "sizeBytes": 20_000})
+    };
+    let sent = |id: &str, run: &str, words: &str, attachments: Vec<serde_json::Value>| {
+        let kind = Kind::User {
+            text: words.into(),
+            attachments,
+            context: serde_json::Value::Null,
+            retried: false,
+        };
+        item(id, run, Status::Done, kind)
+    };
+    let log = serde_json::json!({"type": "file", "id": "log", "name": "tide-log.csv",
+        "mimeType": "text/csv", "sizeBytes": 48_200});
+    let items = vec![
+        sent(
+            "ask",
+            "r1",
+            "The lamp's shadow falls on the chart. Can you see why?",
+            vec![picture("chart", "chart.png")],
+        ),
+        answer(
+            "first-words",
+            "r1",
+            "The lamp is drawn after the chart, so it covers it.",
+        ),
+        sent(
+            "more",
+            "r2",
+            "",
+            vec![
+                picture("north", "north.png"),
+                picture("south", "south.png"),
+                picture("quay", "quay.png"),
+            ],
+        ),
+        answer("second-words", "r2", "All three show the same shadow."),
+        sent("file", "r3", "And this is last year's log.", vec![log]),
+        answer("third-words", "r3", "I'll read it."),
+    ];
+    let runs = [
+        ("r1", RunStatus::Completed),
+        ("r2", RunStatus::Completed),
+        ("r3", RunStatus::Completed),
+    ];
+    show(app, dark, thread_of(items, &runs));
+    if let Some(main) = app.main_mut() {
+        for (id, width, height, hue) in [
+            ("chart", 720, 440, 200),
+            ("north", 320, 320, 20),
+            ("south", 320, 240, 120),
+            ("quay", 240, 320, 270),
+        ] {
+            main.keep_picture(id.into(), invented(width, height, hue));
+        }
+    }
+}
+
+/// A picture nobody took: stripes of one hue.
+fn invented(width: u32, height: u32, hue: u16) -> Option<Vec<u8>> {
+    let (red, green, blue) = match hue {
+        0..90 => (200, 140, 90),
+        90..180 => (90, 160, 120),
+        180..240 => (90, 130, 180),
+        _ => (140, 110, 170),
+    };
+    let rgba: Vec<u8> = (0..height)
+        .flat_map(|y| (0..width).map(move |x| (x + y) / 40 % 2 == 0))
+        .flat_map(|light| {
+            let add = if light { 40 } else { 0 };
+            [red + add, green + add, blue + add, 255]
+        })
+        .collect();
+    rune::image::encode_png_rgba8(width, height, &rgba).ok()
 }
 
 /// A run that could not go on, with what says so over the message field.
