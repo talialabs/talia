@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { connect, createServer } from "node:net";
+import { networkInterfaces } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
@@ -127,6 +128,7 @@ const LOOKS = {
     expandAbove: (page) => page.locator("[data-expand-button]").first().click(),
     /** The folder, in the editor of the server's machine. */
     openInEditor: (page) => page.getByRole("button", { name: "Open in VS Code" }).first().click(),
+    chooseEditor: (page) => page.getByRole("button", { name: "Choose editor" }).first().click(),
     /** What a settings page shows: the settings are a page of their own. */
     settingsShown: (page) => page.locator("body"),
     /** An issue's page has the box for a comment at its end. */
@@ -196,6 +198,11 @@ const LOOKS = {
     signedIn: (page) => LOOKS.redesign.signInPart(page).getByRole("button", { name: "Done" }).click({ timeout: 30_000 }),
     /** The panel does not show the button for a new thread; the shortcut works there. */
     openInEditor: (page) => page.keyboard.press("ControlOrMeta+o"),
+    /** The editors of another machine are in the menu of its row in the thread's card. */
+    chooseEditor: async (page) => {
+      await page.getByRole("button", { name: "network machine" }).first().click();
+      await page.getByRole("menuitem", { name: "Open in…" }).click();
+    },
     /** The settings are a dialog over the thread, whose card may still be loading behind it. */
     settingsShown: (page) => page.locator('[role="dialog"], [role="alertdialog"]'),
     /** The box for a comment on an issue opens from a button that floats over its page. */
@@ -660,6 +667,50 @@ async function attachedDocument(walk) {
   const [, text] = / \(text extracted to: (.+)\)\]$/.exec(prompt ?? "") ?? [];
   assert.ok(text, `the agent is told where the text is: ${prompt}`);
   assert.equal(readFileSync(text, "utf8"), "Hello from a document");
+}
+
+/** This machine is one network with the server, so a file past the usual cap of 50 MB goes. */
+async function largeDocument(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  await newThread(walk);
+  const path = join(sandbox.tmp, "large.bin");
+  const size = 50 * 1024 * 1024 + 1;
+  writeFileSync(path, Buffer.alloc(size, 7));
+  await page.locator("input[type=file]").first().setInputFiles(path);
+  await settle(1500);
+  await shoot("large-attached");
+  const asked = "Keep this large file.";
+  await send(page, asked);
+  await said(page, HELLO).waitFor({ timeout: 60_000 });
+  await settle();
+  await shoot("large-sent");
+  const attachments = join(sandbox.base, "userdata", "attachments");
+  const stored = readdirSync(attachments).filter((name) => statSync(join(attachments, name)).size === size);
+  assert.ok(stored.length > 0, `the file is kept: ${readdirSync(attachments)}`);
+  rmSync(path);
+}
+
+/** A theme published beside the server brings its background image. */
+async function themeBackground(walk) {
+  const { page, sandbox, origin, settle, shoot } = walk;
+  const themes = join(sandbox.base, "userdata", "themes");
+  const colors = { background: "#1d2433" };
+  const variants = { light: { background: "#f4f1ea" }, dark: colors };
+  const theme = { version: 1, name: "Shop", appearance: "dark", canvas: "#1d2433", accent: "#e8913a", variants };
+  mkdirSync(themes, { recursive: true });
+  writeFileSync(join(themes, "shop.png"), PICTURE);
+  writeFileSync(join(themes, "shop.json"), JSON.stringify(theme));
+  await page.goto(`${origin}/settings/appearance`);
+  await page.locator('[data-theme-library-card="shop"]').click();
+  const image = () =>
+    page.evaluate(() => document.documentElement.style.getPropertyValue("--theme-background-image"));
+  await waitUntil(async () => (await image()).startsWith('url("blob:'), "the theme's background is shown");
+  await settle();
+  await shoot("theme-background");
+  rmSync(join(themes, "shop.json"));
+  rmSync(join(themes, "shop.png"));
+  await waitUntil(async () => (await image()) === "", "the theme is gone again");
+  await page.goto(origin);
 }
 
 /** A file of the project is found by its name and named in the message. */
@@ -5626,6 +5677,80 @@ async function textGenerator(walk) {
   }
 }
 
+/** An address of this machine that another on its network would use, or nothing. */
+function lanAddress() {
+  const virtual = /^(docker|br-|veth|virbr|vmnet|vboxnet|podman|cni|flannel|cali|tunl|kube-ipvs|lxcbr|lxdbr|ve-|vb-|vz-|tailscale)/;
+  return Object.entries(networkInterfaces())
+    .filter(([name]) => !virtual.test(name))
+    .flatMap(([, entries]) => entries)
+    .find(({ family, internal, address }) => {
+      return family === "IPv4" && !internal && /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(address);
+    })?.address;
+}
+
+/** What the server has said, whole, over the socket of `page`. */
+function heard(page) {
+  const messages = [];
+  page.on("websocket", (socket) => {
+    let parts = "";
+    socket.on("framereceived", ({ payload }) => {
+      const frame = String(payload);
+      // A frame that starts with this character is a part of a longer one.
+      if (frame.startsWith("\u001e")) parts += frame.slice(1);
+      else {
+        messages.push(parts + frame);
+        parts = "";
+      }
+    });
+  });
+  return (text) => messages.some((message) => message.includes(text));
+}
+
+/**
+ * The app on another device of a machine: it offers to open folders over SSH.
+ * Under CI the machine also listens on its network, and tells the address it is
+ * reached at; elsewhere the walk opens nothing to the network.
+ */
+async function otherDevices(walk) {
+  const lan = process.env.GITHUB_ACTIONS ? lanAddress() : undefined;
+  if (process.env.GITHUB_ACTIONS) assert.ok(lan, "the runner has an address on a private network");
+  const tailnet = "walk-box.tail0000.ts.net";
+  const other = await walk.another("network machine", {
+    ...(lan ? { host: "0.0.0.0" } : {}),
+    prepare: ({ bin }) => {
+      const status = JSON.stringify({ BackendState: "Running", Self: { DNSName: `${tailnet}.`, TailscaleIPs: [] } });
+      const prefs = JSON.stringify({ RunSSH: true, WantRunning: true });
+      const script = `#!/bin/sh\nif [ "$1" = debug ]; then echo '${prefs}'; else echo '${status}'; fi\n`;
+      writeFileSync(join(bin, "tailscale"), script, { mode: 0o755 });
+    },
+  });
+  // A name of this machine that the app does not take for the one it runs on.
+  const { port } = new URL(other.origin);
+  const origin = `http://network-machine.localhost:${port}`;
+  const page = await walk.open(undefined, origin);
+  const said = heard(page);
+  const there = { ...walk, page, origin, token: other.token, sandbox: other.sandbox };
+  there.shoot = (name) => walk.shoot(`there-${name}`, page);
+  await signIn(there);
+  await addProject({ ...there, sandbox: { project: other.sandbox.project } });
+  await composer(page).waitFor();
+  await there.settle();
+  await waitUntil(() => said(tailnet), "the name to reach it over SSH is told");
+  if (lan) await waitUntil(() => said(`"httpBaseUrl":"http://${lan}:${port}/"`), "the address on the network is told");
+  await LOOKS[walk.look].chooseEditor(page);
+  await page.getByText("Opens over SSH. Needs your key on network machine").waitFor();
+  await there.shoot("open-in-editor-from-another-device");
+  // The redesigned look has a menu in a menu.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  if (lan) {
+    await openSettings(there, "Sharing & access");
+    await page.getByText("Remote access is already configured.", { exact: false }).waitFor();
+    await there.shoot("access-of-a-network-machine");
+  }
+  await page.context().close();
+}
+
 const STEPS = [
   { name: "sign in", run: signIn, real: true, small: true },
   { name: "add a project", run: addProject, needs: ["sign in"], real: true, small: true },
@@ -5639,6 +5764,8 @@ const STEPS = [
   { name: "a question of an MCP server", run: elicitation, needs: ["add a project"] },
   { name: "a picture with a message", run: image, needs: ["add a project"] },
   { name: "a document with a message", run: attachedDocument, needs: ["add a project"] },
+  { name: "a file larger than the usual cap", run: largeDocument, needs: ["add a project"] },
+  { name: "the background of a published theme", run: themeBackground, needs: ["add a project"] },
   { name: "a file by name", run: mention, needs: ["add a project"] },
   { name: "changed files of a turn", run: changes, needs: ["add a project"] },
   { name: "two threads at once", run: twoThreads, needs: ["add a project"] },
@@ -5687,6 +5814,8 @@ const STEPS = [
   { name: "a watched pull request", run: watchedPullRequest, needs: ["add a project"] },
   { name: "a subagent stopped", run: stoppedSubagent, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
+  // Upstream's server runs from its sources, which hold no built web app for a second page.
+  { name: "a machine that other devices reach", run: otherDevices, ours: true },
   { name: "a thread moved to another machine", run: moveThread, needs: ["add a project"] },
   { name: "a workflow file", run: workflows, needs: ["add a project"] },
   { name: "a workflow run", run: workflowRuns, needs: ["add a project"] },

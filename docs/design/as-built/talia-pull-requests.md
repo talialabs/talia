@@ -70,6 +70,17 @@ it asked GitHub and answered; `cargo test` replays that against a fake GitHub. T
 
 `check_logs.rs` reads the logs of failed checks and re-runs them (`checkLogs`, `rerunChecks`), and `merge_message.rs` takes coding agents' credits out of a merge commit's message (`removeAgentCredits`, compared with upstream's own on `tests/upstream/expected/merge_message.json`). Only the agents' tools and the web app's `runAction` reach them.
 
+## Pictures and films (`media.rs`)
+
+`GitHubMedia.ts`, behind `talia_kernel::HostMedia`. A login goes only to
+`https` addresses of `github.com` and its `www`, `raw` and `media` hosts, without
+a port; a redirect is followed by hand, at most three times, and each hop is
+decided for itself. A private attachment is asked for through GitHub's markdown
+renderer, a file kept by Git LFS through its batch address. Proof:
+`tests/upstream/media.mjs` records upstream's requests and `media_tests.rs`
+compares talia's, the `authorization` header included. **Not tried against
+GitHub itself.**
+
 ## Review guides (`guides/`)
 
 `reviewGuide` and `generateReviewGuide`; the page asks every few seconds while one is written, nothing is pushed. One run per pull request and head commit, held in memory; a finished guide is in `pull_request_review_guides`. A run reads the pull request, fetches its head into a private ref, checks it out in a scratch worktree (0700) and has Claude or Codex read it (`talia-launch` chooses which and limits it). `shape.rs` cuts the answer to upstream's limits. The worktree and the refs are removed however the run ends; a stopping server ends the git call in hand and cleans up before it goes.

@@ -130,7 +130,10 @@ async fn claim_one(
         .await
         .map_err(|_| cannot("attachment not found"))?
         .len();
-    if attachment["sizeBytes"].as_u64() != Some(size) {
+    // A file over the old cap travels with the cap in `sizeBytes` and its real
+    // size beside it (`chatAttachment.ts`).
+    let full = attachment["fullSizeBytes"].as_u64();
+    if full.or_else(|| attachment["sizeBytes"].as_u64()) != Some(size) {
         return Err(cannot("stored size does not match"));
     }
     let mut normalized = attachment.clone();

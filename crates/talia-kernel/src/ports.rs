@@ -2017,6 +2017,49 @@ pub struct SettleRun {
     pub ended: BoxFuture<'static, ()>,
 }
 
+/// The canonical form of the address of a file a code host may ask a login for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostMediaUrl {
+    pub fetch_url: String,
+    pub file_name: String,
+    /// The bytes at it never change.
+    pub immutable: bool,
+}
+
+/// One request for such a file.
+#[derive(Clone, Debug)]
+pub struct HostMediaRequest {
+    /// The `fetch_url`.
+    pub url: String,
+    /// The client's conditional and range headers.
+    pub headers: Vec<(String, String)>,
+    /// `owner/name` of the change request's repository, as the client said it.
+    pub repository: Option<String>,
+    /// The checkout, whose repository stands for an absent `repository`.
+    pub cwd: String,
+}
+
+/// What the host answered, after its redirects.
+pub struct HostMediaAnswer {
+    pub status: u16,
+    /// By lowercase name.
+    pub headers: BTreeMap<String, String>,
+    pub body: BoxStream<'static, std::io::Result<Vec<u8>>>,
+}
+
+/// Pictures and videos of pull requests that only a login gets
+/// (`sourceControlMedia`, `assets/sourceControlMediaResponse.ts`). Always
+/// `wants`: without it the client loads the address itself.
+/// `talia-pull-requests`.
+#[async_trait]
+pub trait HostMedia: Send + Sync {
+    /// `None` for an address no host here reads.
+    fn claim(&self, url: &str) -> Option<HostMediaUrl>;
+
+    /// `None` when the client is to load the address itself.
+    async fn fetch(&self, request: HostMediaRequest) -> Result<Option<HostMediaAnswer>, Cause>;
+}
+
 /// What automatic settlement asks about pull requests: the parts of
 /// `PullRequestService`, `GitManager` and `RepositoryIdentityResolver` that
 /// `ThreadSettlementService.ts` calls. Always `wants`: without it every answer
@@ -2478,6 +2521,9 @@ pub struct LinkedLaunch {
     /// The thread there that wrote the first message
     /// (`OrchestrationV2LinkedSender`).
     pub sender: Option<serde_json::Value>,
+    /// The workflow run there whose step the thread is
+    /// (`OrchestrationV2WorkflowOrigin`). Only beside `origin`.
+    pub workflow_run: Option<serde_json::Value>,
 }
 
 /// Why an agent's launch made no thread.

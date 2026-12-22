@@ -57,6 +57,8 @@ jsonc-parser = { version = "0.34.2", features = ["serde"] }
 # glibc's allocator settings (talia-memory).
 libc = "0.2.192"
 neo_frizbee = { version = "=0.13.3", features = ["match_end_col"] }
+# The network interfaces and the user's name, which Node's `os` tells upstream (talia-config).
+nix = { version = "0.32.0", default-features = false, features = ["net", "user"] }
 # Tells talia-vcs when HEAD or the index of a repository moves. Held back: fff-search 0.11.0 only builds with this one.
 # Tells when HEAD or the index of a repository moves, and holds the version
 # fff-search builds against: 0.11.0 does not compile with a later one.
