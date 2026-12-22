@@ -90,6 +90,11 @@ pub enum Phase {
     /// The server is asked.
     Asking,
     Refused(String),
+    /// The server says it is one that is saved with the address `was`.
+    Replace {
+        was: String,
+        session: Box<Session>,
+    },
 }
 
 /// Where the actions go: to a server, or in scenes and tests into a list.
@@ -365,16 +370,14 @@ impl App {
         match pairing.answer.take() {
             None => return false,
             Some(Err(reason)) => pairing.phase = Phase::Refused(reason),
-            Some(Ok(session)) => {
-                let kept = self.store.save(&session);
-                // What was kept of it has the old token.
-                self.machines.let_go(&session.environment_id);
-                self.enter(session);
-                self.read_machines();
-                if let (Err(error), Some(main)) = (kept, self.main_mut()) {
-                    main.notice = Some(format!("You will have to pair again: {error}"));
+            // Whoever answers can claim to be a saved server: it gets no place unasked.
+            Some(Ok(session)) => match self.store.elsewhere(&session) {
+                Some(was) => {
+                    let session = Box::new(session);
+                    pairing.phase = Phase::Replace { was, session };
                 }
-            }
+                None => self.take_session(session),
+            },
         }
         true
     }

@@ -132,7 +132,9 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                 let card = (first_sent == Some(index))
                     .then(|| main.setup_card())
                     .flatten();
+                // Versions count by themselves in each server's thread.
                 let deps = (
+                    app.place(),
                     deps,
                     card.map(|(_, watch)| (watch.revision, app.now / 1_000)),
                 );

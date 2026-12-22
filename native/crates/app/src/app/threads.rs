@@ -42,6 +42,19 @@ pub enum Menu {
     Base,
 }
 
+impl State {
+    /// The new threads of a screen this one takes the place of. A launch that was not answered is
+    /// sent again.
+    pub(super) fn take_over(&mut self, old: Self) {
+        self.drafts = old.drafts;
+        for draft in &mut self.drafts {
+            if let Some(launching) = &mut draft.launching {
+                launching.asked = false;
+            }
+        }
+    }
+}
+
 /// A thread that is being written.
 pub struct Draft {
     pub row: ThreadRow,

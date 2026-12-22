@@ -135,3 +135,118 @@ fn the_list_offers_every_server_and_asks_before_it_forgets_one() {
     runtime.click("remove-environment:laptop");
     assert!(runtime.find("remove-confirm").is_some());
 }
+
+/// A real server with two threads, and what pairs with it.
+fn serve_two(tokio: &tokio::runtime::Runtime, home: &Home) -> (Server, Vec<String>) {
+    tokio.block_on(async {
+        let server = Server::start(home, 0).await;
+        let session = server.pair().await;
+        server.create_project(home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        server.create_thread(&session, "two", "Second thread").await;
+        let mut links = Vec::new();
+        for _ in 0..4 {
+            links.push(server.new_pairing_url(&session).await);
+        }
+        (server, links)
+    })
+}
+
+/// Opens a thread of the shown server and waits for it.
+fn show(runtime: &mut Runtime<App>, thread: &str) {
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.open_thread(thread);
+        }
+    });
+    until(runtime, "the thread", |runtime| {
+        open(runtime) == Some(thread)
+    });
+}
+
+fn attached(runtime: &Runtime<App>) -> (usize, usize) {
+    let main = runtime.state.main().expect("a server is shown");
+    (main.pictures().len(), main.files().len())
+}
+
+#[test]
+fn pairing_again_loses_nothing_and_another_address_is_asked_about() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let (home, own) = (Home::new(), Home::new());
+    let (server, links) = serve_two(&tokio, &home);
+    let chosen = own.path().join("notes.txt");
+    std::fs::write(&chosen, "the lamp").expect("a file");
+
+    let store = Store::in_home(&own.path().join("home"));
+    let host = host_with(store.clone(), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &links[0]);
+    until(&mut runtime, "the server", |runtime| {
+        open(runtime).is_some()
+    });
+    show(&mut runtime, "one");
+
+    // Files chosen for a thread that is not open any more go nowhere.
+    runtime.click("attach");
+    show(&mut runtime, "two");
+    runtime
+        .resolve_file_dialog_files(Some(vec![chosen.clone()]))
+        .expect("the chooser is open");
+    runtime.frame(FRAME);
+    assert_eq!(attached(&runtime), (0, 0));
+    show(&mut runtime, "one");
+    assert_eq!(attached(&runtime), (0, 0));
+    runtime.click("attach");
+    runtime
+        .resolve_file_dialog_files(Some(vec![chosen]))
+        .expect("the chooser is open");
+    until(&mut runtime, "the file being sent", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.files().len() == 1 && main.files_ready())
+    });
+    write(&mut runtime, "half written");
+
+    // The same server again: what was written for it is still there.
+    runtime.click("environments");
+    runtime.click("add-environment");
+    runtime.click("link");
+    enter(&mut runtime, &links[1]);
+    until(&mut runtime, "the server again", |runtime| {
+        open(runtime).is_some()
+    });
+    show(&mut runtime, "one");
+    assert_eq!(draft(&runtime), "half written");
+    assert_eq!(attached(&runtime), (0, 1));
+
+    // Under another address it is given its place only after the question.
+    let was = store.load().expect("a session").origin;
+    runtime.click("environments");
+    runtime.click("add-environment");
+    for (link, answer) in [
+        (&links[2], "replace-cancel"),
+        (&links[3], "replace-confirm"),
+    ] {
+        let elsewhere = link.replace("127.0.0.1", "localhost");
+        assert_ne!(&elsewhere, link);
+        runtime.click("link");
+        enter(&mut runtime, &elsewhere);
+        until(&mut runtime, "the question", |runtime| {
+            runtime.find("replace-confirm").is_some()
+        });
+        assert!(runtime.find("connect").is_none());
+        assert_eq!(store.load().expect("a session").origin, was);
+        runtime.click(answer);
+    }
+    let now = store.load().expect("a session").origin;
+    assert!(now.starts_with("http://localhost:"), "{now}");
+    assert_eq!(store.machines().len(), 1);
+    until(&mut runtime, "the server at its new address", |runtime| {
+        open(runtime).is_some()
+    });
+    show(&mut runtime, "one");
+    assert_eq!(draft(&runtime), "half written");
+    drop(runtime);
+    tokio.block_on(server.kill());
+}

@@ -3,9 +3,10 @@
 //! to it is at once and loses nothing.
 
 use rune::Tx;
+use talia_native_client::client::Action;
 use talia_native_client::{Machine, Session};
 
-use super::{App, Main, Screen, Server};
+use super::{App, Main, Pairing, Phase, Screen, Server};
 use crate::thread::SCROLL;
 
 #[derive(Default)]
@@ -31,9 +32,13 @@ impl State {
         found.map(|(_, main)| &**main)
     }
 
-    /// What is kept of a server is let go: it was removed, or has another session now.
-    pub(super) fn let_go(&mut self, environment_id: &str) {
-        self.parked.retain(|(id, _)| id != environment_id);
+    /// Takes the screen of a server that is not shown: it was removed, or has another session now.
+    fn take(&mut self, environment_id: &str) -> Option<Box<Main>> {
+        let at = self
+            .parked
+            .iter()
+            .position(|(id, _)| id == environment_id)?;
+        Some(self.parked.remove(at).1)
     }
 }
 
@@ -70,16 +75,12 @@ impl App {
     /// Shows the server of this session, as it was left or connecting anew.
     fn show_machine(&mut self, session: Session, tx: &mut Tx) {
         let id = session.environment_id.clone();
-        let kept = self
-            .machines
-            .parked
-            .iter()
-            .position(|(parked, _)| *parked == id);
-        let Some(at) = kept else {
+        let Some(mut main) = self.machines.take(&id) else {
             self.enter(session);
             return;
         };
-        let (id, mut main) = self.machines.parked.remove(at);
+        // One that waits to try again does so now.
+        main.act(Action::RetryNow);
         if main.thread_id().is_none()
             && let Some(first) = main.view.shell.threads.first()
         {
@@ -128,6 +129,45 @@ impl App {
         }
     }
 
+    /// Keeps a new session and shows its server, with what was written there before.
+    pub(super) fn take_session(&mut self, session: Session) {
+        let kept = self.store.save(&session);
+        // What was shown of it has a connection with the old token.
+        let id = session.environment_id.clone();
+        let old = self.machines.take(&id);
+        self.enter(session);
+        self.read_machines();
+        let Some(main) = self.main_mut() else {
+            self.machines.parked.extend(old.map(|old| (id, old)));
+            return;
+        };
+        if let Some(old) = old {
+            main.take_over(*old);
+        }
+        if let Err(error) = kept {
+            main.notice = Some(format!("You will have to pair again: {error}"));
+        }
+    }
+
+    /// The answer to whether a saved server may have the new address.
+    pub fn answer_replace(&mut self, replace: bool) {
+        let Screen::Pairing(pairing) = &mut self.screen else {
+            return;
+        };
+        match std::mem::take(&mut pairing.phase) {
+            Phase::Replace { session, .. } if replace => self.take_session(*session),
+            Phase::Replace { .. } => **pairing = Pairing::default(),
+            other => pairing.phase = other,
+        }
+    }
+
+    /// The server and the thread that are shown: an answer that comes later is for these only.
+    #[must_use]
+    pub(crate) fn place(&self) -> (Option<String>, Option<String>) {
+        let thread = self.main().and_then(Main::thread_id);
+        (self.machines.current.clone(), thread.map(str::to_owned))
+    }
+
     pub fn ask_to_remove(&mut self, environment_id: Option<&str>) {
         self.machines.removing = environment_id.map(str::to_owned);
     }
@@ -139,7 +179,7 @@ impl App {
             self.say(format!("Could not remove it: {error}"));
             return;
         }
-        self.machines.let_go(environment_id);
+        drop(self.machines.take(environment_id));
         if self.machines.current.as_deref() == Some(environment_id) {
             self.machines.current = None;
             self.screen = Screen::Pairing(Box::default());
@@ -165,6 +205,21 @@ impl App {
 }
 
 impl Main {
+    /// What was written and attached on the screen this one takes the place of.
+    fn take_over(&mut self, mut old: Main) {
+        // An answer in the field stays with its question; the message comes back.
+        old.park();
+        if let Some(open) = old.selected.take()
+            && !old.draft.text.is_empty()
+        {
+            old.drafts.insert(open, old.draft.text.to_string());
+        }
+        self.drafts = old.drafts;
+        self.field = old.field;
+        self.places.take_over(old.places);
+        self.threads.take_over(old.threads);
+    }
+
     /// [`Main::take_news`] of a server that is not on the screen: nothing scrolls or takes the
     /// keyboard. Without it what it says would pile up.
     fn hear_while_away(&mut self) -> bool {
