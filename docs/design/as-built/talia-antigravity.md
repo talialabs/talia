@@ -13,6 +13,9 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
   files with a message.
 - `normalize.rs`, `edit.rs`, `bounds.rs`, `files.rs`: the agent's reports in the general
   form: titles of its tools, edits as diffs, `update_steps` as the plan, long output cut.
+- `session_files.rs`: the folder `agy` recorded for a session, read from its database, so
+  that a session of another folder is not resumed. `spawner.rs`: each launch has a mark of
+  its own, so that what `agy` starts in process groups of its own ends with it.
 - `status.rs`: its place in the provider list. `catalog.rs`: models, modes and commands
   learnt from sessions, kept in `<profile>/talia-catalog.json`.
 
@@ -48,3 +51,4 @@ the shapes of the rest come from upstream's code and tests, and `parity/fake-agy
 
 `tests/it` against upstream's own functions (`tests/oracle/regenerate.sh`), `parity/run`
 19 to 22, and the step "a thread on Antigravity" of `crates/talia-server/tests/web/walk`.
+A test with real processes checks that nothing survives the agent.
