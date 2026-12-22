@@ -225,20 +225,10 @@ calls! {
     cancel_working_on: "tool-cancel-working-on",
     cancel_queue: "tool-cancel-queue",
     cancel_worker: "tool-cancel-worker",
+    cancel_nested: "tool-cancel-nested",
+    cancel_nested_waiting: "tool-cancel-nested-waiting",
     cancel_above: "tool-cancel-above",
     cancel_unknown: "tool-cancel-unknown",
-}
-
-#[tokio::test]
-#[ignore = "a stopped child does not drop its own tasks' results yet"]
-async fn cancel_nested() {
-    call_matches("tool-cancel-nested").await;
-}
-
-#[tokio::test]
-#[ignore = "a stopped child does not drop its own tasks' results yet"]
-async fn cancel_nested_waiting() {
-    call_matches("tool-cancel-nested-waiting").await;
 }
 
 #[tokio::test]

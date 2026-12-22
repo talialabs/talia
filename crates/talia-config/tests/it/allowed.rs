@@ -43,9 +43,7 @@ fn environment(ours: &Value, theirs: &Value) {
     theirs["capabilities"] = ours["capabilities"].clone();
     assert_eq!(ours, &theirs);
     for (name, value) in ours["capabilities"].as_object().expect("capabilities") {
-        if name == "repositoryIdentity" {
-            assert_eq!(value, &json!(false));
-        } else if name == "fileAttachments" {
+        if name == "fileAttachments" {
             // Upstream raises it to 2 GiB for a client that reaches it
             // directly; talia keeps to the usual cap.
             assert_eq!(value, &json!({ "maxUploadBytes": 52_428_800 }));

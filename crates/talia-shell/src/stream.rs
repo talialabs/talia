@@ -18,6 +18,7 @@ use talia_kernel::{EventFilter, EventSink, Subscription};
 use talia_model::{EventBody, StoredEvent, TurnItem};
 use tokio::time::Instant;
 
+use crate::identified;
 use crate::read::{self, Select};
 use crate::view::{Item, View};
 use crate::{Form, ProjectChange, ReadError, Shell, ShellReader, Trims, trim};
@@ -76,6 +77,8 @@ fn publishes(stored: &StoredEvent, subagents: &mut HashSet<String>) -> bool {
 enum Change {
     Thread(Arc<StoredEvent>),
     Project(Box<ProjectChange>),
+    /// The repository of this folder was looked up.
+    Identified(String),
 }
 
 impl Change {
@@ -169,6 +172,9 @@ struct Subscriber<'a> {
     view: View,
     trims: Trims,
     subagents: HashSet<String>,
+    /// Taken from the start, so that a lookup that ends while the first
+    /// snapshot is read is not missed.
+    resolutions: BoxStream<'static, String>,
 }
 
 impl Subscriber<'_> {
@@ -194,6 +200,7 @@ impl Subscriber<'_> {
     async fn items(&mut self, changes: Vec<Change>) -> Result<Vec<Item>, ReadError> {
         let mut threads: BTreeMap<String, (i64, bool)> = BTreeMap::new();
         let mut projects: BTreeMap<String, ProjectChange> = BTreeMap::new();
+        let mut identified: Vec<String> = Vec::new();
         for change in changes {
             match change {
                 Change::Thread(stored) => {
@@ -208,6 +215,11 @@ impl Subscriber<'_> {
                 }
                 Change::Project(change) => {
                     projects.insert(change.project_id.clone(), *change);
+                }
+                Change::Identified(root) => {
+                    if !identified.contains(&root) {
+                        identified.push(root);
+                    }
                 }
             }
         }
@@ -247,7 +259,18 @@ impl Subscriber<'_> {
             }
         }
         items.sort_by_key(|(sequence, _)| *sequence);
-        Ok(items.into_iter().map(|(_, item)| item).collect())
+        let mut items: Vec<Item> = items.into_iter().map(|(_, item)| item).collect();
+        if !identified.is_empty() {
+            let reader = &self.service.reader;
+            let sequence = reader.store.read(read::latest_sequence).await?;
+            let (listed, _) = reader.projects().await?;
+            let body = identified::projects_only(sequence, listed);
+            items.push(Item::Identities {
+                snapshot: identified::frame(body, &identified),
+                roots: identified,
+            });
+        }
+        Ok(items)
     }
 
     fn subscribe(&self, after: i64, through: Option<i64>) -> BoxStream<'static, Feed> {
@@ -290,7 +313,12 @@ impl Subscriber<'_> {
                 .boxed(),
             None => stream::pending().boxed(),
         };
-        let mut changes = stream::select(self.subscribe(after, None), projects);
+        let resolutions = std::mem::replace(&mut self.resolutions, stream::pending().boxed());
+        let resolutions = resolutions.map(|root| Ok(Change::Identified(root)));
+        let mut changes = stream::select(
+            stream::select(self.subscribe(after, None), projects),
+            resolutions,
+        );
         while let Some(first) = changes.next().await {
             let mut batch = vec![first?];
             let deadline = Instant::now() + BATCH_WINDOW;
@@ -322,7 +350,18 @@ impl Subscriber<'_> {
                 .read(read::latest_sequence)
                 .await?;
             if (0..=RESUME_MAX_GAP).contains(&head.saturating_sub(after)) {
-                let mut items = self.replay(after, head).await?;
+                let (listed, resolved) = self.service.reader.projects().await?;
+                let known = input.known_project_identities.as_deref();
+                let roots = identified::for_resume(&listed, resolved, known)?;
+                let mut items = Vec::new();
+                if !roots.is_empty() {
+                    let body = identified::projects_only(head, listed);
+                    items.push(Item::Identities {
+                        snapshot: identified::frame(body, &roots),
+                        roots,
+                    });
+                }
+                items.extend(self.replay(after, head).await?);
                 items.extend(marker.then_some(Item::Synchronized(Some(head))));
                 self.send(items).await?;
                 return Ok(Some(head));
@@ -335,7 +374,13 @@ impl Subscriber<'_> {
         let snapshot = self.service.reader.subscriber_snapshot(self.trims).await?;
         let sequence = snapshot.sequence();
         self.subagents = snapshot.subagent_ids;
+        let unsettled = identified::to_confirm(&snapshot.body, &snapshot.resolved_roots);
+        let confirm = (!unsettled.is_empty()).then(|| Item::Identities {
+            snapshot: identified::frame(snapshot.body.clone(), &unsettled),
+            roots: unsettled,
+        });
         let mut items = vec![Item::Snapshot(snapshot.body)];
+        items.extend(confirm);
         items.extend(marker.then_some(Item::Synchronized(None)));
         self.send(items).await?;
         Ok(Some(sequence))
@@ -382,7 +427,12 @@ impl Streaming for SubscribeShell {
             compact_ids: input.compact_ids == Some(true),
         };
         let deltas = input.accept_shell_deltas == Some(true);
+        let resolutions = match &self.reader.projects {
+            Some(projects) => projects.resolutions(),
+            None => stream::pending().boxed(),
+        };
         let mut subscriber = Subscriber {
+            resolutions,
             service: self,
             sink,
             view: View::new(form, deltas, trims.any()),

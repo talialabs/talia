@@ -39,6 +39,14 @@ async fn not_built(name: &str, change: Value, what: &str) {
 
 const RUN_1: &str = "run:thread:thread%3Amessage:ordinal:1";
 
+/// A server that cannot tell another agent about a conversation.
+fn no_handoffs(answer: &Value) -> Services {
+    Services {
+        handoffs: Want::absent(),
+        ..services(answer)
+    }
+}
+
 #[tokio::test]
 async fn a_started_conversation_stays_on_its_provider() {
     let mut answer = with(
@@ -46,7 +54,7 @@ async fn a_started_conversation_stays_on_its_provider() {
         json!({ "modelSelection": { "instanceId": "codex", "model": "gpt-5.5" } }),
     );
     answer["providers"] = self::answer("first-other-provider")["providers"].clone();
-    let error = refusal(&answer, services(&answer)).await;
+    let error = refusal(&answer, no_handoffs(&answer)).await;
     assert_eq!(
         error["cause"],
         "Continuing a thread on another provider is not available on this server yet"
@@ -66,7 +74,7 @@ async fn a_running_turn_does_not_restart_on_another_provider() {
     );
     let codex = self::answer("first-other-provider")["providers"]["codex"].clone();
     answer["providers"]["codex"] = codex;
-    let error = refusal(&answer, services(&answer)).await;
+    let error = refusal(&answer, no_handoffs(&answer)).await;
     assert_eq!(
         error["cause"],
         "Continuing a thread on another provider is not available on this server yet"

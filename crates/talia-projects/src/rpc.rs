@@ -62,8 +62,8 @@ pub(crate) async fn mutate(
     // Upstream's defect carries its schema error's text; this one is serde's.
     let mutation: ProjectMutation = serde_json::from_value(request.payload).map_err(die)?;
     let command_id = command_id(&mutation).clone();
-    match apply(projects, mutation).await {
-        Ok(row) => serde_json::to_value(row.to_project().map_err(die)?).map_err(die),
+    match apply(Arc::clone(&projects), mutation).await {
+        Ok(row) => serde_json::to_value(projects.hydrated(&row).map_err(die)?).map_err(die),
         Err(error) => {
             let failure = ProjectMutationError {
                 tag: lit::ProjectMutationError,

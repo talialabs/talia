@@ -26,6 +26,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_cmd_thread::CmdThread),
         Box::new(talia_cmd_message::CmdMessage),
         Box::new(talia_cmd_control::CmdControl),
+        Box::new(talia_cmd_fork::CmdFork),
         Box::new(talia_cmd_queue::CmdQueue),
         Box::new(talia_cmd_delegation::CmdDelegation),
         // Stop hooks run in reverse: effect workers end before the sessions they use.
@@ -33,7 +34,10 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         // Its preparations dispatch, so it ends before the engine does.
         Box::new(talia_launch::LaunchFeature),
         Box::new(talia_web::IntakeFeature),
+        // Its runs dispatch and launch, so it ends before those do.
+        Box::new(talia_schedules::SchedulesFeature::default()),
         Box::new(talia_shell::ShellFeature),
+        Box::new(talia_search::SearchFeature),
         Box::new(talia_thread_stream::ThreadStreamFeature),
         Box::new(talia_web::WebFeature::new()),
         Box::new(talia_config::ConfigFeature::new()),
@@ -41,6 +45,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_vcs::VcsFeature::default()),
         Box::new(talia_terminal::TerminalFeature::default()),
         Box::new(talia_git_actions::GitActionsFeature::default()),
+        Box::new(talia_pull_requests::PullRequestsFeature::default()),
         // Only for methods none of the others has; the log names each one used.
         Box::new(talia_placeholders::PlaceholdersFeature),
     ]

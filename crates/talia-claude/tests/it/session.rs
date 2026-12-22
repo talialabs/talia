@@ -128,6 +128,7 @@ fn mcp_session(config: &Value) -> McpSession {
             })
             .collect(),
         subagent: false,
+        missing_tools: Default::default(),
         tools: McpTools {
             servers: tools["servers"]
                 .as_array()

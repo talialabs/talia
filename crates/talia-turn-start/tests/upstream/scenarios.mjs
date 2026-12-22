@@ -527,6 +527,83 @@ export function scenarios(capabilities) {
       },
     });
 
+  // The thread ran on another provider instance before.
+  const other = "claude-0";
+  const before = "provider-thread:before";
+  const beforeThread = (patch) =>
+    providerThread({
+      id: before,
+      providerInstanceId: other,
+      providerSessionId: "provider-session:claude-0",
+      nativeThreadRef: ref("native-0"),
+      status: "idle",
+      firstRunOrdinal: 1,
+      lastRunOrdinal: 1,
+      ...patch,
+    });
+  const elsewhere = (ordinal, status = "completed", item = {}, message = {}) => {
+    const at = { providerInstanceId: other, providerThreadId: before };
+    return {
+      ...turn(ordinal, {
+        run: { status, ...at, modelSelection: { ...model, instanceId: other } },
+        attempt: { ...at, nativeThreadId: "native-0", ...(status === "completed" ? {} : { status }) },
+        node: { providerThreadId: before },
+        message,
+      }),
+      turnItems: [userItem(ordinal, { providerThreadId: before, ...item })],
+    };
+  };
+  const messageOf = (ordinal, text = `Request ${ordinal}`) => ({
+    role: "user",
+    text,
+    threadId: thread,
+    runId: runId(ordinal),
+    itemId: `turn-item:user:${ordinal}`,
+    providerThreadId: before,
+    status: "completed",
+    kind: "user_message",
+    runStatus: "completed",
+  });
+  /** What a switch prepared for run `target`. */
+  const switched = (target, from, to, patch = {}) =>
+    handoff(target, {
+      fromProviderThreadIds: [before],
+      coveredRunOrdinals: { from, to },
+      strategy: "full_thread_summary",
+      history: {
+        messages: Array.from({ length: to - from + 1 }, (_, index) => messageOf(from + index)),
+        coverage: "Provider context handoff.",
+        omittedItems: 0,
+        omittedItemIds: [],
+      },
+      ...patch,
+    });
+  const switchItem = (target) =>
+    itemOf(target, "handoff", 0, {
+      id: `turn-item:run:${encodeURIComponent(runId(target))}:signal:${encodeURIComponent(`context-handoff:context-handoff:${target}`)}`,
+      ordinal: target * 10 - 1,
+      type: "handoff",
+      title: "Provider handoff",
+      contextHandoffId: `context-handoff:${target}`,
+      fromProviderThreadIds: [before],
+      toProviderThreadId: main,
+      fromProviderInstanceIds: [other],
+      toProviderInstanceId: instance,
+      fromModelSelections: [{ ...model, instanceId: other }],
+      toModel: "claude-older",
+      strategy: "full_thread_summary",
+      summary: "Earlier: /deploy it.",
+    });
+  const picture = (id) => ({ attachments: [image(id)] });
+  // The first run here was taken back; the last one before it failed elsewhere.
+  const takenBack = (patch = {}) => [
+    threads(beforeThread({ lastRunOrdinal: 2 }), providerThread({ firstRunOrdinal: 3 })),
+    elsewhere(1),
+    elsewhere(2, "failed", picture("asked")),
+    { ...answered(3, { run: { status: "rolled_back" } }), turnItems: [switchItem(3)] },
+    switched(3, 1, 2, patch),
+  ];
+
   return [
     scenario("new-thread", 1, first()),
     scenario("new-thread-agent-message", 1, [
@@ -1015,5 +1092,135 @@ export function scenarios(capabilities) {
       fail: { ...gaveUp, message: "No luck: api_key=abc123 https://user:pw@example.com/a?b=c." },
     }),
     scenario("give-up-stale", 1, first(), { fail: { ...gaveUp, attemptId: attemptId(1, 2) } }),
+
+    // The conversation comes from another provider instance.
+    scenario("switched", 2, [
+      threads(beforeThread(), providerThread()),
+      elsewhere(1),
+      ...last(2),
+      switched(2, 1, 1),
+    ]),
+    scenario("switched-back", 3, [
+      threads(loaded(), beforeThread({ firstRunOrdinal: 2, lastRunOrdinal: 2 })),
+      answered(1),
+      elsewhere(2),
+      ...last(3),
+      switched(3, 2, 2, { strategy: "delta_since_target_last_seen" }),
+    ]),
+    scenario("switched-back-lost", 3, [
+      threads(loaded(), beforeThread({ firstRunOrdinal: 2, lastRunOrdinal: 2 })),
+      answered(1),
+      elsewhere(2),
+      ...last(3),
+      switched(3, 2, 2, { strategy: "delta_since_target_last_seen" }),
+    ], { agent: { resume: "resume" } }),
+    scenario("switched-back-lost-on-start", 3, [
+      threads(loaded(), beforeThread({ firstRunOrdinal: 2, lastRunOrdinal: 2 })),
+      answered(1),
+      elsewhere(2),
+      ...last(3),
+      switched(3, 2, 2, { strategy: "delta_since_target_last_seen" }),
+    ], { agent: { start: ["session-lost"] } }),
+    // Files of requests the other instance never answered go along.
+    scenario("switched-unanswered-files", 5, [
+      threads(beforeThread({ lastRunOrdinal: 4 }), providerThread()),
+      elsewhere(1, "failed", picture("answered-since")),
+      elsewhere(2),
+      elsewhere(3, "failed", picture("asked")),
+      elsewhere(4, "interrupted", { attachments: [image("asked"), image("again")] }),
+      ...last(5, { message: picture("own") }),
+      switched(5, 1, 4),
+    ]),
+    scenario("switched-after-command", 4, [
+      threads(beforeThread({ lastRunOrdinal: 3 }), providerThread()),
+      elsewhere(1),
+      elsewhere(2, "failed", picture("asked")),
+      elsewhere(3, "completed", { text: "/review it" }, { text: "/review it" }),
+      ...last(4),
+      switched(4, 1, 3),
+    ]),
+    // The first turn here failed before it took the history.
+    scenario("switched-then-failed", 3, [
+      threads(beforeThread(), providerThread({ firstRunOrdinal: 2, lastRunOrdinal: 2 })),
+      elsewhere(1, "failed", picture("asked")),
+      missed(2),
+      ...last(3),
+      switched(2, 1, 1),
+    ]),
+    scenario("switched-then-command", 3, [
+      threads(beforeThread(), loaded({ firstRunOrdinal: 2, lastRunOrdinal: 2 })),
+      elsewhere(1),
+      answered(2, { message: { text: "/review it" } }),
+      ...last(3),
+      switched(2, 1, 1),
+    ]),
+    scenario("switched-taken-already", 3, [
+      threads(beforeThread(), loaded({ firstRunOrdinal: 2, lastRunOrdinal: 2 })),
+      elsewhere(1),
+      { ...answered(2), ...turn(2, { run: { status: "failed" }, attempt: { nativeThreadId: "native-1" } }) },
+      ...last(3),
+      switched(2, 1, 1, told("native-1", "inline", ["turn-item:user:1"], [])),
+    ]),
+    scenario("switched-command", 2, [
+      threads(beforeThread(), providerThread()),
+      elsewhere(1),
+      ...last(2, { message: { text: "/review it" } }),
+      switched(2, 1, 1),
+    ]),
+    scenario("switched-other-thread", 2, [
+      threads(beforeThread(), providerThread()),
+      elsewhere(1),
+      ...last(2),
+      switched(2, 1, 1, { toProviderThreadId: before, targetRunId: runId(1) }),
+    ]),
+    // A rewind undid the first run here, and the next one takes its history.
+    scenario("switched-taken-back", 4, [
+      ...takenBack(),
+      turn(4),
+      items(
+        userItem(4, {
+          modelSwitch: { from: { ...model, instanceId: other }, to: model },
+        }),
+      ),
+    ]),
+    scenario("switched-taken-back-uncertain", 4, [
+      ...takenBack(told("native-1", "pending", ["turn-item:user:1"], [])),
+      ...last(4),
+    ]),
+    scenario("switched-taken-back-told", 4, [
+      ...takenBack(told("native-1", "inline", ["turn-item:user:1"], [])),
+      ...last(4),
+    ]),
+    scenario("switched-taken-back-then-command", 5, [
+      ...takenBack(),
+      answered(4, { message: { text: "/review it" } }),
+      ...last(5),
+    ]),
+    scenario("switched-taken-back-then-missed", 5, [
+      ...takenBack(),
+      missed(4),
+      ...last(5),
+    ]),
+    scenario("switched-taken-back-fresh", 4, [
+      ...takenBack(),
+      ...last(4, { run: { freshContext: true } }),
+    ]),
+    // An imported conversation, told to its first agent.
+    scenario("imported", 1, [
+      threads(providerThread()),
+      ...last(1),
+      handoff(1, {
+        fromProviderThreadIds: [],
+        strategy: "manual_context",
+        history: {
+          messages: [
+            { role: "user", text: "Old question", threadId: thread, runId: null, itemId: "turn-item:old", providerThreadId: null, status: "completed", kind: "user_message" },
+          ],
+          coverage: "Provider context handoff.",
+          omittedItems: 0,
+          omittedItemIds: [],
+        },
+      }),
+    ], { appThread: { historyOrigin: "v1_import" } }),
   ];
 }

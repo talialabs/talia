@@ -7,7 +7,6 @@ a reactor on `run.updated`; `CmdQueue` is the feature.
 | File | |
 |---|---|
 | `start.rs` | which queued run goes next, what holds the queue, which conversation it continues |
-| `switch.rs` | what becomes of the agent's session under another model (`ProviderSwitchService.plan`) |
 | `commit.rs` | the events and effects of the start |
 | `fail.rs` | a run that cannot start fails, with the reason in the thread |
 | `ended.rs` | the reactor: a run ended |
@@ -19,6 +18,9 @@ a reactor on `run.updated`; `CmdQueue` is the feature.
 - After a run completed, failed or was interrupted, the next message starts, on its own model or the
   thread's current one, in the same or a fresh conversation, after a session restart if the agent
   asks for one. `queue.resume` and `queued-run.start` start it through `start_next_with`.
+- On another provider instance it starts with the handoff that the kernel port `ContextHandoffs`
+  (`talia-cmd-fork`) gives, or resumes the same native conversation when both instances share it. The
+  same for an imported thread without a native one.
 - The queue is held after a provider failure, for a disabled agent, after a failed worktree setup and
   while the session to replace still has background work. A usage limit only waits. A later completed
   run releases held messages that nobody reviews (agents, schedules).
@@ -43,12 +45,8 @@ The commands on queued messages are in `talia-cmd-message`.
 - An unread launch notice or delegated result: `message.dispatch` still refuses those, so it stays
   pending and each try logs a warning. Telling an agent that its message was dropped
   (`notifyDroppedSteerSenders`), and `reopenUnreadDelegatedSteers`.
-- Another agent on a started conversation, and an imported thread without a native one: the queued run
-  fails with "… is not available on this server yet" (needs the context handoff, T28).
-- Messages with a delegated task's result fail the same way. Stale question wakes are not cancelled.
+- Messages with a delegated task's result fail with "… is not available on this server yet". Stale question wakes are not cancelled.
 - The mode ceiling of a managed policy does not hold the queue.
-- Two instances of one driver never share a conversation. `AdapterCatalog::metadata` has the key now,
-  `switch.rs` does not use it yet.
 - After a run: retrying a restart continuation, settling delegated deliveries, naming voice threads.
 
 ## Proof

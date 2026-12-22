@@ -1,0 +1,634 @@
+{
+ "setup": [
+  "git init -q repo",
+  "cd repo && mkdir -p src docs && printf 'one\\ntwo\\nthree\\nfour\\nfive\\nsix\\nseven\\neight\\n' > src/list.txt && printf 'alpha\\nbeta\\ngamma\\n' > src/gone.txt && printf 'keep me the same\\nline two\\nline three\\nline four\\n' > docs/old-name.md && printf 'x = 1\\ny = 2\\n' > src/spaced.py && printf '\\x00\\x01\\x02' > blob.bin && printf '#!/bin/sh\\necho hi\\n' > run.sh && git add -A && git commit -qm 'Start'",
+  "cd repo && git switch -qc feature && printf 'nine\\n' >> src/list.txt && git commit -qam 'Add a ninth line' && printf 'feature file\\n' > src/feature.txt && git add src/feature.txt && git commit -qm 'Add a feature file with a rather long subject line so that it is clearly longer than usual but still below the limit 🚀'",
+  "cd repo && printf 'one\\nTWO\\nthree\\nfour\\nfive\\nsix\\nseven\\neight\\nnine\\n' > src/list.txt && rm src/gone.txt && git mv docs/old-name.md docs/new-name.md && printf 'x    =    1\\ny = 2\\n' > src/spaced.py && printf 'staged\\n' > src/staged.txt && git add src/staged.txt && chmod +x src/feature.txt && printf '\\x00\\x03' > blob.bin",
+  "cd repo && printf 'new\\nfile\\n' > src/untracked.txt && mkdir -p 'dir with space' && printf 'spaced path\\n' > 'dir with space/a file.txt' && printf 'unicode\\n' > 'héllo.txt' && printf 'quoted\\n' > 'say \"hi\".txt' && printf 'PDF-ish text\\n' > report.pdf && ln -s src/list.txt link && : > empty.txt && printf '\\x00binary' > new.bin"
+ ],
+ "steps": [
+  {
+   "project": "p",
+   "folder": "repo"
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "ignoreWhitespace": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "metadataOnly": true,
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "working-tree"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "branch-range",
+    "baseRef": "main"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "baseRef": "feature"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "baseRef": "refs/heads/main",
+    "sourceKind": "branch-range"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "baseRef": "nowhere"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "trackedOnly": true,
+    "metadataOnly": true,
+    "includeFileFingerprints": true
+   },
+   "save": {
+    "$TOKEN": "completionToken"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "completionToken": "$TOKEN",
+    "completionDelta": true,
+    "metadataOnly": true,
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "completionToken": "$TOKEN",
+    "completionDelta": true,
+    "metadataOnly": true,
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "trackedOnly": true
+   },
+   "save": {
+    "$TOKEN": "completionToken"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "completionToken": "$TOKEN"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "file": {
+     "path": "src/list.txt",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "change"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "file": {
+     "path": "src/list.txt",
+     "previousPath": null,
+     "sourceKind": "branch-range",
+     "changeType": "change"
+    },
+    "includeFileFingerprints": true,
+    "baseRef": "main"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "file": {
+     "path": "docs/new-name.md",
+     "previousPath": "docs/old-name.md",
+     "sourceKind": "working-tree",
+     "changeType": "rename-pure"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "file": {
+     "path": "src/untracked.txt",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "new"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "file": {
+     "path": "src/untracked.txt",
+     "previousPath": null,
+     "sourceKind": "working-tree"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "file": {
+     "path": "src/gone.txt",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "deleted"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "file": {
+     "path": "src/feature.txt",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "change"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "file": {
+     "path": "link",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "new"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "file": {
+     "path": "blob.bin",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "change"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "file": {
+     "path": "report.pdf",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "new"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "file": {
+     "path": "say \"hi\".txt",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "new"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "file": {
+     "path": "héllo.txt",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "new"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "file": {
+     "path": "src/spaced.py",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "change"
+    },
+    "includeFileFingerprints": true,
+    "ignoreWhitespace": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "file": {
+     "path": "src/missing.txt",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "change"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "working-tree",
+    "file": {
+     "path": "src/list.txt",
+     "previousPath": null,
+     "sourceKind": "branch-range"
+    }
+   }
+  },
+  {
+   "call": "review.getBranchCommits",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  },
+  {
+   "call": "review.getBranchCommits",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "baseRef": "main"
+   }
+  },
+  {
+   "call": "review.getBranchCommits",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "baseRef": "feature"
+   }
+  },
+  {
+   "var": "$HEAD",
+   "sh": "git -C repo rev-parse HEAD"
+  },
+  {
+   "var": "$PARENT",
+   "sh": "git -C repo rev-parse HEAD~1"
+  },
+  {
+   "var": "$FIRST",
+   "sh": "git -C repo rev-parse main"
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "commitSha": "$HEAD"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "commitSha": "$PARENT",
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "commitSha": "$FIRST",
+    "metadataOnly": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "commitSha": "$HEAD",
+    "file": {
+     "path": "src/feature.txt",
+     "previousPath": null,
+     "sourceKind": "commit",
+     "changeType": "new"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "commitSha": "$HEAD",
+    "file": {
+     "path": "src/feature.txt",
+     "previousPath": null,
+     "sourceKind": "working-tree"
+    }
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "file": {
+     "path": "src/feature.txt",
+     "previousPath": null,
+     "sourceKind": "commit"
+    }
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "commitSha": "0123456789012345678901234567890123456789"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "commitSha": "not-a-commit"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "working-tree",
+    "changeType": "change",
+    "baseRef": "HEAD",
+    "headRef": null,
+    "oldPath": "src/list.txt",
+    "newPath": "src/list.txt"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "working-tree",
+    "changeType": "new",
+    "baseRef": null,
+    "headRef": null,
+    "oldPath": "src/untracked.txt",
+    "newPath": "src/untracked.txt"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "working-tree",
+    "changeType": "deleted",
+    "baseRef": "HEAD",
+    "headRef": null,
+    "oldPath": "src/gone.txt",
+    "newPath": "src/gone.txt"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "working-tree",
+    "changeType": "rename-pure",
+    "baseRef": "HEAD",
+    "headRef": null,
+    "oldPath": "docs/old-name.md",
+    "newPath": "docs/new-name.md"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "branch-range",
+    "changeType": "change",
+    "baseRef": "main",
+    "headRef": "feature",
+    "oldPath": "src/list.txt",
+    "newPath": "src/list.txt"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "branch-range",
+    "changeType": "change",
+    "baseRef": null,
+    "headRef": null,
+    "oldPath": "src/list.txt",
+    "newPath": "src/list.txt"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "commit",
+    "changeType": "change",
+    "baseRef": "$PARENT",
+    "headRef": "$HEAD",
+    "oldPath": "src/feature.txt",
+    "newPath": "src/feature.txt"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "commit",
+    "changeType": "new",
+    "baseRef": "$PARENT",
+    "headRef": "$HEAD",
+    "oldPath": "src/feature.txt",
+    "newPath": "src/feature.txt"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "commit",
+    "changeType": "change",
+    "baseRef": "$FIRST",
+    "headRef": "$HEAD",
+    "oldPath": "src/feature.txt",
+    "newPath": "src/feature.txt"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "commit",
+    "changeType": "change",
+    "baseRef": null,
+    "headRef": null,
+    "oldPath": "src/feature.txt",
+    "newPath": "src/feature.txt"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "working-tree",
+    "changeType": "change",
+    "baseRef": "HEAD",
+    "headRef": null,
+    "oldPath": "blob.bin",
+    "newPath": "blob.bin"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "working-tree",
+    "changeType": "new",
+    "baseRef": null,
+    "headRef": null,
+    "oldPath": "new.bin",
+    "newPath": "new.bin"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "working-tree",
+    "changeType": "change",
+    "baseRef": "HEAD",
+    "headRef": null,
+    "oldPath": "src/list.txt",
+    "newPath": "src/nothing.txt"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "working-tree",
+    "changeType": "change",
+    "baseRef": "HEAD",
+    "headRef": null,
+    "oldPath": "src/list.txt",
+    "newPath": "../outside.txt"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "working-tree",
+    "changeType": "change",
+    "baseRef": "HEAD",
+    "headRef": null,
+    "oldPath": "src/list.txt",
+    "newPath": "src"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "working-tree",
+    "changeType": "change",
+    "baseRef": "HEAD",
+    "headRef": null,
+    "oldPath": "src/absent.txt",
+    "newPath": "src/list.txt"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "sourceKind": "working-tree",
+    "changeType": "new",
+    "baseRef": null,
+    "headRef": null,
+    "oldPath": "link",
+    "newPath": "link"
+   }
+  }
+ ]
+}

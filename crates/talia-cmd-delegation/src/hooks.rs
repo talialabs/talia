@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use talia_contracts::OrchestrationV2CommandMessageDispatch as MessageCommand;
 use talia_contracts::OrchestrationV2CommandThreadUserInputDismiss as Dismiss;
 use talia_contracts::OrchestrationV2PendingBackgroundTask as PendingTask;
 use talia_kernel::{Cause, Decide, DelegationHooks, DispatchError, Reactor, ThreadGuard};
@@ -127,10 +128,19 @@ impl DelegationHooks for Delegation {
 
     async fn parent_stopped(
         &self,
-        _cx: &mut Decide<'_>,
-        _command: &Command,
+        cx: &mut Decide<'_>,
+        command: &Command,
     ) -> Result<(), DispatchError> {
-        Ok(())
+        crate::disposal::parent_stopped(cx, command).await
+    }
+
+    async fn message_sent(
+        &self,
+        cx: &mut Decide<'_>,
+        command: &Command,
+        message: &MessageCommand,
+    ) -> Result<(), DispatchError> {
+        crate::followup::message_sent(self.services(), cx, command, message).await
     }
 
     async fn offer_deliveries(&self, lock: &ThreadGuard) -> Result<(), DispatchError> {

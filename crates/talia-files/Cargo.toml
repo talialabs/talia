@@ -11,24 +11,26 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+async-trait.workspace = true
 fff-search.workspace = true
 # Only to hold the version fff-search builds against.
 notify.workspace = true
 regex.workspace = true
 rustix = { workspace = true, features = ["fs"] }
+serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 talia-app = { path = "../talia-app" }
 talia-contracts = { path = "../talia-contracts" }
 talia-git = { path = "../talia-git" }
 talia-kernel = { path = "../talia-kernel" }
 talia-prims = { path = "../talia-prims" }
+talia-store = { path = "../talia-store" }
 tokio.workspace = true
 tokio-util.workspace = true
 
 [dev-dependencies]
 base64.workspace = true
-serde.workspace = true
-sha2.workspace = true
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 tempfile.workspace = true
 

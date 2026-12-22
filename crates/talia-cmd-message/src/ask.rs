@@ -1,5 +1,6 @@
 //! What both a new run and a message for the running turn ask other crates.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use talia_kernel::{Decide, DispatchError, RecordFilter};
@@ -76,6 +77,48 @@ pub(crate) async fn policy_cwd(
     };
     let policy = policy.resolve(thread, selection, false).await;
     Ok(policy.map_err(|error| cx.fail(command, error))?.cwd)
+}
+
+/// See `start::new_session_id`.
+pub(crate) fn new_session_id(
+    cx: &Decide<'_>,
+    command: &Command,
+    capabilities: &ProviderCapabilities,
+    instance: &ProviderInstanceId,
+) -> Result<ProviderSessionId, DispatchError> {
+    let shared = { &capabilities.sessions }.supports_multiple_provider_threads_per_session;
+    if shared {
+        return Ok(derive::provider_session(instance));
+    }
+    let uuid = cx.env.uuids.v4();
+    let thread = command.thread_id().as_str();
+    let id = talia_prims::ids::provider_session(instance.as_str(), thread, &uuid);
+    ProviderSessionId::new(id).map_err(|error| failed(cx, command, error))
+}
+
+/// The compactions that may have retired a provider thread
+/// (`readProviderThreadsRetiredByCompaction`): none while the thread's own
+/// conversation ran on one instance.
+pub(crate) async fn compactions(
+    cx: &Decide<'_>,
+    records: &ThreadRecords,
+) -> Result<Vec<TurnItem>, DispatchError> {
+    let thread_id = &records.thread.id;
+    let roots = records.provider_threads.iter().filter(|thread| {
+        thread.app_thread_id.as_ref() == Some(thread_id) && thread.owner_node_id.is_none()
+    });
+    let instances: HashSet<_> = roots.map(|thread| &thread.provider_instance_id).collect();
+    if instances.len() < 2 {
+        return Ok(Vec::new());
+    }
+    let filter = RecordFilter {
+        turn_item_types: Some(vec!["compaction"]),
+        turn_item_statuses: Some(vec!["completed"]),
+        ..Default::default()
+    };
+    let read = { cx.reads }.thread_records(thread_id, &[RecordField::TurnItems], filter);
+    let read = read.await.map_err(|error| projection(thread_id, error))?;
+    Ok(read.turn_items)
 }
 
 /// Upstream's `nextTurnItemOrdinal`. `created_here`: the thread has no stored

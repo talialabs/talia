@@ -16,6 +16,7 @@ use talia_store::Store;
 mod background;
 mod feature;
 mod http;
+mod identified;
 mod listings;
 mod projects;
 mod read;
@@ -59,6 +60,8 @@ pub enum ReadError {
 /// A snapshot as one subscriber sees it.
 struct Snapshot {
     body: Map<String, Value>,
+    /// The workspace roots whose repository identity has been looked up.
+    resolved_roots: Vec<String>,
     /// Every active subagent thread, the ones left out included.
     subagent_ids: HashSet<String>,
 }
@@ -111,15 +114,17 @@ impl ShellReader {
         }
     }
 
-    async fn projects(&self) -> Result<Vec<Value>, ReadError> {
+    /// The sidebar's projects, and the roots whose identity is looked up.
+    async fn projects(&self) -> Result<(Vec<Value>, Vec<String>), ReadError> {
         let Some(projects) = &self.projects else {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), Vec::new()));
         };
-        let listed = projects.list().await.map_err(ReadError::Projects)?;
-        listed
+        let (listed, resolved) = projects.enriched().await.map_err(ReadError::Projects)?;
+        let listed = listed
             .iter()
             .map(|project| Ok(serde_json::to_value(project)?))
-            .collect()
+            .collect::<Result<_, ReadError>>()?;
+        Ok((listed, resolved))
     }
 
     /// `loadSubscriberShellSnapshot`: the active threads and the projects.
@@ -142,7 +147,7 @@ impl ShellReader {
             })
             .await?;
         // Read after the sequence: a change in between is delivered again.
-        let projects = self.projects().await?;
+        let (projects, resolved_roots) = self.projects().await?;
         let facts = facts.unwrap_or_else(|| trim::Facts::of_shells(&shells));
         let (shells, older) = trims.apply(shells, &facts, sequence, now);
         let mut body = Map::new();
@@ -156,6 +161,7 @@ impl ShellReader {
         }
         Ok(Snapshot {
             body,
+            resolved_roots,
             subagent_ids: facts.subagent_ids,
         })
     }
@@ -196,6 +202,27 @@ impl ShellReader {
             .read(move |conn| read::shells(conn, &select))
             .await?;
         Ok(shells.into_iter().next())
+    }
+
+    /// The active rows of these threads in the order listed, and the sequence
+    /// they were read at (`loadOlderSettledThreadsPage`).
+    pub async fn listed_rows(&self, ids: &[ThreadId]) -> Result<(Vec<Value>, i64), ReadError> {
+        let ids: Vec<String> = ids.iter().map(ToString::to_string).collect();
+        self.store
+            .read(move |conn| {
+                let mut shells = Vec::new();
+                if !ids.is_empty() {
+                    let select = Select {
+                        ids: Some(ids.clone()),
+                        ..Select::active()
+                    };
+                    shells = read::shells(conn, &select)?;
+                    shells.sort_by_key(|shell| ids.iter().position(|id| id == shell.id()));
+                }
+                let shells = shells.into_iter().map(Shell::into_value).collect();
+                Ok((shells, read::latest_sequence(conn)?))
+            })
+            .await
     }
 
     /// The rows of these threads, without deleted ones.

@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::Want;
 use talia_cmd_control::{Control, Services as ControlServices};
+use talia_cmd_fork::Handoffs;
 use talia_cmd_message::{MessageDispatch, QueuedMessages, Services};
 use talia_contracts::stored;
 use talia_fold::MemoryOverlay;
@@ -52,7 +53,9 @@ impl Drawn {
             let session = event["payload"]["providerSessionId"].as_str();
             let new = session
                 .filter(|id| event["type"] == "provider-thread.updated" && !known.contains(id));
-            if let Some(uuid) = new.and_then(|id| id.rsplit(':').next()) {
+            // An agent with one process for all threads needs no new id.
+            let uuid = new.and_then(|id| id.rsplit(':').next());
+            if let Some(uuid) = uuid.filter(|end| *end != "shared") {
                 sessions.push_back(uuid.to_owned());
             }
         }
@@ -60,6 +63,22 @@ impl Drawn {
             let id = event["id"].as_str().unwrap();
             id.strip_prefix("event:").unwrap().to_owned()
         });
+        // A session is drawn first, then a transfer and its handoff, then the
+        // handoff of an imported conversation, which has no transfer.
+        let drawn = |kind: &str, imported: bool| -> Vec<String> {
+            let events = events.iter().filter(|event| event["type"] == kind);
+            let events = events.filter(|event| {
+                kind != "context-handoff.updated"
+                    || (event["payload"]["strategy"] == "manual_context") == imported
+            });
+            let id = |event: &Value| event["payload"]["id"].as_str().unwrap().to_owned();
+            events
+                .filter_map(|event| id(event).rsplit(':').next().map(str::to_owned))
+                .collect()
+        };
+        sessions.extend(drawn("context-transfer.created", false));
+        sessions.extend(drawn("context-handoff.updated", false));
+        sessions.extend(drawn("context-handoff.updated", true));
         Self {
             v7: Mutex::new(ids.collect()),
             v4: Mutex::new(sessions),
@@ -84,6 +103,7 @@ struct Agent {
     capabilities: ProviderCapabilities,
     transition: SelectionTransition,
     needs_own_turn: bool,
+    continuation_key: Option<String>,
 }
 
 fn transition(agent: &Value) -> SelectionTransition {
@@ -105,6 +125,10 @@ impl ProviderAdapter for Agent {
     }
     fn driver(&self) -> &ProviderDriverKind {
         &self.driver
+    }
+    fn continuation_key(&self) -> String {
+        let own = format!("{}:instance:{}", self.driver, self.instance);
+        self.continuation_key.clone().unwrap_or(own)
     }
     async fn capabilities(&self) -> Result<ProviderCapabilities, AdapterError> {
         Ok(self.capabilities.clone())
@@ -176,15 +200,21 @@ pub fn services(answer: &Value) -> Services {
             capabilities: parse(&agent["capabilities"]),
             transition: transition(agent),
             needs_own_turn: agent["needsOwnTurn"] == true,
+            continuation_key: agent["continuationKey"].as_str().map(str::to_owned),
         })
     });
+    let adapters: Arc<dyn AdapterCatalog> = Arc::new(Agents(agents.collect()));
     Services {
-        adapters: Want::ready(Arc::new(Agents(agents.collect()))),
+        adapters: Want::ready(adapters.clone()),
+        handoffs: Want::ready(Arc::new(Handoffs {
+            adapters: Want::ready(adapters),
+        })),
         policy: Want::ready(Arc::new(Folder)),
         sessions: Want::ready(Arc::new(Alive::before(answer))),
         queue: Want::absent(),
         holds: Want::absent(),
         settings: Want::absent(),
+        delegation: Want::absent(),
     }
 }
 

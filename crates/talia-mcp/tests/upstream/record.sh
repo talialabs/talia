@@ -33,7 +33,9 @@ env HOME="$home" TALIA_DUMP_DIR="$out" CI=1 \
   node "$upstream/node_modules/vite-plus/bin/vp" test run ${TALIA_MCP_ONLY:-src/mcp/Talia}
 
 # What the crate itself reads.
-if [ $# -lt 2 ] && [ -f "$out/tools.json" ]; then
+if [ $# -lt 2 ]; then
   mkdir -p "$here/../../data"
-  mv "$out/tools.json" "$here/../../data/tools.json"
+  for file in tools.json html_bootstrap.html entities.json LICENSE.upstream; do
+    if [ -f "$out/$file" ]; then mv "$out/$file" "$here/../../data/$file"; fi
+  done
 fi

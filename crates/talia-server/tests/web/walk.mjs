@@ -29,6 +29,7 @@ const { values } = parseArgs({
     look: { type: "string", default: "upstream" },
     only: { type: "string", multiple: true },
     out: { type: "string" },
+    package: { type: "string" },
     "real-claude": { type: "boolean", default: false },
     size: { type: "string", default: "1360x860" },
     upstream: { type: "boolean", default: false },
@@ -56,9 +57,10 @@ if (!looks.includes(values.look) || !(width > 0 && height > 0)) {
 const colorScheme = values.dark ? "dark" : "light";
 const isUpstream = values.upstream;
 const binary = resolve(values.binary ?? join(repository, "target/debug/talia"));
-const program = isUpstream
-  ? "node {upstream}/apps/server/src/bin.ts serve"
-  : `'${binary}' serve --static-dir '${app}'`;
+let program = `'${binary}' serve --static-dir '${app}'`;
+if (isUpstream) program = "node {upstream}/apps/server/src/bin.ts serve";
+// A package finds its web app itself, as it does for its user.
+if (values.package) program = `'${join(resolve(values.package), "talia")}' serve`;
 const command = `${program} --port {port} --host 127.0.0.1 --base-dir {base_dir} {project}`;
 const which = [isUpstream ? "upstream" : "talia", real ? "real" : "scripted"].join("-");
 const out = resolve(values.out ?? join(repository, "target/walk", which));
@@ -241,7 +243,7 @@ try {
     await delay(1_500);
   };
   const walk = {
-    real, look: values.look, sandbox, origin, token: server.token,
+    kept: [], real, look: values.look, sandbox, origin, token: server.token,
     page: await open(), open, calls, settle, shoot: (...args) => shoot(...args), detail, running, commandRuns,
     restart: async () => {
       await server.stop();
@@ -270,6 +272,8 @@ try {
       // What a locator could have found instead.
       detail(await walk.page.locator("body").ariaSnapshot().catch(() => ""));
       await shoot(`FAILED-${step.name.replaceAll(/\W+/g, "-")}`).catch(() => {});
+      // What the step left open must not stand in the way of the next one.
+      await walk.page.goto(origin).catch(() => {});
     }
   }
 } catch (error) {
@@ -292,7 +296,13 @@ const counted = new Map();
 for (const problem of problems) counted.set(problem, (counted.get(problem) ?? 0) + 1);
 detail(`\nconsole and HTTP\n${[...counted].map(([line, count]) => `  ${line}${count > 1 ? `  ×${count}` : ""}`).join("\n")}`);
 writeFileSync(join(out, "calls.json"), JSON.stringify(calls.list, null, 2));
-if (server) copyFileSync(join(root, "web", "server.log"), join(out, "server.log"));
+const serverLog = join(root, "web", "server.log");
+if (existsSync(serverLog)) {
+  copyFileSync(serverLog, join(out, "server.log"));
+} else if (server) {
+  failed.push("sandbox");
+  console.log(`FAIL  something removed ${root} during the walk, so the steps say nothing about the server`);
+}
 const missing = calls.lines().filter((line) => line.startsWith("missing"));
 if (missing.length > 0) console.log(`calls nobody answers: ${missing.map((line) => line.replace(/^missing\s+/, "")).join(", ")}`);
 console.log(`pictures and logs: ${out}`);

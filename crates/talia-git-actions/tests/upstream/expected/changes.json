@@ -1,0 +1,3662 @@
+[
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/blob.bin b/blob.bin\nindex 8352675..a903574 100644\nBinary files a/blob.bin and b/blob.bin differ\ndiff --git a/dir with space/a file.txt b/dir with space/a file.txt\nnew file mode 100644\nindex 0000000..f08c366\n--- /dev/null\n+++ b/dir with space/a file.txt\t\n@@ -0,0 +1 @@\n+spaced path\ndiff --git a/docs/old-name.md b/docs/new-name.md\nsimilarity index 100%\nrename from docs/old-name.md\nrename to docs/new-name.md\ndiff --git a/empty.txt b/empty.txt\nnew file mode 100644\nindex 0000000..e69de29\ndiff --git \"a/h\\303\\251llo.txt\" \"b/h\\303\\251llo.txt\"\nnew file mode 100644\nindex 0000000..4de4f93\n--- /dev/null\n+++ \"b/h\\303\\251llo.txt\"\n@@ -0,0 +1 @@\n+unicode\ndiff --git a/link b/link\nnew file mode 120000\nindex 0000000..95c1839\n--- /dev/null\n+++ b/link\n@@ -0,0 +1 @@\n+src/list.txt\n\\ No newline at end of file\ndiff --git a/new.bin b/new.bin\nnew file mode 100644\nindex 0000000..d33e394\nBinary files /dev/null and b/new.bin differ\ndiff --git a/report.pdf b/report.pdf\nnew file mode 100644\nindex 0000000..205b1b5\nBinary files /dev/null and b/report.pdf differ\ndiff --git \"a/say \\\"hi\\\".txt\" \"b/say \\\"hi\\\".txt\"\nnew file mode 100644\nindex 0000000..b04fedb\n--- /dev/null\n+++ \"b/say \\\"hi\\\".txt\"\t\n@@ -0,0 +1 @@\n+quoted\ndiff --git a/src/feature.txt b/src/feature.txt\nold mode 100644\nnew mode 100755\ndiff --git a/src/gone.txt b/src/gone.txt\ndeleted file mode 100644\nindex 85c3040..0000000\n--- a/src/gone.txt\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-alpha\n-beta\n-gamma\ndiff --git a/src/list.txt b/src/list.txt\nindex 30a44a5..6c61751 100644\n--- a/src/list.txt\n+++ b/src/list.txt\n@@ -1,5 +1,5 @@\n one\n-two\n+TWO\n three\n four\n five\ndiff --git a/src/spaced.py b/src/spaced.py\nindex 2c18545..e444748 100644\n--- a/src/spaced.py\n+++ b/src/spaced.py\n@@ -1,2 +1,2 @@\n-x = 1\n+x    =    1\n y = 2\ndiff --git a/src/staged.txt b/src/staged.txt\nnew file mode 100644\nindex 0000000..19d9cc8\n--- /dev/null\n+++ b/src/staged.txt\n@@ -0,0 +1 @@\n+staged\ndiff --git a/src/untracked.txt b/src/untracked.txt\nnew file mode 100644\nindex 0000000..07f33c4\n--- /dev/null\n+++ b/src/untracked.txt\n@@ -0,0 +1,2 @@\n+new\n+file\n",
+     "diffHash": "fb1286da3da2f851daf31ce102766e9608cc08793d94233419eb0e0fe22579ba",
+     "truncated": false,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "dir with space/a file.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "docs/new-name.md",
+       "previousPath": "docs/old-name.md",
+       "changeType": "rename-pure",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "empty.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "héllo.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "link",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "new.bin",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "report.pdf",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "say \"hi\".txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "deleted",
+       "additions": 0,
+       "deletions": 3
+      },
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1
+      },
+      {
+       "path": "src/spaced.py",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1
+      },
+      {
+       "path": "src/staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes vs main",
+     "baseRef": "main",
+     "headRef": "feature",
+     "mergeBase": "67b3dc7581b5a0492a1b63a08cf6d88a69355eb0",
+     "diff": "diff --git a/blob.bin b/blob.bin\nindex 8352675..a903574 100644\nBinary files a/blob.bin and b/blob.bin differ\ndiff --git a/dir with space/a file.txt b/dir with space/a file.txt\nnew file mode 100644\nindex 0000000..f08c366\n--- /dev/null\n+++ b/dir with space/a file.txt\t\n@@ -0,0 +1 @@\n+spaced path\ndiff --git a/docs/old-name.md b/docs/new-name.md\nsimilarity index 100%\nrename from docs/old-name.md\nrename to docs/new-name.md\ndiff --git a/empty.txt b/empty.txt\nnew file mode 100644\nindex 0000000..e69de29\ndiff --git \"a/h\\303\\251llo.txt\" \"b/h\\303\\251llo.txt\"\nnew file mode 100644\nindex 0000000..4de4f93\n--- /dev/null\n+++ \"b/h\\303\\251llo.txt\"\n@@ -0,0 +1 @@\n+unicode\ndiff --git a/link b/link\nnew file mode 120000\nindex 0000000..95c1839\n--- /dev/null\n+++ b/link\n@@ -0,0 +1 @@\n+src/list.txt\n\\ No newline at end of file\ndiff --git a/new.bin b/new.bin\nnew file mode 100644\nindex 0000000..d33e394\nBinary files /dev/null and b/new.bin differ\ndiff --git a/report.pdf b/report.pdf\nnew file mode 100644\nindex 0000000..205b1b5\nBinary files /dev/null and b/report.pdf differ\ndiff --git \"a/say \\\"hi\\\".txt\" \"b/say \\\"hi\\\".txt\"\nnew file mode 100644\nindex 0000000..b04fedb\n--- /dev/null\n+++ \"b/say \\\"hi\\\".txt\"\t\n@@ -0,0 +1 @@\n+quoted\ndiff --git a/src/feature.txt b/src/feature.txt\nnew file mode 100755\nindex 0000000..2c96d53\n--- /dev/null\n+++ b/src/feature.txt\n@@ -0,0 +1 @@\n+feature file\ndiff --git a/src/gone.txt b/src/gone.txt\ndeleted file mode 100644\nindex 85c3040..0000000\n--- a/src/gone.txt\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-alpha\n-beta\n-gamma\ndiff --git a/src/list.txt b/src/list.txt\nindex b00a0f1..6c61751 100644\n--- a/src/list.txt\n+++ b/src/list.txt\n@@ -1,8 +1,9 @@\n one\n-two\n+TWO\n three\n four\n five\n six\n seven\n eight\n+nine\ndiff --git a/src/spaced.py b/src/spaced.py\nindex 2c18545..e444748 100644\n--- a/src/spaced.py\n+++ b/src/spaced.py\n@@ -1,2 +1,2 @@\n-x = 1\n+x    =    1\n y = 2\ndiff --git a/src/staged.txt b/src/staged.txt\nnew file mode 100644\nindex 0000000..19d9cc8\n--- /dev/null\n+++ b/src/staged.txt\n@@ -0,0 +1 @@\n+staged\ndiff --git a/src/untracked.txt b/src/untracked.txt\nnew file mode 100644\nindex 0000000..07f33c4\n--- /dev/null\n+++ b/src/untracked.txt\n@@ -0,0 +1,2 @@\n+new\n+file\n",
+     "diffHash": "e7ba7f2102a23f0e4c3c83ab151fee57d52b0d7eea4ff4ea2190d0130de60e51",
+     "truncated": false,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "dir with space/a file.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "docs/new-name.md",
+       "previousPath": "docs/old-name.md",
+       "changeType": "rename-pure",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "empty.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "héllo.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "link",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "new.bin",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "report.pdf",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "say \"hi\".txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "deleted",
+       "additions": 0,
+       "deletions": 3
+      },
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 2,
+       "deletions": 1
+      },
+      {
+       "path": "src/spaced.py",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1
+      },
+      {
+       "path": "src/staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/blob.bin b/blob.bin\nindex 8352675..a903574 100644\nBinary files a/blob.bin and b/blob.bin differ\ndiff --git a/dir with space/a file.txt b/dir with space/a file.txt\nnew file mode 100644\nindex 0000000..f08c366\n--- /dev/null\n+++ b/dir with space/a file.txt\t\n@@ -0,0 +1 @@\n+spaced path\ndiff --git a/docs/old-name.md b/docs/new-name.md\nsimilarity index 100%\nrename from docs/old-name.md\nrename to docs/new-name.md\ndiff --git a/empty.txt b/empty.txt\nnew file mode 100644\nindex 0000000..e69de29\ndiff --git \"a/h\\303\\251llo.txt\" \"b/h\\303\\251llo.txt\"\nnew file mode 100644\nindex 0000000..4de4f93\n--- /dev/null\n+++ \"b/h\\303\\251llo.txt\"\n@@ -0,0 +1 @@\n+unicode\ndiff --git a/link b/link\nnew file mode 120000\nindex 0000000..95c1839\n--- /dev/null\n+++ b/link\n@@ -0,0 +1 @@\n+src/list.txt\n\\ No newline at end of file\ndiff --git a/new.bin b/new.bin\nnew file mode 100644\nindex 0000000..d33e394\nBinary files /dev/null and b/new.bin differ\ndiff --git a/report.pdf b/report.pdf\nnew file mode 100644\nindex 0000000..205b1b5\nBinary files /dev/null and b/report.pdf differ\ndiff --git \"a/say \\\"hi\\\".txt\" \"b/say \\\"hi\\\".txt\"\nnew file mode 100644\nindex 0000000..b04fedb\n--- /dev/null\n+++ \"b/say \\\"hi\\\".txt\"\t\n@@ -0,0 +1 @@\n+quoted\ndiff --git a/src/feature.txt b/src/feature.txt\nold mode 100644\nnew mode 100755\ndiff --git a/src/gone.txt b/src/gone.txt\ndeleted file mode 100644\nindex 85c3040..0000000\n--- a/src/gone.txt\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-alpha\n-beta\n-gamma\ndiff --git a/src/list.txt b/src/list.txt\nindex 30a44a5..6c61751 100644\n--- a/src/list.txt\n+++ b/src/list.txt\n@@ -1,5 +1,5 @@\n one\n-two\n+TWO\n three\n four\n five\ndiff --git a/src/spaced.py b/src/spaced.py\nindex 2c18545..e444748 100644\n--- a/src/spaced.py\n+++ b/src/spaced.py\n@@ -1,2 +1,2 @@\n-x = 1\n+x    =    1\n y = 2\ndiff --git a/src/staged.txt b/src/staged.txt\nnew file mode 100644\nindex 0000000..19d9cc8\n--- /dev/null\n+++ b/src/staged.txt\n@@ -0,0 +1 @@\n+staged\ndiff --git a/src/untracked.txt b/src/untracked.txt\nnew file mode 100644\nindex 0000000..07f33c4\n--- /dev/null\n+++ b/src/untracked.txt\n@@ -0,0 +1,2 @@\n+new\n+file\n",
+     "diffHash": "2c3437d90c15e3e63280d8753060370c81f73cd6b188383cdf1750cdb21b907b",
+     "truncated": false,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100644:8352675d67aed662:wt-583c7dfb7b3055d9-0b26d004a850b4db:M"
+      },
+      {
+       "path": "dir with space/a file.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-ea3cab8cc100bf2a-0b26d004a850b4db:A"
+      },
+      {
+       "path": "docs/new-name.md",
+       "previousPath": "docs/old-name.md",
+       "changeType": "rename-pure",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100644:362a908eebf333d5:362a908eebf333d5-1e7d44daf2cc1568:R100"
+      },
+      {
+       "path": "empty.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-e3b0c44298fc1c14-0b26d004a850b4db:A"
+      },
+      {
+       "path": "héllo.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-ebc45fabefbabdd0-0b26d004a850b4db:A"
+      },
+      {
+       "path": "link",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:120000:0000000000000000:link-370b24d431166fa1-0b26d004a850b4db:A"
+      },
+      {
+       "path": "new.bin",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-268576d50a742ae1-0b26d004a850b4db:A"
+      },
+      {
+       "path": "report.pdf",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-6b820058096f89c4-0b26d004a850b4db:A"
+      },
+      {
+       "path": "say \"hi\".txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-397dd405e8c16ba4-0b26d004a850b4db:A"
+      },
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100755:2c96d539ebe7e921:wt-9978ce0caddfd561-0b26d004a850b4db:M"
+      },
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "deleted",
+       "additions": 0,
+       "deletions": 3,
+       "fingerprint": "100644:000000:85c30401ce288f25:0000000000000000-0b26d004a850b4db:D"
+      },
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1,
+       "fingerprint": "100644:100644:30a44a5c7d67af4b:wt-741b4c81731b2c2d-0b26d004a850b4db:M"
+      },
+      {
+       "path": "src/spaced.py",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1,
+       "fingerprint": "100644:100644:2c1854573a40224d:wt-7c86863e796ab4f3-0b26d004a850b4db:M"
+      },
+      {
+       "path": "src/staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-9ac007af3de930ba-0b26d004a850b4db:A"
+      },
+      {
+       "path": "src/untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-85a1ac24d28e308a-0b26d004a850b4db:A"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes vs main",
+     "baseRef": "main",
+     "headRef": "feature",
+     "mergeBase": "67b3dc7581b5a0492a1b63a08cf6d88a69355eb0",
+     "diff": "diff --git a/blob.bin b/blob.bin\nindex 8352675..a903574 100644\nBinary files a/blob.bin and b/blob.bin differ\ndiff --git a/dir with space/a file.txt b/dir with space/a file.txt\nnew file mode 100644\nindex 0000000..f08c366\n--- /dev/null\n+++ b/dir with space/a file.txt\t\n@@ -0,0 +1 @@\n+spaced path\ndiff --git a/docs/old-name.md b/docs/new-name.md\nsimilarity index 100%\nrename from docs/old-name.md\nrename to docs/new-name.md\ndiff --git a/empty.txt b/empty.txt\nnew file mode 100644\nindex 0000000..e69de29\ndiff --git \"a/h\\303\\251llo.txt\" \"b/h\\303\\251llo.txt\"\nnew file mode 100644\nindex 0000000..4de4f93\n--- /dev/null\n+++ \"b/h\\303\\251llo.txt\"\n@@ -0,0 +1 @@\n+unicode\ndiff --git a/link b/link\nnew file mode 120000\nindex 0000000..95c1839\n--- /dev/null\n+++ b/link\n@@ -0,0 +1 @@\n+src/list.txt\n\\ No newline at end of file\ndiff --git a/new.bin b/new.bin\nnew file mode 100644\nindex 0000000..d33e394\nBinary files /dev/null and b/new.bin differ\ndiff --git a/report.pdf b/report.pdf\nnew file mode 100644\nindex 0000000..205b1b5\nBinary files /dev/null and b/report.pdf differ\ndiff --git \"a/say \\\"hi\\\".txt\" \"b/say \\\"hi\\\".txt\"\nnew file mode 100644\nindex 0000000..b04fedb\n--- /dev/null\n+++ \"b/say \\\"hi\\\".txt\"\t\n@@ -0,0 +1 @@\n+quoted\ndiff --git a/src/feature.txt b/src/feature.txt\nnew file mode 100755\nindex 0000000..2c96d53\n--- /dev/null\n+++ b/src/feature.txt\n@@ -0,0 +1 @@\n+feature file\ndiff --git a/src/gone.txt b/src/gone.txt\ndeleted file mode 100644\nindex 85c3040..0000000\n--- a/src/gone.txt\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-alpha\n-beta\n-gamma\ndiff --git a/src/list.txt b/src/list.txt\nindex b00a0f1..6c61751 100644\n--- a/src/list.txt\n+++ b/src/list.txt\n@@ -1,8 +1,9 @@\n one\n-two\n+TWO\n three\n four\n five\n six\n seven\n eight\n+nine\ndiff --git a/src/spaced.py b/src/spaced.py\nindex 2c18545..e444748 100644\n--- a/src/spaced.py\n+++ b/src/spaced.py\n@@ -1,2 +1,2 @@\n-x = 1\n+x    =    1\n y = 2\ndiff --git a/src/staged.txt b/src/staged.txt\nnew file mode 100644\nindex 0000000..19d9cc8\n--- /dev/null\n+++ b/src/staged.txt\n@@ -0,0 +1 @@\n+staged\ndiff --git a/src/untracked.txt b/src/untracked.txt\nnew file mode 100644\nindex 0000000..07f33c4\n--- /dev/null\n+++ b/src/untracked.txt\n@@ -0,0 +1,2 @@\n+new\n+file\n",
+     "diffHash": "863ff969eedcb74f32cbb3a79036b13a06119e6a33036c5bf08549c00a306816",
+     "truncated": false,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100644:8352675d67aed662:wt-583c7dfb7b3055d9-0b26d004a850b4db:M"
+      },
+      {
+       "path": "dir with space/a file.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-ea3cab8cc100bf2a-0b26d004a850b4db:A"
+      },
+      {
+       "path": "docs/new-name.md",
+       "previousPath": "docs/old-name.md",
+       "changeType": "rename-pure",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100644:362a908eebf333d5:362a908eebf333d5-1e7d44daf2cc1568:R100"
+      },
+      {
+       "path": "empty.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-e3b0c44298fc1c14-0b26d004a850b4db:A"
+      },
+      {
+       "path": "héllo.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-ebc45fabefbabdd0-0b26d004a850b4db:A"
+      },
+      {
+       "path": "link",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:120000:0000000000000000:link-370b24d431166fa1-0b26d004a850b4db:A"
+      },
+      {
+       "path": "new.bin",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-268576d50a742ae1-0b26d004a850b4db:A"
+      },
+      {
+       "path": "report.pdf",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-6b820058096f89c4-0b26d004a850b4db:A"
+      },
+      {
+       "path": "say \"hi\".txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-397dd405e8c16ba4-0b26d004a850b4db:A"
+      },
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100755:0000000000000000:wt-9978ce0caddfd561-0b26d004a850b4db:A"
+      },
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "deleted",
+       "additions": 0,
+       "deletions": 3,
+       "fingerprint": "100644:000000:85c30401ce288f25:0000000000000000-0b26d004a850b4db:D"
+      },
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 2,
+       "deletions": 1,
+       "fingerprint": "100644:100644:b00a0f1b675b8fc8:wt-741b4c81731b2c2d-0b26d004a850b4db:M"
+      },
+      {
+       "path": "src/spaced.py",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1,
+       "fingerprint": "100644:100644:2c1854573a40224d:wt-7c86863e796ab4f3-0b26d004a850b4db:M"
+      },
+      {
+       "path": "src/staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-9ac007af3de930ba-0b26d004a850b4db:A"
+      },
+      {
+       "path": "src/untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-85a1ac24d28e308a-0b26d004a850b4db:A"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/blob.bin b/blob.bin\nindex 8352675..a903574 100644\nBinary files a/blob.bin and b/blob.bin differ\ndiff --git a/dir with space/a file.txt b/dir with space/a file.txt\nnew file mode 100644\nindex 0000000..f08c366\n--- /dev/null\n+++ b/dir with space/a file.txt\t\n@@ -0,0 +1 @@\n+spaced path\ndiff --git a/docs/old-name.md b/docs/new-name.md\nsimilarity index 100%\nrename from docs/old-name.md\nrename to docs/new-name.md\ndiff --git a/empty.txt b/empty.txt\nnew file mode 100644\nindex 0000000..e69de29\ndiff --git \"a/h\\303\\251llo.txt\" \"b/h\\303\\251llo.txt\"\nnew file mode 100644\nindex 0000000..4de4f93\n--- /dev/null\n+++ \"b/h\\303\\251llo.txt\"\n@@ -0,0 +1 @@\n+unicode\ndiff --git a/link b/link\nnew file mode 120000\nindex 0000000..95c1839\n--- /dev/null\n+++ b/link\n@@ -0,0 +1 @@\n+src/list.txt\n\\ No newline at end of file\ndiff --git a/new.bin b/new.bin\nnew file mode 100644\nindex 0000000..d33e394\nBinary files /dev/null and b/new.bin differ\ndiff --git a/report.pdf b/report.pdf\nnew file mode 100644\nindex 0000000..205b1b5\nBinary files /dev/null and b/report.pdf differ\ndiff --git \"a/say \\\"hi\\\".txt\" \"b/say \\\"hi\\\".txt\"\nnew file mode 100644\nindex 0000000..b04fedb\n--- /dev/null\n+++ \"b/say \\\"hi\\\".txt\"\t\n@@ -0,0 +1 @@\n+quoted\ndiff --git a/src/feature.txt b/src/feature.txt\nold mode 100644\nnew mode 100755\ndiff --git a/src/gone.txt b/src/gone.txt\ndeleted file mode 100644\nindex 85c3040..0000000\n--- a/src/gone.txt\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-alpha\n-beta\n-gamma\ndiff --git a/src/list.txt b/src/list.txt\nindex 30a44a5..6c61751 100644\n--- a/src/list.txt\n+++ b/src/list.txt\n@@ -1,5 +1,5 @@\n one\n-two\n+TWO\n three\n four\n five\ndiff --git a/src/staged.txt b/src/staged.txt\nnew file mode 100644\nindex 0000000..19d9cc8\n--- /dev/null\n+++ b/src/staged.txt\n@@ -0,0 +1 @@\n+staged\ndiff --git a/src/untracked.txt b/src/untracked.txt\nnew file mode 100644\nindex 0000000..07f33c4\n--- /dev/null\n+++ b/src/untracked.txt\n@@ -0,0 +1,2 @@\n+new\n+file\n",
+     "diffHash": "8da914be8acf99dd1dbe033acd5536fe9d7e33b07cc8b6e5495c1081f56246df",
+     "truncated": false,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "dir with space/a file.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "docs/new-name.md",
+       "previousPath": "docs/old-name.md",
+       "changeType": "rename-pure",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "empty.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "héllo.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "link",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "new.bin",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "report.pdf",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "say \"hi\".txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "deleted",
+       "additions": 0,
+       "deletions": 3
+      },
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1
+      },
+      {
+       "path": "src/staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes vs main",
+     "baseRef": "main",
+     "headRef": "feature",
+     "mergeBase": "67b3dc7581b5a0492a1b63a08cf6d88a69355eb0",
+     "diff": "diff --git a/blob.bin b/blob.bin\nindex 8352675..a903574 100644\nBinary files a/blob.bin and b/blob.bin differ\ndiff --git a/dir with space/a file.txt b/dir with space/a file.txt\nnew file mode 100644\nindex 0000000..f08c366\n--- /dev/null\n+++ b/dir with space/a file.txt\t\n@@ -0,0 +1 @@\n+spaced path\ndiff --git a/docs/old-name.md b/docs/new-name.md\nsimilarity index 100%\nrename from docs/old-name.md\nrename to docs/new-name.md\ndiff --git a/empty.txt b/empty.txt\nnew file mode 100644\nindex 0000000..e69de29\ndiff --git \"a/h\\303\\251llo.txt\" \"b/h\\303\\251llo.txt\"\nnew file mode 100644\nindex 0000000..4de4f93\n--- /dev/null\n+++ \"b/h\\303\\251llo.txt\"\n@@ -0,0 +1 @@\n+unicode\ndiff --git a/link b/link\nnew file mode 120000\nindex 0000000..95c1839\n--- /dev/null\n+++ b/link\n@@ -0,0 +1 @@\n+src/list.txt\n\\ No newline at end of file\ndiff --git a/new.bin b/new.bin\nnew file mode 100644\nindex 0000000..d33e394\nBinary files /dev/null and b/new.bin differ\ndiff --git a/report.pdf b/report.pdf\nnew file mode 100644\nindex 0000000..205b1b5\nBinary files /dev/null and b/report.pdf differ\ndiff --git \"a/say \\\"hi\\\".txt\" \"b/say \\\"hi\\\".txt\"\nnew file mode 100644\nindex 0000000..b04fedb\n--- /dev/null\n+++ \"b/say \\\"hi\\\".txt\"\t\n@@ -0,0 +1 @@\n+quoted\ndiff --git a/src/feature.txt b/src/feature.txt\nnew file mode 100755\nindex 0000000..2c96d53\n--- /dev/null\n+++ b/src/feature.txt\n@@ -0,0 +1 @@\n+feature file\ndiff --git a/src/gone.txt b/src/gone.txt\ndeleted file mode 100644\nindex 85c3040..0000000\n--- a/src/gone.txt\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-alpha\n-beta\n-gamma\ndiff --git a/src/list.txt b/src/list.txt\nindex b00a0f1..6c61751 100644\n--- a/src/list.txt\n+++ b/src/list.txt\n@@ -1,8 +1,9 @@\n one\n-two\n+TWO\n three\n four\n five\n six\n seven\n eight\n+nine\ndiff --git a/src/staged.txt b/src/staged.txt\nnew file mode 100644\nindex 0000000..19d9cc8\n--- /dev/null\n+++ b/src/staged.txt\n@@ -0,0 +1 @@\n+staged\ndiff --git a/src/untracked.txt b/src/untracked.txt\nnew file mode 100644\nindex 0000000..07f33c4\n--- /dev/null\n+++ b/src/untracked.txt\n@@ -0,0 +1,2 @@\n+new\n+file\n",
+     "diffHash": "e9ed6a8ad1d76efa66104f6c1666b9343b6fb1c9eb7f976e76e81970244c8dfa",
+     "truncated": false,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "dir with space/a file.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "docs/new-name.md",
+       "previousPath": "docs/old-name.md",
+       "changeType": "rename-pure",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "empty.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "héllo.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "link",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "new.bin",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "report.pdf",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "say \"hi\".txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "deleted",
+       "additions": 0,
+       "deletions": 3
+      },
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 2,
+       "deletions": 1
+      },
+      {
+       "path": "src/staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "",
+     "diffHash": "91c54e2517885463b6b16c86833111c8b62f60d4053c94987aa90ec0ac5b7894",
+     "truncated": false,
+     "patchesDeferred": true,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100644:8352675d67aed662:wt-583c7dfb7b3055d9-0b26d004a850b4db:M"
+      },
+      {
+       "path": "dir with space/a file.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-ea3cab8cc100bf2a-0b26d004a850b4db:A"
+      },
+      {
+       "path": "docs/new-name.md",
+       "previousPath": "docs/old-name.md",
+       "changeType": "rename-pure",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100644:362a908eebf333d5:362a908eebf333d5-1e7d44daf2cc1568:R100"
+      },
+      {
+       "path": "empty.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-e3b0c44298fc1c14-0b26d004a850b4db:A"
+      },
+      {
+       "path": "héllo.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-ebc45fabefbabdd0-0b26d004a850b4db:A"
+      },
+      {
+       "path": "link",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:120000:0000000000000000:link-370b24d431166fa1-0b26d004a850b4db:A"
+      },
+      {
+       "path": "new.bin",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-268576d50a742ae1-0b26d004a850b4db:A"
+      },
+      {
+       "path": "report.pdf",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-6b820058096f89c4-0b26d004a850b4db:A"
+      },
+      {
+       "path": "say \"hi\".txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-397dd405e8c16ba4-0b26d004a850b4db:A"
+      },
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100755:2c96d539ebe7e921:wt-9978ce0caddfd561-0b26d004a850b4db:M"
+      },
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "deleted",
+       "additions": 0,
+       "deletions": 3,
+       "fingerprint": "100644:000000:85c30401ce288f25:0000000000000000-0b26d004a850b4db:D"
+      },
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1,
+       "fingerprint": "100644:100644:30a44a5c7d67af4b:wt-741b4c81731b2c2d-0b26d004a850b4db:M"
+      },
+      {
+       "path": "src/spaced.py",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1,
+       "fingerprint": "100644:100644:2c1854573a40224d:wt-7c86863e796ab4f3-0b26d004a850b4db:M"
+      },
+      {
+       "path": "src/staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-9ac007af3de930ba-0b26d004a850b4db:A"
+      },
+      {
+       "path": "src/untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-85a1ac24d28e308a-0b26d004a850b4db:A"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes vs main",
+     "baseRef": "main",
+     "headRef": "feature",
+     "mergeBase": "67b3dc7581b5a0492a1b63a08cf6d88a69355eb0",
+     "diff": "",
+     "diffHash": "924fab559185ec592d2a82119baa4fa3fe4a3f2384369257eadaf189f07101ab",
+     "truncated": false,
+     "patchesDeferred": true,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100644:8352675d67aed662:wt-583c7dfb7b3055d9-0b26d004a850b4db:M"
+      },
+      {
+       "path": "dir with space/a file.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-ea3cab8cc100bf2a-0b26d004a850b4db:A"
+      },
+      {
+       "path": "docs/new-name.md",
+       "previousPath": "docs/old-name.md",
+       "changeType": "rename-pure",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100644:362a908eebf333d5:362a908eebf333d5-1e7d44daf2cc1568:R100"
+      },
+      {
+       "path": "empty.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-e3b0c44298fc1c14-0b26d004a850b4db:A"
+      },
+      {
+       "path": "héllo.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-ebc45fabefbabdd0-0b26d004a850b4db:A"
+      },
+      {
+       "path": "link",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:120000:0000000000000000:link-370b24d431166fa1-0b26d004a850b4db:A"
+      },
+      {
+       "path": "new.bin",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-268576d50a742ae1-0b26d004a850b4db:A"
+      },
+      {
+       "path": "report.pdf",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-6b820058096f89c4-0b26d004a850b4db:A"
+      },
+      {
+       "path": "say \"hi\".txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-397dd405e8c16ba4-0b26d004a850b4db:A"
+      },
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100755:0000000000000000:wt-9978ce0caddfd561-0b26d004a850b4db:A"
+      },
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "deleted",
+       "additions": 0,
+       "deletions": 3,
+       "fingerprint": "100644:000000:85c30401ce288f25:0000000000000000-0b26d004a850b4db:D"
+      },
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 2,
+       "deletions": 1,
+       "fingerprint": "100644:100644:b00a0f1b675b8fc8:wt-741b4c81731b2c2d-0b26d004a850b4db:M"
+      },
+      {
+       "path": "src/spaced.py",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1,
+       "fingerprint": "100644:100644:2c1854573a40224d:wt-7c86863e796ab4f3-0b26d004a850b4db:M"
+      },
+      {
+       "path": "src/staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-9ac007af3de930ba-0b26d004a850b4db:A"
+      },
+      {
+       "path": "src/untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-85a1ac24d28e308a-0b26d004a850b4db:A"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/blob.bin b/blob.bin\nindex 8352675..a903574 100644\nBinary files a/blob.bin and b/blob.bin differ\ndiff --git a/dir with space/a file.txt b/dir with space/a file.txt\nnew file mode 100644\nindex 0000000..f08c366\n--- /dev/null\n+++ b/dir with space/a file.txt\t\n@@ -0,0 +1 @@\n+spaced path\ndiff --git a/docs/old-name.md b/docs/new-name.md\nsimilarity index 100%\nrename from docs/old-name.md\nrename to docs/new-name.md\ndiff --git a/empty.txt b/empty.txt\nnew file mode 100644\nindex 0000000..e69de29\ndiff --git \"a/h\\303\\251llo.txt\" \"b/h\\303\\251llo.txt\"\nnew file mode 100644\nindex 0000000..4de4f93\n--- /dev/null\n+++ \"b/h\\303\\251llo.txt\"\n@@ -0,0 +1 @@\n+unicode\ndiff --git a/link b/link\nnew file mode 120000\nindex 0000000..95c1839\n--- /dev/null\n+++ b/link\n@@ -0,0 +1 @@\n+src/list.txt\n\\ No newline at end of file\ndiff --git a/new.bin b/new.bin\nnew file mode 100644\nindex 0000000..d33e394\nBinary files /dev/null and b/new.bin differ\ndiff --git a/report.pdf b/report.pdf\nnew file mode 100644\nindex 0000000..205b1b5\nBinary files /dev/null and b/report.pdf differ\ndiff --git \"a/say \\\"hi\\\".txt\" \"b/say \\\"hi\\\".txt\"\nnew file mode 100644\nindex 0000000..b04fedb\n--- /dev/null\n+++ \"b/say \\\"hi\\\".txt\"\t\n@@ -0,0 +1 @@\n+quoted\ndiff --git a/src/feature.txt b/src/feature.txt\nold mode 100644\nnew mode 100755\ndiff --git a/src/gone.txt b/src/gone.txt\ndeleted file mode 100644\nindex 85c3040..0000000\n--- a/src/gone.txt\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-alpha\n-beta\n-gamma\ndiff --git a/src/list.txt b/src/list.txt\nindex 30a44a5..6c61751 100644\n--- a/src/list.txt\n+++ b/src/list.txt\n@@ -1,5 +1,5 @@\n one\n-two\n+TWO\n three\n four\n five\ndiff --git a/src/spaced.py b/src/spaced.py\nindex 2c18545..e444748 100644\n--- a/src/spaced.py\n+++ b/src/spaced.py\n@@ -1,2 +1,2 @@\n-x = 1\n+x    =    1\n y = 2\ndiff --git a/src/staged.txt b/src/staged.txt\nnew file mode 100644\nindex 0000000..19d9cc8\n--- /dev/null\n+++ b/src/staged.txt\n@@ -0,0 +1 @@\n+staged\ndiff --git a/src/untracked.txt b/src/untracked.txt\nnew file mode 100644\nindex 0000000..07f33c4\n--- /dev/null\n+++ b/src/untracked.txt\n@@ -0,0 +1,2 @@\n+new\n+file\n",
+     "diffHash": "fb1286da3da2f851daf31ce102766e9608cc08793d94233419eb0e0fe22579ba",
+     "truncated": false,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "dir with space/a file.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "docs/new-name.md",
+       "previousPath": "docs/old-name.md",
+       "changeType": "rename-pure",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "empty.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "héllo.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "link",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "new.bin",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "report.pdf",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "say \"hi\".txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "deleted",
+       "additions": 0,
+       "deletions": 3
+      },
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1
+      },
+      {
+       "path": "src/spaced.py",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1
+      },
+      {
+       "path": "src/staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes vs main",
+     "baseRef": "main",
+     "headRef": "feature",
+     "mergeBase": "67b3dc7581b5a0492a1b63a08cf6d88a69355eb0",
+     "diff": "diff --git a/blob.bin b/blob.bin\nindex 8352675..a903574 100644\nBinary files a/blob.bin and b/blob.bin differ\ndiff --git a/dir with space/a file.txt b/dir with space/a file.txt\nnew file mode 100644\nindex 0000000..f08c366\n--- /dev/null\n+++ b/dir with space/a file.txt\t\n@@ -0,0 +1 @@\n+spaced path\ndiff --git a/docs/old-name.md b/docs/new-name.md\nsimilarity index 100%\nrename from docs/old-name.md\nrename to docs/new-name.md\ndiff --git a/empty.txt b/empty.txt\nnew file mode 100644\nindex 0000000..e69de29\ndiff --git \"a/h\\303\\251llo.txt\" \"b/h\\303\\251llo.txt\"\nnew file mode 100644\nindex 0000000..4de4f93\n--- /dev/null\n+++ \"b/h\\303\\251llo.txt\"\n@@ -0,0 +1 @@\n+unicode\ndiff --git a/link b/link\nnew file mode 120000\nindex 0000000..95c1839\n--- /dev/null\n+++ b/link\n@@ -0,0 +1 @@\n+src/list.txt\n\\ No newline at end of file\ndiff --git a/new.bin b/new.bin\nnew file mode 100644\nindex 0000000..d33e394\nBinary files /dev/null and b/new.bin differ\ndiff --git a/report.pdf b/report.pdf\nnew file mode 100644\nindex 0000000..205b1b5\nBinary files /dev/null and b/report.pdf differ\ndiff --git \"a/say \\\"hi\\\".txt\" \"b/say \\\"hi\\\".txt\"\nnew file mode 100644\nindex 0000000..b04fedb\n--- /dev/null\n+++ \"b/say \\\"hi\\\".txt\"\t\n@@ -0,0 +1 @@\n+quoted\ndiff --git a/src/feature.txt b/src/feature.txt\nnew file mode 100755\nindex 0000000..2c96d53\n--- /dev/null\n+++ b/src/feature.txt\n@@ -0,0 +1 @@\n+feature file\ndiff --git a/src/gone.txt b/src/gone.txt\ndeleted file mode 100644\nindex 85c3040..0000000\n--- a/src/gone.txt\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-alpha\n-beta\n-gamma\ndiff --git a/src/list.txt b/src/list.txt\nindex b00a0f1..6c61751 100644\n--- a/src/list.txt\n+++ b/src/list.txt\n@@ -1,8 +1,9 @@\n one\n-two\n+TWO\n three\n four\n five\n six\n seven\n eight\n+nine\ndiff --git a/src/spaced.py b/src/spaced.py\nindex 2c18545..e444748 100644\n--- a/src/spaced.py\n+++ b/src/spaced.py\n@@ -1,2 +1,2 @@\n-x = 1\n+x    =    1\n y = 2\ndiff --git a/src/staged.txt b/src/staged.txt\nnew file mode 100644\nindex 0000000..19d9cc8\n--- /dev/null\n+++ b/src/staged.txt\n@@ -0,0 +1 @@\n+staged\ndiff --git a/src/untracked.txt b/src/untracked.txt\nnew file mode 100644\nindex 0000000..07f33c4\n--- /dev/null\n+++ b/src/untracked.txt\n@@ -0,0 +1,2 @@\n+new\n+file\n",
+     "diffHash": "e7ba7f2102a23f0e4c3c83ab151fee57d52b0d7eea4ff4ea2190d0130de60e51",
+     "truncated": false,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "dir with space/a file.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "docs/new-name.md",
+       "previousPath": "docs/old-name.md",
+       "changeType": "rename-pure",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "empty.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "héllo.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "link",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "new.bin",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "report.pdf",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "say \"hi\".txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "deleted",
+       "additions": 0,
+       "deletions": 3
+      },
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 2,
+       "deletions": 1
+      },
+      {
+       "path": "src/spaced.py",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1
+      },
+      {
+       "path": "src/staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/blob.bin b/blob.bin\nindex 8352675..a903574 100644\nBinary files a/blob.bin and b/blob.bin differ\ndiff --git a/dir with space/a file.txt b/dir with space/a file.txt\nnew file mode 100644\nindex 0000000..f08c366\n--- /dev/null\n+++ b/dir with space/a file.txt\t\n@@ -0,0 +1 @@\n+spaced path\ndiff --git a/docs/old-name.md b/docs/new-name.md\nsimilarity index 100%\nrename from docs/old-name.md\nrename to docs/new-name.md\ndiff --git a/empty.txt b/empty.txt\nnew file mode 100644\nindex 0000000..e69de29\ndiff --git \"a/h\\303\\251llo.txt\" \"b/h\\303\\251llo.txt\"\nnew file mode 100644\nindex 0000000..4de4f93\n--- /dev/null\n+++ \"b/h\\303\\251llo.txt\"\n@@ -0,0 +1 @@\n+unicode\ndiff --git a/link b/link\nnew file mode 120000\nindex 0000000..95c1839\n--- /dev/null\n+++ b/link\n@@ -0,0 +1 @@\n+src/list.txt\n\\ No newline at end of file\ndiff --git a/new.bin b/new.bin\nnew file mode 100644\nindex 0000000..d33e394\nBinary files /dev/null and b/new.bin differ\ndiff --git a/report.pdf b/report.pdf\nnew file mode 100644\nindex 0000000..205b1b5\nBinary files /dev/null and b/report.pdf differ\ndiff --git \"a/say \\\"hi\\\".txt\" \"b/say \\\"hi\\\".txt\"\nnew file mode 100644\nindex 0000000..b04fedb\n--- /dev/null\n+++ \"b/say \\\"hi\\\".txt\"\t\n@@ -0,0 +1 @@\n+quoted\ndiff --git a/src/feature.txt b/src/feature.txt\nold mode 100644\nnew mode 100755\ndiff --git a/src/gone.txt b/src/gone.txt\ndeleted file mode 100644\nindex 85c3040..0000000\n--- a/src/gone.txt\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-alpha\n-beta\n-gamma\ndiff --git a/src/list.txt b/src/list.txt\nindex 30a44a5..6c61751 100644\n--- a/src/list.txt\n+++ b/src/list.txt\n@@ -1,5 +1,5 @@\n one\n-two\n+TWO\n three\n four\n five\ndiff --git a/src/spaced.py b/src/spaced.py\nindex 2c18545..e444748 100644\n--- a/src/spaced.py\n+++ b/src/spaced.py\n@@ -1,2 +1,2 @@\n-x = 1\n+x    =    1\n y = 2\ndiff --git a/src/staged.txt b/src/staged.txt\nnew file mode 100644\nindex 0000000..19d9cc8\n--- /dev/null\n+++ b/src/staged.txt\n@@ -0,0 +1 @@\n+staged\ndiff --git a/src/untracked.txt b/src/untracked.txt\nnew file mode 100644\nindex 0000000..07f33c4\n--- /dev/null\n+++ b/src/untracked.txt\n@@ -0,0 +1,2 @@\n+new\n+file\n",
+     "diffHash": "fb1286da3da2f851daf31ce102766e9608cc08793d94233419eb0e0fe22579ba",
+     "truncated": false,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "dir with space/a file.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "docs/new-name.md",
+       "previousPath": "docs/old-name.md",
+       "changeType": "rename-pure",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "empty.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "héllo.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "link",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "new.bin",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "report.pdf",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "say \"hi\".txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "deleted",
+       "additions": 0,
+       "deletions": 3
+      },
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1
+      },
+      {
+       "path": "src/spaced.py",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1
+      },
+      {
+       "path": "src/staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes vs feature",
+     "baseRef": "feature",
+     "headRef": "feature",
+     "mergeBase": "8a6f132f8a4b1e7d6406cb0eaa486f0f5ecb933a",
+     "diff": "diff --git a/blob.bin b/blob.bin\nindex 8352675..a903574 100644\nBinary files a/blob.bin and b/blob.bin differ\ndiff --git a/dir with space/a file.txt b/dir with space/a file.txt\nnew file mode 100644\nindex 0000000..f08c366\n--- /dev/null\n+++ b/dir with space/a file.txt\t\n@@ -0,0 +1 @@\n+spaced path\ndiff --git a/docs/old-name.md b/docs/new-name.md\nsimilarity index 100%\nrename from docs/old-name.md\nrename to docs/new-name.md\ndiff --git a/empty.txt b/empty.txt\nnew file mode 100644\nindex 0000000..e69de29\ndiff --git \"a/h\\303\\251llo.txt\" \"b/h\\303\\251llo.txt\"\nnew file mode 100644\nindex 0000000..4de4f93\n--- /dev/null\n+++ \"b/h\\303\\251llo.txt\"\n@@ -0,0 +1 @@\n+unicode\ndiff --git a/link b/link\nnew file mode 120000\nindex 0000000..95c1839\n--- /dev/null\n+++ b/link\n@@ -0,0 +1 @@\n+src/list.txt\n\\ No newline at end of file\ndiff --git a/new.bin b/new.bin\nnew file mode 100644\nindex 0000000..d33e394\nBinary files /dev/null and b/new.bin differ\ndiff --git a/report.pdf b/report.pdf\nnew file mode 100644\nindex 0000000..205b1b5\nBinary files /dev/null and b/report.pdf differ\ndiff --git \"a/say \\\"hi\\\".txt\" \"b/say \\\"hi\\\".txt\"\nnew file mode 100644\nindex 0000000..b04fedb\n--- /dev/null\n+++ \"b/say \\\"hi\\\".txt\"\t\n@@ -0,0 +1 @@\n+quoted\ndiff --git a/src/feature.txt b/src/feature.txt\nold mode 100644\nnew mode 100755\ndiff --git a/src/gone.txt b/src/gone.txt\ndeleted file mode 100644\nindex 85c3040..0000000\n--- a/src/gone.txt\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-alpha\n-beta\n-gamma\ndiff --git a/src/list.txt b/src/list.txt\nindex 30a44a5..6c61751 100644\n--- a/src/list.txt\n+++ b/src/list.txt\n@@ -1,5 +1,5 @@\n one\n-two\n+TWO\n three\n four\n five\ndiff --git a/src/spaced.py b/src/spaced.py\nindex 2c18545..e444748 100644\n--- a/src/spaced.py\n+++ b/src/spaced.py\n@@ -1,2 +1,2 @@\n-x = 1\n+x    =    1\n y = 2\ndiff --git a/src/staged.txt b/src/staged.txt\nnew file mode 100644\nindex 0000000..19d9cc8\n--- /dev/null\n+++ b/src/staged.txt\n@@ -0,0 +1 @@\n+staged\ndiff --git a/src/untracked.txt b/src/untracked.txt\nnew file mode 100644\nindex 0000000..07f33c4\n--- /dev/null\n+++ b/src/untracked.txt\n@@ -0,0 +1,2 @@\n+new\n+file\n",
+     "diffHash": "fb1286da3da2f851daf31ce102766e9608cc08793d94233419eb0e0fe22579ba",
+     "truncated": false,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "dir with space/a file.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "docs/new-name.md",
+       "previousPath": "docs/old-name.md",
+       "changeType": "rename-pure",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "empty.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "héllo.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "link",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "new.bin",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "report.pdf",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "say \"hi\".txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "deleted",
+       "additions": 0,
+       "deletions": 3
+      },
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1
+      },
+      {
+       "path": "src/spaced.py",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1
+      },
+      {
+       "path": "src/staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes vs refs/heads/main",
+     "baseRef": "refs/heads/main",
+     "headRef": "feature",
+     "mergeBase": "67b3dc7581b5a0492a1b63a08cf6d88a69355eb0",
+     "diff": "diff --git a/blob.bin b/blob.bin\nindex 8352675..a903574 100644\nBinary files a/blob.bin and b/blob.bin differ\ndiff --git a/dir with space/a file.txt b/dir with space/a file.txt\nnew file mode 100644\nindex 0000000..f08c366\n--- /dev/null\n+++ b/dir with space/a file.txt\t\n@@ -0,0 +1 @@\n+spaced path\ndiff --git a/docs/old-name.md b/docs/new-name.md\nsimilarity index 100%\nrename from docs/old-name.md\nrename to docs/new-name.md\ndiff --git a/empty.txt b/empty.txt\nnew file mode 100644\nindex 0000000..e69de29\ndiff --git \"a/h\\303\\251llo.txt\" \"b/h\\303\\251llo.txt\"\nnew file mode 100644\nindex 0000000..4de4f93\n--- /dev/null\n+++ \"b/h\\303\\251llo.txt\"\n@@ -0,0 +1 @@\n+unicode\ndiff --git a/link b/link\nnew file mode 120000\nindex 0000000..95c1839\n--- /dev/null\n+++ b/link\n@@ -0,0 +1 @@\n+src/list.txt\n\\ No newline at end of file\ndiff --git a/new.bin b/new.bin\nnew file mode 100644\nindex 0000000..d33e394\nBinary files /dev/null and b/new.bin differ\ndiff --git a/report.pdf b/report.pdf\nnew file mode 100644\nindex 0000000..205b1b5\nBinary files /dev/null and b/report.pdf differ\ndiff --git \"a/say \\\"hi\\\".txt\" \"b/say \\\"hi\\\".txt\"\nnew file mode 100644\nindex 0000000..b04fedb\n--- /dev/null\n+++ \"b/say \\\"hi\\\".txt\"\t\n@@ -0,0 +1 @@\n+quoted\ndiff --git a/src/feature.txt b/src/feature.txt\nnew file mode 100755\nindex 0000000..2c96d53\n--- /dev/null\n+++ b/src/feature.txt\n@@ -0,0 +1 @@\n+feature file\ndiff --git a/src/gone.txt b/src/gone.txt\ndeleted file mode 100644\nindex 85c3040..0000000\n--- a/src/gone.txt\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-alpha\n-beta\n-gamma\ndiff --git a/src/list.txt b/src/list.txt\nindex b00a0f1..6c61751 100644\n--- a/src/list.txt\n+++ b/src/list.txt\n@@ -1,8 +1,9 @@\n one\n-two\n+TWO\n three\n four\n five\n six\n seven\n eight\n+nine\ndiff --git a/src/spaced.py b/src/spaced.py\nindex 2c18545..e444748 100644\n--- a/src/spaced.py\n+++ b/src/spaced.py\n@@ -1,2 +1,2 @@\n-x = 1\n+x    =    1\n y = 2\ndiff --git a/src/staged.txt b/src/staged.txt\nnew file mode 100644\nindex 0000000..19d9cc8\n--- /dev/null\n+++ b/src/staged.txt\n@@ -0,0 +1 @@\n+staged\ndiff --git a/src/untracked.txt b/src/untracked.txt\nnew file mode 100644\nindex 0000000..07f33c4\n--- /dev/null\n+++ b/src/untracked.txt\n@@ -0,0 +1,2 @@\n+new\n+file\n",
+     "diffHash": "e7ba7f2102a23f0e4c3c83ab151fee57d52b0d7eea4ff4ea2190d0130de60e51",
+     "truncated": false,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "dir with space/a file.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "docs/new-name.md",
+       "previousPath": "docs/old-name.md",
+       "changeType": "rename-pure",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "empty.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "héllo.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "link",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "new.bin",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "report.pdf",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "say \"hi\".txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "deleted",
+       "additions": 0,
+       "deletions": 3
+      },
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 2,
+       "deletions": 1
+      },
+      {
+       "path": "src/spaced.py",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1
+      },
+      {
+       "path": "src/staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.resolveReviewMergeBase",
+     "command": "git",
+     "cwd": "$ROOT/repo",
+     "argumentCount": 4,
+     "exitCode": 128,
+     "detail": "Could not find a common commit between 'nowhere' and HEAD."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "",
+     "diffHash": "ec32f0db7e4f9b2dd1608c291fa1e3987351097e147e5f717d6690e8a89ddf37",
+     "truncated": false,
+     "patchesDeferred": true,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100644:8352675d67aed662:wt-583c7dfb7b3055d9-0b26d004a850b4db:M"
+      },
+      {
+       "path": "docs/new-name.md",
+       "previousPath": "docs/old-name.md",
+       "changeType": "rename-pure",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100644:362a908eebf333d5:362a908eebf333d5-1e7d44daf2cc1568:R100"
+      },
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100755:2c96d539ebe7e921:wt-9978ce0caddfd561-0b26d004a850b4db:M"
+      },
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "deleted",
+       "additions": 0,
+       "deletions": 3,
+       "fingerprint": "100644:000000:85c30401ce288f25:0000000000000000-0b26d004a850b4db:D"
+      },
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1,
+       "fingerprint": "100644:100644:30a44a5c7d67af4b:wt-741b4c81731b2c2d-0b26d004a850b4db:M"
+      },
+      {
+       "path": "src/spaced.py",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1,
+       "fingerprint": "100644:100644:2c1854573a40224d:wt-7c86863e796ab4f3-0b26d004a850b4db:M"
+      },
+      {
+       "path": "src/staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-9ac007af3de930ba-0b26d004a850b4db:A"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes vs main",
+     "baseRef": "main",
+     "headRef": "feature",
+     "mergeBase": "67b3dc7581b5a0492a1b63a08cf6d88a69355eb0",
+     "diff": "",
+     "diffHash": "59ff3c38f0f10f531b02afa1a4d6b2cb1aaa754bb8b51735ed20b422ac7b637e",
+     "truncated": false,
+     "patchesDeferred": true,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100644:8352675d67aed662:wt-583c7dfb7b3055d9-0b26d004a850b4db:M"
+      },
+      {
+       "path": "docs/new-name.md",
+       "previousPath": "docs/old-name.md",
+       "changeType": "rename-pure",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100644:362a908eebf333d5:362a908eebf333d5-1e7d44daf2cc1568:R100"
+      },
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100755:0000000000000000:wt-9978ce0caddfd561-0b26d004a850b4db:A"
+      },
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "deleted",
+       "additions": 0,
+       "deletions": 3,
+       "fingerprint": "100644:000000:85c30401ce288f25:0000000000000000-0b26d004a850b4db:D"
+      },
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 2,
+       "deletions": 1,
+       "fingerprint": "100644:100644:b00a0f1b675b8fc8:wt-741b4c81731b2c2d-0b26d004a850b4db:M"
+      },
+      {
+       "path": "src/spaced.py",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1,
+       "fingerprint": "100644:100644:2c1854573a40224d:wt-7c86863e796ab4f3-0b26d004a850b4db:M"
+      },
+      {
+       "path": "src/staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-9ac007af3de930ba-0b26d004a850b4db:A"
+      }
+     ]
+    }
+   ],
+   "incomplete": true,
+   "completionToken": "some"
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "",
+     "diffHash": "91c54e2517885463b6b16c86833111c8b62f60d4053c94987aa90ec0ac5b7894",
+     "truncated": false,
+     "patchesDeferred": true,
+     "files": [
+      {
+       "path": "dir with space/a file.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-ea3cab8cc100bf2a-0b26d004a850b4db:A"
+      },
+      {
+       "path": "empty.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-e3b0c44298fc1c14-0b26d004a850b4db:A"
+      },
+      {
+       "path": "héllo.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-ebc45fabefbabdd0-0b26d004a850b4db:A"
+      },
+      {
+       "path": "link",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:120000:0000000000000000:link-370b24d431166fa1-0b26d004a850b4db:A"
+      },
+      {
+       "path": "new.bin",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-268576d50a742ae1-0b26d004a850b4db:A"
+      },
+      {
+       "path": "report.pdf",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-6b820058096f89c4-0b26d004a850b4db:A"
+      },
+      {
+       "path": "say \"hi\".txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-397dd405e8c16ba4-0b26d004a850b4db:A"
+      },
+      {
+       "path": "src/untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-85a1ac24d28e308a-0b26d004a850b4db:A"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes vs main",
+     "baseRef": "main",
+     "headRef": "feature",
+     "mergeBase": "67b3dc7581b5a0492a1b63a08cf6d88a69355eb0",
+     "diff": "",
+     "diffHash": "924fab559185ec592d2a82119baa4fa3fe4a3f2384369257eadaf189f07101ab",
+     "truncated": false,
+     "patchesDeferred": true,
+     "files": [
+      {
+       "path": "dir with space/a file.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-ea3cab8cc100bf2a-0b26d004a850b4db:A"
+      },
+      {
+       "path": "empty.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-e3b0c44298fc1c14-0b26d004a850b4db:A"
+      },
+      {
+       "path": "héllo.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-ebc45fabefbabdd0-0b26d004a850b4db:A"
+      },
+      {
+       "path": "link",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:120000:0000000000000000:link-370b24d431166fa1-0b26d004a850b4db:A"
+      },
+      {
+       "path": "new.bin",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-268576d50a742ae1-0b26d004a850b4db:A"
+      },
+      {
+       "path": "report.pdf",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-6b820058096f89c4-0b26d004a850b4db:A"
+      },
+      {
+       "path": "say \"hi\".txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-397dd405e8c16ba4-0b26d004a850b4db:A"
+      },
+      {
+       "path": "src/untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-85a1ac24d28e308a-0b26d004a850b4db:A"
+      }
+     ]
+    }
+   ],
+   "completionMode": "append-files"
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "",
+     "diffHash": "91c54e2517885463b6b16c86833111c8b62f60d4053c94987aa90ec0ac5b7894",
+     "truncated": false,
+     "patchesDeferred": true,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100644:8352675d67aed662:wt-583c7dfb7b3055d9-0b26d004a850b4db:M"
+      },
+      {
+       "path": "dir with space/a file.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-ea3cab8cc100bf2a-0b26d004a850b4db:A"
+      },
+      {
+       "path": "docs/new-name.md",
+       "previousPath": "docs/old-name.md",
+       "changeType": "rename-pure",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100644:362a908eebf333d5:362a908eebf333d5-1e7d44daf2cc1568:R100"
+      },
+      {
+       "path": "empty.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-e3b0c44298fc1c14-0b26d004a850b4db:A"
+      },
+      {
+       "path": "héllo.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-ebc45fabefbabdd0-0b26d004a850b4db:A"
+      },
+      {
+       "path": "link",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:120000:0000000000000000:link-370b24d431166fa1-0b26d004a850b4db:A"
+      },
+      {
+       "path": "new.bin",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-268576d50a742ae1-0b26d004a850b4db:A"
+      },
+      {
+       "path": "report.pdf",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-6b820058096f89c4-0b26d004a850b4db:A"
+      },
+      {
+       "path": "say \"hi\".txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-397dd405e8c16ba4-0b26d004a850b4db:A"
+      },
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100755:2c96d539ebe7e921:wt-9978ce0caddfd561-0b26d004a850b4db:M"
+      },
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "deleted",
+       "additions": 0,
+       "deletions": 3,
+       "fingerprint": "100644:000000:85c30401ce288f25:0000000000000000-0b26d004a850b4db:D"
+      },
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1,
+       "fingerprint": "100644:100644:30a44a5c7d67af4b:wt-741b4c81731b2c2d-0b26d004a850b4db:M"
+      },
+      {
+       "path": "src/spaced.py",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1,
+       "fingerprint": "100644:100644:2c1854573a40224d:wt-7c86863e796ab4f3-0b26d004a850b4db:M"
+      },
+      {
+       "path": "src/staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-9ac007af3de930ba-0b26d004a850b4db:A"
+      },
+      {
+       "path": "src/untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-85a1ac24d28e308a-0b26d004a850b4db:A"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes vs main",
+     "baseRef": "main",
+     "headRef": "feature",
+     "mergeBase": "67b3dc7581b5a0492a1b63a08cf6d88a69355eb0",
+     "diff": "",
+     "diffHash": "924fab559185ec592d2a82119baa4fa3fe4a3f2384369257eadaf189f07101ab",
+     "truncated": false,
+     "patchesDeferred": true,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100644:8352675d67aed662:wt-583c7dfb7b3055d9-0b26d004a850b4db:M"
+      },
+      {
+       "path": "dir with space/a file.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-ea3cab8cc100bf2a-0b26d004a850b4db:A"
+      },
+      {
+       "path": "docs/new-name.md",
+       "previousPath": "docs/old-name.md",
+       "changeType": "rename-pure",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100644:362a908eebf333d5:362a908eebf333d5-1e7d44daf2cc1568:R100"
+      },
+      {
+       "path": "empty.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-e3b0c44298fc1c14-0b26d004a850b4db:A"
+      },
+      {
+       "path": "héllo.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-ebc45fabefbabdd0-0b26d004a850b4db:A"
+      },
+      {
+       "path": "link",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:120000:0000000000000000:link-370b24d431166fa1-0b26d004a850b4db:A"
+      },
+      {
+       "path": "new.bin",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-268576d50a742ae1-0b26d004a850b4db:A"
+      },
+      {
+       "path": "report.pdf",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-6b820058096f89c4-0b26d004a850b4db:A"
+      },
+      {
+       "path": "say \"hi\".txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-397dd405e8c16ba4-0b26d004a850b4db:A"
+      },
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100755:0000000000000000:wt-9978ce0caddfd561-0b26d004a850b4db:A"
+      },
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "deleted",
+       "additions": 0,
+       "deletions": 3,
+       "fingerprint": "100644:000000:85c30401ce288f25:0000000000000000-0b26d004a850b4db:D"
+      },
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 2,
+       "deletions": 1,
+       "fingerprint": "100644:100644:b00a0f1b675b8fc8:wt-741b4c81731b2c2d-0b26d004a850b4db:M"
+      },
+      {
+       "path": "src/spaced.py",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1,
+       "fingerprint": "100644:100644:2c1854573a40224d:wt-7c86863e796ab4f3-0b26d004a850b4db:M"
+      },
+      {
+       "path": "src/staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-9ac007af3de930ba-0b26d004a850b4db:A"
+      },
+      {
+       "path": "src/untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-85a1ac24d28e308a-0b26d004a850b4db:A"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/blob.bin b/blob.bin\nindex 8352675..a903574 100644\nBinary files a/blob.bin and b/blob.bin differ\ndiff --git a/docs/old-name.md b/docs/new-name.md\nsimilarity index 100%\nrename from docs/old-name.md\nrename to docs/new-name.md\ndiff --git a/src/feature.txt b/src/feature.txt\nold mode 100644\nnew mode 100755\ndiff --git a/src/gone.txt b/src/gone.txt\ndeleted file mode 100644\nindex 85c3040..0000000\n--- a/src/gone.txt\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-alpha\n-beta\n-gamma\ndiff --git a/src/list.txt b/src/list.txt\nindex 30a44a5..6c61751 100644\n--- a/src/list.txt\n+++ b/src/list.txt\n@@ -1,5 +1,5 @@\n one\n-two\n+TWO\n three\n four\n five\ndiff --git a/src/spaced.py b/src/spaced.py\nindex 2c18545..e444748 100644\n--- a/src/spaced.py\n+++ b/src/spaced.py\n@@ -1,2 +1,2 @@\n-x = 1\n+x    =    1\n y = 2\ndiff --git a/src/staged.txt b/src/staged.txt\nnew file mode 100644\nindex 0000000..19d9cc8\n--- /dev/null\n+++ b/src/staged.txt\n@@ -0,0 +1 @@\n+staged\n",
+     "diffHash": "4ee1ce4963963e03281393470b0beb0502f3943acf91d29b4596a95e1a93b384",
+     "truncated": false,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "docs/new-name.md",
+       "previousPath": "docs/old-name.md",
+       "changeType": "rename-pure",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "deleted",
+       "additions": 0,
+       "deletions": 3
+      },
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1
+      },
+      {
+       "path": "src/spaced.py",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1
+      },
+      {
+       "path": "src/staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes vs main",
+     "baseRef": "main",
+     "headRef": "feature",
+     "mergeBase": "67b3dc7581b5a0492a1b63a08cf6d88a69355eb0",
+     "diff": "diff --git a/blob.bin b/blob.bin\nindex 8352675..a903574 100644\nBinary files a/blob.bin and b/blob.bin differ\ndiff --git a/docs/old-name.md b/docs/new-name.md\nsimilarity index 100%\nrename from docs/old-name.md\nrename to docs/new-name.md\ndiff --git a/src/feature.txt b/src/feature.txt\nnew file mode 100755\nindex 0000000..2c96d53\n--- /dev/null\n+++ b/src/feature.txt\n@@ -0,0 +1 @@\n+feature file\ndiff --git a/src/gone.txt b/src/gone.txt\ndeleted file mode 100644\nindex 85c3040..0000000\n--- a/src/gone.txt\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-alpha\n-beta\n-gamma\ndiff --git a/src/list.txt b/src/list.txt\nindex b00a0f1..6c61751 100644\n--- a/src/list.txt\n+++ b/src/list.txt\n@@ -1,8 +1,9 @@\n one\n-two\n+TWO\n three\n four\n five\n six\n seven\n eight\n+nine\ndiff --git a/src/spaced.py b/src/spaced.py\nindex 2c18545..e444748 100644\n--- a/src/spaced.py\n+++ b/src/spaced.py\n@@ -1,2 +1,2 @@\n-x = 1\n+x    =    1\n y = 2\ndiff --git a/src/staged.txt b/src/staged.txt\nnew file mode 100644\nindex 0000000..19d9cc8\n--- /dev/null\n+++ b/src/staged.txt\n@@ -0,0 +1 @@\n+staged\n",
+     "diffHash": "949d0f4a13e5b3609f60ebe30c1ebfb5490927c8e285d57e6bbdf3626e8612f9",
+     "truncated": false,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "docs/new-name.md",
+       "previousPath": "docs/old-name.md",
+       "changeType": "rename-pure",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "deleted",
+       "additions": 0,
+       "deletions": 3
+      },
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 2,
+       "deletions": 1
+      },
+      {
+       "path": "src/spaced.py",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1
+      },
+      {
+       "path": "src/staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      }
+     ]
+    }
+   ],
+   "incomplete": true,
+   "completionToken": "some"
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/blob.bin b/blob.bin\nindex 8352675..a903574 100644\nBinary files a/blob.bin and b/blob.bin differ\ndiff --git a/dir with space/a file.txt b/dir with space/a file.txt\nnew file mode 100644\nindex 0000000..f08c366\n--- /dev/null\n+++ b/dir with space/a file.txt\t\n@@ -0,0 +1 @@\n+spaced path\ndiff --git a/docs/old-name.md b/docs/new-name.md\nsimilarity index 100%\nrename from docs/old-name.md\nrename to docs/new-name.md\ndiff --git a/empty.txt b/empty.txt\nnew file mode 100644\nindex 0000000..e69de29\ndiff --git \"a/h\\303\\251llo.txt\" \"b/h\\303\\251llo.txt\"\nnew file mode 100644\nindex 0000000..4de4f93\n--- /dev/null\n+++ \"b/h\\303\\251llo.txt\"\n@@ -0,0 +1 @@\n+unicode\ndiff --git a/link b/link\nnew file mode 120000\nindex 0000000..95c1839\n--- /dev/null\n+++ b/link\n@@ -0,0 +1 @@\n+src/list.txt\n\\ No newline at end of file\ndiff --git a/new.bin b/new.bin\nnew file mode 100644\nindex 0000000..d33e394\nBinary files /dev/null and b/new.bin differ\ndiff --git a/report.pdf b/report.pdf\nnew file mode 100644\nindex 0000000..205b1b5\nBinary files /dev/null and b/report.pdf differ\ndiff --git \"a/say \\\"hi\\\".txt\" \"b/say \\\"hi\\\".txt\"\nnew file mode 100644\nindex 0000000..b04fedb\n--- /dev/null\n+++ \"b/say \\\"hi\\\".txt\"\t\n@@ -0,0 +1 @@\n+quoted\ndiff --git a/src/feature.txt b/src/feature.txt\nold mode 100644\nnew mode 100755\ndiff --git a/src/gone.txt b/src/gone.txt\ndeleted file mode 100644\nindex 85c3040..0000000\n--- a/src/gone.txt\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-alpha\n-beta\n-gamma\ndiff --git a/src/list.txt b/src/list.txt\nindex 30a44a5..6c61751 100644\n--- a/src/list.txt\n+++ b/src/list.txt\n@@ -1,5 +1,5 @@\n one\n-two\n+TWO\n three\n four\n five\ndiff --git a/src/spaced.py b/src/spaced.py\nindex 2c18545..e444748 100644\n--- a/src/spaced.py\n+++ b/src/spaced.py\n@@ -1,2 +1,2 @@\n-x = 1\n+x    =    1\n y = 2\ndiff --git a/src/staged.txt b/src/staged.txt\nnew file mode 100644\nindex 0000000..19d9cc8\n--- /dev/null\n+++ b/src/staged.txt\n@@ -0,0 +1 @@\n+staged\ndiff --git a/src/untracked.txt b/src/untracked.txt\nnew file mode 100644\nindex 0000000..07f33c4\n--- /dev/null\n+++ b/src/untracked.txt\n@@ -0,0 +1,2 @@\n+new\n+file\n",
+     "diffHash": "fb1286da3da2f851daf31ce102766e9608cc08793d94233419eb0e0fe22579ba",
+     "truncated": false,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "dir with space/a file.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "docs/new-name.md",
+       "previousPath": "docs/old-name.md",
+       "changeType": "rename-pure",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "empty.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "héllo.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "link",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "new.bin",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "report.pdf",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "say \"hi\".txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "deleted",
+       "additions": 0,
+       "deletions": 3
+      },
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1
+      },
+      {
+       "path": "src/spaced.py",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1
+      },
+      {
+       "path": "src/staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes vs main",
+     "baseRef": "main",
+     "headRef": "feature",
+     "mergeBase": "67b3dc7581b5a0492a1b63a08cf6d88a69355eb0",
+     "diff": "diff --git a/blob.bin b/blob.bin\nindex 8352675..a903574 100644\nBinary files a/blob.bin and b/blob.bin differ\ndiff --git a/dir with space/a file.txt b/dir with space/a file.txt\nnew file mode 100644\nindex 0000000..f08c366\n--- /dev/null\n+++ b/dir with space/a file.txt\t\n@@ -0,0 +1 @@\n+spaced path\ndiff --git a/docs/old-name.md b/docs/new-name.md\nsimilarity index 100%\nrename from docs/old-name.md\nrename to docs/new-name.md\ndiff --git a/empty.txt b/empty.txt\nnew file mode 100644\nindex 0000000..e69de29\ndiff --git \"a/h\\303\\251llo.txt\" \"b/h\\303\\251llo.txt\"\nnew file mode 100644\nindex 0000000..4de4f93\n--- /dev/null\n+++ \"b/h\\303\\251llo.txt\"\n@@ -0,0 +1 @@\n+unicode\ndiff --git a/link b/link\nnew file mode 120000\nindex 0000000..95c1839\n--- /dev/null\n+++ b/link\n@@ -0,0 +1 @@\n+src/list.txt\n\\ No newline at end of file\ndiff --git a/new.bin b/new.bin\nnew file mode 100644\nindex 0000000..d33e394\nBinary files /dev/null and b/new.bin differ\ndiff --git a/report.pdf b/report.pdf\nnew file mode 100644\nindex 0000000..205b1b5\nBinary files /dev/null and b/report.pdf differ\ndiff --git \"a/say \\\"hi\\\".txt\" \"b/say \\\"hi\\\".txt\"\nnew file mode 100644\nindex 0000000..b04fedb\n--- /dev/null\n+++ \"b/say \\\"hi\\\".txt\"\t\n@@ -0,0 +1 @@\n+quoted\ndiff --git a/src/feature.txt b/src/feature.txt\nnew file mode 100755\nindex 0000000..2c96d53\n--- /dev/null\n+++ b/src/feature.txt\n@@ -0,0 +1 @@\n+feature file\ndiff --git a/src/gone.txt b/src/gone.txt\ndeleted file mode 100644\nindex 85c3040..0000000\n--- a/src/gone.txt\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-alpha\n-beta\n-gamma\ndiff --git a/src/list.txt b/src/list.txt\nindex b00a0f1..6c61751 100644\n--- a/src/list.txt\n+++ b/src/list.txt\n@@ -1,8 +1,9 @@\n one\n-two\n+TWO\n three\n four\n five\n six\n seven\n eight\n+nine\ndiff --git a/src/spaced.py b/src/spaced.py\nindex 2c18545..e444748 100644\n--- a/src/spaced.py\n+++ b/src/spaced.py\n@@ -1,2 +1,2 @@\n-x = 1\n+x    =    1\n y = 2\ndiff --git a/src/staged.txt b/src/staged.txt\nnew file mode 100644\nindex 0000000..19d9cc8\n--- /dev/null\n+++ b/src/staged.txt\n@@ -0,0 +1 @@\n+staged\ndiff --git a/src/untracked.txt b/src/untracked.txt\nnew file mode 100644\nindex 0000000..07f33c4\n--- /dev/null\n+++ b/src/untracked.txt\n@@ -0,0 +1,2 @@\n+new\n+file\n",
+     "diffHash": "e7ba7f2102a23f0e4c3c83ab151fee57d52b0d7eea4ff4ea2190d0130de60e51",
+     "truncated": false,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "dir with space/a file.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "docs/new-name.md",
+       "previousPath": "docs/old-name.md",
+       "changeType": "rename-pure",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "empty.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "héllo.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "link",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "new.bin",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "report.pdf",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "say \"hi\".txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "deleted",
+       "additions": 0,
+       "deletions": 3
+      },
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 2,
+       "deletions": 1
+      },
+      {
+       "path": "src/spaced.py",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1
+      },
+      {
+       "path": "src/staged.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "src/untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/src/list.txt b/src/list.txt\nindex 30a44a5c7d67af4b16e5c48431816ac24d54741e..6c61751eecd85517ce26da5761d447b6dbb7478b 100644\n--- a/src/list.txt\n+++ b/src/list.txt\n@@ -1,5 +1,5 @@\n one\n-two\n+TWO\n three\n four\n five\n",
+     "diffHash": "9408dd8a04c58dbfa264903ffacecdd40e4b2a82f2e6e6a886563209d3973560",
+     "truncated": false,
+     "files": [
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 1,
+       "fingerprint": "100644:100644:30a44a5c7d67af4b:wt-741b4c81731b2c2d-0b26d004a850b4db:M"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes vs main",
+     "baseRef": "main",
+     "headRef": "feature",
+     "mergeBase": "67b3dc7581b5a0492a1b63a08cf6d88a69355eb0",
+     "diff": "diff --git a/src/list.txt b/src/list.txt\nindex b00a0f1b675b8fc8b8aff62e13f2139842d025eb..6c61751eecd85517ce26da5761d447b6dbb7478b 100644\n--- a/src/list.txt\n+++ b/src/list.txt\n@@ -1,8 +1,9 @@\n one\n-two\n+TWO\n three\n four\n five\n six\n seven\n eight\n+nine\n",
+     "diffHash": "506edd17eb62831f884d82cfd8fbc6840e62a8114d78351dc456c6ebbc451cfb",
+     "truncated": false,
+     "files": [
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 2,
+       "deletions": 1,
+       "fingerprint": "100644:100644:b00a0f1b675b8fc8:wt-741b4c81731b2c2d-0b26d004a850b4db:M"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/docs/old-name.md b/docs/new-name.md\nsimilarity index 100%\nrename from docs/old-name.md\nrename to docs/new-name.md\n",
+     "diffHash": "a85615ba408290882ca02aae8f1bfd1554aaa1f6df91494b064e71cb5cfa40a7",
+     "truncated": false,
+     "files": [
+      {
+       "path": "docs/new-name.md",
+       "previousPath": "docs/old-name.md",
+       "changeType": "rename-pure",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100644:362a908eebf333d5:362a908eebf333d5-1e7d44daf2cc1568:R100"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/src/untracked.txt b/src/untracked.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..07f33c419c8df177919cdf71c670e4587f1b645f\n--- /dev/null\n+++ b/src/untracked.txt\n@@ -0,0 +1,2 @@\n+new\n+file\n",
+     "diffHash": "2bec931215c15608f71463feda135c2549f584821fe8296b9da013fba46bdb49",
+     "truncated": false,
+     "files": [
+      {
+       "path": "src/untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-85a1ac24d28e308a-0b26d004a850b4db:A"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/src/untracked.txt b/src/untracked.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..07f33c419c8df177919cdf71c670e4587f1b645f\n--- /dev/null\n+++ b/src/untracked.txt\n@@ -0,0 +1,2 @@\n+new\n+file\n",
+     "diffHash": "2bec931215c15608f71463feda135c2549f584821fe8296b9da013fba46bdb49",
+     "truncated": false,
+     "files": [
+      {
+       "path": "src/untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-85a1ac24d28e308a-0b26d004a850b4db:A"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/src/gone.txt b/src/gone.txt\ndeleted file mode 100644\nindex 85c30401ce288f253613cb07ee32e62128089caa..0000000000000000000000000000000000000000\n--- a/src/gone.txt\n+++ /dev/null\n@@ -1,3 +0,0 @@\n-alpha\n-beta\n-gamma\n",
+     "diffHash": "02300dbbdc95cb4ca49bbcf5f9c6d94785ecc19c83e7405c20164a776e07f63a",
+     "truncated": false,
+     "files": [
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "deleted",
+       "additions": 0,
+       "deletions": 3,
+       "fingerprint": "100644:000000:85c30401ce288f25:0000000000000000-0b26d004a850b4db:D"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/src/feature.txt b/src/feature.txt\nold mode 100644\nnew mode 100755\n",
+     "diffHash": "7b0216f1494e3879fb4ad69db423ea6880e87a0eb556755a1c4bbb3113314e49",
+     "truncated": false,
+     "files": [
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100755:2c96d539ebe7e921:wt-9978ce0caddfd561-0b26d004a850b4db:M"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/link b/link\nnew file mode 120000\nindex 0000000000000000000000000000000000000000..95c18395cb46f9dc269b1610013f2f31eb745999\n--- /dev/null\n+++ b/link\n@@ -0,0 +1 @@\n+src/list.txt\n\\ No newline at end of file\n",
+     "diffHash": "a8db233510d8a73fd5d9896d64d20affa8ff18fc8b1a08fe7fc2e707b7064e41",
+     "truncated": false,
+     "files": [
+      {
+       "path": "link",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:120000:0000000000000000:link-370b24d431166fa1-0b26d004a850b4db:A"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/blob.bin b/blob.bin\nindex 8352675d67aed6625ece79af41c27fdb4ee2e867..a903574af00b573ad9bdb2bccf8d93ed00c675de 100644\nBinary files a/blob.bin and b/blob.bin differ\n",
+     "diffHash": "420c23901822c2f048b89e9cf2490e8fda06dcab0b596c6e71986becffc119fd",
+     "truncated": false,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "100644:100644:8352675d67aed662:wt-583c7dfb7b3055d9-0b26d004a850b4db:M"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/report.pdf b/report.pdf\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..205b1b581422010ea2ea223f021be724f4da158f\nBinary files /dev/null and b/report.pdf differ\n",
+     "diffHash": "3756a5bf06e9a260dc740497758201dfffbc6cfc76d10fa1c1a751a0bcf6da44",
+     "truncated": false,
+     "files": [
+      {
+       "path": "report.pdf",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-6b820058096f89c4-0b26d004a850b4db:A"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git \"a/say \\\"hi\\\".txt\" \"b/say \\\"hi\\\".txt\"\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..b04fedbe6c307caf738551314749c0819e238e97\n--- /dev/null\n+++ \"b/say \\\"hi\\\".txt\"\t\n@@ -0,0 +1 @@\n+quoted\n",
+     "diffHash": "544c270bb3640238cb4a8f30b3aea702f9a2c68694778a37902c53c054fd1c47",
+     "truncated": false,
+     "files": [
+      {
+       "path": "say \"hi\".txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-397dd405e8c16ba4-0b26d004a850b4db:A"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git \"a/h\\303\\251llo.txt\" \"b/h\\303\\251llo.txt\"\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..4de4f936336736200e7a59438ef4d31ed10f684d\n--- /dev/null\n+++ \"b/h\\303\\251llo.txt\"\n@@ -0,0 +1 @@\n+unicode\n",
+     "diffHash": "b7b90872ee443c5ee01a2a4288d8a459a283607d5447e572bce5ef2479dc3e19",
+     "truncated": false,
+     "files": [
+      {
+       "path": "héllo.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:wt-ebc45fabefbabdd0-0b26d004a850b4db:A"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.getReviewDiffPreview",
+     "command": "git diff",
+     "cwd": "$ROOT/repo",
+     "detail": "Review source selectors must agree."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "commits": [
+    {
+     "sha": "8a6f132f8a4b1e7d6406cb0eaa486f0f5ecb933a",
+     "subject": "Add a feature file with a rather long subject line so that it is clearly longer than usual but still below the limit 🚀",
+     "committedAt": "2026-01-01T00:00:00+00:00"
+    },
+    {
+     "sha": "670e437a663bfe364e6ca9e19b251ec9cb699bfe",
+     "subject": "Add a ninth line",
+     "committedAt": "2026-01-01T00:00:00+00:00"
+    }
+   ],
+   "truncated": false
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "commits": [
+    {
+     "sha": "8a6f132f8a4b1e7d6406cb0eaa486f0f5ecb933a",
+     "subject": "Add a feature file with a rather long subject line so that it is clearly longer than usual but still below the limit 🚀",
+     "committedAt": "2026-01-01T00:00:00+00:00"
+    },
+    {
+     "sha": "670e437a663bfe364e6ca9e19b251ec9cb699bfe",
+     "subject": "Add a ninth line",
+     "committedAt": "2026-01-01T00:00:00+00:00"
+    }
+   ],
+   "truncated": false
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "commits": [],
+   "truncated": false
+  }
+ },
+ null,
+ null,
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "8a6f132f8a4b1e7d6406cb0eaa486f0f5ecb933a",
+     "kind": "commit",
+     "title": "Commit 8a6f132",
+     "commitSubject": "Add a feature file with a rather long subject line so that it is clearly longer than usual but still below the limit 🚀",
+     "baseRef": "670e437a663bfe364e6ca9e19b251ec9cb699bfe",
+     "headRef": "8a6f132f8a4b1e7d6406cb0eaa486f0f5ecb933a",
+     "diff": "diff --git a/src/feature.txt b/src/feature.txt\nnew file mode 100644\nindex 0000000..2c96d53\n--- /dev/null\n+++ b/src/feature.txt\n@@ -0,0 +1 @@\n+feature file\n",
+     "diffHash": "078b2b21d6696e51546d33d9f77019b83fc907591b77b7e813a5ae4d3f30d09f",
+     "truncated": false,
+     "files": [
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "670e437a663bfe364e6ca9e19b251ec9cb699bfe",
+     "kind": "commit",
+     "title": "Commit 670e437",
+     "commitSubject": "Add a ninth line",
+     "baseRef": "67b3dc7581b5a0492a1b63a08cf6d88a69355eb0",
+     "headRef": "670e437a663bfe364e6ca9e19b251ec9cb699bfe",
+     "diff": "diff --git a/src/list.txt b/src/list.txt\nindex b00a0f1..30a44a5 100644\n--- a/src/list.txt\n+++ b/src/list.txt\n@@ -6,3 +6,4 @@ five\n six\n seven\n eight\n+nine\n",
+     "diffHash": "aee70c8df27cad4dddb0050c2917d5a603f409d554073a6271635ab1678067a6",
+     "truncated": false,
+     "files": [
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "100644:100644:b00a0f1b675b8fc8:30a44a5c7d67af4b-0b26d004a850b4db:M"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "67b3dc7581b5a0492a1b63a08cf6d88a69355eb0",
+     "kind": "commit",
+     "title": "Commit 67b3dc7",
+     "commitSubject": "Start",
+     "baseRef": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+     "headRef": "67b3dc7581b5a0492a1b63a08cf6d88a69355eb0",
+     "diff": "",
+     "diffHash": "2e501925688d1c20f00a8e6653132cf31ad3f3e17cf4de37bf5c4ca5992321b1",
+     "truncated": false,
+     "patchesDeferred": true,
+     "files": [
+      {
+       "path": "blob.bin",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 0,
+       "deletions": 0
+      },
+      {
+       "path": "docs/old-name.md",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 4,
+       "deletions": 0
+      },
+      {
+       "path": "run.sh",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0
+      },
+      {
+       "path": "src/gone.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 3,
+       "deletions": 0
+      },
+      {
+       "path": "src/list.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 8,
+       "deletions": 0
+      },
+      {
+       "path": "src/spaced.py",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 2,
+       "deletions": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "8a6f132f8a4b1e7d6406cb0eaa486f0f5ecb933a",
+     "kind": "commit",
+     "title": "Commit 8a6f132",
+     "commitSubject": "Add a feature file with a rather long subject line so that it is clearly longer than usual but still below the limit 🚀",
+     "baseRef": "670e437a663bfe364e6ca9e19b251ec9cb699bfe",
+     "headRef": "8a6f132f8a4b1e7d6406cb0eaa486f0f5ecb933a",
+     "diff": "diff --git a/src/feature.txt b/src/feature.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..2c96d539ebe7e921c401fba5e82e0d3aec996eb0\n--- /dev/null\n+++ b/src/feature.txt\n@@ -0,0 +1 @@\n+feature file\n",
+     "diffHash": "06f23cf365760fc8d0dbe4630641b31aab33cccb60bd6e467c4de6002da796a1",
+     "truncated": false,
+     "files": [
+      {
+       "path": "src/feature.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "000000:100644:0000000000000000:2c96d539ebe7e921-0b26d004a850b4db:A"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.reviewCommit",
+     "command": "git cat-file",
+     "cwd": "$ROOT/repo",
+     "detail": "Selected commit request is invalid."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.reviewCommit",
+     "command": "git cat-file",
+     "cwd": "$ROOT/repo",
+     "detail": "Selected commit request is invalid."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.reviewCommit",
+     "command": "git cat-file",
+     "cwd": "$ROOT/repo",
+     "detail": "Selected commit is invalid or no longer available."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.reviewCommit",
+     "command": "git cat-file",
+     "cwd": "$ROOT/repo",
+     "detail": "Selected commit is invalid or no longer available."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "oldContents": "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\n",
+   "newContents": "one\nTWO\nthree\nfour\nfive\nsix\nseven\neight\nnine\n"
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "oldContents": "",
+   "newContents": "new\nfile\n"
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "oldContents": "alpha\nbeta\ngamma\n",
+   "newContents": ""
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "oldContents": "keep me the same\nline two\nline three\nline four\n",
+   "newContents": "keep me the same\nline two\nline three\nline four\n"
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "oldContents": "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\n",
+   "newContents": "one\nTWO\nthree\nfour\nfive\nsix\nseven\neight\nnine\n"
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "oldContents": "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\n",
+   "newContents": "one\nTWO\nthree\nfour\nfive\nsix\nseven\neight\nnine\n"
+  }
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.getReviewDiffFileContents.revision",
+     "command": "git",
+     "cwd": "$ROOT/repo",
+     "argumentCount": 3,
+     "exitCode": 128,
+     "stdoutLength": 0,
+     "stderrLength": 100,
+     "detail": "Git command exited with a non-zero status."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "oldContents": "",
+   "newContents": "feature file\n"
+  }
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.getReviewDiffFileContents",
+     "command": "git",
+     "cwd": "$ROOT/repo",
+     "detail": "Selected commit changed. Refresh the comparison."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.getReviewDiffFileContents",
+     "command": "git",
+     "cwd": "$ROOT/repo",
+     "detail": "Selected commit is no longer available."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.getReviewDiffFileContents.workingTree.fs.readFile",
+     "command": "fs.readFile",
+     "cwd": "$ROOT/repo",
+     "detail": "Cannot expand binary file 'blob.bin'."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.getReviewDiffFileContents.workingTree.fs.readFile",
+     "command": "fs.readFile",
+     "cwd": "$ROOT/repo",
+     "detail": "Cannot expand binary file 'new.bin'."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.getReviewDiffFileContents.workingTree.fs.realPath",
+     "command": "fs.realPath",
+     "cwd": "$ROOT/repo",
+     "detail": "Could not resolve diff file 'src/nothing.txt'.",
+     "cause": {
+      "name": "PlatformError",
+      "message": "NotFound: FileSystem.realPath ($ROOT/repo/src/nothing.txt)",
+      "cause": {
+       "name": "Error",
+       "message": "ENOENT: no such file or directory, lstat '$ROOT/repo/src/nothing.txt'"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.getReviewDiffFileContents.workingTree.path.resolve",
+     "command": "path.resolve",
+     "cwd": "$ROOT/repo",
+     "detail": "Diff file '../outside.txt' resolves outside the review workspace."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.getReviewDiffFileContents.workingTree.fs.stat",
+     "command": "fs.stat",
+     "cwd": "$ROOT/repo",
+     "detail": "Diff path 'src' is not a file."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.getReviewDiffFileContents.revision",
+     "command": "git",
+     "cwd": "$ROOT/repo",
+     "argumentCount": 3,
+     "exitCode": 128,
+     "stdoutLength": 0,
+     "stderrLength": 54,
+     "detail": "Git command exited with a non-zero status."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "oldContents": "",
+   "newContents": "one\nTWO\nthree\nfour\nfive\nsix\nseven\neight\nnine\n"
+  }
+ }
+]

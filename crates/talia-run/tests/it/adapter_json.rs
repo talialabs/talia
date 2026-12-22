@@ -26,7 +26,10 @@ pub fn adapter_event(json: &Value) -> AdapterEvent {
             create_only: flag(json, "createOnly"),
         },
         "provider_thread.updated" => AdapterEvent::ThreadUpdated {
-            thread: Box::new(read(boxed("providerThread"))),
+            // As an adapter builds it: a key it did not set stays unset.
+            thread: Box::new(talia_contracts::stored::as_written(|| {
+                read(boxed("providerThread"))
+            })),
             pending_background_work: optional(json, "pendingBackgroundWork"),
             session_scoped: flag(json, "sessionScoped"),
             retained_native_turn_ids: optional(json, "retainedNativeTurnIds"),

@@ -1,0 +1,968 @@
+{
+  "format": 1,
+  "upstreamCommit": "e6cb4d2b65827c6501f672e31905e6acb7667c6a",
+  "files": [
+    {
+      "name": "dot.png",
+      "head": "PNG\r\n\u001a\nimage"
+    },
+    {
+      "name": "photo.JPG",
+      "head": "ÿØÿàphoto"
+    },
+    {
+      "name": "moving.gif",
+      "head": "GIF89a..."
+    },
+    {
+      "name": "icon.ico",
+      "head": "\u0000\u0000\u0001\u0000icon"
+    },
+    {
+      "name": "old.bmp",
+      "head": "BM\u0010\u0000\u0000\u0000\u0000\u0000\u0000\u0000rest"
+    },
+    {
+      "name": "new.webp",
+      "head": "RIFF\u0004\u0000\u0000\u0000WEBPdata"
+    },
+    {
+      "name": "new.avif",
+      "head": "\u0000\u0000\u0000\u0018ftypavif\u0000\u0000"
+    },
+    {
+      "name": "plain.svg",
+      "head": "<svg xmlns='http://www.w3.org/2000/svg'/>"
+    },
+    {
+      "name": "prolog.svg",
+      "head": "<?xml version=\"1.0\"?>\n<!-- c --><!DOCTYPE svg [<!ENTITY a \">\">]>\n <svg/>"
+    },
+    {
+      "name": "notsvg.svg",
+      "head": "<html><svg/></html>"
+    },
+    {
+      "name": "upper.svg",
+      "head": "<SVG/>"
+    },
+    {
+      "name": "secret.png",
+      "head": "SECRET=1\n"
+    },
+    {
+      "name": "a b.png",
+      "head": "PNG\r\n\u001a\nimage"
+    },
+    {
+      "name": "a&b.png",
+      "head": "PNG\r\n\u001a\nimage"
+    },
+    {
+      "name": "pct%20.png",
+      "head": "PNG\r\n\u001a\nimage"
+    },
+    {
+      "name": "café.png",
+      "head": "PNG\r\n\u001a\nimage"
+    },
+    {
+      "name": "folder.png",
+      "head": "",
+      "folder": true
+    },
+    {
+      "name": "linked.png",
+      "head": "",
+      "link": "dot.png"
+    },
+    {
+      "name": "big.png",
+      "head": "PNG\r\n\u001a\nimage",
+      "size": 10485761
+    },
+    {
+      "name": "seven-a.png",
+      "head": "PNG\r\n\u001a\nimage",
+      "size": 7340032
+    },
+    {
+      "name": "seven-b.png",
+      "head": "PNG\r\n\u001a\nimage",
+      "size": 7340032
+    },
+    {
+      "name": "seven-c.png",
+      "head": "PNG\r\n\u001a\nimage",
+      "size": 7340032
+    },
+    {
+      "name": "ok.html",
+      "head": "<!doctype html><title>t</title><p>page</p>"
+    },
+    {
+      "name": "UPPER.HTM",
+      "head": "<!doctype html><title>t</title><p>page</p>"
+    },
+    {
+      "name": "space.html",
+      "head": "\n\t <!doctype html><title>t</title><p>page</p>"
+    },
+    {
+      "name": "bom.html",
+      "head": "ï»¿<!doctype html><title>t</title><p>page</p>"
+    },
+    {
+      "name": "html-tag.html",
+      "head": "<html lang=en><body>b</body></html>"
+    },
+    {
+      "name": "with image.html",
+      "head": "<!doctype html><img src=\"{dir}/dot.png\">"
+    },
+    {
+      "name": "fragment.html",
+      "head": "<p>not a document</p>"
+    },
+    {
+      "name": "env.html",
+      "head": "SECRET=1\n"
+    },
+    {
+      "name": "noext.txt",
+      "head": "<!doctype html><title>t</title><p>page</p>"
+    },
+    {
+      "name": "disguised.html",
+      "head": "",
+      "link": "noext.txt"
+    },
+    {
+      "name": "shortcut.txt",
+      "head": "",
+      "link": "ok.html"
+    },
+    {
+      "name": "first.html",
+      "head": "<!doctype html><title>t</title><p>page</p>"
+    },
+    {
+      "name": "second.html",
+      "head": "",
+      "hardLink": "first.html"
+    },
+    {
+      "name": "folder.html",
+      "head": "",
+      "folder": true
+    },
+    {
+      "name": "huge.html",
+      "head": "<!doctype html><title>t</title><p>page</p>",
+      "size": 26214401
+    }
+  ],
+  "prepared": [
+    {
+      "html": "<p>hi</p>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><p>hi</p>"
+    },
+    {
+      "html": "",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head>"
+    },
+    {
+      "html": "<!doctype html><p>x</p>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><p>x</p>"
+    },
+    {
+      "html": "  <!DOCTYPE HTML PUBLIC>\n<p>x</p>",
+      "localImages": true,
+      "ok": "  <!DOCTYPE HTML PUBLIC><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head>\n<p>x</p>"
+    },
+    {
+      "html": "<!doctype html><html><head><title>t</title></head><body></body></html>",
+      "localImages": true,
+      "ok": "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}<title>t</title></head><body></body></html>"
+    },
+    {
+      "html": "<html lang=\"en\"><body>x</body></html>",
+      "localImages": true,
+      "ok": "<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><body>x</body></html>"
+    },
+    {
+      "html": "<HEAD data-x='a>b'><title>t</title></HEAD>",
+      "localImages": true,
+      "ok": "<HEAD data-x='a>b'><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}<title>t</title></HEAD>"
+    },
+    {
+      "html": "<header>no head</header>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><header>no head</header>"
+    },
+    {
+      "html": "<!-- <head> --><head></head>",
+      "localImages": true,
+      "ok": "<!-- <head> --><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head>"
+    },
+    {
+      "html": "<script>const s = '<head>';</script><head></head>",
+      "localImages": true,
+      "ok": "<script>const s = '<head>';</script><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head>"
+    },
+    {
+      "html": "<template><head></head></template><html></html>",
+      "localImages": true,
+      "ok": "<template><head></head></template><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head></html>"
+    },
+    {
+      "html": "<template><template></template><head></template><head></head>",
+      "localImages": true,
+      "ok": "<template><template></template><head></template><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head>"
+    },
+    {
+      "html": "<textarea><head></textarea><plaintext><head></head>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><textarea><head></textarea><plaintext><head></head>"
+    },
+    {
+      "html": "<template><head></head>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><template><head></head>"
+    },
+    {
+      "html": "<head><meta charset=\"UTF-8\"><meta name=viewport content=\"x\"></head>",
+      "localImages": true,
+      "ok": "<head>{bootstrap}<meta charset=\"UTF-8\"><meta name=viewport content=\"x\"></head>"
+    },
+    {
+      "html": "<head><meta content='w' NAME='Viewport'></head>",
+      "localImages": true,
+      "ok": "<head><meta charset=\"utf-8\">{bootstrap}<meta content='w' NAME='Viewport'></head>"
+    },
+    {
+      "html": "<head><meta data-name=\"viewport\" name=\"other\" name=\"viewport\"></head>",
+      "localImages": true,
+      "ok": "<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}<meta data-name=\"viewport\" name=\"other\" name=\"viewport\"></head>"
+    },
+    {
+      "html": "<!-- <meta charset=\"x\"> --><head></head>",
+      "localImages": true,
+      "ok": "<!-- <meta charset=\"x\"> --><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head>"
+    },
+    {
+      "html": "<head></head><p>éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé</p>",
+      "localImages": true,
+      "ok": "<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><p>éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé</p>"
+    },
+    {
+      "html": "<p>                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          <meta charset=x></p>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><p>                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          <meta charset=x></p>"
+    },
+    {
+      "html": "<p>😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀<meta charset=x></p>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><p>😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀<meta charset=x></p>"
+    },
+    {
+      "html": "<head><head></head>",
+      "localImages": true,
+      "ok": "<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}<head></head>"
+    },
+    {
+      "html": "<style>h{height:100vh}</style>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (100vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<style>h{height:50.5dvh}</style>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (50.5dvh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<style>h{min-height:1svh}</style>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (1svh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<style>h{max-height:.5lvh}</style>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (.5lvh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<style>h{height:2vb}</style>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (2vb). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<style>h{height:3VMAX}</style>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (3VMAX). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<style>h{height:-1e3vh}</style>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (-1e3vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<style>h{height:calc(100% - 100vh)}</style>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (100vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<style>h{font:14px/3vh serif}</style>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (3vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<style>/* 100vh */ h{height:1vmin}</style>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><style>/* 100vh */ h{height:1vmin}</style>"
+    },
+    {
+      "html": "<style>/*/*/100vh</style>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (100vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<style>h{content:'100vh'}</style>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><style>h{content:'100vh'}</style>"
+    },
+    {
+      "html": "<style>h{content:\"\\\"100vh\"}</style>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><style>h{content:\"\\\"100vh\"}</style>"
+    },
+    {
+      "html": "<style>h{content:'x\n;height:100vh}</style>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (100vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<style>h{background:url(/100vh.png)}</style>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderImagesNotFoundError",
+        "message": "These local images could not be read: /100vh.png. Use absolute paths to existing image files, or remove them."
+      }
+    },
+    {
+      "html": "<style>h{background:url('a') ;height:1vh}</style>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (1vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<style>h{background:URL( 'a)' ) 1vh}</style>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (1vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<style>.h-100vmax{} .h\\+100vh{} .h\\/100vh{}</style>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><style>.h-100vmax{} .h\\+100vh{} .h\\/100vh{}</style>"
+    },
+    {
+      "html": "<style>\\\"{height:100vh}</style>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (100vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<style>h{width:100vw;height:10vhx}</style>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><style>h{width:100vw;height:10vhx}</style>"
+    },
+    {
+      "html": "<style media='(width > 400px)'>h{height:1vh}</style>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (1vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<style>h{height:1vh}",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (1vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<div style=\"height:100vh\">",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (100vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<div style=height:100vh>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (100vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<div style='height:100&#118;h'>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (100vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<div style='height:100&#x76;&#x68;'>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (100vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<div style='content:&quot;100vh&quot;'>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><div style='content:&quot;100vh&quot;'>"
+    },
+    {
+      "html": "<div style='height:100&period;5vh;x:&amp;'>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (100.5vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<div title=\"style=100vh\" data-x='a style=\"height:1vh\"'>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><div title=\"style=100vh\" data-x='a style=\"height:1vh\"'>"
+    },
+    {
+      "html": "<div title=it's style=height:1vh>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (1vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<!-- <div style=height:1vh> --><p>100vh in text</p>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><!-- <div style=height:1vh> --><p>100vh in text</p>"
+    },
+    {
+      "html": "<!--> <div style=height:1vh>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (1vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<!-- unclosed <div style=height:1vh>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><!-- unclosed <div style=height:1vh>"
+    },
+    {
+      "html": "<script>el.style.height = '100vh';</script>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><script>el.style.height = '100vh';</script>"
+    },
+    {
+      "html": "<script>document.write('<style>a{height:1vh}</style>')</script>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (1vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<script>s = '<div style=\"height:2vh\">'</script>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (2vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<script><!-- style=height:1vh --></script>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><script><!-- style=height:1vh --></script>"
+    },
+    {
+      "html": "<script style='height:4vh'></script>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (4vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<img src='data:image/png;base64,iVBORw1vh0'>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><img src='data:image/png;base64,iVBORw1vh0'>"
+    },
+    {
+      "html": "<style>@media (min-height:50vh){}</style>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (50vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    },
+    {
+      "html": "<img src=\"{dir}/dot.png\">",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><img src=\"data:image/png;base64,iVBORw0KGgppbWFnZQ==\">"
+    },
+    {
+      "html": "<img src='{dir}/photo.JPG'><img src=`{dir}/moving.gif`>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><img src='data:image/jpeg;base64,/9j/4HBob3Rv'><img src=`data:image/gif;base64,R0lGODlhLi4u`>"
+    },
+    {
+      "html": "<img src=\"{dir}/icon.ico\"><img src=\"{dir}/old.bmp\"><img src=\"{dir}/new.webp\">",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><img src=\"data:image/x-icon;base64,AAABAGljb24=\"><img src=\"data:image/bmp;base64,Qk0QAAAAAAAAAHJlc3Q=\"><img src=\"data:image/webp;base64,UklGRgQAAABXRUJQZGF0YQ==\">"
+    },
+    {
+      "html": "<img src=\"{dir}/new.avif\"><img src=\"{dir}/plain.svg#icon\"><img src=\"{dir}/prolog.svg\">",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><img src=\"data:image/avif;base64,AAAAGGZ0eXBhdmlmAAA=\"><img src=\"data:image/svg+xml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnLz4=#icon\"><img src=\"data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIj8+CjwhLS0gYyAtLT48IURPQ1RZUEUgc3ZnIFs8IUVOVElUWSBhICI+Ij5dPgogPHN2Zy8+\">"
+    },
+    {
+      "html": "<img src=\"{dir}/notsvg.svg\">",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderImagesNotFoundError",
+        "message": "These local images could not be read: {dir}/notsvg.svg. Use absolute paths to existing image files, or remove them."
+      }
+    },
+    {
+      "html": "<img src=\"{dir}/upper.svg\">",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderImagesNotFoundError",
+        "message": "These local images could not be read: {dir}/upper.svg. Use absolute paths to existing image files, or remove them."
+      }
+    },
+    {
+      "html": "<img src=\"{dir}/secret.png\">",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderImagesNotFoundError",
+        "message": "These local images could not be read: {dir}/secret.png. Use absolute paths to existing image files, or remove them."
+      }
+    },
+    {
+      "html": "<img src=\"{dir}/missing.png\">",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderImagesNotFoundError",
+        "message": "These local images could not be read: {dir}/missing.png. Use absolute paths to existing image files, or remove them."
+      }
+    },
+    {
+      "html": "<img src=\"{dir}/missing.png\"><img src=\"{dir}/gone.gif\"><img src=\"{dir}/missing.png\">",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderImagesNotFoundError",
+        "message": "These local images could not be read: {dir}/missing.png, {dir}/gone.gif. Use absolute paths to existing image files, or remove them."
+      }
+    },
+    {
+      "html": "<img src=\"{dir}/folder.png\">",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderImagesNotFoundError",
+        "message": "These local images could not be read: {dir}/folder.png. Use absolute paths to existing image files, or remove them."
+      }
+    },
+    {
+      "html": "<img src=\"{dir}/linked.png\">",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><img src=\"data:image/png;base64,iVBORw0KGgppbWFnZQ==\">"
+    },
+    {
+      "html": "<img src=\"{dir}/dot.png\"><img src=\"{dir}/dot.png\">",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><img src=\"data:image/png;base64,iVBORw0KGgppbWFnZQ==\"><img src=\"data:image/png;base64,iVBORw0KGgppbWFnZQ==\">"
+    },
+    {
+      "html": "<div style=\"background:url({dir}/dot.png)\">",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><div style=\"background:url(data:image/png;base64,iVBORw0KGgppbWFnZQ==)\">"
+    },
+    {
+      "html": "<style>a{background:url( {dir}/dot.png )} b{b:url('{dir}/dot.png')}</style>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><style>a{background:url( data:image/png;base64,iVBORw0KGgppbWFnZQ== )} b{b:url('data:image/png;base64,iVBORw0KGgppbWFnZQ==')}</style>"
+    },
+    {
+      "html": "<style>a{background:url(\"{dir}/a b.png\")}</style>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><style>a{background:url(\"data:image/png;base64,iVBORw0KGgppbWFnZQ==\")}</style>"
+    },
+    {
+      "html": "<img src=\"{dir}/a b.png\"><img src=\"{dir}/a%20b.png\">",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><img src=\"data:image/png;base64,iVBORw0KGgppbWFnZQ==\"><img src=\"data:image/png;base64,iVBORw0KGgppbWFnZQ==\">"
+    },
+    {
+      "html": "<img src=\"{dir}/a&amp;b.png\">",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><img src=\"data:image/png;base64,iVBORw0KGgppbWFnZQ==\">"
+    },
+    {
+      "html": "<script>img.src = '{dir}/a&amp;b.png'</script>",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderImagesNotFoundError",
+        "message": "These local images could not be read: {dir}/a&amp;b.png. Use absolute paths to existing image files, or remove them."
+      }
+    },
+    {
+      "html": "<img src=\"{dir}/pct%20.png\">",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><img src=\"data:image/png;base64,iVBORw0KGgppbWFnZQ==\">"
+    },
+    {
+      "html": "<img src=\"{dir}/caf%C3%A9.png\">",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><img src=\"data:image/png;base64,iVBORw0KGgppbWFnZQ==\">"
+    },
+    {
+      "html": "<img src=\"{dir}/bad%zz.png\">",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderImagesNotFoundError",
+        "message": "These local images could not be read: {dir}/bad%zz.png. Use absolute paths to existing image files, or remove them."
+      }
+    },
+    {
+      "html": "<img src=\"file://{dir}/dot.png\">",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><img src=\"data:image/png;base64,iVBORw0KGgppbWFnZQ==\">"
+    },
+    {
+      "html": "<img src=\"file://{dir}/a%20b.png\">",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><img src=\"data:image/png;base64,iVBORw0KGgppbWFnZQ==\">"
+    },
+    {
+      "html": "<img src=\"//host/share.png\"><img src=\"\\\\host\\share.png\">",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><img src=\"//host/share.png\"><img src=\"\\\\host\\share.png\">"
+    },
+    {
+      "html": "<img src=\"&#47;&#47;host/share.png\">",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><img src=\"&#47;&#47;host/share.png\">"
+    },
+    {
+      "html": "<img src=\"relative.png\"><img src=\"https://example.com/a.png\">",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><img src=\"relative.png\"><img src=\"https://example.com/a.png\">"
+    },
+    {
+      "html": "<img alt=\"{dir}/dot.png\" title=\"{dir}/dot.png\">",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><img alt=\"{dir}/dot.png\" title=\"{dir}/dot.png\">"
+    },
+    {
+      "html": "<img aria-label=\"'{dir}/dot.png'\" data-src=\"'{dir}/dot.png'\">",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><img aria-label=\"'{dir}/dot.png'\" data-src=\"'data:image/png;base64,iVBORw0KGgppbWFnZQ=='\">"
+    },
+    {
+      "html": "<p>\"{dir}/dot.png\"</p>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><p>\"{dir}/dot.png\"</p>"
+    },
+    {
+      "html": "<!-- <img src=\"{dir}/dot.png\"> -->",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><!-- <img src=\"{dir}/dot.png\"> -->"
+    },
+    {
+      "html": "<textarea>\"{dir}/dot.png\"</textarea><noscript><img src=\"{dir}/dot.png\"></noscript>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><textarea>\"{dir}/dot.png\"</textarea><noscript><img src=\"{dir}/dot.png\"></noscript>"
+    },
+    {
+      "html": "<script>load(\"{dir}/dot.png\")</script>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><script>load(\"data:image/png;base64,iVBORw0KGgppbWFnZQ==\")</script>"
+    },
+    {
+      "html": "<svg><title/><image href=\"{dir}/dot.png\"/></svg>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><svg><title/><image href=\"data:image/png;base64,iVBORw0KGgppbWFnZQ==\"/></svg>"
+    },
+    {
+      "html": "<svg><title></svg><img src=\"{dir}/dot.png\">",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><svg><title></svg><img src=\"data:image/png;base64,iVBORw0KGgppbWFnZQ==\">"
+    },
+    {
+      "html": "<svg><script/><text>\"{dir}/dot.png\"</text></svg>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><svg><script/><text>\"{dir}/dot.png\"</text></svg>"
+    },
+    {
+      "html": "<math><style>a{b:url({dir}/dot.png)}</style></math>",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><math><style>a{b:url(data:image/png;base64,iVBORw0KGgppbWFnZQ==)}</style></math>"
+    },
+    {
+      "html": "<plaintext><img src=\"{dir}/dot.png\">",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><plaintext><img src=\"{dir}/dot.png\">"
+    },
+    {
+      "html": "<a data-base={dir}/><img src=\"{dir}/dot.png\">",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><a data-base={dir}/><img src=\"data:image/png;base64,iVBORw0KGgppbWFnZQ==\">"
+    },
+    {
+      "html": "<img src=\"{dir}/dot.png\" alt=\"unclosed",
+      "localImages": true,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><img src=\"data:image/png;base64,iVBORw0KGgppbWFnZQ==\" alt=\"unclosed"
+    },
+    {
+      "html": "<img src=\"{dir}/dot.png\">",
+      "localImages": false,
+      "error": {
+        "tag": "HtmlRenderLocalImagesDeniedError",
+        "message": "Embed these images as data: URIs instead of local paths: {dir}/dot.png. Only full-access threads may pass a local image path."
+      }
+    },
+    {
+      "html": "<img src=\"{dir}/dot.png\"><img src=\"{dir}/nothing.png\">",
+      "localImages": false,
+      "error": {
+        "tag": "HtmlRenderLocalImagesDeniedError",
+        "message": "Embed these images as data: URIs instead of local paths: {dir}/dot.png, {dir}/nothing.png. Only full-access threads may pass a local image path."
+      }
+    },
+    {
+      "html": "<p>\"{dir}/dot.png\"</p>",
+      "localImages": false,
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><p>\"{dir}/dot.png\"</p>"
+    },
+    {
+      "html": "<img src=\"{dir}/big.png\">",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderImageTooLargeError",
+        "message": "{dir}/big.png is 10.1 MiB; each local image must be at most 10.0 MiB."
+      }
+    },
+    {
+      "html": "<img src=\"{dir}/seven-a.png\"><img src=\"{dir}/seven-b.png\"><img src=\"{dir}/seven-c.png\">",
+      "localImages": true,
+      "error": {
+        "tag": "HtmlRenderPageTooLargeError",
+        "message": "With its images inlined the page is 28.1 MiB; the limit is 25.0 MiB. Use smaller images."
+      }
+    },
+    {
+      "html": "<style>h{height:1vh}</style><img src=\"{dir}/dot.png\">",
+      "localImages": false,
+      "error": {
+        "tag": "HtmlRenderViewportHeightError",
+        "message": "The page uses a viewport height unit (1vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+      }
+    }
+  ],
+  "published": [
+    {
+      "path": "{dir}/ok.html",
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><title>t</title><p>page</p>"
+    },
+    {
+      "path": "{dir}/UPPER.HTM",
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><title>t</title><p>page</p>"
+    },
+    {
+      "path": "{dir}/space.html",
+      "ok": "\n\t <!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><title>t</title><p>page</p>"
+    },
+    {
+      "path": "{dir}/bom.html",
+      "ok": "﻿<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><title>t</title><p>page</p>"
+    },
+    {
+      "path": "{dir}/html-tag.html",
+      "ok": "<html lang=en><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><body>b</body></html>"
+    },
+    {
+      "path": "{dir}/with image.html",
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><img src=\"data:image/png;base64,iVBORw0KGgppbWFnZQ==\">"
+    },
+    {
+      "path": "{dir}/with%20image.html",
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><img src=\"data:image/png;base64,iVBORw0KGgppbWFnZQ==\">"
+    },
+    {
+      "path": "file://{dir}/with%20image.html",
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><img src=\"data:image/png;base64,iVBORw0KGgppbWFnZQ==\">"
+    },
+    {
+      "path": "{dir}/shortcut.txt",
+      "ok": "<!doctype html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">{bootstrap}</head><title>t</title><p>page</p>"
+    },
+    {
+      "path": "{dir}/nothing.html",
+      "error": {
+        "tag": "HtmlRenderFileNotFoundError",
+        "message": "{dir}/nothing.html does not exist. Write the file first or fix the path, or pass html instead."
+      }
+    },
+    {
+      "path": "{dir}/nothing%20here.html",
+      "error": {
+        "tag": "HtmlRenderFileNotFoundError",
+        "message": "{dir}/nothing%20here.html does not exist. Write the file first or fix the path, or pass html instead."
+      }
+    },
+    {
+      "path": "{dir}/fragment.html",
+      "error": {
+        "tag": "HtmlRenderFileError",
+        "message": "{dir}/fragment.html is not a readable HTML document. Pass an absolute path to a regular .html file that starts with <!doctype html> or <html>, or pass html instead."
+      }
+    },
+    {
+      "path": "{dir}/env.html",
+      "error": {
+        "tag": "HtmlRenderFileError",
+        "message": "{dir}/env.html is not a readable HTML document. Pass an absolute path to a regular .html file that starts with <!doctype html> or <html>, or pass html instead."
+      }
+    },
+    {
+      "path": "{dir}/noext.txt",
+      "error": {
+        "tag": "HtmlRenderFileError",
+        "message": "{dir}/noext.txt is not a readable HTML document. Pass an absolute path to a regular .html file that starts with <!doctype html> or <html>, or pass html instead."
+      }
+    },
+    {
+      "path": "{dir}/disguised.html",
+      "error": {
+        "tag": "HtmlRenderFileError",
+        "message": "{dir}/disguised.html is not a readable HTML document. Pass an absolute path to a regular .html file that starts with <!doctype html> or <html>, or pass html instead."
+      }
+    },
+    {
+      "path": "{dir}/first.html",
+      "error": {
+        "tag": "HtmlRenderFileError",
+        "message": "{dir}/first.html is not a readable HTML document. Pass an absolute path to a regular .html file that starts with <!doctype html> or <html>, or pass html instead."
+      }
+    },
+    {
+      "path": "{dir}/second.html",
+      "error": {
+        "tag": "HtmlRenderFileError",
+        "message": "{dir}/second.html is not a readable HTML document. Pass an absolute path to a regular .html file that starts with <!doctype html> or <html>, or pass html instead."
+      }
+    },
+    {
+      "path": "{dir}/folder.html",
+      "error": {
+        "tag": "HtmlRenderFileError",
+        "message": "{dir}/folder.html is not a readable HTML document. Pass an absolute path to a regular .html file that starts with <!doctype html> or <html>, or pass html instead."
+      }
+    },
+    {
+      "path": "{dir}/huge.html",
+      "error": {
+        "tag": "HtmlRenderFileTooLargeError",
+        "message": "{dir}/huge.html is 25.1 MiB; a page must be at most 25.0 MiB."
+      }
+    },
+    {
+      "path": "{dir}/ok.html/inside.html",
+      "error": {
+        "tag": "HtmlRenderFileError",
+        "message": "{dir}/ok.html/inside.html is not a readable HTML document. Pass an absolute path to a regular .html file that starts with <!doctype html> or <html>, or pass html instead."
+      }
+    },
+    {
+      "path": "relative.html",
+      "error": {
+        "tag": "HtmlRenderFileError",
+        "message": "relative.html is not a readable HTML document. Pass an absolute path to a regular .html file that starts with <!doctype html> or <html>, or pass html instead."
+      }
+    },
+    {
+      "path": "//host/share.html",
+      "error": {
+        "tag": "HtmlRenderFileError",
+        "message": "//host/share.html is not a readable HTML document. Pass an absolute path to a regular .html file that starts with <!doctype html> or <html>, or pass html instead."
+      }
+    },
+    {
+      "path": "{dir}/nul\u0000.html",
+      "error": {
+        "tag": "HtmlRenderFileError",
+        "message": "{dir}/nul\u0000.html is not a readable HTML document. Pass an absolute path to a regular .html file that starts with <!doctype html> or <html>, or pass html instead."
+      }
+    },
+    {
+      "path": "{state}/secrets/page.html",
+      "error": {
+        "tag": "HtmlRenderFileError",
+        "message": "{state}/secrets/page.html is not a readable HTML document. Pass an absolute path to a regular .html file that starts with <!doctype html> or <html>, or pass html instead."
+      }
+    }
+  ]
+}

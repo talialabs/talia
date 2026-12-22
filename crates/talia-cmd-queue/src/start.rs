@@ -5,19 +5,23 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use talia_contracts::{
-    OrchestrationV2ProviderFailureClass as FailureClass, OrchestrationV2ThreadHandoff as Handoff,
-    OrchestrationV2ThreadHistoryOrigin as HistoryOrigin,
+    OrchestrationV2ProviderFailureClass as FailureClass,
+    OrchestrationV2ProviderSessionStatus as SessionStatus, OrchestrationV2ThreadHandoff as Handoff,
     OrchestrationV2ThreadLaunchWorkspaceStrategy as WorkspaceStrategy,
 };
-use talia_kernel::{DispatchError, RecentRuns, RecordFilter, StartNext, ThreadGuard};
+use talia_kernel::{
+    DispatchError, HandoffError, HandoffRun, RecentRuns, RecordFilter, StartNext, SwitchHandoffs,
+    SwitchHistory, SwitchPlan, SwitchStart, SwitchTransition, ThreadGuard,
+};
 use talia_model::*;
 use talia_provider::ProviderAdapter;
 use talia_rules as rules;
 use talia_rules::GoalCommand;
 
 use crate::commit::Start;
-use crate::common::{failed, is_held, projection, run_updated, unbuilt, value};
-use crate::switch::{Transition, is_live};
+use crate::common::{
+    failed, failed_by, is_held, projection, run_updated, start_command, unbuilt, value,
+};
 use crate::{Queue, RewindStart};
 
 /// The options of `startNextQueuedRunOnce`.
@@ -410,7 +414,7 @@ impl Queue {
             true => next.ordinal,
             false => rules::context_boundary_ordinal(&records),
         };
-        let thread = self
+        let mut thread = self
             .provider_thread(&records, &next, active.as_ref(), boundary, &adapter)
             .await?;
         if self
@@ -471,8 +475,8 @@ impl Queue {
             }
             // A restart resumes the conversation of the busy session, so it
             // waits. Any other start leaves that session running.
-            let restarts =
-                { plan.as_ref() }.is_some_and(|plan| plan.transition == Transition::Restart);
+            let restarts = { plan.as_ref() }
+                .is_some_and(|plan| plan.transition == SwitchTransition::RestartAndResume);
             if !busy.is_empty() && !fresh && restarts {
                 tracing::info!(
                     thread_id = %records.thread.id,
@@ -483,8 +487,29 @@ impl Queue {
             }
             detached.retain(|session| !busy.contains(&session.id));
         }
-        self.refuse_handoff(&records, &next, &thread, active_differs, boundary)
-            .await?;
+        let resumed = { active.as_ref() }.filter(|active| {
+            !fresh
+                && active.native_thread_ref.is_some()
+                && plan.as_ref().is_some_and(|plan| {
+                    plan.instance_changed && plan.transition == SwitchTransition::RestartAndResume
+                })
+        });
+        let told = match (fresh, resumed) {
+            (true, _) => SwitchHandoffs::default(),
+            // The next instance reads the same native conversation.
+            (false, Some(active)) => {
+                thread.status = active.status;
+                thread.native_thread_ref = active.native_thread_ref.clone();
+                thread.native_conversation_head_ref = active.native_conversation_head_ref.clone();
+                thread.native_metadata = active.native_metadata.clone();
+                SwitchHandoffs::default()
+            }
+            (false, None) => {
+                let from = active.as_ref();
+                self.told(&records, &next, &thread, from, boundary, &adapter)
+                    .await?
+            }
+        };
         let released = plan.map(|plan| plan.releases).unwrap_or_default();
         let start = Start {
             records: &records,
@@ -492,6 +517,8 @@ impl Queue {
             thread,
             adapter,
             released: &released,
+            resumed,
+            told,
             detached: &detached,
             superseded: superseded.as_ref(),
             selection_changed,
@@ -692,60 +719,69 @@ impl Queue {
         })
     }
 
-    /// Upstream writes the conversation out for an agent that has not seen it.
-    /// That is not built, and without it the agent would answer with no idea
-    /// of what came before.
-    async fn refuse_handoff(
+    /// `ProviderSwitchService.plan` from `current` to the run's selection.
+    async fn plan_switch(
+        &self,
+        records: &ThreadRecords,
+        current: &ModelSelection,
+        run: &Run,
+    ) -> Result<SwitchPlan, DispatchError> {
+        let Some(handoffs) = self.services().handoffs.get() else {
+            return Err(unbuilt(&run.id, "Changing the model of a thread"));
+        };
+        let plan = handoffs.plan_switch(records, current, &run.model_selection);
+        plan.await.map_err(|error| failed_by(&run.id, error))
+    }
+
+    /// What an agent that has not seen the conversation, or not all of it, is
+    /// told.
+    async fn told(
         &self,
         records: &ThreadRecords,
         next: &Next,
         to: &ProviderThread,
-        active_differs: bool,
+        active: Option<&ProviderThread>,
         boundary: u64,
-    ) -> Result<(), DispatchError> {
-        if next.is_fresh() {
-            return Ok(());
-        }
-        let (run, thread) = (&next.run, &records.thread);
-        let seen = rules::last_delivered_run_for_provider_thread(records, &to.id);
-        let seen = seen.map_or(0, |run| run.ordinal);
-        let mut sources = { records.runs.iter() }.filter(|run| rules::is_handoff_source_run(run));
-        let from_other = { sources.clone().next_back() }
-            .is_some_and(|latest| latest.provider_instance_id != run.provider_instance_id);
-        let covers = from_other && sources.any(|run| run.ordinal >= boundary && run.ordinal > seen);
-        let full = to.native_thread_ref.is_none();
-        // What a fork or an import brought along went to the other agent only.
-        let inherits = full
-            && boundary == 0
-            && active_differs
-            && rules::pending_fork_transfer(records).is_none()
-            && matches!(
-                thread.forked_from,
-                Some(talia_contracts::OrchestrationV2AppThreadForkedFrom::Run(_))
-            );
-        if covers || inherits {
-            return Err(unbuilt(&run.id, "Continuing a thread on another provider"));
-        }
-        let ran = records
-            .runs
-            .iter()
-            .any(|run| run.status == RunStatus::Completed);
-        if full
-            && !ran
-            && boundary == 0
-            && value(&thread.history_origin) == Some(&HistoryOrigin::V1Import)
-        {
-            let filter = RecordFilter {
-                turn_item_run_ids: Some(vec![None]),
-                ..Default::default()
-            };
-            let imported = self.read(&thread.id, &[RecordField::TurnItems], filter);
-            if !imported.await?.turn_items.is_empty() {
-                return Err(unbuilt(&run.id, "Continuing an imported thread"));
-            }
-        }
-        Ok(())
+        adapter: &Arc<dyn ProviderAdapter>,
+    ) -> Result<SwitchHandoffs, DispatchError> {
+        let run = &next.run;
+        let services = self.services();
+        let Some(handoffs) = services.handoffs.get() else {
+            return Ok(SwitchHandoffs::default());
+        };
+        let capabilities = adapter.capabilities().await;
+        let capabilities = capabilities.map_err(|error| failed(&run.id, error))?;
+        let input = SwitchHistory {
+            run: HandoffRun {
+                command_id: &start_command(&run.id),
+                run_id: &run.id,
+                node_id: &next.root_node.id,
+                selection: &run.model_selection,
+                capabilities: &capabilities,
+                provider_thread_id: &to.id,
+                created_by: next.message.created_by,
+                now: next.now,
+            },
+            records,
+            ordinal: next.ordinal * 100 - 1,
+            active,
+            boundary,
+            needs_full: to.native_thread_ref.is_none(),
+            start: SwitchStart::Queue,
+        };
+        let told = handoffs.switch_history(services.reads.get(), services.env.get(), input);
+        told.await.map_err(|error| match error {
+            HandoffError::Read(error) => projection(&records.thread.id, error),
+            HandoffError::Refused(error) => failed_by(&run.id, error),
+        })
     }
+}
+
+fn is_live(session: &ProviderSession) -> bool {
+    !matches!(
+        session.status,
+        SessionStatus::Stopped | SessionStatus::Error
+    )
 }
 
 fn queued<'a>(records: &'a ThreadRecords, run_id: &RunId) -> Option<&'a Run> {

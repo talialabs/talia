@@ -45,6 +45,10 @@ impl ThreadShells for Services {
             .map(|shell| serde_json::from_value(shell.into_value()).map_err(cause))
             .collect()
     }
+
+    async fn listed_rows(&self, ids: &[ThreadId]) -> Result<(Vec<serde_json::Value>, i64), Cause> {
+        self.reader().listed_rows(ids).await.map_err(cause)
+    }
 }
 
 struct Subscribe(Services);

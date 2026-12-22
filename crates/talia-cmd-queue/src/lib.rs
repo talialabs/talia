@@ -11,8 +11,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use async_trait::async_trait;
 use talia_app::{Feature, Need, Phase, Registry, Want};
 use talia_kernel::{
-    DelegationHooks, DispatchError, Dispatcher, Env, EventSink, OrchestrationRegistry, Outbox,
-    PolicyResolver, QueueControl, Reads, Sessions, SettingsReader, StartNext, ThreadGuard,
+    ContextHandoffs, DelegationHooks, DispatchError, Dispatcher, Env, EventSink,
+    OrchestrationRegistry, Outbox, PolicyResolver, QueueControl, Reads, Sessions, SettingsReader,
+    StartNext, ThreadGuard,
 };
 use talia_model::*;
 use talia_provider::AdapterCatalog;
@@ -25,7 +26,6 @@ mod ended;
 mod fail;
 mod parked;
 mod start;
-mod switch;
 mod unread;
 
 /// What the queue asks other crates for.
@@ -46,6 +46,8 @@ pub struct Services {
     pub settings: Want<dyn SettingsReader>,
     /// Without it no parent waits for a run.
     pub delegation: Want<dyn DelegationHooks>,
+    /// Without it no queued run changes the thread's model or agent.
+    pub handoffs: Want<dyn ContextHandoffs>,
 }
 
 /// A queued run that starts once its thread's rewind is done.
@@ -160,6 +162,7 @@ impl Feature for CmdQueue {
             sessions: app.wants::<dyn Sessions>(),
             settings: app.wants::<dyn SettingsReader>(),
             delegation: app.wants::<dyn DelegationHooks>(),
+            handoffs: app.wants::<dyn ContextHandoffs>(),
         });
         app.reactor(Arc::new(queue.clone()));
         app.reactor(Arc::new(parked::ParkedSteers(queue.clone())));

@@ -5,7 +5,8 @@ use talia_contracts::{
     OrchestrationV2Actor as Actor, OrchestrationV2CommandDelegatedTaskRequest as Request,
     OrchestrationV2CommandDelegatedTaskRequestCompletionWake as Wake,
     OrchestrationV2CreationSource as Source, OrchestrationV2SubagentOrigin as Origin,
-    TrimmedNonEmptyString,
+    OrchestrationV2ThreadLaunchWorkspaceStrategy as WorkspaceStrategy,
+    OrchestrationV2ThreadLaunchWorkspaceStrategyWorktree as NewWorktree, TrimmedNonEmptyString,
 };
 use talia_kernel::{AgentCaller, AgentToolFailure, RecordFilter};
 use talia_model::*;
@@ -15,6 +16,7 @@ use tokio_util::sync::CancellationToken;
 use super::arguments::{DelegateTask, Isolation, Mode};
 use super::{command_id, internal, is_live, latest_active_run, modes, refusal, told};
 use crate::Delegation;
+use crate::support::value;
 
 /// Lists show titles on one line (`firstLineTitle`).
 fn first_line(title: &str) -> Option<&str> {
@@ -76,10 +78,12 @@ impl Delegation {
         )?;
         let interaction_mode =
             modes::interaction_mode(parent.thread.interaction_mode, input.interaction_mode()?)?;
-        if input.isolation == Some(Isolation::Worktree) && !is_retry {
-            let why = "This server cannot prepare a separate checkout yet. Use isolation \"shared\" to work in the parent's folder.";
-            return Err(refusal("invalid_request", why));
-        }
+        let workspace_strategy = match input.isolation {
+            Some(Isolation::Worktree) if !is_retry => {
+                Some(self.own_worktree(&parent.thread).await?)
+            }
+            _ => None,
+        };
         if !is_retry {
             self.require_enabled(project, instance)?;
         }
@@ -89,7 +93,7 @@ impl Delegation {
             r#type: Default::default(),
             created_by: Actor::Agent,
             creation_source: Source::Mcp,
-            command_id,
+            command_id: command_id.clone(),
             parent_thread_id: caller.thread_id.clone(),
             parent_run_id: run_id,
             parent_node_id: node_id,
@@ -100,7 +104,7 @@ impl Delegation {
             model_selection: target.selection,
             runtime_mode,
             interaction_mode,
-            workspace_strategy: None,
+            workspace_strategy: workspace_strategy.map(Some),
             // A task its parent waits for is delivered by the answer, unless
             // the wait ends first.
             completion_wake: Some(Some(if waits {
@@ -134,6 +138,23 @@ impl Delegation {
                 let why = "Delegated task command did not produce a task projection.";
                 return Err(internal(why));
             };
+            // Nobody else prepares the folder this commits the child's run for.
+            let waiting = done
+                .events
+                .iter()
+                .find_map(|stored| match &stored.event.body {
+                    EventBody::RunCreated(run)
+                        if run.thread_id != caller.thread_id
+                            && value(&run.workspace_preparation).is_some() =>
+                    {
+                        Some(run)
+                    }
+                    _ => None,
+                });
+            if let (Some(run), Some(preparations)) = (waiting, this.services().preparations.get()) {
+                let (thread, run) = (&run.thread_id, &run.id);
+                preparations.prepare_run(&command_id, thread, run).await;
+            }
             let read = match waits {
                 true => {
                     let timeout = input.timeout_ms;
@@ -145,6 +166,29 @@ impl Delegation {
             read.map(|read| read.answer)
         });
         answer.await.unwrap_or_else(|error| Err(internal(error)))
+    }
+
+    /// The new worktree a child gets when the agent asks for one.
+    async fn own_worktree(&self, parent: &Thread) -> Result<WorkspaceStrategy, AgentToolFailure> {
+        let services = self.services();
+        let (Some(worktrees), Some(_)) = (services.worktrees.get(), services.preparations.get())
+        else {
+            let why = "This server cannot prepare a separate checkout. Use isolation \"shared\" to work in the parent's folder.";
+            return Err(refusal("invalid_request", why));
+        };
+        let (folder, branch) = (parent.worktree_path.as_deref(), parent.branch.as_deref());
+        let base = worktrees.base_of_child(&parent.project_id, folder, branch);
+        let base = { base.await }.map_err(|refused| refusal("invalid_request", refused.message))?;
+        Ok(WorkspaceStrategy::Worktree(NewWorktree {
+            r#type: Default::default(),
+            base_ref: base
+                .try_into()
+                .map_err(|error: talia_contracts::BlankStringError| internal(error))?,
+            branch: None,
+            start_from_origin: Some(Some(false)),
+            repositories: None,
+            discovered_optional: None,
+        }))
     }
 
     /// The run that a background subagent's tasks join: its thread's latest,
