@@ -963,7 +963,8 @@ const burst = (seed, length) => {
 
 const scenarios = [
   ...written,
-  ...Array.from({ length: Number(process.env.TALIA_SEEDS ?? 20) }, (_, seed) => ({
+  // The last three each showed a mistake that the others did not.
+  ...[...Array(Number(process.env.TALIA_SEEDS ?? 20)).keys(), 94, 110, 367].map((seed) => ({
     name: `invented ${seed + 1}`,
     steps: invented(seed + 1, 60),
   })),
