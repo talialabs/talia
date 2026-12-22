@@ -14,7 +14,7 @@ use talia_kernel::{
     CommandHandler, ContextHandoffs, Decide, DelegationHooks, DispatchError, OrchestrationRegistry,
     PolicyResolver, QueueControl, Reads, Sessions, SettingsReader, WorkspaceHolds,
 };
-use talia_model::{ClientCommand, Command};
+use talia_model::{ClientCommand, Command, InternalCommand};
 use talia_provider::AdapterCatalog;
 
 mod ask;
@@ -23,6 +23,7 @@ mod goals;
 mod guards;
 mod limit;
 mod moved;
+mod output;
 mod queue;
 mod queued;
 mod records;
@@ -74,6 +75,11 @@ impl CommandHandler for MessageDispatch {
         {
             return dispatch::run(&self.services, cx, command, message).await;
         }
+        if let Command::Internal(internal) = command
+            && let InternalCommand::RunOutputSubmit { run_id, value, .. } = internal.as_ref()
+        {
+            return output::submit(cx, command, run_id, value).await;
+        }
         Err(refuse::unbuilt(cx, command, command.kind()))
     }
 
@@ -113,6 +119,8 @@ impl Feature for CmdMessage {
             delegation: app.wants::<dyn DelegationHooks>(),
         };
         QueuedMessages::register(services.clone(), app);
-        app.command("message.dispatch", Arc::new(MessageDispatch::new(services)));
+        let message = Arc::new(MessageDispatch::new(services));
+        app.command("message.dispatch", message.clone());
+        app.command("run.output.submit", message);
     }
 }

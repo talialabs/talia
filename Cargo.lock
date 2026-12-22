@@ -3590,6 +3590,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-run-output"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "talia-json",
+]
+
+[[package]]
 name = "talia-schedules"
 version = "0.0.0"
 dependencies = [
