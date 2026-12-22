@@ -205,14 +205,7 @@ fn thread_with_history(
         local
     });
     let mut projection = match &local_window {
-        None if rows_only => {
-            let mut projection = records::selected(conn, thread_id, |field| {
-                use RecordField::{Attempts, Runs};
-                matches!(field, Runs | Attempts)
-            })?;
-            projection.turn_items = records::item_index(conn, thread_id)?;
-            projection
-        }
+        None if rows_only => records::history_index(conn, thread_id, !seen.is_empty())?,
         None => records::all(conn, thread_id)?,
         Some(window) if seen.is_empty() => records::windowed(conn, thread_id, window)?,
         Some(window) => records::window_source(conn, thread_id, window)?,
@@ -475,8 +468,9 @@ pub fn projection(conn: &Connection, thread_id: &ThreadId) -> Result<Projection>
     thread_with_history(conn, thread_id, &HashSet::new(), None, false)
 }
 
-/// What a history page reads of a thread: its items, the inherited ones
-/// included, and what decides which of them show.
+/// What a history page is chosen from: a stand-in for each item
+/// ([`records::item_index`]), the inherited ones included, and what decides
+/// which of them show.
 pub fn history_projection(conn: &Connection, thread_id: &ThreadId) -> Result<Projection> {
     thread_with_history(conn, thread_id, &HashSet::new(), None, true)
 }
