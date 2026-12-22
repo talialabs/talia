@@ -183,6 +183,9 @@ impl SessionRuntime for Exposed {
 
     async fn start_turn(&self, mut input: StartTurn) -> Result<(), AdapterError> {
         let mut starting = self.starting(&input).await?;
+        let turn = starting.turn.clone();
+        self.inner
+            .keep_mcp_alive(&self.live, &input.thread_id, turn);
         input.agent_feedback = Some(self.agent_feedback());
         self.runtime().start_turn(input).await?;
         starting.accepted = true;
