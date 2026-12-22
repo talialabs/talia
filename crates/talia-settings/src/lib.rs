@@ -46,7 +46,14 @@ pub use secret_store::{SecretError, SecretFiles};
 pub use service::{SettingsError, SettingsService};
 pub use slots::SECRET_REDACTED;
 
-/// Registers [`SettingsReader`] and [`ProjectSettings`] over
+/// Changes settings, as `server.updateSettings` with a `patch` does. For a
+/// feature that writes one of its own settings.
+#[async_trait]
+pub trait SettingsPatcher: Send + Sync {
+    async fn patch(&self, patch: serde_json::Value) -> Result<(), ServerSettingsError>;
+}
+
+/// Registers [`SettingsReader`], [`SettingsPatcher`] and [`ProjectSettings`] over
 /// `<state>/settings.json`, `server.getSettings` and `server.updateSettings`;
 /// keeps `<state>/keybindings.json` for `server.upsertKeybinding` and
 /// `server.removeKeybinding`; and gives both to the config item.
@@ -72,6 +79,7 @@ impl Feature for Settings {
         });
         app.provides::<dyn SettingsReader>(service.clone());
         app.provides::<dyn ProjectSettings>(service.clone());
+        app.provides::<dyn SettingsPatcher>(service.clone());
         let part = service.clone();
         app.slot::<ConfigParts>()
             .0
@@ -179,6 +187,13 @@ impl SettingsReader for Lazy {
 
     fn changes(&self) -> BoxStream<'static, ()> {
         self.get().changes()
+    }
+}
+
+#[async_trait]
+impl SettingsPatcher for Lazy {
+    async fn patch(&self, patch: serde_json::Value) -> Result<(), ServerSettingsError> {
+        self.get().patch(patch).await
     }
 }
 
