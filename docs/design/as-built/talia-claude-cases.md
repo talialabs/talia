@@ -73,7 +73,7 @@ upstream). **read**: looks the same in the code, no test shows it.
 | 120 | wake a user turn absorbed | same (wake_taken_in) |
 | 121 | zero-turn notification result ignored | same (lifecycle_results) |
 | 122 | empty wake result, then the wake turn | same (empty_wake_result_then_the_wake) |
-| 123 | subagent of a process a Stop closed | read (`end_subagents_of_replaced`) |
+| 123 | subagent of a process a Stop closed | was different, repaired: `a_stop_overtaken_by_a_turn_leaves_that_turns_background_work` (the Stop dropped the new turn's background commands from the thread) |
 | 124 | background subagent streams while idle | same (subagents_that_go_on) |
 | 125 | completed subagent resumes while idle | same (resumed_subagent) |
 | 126 | nested launch in order while idle | same (tape_claude_nested_subagent_model) |
