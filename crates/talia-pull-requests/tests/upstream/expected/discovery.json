@@ -1,0 +1,1895 @@
+[
+ {
+  "name": "nothing",
+  "tools": {
+   "git": "#!/bin/sh\nif [ \"$*\" = --version ]; then echo \"git version 2.99.0\"; exit 0; fi\nexec /usr/bin/git \"$@\"\n"
+  },
+  "settings": {},
+  "answer": {
+   "versionControlSystems": [
+    {
+     "kind": "git",
+     "implemented": true,
+     "label": "Git",
+     "executable": "git",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "git version 2.99.0"
+     },
+     "installHint": "Install Git from https://git-scm.com/downloads or with your package manager.",
+     "detail": {
+      "_tag": "None"
+     }
+    },
+    {
+     "kind": "jj",
+     "implemented": false,
+     "label": "Jujutsu",
+     "executable": "jj",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install Jujutsu with `brew install jj` or from https://github.com/jj-vcs/jj.",
+     "detail": {
+      "_tag": "None"
+     }
+    }
+   ],
+   "sourceControlProviders": [
+    {
+     "kind": "github",
+     "label": "GitHub",
+     "executable": "gh",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the GitHub command-line tool (`gh`) via https://cli.github.com/ or your package manager (for example `brew install gh`).",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the GitHub command-line tool (`gh`) via https://cli.github.com/ or your package manager (for example `brew install gh`)."
+      }
+     }
+    },
+    {
+     "kind": "cursor-origin",
+     "label": "Cursor Origin",
+     "executable": "origin",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the Origin CLI with `curl -fsSL https://downloads.cursor.com/origin/install.sh | sh`, then run `origin auth login`.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the Origin CLI with `curl -fsSL https://downloads.cursor.com/origin/install.sh | sh`, then run `origin auth login`."
+      }
+     }
+    },
+    {
+     "kind": "gitlab",
+     "label": "GitLab",
+     "executable": "glab",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the GitLab command-line tool (`glab`) from https://gitlab.com/gitlab-org/cli or your package manager (for example `brew install glab`).",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the GitLab command-line tool (`glab`) from https://gitlab.com/gitlab-org/cli or your package manager (for example `brew install glab`)."
+      }
+     }
+    },
+    {
+     "kind": "gitcafe",
+     "label": "GitCafe",
+     "executable": "cafe",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the GitCafe CLI with `bun install -g @gitcafe/cli`, then run `cafe auth login --host https://git.cafe/api`, save a token in Settings, or set CAFE_TOKEN on the server.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the GitCafe CLI with `bun install -g @gitcafe/cli`, then run `cafe auth login --host https://git.cafe/api`, save a token in Settings, or set CAFE_TOKEN on the server."
+      }
+     }
+    },
+    {
+     "kind": "tanstack-source",
+     "label": "TanStack Source",
+     "executable": "src",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the TanStack Source CLI with `curl -fsSL https://source.tanstack.com/install | sh`, then run `src auth login --web --hostname source.tanstack.com`, save a token in Settings, or set SRC_TOKEN on the server.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the TanStack Source CLI with `curl -fsSL https://source.tanstack.com/install | sh`, then run `src auth login --web --hostname source.tanstack.com`, save a token in Settings, or set SRC_TOKEN on the server."
+      }
+     }
+    },
+    {
+     "kind": "forgejo",
+     "label": "Forgejo / Gitea",
+     "executable": "gt",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install `fj` 0.6 or later from https://codeberg.org/forgejo-contrib/forgejo-cli and run `fj --host <server-url> auth add-token`, or install `gt` 2.0 or later from https://gitea.com/gitea/cli and run `gt auth login --host <server-url>` for each Forgejo or Gitea server.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install `fj` 0.6 or later from https://codeberg.org/forgejo-contrib/forgejo-cli and run `fj --host <server-url> auth add-token`, or install `gt` 2.0 or later from https://gitea.com/gitea/cli and run `gt auth login --host <server-url>` for each Forgejo or Gitea server."
+      }
+     }
+    },
+    {
+     "kind": "bitbucket",
+     "label": "Bitbucket",
+     "status": "available",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Add a Bitbucket token in Settings → Source control & issues.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unauthenticated",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "Some",
+       "value": "bitbucket.org"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Add a Bitbucket token in Settings → Source control & issues, or set the T3CODE_BITBUCKET_* environment variables on the server."
+      }
+     }
+    },
+    {
+     "kind": "azure-devops",
+     "label": "Azure DevOps",
+     "executable": "az",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the Azure command-line tools (`az`), then enable Azure DevOps support with `az extension add --name azure-devops`.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the Azure command-line tools (`az`), then enable Azure DevOps support with `az extension add --name azure-devops`."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "signed-in",
+  "tools": {
+   "git": "#!/bin/sh\nif [ \"$*\" = --version ]; then echo \"git version 2.99.0\"; exit 0; fi\nexec /usr/bin/git \"$@\"\n",
+   "jj": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'jj 0.30.0\n'; printf '%s' '' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 64 ;;\nesac\n",
+   "gh": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'gh version 2.83.0 (2025-11-04)\nhttps://github.com/cli/cli/releases\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json hosts') printf '%s' '{\"hosts\":{\"github.com\":[{\"state\":\"success\",\"active\":true,\"host\":\"github.com\",\"login\":\"octo\",\"tokenSource\":\"keyring\"},{\"state\":\"success\",\"active\":false,\"host\":\"github.com\",\"login\":\"second\",\"tokenSource\":\"keyring\"}],\"ghe.example.test\":[{\"state\":\"error\",\"active\":true,\"host\":\"ghe.example.test\",\"login\":\"worker\",\"tokenSource\":\"keyring\",\"error\":\"HTTP 401: Bad credentials\"}]}}'; printf '%s' '' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 64 ;;\nesac\n",
+   "glab": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'glab 1.50.0 (2025-01-01)\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status') printf '%s' ''; printf '%s' 'gitlab.com\n  ✓ Logged in to gitlab.com as octo (/home/x/.config/glab-cli/config.yml)\n  ✓ Token: **************************\n' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 64 ;;\nesac\n",
+   "az": "#!/bin/sh\ncase \"$*\" in\n  'version --output yaml') printf '%s' 'azure-cli: 2.70.0\nazure-cli-core: 2.70.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'account show --query user.name -o tsv') printf '%s' 'octo@example.test\n'; printf '%s' '' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 64 ;;\nesac\n",
+   "origin": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'origin 0.4.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json') printf '%s' '{\"authenticated\":false}'; printf '%s' '' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 64 ;;\nesac\n",
+   "cafe": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'cafe 0.2.0\n'; printf '%s' '' >&2; exit 0 ;;\n  '--host https://git.cafe/api --no-input --no-update-check auth status --json') printf '%s' '{\"schemaVersion\":1,\"data\":{\"host\":\"git.cafe\",\"username\":\"octo\"}}'; printf '%s' '' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 64 ;;\nesac\n"
+  },
+  "settings": {},
+  "answer": {
+   "versionControlSystems": [
+    {
+     "kind": "git",
+     "implemented": true,
+     "label": "Git",
+     "executable": "git",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "git version 2.99.0"
+     },
+     "installHint": "Install Git from https://git-scm.com/downloads or with your package manager.",
+     "detail": {
+      "_tag": "None"
+     }
+    },
+    {
+     "kind": "jj",
+     "implemented": false,
+     "label": "Jujutsu",
+     "executable": "jj",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "jj 0.30.0"
+     },
+     "installHint": "Install Jujutsu with `brew install jj` or from https://github.com/jj-vcs/jj.",
+     "detail": {
+      "_tag": "None"
+     }
+    }
+   ],
+   "sourceControlProviders": [
+    {
+     "kind": "github",
+     "label": "GitHub",
+     "executable": "gh",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "gh version 2.83.0 (2025-11-04)"
+     },
+     "installHint": "Install the GitHub command-line tool (`gh`) via https://cli.github.com/ or your package manager (for example `brew install gh`).",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "authenticated",
+      "account": {
+       "_tag": "Some",
+       "value": "octo"
+      },
+      "host": {
+       "_tag": "Some",
+       "value": "github.com"
+      },
+      "detail": {
+       "_tag": "None"
+      },
+      "accounts": [
+       {
+        "host": "github.com",
+        "account": "octo",
+        "active": true,
+        "authenticated": true
+       },
+       {
+        "host": "github.com",
+        "account": "second",
+        "active": false,
+        "authenticated": true
+       },
+       {
+        "host": "ghe.example.test",
+        "account": "worker",
+        "active": true,
+        "authenticated": false,
+        "error": "HTTP 401: Bad credentials"
+       }
+      ]
+     }
+    },
+    {
+     "kind": "cursor-origin",
+     "label": "Cursor Origin",
+     "executable": "origin",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "origin 0.4.0"
+     },
+     "installHint": "Install the Origin CLI with `curl -fsSL https://downloads.cursor.com/origin/install.sh | sh`, then run `origin auth login`.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unauthenticated",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Run `origin auth login` to sign in to Cursor Origin."
+      }
+     }
+    },
+    {
+     "kind": "gitlab",
+     "label": "GitLab",
+     "executable": "glab",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "glab 1.50.0 (2025-01-01)"
+     },
+     "installHint": "Install the GitLab command-line tool (`glab`) from https://gitlab.com/gitlab-org/cli or your package manager (for example `brew install glab`).",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "authenticated",
+      "account": {
+       "_tag": "Some",
+       "value": "octo"
+      },
+      "host": {
+       "_tag": "Some",
+       "value": "gitlab.com"
+      },
+      "detail": {
+       "_tag": "None"
+      }
+     }
+    },
+    {
+     "kind": "gitcafe",
+     "label": "GitCafe",
+     "executable": "cafe",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "cafe 0.2.0"
+     },
+     "installHint": "Install the GitCafe CLI with `bun install -g @gitcafe/cli`, then run `cafe auth login --host https://git.cafe/api`, save a token in Settings, or set CAFE_TOKEN on the server.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "authenticated",
+      "account": {
+       "_tag": "Some",
+       "value": "octo"
+      },
+      "host": {
+       "_tag": "Some",
+       "value": "git.cafe"
+      },
+      "detail": {
+       "_tag": "None"
+      }
+     }
+    },
+    {
+     "kind": "tanstack-source",
+     "label": "TanStack Source",
+     "executable": "src",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the TanStack Source CLI with `curl -fsSL https://source.tanstack.com/install | sh`, then run `src auth login --web --hostname source.tanstack.com`, save a token in Settings, or set SRC_TOKEN on the server.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the TanStack Source CLI with `curl -fsSL https://source.tanstack.com/install | sh`, then run `src auth login --web --hostname source.tanstack.com`, save a token in Settings, or set SRC_TOKEN on the server."
+      }
+     }
+    },
+    {
+     "kind": "forgejo",
+     "label": "Forgejo / Gitea",
+     "executable": "gt",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install `fj` 0.6 or later from https://codeberg.org/forgejo-contrib/forgejo-cli and run `fj --host <server-url> auth add-token`, or install `gt` 2.0 or later from https://gitea.com/gitea/cli and run `gt auth login --host <server-url>` for each Forgejo or Gitea server.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install `fj` 0.6 or later from https://codeberg.org/forgejo-contrib/forgejo-cli and run `fj --host <server-url> auth add-token`, or install `gt` 2.0 or later from https://gitea.com/gitea/cli and run `gt auth login --host <server-url>` for each Forgejo or Gitea server."
+      }
+     }
+    },
+    {
+     "kind": "bitbucket",
+     "label": "Bitbucket",
+     "status": "available",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Add a Bitbucket token in Settings → Source control & issues.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unauthenticated",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "Some",
+       "value": "bitbucket.org"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Add a Bitbucket token in Settings → Source control & issues, or set the T3CODE_BITBUCKET_* environment variables on the server."
+      }
+     }
+    },
+    {
+     "kind": "azure-devops",
+     "label": "Azure DevOps",
+     "executable": "az",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "azure-cli: 2.70.0"
+     },
+     "installHint": "Install the Azure command-line tools (`az`), then enable Azure DevOps support with `az extension add --name azure-devops`.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "authenticated",
+      "account": {
+       "_tag": "Some",
+       "value": "octo@example.test"
+      },
+      "host": {
+       "_tag": "Some",
+       "value": "dev.azure.com"
+      },
+      "detail": {
+       "_tag": "None"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "signed-out",
+  "tools": {
+   "git": "#!/bin/sh\nif [ \"$*\" = --version ]; then echo \"git version 2.99.0\"; exit 0; fi\nexec /usr/bin/git \"$@\"\n",
+   "gh": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'gh version 2.83.0 (2025-11-04)\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json hosts') printf '%s' '{\"hosts\":{}}'; printf '%s' '' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 64 ;;\nesac\n",
+   "glab": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'glab 1.50.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status') printf '%s' ''; printf '%s' 'gitlab.com\n  x gitlab.com: API call failed: GET https://gitlab.com/api/v4/user: 401\n  ✓ Token: **************************\n  x not authenticated with glab\n' >&2; exit 1 ;;\n  'auth status --all') printf '%s' ''; printf '%s' 'No GitLab instances have been authenticated with glab.\n' >&2; exit 1 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 64 ;;\nesac\n",
+   "az": "#!/bin/sh\ncase \"$*\" in\n  'version --output yaml') printf '%s' 'azure-cli: 2.70.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'account show --query user.name -o tsv') printf '%s' ''; printf '%s' 'ERROR: Please run '\\''az login'\\'' to setup account.\n' >&2; exit 1 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 64 ;;\nesac\n",
+   "origin": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'origin 0.4.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json') printf '%s' 'not json'; printf '%s' '' >&2; exit 1 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 64 ;;\nesac\n",
+   "cafe": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'cafe 0.2.0\n'; printf '%s' '' >&2; exit 0 ;;\n  '--host https://git.cafe/api --no-input --no-update-check auth status --json') printf '%s' ''; printf '%s' '{\"schemaVersion\":1,\"error\":{\"code\":\"AUTHENTICATION_REQUIRED\",\"message\":\"Not signed in to git.cafe.\",\"status\":401}}\n' >&2; exit 1 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 64 ;;\nesac\n",
+   "gt": "#!/bin/sh\ncase \"$*\" in\n  'version') printf '%s' 'Version: 2.0.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --verify --json host,user,active,verified,error') printf '%s' '[]'; printf '%s' '' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 64 ;;\nesac\n",
+   "fj": "#!/bin/sh\ncase \"$*\" in\n  'version') printf '%s' 'fj v0.6.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth list') printf '%s' 'No logins.\n'; printf '%s' '' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 64 ;;\nesac\n"
+  },
+  "settings": {},
+  "answer": {
+   "versionControlSystems": [
+    {
+     "kind": "git",
+     "implemented": true,
+     "label": "Git",
+     "executable": "git",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "git version 2.99.0"
+     },
+     "installHint": "Install Git from https://git-scm.com/downloads or with your package manager.",
+     "detail": {
+      "_tag": "None"
+     }
+    },
+    {
+     "kind": "jj",
+     "implemented": false,
+     "label": "Jujutsu",
+     "executable": "jj",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install Jujutsu with `brew install jj` or from https://github.com/jj-vcs/jj.",
+     "detail": {
+      "_tag": "None"
+     }
+    }
+   ],
+   "sourceControlProviders": [
+    {
+     "kind": "github",
+     "label": "GitHub",
+     "executable": "gh",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "gh version 2.83.0 (2025-11-04)"
+     },
+     "installHint": "Install the GitHub command-line tool (`gh`) via https://cli.github.com/ or your package manager (for example `brew install gh`).",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unauthenticated",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Run `gh auth login` to authenticate GitHub CLI with an active account."
+      },
+      "accounts": []
+     }
+    },
+    {
+     "kind": "cursor-origin",
+     "label": "Cursor Origin",
+     "executable": "origin",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "origin 0.4.0"
+     },
+     "installHint": "Install the Origin CLI with `curl -fsSL https://downloads.cursor.com/origin/install.sh | sh`, then run `origin auth login`.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "None"
+      }
+     }
+    },
+    {
+     "kind": "gitlab",
+     "label": "GitLab",
+     "executable": "glab",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "glab 1.50.0"
+     },
+     "installHint": "Install the GitLab command-line tool (`glab`) from https://gitlab.com/gitlab-org/cli or your package manager (for example `brew install glab`).",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unauthenticated",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "Some",
+       "value": "gitlab.com"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "gitlab.com"
+      }
+     }
+    },
+    {
+     "kind": "gitcafe",
+     "label": "GitCafe",
+     "executable": "cafe",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "cafe 0.2.0"
+     },
+     "installHint": "Install the GitCafe CLI with `bun install -g @gitcafe/cli`, then run `cafe auth login --host https://git.cafe/api`, save a token in Settings, or set CAFE_TOKEN on the server.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unauthenticated",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "Some",
+       "value": "git.cafe"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Not signed in to git.cafe."
+      }
+     }
+    },
+    {
+     "kind": "tanstack-source",
+     "label": "TanStack Source",
+     "executable": "src",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the TanStack Source CLI with `curl -fsSL https://source.tanstack.com/install | sh`, then run `src auth login --web --hostname source.tanstack.com`, save a token in Settings, or set SRC_TOKEN on the server.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the TanStack Source CLI with `curl -fsSL https://source.tanstack.com/install | sh`, then run `src auth login --web --hostname source.tanstack.com`, save a token in Settings, or set SRC_TOKEN on the server."
+      }
+     }
+    },
+    {
+     "kind": "forgejo",
+     "label": "Forgejo / Gitea",
+     "executable": "gt",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "Version: 2.0.0"
+     },
+     "installHint": "Install `fj` 0.6 or later from https://codeberg.org/forgejo-contrib/forgejo-cli and run `fj --host <server-url> auth add-token`, or install `gt` 2.0 or later from https://gitea.com/gitea/cli and run `gt auth login --host <server-url>` for each Forgejo or Gitea server.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unauthenticated",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Run `gt auth login` to authenticate a Forgejo or Gitea server."
+      }
+     }
+    },
+    {
+     "kind": "bitbucket",
+     "label": "Bitbucket",
+     "status": "available",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Add a Bitbucket token in Settings → Source control & issues.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unauthenticated",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "Some",
+       "value": "bitbucket.org"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Add a Bitbucket token in Settings → Source control & issues, or set the T3CODE_BITBUCKET_* environment variables on the server."
+      }
+     }
+    },
+    {
+     "kind": "azure-devops",
+     "label": "Azure DevOps",
+     "executable": "az",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "azure-cli: 2.70.0"
+     },
+     "installHint": "Install the Azure command-line tools (`az`), then enable Azure DevOps support with `az extension add --name azure-devops`.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unauthenticated",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "ERROR: Please run 'az login' to setup account."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "broken",
+  "tools": {
+   "git": "#!/bin/sh\nif [ \"$*\" = --version ]; then echo \"git version 2.99.0\"; exit 0; fi\nexec /usr/bin/git \"$@\"\n",
+   "jj": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' ''; printf '%s' 'jj: broken install\n' >&2; exit 2 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 64 ;;\nesac\n",
+   "gh": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'gh version 2.40.0 (2023-12-01)\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json hosts') printf '%s' ''; printf '%s' 'unknown flag: --json\n\nUsage:  gh auth status [flags]\n' >&2; exit 1 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 64 ;;\nesac\n",
+   "glab": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' ''; printf '%s' 'boom\n' >&2; exit 1 ;;\n  'auth status') printf '%s' ''; printf '%s' 'boom\n' >&2; exit 1 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 64 ;;\nesac\n",
+   "az": "#!/bin/sh\ncase \"$*\" in\n  'version --output yaml') printf '%s' 'azure-cli: 2.70.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'account show --query user.name -o tsv') printf '%s' ''; printf '%s' '' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 64 ;;\nesac\n",
+   "gt": "#!/bin/sh\ncase \"$*\" in\n  'version') printf '%s' ''; printf '%s' 'unknown command\n' >&2; exit 1 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 64 ;;\nesac\n"
+  },
+  "settings": {},
+  "answer": {
+   "versionControlSystems": [
+    {
+     "kind": "git",
+     "implemented": true,
+     "label": "Git",
+     "executable": "git",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "git version 2.99.0"
+     },
+     "installHint": "Install Git from https://git-scm.com/downloads or with your package manager.",
+     "detail": {
+      "_tag": "None"
+     }
+    },
+    {
+     "kind": "jj",
+     "implemented": false,
+     "label": "Jujutsu",
+     "executable": "jj",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "`jj --version` exited with status 2. Check the `jj` that the server's PATH resolves.",
+     "detail": {
+      "_tag": "Some",
+      "value": "VCS process failed in source-control.discovery.probe: jj ({cwd}) exited with 2 - Process exited with a non-zero status."
+     }
+    }
+   ],
+   "sourceControlProviders": [
+    {
+     "kind": "github",
+     "label": "GitHub",
+     "executable": "gh",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "gh version 2.40.0 (2023-12-01)"
+     },
+     "installHint": "Install the GitHub command-line tool (`gh`) via https://cli.github.com/ or your package manager (for example `brew install gh`).",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "GitHub CLI is too old to report sign-in status. Update `gh` to 2.81.0 or newer (for example `brew upgrade gh`) and rescan."
+      }
+     }
+    },
+    {
+     "kind": "cursor-origin",
+     "label": "Cursor Origin",
+     "executable": "origin",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the Origin CLI with `curl -fsSL https://downloads.cursor.com/origin/install.sh | sh`, then run `origin auth login`.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the Origin CLI with `curl -fsSL https://downloads.cursor.com/origin/install.sh | sh`, then run `origin auth login`."
+      }
+     }
+    },
+    {
+     "kind": "gitlab",
+     "label": "GitLab",
+     "executable": "glab",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "`glab --version` exited with status 1. Check the `glab` that the server's PATH resolves.",
+     "detail": {
+      "_tag": "Some",
+      "value": "VCS process failed in source-control.discovery.probe: glab ({cwd}) exited with 1 - Process exited with a non-zero status."
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "`glab --version` exited with status 1. Check the `glab` that the server's PATH resolves."
+      }
+     }
+    },
+    {
+     "kind": "gitcafe",
+     "label": "GitCafe",
+     "executable": "cafe",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the GitCafe CLI with `bun install -g @gitcafe/cli`, then run `cafe auth login --host https://git.cafe/api`, save a token in Settings, or set CAFE_TOKEN on the server.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the GitCafe CLI with `bun install -g @gitcafe/cli`, then run `cafe auth login --host https://git.cafe/api`, save a token in Settings, or set CAFE_TOKEN on the server."
+      }
+     }
+    },
+    {
+     "kind": "tanstack-source",
+     "label": "TanStack Source",
+     "executable": "src",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the TanStack Source CLI with `curl -fsSL https://source.tanstack.com/install | sh`, then run `src auth login --web --hostname source.tanstack.com`, save a token in Settings, or set SRC_TOKEN on the server.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the TanStack Source CLI with `curl -fsSL https://source.tanstack.com/install | sh`, then run `src auth login --web --hostname source.tanstack.com`, save a token in Settings, or set SRC_TOKEN on the server."
+      }
+     }
+    },
+    {
+     "kind": "forgejo",
+     "label": "Forgejo / Gitea",
+     "executable": "gt",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install `fj` 0.6 or later from https://codeberg.org/forgejo-contrib/forgejo-cli and run `fj --host <server-url> auth add-token`, or install `gt` 2.0 or later from https://gitea.com/gitea/cli and run `gt auth login --host <server-url>` for each Forgejo or Gitea server.",
+     "detail": {
+      "_tag": "Some",
+      "value": "VCS process failed in source-control.discovery.probe: gt ({cwd}) exited with 1 - Process exited with a non-zero status."
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install `fj` 0.6 or later from https://codeberg.org/forgejo-contrib/forgejo-cli and run `fj --host <server-url> auth add-token`, or install `gt` 2.0 or later from https://gitea.com/gitea/cli and run `gt auth login --host <server-url>` for each Forgejo or Gitea server."
+      }
+     }
+    },
+    {
+     "kind": "bitbucket",
+     "label": "Bitbucket",
+     "status": "available",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Add a Bitbucket token in Settings → Source control & issues.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unauthenticated",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "Some",
+       "value": "bitbucket.org"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Add a Bitbucket token in Settings → Source control & issues, or set the T3CODE_BITBUCKET_* environment variables on the server."
+      }
+     }
+    },
+    {
+     "kind": "azure-devops",
+     "label": "Azure DevOps",
+     "executable": "az",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "azure-cli: 2.70.0"
+     },
+     "installHint": "Install the Azure command-line tools (`az`), then enable Azure DevOps support with `az extension add --name azure-devops`.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "Some",
+       "value": "dev.azure.com"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Azure CLI account status could not be parsed."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "gh-account-chosen",
+  "tools": {
+   "git": "#!/bin/sh\nif [ \"$*\" = --version ]; then echo \"git version 2.99.0\"; exit 0; fi\nexec /usr/bin/git \"$@\"\n",
+   "gh": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'gh version 2.83.0 (2025-11-04)\nhttps://github.com/cli/cli/releases\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json hosts') printf '%s' '{\"hosts\":{\"github.com\":[{\"state\":\"success\",\"active\":true,\"host\":\"github.com\",\"login\":\"octo\",\"tokenSource\":\"keyring\"},{\"state\":\"success\",\"active\":false,\"host\":\"github.com\",\"login\":\"second\",\"tokenSource\":\"keyring\"}],\"ghe.example.test\":[{\"state\":\"error\",\"active\":true,\"host\":\"ghe.example.test\",\"login\":\"worker\",\"tokenSource\":\"keyring\",\"error\":\"HTTP 401: Bad credentials\"}]}}'; printf '%s' '' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 64 ;;\nesac\n"
+  },
+  "settings": {
+   "sourceControlHosts": {
+    "github": {
+     "hosts": {
+      "github.com": {
+       "account": "second"
+      }
+     }
+    }
+   }
+  },
+  "answer": {
+   "versionControlSystems": [
+    {
+     "kind": "git",
+     "implemented": true,
+     "label": "Git",
+     "executable": "git",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "git version 2.99.0"
+     },
+     "installHint": "Install Git from https://git-scm.com/downloads or with your package manager.",
+     "detail": {
+      "_tag": "None"
+     }
+    },
+    {
+     "kind": "jj",
+     "implemented": false,
+     "label": "Jujutsu",
+     "executable": "jj",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install Jujutsu with `brew install jj` or from https://github.com/jj-vcs/jj.",
+     "detail": {
+      "_tag": "None"
+     }
+    }
+   ],
+   "sourceControlProviders": [
+    {
+     "kind": "github",
+     "label": "GitHub",
+     "executable": "gh",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "gh version 2.83.0 (2025-11-04)"
+     },
+     "installHint": "Install the GitHub command-line tool (`gh`) via https://cli.github.com/ or your package manager (for example `brew install gh`).",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "authenticated",
+      "account": {
+       "_tag": "Some",
+       "value": "second"
+      },
+      "host": {
+       "_tag": "Some",
+       "value": "github.com"
+      },
+      "detail": {
+       "_tag": "None"
+      },
+      "accounts": [
+       {
+        "host": "github.com",
+        "account": "octo",
+        "active": true,
+        "authenticated": true
+       },
+       {
+        "host": "github.com",
+        "account": "second",
+        "active": false,
+        "authenticated": true
+       },
+       {
+        "host": "ghe.example.test",
+        "account": "worker",
+        "active": true,
+        "authenticated": false,
+        "error": "HTTP 401: Bad credentials"
+       }
+      ]
+     }
+    },
+    {
+     "kind": "cursor-origin",
+     "label": "Cursor Origin",
+     "executable": "origin",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the Origin CLI with `curl -fsSL https://downloads.cursor.com/origin/install.sh | sh`, then run `origin auth login`.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the Origin CLI with `curl -fsSL https://downloads.cursor.com/origin/install.sh | sh`, then run `origin auth login`."
+      }
+     }
+    },
+    {
+     "kind": "gitlab",
+     "label": "GitLab",
+     "executable": "glab",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the GitLab command-line tool (`glab`) from https://gitlab.com/gitlab-org/cli or your package manager (for example `brew install glab`).",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the GitLab command-line tool (`glab`) from https://gitlab.com/gitlab-org/cli or your package manager (for example `brew install glab`)."
+      }
+     }
+    },
+    {
+     "kind": "gitcafe",
+     "label": "GitCafe",
+     "executable": "cafe",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the GitCafe CLI with `bun install -g @gitcafe/cli`, then run `cafe auth login --host https://git.cafe/api`, save a token in Settings, or set CAFE_TOKEN on the server.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the GitCafe CLI with `bun install -g @gitcafe/cli`, then run `cafe auth login --host https://git.cafe/api`, save a token in Settings, or set CAFE_TOKEN on the server."
+      }
+     }
+    },
+    {
+     "kind": "tanstack-source",
+     "label": "TanStack Source",
+     "executable": "src",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the TanStack Source CLI with `curl -fsSL https://source.tanstack.com/install | sh`, then run `src auth login --web --hostname source.tanstack.com`, save a token in Settings, or set SRC_TOKEN on the server.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the TanStack Source CLI with `curl -fsSL https://source.tanstack.com/install | sh`, then run `src auth login --web --hostname source.tanstack.com`, save a token in Settings, or set SRC_TOKEN on the server."
+      }
+     }
+    },
+    {
+     "kind": "forgejo",
+     "label": "Forgejo / Gitea",
+     "executable": "gt",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install `fj` 0.6 or later from https://codeberg.org/forgejo-contrib/forgejo-cli and run `fj --host <server-url> auth add-token`, or install `gt` 2.0 or later from https://gitea.com/gitea/cli and run `gt auth login --host <server-url>` for each Forgejo or Gitea server.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install `fj` 0.6 or later from https://codeberg.org/forgejo-contrib/forgejo-cli and run `fj --host <server-url> auth add-token`, or install `gt` 2.0 or later from https://gitea.com/gitea/cli and run `gt auth login --host <server-url>` for each Forgejo or Gitea server."
+      }
+     }
+    },
+    {
+     "kind": "bitbucket",
+     "label": "Bitbucket",
+     "status": "available",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Add a Bitbucket token in Settings → Source control & issues.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unauthenticated",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "Some",
+       "value": "bitbucket.org"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Add a Bitbucket token in Settings → Source control & issues, or set the T3CODE_BITBUCKET_* environment variables on the server."
+      }
+     }
+    },
+    {
+     "kind": "azure-devops",
+     "label": "Azure DevOps",
+     "executable": "az",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the Azure command-line tools (`az`), then enable Azure DevOps support with `az extension add --name azure-devops`.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the Azure command-line tools (`az`), then enable Azure DevOps support with `az extension add --name azure-devops`."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "gh-host-off",
+  "tools": {
+   "git": "#!/bin/sh\nif [ \"$*\" = --version ]; then echo \"git version 2.99.0\"; exit 0; fi\nexec /usr/bin/git \"$@\"\n",
+   "gh": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'gh version 2.83.0 (2025-11-04)\nhttps://github.com/cli/cli/releases\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json hosts') printf '%s' '{\"hosts\":{\"github.com\":[{\"state\":\"success\",\"active\":true,\"host\":\"github.com\",\"login\":\"octo\",\"tokenSource\":\"keyring\"},{\"state\":\"success\",\"active\":false,\"host\":\"github.com\",\"login\":\"second\",\"tokenSource\":\"keyring\"}],\"ghe.example.test\":[{\"state\":\"error\",\"active\":true,\"host\":\"ghe.example.test\",\"login\":\"worker\",\"tokenSource\":\"keyring\",\"error\":\"HTTP 401: Bad credentials\"}]}}'; printf '%s' '' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 64 ;;\nesac\n"
+  },
+  "settings": {
+   "sourceControlHosts": {
+    "github": {
+     "hosts": {
+      "github.com": {
+       "enabled": false
+      }
+     }
+    }
+   }
+  },
+  "answer": {
+   "versionControlSystems": [
+    {
+     "kind": "git",
+     "implemented": true,
+     "label": "Git",
+     "executable": "git",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "git version 2.99.0"
+     },
+     "installHint": "Install Git from https://git-scm.com/downloads or with your package manager.",
+     "detail": {
+      "_tag": "None"
+     }
+    },
+    {
+     "kind": "jj",
+     "implemented": false,
+     "label": "Jujutsu",
+     "executable": "jj",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install Jujutsu with `brew install jj` or from https://github.com/jj-vcs/jj.",
+     "detail": {
+      "_tag": "None"
+     }
+    }
+   ],
+   "sourceControlProviders": [
+    {
+     "kind": "github",
+     "label": "GitHub",
+     "executable": "gh",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "gh version 2.83.0 (2025-11-04)"
+     },
+     "installHint": "Install the GitHub command-line tool (`gh`) via https://cli.github.com/ or your package manager (for example `brew install gh`).",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unauthenticated",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "Some",
+       "value": "github.com"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Every GitHub host gh is signed in to is turned off in Settings → Source control & issues."
+      },
+      "accounts": [
+       {
+        "host": "github.com",
+        "account": "octo",
+        "active": true,
+        "authenticated": true
+       },
+       {
+        "host": "github.com",
+        "account": "second",
+        "active": false,
+        "authenticated": true
+       },
+       {
+        "host": "ghe.example.test",
+        "account": "worker",
+        "active": true,
+        "authenticated": false,
+        "error": "HTTP 401: Bad credentials"
+       }
+      ]
+     }
+    },
+    {
+     "kind": "cursor-origin",
+     "label": "Cursor Origin",
+     "executable": "origin",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the Origin CLI with `curl -fsSL https://downloads.cursor.com/origin/install.sh | sh`, then run `origin auth login`.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the Origin CLI with `curl -fsSL https://downloads.cursor.com/origin/install.sh | sh`, then run `origin auth login`."
+      }
+     }
+    },
+    {
+     "kind": "gitlab",
+     "label": "GitLab",
+     "executable": "glab",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the GitLab command-line tool (`glab`) from https://gitlab.com/gitlab-org/cli or your package manager (for example `brew install glab`).",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the GitLab command-line tool (`glab`) from https://gitlab.com/gitlab-org/cli or your package manager (for example `brew install glab`)."
+      }
+     }
+    },
+    {
+     "kind": "gitcafe",
+     "label": "GitCafe",
+     "executable": "cafe",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the GitCafe CLI with `bun install -g @gitcafe/cli`, then run `cafe auth login --host https://git.cafe/api`, save a token in Settings, or set CAFE_TOKEN on the server.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the GitCafe CLI with `bun install -g @gitcafe/cli`, then run `cafe auth login --host https://git.cafe/api`, save a token in Settings, or set CAFE_TOKEN on the server."
+      }
+     }
+    },
+    {
+     "kind": "tanstack-source",
+     "label": "TanStack Source",
+     "executable": "src",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the TanStack Source CLI with `curl -fsSL https://source.tanstack.com/install | sh`, then run `src auth login --web --hostname source.tanstack.com`, save a token in Settings, or set SRC_TOKEN on the server.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the TanStack Source CLI with `curl -fsSL https://source.tanstack.com/install | sh`, then run `src auth login --web --hostname source.tanstack.com`, save a token in Settings, or set SRC_TOKEN on the server."
+      }
+     }
+    },
+    {
+     "kind": "forgejo",
+     "label": "Forgejo / Gitea",
+     "executable": "gt",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install `fj` 0.6 or later from https://codeberg.org/forgejo-contrib/forgejo-cli and run `fj --host <server-url> auth add-token`, or install `gt` 2.0 or later from https://gitea.com/gitea/cli and run `gt auth login --host <server-url>` for each Forgejo or Gitea server.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install `fj` 0.6 or later from https://codeberg.org/forgejo-contrib/forgejo-cli and run `fj --host <server-url> auth add-token`, or install `gt` 2.0 or later from https://gitea.com/gitea/cli and run `gt auth login --host <server-url>` for each Forgejo or Gitea server."
+      }
+     }
+    },
+    {
+     "kind": "bitbucket",
+     "label": "Bitbucket",
+     "status": "available",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Add a Bitbucket token in Settings → Source control & issues.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unauthenticated",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "Some",
+       "value": "bitbucket.org"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Add a Bitbucket token in Settings → Source control & issues, or set the T3CODE_BITBUCKET_* environment variables on the server."
+      }
+     }
+    },
+    {
+     "kind": "azure-devops",
+     "label": "Azure DevOps",
+     "executable": "az",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the Azure command-line tools (`az`), then enable Azure DevOps support with `az extension add --name azure-devops`.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the Azure command-line tools (`az`), then enable Azure DevOps support with `az extension add --name azure-devops`."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "gh-refused",
+  "tools": {
+   "git": "#!/bin/sh\nif [ \"$*\" = --version ]; then echo \"git version 2.99.0\"; exit 0; fi\nexec /usr/bin/git \"$@\"\n",
+   "gh": "#!/bin/sh\ncase \"$*\" in\n  '--version') printf '%s' 'gh version 2.83.0\n'; printf '%s' '' >&2; exit 0 ;;\n  'auth status --json hosts') printf '%s' '{\"hosts\":{\"github.com\":[{\"state\":\"error\",\"active\":true,\"host\":\"github.com\",\"login\":\"octo\",\"tokenSource\":\"keyring\",\"error\":\"HTTP 401: Bad credentials\"}]}}'; printf '%s' '' >&2; exit 0 ;;\n  *) echo \"$*\" >> \"$0.unexpected\"; exit 64 ;;\nesac\n"
+  },
+  "settings": {},
+  "answer": {
+   "versionControlSystems": [
+    {
+     "kind": "git",
+     "implemented": true,
+     "label": "Git",
+     "executable": "git",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "git version 2.99.0"
+     },
+     "installHint": "Install Git from https://git-scm.com/downloads or with your package manager.",
+     "detail": {
+      "_tag": "None"
+     }
+    },
+    {
+     "kind": "jj",
+     "implemented": false,
+     "label": "Jujutsu",
+     "executable": "jj",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install Jujutsu with `brew install jj` or from https://github.com/jj-vcs/jj.",
+     "detail": {
+      "_tag": "None"
+     }
+    }
+   ],
+   "sourceControlProviders": [
+    {
+     "kind": "github",
+     "label": "GitHub",
+     "executable": "gh",
+     "status": "available",
+     "version": {
+      "_tag": "Some",
+      "value": "gh version 2.83.0"
+     },
+     "installHint": "Install the GitHub command-line tool (`gh`) via https://cli.github.com/ or your package manager (for example `brew install gh`).",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unauthenticated",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "Some",
+       "value": "github.com"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "HTTP 401: Bad credentials"
+      },
+      "accounts": [
+       {
+        "host": "github.com",
+        "account": "octo",
+        "active": true,
+        "authenticated": false,
+        "error": "HTTP 401: Bad credentials"
+       }
+      ]
+     }
+    },
+    {
+     "kind": "cursor-origin",
+     "label": "Cursor Origin",
+     "executable": "origin",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the Origin CLI with `curl -fsSL https://downloads.cursor.com/origin/install.sh | sh`, then run `origin auth login`.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the Origin CLI with `curl -fsSL https://downloads.cursor.com/origin/install.sh | sh`, then run `origin auth login`."
+      }
+     }
+    },
+    {
+     "kind": "gitlab",
+     "label": "GitLab",
+     "executable": "glab",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the GitLab command-line tool (`glab`) from https://gitlab.com/gitlab-org/cli or your package manager (for example `brew install glab`).",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the GitLab command-line tool (`glab`) from https://gitlab.com/gitlab-org/cli or your package manager (for example `brew install glab`)."
+      }
+     }
+    },
+    {
+     "kind": "gitcafe",
+     "label": "GitCafe",
+     "executable": "cafe",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the GitCafe CLI with `bun install -g @gitcafe/cli`, then run `cafe auth login --host https://git.cafe/api`, save a token in Settings, or set CAFE_TOKEN on the server.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the GitCafe CLI with `bun install -g @gitcafe/cli`, then run `cafe auth login --host https://git.cafe/api`, save a token in Settings, or set CAFE_TOKEN on the server."
+      }
+     }
+    },
+    {
+     "kind": "tanstack-source",
+     "label": "TanStack Source",
+     "executable": "src",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the TanStack Source CLI with `curl -fsSL https://source.tanstack.com/install | sh`, then run `src auth login --web --hostname source.tanstack.com`, save a token in Settings, or set SRC_TOKEN on the server.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the TanStack Source CLI with `curl -fsSL https://source.tanstack.com/install | sh`, then run `src auth login --web --hostname source.tanstack.com`, save a token in Settings, or set SRC_TOKEN on the server."
+      }
+     }
+    },
+    {
+     "kind": "forgejo",
+     "label": "Forgejo / Gitea",
+     "executable": "gt",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install `fj` 0.6 or later from https://codeberg.org/forgejo-contrib/forgejo-cli and run `fj --host <server-url> auth add-token`, or install `gt` 2.0 or later from https://gitea.com/gitea/cli and run `gt auth login --host <server-url>` for each Forgejo or Gitea server.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install `fj` 0.6 or later from https://codeberg.org/forgejo-contrib/forgejo-cli and run `fj --host <server-url> auth add-token`, or install `gt` 2.0 or later from https://gitea.com/gitea/cli and run `gt auth login --host <server-url>` for each Forgejo or Gitea server."
+      }
+     }
+    },
+    {
+     "kind": "bitbucket",
+     "label": "Bitbucket",
+     "status": "available",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Add a Bitbucket token in Settings → Source control & issues.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unauthenticated",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "Some",
+       "value": "bitbucket.org"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Add a Bitbucket token in Settings → Source control & issues, or set the T3CODE_BITBUCKET_* environment variables on the server."
+      }
+     }
+    },
+    {
+     "kind": "azure-devops",
+     "label": "Azure DevOps",
+     "executable": "az",
+     "status": "missing",
+     "version": {
+      "_tag": "None"
+     },
+     "installHint": "Install the Azure command-line tools (`az`), then enable Azure DevOps support with `az extension add --name azure-devops`.",
+     "detail": {
+      "_tag": "None"
+     },
+     "auth": {
+      "status": "unknown",
+      "account": {
+       "_tag": "None"
+      },
+      "host": {
+       "_tag": "None"
+      },
+      "detail": {
+       "_tag": "Some",
+       "value": "Install the Azure command-line tools (`az`), then enable Azure DevOps support with `az extension add --name azure-devops`."
+      }
+     }
+    }
+   ]
+  }
+ }
+]

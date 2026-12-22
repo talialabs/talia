@@ -1,0 +1,576 @@
+//! `server.discoverSourceControl`: the version control tools and the hosting
+//! providers of this machine, and whether they are signed in. Upstream
+//! `SourceControlDiscovery.ts` and each provider's discovery.
+
+mod parse;
+mod probe;
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use talia_prims::Clock;
+
+use self::probe::{Auth, Cli, Probed, Ran, Runner, TIMEOUT, describe, option};
+use crate::github::{Context, GitHub, GitHubError, HostSettings, RestRequest};
+
+/// The hosting providers, in upstream's order.
+pub struct Discovery {
+    github: GitHub,
+    settings: Arc<dyn HostSettings>,
+    runner: Runner,
+    cwd: PathBuf,
+}
+
+const AUTH: &str = "source-control.discovery.auth";
+
+/// One provider as the list shows it.
+struct Item {
+    kind: &'static str,
+    label: &'static str,
+    executable: Option<&'static str>,
+    probed: Probed,
+    auth: Auth,
+}
+
+impl Item {
+    fn wire(&self) -> Value {
+        let mut item = json!({
+            "kind": self.kind,
+            "label": self.label,
+            "status": if self.probed.available { "available" } else { "missing" },
+            "version": option(self.probed.version.as_deref()),
+            "installHint": self.probed.install_hint,
+            "detail": option(self.probed.detail.as_deref()),
+            "auth": self.auth.wire(),
+        });
+        if let Some(executable) = self.executable {
+            item["executable"] = json!(executable);
+        }
+        item
+    }
+
+    /// A tool that cannot be used: what is left to say is how to get it.
+    fn missing(kind: &'static str, label: &'static str, cli: &Cli, probed: Probed) -> Self {
+        let auth = Auth::new("unknown").detail(&probed.install_hint);
+        Self {
+            kind,
+            label,
+            executable: Some(cli.executable),
+            probed,
+            auth,
+        }
+    }
+}
+
+/// A provider asked through its command-line tool.
+struct Provider {
+    kind: &'static str,
+    label: &'static str,
+    cli: Cli,
+    auth_args: &'static [&'static str],
+    parse: fn(&Ran) -> Auth,
+}
+
+const fn cli(
+    executable: &'static str,
+    version_args: &'static [&'static str],
+    install_hint: &'static str,
+) -> Cli {
+    Cli {
+        executable,
+        version_args,
+        install_hint,
+        rejected_version_means_missing: false,
+        timeout: TIMEOUT,
+    }
+}
+
+const ORIGIN: Provider = Provider {
+    kind: "cursor-origin",
+    label: "Cursor Origin",
+    cli: cli(
+        "origin",
+        &["--version"],
+        "Install the Origin CLI with `curl -fsSL https://downloads.cursor.com/origin/install.sh | sh`, then run `origin auth login`.",
+    ),
+    auth_args: &["auth", "status", "--json"],
+    parse: parse::origin,
+};
+
+const GITLAB: Provider = Provider {
+    kind: "gitlab",
+    label: "GitLab",
+    cli: cli(
+        "glab",
+        &["--version"],
+        "Install the GitLab command-line tool (`glab`) from https://gitlab.com/gitlab-org/cli or your package manager (for example `brew install glab`).",
+    ),
+    auth_args: &["auth", "status"],
+    parse: parse::gitlab,
+};
+
+const GITCAFE: Provider = Provider {
+    kind: "gitcafe",
+    label: "GitCafe",
+    cli: cli(
+        "cafe",
+        &["--version"],
+        "Install the GitCafe CLI with `bun install -g @gitcafe/cli`, then run `cafe auth login --host https://git.cafe/api`, save a token in Settings, or set CAFE_TOKEN on the server.",
+    ),
+    auth_args: &[
+        "--host",
+        "https://git.cafe/api",
+        "--no-input",
+        "--no-update-check",
+        "auth",
+        "status",
+        "--json",
+    ],
+    parse: parse::gitcafe,
+};
+
+const AZURE: Provider = Provider {
+    kind: "azure-devops",
+    label: "Azure DevOps",
+    cli: Cli {
+        executable: "az",
+        // `az --version` asks the network for a newer one.
+        version_args: &["version", "--output", "yaml"],
+        install_hint: "Install the Azure command-line tools (`az`), then enable Azure DevOps support with `az extension add --name azure-devops`.",
+        rejected_version_means_missing: false,
+        timeout: Duration::from_secs(120),
+    },
+    auth_args: &["account", "show", "--query", "user.name", "-o", "tsv"],
+    parse: parse::azure,
+};
+
+const GITHUB_HINT: &str = "Install the GitHub command-line tool (`gh`) via https://cli.github.com/ or your package manager (for example `brew install gh`).";
+
+const FORGEJO_HINT: &str = "Install `fj` 0.6 or later from https://codeberg.org/forgejo-contrib/forgejo-cli and run `fj --host <server-url> auth add-token`, or install `gt` 2.0 or later from https://gitea.com/gitea/cli and run `gt auth login --host <server-url>` for each Forgejo or Gitea server.";
+
+const TANSTACK_HINT: &str = "Install the TanStack Source CLI with `curl -fsSL https://source.tanstack.com/install | sh`, then run `src auth login --web --hostname source.tanstack.com`, save a token in Settings, or set SRC_TOKEN on the server.";
+
+const BITBUCKET_HINT: &str = "Add a Bitbucket token in Settings → Source control & issues.";
+
+const GITLAB_TOKENS: [&str; 3] = ["GITLAB_TOKEN", "GITLAB_ACCESS_TOKEN", "OAUTH_TOKEN"];
+
+impl Discovery {
+    /// `environment` is what the tools run with, `cwd` where.
+    pub fn new(
+        github: GitHub,
+        settings: Arc<dyn HostSettings>,
+        environment: Vec<(OsString, OsString)>,
+        cwd: PathBuf,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            github,
+            settings,
+            runner: Runner {
+                env: environment,
+                clock,
+            },
+            cwd,
+        }
+    }
+
+    /// The answer of `server.discoverSourceControl`.
+    pub async fn discover(&self) -> Value {
+        // Boxed: side by side on the stack they would not fit.
+        let (git, jj, github, origin, gitlab, gitcafe, tanstack, forgejo, azure) = tokio::join!(
+            Box::pin(self.version_control(
+                "git",
+                "Git",
+                true,
+                cli(
+                    "git",
+                    &["--version"],
+                    "Install Git from https://git-scm.com/downloads or with your package manager.",
+                ),
+            )),
+            Box::pin(self.version_control(
+                "jj",
+                "Jujutsu",
+                false,
+                cli(
+                    "jj",
+                    &["--version"],
+                    "Install Jujutsu with `brew install jj` or from https://github.com/jj-vcs/jj.",
+                ),
+            )),
+            Box::pin(self.github_item()),
+            Box::pin(self.tool(&ORIGIN)),
+            Box::pin(self.gitlab()),
+            Box::pin(self.tool(&GITCAFE)),
+            Box::pin(self.tanstack()),
+            Box::pin(self.forgejo()),
+            Box::pin(self.tool(&AZURE)),
+        );
+        let providers = [
+            github,
+            origin,
+            gitlab,
+            gitcafe,
+            tanstack,
+            forgejo,
+            self.bitbucket(),
+            azure,
+        ];
+        json!({
+            "versionControlSystems": [git, jj],
+            "sourceControlProviders": providers.iter().map(Item::wire).collect::<Vec<_>>(),
+        })
+    }
+
+    async fn version_control(&self, kind: &str, label: &str, implemented: bool, cli: Cli) -> Value {
+        let probed = if self.runner.found(cli.executable) {
+            self.runner.version(&cli, &self.cwd).await
+        } else {
+            Probed::absent(&cli)
+        };
+        json!({
+            "kind": kind,
+            "implemented": implemented,
+            "label": label,
+            "executable": cli.executable,
+            "status": if probed.available { "available" } else { "missing" },
+            "version": option(probed.version.as_deref()),
+            "installHint": probed.install_hint,
+            "detail": option(probed.detail.as_deref()),
+        })
+    }
+
+    /// What one `auth status` run means; a run that did not happen says why.
+    async fn auth(
+        &self,
+        cli: &Cli,
+        args: &[&str],
+        cwd: &Path,
+        env: &[(&str, &str)],
+        parse: impl Fn(&Ran) -> Auth,
+    ) -> Auth {
+        match self
+            .runner
+            .run(cli.executable, args, cwd, env, cli.timeout)
+            .await
+        {
+            Ok(ran) => parse(&ran),
+            Err(failure) => {
+                Auth::new("unknown").detail(describe(&failure, AUTH, cli.executable, cwd))
+            }
+        }
+    }
+
+    async fn probe(
+        &self,
+        kind: &'static str,
+        label: &'static str,
+        cli: &Cli,
+        cwd: &Path,
+        auth: impl Future<Output = Auth>,
+    ) -> Item {
+        if !self.runner.found(cli.executable) {
+            return Item::missing(kind, label, cli, Probed::absent(cli));
+        }
+        let (probed, auth) = if cli.rejected_version_means_missing {
+            let probed = self.runner.version(cli, cwd).await;
+            if !probed.available {
+                return Item::missing(kind, label, cli, probed);
+            }
+            (probed, auth.await)
+        } else {
+            tokio::join!(self.runner.version(cli, cwd), auth)
+        };
+        if !probed.available {
+            return Item::missing(kind, label, cli, probed);
+        }
+        Item {
+            kind,
+            label,
+            executable: Some(cli.executable),
+            probed,
+            auth,
+        }
+    }
+
+    async fn tool(&self, provider: &Provider) -> Item {
+        let auth = self.auth(
+            &provider.cli,
+            provider.auth_args,
+            &self.cwd,
+            &[],
+            provider.parse,
+        );
+        self.probe(
+            provider.kind,
+            provider.label,
+            &provider.cli,
+            &self.cwd,
+            auth,
+        )
+        .await
+    }
+
+    /// `glab` reads tokens from the environment for its default host alone, so
+    /// they are cleared, and a sign-in that is refused is asked about again in
+    /// other forms.
+    async fn gitlab(&self) -> Item {
+        let cleared = GITLAB_TOKENS.map(|name| (name, ""));
+        let auth = async {
+            let provider = &GITLAB;
+            let first = self
+                .auth(
+                    &provider.cli,
+                    provider.auth_args,
+                    &self.cwd,
+                    &cleared,
+                    provider.parse,
+                )
+                .await;
+            if first.status != "unauthenticated" {
+                return first;
+            }
+            let all = ["auth", "status", "--all"];
+            let retry = self
+                .auth(&provider.cli, &all, &self.cwd, &cleared, provider.parse)
+                .await;
+            if retry.status == "authenticated" {
+                return retry;
+            }
+            let with_token = GITLAB_TOKENS.iter().any(|name| {
+                self.runner
+                    .variable(name)
+                    .is_some_and(|v| !v.trim().is_empty())
+            });
+            if with_token {
+                let host = self.runner.variable("GITLAB_HOST").map(str::trim);
+                let host = host.filter(|host| !host.is_empty()).unwrap_or("gitlab.com");
+                let host = host.to_lowercase();
+                let host = host.split_once("://").map_or(host.as_str(), |(_, h)| h);
+                let host = host.split('/').next().unwrap_or(host);
+                let named = ["auth", "status", "--hostname", host];
+                let retry = self
+                    .auth(&provider.cli, &named, &self.cwd, &[], provider.parse)
+                    .await;
+                if retry.status == "authenticated" {
+                    return retry;
+                }
+            }
+            first
+        };
+        self.probe(GITLAB.kind, GITLAB.label, &GITLAB.cli, &self.cwd, auth)
+            .await
+    }
+
+    /// The `gh` sign-in, unless a token saved in Settings or in the environment
+    /// stands before it.
+    async fn github_item(&self) -> Item {
+        const HOST: &str = "github.com";
+        let tool = cli("gh", &["--version"], GITHUB_HINT);
+        let (settings, providers) = self.settings.github();
+        let auth = self.auth(
+            &tool,
+            &["auth", "status", "--json", "hosts"],
+            &self.cwd,
+            &[],
+            |ran| parse::github(ran, &settings["hosts"]),
+        );
+        let mut item = self.probe("github", "GitHub", &tool, &self.cwd, auth).await;
+        let enabled = settings["hosts"][HOST]["enabled"] != Value::Bool(false);
+        let saved = &settings["tokens"][HOST];
+        // A reference still in place is a secret that could not be read.
+        if let Some(provider) = saved.get("provider").and_then(Value::as_str)
+            && enabled
+        {
+            let label = providers[provider]["label"].as_str().map(str::trim);
+            let label = label.filter(|label| !label.is_empty()).unwrap_or(provider);
+            item.probed.available = true;
+            item.auth = Auth::new("unauthenticated").host(HOST).detail(format!(
+                "Could not read the credential from the secret provider \"{label}\". Unlock or fix it in Settings, then try again."
+            ));
+            return item;
+        }
+        let saved = saved.as_str().is_some_and(|token| !token.trim().is_empty());
+        let variable = ["GH_TOKEN", "GITHUB_TOKEN"].into_iter().find(|name| {
+            self.runner
+                .variable(name)
+                .is_some_and(|value| !value.trim().is_empty())
+        });
+        let source = match (saved, variable) {
+            (true, _) => "the token saved in Settings",
+            (false, Some(variable)) => variable,
+            (false, None) => return item,
+        };
+        if !enabled {
+            return item;
+        }
+        let viewer = self
+            .github
+            .rest(&Context::new(HOST, "discovery"), RestRequest::get("user"))
+            .await;
+        let login = viewer
+            .as_ref()
+            .ok()
+            .and_then(|response| response.json()?["login"].as_str().map(str::to_owned));
+        let auth = match (login, viewer) {
+            (Some(login), _) => Auth::new("authenticated").account(login).detail(if saved {
+                "Using the token saved in Settings; it overrides GH_TOKEN and the gh login.".to_owned()
+            } else {
+                format!("Using {source} from the server environment; it overrides the account chosen in Settings.")
+            }),
+            (None, Err(error)) if !matches!(error, GitHubError::Authentication { .. }) => {
+                let checked = if saved {
+                    source.to_owned()
+                } else {
+                    format!("the token in {source}")
+                };
+                Auth::new("unknown").detail(format!("Could not check {checked}: {error}"))
+            }
+            _ => Auth::new("unauthenticated").detail(if saved {
+                "GitHub refused the token saved in Settings. Replace or remove it in Settings → Source control & issues.".to_owned()
+            } else {
+                format!("GitHub refused the token in {source}. Replace it, or unset it to use `gh auth login`.")
+            }),
+        };
+        let accounts = item.auth.accounts.take();
+        item.probed.available = true;
+        item.auth = auth.host(HOST);
+        item.auth.accounts = accounts;
+        item
+    }
+
+    /// `fj` comes first; without a login in it, `gt` when that is there.
+    /// talia reads no `fj` credentials, so an `fj` login is not seen.
+    async fn forgejo(&self) -> Item {
+        let fj = cli("fj", &["version"], FORGEJO_HINT);
+        let gt = Cli {
+            rejected_version_means_missing: true,
+            ..cli("gt", &["version"], FORGEJO_HINT)
+        };
+        // `fj` is asked from the home folder, where no repository picks a host.
+        let home = self
+            .runner
+            .variable("HOME")
+            .map_or_else(|| self.cwd.clone(), PathBuf::from);
+        let signed_out = |_: &Ran| {
+            Auth::new("unauthenticated").detail(
+                "Authenticate this server with `fj --host <server-url> auth add-token`. For a server under a URL subpath, such as `https://example.com/forgejo`, use `gt auth login` instead.",
+            )
+        };
+        let first = self
+            .probe(
+                "forgejo",
+                "Forgejo / Gitea",
+                &fj,
+                &home,
+                self.auth(&fj, &["auth", "list"], &home, &[], signed_out),
+            )
+            .await;
+        let second = self
+            .probe(
+                "forgejo",
+                "Forgejo / Gitea",
+                &gt,
+                &self.cwd,
+                self.auth(
+                    &gt,
+                    &[
+                        "auth",
+                        "status",
+                        "--verify",
+                        "--json",
+                        "host,user,active,verified,error",
+                    ],
+                    &self.cwd,
+                    &[],
+                    parse::gitea,
+                ),
+            )
+            .await;
+        let absent = !first.probed.available && first.probed.install_hint == FORGEJO_HINT;
+        if second.probed.available || absent {
+            second
+        } else {
+            first
+        }
+    }
+
+    /// `src` has no version command: its sign-in status is the only question.
+    async fn tanstack(&self) -> Item {
+        let tool = cli("src", &[], TANSTACK_HINT);
+        let item = |available: bool, auth: Auth| Item {
+            kind: "tanstack-source",
+            label: "TanStack Source",
+            executable: Some(tool.executable),
+            probed: Probed {
+                available,
+                version: None,
+                install_hint: TANSTACK_HINT.to_owned(),
+                detail: None,
+            },
+            auth,
+        };
+        if !self.runner.found(tool.executable) {
+            return item(false, Auth::new("unknown").detail(TANSTACK_HINT));
+        }
+        let ran = self
+            .runner
+            .run(
+                tool.executable,
+                &["auth", "status"],
+                &self.cwd,
+                &[("SRC_NO_TELEMETRY", "1")],
+                TIMEOUT,
+            )
+            .await;
+        let status = if ran.is_ok() {
+            "unauthenticated"
+        } else {
+            "unknown"
+        };
+        let auth = Auth::new(status).host("source.tanstack.com").detail(
+            "Run `src auth login --web --hostname source.tanstack.com` to sign the src CLI in.",
+        );
+        item(true, auth)
+    }
+
+    /// Bitbucket has no tool. talia does not call it, so a token is reported
+    /// as upstream reports one it could not check.
+    fn bitbucket(&self) -> Item {
+        let set = |name: &str| {
+            self.runner
+                .variable(name)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+        };
+        let auth = if set("T3CODE_BITBUCKET_ACCESS_TOKEN").is_some() {
+            Auth::new("unknown").detail("An access token is configured.")
+        } else if let (Some(email), Some(_)) = (
+            set("T3CODE_BITBUCKET_EMAIL"),
+            set("T3CODE_BITBUCKET_API_TOKEN"),
+        ) {
+            Auth::new("unknown")
+                .account(email)
+                .detail("An API token is configured.")
+        } else {
+            Auth::new("unauthenticated").detail(
+                "Add a Bitbucket token in Settings → Source control & issues, or set the T3CODE_BITBUCKET_* environment variables on the server.",
+            )
+        };
+        Item {
+            kind: "bitbucket",
+            label: "Bitbucket",
+            executable: None,
+            probed: Probed {
+                available: true,
+                version: None,
+                install_hint: BITBUCKET_HINT.to_owned(),
+                detail: None,
+            },
+            auth: auth.host("bitbucket.org"),
+        }
+    }
+}

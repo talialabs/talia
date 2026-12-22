@@ -215,11 +215,24 @@ impl Fake {
         self.github_at(self.endpoints())
     }
 
+    /// A client whose tokens come from `env`.
+    pub fn github_with_env(&self, env: Vec<(OsString, OsString)>) -> GitHub {
+        self.configured(env, self.endpoints())
+    }
+
     fn github_at(&self, endpoints: impl Fn(&str) -> Endpoints + Send + Sync + 'static) -> GitHub {
+        self.configured(self.env(), endpoints)
+    }
+
+    fn configured(
+        &self,
+        env: Vec<(OsString, OsString)>,
+        endpoints: impl Fn(&str) -> Endpoints + Send + Sync + 'static,
+    ) -> GitHub {
         GitHub::new(GitHubConfig {
             gh: GhProcess {
                 program: self.dir.path().join("gh").into(),
-                env: self.env(),
+                env,
                 cwd: self.dir.path().to_owned(),
             },
             clock: Arc::new(self.clock.clone()),
