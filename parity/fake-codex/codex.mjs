@@ -1011,13 +1011,16 @@ const METHODS = {
   "thread/goal/set": ({ threadId, ...change }) => {
     if (!change.objective && !threadOf(threadId).goal) refuse("no goal exists");
     const goal = saveGoal(threadId, change);
-    setImmediate(() => (tellGoal(threadId), goOn(threadId)));
+    if (change.status === "paused" && !running.has(threadId)) tellGoal(threadId);
+    else setImmediate(() => (tellGoal(threadId), goOn(threadId)));
     return { goal: shownGoal(goal) };
   },
   "thread/goal/clear": ({ threadId }) => {
     const cleared = Boolean(threadOf(threadId).goal);
     saveGoal(threadId, null);
-    if (cleared) setImmediate(() => tellGoal(threadId));
+    // Before the answer: right behind it, either could be handled first, and the
+    // thread is shown once or twice.
+    if (cleared) tellGoal(threadId);
     return { cleared };
   },
   "thread/unsubscribe": ({ threadId }) => {

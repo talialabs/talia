@@ -118,10 +118,12 @@ export default {
     }, { recorded: false });
     t.record("the skills of the folder", folder?.providers?.[0]?.workspaceSnapshots?.map(({ cwd, skills }) => ({ cwd, skills })) ?? null);
 
+    // Before the settings change: the server reads them again then, and folds the
+    // settings of its projects into them if it has any.
+    const projectId = await createProject(t);
     await t.call("texts by codex", "server.updateSettings", {
       patch: { textGenerationModelSelection: { instanceId: "codex", model: "gpt-gone", options: [{ id: "reasoningEffort", value: "high" }] } },
     });
-    const projectId = await createProject(t);
     const launch = async (name, text) => {
       const threadId = t.id(name);
       await t.call(`launch ${name}`, "orchestration.launchThread", {

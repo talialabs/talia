@@ -1,6 +1,6 @@
 // The server restarts while a goal is at work. Codex goes on with it as soon as
 // the thread is loaded, in a turn of nobody's; the run that was cut off takes over.
-import { eventOf, openThread, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";
+import { eventOf, openThread, sendMessage, threadPayload, turnEnds, watchThread } from "./shared/flows.mjs";
 
 const says = (text) => (item) =>
   eventOf("message.updated")(item) && item.event.payload.text === text;
@@ -20,16 +20,21 @@ export default {
 
     await t.restart();
     await t.connect("reconnect");
-    const again = await watchThread(t, threadId, "thread after restart");
-    const isNext = (item) => eventOf("run.updated")(item) && item.event.payload.ordinal === 2;
-    const running = await again.waitFor((item) => isNext(item) && item.event.payload.status === "running", "the run that goes on");
-    await again.waitFor((item) => says("Step 2.")(item) && item.event.payload.runId === running.event.payload.id, "its step");
+    // The run goes on by itself, before or after a client looks. So the look that is
+    // compared comes when it has done its step.
+    const early = await t.subscribe("the run that goes on", "orchestration.subscribeThread", threadPayload(threadId), { recorded: false });
+    const steps = (item) => item.projection?.messages.filter(({ text }) => text === "Step 2.").length;
+    await early.waitFor((item) => steps(item) === 2 || says("Step 2.")(item), "its step");
+    await early.close();
     await t.settle();
+    const { runs } = await t.call("projection after restart", "orchestration.getThreadProjection", { threadId });
+    const runId = runs.find(({ ordinal }) => ordinal === 2).id;
+    const again = await watchThread(t, threadId, "thread after restart");
     await t.dispatch("interrupt", {
       type: "run.interrupt",
       commandId: t.id("interrupt"),
       threadId,
-      runId: running.event.payload.id,
+      runId,
     });
     await turnEnds(again, "interrupted", 2);
     await t.settle();
