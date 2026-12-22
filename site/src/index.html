@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>talia: a server for coding agents, written in Rust</title>
+<meta name="description" content="A server for coding agents such as Claude Code, Codex and Antigravity, written in Rust, with a native desktop app on the way. MIT licensed, no telemetry. In development, not released yet.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f6fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d0d14" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://talialabs.dev/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="talia">
+<meta property="og:url" content="https://talialabs.dev/">
+<meta property="og:title" content="talia: a server for coding agents">
+<meta property="og:description" content="Written in Rust, with a native desktop app on the way. In development, not released yet.">
+<meta property="og:image" content="https://talialabs.dev/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A giant letter t, cut in two by a pink slash. An eye looks out of the cut.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" id="favicon">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="{{archivo.woff2}}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{style.css}}">
+<script src="{{page.js}}"></script>
+<script src="{{status.js}}" defer></script>
+</head>
+<body>
+{{shapes}}
+<a class="skip" href="#calls">Skip to the text</a>
+<main>
+
+<section class="cut" id="cut">
+<div class="stage geo">
+  <div class="scene">
+    <svg class="half up" viewBox="0 0 64 64" aria-hidden="true"><use href="#u"/></svg>
+    <svg class="half lo" viewBox="0 0 64 64" aria-hidden="true"><use href="#l"/></svg>
+    <div class="slash"></div>
+    <svg class="bolt" id="bolt" viewBox="0 0 64 64" aria-hidden="true"><g transform="translate(41.17 28.75) rotate(-26.565)"><g class="lid"><use href="#b"/><g clip-path="url(#open)"><g class="iris"><use href="#i"/></g></g></g></g></svg>
+    <div class="count" aria-live="off">
+      <strong class="percent"></strong>
+      <div class="guess"><b class="eta"></b><div class="groups"></div><span class="small"><span class="basis"></span> <span class="age"></span></span></div>
+    </div>
+    <header class="top">
+      <svg class="name" viewBox="-17.5 -6 153 53" role="img" aria-label="talia"><use href="#name"/></svg>
+      <a href="https://github.com/talialabs/talia">GitHub</a>
+    </header>
+    <div class="words">
+      <h1>A server for coding agents, written in Rust.</h1>
+      <p class="what">For Claude Code, Codex, Antigravity and others. One program, MIT licensed, no telemetry.</p>
+      <p class="state">In development, not released yet.</p>
+      <div class="act"><a class="go plain" href="https://github.com/talialabs/talia">Read the source</a><div class="get"></div></div>
+      <div class="guess" aria-live="off"><b class="eta"></b><div class="groups"></div><span class="small"><span class="basis"></span> <span class="age"></span></span></div>
+      <div class="more"></div>
+    </div>
+  </div>
+  <div class="inside">
+    <figure>
+      <picture>
+        <source media="(max-aspect-ratio: 1/1) and (max-width: 640px) and (prefers-color-scheme: dark)" srcset="{{app-narrow-dark.webp}}" width="1024" height="1840">
+        <source media="(max-aspect-ratio: 1/1) and (max-width: 640px)" srcset="{{app-narrow-light.webp}}" width="1024" height="1840">
+        <source media="(prefers-color-scheme: dark)" srcset="{{app-dark.webp}}">
+        <img src="{{app-light.webp}}" width="2000" height="1264" alt="The talia app: a list of threads on the left, on the right an agent’s answer with code and a table.">
+      </picture>
+      <figcaption><h2 id="native">A native desktop app is on the way.</h2><p>This is a picture of the real app. The projects in it are invented.</p></figcaption>
+    </figure>
+  </div>
+</div>
+</section>
+
+<section class="calls" id="calls">
+  <div class="text">
+    <h2><span class="awake">{{answered}}</span> of {{all}} are awake.</h2>
+    <div>
+      <p>The web app of <a href="https://t3.codes">T3 Code</a>, made by others, runs on talia unchanged. It can make {{all}} different calls to its server. talia answers <span class="awake">{{answered}}</span> of them. <span id="others">The other {{missing}} are asleep.</span></p>
+      <p class="note">An answered call isn’t always a working feature, and calls differ in size. Counted on <span id="counted">{{counted}}</span>.</p>
+    </div>
+  </div>
+  <div class="wall" id="wall" aria-hidden="true">
+{{wall}}
+  </div>
+</section>
+
+<section class="parts" id="parts" hidden>
+  <h2>What the <span class="percent"></span> counts.</h2>
+  <table><tbody></tbody></table>
+  <p class="note">Pieces differ in size, so this is a count and not a measure of the work. <span id="left-out">Three of the {{all}} calls are left out on purpose.</span></p>
+</section>
+
+<section class="speed">
+  <h2>Quicker to start. Slower with long threads.</h2>
+  <table>
+    <caption>As measured on 22 December 2026</caption>
+    <thead><tr><td></td><th scope="col">talia</th><th scope="col">T3 Code’s server</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Start, until the server answers</th><td class="better">0.2–0.5 s</td><td>2.7 s</td></tr>
+      <tr><th scope="row">Memory at rest</th><td class="better">326–332 MB</td><td>390–475 MB</td></tr>
+      <tr><th scope="row">Processor time, 60 s idle</th><td class="better">0.3 s</td><td>0.7–1.4 s</td></tr>
+      <tr><th scope="row">Open a thread of 2,000 turns</th><td>2.1–2.4 s</td><td class="better">0.8–1.1 s</td></tr>
+    </tbody>
+  </table>
+  <p class="note">Measured with invented data: 3,000 threads, a 925 MB database. Two runs each on a busy machine; T3 Code’s server is its packaged build on Node. talia did less than it that day.</p>
+</section>
+</main>
+
+<footer>
+  <p class="why">The mark is a t with one cut. While agents work, it opens.</p>
+  <ul>
+    <li><a href="https://github.com/talialabs/talia">Source on GitHub</a></li>
+    <li><a href="https://github.com/talialabs/talia/blob/main/LICENSE">MIT license</a></li>
+  </ul>
+  <svg class="big" viewBox="-17.5 -6 153 74" role="img" aria-label="talia, タリア in Japanese"><use href="#name"/><use href="#ja"/></svg>
+</footer>
+</body>
+</html>

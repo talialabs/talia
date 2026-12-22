@@ -6,17 +6,23 @@ mod auth;
 mod browser;
 mod change;
 mod commands;
+mod doctor;
+mod environment;
 mod failure;
 mod http;
 mod mcp;
+mod mcp_url;
 mod pair;
 mod paths;
 mod project;
 pub mod qr;
+mod rpc;
 mod server;
 mod spec;
+mod theme;
 mod thread;
 mod trace;
+mod usage;
 
 use std::io::Write as _;
 use std::path::PathBuf;
@@ -108,6 +114,11 @@ async fn command(line: &Line, around: &Around) -> Result<(), Failure> {
         Some("project") => project::run(line, around).await,
         Some("browser") => browser::run(line, around).await,
         Some("trace") => trace::run(line, around),
+        Some("mcp") => mcp_url::run(line, around).await,
+        Some("usage") => usage::run(line, around).await,
+        Some("doctor") => doctor::run(line, around).await,
+        Some("theme") => theme::run(line, around),
+        Some("environment") => environment::run(line, around).await,
         _ => Err(Failure::new("This command is not available yet.")),
     }
 }

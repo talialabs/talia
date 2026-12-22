@@ -175,6 +175,12 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("folder_users"))
     }
 
+    /// Whether any run is queued or going on, or any background task that a
+    /// thread waits for is (`KeepAwake.hasProviderWork`).
+    async fn has_provider_work(&self) -> Result<bool, ReadError> {
+        Err(ReadError::NotBuilt("has_provider_work"))
+    }
+
     /// Threads that startup recovery has to look at, oldest first
     /// (`getRecoveryThreadIds("runtime")`, `ProjectionStore.ts:7347-7436`): not
     /// only those with a run that is not over, but also with a pending request,

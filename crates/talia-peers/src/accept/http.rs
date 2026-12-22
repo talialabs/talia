@@ -1,5 +1,5 @@
-//! The routes another environment calls to become a link and to ask for a
-//! pairing code. None of them takes a cookie.
+//! The routes an MCP client calls to sign in, and a link to ask for a pairing
+//! code. Only a person's one-click approval takes a cookie.
 //! Upstream: `auth/mcpOAuthHttp.ts`, `peer/http.ts`.
 
 use std::sync::Arc;
@@ -10,7 +10,7 @@ use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ORIGIN, PRAGMA};
 use axum::http::request::Parts;
 use axum::http::{HeaderValue, Method, StatusCode};
 use axum::response::Response;
-use axum::routing::post;
+use axum::routing::{get, post};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use talia_app::Registry;
@@ -21,13 +21,15 @@ use talia_contracts_rpc::{
 use talia_prims::DateTimeUtc;
 use url::Url;
 
-use super::{Accept, AuthorizationRequest, NotAuthorized, Refusal, TokenRequest, Urls};
+use super::{
+    Accept, Approval, AuthorizationRequest, NotAuthorized, Refusal, TokenRequest, Urls, pages,
+};
 use crate::links::CLIENT_NAME_PREFIX;
 
 const MAX_BODY: usize = 1024 * 1024;
 const MAX_CLIENT_LABEL: usize = 80;
 
-type Answer = Result<Response, Response>;
+pub(super) type Answer = Result<Response, Response>;
 
 fn empty(status: StatusCode) -> Response {
     let mut response = Response::new(Body::empty());
@@ -35,7 +37,7 @@ fn empty(status: StatusCode) -> Response {
     response
 }
 
-fn json_answer(status: StatusCode, body: &impl Serialize) -> Response {
+pub(super) fn json_answer(status: StatusCode, body: &impl Serialize) -> Response {
     let Ok(body) = talia_json::to_string(body) else {
         return empty(StatusCode::INTERNAL_SERVER_ERROR);
     };
@@ -46,7 +48,7 @@ fn json_answer(status: StatusCode, body: &impl Serialize) -> Response {
     response
 }
 
-fn not_stored(mut response: Response) -> Response {
+pub(super) fn not_stored(mut response: Response) -> Response {
     let headers = response.headers_mut();
     headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(PRAGMA, HeaderValue::from_static("no-cache"));
@@ -57,7 +59,7 @@ fn refused(refusal: &Refusal) -> Response {
     json_answer(StatusCode::BAD_REQUEST, refusal)
 }
 
-fn not_approved(message: &str) -> Response {
+pub(super) fn not_approved(message: &str) -> Response {
     let body = json!({ "_tag": "AuthMcpApprovalError", "message": message });
     json_answer(StatusCode::BAD_REQUEST, &body)
 }
@@ -70,7 +72,7 @@ fn header<'a>(parts: &'a Parts, name: &str) -> Option<&'a str> {
 }
 
 /// The origin a request names. Behind a proxy that speaks TLS it says so.
-fn urls(parts: &Parts) -> Urls {
+pub(super) fn urls(parts: &Parts) -> Urls {
     let https = header(parts, "x-forwarded-proto") == Some("https");
     let scheme = if https { "https" } else { "http" };
     let host = header(parts, "host").unwrap_or("localhost");
@@ -104,7 +106,10 @@ async fn typed(parts: &Parts, body: Body, wanted: &str) -> Result<Vec<u8>, Respo
     text(body).await
 }
 
-async fn read_json<T: for<'de> Deserialize<'de>>(parts: &Parts, body: Body) -> Result<T, Response> {
+pub(super) async fn read_json<T: for<'de> Deserialize<'de>>(
+    parts: &Parts,
+    body: Body,
+) -> Result<T, Response> {
     let bytes = typed(parts, body, "application/json").await?;
     let malformed = || empty(StatusCode::BAD_REQUEST);
     // Into an object first: serde would take an array for a struct too.
@@ -186,13 +191,12 @@ enum Decision {
         access: Access,
         code: TrimmedNonEmptyString,
     },
-    /// With one click in the browser: a page talia does not have.
+    /// With one click in a browser that is signed in here.
     #[serde(rename = "browser-session")]
     BrowserSession {
-        #[serde(rename = "access")]
-        _access: Access,
+        access: Access,
         #[serde(rename = "csrfToken")]
-        _csrf_token: String,
+        csrf_token: String,
     },
 }
 
@@ -207,11 +211,19 @@ async fn decision(accept: Arc<Accept>, parts: Parts, body: Body) -> Answer {
     let approved = match request.decision {
         Decision::Deny => Ok(accept.deny(&authorization)),
         Decision::PairingCode { access, code } => {
-            accept.approve(authorization, access, code.as_str()).await
+            let approval = Approval::Code {
+                access,
+                code: code.as_str(),
+            };
+            accept.approve(&parts, authorization, approval).await
         }
-        Decision::BrowserSession { .. } => Err(
-            "Your session cannot approve this request. Enter a pairing code instead.".to_owned(),
-        ),
+        Decision::BrowserSession { access, csrf_token } => {
+            let approval = Approval::Session {
+                access,
+                csrf: &csrf_token,
+            };
+            accept.approve(&parts, authorization, approval).await
+        }
     };
     Ok(not_stored(match approved {
         Ok(url) => to(url),
@@ -317,14 +329,16 @@ async fn mint(
         )
     };
     let sessions = accept.sessions.get();
-    let caller = sessions
-        .authenticate(parts)
+    let client = sessions
+        .authenticate_mcp(parts)
         .await
         .map_err(|refused| match refused {
             LinkRefused::Credential => unauthorized(),
             LinkRefused::Internal => internal("The session could not be checked."),
         })?;
-    if caller.access != Access::FullAccess {
+    // An agent's token gets the same answer as a link that may do less.
+    let caller = client.caller;
+    if !client.linked || caller.access != Access::FullAccess {
         return Err(forbidden("Only a full-access link may pair a client here."));
     }
     let via = caller
@@ -357,7 +371,7 @@ async fn mint(
 }
 
 pub(crate) fn add_routes(app: &mut Registry, accept: &Arc<Accept>) {
-    fn add<F, Fut>(app: &mut Registry, accept: &Arc<Accept>, path: &str, handler: F)
+    fn add<F, Fut>(app: &mut Registry, accept: &Arc<Accept>, method: Method, path: &str, handler: F)
     where
         F: Fn(Arc<Accept>, Parts, Body) -> Fut + Clone + Send + Sync + 'static,
         Fut: Future<Output = Answer> + Send + 'static,
@@ -368,11 +382,52 @@ pub(crate) fn add_routes(app: &mut Registry, accept: &Arc<Accept>) {
             let answer = handler(Arc::clone(&accept), parts, body);
             async move { answer.await.unwrap_or_else(|refusal| refusal) }
         };
-        app.http(Method::POST, path, post(handler));
+        let router = match method {
+            Method::GET => get(handler),
+            _ => post(handler),
+        };
+        app.http(method, path, router);
     }
-    add(app, accept, "/oauth/mcp/register", register);
-    add(app, accept, "/oauth/mcp/decision", decision);
-    add(app, accept, "/oauth/mcp/token", token);
-    add(app, accept, "/oauth/mcp/revoke", revoke);
-    add(app, accept, "/api/peer-link/client-pairing", client_pairing);
+    let (get, post) = (Method::GET, Method::POST);
+    let resource = "/.well-known/oauth-protected-resource";
+    add(
+        app,
+        accept,
+        get.clone(),
+        resource,
+        pages::protected_resource,
+    );
+    add(
+        app,
+        accept,
+        get.clone(),
+        &format!("{resource}/mcp"),
+        pages::protected_resource,
+    );
+    add(
+        app,
+        accept,
+        get.clone(),
+        "/.well-known/oauth-authorization-server",
+        pages::authorization_server,
+    );
+    add(app, accept, get, "/oauth/mcp/authorize", pages::authorize);
+    add(
+        app,
+        accept,
+        post.clone(),
+        "/oauth/mcp/approval",
+        pages::approval,
+    );
+    add(app, accept, post.clone(), "/oauth/mcp/register", register);
+    add(app, accept, post.clone(), "/oauth/mcp/decision", decision);
+    add(app, accept, post.clone(), "/oauth/mcp/token", token);
+    add(app, accept, post.clone(), "/oauth/mcp/revoke", revoke);
+    add(
+        app,
+        accept,
+        post,
+        "/api/peer-link/client-pairing",
+        client_pairing,
+    );
 }

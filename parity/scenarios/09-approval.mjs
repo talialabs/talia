@@ -1,5 +1,5 @@
 // A tool that needs permission: asked, allowed once, asked again, refused.
-import { openThread, sendMessage, turnEnds } from "./shared/flows.mjs";
+import { eventOf, openThread, sendMessage, turnEnds } from "./shared/flows.mjs";
 
 // The card, not the runtime request: it is the last of the three the server
 // records, and what the user answers.
@@ -29,6 +29,10 @@ export default {
         decision,
       });
       await turnEnds(thread, "completed", index + 1);
+      // A message sent while the checkpoint is taken is queued by one server and starts a run on the other,
+      // whichever is faster at it.
+      const taken = (item) => eventOf("checkpoint.captured")(item) && item.event.runId?.endsWith(`:ordinal:${index + 1}`);
+      await thread.waitFor(taken, "the checkpoint of the run");
     }
     const command = thread.items.find(
       (item) => item.kind === "event" && item.event.payload?.type === "command_execution",

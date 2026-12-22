@@ -186,6 +186,16 @@ pub trait SettingsReader: Send + Sync {
     }
 }
 
+/// `remoteSshDeviceHosts` over the `deviceHosts` a client saves: an SSH host
+/// that turns out to be this machine is not kept. Always `wants`.
+/// `talia-devices`.
+#[async_trait]
+pub trait DeviceHostFilter: Send + Sync {
+    /// Those of `hosts`, as the client sent them, that are another machine, in
+    /// their order. One that cannot be read is kept for the settings to refuse.
+    async fn remote_hosts(&self, hosts: Vec<Value>) -> Vec<Value>;
+}
+
 /// Changes the environment's settings as a client's `server.updateSettings`
 /// does, and answers with them as they are then. Always `wants`.
 /// `talia-settings`.
@@ -263,6 +273,11 @@ pub trait ImportedWork: Send + Sync {
 pub trait ProjectFolders: Send + Sync {
     /// `None` for a project that does not exist or was deleted.
     async fn workspace_root(&self, project_id: &ProjectId) -> Result<Option<String>, Cause>;
+    /// Whether a project that was not deleted has `root` as its folder
+    /// (`findActiveByWorkspaceRoot`), written as it is stored.
+    async fn is_active_root(&self, _root: &str) -> Result<bool, Cause> {
+        Ok(false)
+    }
     /// Whether the project is put away (`archivedAt`): no thread moves into it.
     async fn is_archived(&self, _project_id: &ProjectId) -> Result<bool, Cause> {
         Ok(false)
@@ -797,6 +812,11 @@ pub trait WorktreeRestore: Send + Sync {
     /// is for the user. It opens a terminal there, so the caller must not have
     /// the folder.
     async fn set_up(&self, thread: &Thread) -> Result<bool, Cause>;
+    /// The folder to scan for what `cwd` offers: the project's own for a
+    /// worktree of a thread that is gone (`workspaceScanDirectory`).
+    async fn scan_directory(&self, cwd: &str) -> String {
+        cwd.to_owned()
+    }
 }
 
 /// See [`WorktreeRestore::missing_for_undo`].
@@ -897,6 +917,13 @@ pub enum WorktreePlace {
     Ours(PathBuf),
     /// The same for the folder of a thread without a project, which no git knows.
     Scratch(PathBuf),
+    /// In the folder of a task in several repositories, which goes as a whole:
+    /// whoever uses any part of it keeps it.
+    Task {
+        root: PathBuf,
+        /// The thread's own place in it, which may be gone.
+        worktree: PathBuf,
+    },
 }
 
 /// Asked again right before the removal; an answer is why the worktree stays.
@@ -916,6 +943,12 @@ pub struct UnneededWorktree {
     pub keep_ignored_files: bool,
     /// `None` when it is due whatever its commits are.
     pub only_if: Option<ShippedRule>,
+    /// For a subagent's thread that is settled: the branches of the threads it
+    /// works for, nearest first. Its work also ships through theirs.
+    pub finished_for: Option<Vec<String>>,
+    /// The same for all of one sweep: what is asked of a remote is asked once in
+    /// each.
+    pub sweep: u64,
     /// Everything is looked at and nothing removed.
     pub dry_run: bool,
     pub kept_since: KeptSince,
@@ -947,6 +980,19 @@ pub enum WorktreeRemoval {
     WouldRemove {
         shipped: Option<String>,
     },
+    /// Of a task in several repositories. In a dry run `removed` would go.
+    Checkouts {
+        removed: Vec<RemovedCheckout>,
+        /// The path and why it stays.
+        kept: Vec<(String, String)>,
+        shipped: Option<String>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemovedCheckout {
+    pub path: String,
+    pub bytes: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1210,6 +1256,10 @@ pub trait CheckpointScopes: Send + Sync {
     -> Result<CheckpointScope, Cause>;
     /// Snapshots the folder before a run changes it.
     async fn capture_baseline(&self, input: BaselineInput) -> Result<(), Cause>;
+    /// Makes the next snapshot of a project's folder faster, for a person who
+    /// is typing into it (`prepareProjectCheckpoint`). Nothing to wait for:
+    /// a snapshot never waits for this, and it fails quietly.
+    async fn prepare_project_checkpoint(&self, _cwd: &str) {}
 }
 
 #[derive(Clone, Debug)]
@@ -1380,6 +1430,11 @@ pub trait Sessions: Send + Sync {
     /// it.
     async fn is_live(&self, _id: &ProviderSessionId) -> bool {
         false
+    }
+    /// For a call of an instance's program that opens no session: waits while
+    /// it is held, then counts it as in use until the guard drops.
+    async fn enter_instance(&self, _: &ProviderInstanceId) -> Box<dyn std::any::Any + Send + Sync> {
+        Box::new(())
     }
     /// Until the guard drops, no session of these instances opens or is taken
     /// up again: their program is being replaced. Who asks meanwhile waits.
@@ -1921,6 +1976,27 @@ pub trait DriverFactory: Send + Sync {
     }
 }
 
+/// The program that runs an instance.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunningProgram {
+    pub path: PathBuf,
+    /// It is the server's own download.
+    pub downloaded: bool,
+}
+
+/// The server's own download of an agent's program, for its one-click update
+/// (`AntigravityDriver.ts`). `talia-install`.
+#[async_trait]
+pub trait AgentDownloads: Send + Sync {
+    /// The release that is installed and the one an install would bring, the
+    /// vendor asked at most hourly and not at all with update checks off.
+    async fn releases(&self) -> (Option<String>, Option<String>);
+    /// The newest release the vendor's channel names, asked now.
+    async fn channel_release(&self) -> Option<String>;
+    /// Installs the newest release, telling each step.
+    async fn install(&self, told: &(dyn Fn(String) + Send + Sync)) -> Result<(), String>;
+}
+
 /// One instance as the provider list shows it (`ManagedProvider` of
 /// `provider-core/src/server/managedProvider.ts`). Snapshots are `ServerProvider`
 /// as JSON. The list sets `instanceId`, `driver`, `checkedAt`, `accentColor`,
@@ -1928,6 +2004,11 @@ pub trait DriverFactory: Send + Sync {
 /// adapter's `continuation_key`. Keys may come in any order.
 #[async_trait]
 pub trait ProviderStatus: Send + Sync {
+    /// The program that ran the last check, where the settings do not name it
+    /// and only the driver knows which one is taken.
+    fn program(&self) -> Option<RunningProgram> {
+        None
+    }
     /// What is shown until the first check has ended, and all that is shown of
     /// an instance that is off. `now` is in epoch milliseconds.
     fn pending(&self, now: i64) -> serde_json::Value;
@@ -1972,6 +2053,12 @@ pub trait ProviderStatus: Send + Sync {
     /// What the instance offers in one folder, `None` when that is what it
     /// offers everywhere. `machine` is the last checked snapshot.
     async fn folder(&self, _cwd: &str, _machine: &serde_json::Value) -> Option<FolderCatalog> {
+        None
+    }
+    /// Asks again for what only a session of its own tells, for somebody who
+    /// wants the models anew (`refreshModels`). `None` where a check asks for
+    /// all there is; `Err` says why it could not.
+    async fn refresh_models(&self) -> Option<Result<(), String>> {
         None
     }
 }
@@ -2430,6 +2517,8 @@ pub struct BranchPullRequest {
     /// The checked-out commit is what that pull request merged into the default
     /// branch, so nothing of it is left to ship.
     pub shipped: bool,
+    /// The commit that `pr` has or had at its head, if the forge said it.
+    pub head_sha: Option<String>,
     /// The forge could not be asked: the two above are at best what was seen
     /// last, and nothing may be removed on their word.
     pub failed: bool,
@@ -2663,6 +2752,9 @@ pub struct LinkedLaunch {
     /// The thread there that wrote the first message
     /// (`OrchestrationV2LinkedSender`).
     pub sender: Option<serde_json::Value>,
+    /// The workflow run there whose step the thread is
+    /// (`OrchestrationV2WorkflowOrigin`). Only beside `origin`.
+    pub workflow_run: Option<serde_json::Value>,
 }
 
 /// Why an agent's launch made no thread.
@@ -3186,4 +3278,56 @@ pub enum FeedbackRefusal {
     Invalid(String),
     #[error("{0}")]
     Failed(String),
+}
+
+/// A page to draw for an agent: HTML that brings everything with it.
+#[derive(Clone, Debug)]
+pub struct PageToDraw {
+    pub html: String,
+    /// Put behind the page's address, where its bootstrap reads the theme.
+    pub fragment: String,
+}
+
+/// Something a drawn page or its browser said.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PageMessage {
+    /// `log`, `info`, `warning` or `error`.
+    pub level: &'static str,
+    pub text: String,
+}
+
+/// A screenshot of a page.
+#[derive(Clone, Debug)]
+pub struct PagePicture {
+    /// PNG, in base64.
+    pub png: String,
+    pub content_height: u32,
+    /// What the picture shows of it.
+    pub captured_height: u32,
+    pub console: Vec<PageMessage>,
+}
+
+/// Why a page was not drawn, in words for the agent.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct PageNotDrawn(pub String);
+
+/// Draws an agent's page in a headless browser of its own (`htmlRender/`):
+/// the page gets no file of this machine, no address on it or on its
+/// networks, and no profile anyone signed in to. Every call ends by itself.
+/// `talia-preview`.
+#[async_trait]
+pub trait PageRenderer: Send + Sync {
+    /// The page `width` CSS pixels wide, for a `light` or a dark viewer.
+    /// Installs the browser first if there is none.
+    async fn picture(
+        &self,
+        page: PageToDraw,
+        width: u32,
+        light: bool,
+    ) -> Result<PagePicture, PageNotDrawn>;
+
+    /// The page's height at each of `widths`, as `(width, height)`. `None`
+    /// where there is no browser yet or the page cannot be measured in time.
+    async fn heights(&self, page: PageToDraw, widths: &[u32]) -> Option<Vec<(u32, u32)>>;
 }

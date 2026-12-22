@@ -15,11 +15,13 @@ mod message;
 pub mod places;
 pub mod right;
 pub mod settings;
+pub mod sign_in;
 pub mod terminal;
 pub mod threads;
 pub mod turns;
 
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use rune::{Latest, TextEdit, Tx, WakeKey, Waker};
@@ -41,6 +43,8 @@ use crate::thread::SCROLL;
 
 /// The one timer of the window.
 const TIME: WakeKey = WakeKey::new(1);
+/// When the server is next to hear that the open thread is looked at.
+const VISIT: WakeKey = WakeKey::new(2);
 /// How long a chosen answer is shown before the next question, as in the web app.
 const ADVANCE_AFTER: Millis = 200;
 
@@ -51,11 +55,15 @@ pub struct App {
     pub dark: Option<bool>,
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
+    /// Stands for the diff of a screen that has none.
+    pub(crate) no_diff: rune_kit::diff::DiffState,
     /// Read once per change, so that a picture of a scene is always the same.
     pub now: Millis,
     clock: fn() -> Millis,
     /// The clipboard's picture, for a paste. Tests give their own.
     pub clipboard: fn() -> Option<Picture>,
+    /// Where a file that is downloaded goes. Without one there is nothing to download with.
+    pub downloads: Option<PathBuf>,
     store: Store,
     waker: Option<Waker>,
 }
@@ -139,6 +147,7 @@ pub struct Main {
     pub places: places::State,
     pub right: right::State,
     pub settings: settings::State,
+    sign_in: sign_in::State,
     pub terminal: terminal::State,
     pub threads: threads::State,
     pub turns: turns::State,
@@ -193,6 +202,8 @@ pub struct Aside {
     pub card: Card,
     /// All of a long command is shown.
     pub whole: bool,
+    /// What the last action on a proposed plan did, and whether it failed.
+    pub said: Option<(String, bool)>,
 }
 
 impl PartialEq for Aside {
@@ -204,6 +215,7 @@ impl PartialEq for Aside {
         };
         self.card == other.card
             && self.whole == other.whole
+            && self.said == other.said
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }
@@ -227,9 +239,11 @@ impl App {
         Self {
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
+            downloads: None,
             looks: [Look::new(false), Look::new(true)],
-            dark: None,
+            dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
+            no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
             clock,
             store,
@@ -282,6 +296,7 @@ impl App {
     fn enter(&mut self, session: Session) {
         let waker = self.waker.clone();
         let environment = session.label.clone();
+        let origin = session.origin.clone();
         let client = Client::start(session, move || {
             if let Some(waker) = &waker {
                 waker();
@@ -291,6 +306,7 @@ impl App {
             Ok(client) => {
                 let mut main = Main::new(Server::Live(client));
                 main.environment = environment;
+                main.sign_in = sign_in::State::at(&origin);
                 main.watch_config();
                 Screen::Main(Box::new(main))
             }
@@ -320,10 +336,9 @@ impl App {
         };
     }
 
-    /// Back to the first screen. The server keeps the old session until it ends by itself.
+    /// Back to the first screen. The old session stays in its file until a new one is written over
+    /// it: a server that is only out of reach for a while must not have to be paired again.
     pub fn pair_again(&mut self) {
-        // A file that stays is overwritten by the next session.
-        let _ = self.store.forget();
         self.screen = Screen::Pairing(Box::default());
     }
 
@@ -340,7 +355,8 @@ impl App {
                 None => next(row.at),
             })
             .min();
-        let second = { main.works_since() }.map(|_| self.now - self.now % 1_000 + 1_000);
+        let second = { main.works_since().or_else(|| main.setup_since()) }
+            .map(|_| self.now - self.now % 1_000 + 1_000);
         ages.into_iter().chain(second).chain(main.advance_at).min()
     }
 
@@ -373,12 +389,18 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut() {
         changed |= main.take_news(tx);
     }
+    changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
     if let Some(main) = app.main_mut()
         && main.advance_at.is_some_and(|due| due <= now)
     {
         main.advance();
         changed = true;
+    }
+    if let Some(main) = app.main_mut()
+        && let Some(due) = main.visit(now)
+    {
+        tx.wake_at_unix_key(VISIT, due);
     }
     changed |= app.next_change().is_some_and(|due| due <= now);
     if changed {
@@ -436,6 +458,7 @@ impl Main {
             places: places::State::default(),
             right: right::State::default(),
             settings: settings::State::default(),
+            sign_in: sign_in::State::default(),
             terminal: terminal::State::default(),
             threads: threads::State::default(),
             turns: turns::State::default(),
@@ -462,6 +485,9 @@ impl Main {
         for event in events {
             self.heard(event);
         }
+        if let Some(line) = self.take_jump() {
+            tx.scroll_center(crate::file_view::line_key(line));
+        }
         changed
     }
 
@@ -479,15 +505,26 @@ impl Main {
         {
             let first = first.id.clone();
             self.open_thread(&first);
+            crate::composer::focus(tx);
         }
     }
 
     /// [`Main::show`] before there is a window.
-    pub fn show_at_once(&mut self, view: View) {
+    pub fn show_at_once(&mut self, mut view: View) {
+        // The catalog is the configuration's, not the client's.
+        if view.catalog.providers.is_empty() {
+            view.catalog = Arc::clone(&self.view.catalog);
+        }
         self.view = view;
         self.forget_started();
+        self.launch_again();
+        self.watch_setup();
         self.settle_requests();
+        self.load_pictures();
+        self.load_shown_file();
         self.refold();
+        self.follow_diff();
+        self.open_added_project();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.
@@ -508,11 +545,13 @@ impl Main {
             } => {
                 self.notice = Some(format!("Not sent. {reason}"));
                 self.field.give_back(&thread, message.pictures);
+                self.give_files_back(&thread, message.files);
                 self.put_back(&thread, message.text);
             }
             Event::Failed { reason } => self.notice = Some(reason),
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
+            Event::Fetched { number, file } => self.fetched(number, file),
             Event::NotAnswered {
                 thread,
                 request,
