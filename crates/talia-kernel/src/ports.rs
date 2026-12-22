@@ -13,8 +13,9 @@ use serde_json::Value;
 use talia_app::ClientSession;
 pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
 use talia_contracts::{
-    OrchestrationV2CommandMessageDispatch, OrchestrationV2RemoteTaskChild,
-    OrchestrationV2ThreadHistoryOrigin, Project, RepositoryIdentity,
+    OrchestrationV2CommandMessageDispatch, OrchestrationV2MessageMediaSizes,
+    OrchestrationV2RemoteTaskChild, OrchestrationV2ThreadHistoryOrigin, Project,
+    RepositoryIdentity,
 };
 use talia_model::*;
 use talia_provider::{
@@ -272,6 +273,11 @@ pub trait ImportedWork: Send + Sync {
 pub trait ProjectFolders: Send + Sync {
     /// `None` for a project that does not exist or was deleted.
     async fn workspace_root(&self, project_id: &ProjectId) -> Result<Option<String>, Cause>;
+    /// Whether a project that was not deleted has `root` as its folder
+    /// (`findActiveByWorkspaceRoot`), written as it is stored.
+    async fn is_active_root(&self, _root: &str) -> Result<bool, Cause> {
+        Ok(false)
+    }
     /// Whether the project is put away (`archivedAt`): no thread moves into it.
     async fn is_archived(&self, _project_id: &ProjectId) -> Result<bool, Cause> {
         Ok(false)
@@ -493,6 +499,33 @@ impl SignInPass {
         let tokens = self.0.iter().map(|token| Box::pin(token.cancelled()));
         futures_util::future::select_all(tokens).await;
     }
+}
+
+/// The sizes of the pictures in an answer, so that a client keeps their place
+/// while they load (`readMessageMediaSizes`). Always `wants`. `talia-files`;
+/// `talia-run` asks when an answer is finished.
+#[async_trait]
+pub trait MediaSizes: Send + Sync {
+    /// Of the files that `markdown` shows, those of this machine that can be
+    /// read. Relative paths start at `folder`. `None` when there is none.
+    async fn read(&self, markdown: &str, folder: &str) -> Option<OrchestrationV2MessageMediaSizes>;
+}
+
+/// When the accounts behind a hub can work again (`UsageLimitResetFallback`),
+/// for an agent that hit a limit there and does not say. Always `wants`.
+/// `talia-usage`; `talia-run` asks when a turn has failed.
+#[async_trait]
+pub trait HubResets: Send + Sync {
+    /// The first reset, in ISO, of the accounts that the hub at `endpoint` gives
+    /// `model` to. `None` when no such hub is known, or one of the accounts has
+    /// room left or could not be read. Must answer within seconds: the end of
+    /// the turn waits for it.
+    async fn reset_at(
+        &self,
+        driver: &ProviderDriverKind,
+        endpoint: &str,
+        model: Option<&str>,
+    ) -> Option<String>;
 }
 
 /// Where the turns of an instance report what its account has left
@@ -838,6 +871,13 @@ pub enum WorktreePlace {
     Ours(PathBuf),
     /// The same for the folder of a thread without a project, which no git knows.
     Scratch(PathBuf),
+    /// In the folder of a task in several repositories, which goes as a whole:
+    /// whoever uses any part of it keeps it.
+    Task {
+        root: PathBuf,
+        /// The thread's own place in it, which may be gone.
+        worktree: PathBuf,
+    },
 }
 
 /// Asked again right before the removal; an answer is why the worktree stays.
@@ -857,6 +897,12 @@ pub struct UnneededWorktree {
     pub keep_ignored_files: bool,
     /// `None` when it is due whatever its commits are.
     pub only_if: Option<ShippedRule>,
+    /// For a subagent's thread that is settled: the branches of the threads it
+    /// works for, nearest first. Its work also ships through theirs.
+    pub finished_for: Option<Vec<String>>,
+    /// The same for all of one sweep: what is asked of a remote is asked once in
+    /// each.
+    pub sweep: u64,
     /// Everything is looked at and nothing removed.
     pub dry_run: bool,
     pub kept_since: KeptSince,
@@ -888,6 +934,19 @@ pub enum WorktreeRemoval {
     WouldRemove {
         shipped: Option<String>,
     },
+    /// Of a task in several repositories. In a dry run `removed` would go.
+    Checkouts {
+        removed: Vec<RemovedCheckout>,
+        /// The path and why it stays.
+        kept: Vec<(String, String)>,
+        shipped: Option<String>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemovedCheckout {
+    pub path: String,
+    pub bytes: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1151,6 +1210,10 @@ pub trait CheckpointScopes: Send + Sync {
     -> Result<CheckpointScope, Cause>;
     /// Snapshots the folder before a run changes it.
     async fn capture_baseline(&self, input: BaselineInput) -> Result<(), Cause>;
+    /// Makes the next snapshot of a project's folder faster, for a person who
+    /// is typing into it (`prepareProjectCheckpoint`). Nothing to wait for:
+    /// a snapshot never waits for this, and it fails quietly.
+    async fn prepare_project_checkpoint(&self, _cwd: &str) {}
 }
 
 #[derive(Clone, Debug)]
@@ -2414,6 +2477,8 @@ pub struct BranchPullRequest {
     /// The checked-out commit is what that pull request merged into the default
     /// branch, so nothing of it is left to ship.
     pub shipped: bool,
+    /// The commit that `pr` has or had at its head, if the forge said it.
+    pub head_sha: Option<String>,
     /// The forge could not be asked: the two above are at best what was seen
     /// last, and nothing may be removed on their word.
     pub failed: bool,

@@ -18,8 +18,8 @@ use talia_contracts::{
     ProviderOptionSelection, ProviderOptionSelectionValue as OptionValue, lit,
 };
 use talia_kernel::{
-    Cause, Dispatcher, Env, EventSink, Guard, ProviderSnapshots, ReadError, Reads, RecordFilter,
-    SessionEventStore, SinkError, VcsStatusRefresh, Write, cause,
+    Cause, Dispatcher, Env, EventSink, Guard, HubResets, ProviderSnapshots, ReadError, Reads,
+    RecordFilter, SessionEventStore, SinkError, VcsStatusRefresh, Write, cause,
 };
 use talia_model::*;
 use talia_provider::failure::{FailurePlace, failure_item};
@@ -35,6 +35,7 @@ pub(crate) struct Ingestor {
     pub dispatcher: Need<dyn Dispatcher>,
     pub env: Need<Env>,
     pub snapshots: Want<dyn ProviderSnapshots>,
+    pub hub_resets: Want<dyn HubResets>,
     pub vcs: Want<dyn VcsStatusRefresh>,
 }
 
@@ -635,7 +636,7 @@ impl Ingestor {
                     };
                     let item = failure_item(
                         place,
-                        failed.failure.clone(),
+                        self.with_hub_reset(origin, &failed.failure).await,
                         failed.retry.clone(),
                         failed.retry_started_at,
                         at,

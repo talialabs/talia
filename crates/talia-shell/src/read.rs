@@ -71,6 +71,15 @@ pub(crate) fn latest_sequence(conn: &Connection) -> Result<i64, ReadError> {
     )
 }
 
+/// Events up to here may be deleted (`EVENT_LOG_PRUNED_THROUGH`).
+pub(crate) fn pruned_through(conn: &Connection) -> Result<i64, ReadError> {
+    sequence(
+        conn,
+        "SELECT MAX(last_sequence) FROM orchestration_v2_projection_metadata
+         WHERE projection_name = 'event-log-pruned-through'",
+    )
+}
+
 /// Id and sequence of the project events in `(after, through]`.
 pub(crate) fn project_events(
     conn: &Connection,
