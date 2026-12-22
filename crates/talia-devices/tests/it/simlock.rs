@@ -53,13 +53,13 @@ fn install_agent(base: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn call(app: &App, method: &str, input: Value) -> anyhow::Result<Value> {
+pub(crate) async fn call(app: &App, method: &str, input: Value) -> anyhow::Result<Value> {
     let answer = app.rpc.call(RpcRequest::local(method, input)).await;
     answer.map_err(|error| anyhow::anyhow!("{method}: {error:?}"))
 }
 
 /// The rest of the server: one thread, which works in `folder`.
-struct Threads(ThreadShell);
+pub(crate) struct Threads(ThreadShell);
 
 #[async_trait]
 impl ThreadShells for Threads {
@@ -79,7 +79,7 @@ impl Feature for Threads {
     }
 }
 
-fn thread(folder: &Path) -> anyhow::Result<Threads> {
+pub(crate) fn thread(folder: &Path) -> anyhow::Result<Threads> {
     let recorded: Value = serde_json::from_str(include_str!("../expected/tools.json"))?;
     let mut shell = recorded["shell"].clone();
     shell["id"] = json!("thread-1");

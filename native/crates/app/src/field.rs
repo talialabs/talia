@@ -6,14 +6,11 @@ use std::path::PathBuf;
 
 use talia_native_client::catalog::{self, Catalog};
 use talia_native_client::client::Action;
-use talia_native_client::send::{LARGEST_PICTURE, MOST_PICTURES, Picture};
+use talia_native_client::send::Picture;
 use talia_native_client::shell::{Access, ThreadRow};
 use talia_native_client::wire::ModelSelection;
 
 use crate::app::Main;
-
-pub const NOT_A_PICTURE: &str =
-    "Only PNG, JPEG, GIF and WebP pictures up to 10 MB can be attached.";
 
 /// The list that is open under the field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,6 +59,11 @@ impl Field {
         (model.as_ref().map(catalog::selection), access)
     }
 
+    /// Drops what was chosen for a thread that has it by now.
+    pub(crate) fn forget(&mut self, thread: &str) {
+        self.chosen.remove(thread);
+    }
+
     pub(crate) fn take(&mut self, thread: &str) -> Vec<Picture> {
         self.pictures.remove(thread).unwrap_or_default()
     }
@@ -88,25 +90,17 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
-        let kept = self.field.pictures.entry(thread).or_default();
-        if kept.len() < MOST_PICTURES {
-            kept.push(picture);
+        if !self.room_for_one() {
+            return;
         }
+        self.make_thumbnail(&picture);
+        self.field.pictures.entry(thread).or_default().push(picture);
     }
 
-    /// Takes the pictures among dropped or chosen files.
+    /// Takes dropped or chosen files.
     pub fn attach_files(&mut self, paths: &[PathBuf]) {
         for path in paths {
-            let size = std::fs::metadata(path).map(|metadata| metadata.len());
-            // Its size first: what is too large is not read.
-            let fits = size
-                .is_ok_and(|size| usize::try_from(size).is_ok_and(|size| size <= LARGEST_PICTURE));
-            let bytes = fits.then(|| std::fs::read(path).ok()).flatten();
-            let name = path.file_name().and_then(|name| name.to_str());
-            match bytes.and_then(|bytes| Picture::new(name.unwrap_or("picture"), bytes)) {
-                Some(picture) => self.attach(picture),
-                None => self.notice = Some(NOT_A_PICTURE.to_owned()),
-            }
+            self.attach_path(path);
         }
     }
 

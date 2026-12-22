@@ -10,6 +10,7 @@ mod core;
 mod diffs;
 mod driver;
 mod error;
+mod git_text;
 mod naming;
 mod patch_path;
 mod paths;
@@ -31,7 +32,7 @@ pub use actions::{
 pub use change_requests::{Refresh, Refreshed};
 pub use checkpoints::{
     CHECKPOINT_DIFF_MAX_OUTPUT_BYTES, CHECKPOINT_REFS_PREFIX, Capture, CheckpointDiff,
-    CheckpointRange, DiffFormat, Restore, checkpoint_ref, turn_start_ref,
+    CheckpointRange, DiffFormat, Restore, Submodules, checkpoint_ref, turn_start_ref,
 };
 pub use diffs::{
     DiffFile, collapse_binary_format_patches, is_binary_format, is_git_import, parse_numstat,
@@ -50,7 +51,8 @@ pub use naming::{
 pub use patch_path::unquote as unquote_patch_path;
 pub use process::{ChunkSink, Env, Output, OutputMode, OutputStream, RunError, Spec, run};
 pub use project_file::{
-    ProjectRepositories, SubmoduleMode, project_icon_path, project_repositories, project_submodules,
+    ProjectRepositories, SubmoduleMode, project_icon_path, project_repositories,
+    project_starts_in_worktree, project_submodules,
 };
 pub use refs::refs_digest;
 pub use status::{

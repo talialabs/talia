@@ -16,7 +16,7 @@ use crate::support::{environment, install, installed_browser, processes_under, s
 
 pub struct Agents {
     broker: Broker,
-    sessions: Arc<Sessions>,
+    pub sessions: Arc<Sessions>,
 }
 
 impl Agents {

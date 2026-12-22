@@ -24,7 +24,7 @@ use crate::private_network::{self, Rule};
 use crate::runtime_state::Published;
 use crate::serving;
 use crate::test_session::TestSession;
-use crate::tracefile::Traces;
+use crate::tracefile::{Recorder, Traces};
 use crate::ws::{self, Socket};
 use crate::{features::features, watch as intervals};
 
@@ -139,7 +139,26 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
         store = &mut opening => opened = Some(joined(store)?),
         _ = migrating.changed() => {}
     }
-    let listener = match listen(options.server.host.as_deref(), options.port).await {
+    let host = options.server.host.as_deref();
+    let listening = async {
+        if options.service {
+            listen_when_there(&*env.clock, host, options.port).await
+        } else {
+            listen(host, options.port).await
+        }
+    };
+    let listener = tokio::select! {
+        listener = listening => listener,
+        () = shutdown.as_mut() => {
+            let store = match opened {
+                Some(store) => store,
+                None => joined(opening.await)?,
+            };
+            store.close().await;
+            return Ok(());
+        }
+    };
+    let listener = match listener {
         Ok(listener) => listener,
         Err(error) => {
             if let Some(store) = opened {
@@ -172,6 +191,7 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
         None => joined(opening.await)?,
     };
     let running = Running {
+        recorder: options.recorder,
         server: Arc::new(server),
         store,
         env,
@@ -181,6 +201,7 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
         sockets: TaskTracker::new(),
         log: Arc::new(MethodLog::default()),
         headless: options.headless,
+        service: options.service,
         private_network_only: private,
     };
     let result = running
@@ -273,6 +294,36 @@ async fn listen(host: Option<&str>, port: Port) -> Result<Listener, Error> {
     })
 }
 
+/// [`listen`] for a server that starts with the machine, maybe before the
+/// network that `host` belongs to, as with a VPN, or before its name is known.
+async fn listen_when_there(
+    clock: &dyn Clock,
+    host: Option<&str>,
+    port: Port,
+) -> Result<Listener, Error> {
+    const AGAIN: Duration = Duration::from_secs(2);
+    let mut told = false;
+    loop {
+        match listen(host, port).await {
+            Err(Error::Listen { address, source })
+                if source.kind() == std::io::ErrorKind::AddrNotAvailable
+                    // What the system says of a name it cannot look up has no
+                    // number, unlike what it says of an address.
+                    || source.raw_os_error().is_none() =>
+            {
+                if !told {
+                    tracing::warn!(
+                        "waiting for the address {address}: this machine has it not yet"
+                    );
+                    told = true;
+                }
+                clock.sleep(AGAIN).await;
+            }
+            listened => return listened,
+        }
+    }
+}
+
 async fn resolve(host: &str) -> Result<IpAddr, Error> {
     let failed = |source| Error::Listen {
         address: host.to_owned(),
@@ -297,7 +348,10 @@ struct Running {
     sockets: TaskTracker,
     log: Arc<MethodLog>,
     headless: bool,
+    service: bool,
     private_network_only: bool,
+    /// The log's way into the trace file.
+    recorder: Recorder,
 }
 
 type Start = (Phase, &'static str, StartHook);
@@ -332,6 +386,9 @@ impl Running {
             .inspect_err(|error| tracing::warn!(%error, "could not open the trace file"))
             .ok()
             .map(Arc::new);
+        if let Some(traces) = &traces {
+            self.recorder.attach(traces);
+        }
         let socket = Socket {
             methods: Arc::new(
                 methods::router(rpc, Arc::clone(&sessions), Arc::clone(&self.log), traces)
@@ -341,6 +398,7 @@ impl Running {
             env: self.env.clone(),
             stopping: self.sockets_stop.clone(),
             open: self.sockets.clone(),
+            closed: std::mem::take(&mut app.socket_closed),
         };
         let routes = front::routes(&mut app, ws::route(socket));
         self.stage.send_replace(Stage::Starting);
@@ -371,7 +429,8 @@ impl Running {
                 Err(error) => tracing::warn!(%error, "could not publish the runtime state"),
             }
             tracing::info!("ready on {origin}");
-            if let Some(pairing) = pairing {
+            // Nobody reads a service's output but the system's journal.
+            if let Some(pairing) = pairing.filter(|_| !self.service) {
                 self.show_the_way_in(&*pairing, origin).await?;
             }
             self.start(late).await?;

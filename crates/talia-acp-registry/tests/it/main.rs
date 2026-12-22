@@ -5,6 +5,8 @@
 mod binaries;
 mod catalog;
 mod configuration;
+mod copilot;
+mod forms;
 mod install;
 mod status;
 mod text;

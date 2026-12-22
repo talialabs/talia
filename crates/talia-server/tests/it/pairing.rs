@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use crate::commands::{count, talia};
 use crate::server::{Home, Server};
-use crate::sign_in::{http, http_with, set_cookie, start};
+use crate::sign_in::{http, http_with, pair, start};
 
 /// The text after `start` on the line that begins with it.
 fn after<'a>(text: &'a str, start: &str) -> &'a str {
@@ -28,11 +28,7 @@ async fn pair_browser(server: &Server, code: &str) -> u16 {
 
 /// What the session that `code` makes may do.
 async fn scopes_of(server: &Server, code: &str) -> Value {
-    let credential = json!({ "credential": code });
-    let line = "POST /api/auth/browser-session";
-    let paired = http(server, line, None, Some(&credential)).await;
-    assert_eq!(paired.status, 200, "{}", paired.head);
-    let cookie = set_cookie(&paired);
+    let cookie = pair(server, code).await;
     let session = http(server, "GET /api/auth/session", Some(&cookie), None).await;
     // `scopes` has only the names that older clients know.
     session.body["permissions"].clone()
