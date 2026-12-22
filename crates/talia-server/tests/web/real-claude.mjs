@@ -1,8 +1,9 @@
 // Stands as the sandbox's `claude` when the walk runs with the real one
 // (`open --real-claude`). It starts the installed CLI with a login and nothing
 // else of the user's setup, and reads along: the CLI is killed before the server
-// sees a line if an MCP server, a plugin that does not ship with the CLI, a hook,
-// another model or another command than the walk asks for turns up.
+// sees a line if an MCP server other than the server's own, a plugin that does not
+// ship with the CLI, a hook, another model or another command than the walk asks for
+// turns up.
 //
 // argv: a JSON file `{ program, configDir, model, commands, log }`, then what the
 // server passes to `claude`.
@@ -35,7 +36,13 @@ if (!talks && !asks) {
   process.exit(1);
 }
 if (talks) args.unshift("--strict-mcp-config", "--setting-sources=project", "--include-hook-events");
-note({ start: talks ? args.map((arg) => arg.slice(0, 120)) : given });
+/** An argument for the log: the MCP configuration holds a token. */
+const shown = (arg, index) => {
+  const [name] = arg.split("=", 1);
+  if (name === "--mcp-config" && arg !== name) return `${name}=…`;
+  return args[index - 1] === "--mcp-config" ? "…" : arg.slice(0, 120);
+};
+note({ start: args.map(shown) });
 
 const child = spawn(program, args, { env, stdio: ["pipe", "pipe", "inherit"] });
 process.stdin.pipe(child.stdin);
@@ -47,15 +54,21 @@ child.on("exit", (code, signal) => {
   process.stdin.destroy();
 });
 
+/** The server's own MCP server, which it gives to each agent it starts. */
+const OWN = "t3-code";
+const isOwnTool = (name) => name === "ToolSearch" || name.startsWith(`mcp__${OWN}__`);
+
 /** What is wrong with a line of the CLI, if anything. */
 function wrong(message) {
   if (message.type === "system" && message.subtype === "init") {
-    const servers = (message.mcp_servers ?? []).map((server) => server.name);
+    const listed = message.mcp_servers ?? [];
+    const servers = listed.map((server) => `${server.name}: ${server.status}`);
+    const others = listed.map((server) => server.name).filter((name) => name !== OWN);
     const foreign = (message.plugins ?? [])
       .filter((plugin) => plugin.path !== "builtin" || !plugin.source?.endsWith("@builtin"))
       .map((plugin) => plugin.name);
     note({ init: { model: message.model, permissionMode: message.permissionMode, servers, foreign, builtin: message.plugins?.length } });
-    if (servers.length > 0) return `MCP servers: ${servers}`;
+    if (others.length > 0) return `MCP servers: ${others}`;
     if (foreign.length > 0) return `plugins: ${foreign}`;
     if (!message.model.startsWith(model)) return `model ${message.model}`;
   }
@@ -66,6 +79,7 @@ function wrong(message) {
     for (const part of message.message?.content ?? []) {
       if (part.type !== "tool_use") continue;
       note({ tool: part.name, input: part.input });
+      if (isOwnTool(part.name)) continue;
       if (part.name !== "Bash" || !commands.includes(part.input.command)) return `the tool ${part.name}`;
     }
   }
