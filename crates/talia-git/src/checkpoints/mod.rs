@@ -788,6 +788,23 @@ impl GitDriver {
         }
     }
 
+    /// Names `commit`, a checkpoint that `checkpoint_ref` turned out to equal,
+    /// `checkpoint_ref` too: it keeps the time at which the folder was like
+    /// that. Not with submodules, which hold refs of the same name.
+    pub async fn reuse_checkpoint(
+        &self,
+        cwd: &Path,
+        checkpoint_ref: &str,
+        commit: &str,
+    ) -> Result<()> {
+        if !self.list_submodules(cwd).await?.is_empty() {
+            return Ok(());
+        }
+        let update = args([DURABLE_WRITE, &["update-ref", checkpoint_ref, commit]]);
+        self.git(CAPTURE, cwd, update).await?;
+        Ok(())
+    }
+
     /// Deletes checkpoint refs here and in submodules.
     pub fn delete_checkpoint_refs<'a>(&'a self, cwd: &'a Path, refs: &'a [String]) -> Unit<'a> {
         Box::pin(async move {

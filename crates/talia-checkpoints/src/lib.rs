@@ -15,6 +15,8 @@ mod diff;
 mod isolation;
 mod records;
 mod refresh;
+mod repositories;
+mod repository_diffs;
 mod request;
 mod restore;
 mod rewind;
@@ -29,7 +31,7 @@ use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     BaselineInput, Cause, CheckpointScopes, DelegationHooks, Dispatcher, Env, EventSink,
     ImportedWork, OrchestrationRegistry, PolicyResolver, ProjectFolders, Reads, RootScopeInput,
-    Sessions, ThreadShells, VcsStatusRefresh,
+    Sessions, ThreadRepositories, ThreadShells, VcsStatusRefresh,
 };
 use talia_model::CheckpointScope;
 use talia_provider::AdapterCatalog;
@@ -63,6 +65,7 @@ impl SharedCheckpoints {
         options: Need<ServerOptions>,
         env: Need<Env>,
         imported: Want<dyn ImportedWork>,
+        repositories: Want<dyn ThreadRepositories>,
     ) -> Self {
         Self(LazyLock::new(Box::new(move || {
             let env = env.get();
@@ -73,6 +76,7 @@ impl SharedCheckpoints {
             let git = GitDriver::new(settings, Arc::clone(&env.uuids));
             Checkpoints::new(git.with_clock(Arc::clone(&env.clock)), env.as_ref().clone())
                 .with_imported(imported.get().cloned())
+                .with_repositories(repositories.get().cloned())
         })))
     }
 
@@ -132,6 +136,7 @@ impl Feature for CheckpointsFeature {
             options,
             services.env.clone(),
             app.wants::<dyn ImportedWork>(),
+            app.wants::<dyn ThreadRepositories>(),
         ));
         app.provides::<dyn CheckpointScopes>(checkpoints.clone());
         let diffs = Diffs::new(services.reads.clone(), checkpoints.clone());

@@ -93,13 +93,11 @@ impl Services {
             let task = task.as_ref()?;
             let recorded = task.repositories.iter();
             let recorded = recorded.into_iter().find(|it| it.worktree_path == path);
-            recorded
-                .map(|it| it.repository_path.clone())
-                .or_else(|| {
-                    let below = Path::new(path).strip_prefix(&task.root).ok()?;
-                    let source = Path::new(&task.anchor).join(below);
-                    Some(source.to_string_lossy().into_owned())
-                })
+            recorded.map(|it| it.repository_path.clone()).or_else(|| {
+                let below = Path::new(path).strip_prefix(&task.root).ok()?;
+                let source = Path::new(&task.anchor).join(below);
+                Some(source.to_string_lossy().into_owned())
+            })
         };
         let mut found: Vec<_> = folders
             .into_iter()

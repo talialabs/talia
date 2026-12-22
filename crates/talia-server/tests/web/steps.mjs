@@ -4383,12 +4383,42 @@ async function taskFolder(walk) {
   const branch = git(join(folder, "api"), "branch", "--show-current");
   assert.equal(git(join(folder, "web"), "branch", "--show-current"), branch, "one branch for both");
 
+  await repositoryChanges(walk, folder);
+
   await deleteThread(walk);
   await answerWorktreeToo(walk, /^(Confirm|Delete)/);
   await waitUntil(() => !existsSync(folder), "the worktrees are gone");
   for (const name of ["api", "web"]) {
     assert.equal(git(join(shop, name), "worktree", "list").includes(folder), false, "for git too");
   }
+}
+
+/** What a turn changed in the repositories of the thread's folder, each by its name. */
+async function repositoryChanges(walk, folder) {
+  const { page, settle, shoot } = walk;
+  // Work of one's own that no turn did is no change of the turn.
+  writeFileSync(join(folder, "web", "mine.txt"), "my own words\n");
+  await send(page, "PARITY WRITE in api a file");
+  await said(page, "Wrote parity.txt.").waitFor();
+  await settle();
+  assert.equal(readFileSync(join(folder, "api", "parity.txt"), "utf8"), "parity\n", "the agent wrote in the repository");
+  await page.getByRole("button", { name: /^Worked for/ }).last().click();
+  await page.getByRole("button", { name: "Changed 1 file" }).click();
+  await page.getByRole("button", { name: "Open diff" }).click();
+  const panel = page.getByRole("region", { name: "Workspace panel" });
+  await panel.getByText("Tool call").click();
+  await page.getByRole("menuitemradio", { name: "Latest turn" }).click();
+  await panel.getByRole("button", { name: /^Repository: / }).click();
+  await page.getByRole("menuitemradio", { name: /^api\b/ }).waitFor();
+  assert.equal(await page.getByRole("menuitemradio", { name: /^web\b/ }).count(), 0, "the other has no change of the turn");
+  await page.keyboard.press("Escape");
+  const file = panel.getByText("parity.txt", { exact: true }).first();
+  await file.waitFor();
+  await file.click();
+  await panel.getByText(/^\s*parity\s*$/).first().waitFor();
+  await settle(800);
+  await shoot("task-folder-changes");
+  await LOOKS[walk.look].closePanel(page);
 }
 
 /** A local page that says to its server what is done to it. */

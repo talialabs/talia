@@ -25,6 +25,7 @@ use talia_rules::latest_provider_turn_for_attempt;
 use tokio_util::sync::CancellationToken;
 
 use crate::isolation::Isolation;
+use crate::repositories::Whereabouts;
 use crate::request::{SHARED_WORKSPACE, can_go_back_to};
 use crate::restore::{RestoreError, RestoreFailure};
 use crate::rewind::{
@@ -130,6 +131,14 @@ struct Checked<'a> {
     checkpoint: &'a Checkpoint,
     scope: &'a CheckpointScope,
     target: RollbackTarget,
+}
+
+/// What the commit discarded.
+struct Gone {
+    thread: Thread,
+    checkpoints: Vec<Checkpoint>,
+    /// Of the runs.
+    ordinals: Vec<u64>,
 }
 
 impl RollbackEffect {
@@ -314,12 +323,12 @@ impl RollbackEffect {
             checkpoints.restore(scope, checkpoint).await?;
         }
         let commit = self.commit(thread_id, target, before, after, checkpoint, cancelled);
-        let Some(stale) = commit.await? else {
+        let Some(gone) = commit.await? else {
             return Ok(());
         };
         // After the commit: a capture can hold the folder's lock for long. Before
         // the effect ends, so that the next turn's baseline comes after it.
-        let stale: Vec<_> = { stale.into_iter() }
+        let stale: Vec<_> = { gone.checkpoints.into_iter() }
             .filter(|it| it.scope_id == scope.id && it.status != Status::Missing)
             .collect();
         if !stale.is_empty()
@@ -331,12 +340,15 @@ impl RollbackEffect {
                 "a rewind kept the refs of discarded checkpoints"
             );
         }
+        let thread = Whereabouts::of(&gone.thread);
+        let discard = checkpoints.discard_repository_snapshots(scope, thread, &gone.ordinals);
+        discard.await;
         Ok(())
     }
 
     /// Records what is gone. A capture can commit during the work above, so the
-    /// thread is read again under its lock. Gives the discarded checkpoints;
-    /// `None` when the thread was deleted meanwhile.
+    /// thread is read again under its lock. `None` when the
+    /// thread was deleted meanwhile.
     async fn commit(
         &self,
         thread_id: &ThreadId,
@@ -345,7 +357,7 @@ impl RollbackEffect {
         after: ProviderThread,
         checkpoint: &Checkpoint,
         cancelled: &CancellationToken,
-    ) -> Result<Option<Vec<Checkpoint>>, RollbackError> {
+    ) -> Result<Option<Gone>, RollbackError> {
         let _lock = self.services.dispatcher.get().lock_thread(thread_id).await;
         if cancelled.is_cancelled() {
             return Err(RollbackError::Cancelled);
@@ -359,7 +371,11 @@ impl RollbackEffect {
             return Err(RollbackError::ProviderChanged);
         }
         let env = self.services.env.get();
-        let stale = fresh.stale.clone();
+        let gone = Gone {
+            thread: fresh.thread.clone(),
+            checkpoints: fresh.stale.clone(),
+            ordinals: fresh.runs.iter().map(|run| run.ordinal).collect(),
+        };
         let drafts = events(fresh, before, after, checkpoint, env.now());
         let events = { drafts.into_iter() }.map(|draft| draft.with_id(env.event_id()));
         let write = Write {
@@ -367,7 +383,7 @@ impl RollbackEffect {
             ..Write::default()
         };
         self.services.sink.get().write(write).await?;
-        Ok(Some(stale))
+        Ok(Some(gone))
     }
 
     /// Tells the client that the last attempt failed.

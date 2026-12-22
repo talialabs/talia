@@ -20,7 +20,8 @@ use talia_contracts::ServerSettings;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
     BranchHead, BranchPullRequest, BranchPullRequests, Env, ImportedWork, SettingsReader,
-    ThreadFolders, ThreadRepositories, ThreadWorktrees, WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
+    ThreadFolders, ThreadRepositories, ThreadWorktrees, WorktreeCleanup, WorktreeLaunches,
+    WorktreeRestore,
 };
 use talia_model::ThreadId;
 use talia_prims::clock::Sleep;

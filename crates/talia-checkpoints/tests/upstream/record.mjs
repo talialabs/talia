@@ -135,8 +135,73 @@ function record(test) {
     Layer.provide(VcsDriverRegistry.layer.pipe(Layer.provide(layerVcsProcess))),
     Layer.provide(layerNode),
   );
+  let reached = test.reaches ?? {};
+  // `found` is the list as talia-vcs gives it: the folders, then the submodules.
+  const found = (list = []) =>
+    list.map((it) => ({
+      name: it.name,
+      path: NodePath.join(root, it.path),
+      isGitRepository: true,
+      ...(it.source === undefined ? {} : { repositoryPath: NodePath.join(root, it.source) }),
+    }));
+  const layerFolders = workspaceFoldersTestLayer({
+    forThread: () =>
+      reached === null
+        ? Effect.fail(new Error("the folders cannot be read"))
+        : Effect.succeed({ folders: found(reached.folders), extraRoots: [] }),
+    submodules: () => Effect.succeed(found(reached.submodules)),
+  });
+  const scopeIds = new Map();
+  // The ids and the refs of a repository's checkpoints depend on where it is.
+  const sources = new Set(
+    [test.reaches, ...test.steps.map((step) => step.reach)]
+      .flatMap((it) => [...(it?.folders ?? []), ...(it?.submodules ?? [])])
+      .map((it) => it.source ?? it.path),
+  );
+  const named = (text) => {
+    for (const source of sources) {
+      const id = scopeIds.get(source);
+      const digest = NodeCryptoModule.createHash("sha256").update(id).digest("hex").slice(0, 32);
+      text = text.replaceAll(Buffer.from(digest).toString("base64url"), `$KEY(${source})`);
+    }
+    const once = encodeURIComponent(root);
+    return text
+      .replaceAll(encodeURIComponent(once), "$TWICE")
+      .replaceAll(once, "$ONCE")
+      .replaceAll(root, "$ROOT");
+  };
+  /** Without the ids of checkpoint commits, which have the ref in their message. */
+  const comparable = (text) => {
+    const [head, ...sections] = `\n${named(text)}`.split("\n== ");
+    const at = sections.findIndex((it) => it.startsWith("refs\n"));
+    const refs = sections[at].split("\n").slice(1).toSorted();
+    const isCommit = (it) => it.startsWith("commit ");
+    let all = [
+      head,
+      ...sections.slice(0, at),
+      ["refs", ...refs].join("\n"),
+      ...sections.filter(isCommit).toSorted(),
+      ...sections.slice(at + 1).filter((it) => !isCommit(it)),
+    ].join("\n== ");
+    for (const line of refs) {
+      const [name, commit] = line.split(" ");
+      if (name.startsWith("refs/t3/")) all = all.replaceAll(commit, `<${name}>`);
+    }
+    return all;
+  };
+  const neighbours = () =>
+    test.reaches === undefined
+      ? {}
+      : {
+          repositories: Object.fromEntries(
+            [...found(reached?.folders), ...found(reached?.submodules)].map(({ path }) => [
+              path,
+              NodeFS.existsSync(path) ? comparable(sh([snapshot], path).stdout) : null,
+            ]),
+          ),
+        };
   const layerCheckpoints = CheckpointService.layer.pipe(
-    Layer.provide(Layer.mergeAll(IdAllocator.layer, layerStore, workspaceFoldersTestLayer())),
+    Layer.provide(Layer.mergeAll(IdAllocator.layer, layerStore, layerFolders)),
     Layer.provide(layerNode),
   );
   const layerPersistence = makePersistenceLayers().layerAll;
@@ -179,6 +244,12 @@ function record(test) {
   );
 
   const program = Effect.gen(function* () {
+    const allocator = yield* IdAllocator.IdAllocatorV2;
+    for (const source of sources) {
+      const name = `repository:${NodePath.join(root, source)}`;
+      const id = yield* allocator.allocate.checkpointScope({ threadId: THREAD, name });
+      scopeIds.set(source, id);
+    }
     const diffs = yield* CheckpointDiffQuery.CheckpointDiffQuery;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const checkpoints = yield* CheckpointService.CheckpointServiceV2;
@@ -261,7 +332,18 @@ function record(test) {
         ? [diffs.getFullThreadDiff, OrchestrationGetFullThreadDiffError, "full thread diff"]
         : [diffs.getTurnDiff, OrchestrationGetTurnDiffError, "turn diff"];
       return yield* call(input).pipe(
-        Effect.map((success) => ({ input, success: { ...success, diff: short(success.diff) } })),
+        Effect.map((success) => {
+          const { repositories: others } = success;
+          const repositories = others?.map((it) => ({ ...it, diff: short(it.diff) }));
+          return {
+            input,
+            success: {
+              ...success,
+              diff: short(success.diff),
+              ...(others === undefined ? {} : { repositories }),
+            },
+          };
+        }),
         Effect.catch((cause) =>
           Schema.encodeUnknownEffect(Schema.toCodecJson(Failure))(
             new Failure({ message: `Failed to load ${what}`, cause }),
@@ -281,6 +363,8 @@ function record(test) {
     for (const step of test.steps) {
       if (step.sh !== undefined) {
         must(step.sh, cwd);
+      } else if (step.reach !== undefined) {
+        reached = step.reach;
       } else if (step.remove !== undefined) {
         NodeFS.rmSync(NodePath.join(root, step.remove), { recursive: true });
       } else if (step.start !== undefined) {
@@ -294,7 +378,7 @@ function record(test) {
         const error = yield* checkpoints
           .captureBaseline(input)
           .pipe(Effect.match({ onFailure: describe, onSuccess: () => null }));
-        answers.push({ start: step.start, input: plain({ ...input, thread: undefined }), error, files: files() });
+        answers.push({ start: step.start, input: plain({ ...input, thread: undefined }), error, files: files(), ...neighbours() });
       } else if (step.end !== undefined) {
         const at = yield* now;
         yield* store(step.end, step.status ?? "completed", at);
@@ -353,6 +437,7 @@ function record(test) {
           error,
           committed,
           files: files(),
+          ...neighbours(),
         });
       } else if (step.restore !== undefined || step.deleteStale !== undefined) {
         const stored = yield* records;
@@ -368,7 +453,7 @@ function record(test) {
           Effect.match({ onFailure: messages, onSuccess: () => null }),
           test.waits ? Effect.raceFirst(ticking) : (it) => it,
         );
-        answers.push({ scope: plain(scope), checkpoints: chosen, error, files: files() });
+        answers.push({ scope: plain(scope), checkpoints: chosen, error, files: files(), ...neighbours() });
       } else if (step.diffs !== undefined) {
         const answered = [];
         for (const input of step.diffs) {
@@ -382,7 +467,7 @@ function record(test) {
 
   return Effect.runPromise(
     program.pipe(
-      Effect.provide(Layer.mergeAll(layerCapture, layerCheckpoints, layerDiffs, layerPersistence)),
+      Effect.provide(Layer.mergeAll(layerCapture, layerCheckpoints, layerDiffs, layerPersistence, IdAllocator.layer)),
       Effect.provide(
         ServerConfig.layerTest(repo, NodePath.join(root, "state")).pipe(Layer.provide(layerNode)),
       ),
@@ -392,7 +477,7 @@ function record(test) {
     ),
   ).then((answers) => {
     NodeFS.rmSync(root, { recursive: true, force: true });
-    return JSON.parse(JSON.stringify(answers).replaceAll(root, "$ROOT"));
+    return JSON.parse(named(JSON.stringify(answers)));
   });
 }
 

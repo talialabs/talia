@@ -7,8 +7,9 @@
 //   PARITY DEAF    say something, start a process outside its own group, then
 //                  answer nothing any more, neither Stop nor a signal
 //   PARITY TOOL    ask permission to run a command, then report the answer
-//   PARITY WRITE   write parity.txt in the working directory; with `PARITY
-//                  HOLD` as well, then wait to be interrupted
+//   PARITY WRITE   write parity.txt in the working directory, or in a folder
+//                  of it (`PARITY WRITE in <folder>`); with `PARITY HOLD` as
+//                  well, then wait to be interrupted
 //   PARITY PLAN    write a two-step to-do list
 //   PARITY LOG     run a command that prints a long log
 //   PARITY DELEGATE <task>  hand the task to a child thread with the server's
@@ -596,7 +597,8 @@ async function turn(prompt) {
     await finish(reply);
   } else if (word === "WRITE") {
     const id = nextId("toolu");
-    const input = { file_path: join(process.cwd(), "parity.txt"), content: "parity\n" };
+    const folder = /PARITY WRITE in ([\w-]+)/.exec(said)?.[1] ?? "";
+    const input = { file_path: join(process.cwd(), folder, "parity.txt"), content: "parity\n" };
     await say({ type: "tool_use", id, name: "Write", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
     writeFileSync(input.file_path, input.content);
     toolResult(id, "File created successfully", false);

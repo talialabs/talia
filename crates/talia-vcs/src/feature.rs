@@ -10,8 +10,8 @@ use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     BranchPullRequests, Cause, Dispatcher, Env, ImportedWork, ManagedCeiling, Reads,
     ScriptTerminals, SettingsReader, SettleScripts, ThreadFolders, ThreadRepositories,
-    ThreadWorktrees,
-    VcsStatusRefresh, WorkspaceHolds, WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
+    ThreadWorktrees, VcsStatusRefresh, WorkspaceHolds, WorktreeCleanup, WorktreeLaunches,
+    WorktreeRestore,
 };
 use talia_store::Store;
 

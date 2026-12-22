@@ -6,6 +6,7 @@ use std::path::Path;
 use anyhow::Result;
 use serde_json::{Value, json};
 use talia_model::ProjectId;
+use talia_store::Query as _;
 
 use crate::fixture::Server;
 
@@ -46,8 +47,7 @@ async fn are_those_of_upstream() -> Result<()> {
     let project = task["project"].as_str().expect("an id").to_owned();
     let anchor = at(&projects[&project]["root"]);
     let made = server.store.write(move |tx| {
-        talia_store::Query::run(
-            tx,
+        tx.run(
             "INSERT INTO task_folders (root, real_root, project_id, project_root, anchor,
                                        project_path, project_is_worktree, repositories_json)
              VALUES (?1, ?1, ?2, ?3, ?3, ?1, 0, ?4)",
