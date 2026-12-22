@@ -1,5 +1,0 @@
-#!/bin/sh
-# In front of the PATH of every server a test starts: whichever `codex` the
-# machine has is not run for the provider list.
-echo "no codex in tests" >&2
-exit 127

@@ -109,11 +109,11 @@ pub struct Server {
     database: Option<PathBuf>,
 }
 
-/// The machine's `PATH`, with a `codex` in front that only fails: the server
-/// asks each agent it finds for its account and models.
+/// The machine's `PATH`, with a `codex` and an `agy` in front that only fail:
+/// the server asks each agent it finds for its account and models.
 pub fn path() -> String {
     let real = std::env::var("PATH").unwrap_or_default();
-    format!("{}/tests/no-codex:{real}", env!("CARGO_MANIFEST_DIR"))
+    format!("{}/tests/no-agents:{real}", env!("CARGO_MANIFEST_DIR"))
 }
 
 pub fn command(home: &Home) -> Command {
