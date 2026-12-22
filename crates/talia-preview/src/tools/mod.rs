@@ -4,6 +4,7 @@
 
 mod act;
 pub mod broker;
+mod recording;
 mod snapshot;
 
 use async_trait::async_trait;
@@ -36,6 +37,8 @@ enum Which {
     Snapshot,
     WaitFor,
     Act,
+    RecordingStart,
+    RecordingStop,
     List,
     Close,
 }
@@ -66,6 +69,8 @@ pub(crate) fn register(app: &mut Registry, services: &Shared) {
         ("preview_dialog", Which::Dialog),
         ("preview_evaluate", Which::Evaluate),
         ("preview_act", Which::Act),
+        ("preview_recording_start", Which::RecordingStart),
+        ("preview_recording_stop", Which::RecordingStop),
         ("t3_preview_close", Which::Close),
     ] {
         add_acting_tool(app, name, tool(which));
@@ -247,6 +252,30 @@ impl Calling<'_> {
         Ok(result)
     }
 
+    async fn recording_stop(
+        &self,
+        mut input: Map<String, Value>,
+        tab_id: Option<String>,
+    ) -> Result<Value, ToolError> {
+        input.insert("transferToEnvironment".to_owned(), true.into());
+        let (saved, target) = self
+            .invoke(
+                Operation::RecordingStop,
+                input,
+                tab_id,
+                Some(recording::STOP_TIMEOUT_MS),
+            )
+            .await
+            .map_err(told)?;
+        let directory = self.services.state_dir.join("attachments");
+        let mut claimed =
+            recording::claim(&directory, &self.scope.thread_id, saved.clone()).await?;
+        if let Some(icon) = self.icon(Operation::RecordingStop, &saved, target).await {
+            claimed["toolIcon"] = icon;
+        }
+        Ok(claimed)
+    }
+
     async fn open(
         &self,
         mut input: Map<String, Value>,
@@ -415,6 +444,14 @@ impl Tool for PreviewTool {
                     .map_err(|problem| ToolError::orchestrator("invalid_request", problem))?;
                 calling.act(operation, input, tab_id).await?
             }
+            Which::RecordingStart => {
+                let mut started = calling
+                    .act(Operation::RecordingStart, input, tab_id)
+                    .await?;
+                started["maxSizeBytes"] = recording::MAX_BYTES.into();
+                started
+            }
+            Which::RecordingStop => calling.recording_stop(input, tab_id).await?,
             Which::List => calling.list(&input),
             Which::Close => calling.close(tab_id.unwrap_or_default()).await?,
         };

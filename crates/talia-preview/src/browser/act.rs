@@ -14,6 +14,7 @@ use talia_prims::timeout;
 
 use super::engine::Engine;
 use super::keys;
+use super::recording;
 use super::snapshot::iso;
 use super::tab::Tab;
 use crate::cdp::CdpError;
@@ -388,9 +389,13 @@ impl Tab {
         }
     }
 
-    /// Shows those who watch where the agent points.
+    /// Shows those who watch, and a recording, where the agent points.
     async fn show_pointer(&self, (x, y): (f64, f64), click: bool) {
-        if !self.viewers().iter().any(|viewer| viewer.watching()) {
+        let encoder = self
+            .recording()
+            .as_ref()
+            .map(|recording| recording.encoder.clone());
+        if encoder.is_none() && !self.viewers().iter().any(|viewer| viewer.watching()) {
             return;
         }
         let show = |phase: &str| {
@@ -398,9 +403,26 @@ impl Tab {
             self.broadcast(&json!({
                 "type": "pointer", "phase": phase, "x": x, "y": y, "sequence": sequence,
             }));
+            if let Some(encoder) = &encoder {
+                let clicked = phase == "click";
+                let expression = format!("__t3Recorder.cursor({x}, {y}, {clicked})");
+                // The answer says nothing.
+                drop(self.browser.connection.send(
+                    encoder,
+                    "Runtime.evaluate",
+                    json!({ "expression": expression }),
+                ));
+            }
         };
         show("move");
-        self.clock.sleep(CURSOR_MOVE).await;
+        // A recording acts once its cursor got there, so that the video and
+        // the page agree.
+        let glide = if encoder.is_some() {
+            recording::GLIDE
+        } else {
+            CURSOR_MOVE
+        };
+        self.clock.sleep(glide).await;
         if click {
             show("click");
             self.clock.sleep(CURSOR_CLICK_LEAD).await;

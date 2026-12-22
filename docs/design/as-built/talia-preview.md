@@ -60,4 +60,12 @@ Less than upstream:
 - The covering element is checked for in the main frame only.
 - A click or a key that opens a dialog returns at once; what was still held down then is not
   released.
-- Recordings (`preview_recording_start`, `_stop`), downloads and HTTP sign-in are not built.
+- Downloads and HTTP sign-in are not built.
+
+## Recordings
+
+`preview_recording_start` and `_stop` record as upstream does: the tab's screencast is painted into
+a page of its own, in a context of its own, whose `MediaRecorder` encodes it, with upstream's
+script (`data/recording_encoder.js`), so the agent's cursor and clicks are in the video. The video
+becomes the thread's attachment. Unlike upstream it always comes out of the encoder's page in
+pieces over the protocol, also when large, and a crashed encoder is noticed only at the stop.
