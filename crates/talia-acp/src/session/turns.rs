@@ -650,6 +650,7 @@ impl Shared {
             let boundary = self.adapter.flavor.steer_boundary();
             let mut turn = Turn::new(input.clone(), id.clone(), native.clone(), now, boundary);
             turn.cancel_check = self.adapter.flavor.cancel_check();
+            turn.pages = Some(Arc::clone(&self.adapter.host.mcp));
             turn.outgoing = prompt
                 .as_ref()
                 .map(|prompt| Value::Array(prompt.blocks.clone()));
