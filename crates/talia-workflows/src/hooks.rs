@@ -306,7 +306,10 @@ async fn received(
         parts.method,
         Method::GET | Method::POST | Method::PUT | Method::PATCH | Method::HEAD
     ) {
-        return StatusCode::NOT_FOUND.into_response();
+        // No body and, as upstream's, no length.
+        let nothing =
+            futures_util::stream::empty::<Result<axum::body::Bytes, std::convert::Infallible>>();
+        return (StatusCode::NOT_FOUND, Body::from_stream(nothing)).into_response();
     }
     if parts.method == Method::HEAD {
         let mut refused = error(
