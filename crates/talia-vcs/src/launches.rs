@@ -101,9 +101,11 @@ impl Services {
             .get()
             .ok_or_else(|| cause("no threads to read"))?;
         let found = reads.find_thread(thread).await.map_err(cause)?;
-        let origin = found
-            .as_ref()
-            .and_then(|thread| thread.link_origin.as_ref());
+        // Without its row, what link it came over is not known.
+        let Some(found) = found else {
+            return Ok(false);
+        };
+        let origin = found.link_origin.as_ref();
         if origin.and_then(Option::as_ref).is_some_and(is_fenced) {
             return Ok(false);
         }

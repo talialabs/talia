@@ -26,11 +26,16 @@ use crate::task_losses::{CHECK_OUT, lay_out_for, repository};
 pub(crate) struct Agent {
     refuses: Arc<AtomicBool>,
     pub demoted: Arc<AtomicBool>,
+    /// The thread has no row.
+    pub missing: Arc<AtomicBool>,
 }
 
 #[async_trait]
 impl Reads for Agent {
     async fn find_thread(&self, thread_id: &ThreadId) -> Result<Option<Thread>, ReadError> {
+        if self.missing.load(Ordering::Relaxed) {
+            return Ok(None);
+        }
         let now = "2026-01-01T00:00:00.000Z";
         let mode = match self.demoted.load(Ordering::Relaxed) {
             true => "approval-required",

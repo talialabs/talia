@@ -593,3 +593,165 @@ async fn a_launch_that_is_taken_back_keeps_the_users_branch_of_its_later_name() 
     server.sh("git -C shop/lib rev-parse -q --verify mine >/dev/null")?;
     Ok(())
 }
+
+/// A command that waits until the test says to go on.
+const WAIT: &str = "echo > \"$T3_PROJECT_ROOT/../started\"; \
+    read line < \"$T3_PROJECT_ROOT/../go\"";
+
+/// A launch whose folder the project's command made, with `remove` to take it
+/// down.
+async fn laid_out(
+    agent: &Agent,
+    remove: &str,
+) -> Result<(Server, Arc<dyn WorktreeAttempt>, String)> {
+    let server = Server::beside(json!({}), &[], &[agent]).await?;
+    repository(&server, "shop")?;
+    repository(&server, "shop/api")?;
+    server.project(PROJECT, "shop", &json!([])).await?;
+    let project = format!("{}/shop", server.root);
+    lay_out(
+        &server,
+        &project,
+        &[("create", CHECK_OUT), ("remove", remove)],
+    )
+    .await?;
+    pipes(&server)?;
+    let attempt = launch(&server, wanted("third"))?;
+    let made = attempt.create().await;
+    let made = made.map_err(|it| anyhow::anyhow!("{it}"))?;
+    Ok((server, attempt, made.path))
+}
+
+#[tokio::test]
+async fn a_thread_that_comes_while_the_remove_command_runs_keeps_the_folder() -> Result<()> {
+    let (server, attempt, made) = laid_out(&Agent::default(), WAIT).await?;
+    let meanwhile = async {
+        started(&server).await?;
+        add_thread(&server.store, "thread:other", PROJECT, Some(&made), "idle").await?;
+        go_on(&server).await
+    };
+    let (removed, released) = tokio::join!(attempt.discard(), meanwhile);
+    released?;
+    assert!(!removed);
+    assert!(Path::new(&made).join("api/.git").is_file());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_thread_that_comes_while_the_remove_command_waits_leaves_it_out() -> Result<()> {
+    let command = format!("{WAIT_ONCE}; {CHECK_OUT}");
+    let agent = Agent::default();
+    let server = &Server::beside(json!({}), &[], &[&agent]).await?;
+    repository(server, "shop")?;
+    repository(server, "shop/api")?;
+    server.project(PROJECT, "shop", &json!([])).await?;
+    let project = format!("{}/shop", server.root);
+    lay_out(
+        server,
+        &project,
+        &[("create", &command), ("remove", "true")],
+    )
+    .await?;
+    let attempt = launch(server, wanted("third"))?;
+    let made = attempt.create().await;
+    let made = made.map_err(|it| anyhow::anyhow!("{it}"))?.path;
+    // From here on a creation holds the turn until it is let go.
+    pipes(server)?;
+
+    let meanwhile = async {
+        started(server).await?;
+        let join = async {
+            let_the_others_wait(server).await?;
+            add_thread(&server.store, "thread:other", PROJECT, Some(&made), "idle").await?;
+            go_on(server).await
+        };
+        let (removed, joined) = tokio::join!(attempt.discard(), join);
+        joined?;
+        anyhow::Ok(removed)
+    };
+    let holder = server.call("vcs.createWorktree", create(&project, "second"));
+    let (second, removed) = tokio::join!(holder, meanwhile);
+    assert_eq!(second["_tag"], "Success", "{second}");
+    assert!(!removed?);
+    let ran = std::fs::read_to_string(Path::new(&server.root).join("ran"))?;
+    assert_eq!(ran, "create\ncreate\n");
+    assert!(Path::new(&made).join("api/.git").is_file());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_stop_leaves_a_folder_that_is_being_taken_down() -> Result<()> {
+    let (server, attempt, made) = laid_out(&Agent::default(), WAIT).await?;
+    let stop = async {
+        started(&server).await?;
+        for (_, hook) in &server.app.stop {
+            anyhow::ensure!(hook().await.is_ok(), "a stop hook failed");
+        }
+        anyhow::Ok(())
+    };
+    // The command never ends by itself.
+    let both = async { tokio::join!(attempt.discard(), stop) };
+    let (removed, stopped) = tokio::time::timeout(Duration::from_secs(20), both).await?;
+    stopped?;
+    assert!(!removed);
+    assert!(Path::new(&made).join("api/.git").is_file());
+    let payload = json!({ "worktreePath": made });
+    let recorded = server.call("workspace.taskFolder", payload).await;
+    let repositories = recorded["value"]["taskFolder"]["repositories"].to_string();
+    assert!(repositories.contains("/api"), "{recorded}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_thread_without_a_row_starts_none_of_the_projects_commands() -> Result<()> {
+    let agent = Agent::default();
+    agent.missing.store(true, Ordering::Relaxed);
+    let server = Server::beside(json!({}), &[], &[&agent]).await?;
+    repository(&server, "shop")?;
+    repository(&server, "shop/api")?;
+    server.project(PROJECT, "shop", &json!([])).await?;
+    let project = format!("{}/shop", server.root);
+    lay_out(&server, &project, &[("create", CHECK_OUT)]).await?;
+    let made = launch(&server, wanted("second"))?.create().await;
+    let refused = made.err().context("the command ran")?.to_string();
+    assert!(refused.contains("not permitted"), "{refused}");
+    assert!(!Path::new(&server.root).join("ran").exists());
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_users_own_worktree_that_is_away_stays_registered() -> Result<()> {
+    let shop = shop(false, &[]).await?;
+    let (server, made) = (&shop.server, &shop.made);
+    server.sh(&format!(
+        "git -C shop/api worktree add -q -b own ../../mine; mv mine away; rm -rf '{made}/api'"
+    ))?;
+    let removed = shop.remove().await;
+    assert_eq!(removed["_tag"], "Success", "{removed}");
+    let listed = server.output("git -C shop/api worktree list --porcelain")?;
+    assert!(listed.contains("/mine\n"), "{listed}");
+    assert!(!listed.contains(&format!("{made}/api")), "{listed}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_is_staged_of_a_repository_held_as_a_gitlink_keeps_the_checkout() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    repository(&server, "shop")?;
+    repository(&server, "shop/api")?;
+    server.sh("git -C shop add api 2>/dev/null; git -C shop commit -qm api")?;
+    server.project(PROJECT, "shop", &json!([])).await?;
+    let project = format!("{}/shop", server.root);
+    let made = server.call("vcs.createWorktree", create(&project, "task"));
+    let made = made_path(&made.await)?;
+    server.sh(&format!(
+        "git -C '{made}/api' commit -q --allow-empty -m more; git -C '{made}' add api"
+    ))?;
+
+    let payload = json!({ "cwd": project, "path": made, "force": true });
+    let removed = server.call("vcs.removeWorktree", payload).await;
+    assert_eq!(removed["_tag"], "Failure", "{removed}");
+    let staged = server.output(&format!("git -C '{made}' diff --cached --name-only"))?;
+    assert_eq!(staged, "api\n");
+    Ok(())
+}

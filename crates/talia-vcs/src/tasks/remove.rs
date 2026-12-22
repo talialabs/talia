@@ -217,7 +217,7 @@ async fn unregister_gone(git: &GitDriver, repository: &str, worktree: &str) {
     if !is_gone(worktree) {
         return;
     }
-    let args = ["worktree", "remove", "--force", "--", worktree];
+    let args = ["worktree", "remove", "--", worktree];
     let mut remove = Invoke::new("TaskFolders.discard", Path::new(repository), args);
     // Most are not registered.
     remove.allow_non_zero_exit = true;
@@ -340,24 +340,29 @@ impl Services {
     }
 
     /// The remove command of a folder that is taken back, if it may run now.
-    /// False when another thread came to use the folder while this waited.
+    /// False when the folder is to stay as it is, and recorded: another thread
+    /// came to use it, or the server stops.
     async fn run_discard_command(&self, folder: &Folder, branch: &str, asker: &Asker) -> bool {
         let Some(Cleared::Run(command)) = self.layout_command(folder, Kind::Remove, asker).await
         else {
             return true;
         };
-        let never = tokio_util::sync::CancellationToken::new();
-        let Some(turn) = self.layout_turn(&folder.project_root, &never).await else {
-            return true;
+        let Some(turn) = self.layout_turn(&folder.project_root, &self.stopping).await else {
+            return false;
         };
         let own = match asker {
             Asker::Thread { thread, .. } => Some(thread.as_str()),
             Asker::Request(_) => None,
         };
-        let users = threads_in(&self.store, &folder.root).await;
-        let alone = users.is_ok_and(|users| users.iter().all(|it| Some(it.as_str()) == own));
-        if !alone {
-            tracing::warn!(root = folder.root, "another thread uses the task folder");
+        let alone = async || {
+            let users = threads_in(&self.store, &folder.root).await;
+            let alone = users.is_ok_and(|users| users.iter().all(|it| Some(it.as_str()) == own));
+            if !alone {
+                tracing::warn!(root = folder.root, "another thread uses the task folder");
+            }
+            alone
+        };
+        if !alone().await {
             return false;
         }
         if let Err(reason) = self
@@ -370,6 +375,10 @@ impl Services {
                 "the layout remove command was left out"
             );
             return true;
+        }
+        // The turn may have come with the stop.
+        if self.stopping.is_cancelled() {
+            return false;
         }
         let repositories: Vec<String> = folder
             .repositories
@@ -385,17 +394,18 @@ impl Services {
                 branch,
                 base_branch: None,
                 repositories: &repositories,
-                cancel: &never,
+                cancel: &self.stopping,
             },
         );
         if let Err(error) = ran.await {
             tracing::warn!(%error, "the layout remove command failed");
         }
-        true
+        // The command can run for minutes: a thread may have come meanwhile.
+        !self.stopping.is_cancelled() && alone().await
     }
 
-    /// Why this checkout stays, or `None` when it is gone now. git is not
-    /// forced, so it looks once more right before it removes.
+    /// Why this checkout stays, or `None` when it is gone now. git is forced
+    /// only for the gitlinks of nested checkouts, and the check comes last.
     async fn remove_checked(
         &self,
         folder: &Folder,
@@ -408,10 +418,11 @@ impl Services {
         let real = real_location(Path::new(worktree)).await;
         let git = &self.workflow.git;
         let nested = gone_inside(folder, worktree);
+        let force = nested_gitlinks_only(git, &real, &nested).await;
+        // A forced git does not look at the files again.
         if let Some(reason) = reason_to_keep_beside(git, &real, true, &nested).await {
             return Some(reason);
         }
-        let force = nested_gitlinks_only(git, &real, &nested).await;
         let removed = git_remove(git, folder, repository, worktree, force).await;
         removed.err()
     }
@@ -463,10 +474,10 @@ impl Services {
                 kept.push((worktree, "holds a repository that was kept".to_owned()));
                 continue;
             }
-            if !Path::new(&worktree).exists() {
-                if let Err(error) = git.prune_worktrees(Path::new(&repository)).await {
-                    tracing::warn!(%error, repository, "could not prune worktrees");
-                }
+            if is_gone(&worktree) {
+                // Only this one: a prune would also drop the user's other
+                // worktrees that are out of reach for now.
+                unregister_gone(git, &repository, &worktree).await;
             } else if let Some(reason) = self.remove_checked(&folder, &repository, &worktree).await
             {
                 kept.push((worktree, reason));
