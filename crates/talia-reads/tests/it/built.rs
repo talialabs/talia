@@ -38,7 +38,7 @@ async fn no_read_answers_not_built() -> Result<()> {
     let message = MessageId::new("message:none")?;
 
     // Each method once, on an empty database: any answer but `NotBuilt` will do.
-    let answers: [(&str, Option<ReadError>); 22] = [
+    let answers: Vec<(&str, Option<ReadError>)> = vec![
         ("find_thread", reads.find_thread(&thread).await.err()),
         (
             "thread_records",

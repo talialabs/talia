@@ -86,7 +86,6 @@ pub struct Bench {
     pub store: Store,
     pub clock: ManualClock,
     pub reads: Arc<TestReads>,
-    pub env: Arc<Env>,
     _directory: TempDir,
 }
 
@@ -104,7 +103,7 @@ impl Bench {
         let reads = Arc::new(TestReads::default());
         let ports = Ports {
             store: Need::ready(Arc::new(store.clone())),
-            env: Need::ready(Arc::clone(&env)),
+            env: Need::ready(env),
             reads: Need::ready(Arc::clone(&reads) as Arc<dyn Reads>),
             worktrees: Want::absent(),
             ceiling: Want::absent(),
@@ -115,7 +114,6 @@ impl Bench {
             store,
             clock,
             reads,
-            env,
             _directory: directory,
         }
     }
