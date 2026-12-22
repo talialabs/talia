@@ -106,12 +106,20 @@ impl State {
             self.session_state(session, updates, out, now);
             return None;
         }
-        // The sessions of subagents report here too.
+        // The sessions of subagents report here too, and what they say and call
+        // is read in their threads.
         if !active {
-            if let Some(turn) = self.turn.as_mut()
-                && turn.has_subagent_session(session)
+            if self
+                .turn
+                .as_ref()
+                .is_some_and(|turn| turn.has_subagent_session(session))
             {
-                turn.held.heard = at;
+                self.with_turn(out, now, |_, turn, emit| {
+                    turn.held.heard = at;
+                    for update in updates {
+                        turn.subagent_update(emit, session, update);
+                    }
+                });
             }
             return None;
         }

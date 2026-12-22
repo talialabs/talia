@@ -47,6 +47,9 @@ impl Shared {
                 () = self.ended.cancelled() => {}
             }
         }
+        self.lock().events.abandon_starting(native);
+        self.while_open(|state| !state.events.is_abandoned(native))
+            .await;
         // Codex reports no end of a turn in a thread that is gone.
         self.update(|state, now| state.events.unloaded(&thread.id, native, now));
         Ok(())

@@ -831,6 +831,14 @@ pub struct World {
 
 pub struct Catalog(pub Arc<Adapter>);
 
+struct Settings(ServerSettings);
+
+impl SettingsReader for Settings {
+    fn current(&self) -> Arc<ServerSettings> {
+        Arc::new(self.0.clone())
+    }
+}
+
 #[async_trait]
 impl AdapterCatalog for Catalog {
     async fn get(&self, instance: &ProviderInstanceId) -> Option<Arc<dyn ProviderAdapter>> {
@@ -869,6 +877,32 @@ impl World {
 
     /// With another store than [`Store`], which is then unused.
     pub fn with(clock: ManualClock, sink: Arc<dyn EventSink>, reads: Arc<dyn Reads>) -> Self {
+        Self::built(clock, sink, reads, Want::absent())
+    }
+
+    /// Like [`World::new`], with these settings.
+    pub fn with_settings(settings: Value) -> Self {
+        let store: Arc<Store> = Arc::default();
+        let (sink, reads) = (Arc::clone(&store) as _, Arc::clone(&store) as _);
+        let settings = Want::ready(Arc::new(Settings(parsed(settings))) as _);
+        let world = Self {
+            store,
+            ..Self::built(ManualClock::at(0), sink, reads, settings)
+        };
+        for name in ["thread:1", "thread:2"] {
+            world
+                .store
+                .seed(event(name, "thread.created", &thread(name)));
+        }
+        world
+    }
+
+    fn built(
+        clock: ManualClock,
+        sink: Arc<dyn EventSink>,
+        reads: Arc<dyn Reads>,
+        settings: Want<dyn SettingsReader>,
+    ) -> Self {
         let commands = Arc::new(Commands::default());
         let session_events = Arc::new(SessionEvents::default());
         let adapter = Adapter::new(clock.clone());
@@ -885,7 +919,7 @@ impl World {
             sink: Need::ready(sink),
             reads: Need::ready(reads),
             dispatcher: Need::ready(Arc::clone(&commands) as _),
-            settings: Want::absent(),
+            settings,
             session_events: Want::ready(Arc::clone(&session_events) as _),
             command_output: Want::ready(Arc::clone(&command_output) as _),
             sign_ins: Want::ready(Arc::clone(&sign_ins) as _),

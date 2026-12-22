@@ -1,6 +1,7 @@
 //! An agent a person added, as an ACP agent (`makeAcpRegistryAdapter`).
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use async_trait::async_trait;
@@ -45,6 +46,9 @@ pub struct Registry {
     /// Where a registry agent comes from.
     pub agents: Arc<Shared>,
     pub clock: Arc<dyn Clock>,
+    /// The agent of the open session calls itself Hermes, which may run
+    /// through a wrapper.
+    pub hermes: AtomicBool,
 }
 
 /// What the user is told when the agent does not take a model
@@ -98,6 +102,23 @@ impl Flavor for Registry {
         true
     }
 
+    /// Hermes replies by itself when a command it left running ends, and `agy`
+    /// does the same (`enablePostSettleContinuation`).
+    fn works_after_prompt(&self) -> bool {
+        let agy = self.instance.local_program().is_some_and(|program| {
+            let name = program.to_ascii_lowercase();
+            let endings = [".exe", ".cmd", ".bat"];
+            let stem = endings.iter().find_map(|end| name.strip_suffix(end));
+            matches!(stem.unwrap_or(&name), "agy" | "antigravity")
+        });
+        agy || self.hermes.load(Ordering::Relaxed)
+    }
+
+    /// Of the sessions whose commands list it.
+    fn compacts_by_command(&self) -> bool {
+        true
+    }
+
     fn mcp_over_http(&self) -> bool {
         self.instance.wants_http_mcp()
     }
@@ -125,6 +146,8 @@ impl Flavor for Registry {
     }
 
     fn opened(&self, runtime: &Runtime) {
+        let hermes = runtime.initialized()["agentInfo"]["name"] == "hermes-agent";
+        self.hermes.store(hermes, Ordering::Relaxed);
         if self.cache().heard_session(live::read(runtime)) {
             self.publish();
         }

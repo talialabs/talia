@@ -161,8 +161,6 @@ fn refuse_what_is_not_built(
         "Sending a guest's message"
     } else if value(&message.source_plan_ref).is_some() {
         "Implementing a plan"
-    } else if value(&message.idle_compaction) == Some(&IdleCompaction::BeforeCacheExpires) {
-        "Compacting an idle thread by itself"
     } else {
         return Ok(());
     };
@@ -355,6 +353,19 @@ impl Send<'_, '_> {
             self.cx.emit(EventDraft::new(thread_id, now, body));
             return Ok(());
         }
+        // The worker looked at an earlier state. What committed since (a
+        // snooze, a changed model, an expired cache, a new run or a delegated
+        // result) drops the `/compact` instead of being undone by it.
+        if value(&self.message.idle_compaction) == Some(&IdleCompaction::BeforeCacheExpires)
+            && !self.may_still_compact()
+        {
+            let now = self.cx.now();
+            let thread = self.records.thread.clone();
+            let thread_id = self.message.thread_id.clone();
+            let body = EventBody::ThreadMetadataUpdated(Box::new(thread));
+            self.cx.emit(EventDraft::new(thread_id, now, body));
+            return Ok(());
+        }
         let (thread, id) = (&self.records.thread, &self.message.thread_id);
         if thread.deleted_at.is_some() {
             return Err(self.fail(format!("Thread {id} is deleted.")));
@@ -439,6 +450,23 @@ impl Send<'_, '_> {
             force_restart: matches!(mode, DispatchMode::RestartActive(_)),
         };
         steer.dispatch().await
+    }
+
+    /// Whether the thread is still idle and its cache warm, for the server's
+    /// own `/compact`.
+    fn may_still_compact(&self) -> bool {
+        let records = &self.records;
+        let now = self.cx.env.now().epoch_millis();
+        let busy = records.runs.iter().any(|run| {
+            let waits_for_result = value(&run.delegated_completion).is_some_and(|owed| {
+                owed.disposition == Disposition::Open
+                    && owed.delivery.as_ref().is_some_and(|delivery| {
+                        !{ records.messages.iter() }.any(|sent| sent.id == delivery.message_id)
+                    })
+            });
+            run.status == RunStatus::Queued || rules::is_active_run(run) || waits_for_result
+        });
+        !busy && rules::idle_compaction_window(records, now).is_some()
     }
 
     /// The wake this message brings, which must still be the one that is out.

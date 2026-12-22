@@ -16,6 +16,7 @@ mod text;
 mod turn;
 mod turns;
 mod updates;
+mod words;
 
 use std::collections::HashMap;
 use std::path::PathBuf;

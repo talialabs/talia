@@ -93,6 +93,23 @@ enum Started<A> {
     },
 }
 
+/// `/compact`, alone (`isCompactionMessage`).
+fn is_compaction(message: &TurnMessage) -> bool {
+    talia_prims::js::trim(&message.text) == "/compact" && message.attachments.is_empty()
+}
+
+/// `/compact`, maybe with words on what to keep (`isCompactCommand`).
+fn is_compact_command(message: &TurnMessage) -> bool {
+    let text = talia_prims::js::trim(&message.text);
+    let after = text.strip_prefix("/compact");
+    let alone = |rest: &str| {
+        rest.chars()
+            .next()
+            .is_none_or(talia_prims::js::is_js_whitespace)
+    };
+    after.is_some_and(alone) && message.attachments.is_empty()
+}
+
 impl State {
     /// `finalizeTurn`
     /// `reportProviderRetry`
@@ -159,8 +176,17 @@ impl State {
         }
         turn.settle_steers(&mut emit, ending == Ending::Completed);
         turn.close_texts(&mut emit);
+        // Of an agent that told nothing of it itself.
+        let compacted = ending == Ending::Completed
+            && shared.adapter.flavor.compacts()
+            && is_compaction(&turn.input.message)
+            && turn.compacted(&mut emit);
         if ending == Ending::Completed {
             turn.mark_closing_replies(&mut emit);
+            // A summary does not hold the instructions.
+            if shared.adapter.flavor.compacts() && is_compact_command(&turn.input.message) {
+                self.told.remove(&turn.session);
+            }
         }
         // The row of a failed turn says itself what was tried.
         let settled = match ending {
@@ -182,7 +208,13 @@ impl State {
         );
         let thread = &turn.input.provider_thread;
         let run = turn.input.run_ordinal;
+        if compacted {
+            self.usage.remove(&turn.session);
+        }
         let mut changes = self.thread_state(&turn.session, thread);
+        if compacted {
+            changes["contextUsage"] = Value::Null;
+        }
         changes["status"] = json!("active");
         changes["lastRunOrdinal"] = json!(run);
         if thread.first_run_ordinal.is_none() {
@@ -564,6 +596,19 @@ impl Shared {
             })?;
         }
         let message = &input.message;
+        // Asked after the session is open: a reopened one lists its own.
+        if self.adapter.flavor.compacts_by_command() && is_compaction(message) {
+            let offered = match self.runtime() {
+                Some(runtime) => runtime.offers_command("compact").await,
+                None => false,
+            };
+            if !offered {
+                return Err(AdapterError::CompactionUnsupported {
+                    driver: self.adapter.driver.clone(),
+                    thread: input.provider_thread.id.clone(),
+                });
+            }
+        }
         let by_agent = message.created_by == "agent";
         let works = self.adapter.flavor.works_after_prompt();
         // The agent went on by itself: its turn takes what it said and sends
@@ -1377,6 +1422,7 @@ impl Shared {
             state.history.clear();
             state.names.scoped = true;
         }
+        self.adapter.flavor.opened(&runtime);
         let thread = self.thread(&forked, &input.target_thread)?;
         let changes = json!({
             "ownerNodeId": input.owner_node,

@@ -495,6 +495,16 @@ impl Inner {
             Some(sign_ins) => sign_ins.admit(&instance).map_err(refused)?,
             None => SignInPass::default(),
         };
+        // The Labs switch, read here as upstream's session manager reads it, so
+        // that every way of opening a session has it. Only Codex acts on it: it
+        // compacts beside its turn by itself. The others would need a copy of
+        // the session prepared for them, which is not built.
+        let mut input = input;
+        if adapter.driver().as_str() == "codex" {
+            let settings = self.deps.settings.get();
+            input.background_compaction =
+                settings.is_some_and(|settings| settings.current().background_compaction_enabled);
+        }
         let thread_id = input.thread_id.clone();
         // The adapter may read the credential as soon as it opens.
         let opening = async {
