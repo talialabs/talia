@@ -2864,6 +2864,7 @@ dependencies = [
  "talia-contracts-rpc",
  "talia-engine",
  "talia-fold",
+ "talia-git",
  "talia-json",
  "talia-kernel",
  "talia-log",
@@ -2883,6 +2884,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "unicode-normalization",
+ "unicode-segmentation",
  "url",
 ]
 
