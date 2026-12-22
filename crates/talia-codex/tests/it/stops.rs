@@ -53,6 +53,20 @@ async fn runs_a_command(play: &mut Play, thread: &str, turn: &str, process: &str
 }
 
 #[tokio::test]
+async fn a_command_whose_end_codex_never_told_is_not_pending_work() {
+    let mut play = Play::new().await;
+    play.start("go", "root").await;
+    runs_a_command(&mut play, "native", "root", "7").await;
+    play.ends("native", "root", "completed", Value::Null).await;
+    assert!(play.runtime.has_background_work(None).await);
+    // Codex no longer lists the command and never said how it ended.
+    let listed = json!({ "data": [], "nextCursor": null });
+    soon(play.codex.takes("thread/backgroundTerminals/list", listed)).await;
+    settle().await;
+    assert!(!play.runtime.has_background_work(None).await);
+}
+
+#[tokio::test]
 async fn a_refused_interrupt_keeps_no_other_subagent_from_being_stopped() {
     let (mut play, turn) = at_work(&["a", "b"]).await;
     runs_a_command(&mut play, "b", "turn of b", "7").await;
