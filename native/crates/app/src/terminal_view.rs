@@ -307,6 +307,10 @@ pub fn toggle_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(main) = app.main_mut() else {
         return false;
     };
+    // The settings page is in front of the panel.
+    if main.settings_page().is_some() {
+        return false;
+    }
     if let Some(terminal) = main.toggle_terminal() {
         tx.focus(key(&terminal), false);
     }

@@ -4,7 +4,7 @@ use rune::{Key, KeyEvent, Tx};
 use talia_native_client::requests::{Decision, Reply};
 
 use crate::app::App;
-use crate::{ask, right_panel, terminal_view};
+use crate::{ask, composer, right_panel, terminal_view};
 
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if ask::key(app, event, tx)
@@ -25,6 +25,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         && let Some(main) = app.main_mut()
     {
         main.new_thread();
+        composer::focus(tx);
         return true;
     }
     // Only while nothing has the keyboard: in the field and on a button they mean something else.
@@ -39,6 +40,10 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(main) = app.main_mut() else {
         return false;
     };
+    // An approval behind the settings page is not answered by a key pressed on the page.
+    if main.settings_page().is_some() {
+        return false;
+    }
     let Some((request, decision)) = main
         .approvals()
         .find(|approval| approval.waiting.reply != Reply::Lost)
