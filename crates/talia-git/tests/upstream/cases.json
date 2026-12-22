@@ -3780,6 +3780,266 @@
    "cwd": "nowhere"
   },
   {
+   "name": "status_totals",
+   "setup": [
+    "git init -q --bare ../origin.git",
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "seq 1 50 > long.txt && echo same > same.txt && git add -A && git commit -qm long",
+    "git remote add origin ../origin.git",
+    "git push -q -u origin main",
+    "git remote set-head origin main",
+    "git checkout -q -b feature",
+    "printf 'f1\\nf2\\n' > f.txt && git rm -q dir/b.txt && git mv long.txt moved.txt && echo tail >> moved.txt && git add -A && git commit -qm one",
+    "git clone -q ../origin.git ../other && (cd ../other && echo up > up.txt && git add -A && git commit -qm upstream && git push -q)",
+    "git fetch -q"
+   ],
+   "steps": [
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {
+       "includeBranchChanges": true
+      }
+     }
+    },
+    {
+     "sh": [
+      "printf 'x\\ny\\n' >> a.txt && echo u > 'new file.txt' && mkdir u && echo 1 > u/1 && printf 'a\\n\\n' > u/2 && echo l > x.log"
+     ]
+    },
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {
+       "includeBranchChanges": true
+      }
+     }
+    },
+    {
+     "sh": [
+      "echo staged > staged.txt && git add staged.txt && git rm -q --cached a.txt"
+     ]
+    },
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {
+       "includeBranchChanges": true
+      }
+     }
+    },
+    {
+     "sh": [
+      "git add -A && git commit -qm two"
+     ]
+    },
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {
+       "includeBranchChanges": true
+      }
+     }
+    },
+    {
+     "sh": [
+      "git checkout -q main"
+     ]
+    },
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {
+       "includeBranchChanges": true
+      }
+     }
+    },
+    {
+     "sh": [
+      "echo here >> a.txt && git commit -qam here"
+     ]
+    },
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {
+       "includeBranchChanges": true
+      }
+     }
+    },
+    {
+     "sh": [
+      "git checkout -q --detach"
+     ]
+    },
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {
+       "includeBranchChanges": true
+      }
+     }
+    },
+    {
+     "sh": [
+      "echo more >> a.txt"
+     ]
+    },
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {
+       "includeBranchChanges": true
+      }
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    }
+   ]
+  },
+  {
+   "name": "status_totals_configured_base",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git checkout -q -b middle && echo m > m.txt && git add -A && git commit -qm middle",
+    "git checkout -q -b top && echo t > t.txt && git add -A && git commit -qm top"
+   ],
+   "steps": [
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {
+       "includeBranchChanges": true
+      }
+     }
+    },
+    {
+     "sh": [
+      "git config branch.top.t3-merge-base middle"
+     ]
+    },
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {
+       "includeBranchChanges": true
+      }
+     }
+    },
+    {
+     "sh": [
+      "git config branch.top.gh-merge-base nowhere",
+      "git config --unset branch.top.t3-merge-base"
+     ]
+    },
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {
+       "includeBranchChanges": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "status_totals_unrelated",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git checkout -q --orphan alone && git add -A && git commit -qm alone && echo z > z.txt"
+   ],
+   "steps": [
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {
+       "includeBranchChanges": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "status_totals_unborn",
+   "setup": [
+    "git init -q",
+    "echo a > a.txt && git add a.txt",
+    "printf 'b\\nc\\n' > b.txt"
+   ],
+   "steps": [
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {
+       "includeBranchChanges": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "status_totals_many_roots",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "git checkout -q -b feature",
+    "for n in $(seq 1 130); do echo $n > r$n.txt; done"
+   ],
+   "steps": [
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {
+       "includeBranchChanges": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "status_totals_subdirectory",
+   "setup": [
+    "git init -q",
+    "printf 'one\\ntwo\\nthree\\n' > a.txt",
+    "mkdir dir && printf 'b\\n' > dir/b.txt",
+    "printf '*.log\\nignored/\\n' > .gitignore",
+    "git add -A && git commit -qm base",
+    "printf 'one\\nTWO\\nthree\\nfour\\n' > a.txt",
+    "rm dir/b.txt",
+    "printf 'new\\n' > new.txt",
+    "printf 'noise\\n' > debug.log",
+    "echo z > z.txt"
+   ],
+   "steps": [
+    {
+     "op": "statusDetailsLocal",
+     "input": {
+      "options": {
+       "includeBranchChanges": true
+      }
+     }
+    }
+   ],
+   "cwd": "repo/dir"
+  },
+  {
    "name": "list_refs",
    "setup": [
     "git init -q --bare ../origin.git",

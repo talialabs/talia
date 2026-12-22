@@ -4,6 +4,7 @@
 
 - `subscribeVcsStatus`, `subscribeVcsBranch`, `vcs.refreshStatus`, `vcs.refreshBranch`; the kernel's `VcsStatusRefresh` for `talia-checkpoints`.
 - `vcs.listRefs`, `switchRef`, `createRef`, `init`, `pull`, `createWorktree`, `removeWorktree`; `workspace.listFolders`, `workspace.scanFolders` (`scan.rs`; `tests/upstream/scan.sh` records upstream's answers for 14 folders).
+- A worktree's threads follow its branch (`broadcaster/sync.rs`, upstream's `WorktreeBranchSync.ts`): every branch a status read finds is recorded with `thread.metadata.update` on the threads of that folder. The cleanup does the same for a worktree it keeps because the branch moved (`storageCleanup.ts` `followBranch`). `tests/upstream/branch-sync.sh` records upstream's commands.
 - `orchestration.getWorktreeThreadIds` (`places.rs`): the threads of a worktree, archived ones too, so that the app asks "Delete the worktree too?" with the last one.
 - `launches.rs`: the kernel's `WorktreeLaunches` for `talia-launch`: `checkWorktreeBase`, and one attempt per launch (fetch, fallback base, branch, checkout, submodules, taking it back).
 - `setup.rs`: upstream's `WorktreeSetupTracker` behind `subscribeWorktreeSetup`, `worktreeSetup.cancel` and the kernel's `WorkspaceHolds`. A finished setup is kept for 30 s.
@@ -64,7 +65,7 @@ These refusals go out as `EnvironmentAuthorizationError`, not as `GitCommandErro
 - Task folders: a missing one is not made again, a thread is not handed off into one, the storage cleanup leaves them alone, checkpoints and diffs are of the thread's own folder only, repositories are checked out one after another (upstream does four at once), and repositories checked out later by hand are not added to what the agent is told (`checkedOutSince`).
 - A folder that was kept at removal has no later way out: its thread is gone and nothing lists it.
 - From the review of the task folders, not built: a gitlink without `.gitmodules` keeps the project checkout; discovery scans can overlap; a create command that failed, and a handoff that cannot move its thread, are rolled back without the remove command; two launches with one generated name do not become `-2`.
-- `threads.moveWorkspace`, `pr`, `branchChanges`.
+- `threads.moveWorkspace`, `pr`.
 
 ## Surprises
 
