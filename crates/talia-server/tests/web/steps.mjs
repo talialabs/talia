@@ -118,6 +118,9 @@ const LOOKS = {
     conversationTab: async () => {},
     showConversation: async () => {},
     showTerminal: async () => {},
+    /** What a draft says of its project. */
+    draftOf: (page, project) =>
+      page.getByRole("heading", { name: /^What should we build in/ }).getByRole("combobox", { name: project, exact: true }),
     /** The rows of a process in the diagnostics page's lists. */
     processRows: (page, pid) => page.getByRole("row").filter({ has: page.getByRole("cell", { name: pid, exact: true }) }),
     /** The palette's field. */
@@ -170,6 +173,8 @@ const LOOKS = {
     settingsShown: (page) => page.locator('[role="dialog"], [role="alertdialog"]'),
     /** The box for a comment on an issue opens from a button that floats over its page. */
     openIssueComment: (page) => page.getByRole("button", { name: "Add a comment" }).click(),
+    /** In the headline, which only a screen reader hears. */
+    draftOf: (page, project) => page.getByRole("heading", { name: `What should we build in ${project}?`, exact: true }),
     /** The process id is part of the name's cell. */
     processRows: (page, pid) =>
       page.getByRole("row").filter({ has: page.getByRole("cell", { name: new RegExp(`PID ${pid}$`) }) }),
@@ -477,11 +482,25 @@ async function longThread(walk) {
   await fresh.context().close();
 }
 
-/** Opens a new thread in the project, whatever is open now. */
-async function newThread({ page }) {
+/**
+ * Opens a new thread of Claude in the walk's own project, whatever is open now and
+ * whatever projects and agents the steps before left behind.
+ */
+async function newThread(walk) {
+  const { page, sandbox } = walk;
   await page.getByRole("navigation", { name: "Threads" }).getByRole("button", { name: "New thread" }).click();
-  await page.waitForURL(/\/draft\//);
+  // With more projects than one the button asks for one, or takes one by itself.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  if (!(await page.getByRole("option", { name: /^No project/ }).isVisible())) {
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("option", { name: /^New thread in\.\.\./ }).click();
+  }
+  await page.getByRole("option").filter({ has: page.getByText(sandbox.project, { exact: true }) }).click();
+  // The draft of that project, and no longer what was open.
+  await LOOKS[walk.look].draftOf(page, basename(sandbox.project)).waitFor();
   await composer(page).waitFor();
+  // A draft keeps the agent of the thread before it.
+  await pickAccount(walk, "Claude");
 }
 
 async function choose({ page }, access) {
@@ -1087,6 +1106,8 @@ function lastTurns(rows) {
 /** The threads of the steps before are the same after another restart, and go on. */
 async function restartAgain(walk) {
   const { page, settle, shoot, kept } = walk;
+  // A part of the walk (`--shard`) may have none of the steps that leave a thread.
+  if (kept.length === 0 && walk.sharded) return walk.detail("no step of this part left a thread");
   assert.ok(kept.length > 0, "a step before left a thread");
   await walk.restart();
   for (const { name, address, rows } of kept) {
@@ -1155,10 +1176,15 @@ async function branchOff(walk) {
   await remember(walk, "branched");
 }
 
+/** The composer's menu of agents and models, whichever it shows now. */
+async function modelMenu(page) {
+  await page.locator("[data-chat-provider-model-picker]").last().click();
+  return page.getByRole("dialog", { name: "Choose model" });
+}
+
 /** Codex and its first model, for a new thread. */
 async function pickCodex({ page, shoot }) {
-  await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
-  const picker = page.getByRole("dialog", { name: "Choose model" });
+  const picker = await modelMenu(page);
   await picker.getByRole("button", { name: "Codex", exact: true }).click();
   await shoot("codex-models");
   await picker.getByRole("option", { name: /^GPT Parity(?! Mini)/ }).first().click();
@@ -1213,6 +1239,7 @@ async function codex(walk) {
   await said(page, "Parity says good morning.").waitFor({ timeout: 30_000 });
 
   await newThread(walk);
+  await pickCodex(walk);
   await choose(walk, "Supervised");
   await send(page, "PARITY ASK first");
   const approve = page.getByRole("button", { name: /^(Approve|Allow)/ }).first();
@@ -1372,14 +1399,14 @@ async function openCode(walk) {
   writeFileSync(file, JSON.stringify(settings));
   await walk.restart();
   await page.goto(`${origin}/settings/providers`);
-  await page.getByRole("button", { name: "Select OpenCode", exact: true }).click();
-  await page.getByText("Authenticated · opencode").first().waitFor({ timeout: 30_000 });
+  await LOOKS[walk.look].chooseProvider(page, "OpenCode");
+  // The redesigned page says it without the label.
+  await page.getByText(/^Authenticated( · opencode)?|Authenticated Limited support/).first().waitFor({ timeout: 30_000 });
   await settle();
   await shoot("opencode-settings");
   await page.goto(origin);
   await newThread(walk);
-  await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
-  const picker = page.getByRole("dialog", { name: "Choose model" });
+  const picker = await modelMenu(page);
   await picker.getByRole("button", { name: "OpenCode", exact: true }).click();
   await picker.getByRole("option", { name: /^Claude Parity(?! Old)/ }).first().waitFor();
   await shoot("opencode-models");
@@ -1442,10 +1469,9 @@ async function addAccount(walk) {
   await settle();
 }
 
-/** Moves the open thread to the account of that name, keeping the model if it can. */
+/** Moves the open thread or draft to the account of that name, with that model. */
 async function pickAccount({ page }, account, model = /^Claude Opus 5\.5/) {
-  await page.getByRole("button", { name: /^Claude Opus/ }).last().click();
-  const picker = page.getByRole("dialog", { name: "Choose model" });
+  const picker = await modelMenu(page);
   await picker.getByRole("button", { name: account, exact: true }).click();
   await picker.getByRole("option", { name: model }).first().click();
   // The menu stays open for the options of the model.
@@ -1621,8 +1647,7 @@ async function accountThatCannotRun(walk) {
   await page.getByRole("button", { name: "Finish later" }).click();
   await page.goto(origin);
   await newThread(walk);
-  // Another step may have made Codex the first choice.
-  await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
+  await modelMenu(page);
   await settle();
   await shoot("account-that-cannot-run-picker");
 }
@@ -2560,9 +2585,7 @@ async function registryAgents(walk) {
 
     await page.goto(origin);
     await newThread(walk);
-    // Whichever agent the thread before this one had.
-    await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
-    const picker = page.getByRole("dialog", { name: "Choose model" });
+    const picker = await modelMenu(page);
     await picker.getByRole("button", { name: "Walk Agent", exact: true }).click();
     await picker.getByRole("option", { name: /^Default/ }).first().click();
     await page.keyboard.press("Escape");
@@ -2724,8 +2747,7 @@ async function kiro(walk) {
   await page.goto(origin);
   await newThread(walk);
   await choose(walk, "Supervised");
-  await page.getByRole("button", { name: /^(Claude|GPT|Gemini|Default)/ }).last().click();
-  const picker = page.getByRole("dialog", { name: "Choose model" });
+  const picker = await modelMenu(page);
   await picker.getByRole("button", { name: "Kiro", exact: true }).click();
   await picker.getByRole("option", { name: /^Claude Sonnet 5\.5/ }).first().click();
   await page.keyboard.press("Escape");
@@ -3102,6 +3124,16 @@ async function mergeRequest(walk) {
   }
 }
 
+/**
+ * The one call of this walk that may fail: the app asks about the requests that
+ * threads of earlier steps are linked to. This GitHub does not have `acme/walk`,
+ * and the GitLab project's remote is gone again (and talia reads no GitLab).
+ */
+const unreadable = ({ method, status, payload }) =>
+  status === "FAILS" &&
+  method === "pullRequests.detail" &&
+  [`github.com/acme/walk`, `gitlab.com/acme/group`].includes(`${payload.host}/${payload.repository}`);
+
 /** The pull requests page lists, opens and comments, and every call it makes is answered. */
 async function pullRequestsPage(walk) {
   const { page, origin, sandbox, settle, shoot } = walk;
@@ -3149,11 +3181,10 @@ async function pullRequestsPage(walk) {
     await settle();
     await shoot("pull-request-commented");
     assert.ok(fake.asked.includes("PullRequestCore"), "the pull request is read from GitHub");
-    // A thread of the step before is linked to a pull request that this GitHub does not have.
     const calls = walk.calls.list
       .filter(({ method, status }) => method.startsWith("pullRequests.") && (status === "FAILS" || status === "missing"))
-      .filter(({ payload }) => !JSON.stringify(payload).includes("acme/walk"))
-      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+      .filter((call) => !unreadable(call))
+      .map(({ method, status, payload, detail }) => `${status} ${method} ${payload.repository}#${payload.number} ${detail}`);
     assert.deepEqual(calls, [], "every call of the page is answered");
   } finally {
     fake.close();
@@ -3412,6 +3443,8 @@ async function pullRequestThreads(walk) {
     await LOOKS[walk.look].checkOut(page);
     await page.getByText("Checked out", { exact: true }).waitFor();
     await page.waitForURL(/\/draft\//);
+    await composer(page).waitFor();
+    await pickAccount(walk, "Claude");
     await shoot("pull-request-checked-out");
     const made = worktrees(walk).filter((folder) => !before.includes(folder));
     assert.equal(made.length, 1, "one worktree more");
@@ -4405,6 +4438,7 @@ async function taskFolder(walk) {
   await page.waitForURL(/\/draft\//);
   await composer(page).waitFor();
   await settle();
+  await pickAccount(walk, "Claude");
   await LOOKS[walk.look].chooseNewWorktree(page);
   await settle();
   await shoot("task-folder-new");
