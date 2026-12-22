@@ -4,6 +4,7 @@
 mod arguments;
 mod background;
 mod credentials;
+mod forge;
 mod gateway;
 mod html;
 mod linked;
