@@ -138,7 +138,11 @@ impl Wire<'_> {
     /// unauthenticated request (RFC 9728 §5.1). Only an address on the
     /// server's own origin is followed.
     async fn challenged(&self, resource: &Url) -> Body {
-        let plain = request(Method::GET, resource.as_str())?;
+        let mut plain = request(Method::GET, resource.as_str())?;
+        // As upstream's probe: a server may refuse to challenge a caller that
+        // asks for JSON only.
+        let any = HeaderValue::from_static("*/*");
+        plain.headers_mut().insert(ACCEPT, any);
         let answered = self.outbound.send(plain, self.clock);
         let response = timeout(&**self.clock, REQUEST_TIMEOUT, answered).await??;
         if response.status() != StatusCode::UNAUTHORIZED {
