@@ -399,6 +399,12 @@ async fn a_window_that_was_not_read_whole_is_read_again() -> Result<()> {
     for damaged in [false, true] {
         let server = Server::new()?;
         server.save_prices()?;
+        // One account, with all of its folders there: a folder that is missing
+        // is never read whole either.
+        let mut settings = server.recorded["settings"].clone();
+        settings["providerInstances"] =
+            json!({ "claudeAgent": server.recorded["accounts"]["claudeAgent"] });
+        server.set(settings)?;
         if damaged {
             write(
                 &server.root.join("home/.claude/projects/a/bad.jsonl.zst"),

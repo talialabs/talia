@@ -1192,7 +1192,7 @@ mod tests {
         let text = serde_json::json!({
             "version": CACHE_VERSION,
             "strings": ["a-model", "a-session"],
-            "databases": { root.join("gone.db"): {
+            "databases": { root.join("gone.db").to_string_lossy(): {
                 "f": "as it was",
                 "m": [],
                 "c": [[1500.25, 0, 1, 1, 0, 0, 1, 0, null, 0, 0, 0, []]],
