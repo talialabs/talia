@@ -7,6 +7,7 @@ mod delta;
 mod encode;
 mod http;
 mod input;
+mod projection;
 mod replay;
 mod subscribe;
 
@@ -16,6 +17,7 @@ use talia_kernel::EventSink;
 use talia_model::Event;
 use talia_store::Store;
 
+pub use projection::GetThreadProjection;
 pub use subscribe::ThreadStream;
 
 #[derive(Debug, thiserror::Error)]
@@ -71,6 +73,10 @@ impl Feature for ThreadStreamFeature {
             sink: app.needs::<dyn EventSink>(),
         };
         app.stream("orchestration.subscribeThread", handler);
+        let projection = projection::GetThreadProjection {
+            store: app.needs::<Store>(),
+        };
+        app.unary("orchestration.getThreadProjection", projection);
         http::register(app);
     }
 }

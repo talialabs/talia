@@ -1,8 +1,9 @@
-//! `subscribeThread` and the thread routes against what upstream's own send for
-//! the same database (`upstream/make-fixtures.mjs`,
-//! `upstream/make-http-fixtures.mjs`): equal values in equal key order.
+//! `subscribeThread`, `getThreadProjection` and the thread routes against what
+//! upstream's own send for the same database (the scripts in `upstream/`):
+//! equal values in equal key order.
 
 mod http;
+mod projection;
 mod support;
 
 use std::sync::Arc;
