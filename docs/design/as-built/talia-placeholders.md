@@ -23,7 +23,6 @@ previews takes it over.
 | `provider.install.subscribe` | T48 (sign-ins) | True for every account: nothing is being installed. |
 | `server.getTraceDiagnostics` | no task | Says that no trace files are written. |
 | `server.reclaimDatabaseSpace` | no task | Refuses with the reason. |
-| `server.searchAcpRegistry` | no task | Says that the registry is not built. |
 | `sourceControl.starred` | nobody | Untrue on purpose: "starred", so the app does not ask for a star upstream wants. |
 | `workspace.layoutCommands` | no task | Not for a `t3.json` with a `worktreeLayout`: its commands are neither shown for approval nor run. |
 | `workspace.taskFolder` | no task | The same project gets no task folder. A plain project's worktrees are right. |
