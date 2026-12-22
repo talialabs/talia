@@ -22,10 +22,9 @@ mod scopes;
 mod service;
 mod token;
 
-pub use control::{ListedSession, NewPairingLink, NewSession, PairingLink};
-pub use rows::{Client as ClientMetadata, DeviceType};
 pub use check::{Connection, SessionCheck, TicketUse};
 pub use command_sessions::{CommandError, CommandSession, CommandSessions, standard_client_scopes};
+pub use control::NewPairingLink;
 pub use feature::AuthFeature;
 pub use files::{FileError, environment_id};
 pub use links::{

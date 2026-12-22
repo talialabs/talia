@@ -7,8 +7,8 @@ use std::sync::Arc;
 use talia_cli::Around;
 use talia_prims::SystemRandom;
 
-use crate::{access, offline};
 use crate::options::Surroundings;
+use crate::{access, offline};
 
 /// Runs the command the words say.
 pub fn run(words: &[String]) -> ExitCode {

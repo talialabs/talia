@@ -41,7 +41,7 @@ impl FromSql for Method {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum DeviceType {
+pub(crate) enum DeviceType {
     Desktop,
     Mobile,
     Tablet,
@@ -72,7 +72,7 @@ impl FromSql for DeviceType {
 /// What a client told about itself (`AuthClientMetadata`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Client {
+pub(crate) struct Client {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

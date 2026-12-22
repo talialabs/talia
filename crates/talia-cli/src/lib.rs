@@ -2,7 +2,6 @@
 //! `cli/*.ts`). Each is a client of the running server with the rights of the
 //! user who owns its data, and no more; [`server`] says how it gets in.
 
-mod access_text;
 mod auth;
 mod browser;
 mod change;
@@ -103,7 +102,6 @@ pub async fn run(arguments: &[String], around: Around) -> u8 {
 
 async fn command(line: &Line, around: &Around) -> Result<(), Failure> {
     match line.path.first().copied() {
-        Some("auth") => auth::run(line, around).await,
         Some("pair") => pair::run(line, around).await,
         Some("thread") => thread::run(line, around).await,
         Some("project") => project::run(line, around).await,
