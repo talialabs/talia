@@ -287,6 +287,15 @@ pub fn subject(config: &Config, id: &str) -> Option<Subject> {
     })
 }
 
+impl Subject {
+    /// Whether the web app has an account section for this provider at all. A server that says
+    /// nothing about its setup offers no sign-in (talia sends an enabled Cursor like that).
+    #[must_use]
+    pub fn has_account(&self) -> bool {
+        self.can_authenticate == Some(true) || (self.driver == "acpRegistry" && self.installed)
+    }
+}
+
 /// The account of one provider as the section shows it: the configuration and the sign-in's state.
 pub struct Account<'a> {
     pub subject: &'a Subject,

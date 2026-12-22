@@ -61,8 +61,6 @@ pub struct App {
     clock: fn() -> Millis,
     /// The clipboard's picture, for a paste. Tests give their own.
     pub clipboard: fn() -> Option<Picture>,
-    /// Opens a sign-in page in the system's browser; false when it cannot. Tests give their own.
-    pub open_link: fn(&mut Tx, &str) -> bool,
     store: Store,
     waker: Option<Waker>,
 }
@@ -235,7 +233,6 @@ impl App {
         Self {
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
-            open_link: |tx, link| tx.open_url(link).is_ok(),
             looks: [Look::new(false), Look::new(true)],
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
@@ -385,6 +382,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     if let Some(main) = app.main_mut() {
         changed |= main.take_news(tx);
     }
+    changed |= crate::sign_in_view::open_waiting(app, tx);
     let now = (app.clock)();
     if let Some(main) = app.main_mut()
         && main.advance_at.is_some_and(|due| due <= now)

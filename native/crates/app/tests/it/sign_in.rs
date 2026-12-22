@@ -1,6 +1,5 @@
 //! Signing a provider in again.
 
-use std::cell::RefCell;
 use std::os::unix::fs::PermissionsExt as _;
 
 use rune::{Env, Runtime};
@@ -19,9 +18,7 @@ use crate::{FRAME, enter, scene, settle};
 /// A code as claude.ai would show one, invented.
 const CODE: &str = "invented-code#for-a-test";
 
-thread_local! {
-    static OPENED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
-}
+const LINK: &str = "https://claude.ai/oauth/authorize?invented=1";
 
 fn click(runtime: &mut Runtime<App>, key: &str) {
     runtime.click(key);
@@ -98,10 +95,6 @@ fn all_said(runtime: &Runtime<App>) -> String {
 #[test]
 fn the_notice_leads_to_a_sign_in_that_takes_the_code() {
     let mut runtime = scene("signed-out");
-    runtime.state.open_link = |_, link| {
-        OPENED.with(|opened| opened.borrow_mut().push(link.to_owned()));
-        true
-    };
     assert!(runtime.find("signed-out").is_some());
     click(&mut runtime, "signed-out-set-up");
     assert_eq!(main_of(&runtime).settings_page(), Some(Page::Providers));
@@ -119,15 +112,11 @@ fn the_notice_leads_to_a_sign_in_that_takes_the_code() {
         payload,
         json!({"instanceId": "claudeAgent", "callbackMode": "client"})
     );
+    told(&mut runtime, stream, waiting());
     answered(&mut runtime, number, waiting());
 
     click(&mut runtime, "sign-in-open");
-    OPENED.with(|opened| {
-        assert_eq!(
-            opened.borrow().as_slice(),
-            ["https://claude.ai/oauth/authorize?invented=1"]
-        );
-    });
+    assert_eq!(runtime.take_url_requests(), [LINK]);
     runtime.click("sign-in-code");
     enter(&mut runtime, CODE);
     settle(&mut runtime);
@@ -142,6 +131,7 @@ fn the_notice_leads_to_a_sign_in_that_takes_the_code() {
 
     let mut verifying = state("verifying");
     verifying["flowId"] = "flow-1".into();
+    told(&mut runtime, stream, verifying.clone());
     answered(&mut runtime, number, verifying);
     assert!(main_of(&runtime).sign_in_code().text.is_empty());
     assert!(runtime.find("sign-in-working").is_some());
@@ -190,6 +180,8 @@ fn an_attempt_is_cancelled_and_the_dialog_closes() {
         payload,
         json!({"instanceId": "claudeAgent", "flowId": "flow-1"})
     );
+    let stream = followed(&runtime, "claudeAgent");
+    told(&mut runtime, stream, state("cancelled"));
     answered(&mut runtime, number, state("cancelled"));
     assert!(runtime.find("sign-in").is_none());
     assert!(runtime.find("account-sign-in").is_some());
@@ -250,12 +242,188 @@ fn a_code_to_type_elsewhere_and_fields_to_fill_in() {
     }
     settle(&mut runtime);
     assert!(!all_said(&runtime).contains("sk-invented"));
-    click(&mut runtime, "sign-in-connect");
+    runtime.key(rune::KeyEvent::from(rune::Key::Enter));
+    settle(&mut runtime);
     let (_, payload) = asked(&runtime, "provider.auth.respond");
     assert_eq!(
         payload["response"],
         json!({"type": "credentials", "values": {"apiKey": "sk-invented"}})
     );
+}
+
+fn type_in(runtime: &mut Runtime<App>, key: &str, words: &str) {
+    runtime.click(key);
+    for letter in words.chars() {
+        runtime.key(rune::KeyEvent::from(rune::Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+/// The waiting attempt of the scene "sign-in", told over its stream.
+fn waiting_scene() -> (Runtime<App>, u64) {
+    let mut runtime = scene("sign-in");
+    let stream = followed(&runtime, "claudeAgent");
+    told(&mut runtime, stream, waiting());
+    (runtime, stream)
+}
+
+fn typed(runtime: &Runtime<App>) -> String {
+    main_of(runtime).sign_in_code().text.to_string()
+}
+
+#[test]
+fn a_change_of_account_that_did_not_happen_is_not_called_done() {
+    let mut runtime = scene("account");
+    let stream = followed(&runtime, "claudeAgent");
+    told(&mut runtime, stream, state("idle"));
+    click(&mut runtime, "account-sign-in");
+    told(&mut runtime, stream, waiting());
+    // The server came back without the attempt: the old account is still in use.
+    heard(
+        &mut runtime,
+        Event::Streamed {
+            number: stream,
+            news: News::Again,
+        },
+    );
+    told(&mut runtime, stream, state("idle"));
+    assert!(runtime.find("sign-in-done").is_none());
+    assert!(runtime.find("sign-in-start").is_some());
+    told(&mut runtime, stream, state("succeeded"));
+    assert!(runtime.find("sign-in-done").is_some());
+}
+
+#[test]
+fn a_late_answer_does_not_bring_an_ended_attempt_back() {
+    let (mut runtime, stream) = waiting_scene();
+    type_in(&mut runtime, "sign-in-code", CODE);
+    click(&mut runtime, "sign-in-continue");
+    let (number, _) = asked(&runtime, "provider.auth.complete");
+    let mut failed = state("failed");
+    failed["message"] = "Claude Code could not finish sign-in. Start sign-in again.".into();
+    told(&mut runtime, stream, failed);
+    let mut verifying = state("verifying");
+    verifying["flowId"] = "flow-1".into();
+    answered(&mut runtime, number, verifying);
+    assert!(runtime.find("sign-in-working").is_none());
+    assert!(runtime.find("sign-in-start").is_some());
+}
+
+#[test]
+fn a_refused_code_can_be_corrected() {
+    let (mut runtime, _) = waiting_scene();
+    type_in(&mut runtime, "sign-in-code", "wrong");
+    click(&mut runtime, "sign-in-continue");
+    let (number, _) = asked(&runtime, "provider.auth.complete");
+    let answer = Err(talia_native_client::Refusal {
+        tag: "ProviderSetupError".to_owned(),
+        text: "Paste the code that claude.ai shows, then try again.".to_owned(),
+    });
+    heard(&mut runtime, Event::Answered { number, answer });
+    assert!(all_said(&runtime).contains("Paste the code that claude.ai shows"));
+    assert_eq!(typed(&runtime), "wrong");
+    assert!(runtime.find("sign-in-continue").is_some());
+}
+
+#[test]
+fn a_connection_lost_in_the_middle_keeps_what_was_typed_for_the_same_attempt() {
+    let (mut runtime, stream) = waiting_scene();
+    type_in(&mut runtime, "sign-in-code", "half");
+    let again = Event::Streamed {
+        number: stream,
+        news: News::Again,
+    };
+    heard(&mut runtime, again);
+    assert!(runtime.find("sign-in-code").is_none());
+    told(&mut runtime, stream, waiting());
+    assert_eq!(typed(&runtime), "half");
+    // Another attempt, or none, has nothing to do with it.
+    told(&mut runtime, stream, state("idle"));
+    told(&mut runtime, stream, waiting());
+    assert_eq!(typed(&runtime), "");
+}
+
+#[test]
+fn another_provider_does_not_get_what_was_typed() {
+    let (mut runtime, _) = waiting_scene();
+    type_in(&mut runtime, "sign-in-code", CODE);
+    click(&mut runtime, "sign-in-close");
+    click(&mut runtime, "provider-codex");
+    assert!(typed(&runtime).is_empty());
+    click(&mut runtime, "provider-claudeAgent");
+    let stream = followed(&runtime, "claudeAgent");
+    told(&mut runtime, stream, waiting());
+    click(&mut runtime, "account-continue");
+    assert!(typed(&runtime).is_empty());
+    assert!(!actions(&runtime).iter().any(
+        |one| matches!(one, Action::Call { call, .. } if call.method == "provider.auth.complete")
+    ));
+}
+
+#[test]
+fn a_provider_without_a_way_to_sign_in_has_no_account() {
+    let mut runtime = scene("account");
+    // The scene's Codex says nothing about its setup, as talia sends an enabled Cursor.
+    click(&mut runtime, "provider-codex");
+    assert!(runtime.find("account").is_none());
+    click(&mut runtime, "provider-claudeAgent");
+    assert!(runtime.find("account").is_some());
+}
+
+#[test]
+fn a_provider_that_goes_takes_its_dialog_with_it() {
+    let (mut runtime, stream) = waiting_scene();
+    let mut without = config(false);
+    without["providers"]
+        .as_array_mut()
+        .expect("a list")
+        .remove(0);
+    runtime.update(|app, _| {
+        app.main_mut()
+            .expect("the main screen")
+            .set_config(&without)
+    });
+    settle(&mut runtime);
+    assert!(main_of(&runtime).sign_in_dialog().is_none());
+    assert!(unfollowed(&runtime, stream));
+    // It comes back and can be signed in.
+    configured(&mut runtime, false);
+    click(&mut runtime, "provider-claudeAgent");
+    let stream = followed(&runtime, "claudeAgent");
+    told(&mut runtime, stream, state("idle"));
+    click(&mut runtime, "account-sign-in");
+    assert!(runtime.find("sign-in-start").is_some());
+}
+
+#[test]
+fn a_page_that_asks_for_consent_opens_after_the_server_took_it() {
+    let (mut runtime, stream) = waiting_scene();
+    let mut consent = waiting();
+    consent["interaction"]["requiresConsent"] = true.into();
+    told(&mut runtime, stream, consent);
+    click(&mut runtime, "sign-in-open");
+    assert!(runtime.take_url_requests().is_empty());
+    let (number, payload) = asked(&runtime, "provider.auth.respond");
+    assert_eq!(
+        payload["response"],
+        json!({"type": "browser", "action": "accept"})
+    );
+    answered(&mut runtime, number, state("waiting"));
+    runtime.update(|app, tx| {
+        talia_native::app::poll(app, 0.0, tx);
+    });
+    settle(&mut runtime);
+    assert_eq!(runtime.take_url_requests(), [LINK]);
+}
+
+#[test]
+fn a_page_that_cannot_be_opened_is_said() {
+    let (mut runtime, stream) = waiting_scene();
+    let mut bad = waiting();
+    bad["interaction"]["url"] = "https://claude.ai/a page".into();
+    told(&mut runtime, stream, bad);
+    click(&mut runtime, "sign-in-open");
+    assert!(all_said(&runtime).contains("Could not open the sign-in page."));
 }
 
 /// A `claude` that signs in with an invented code and is the repository's scripted one otherwise.
@@ -309,10 +477,6 @@ fn a_real_server_signs_claude_in() {
     });
     let host = host_with(Store::in_home(&home.path().join("home")), now);
     let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
-    runtime.state.open_link = |_, link| {
-        OPENED.with(|opened| opened.borrow_mut().push(link.to_owned()));
-        true
-    };
     runtime.frame(FRAME);
     runtime.click("link");
     enter(&mut runtime, &link);
@@ -345,13 +509,8 @@ fn a_real_server_signs_claude_in() {
         runtime.find("sign-in-code").is_some()
     });
     runtime.click("sign-in-open");
-    // This app is on the server's own machine.
-    OPENED.with(|opened| {
-        assert_eq!(
-            opened.borrow().as_slice(),
-            ["https://claude.ai/oauth/authorize?invented=1"]
-        );
-    });
+    runtime.frame(FRAME);
+    assert_eq!(runtime.take_url_requests(), [LINK]);
     runtime.click("sign-in-code");
     enter(&mut runtime, CODE);
     until(&mut runtime, "the sign-in", |runtime| {

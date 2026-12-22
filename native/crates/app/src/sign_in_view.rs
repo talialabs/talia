@@ -60,7 +60,7 @@ fn framed(look: &Look) -> El {
 
 /// The "Account" card of one provider, with what can be done about its sign-in.
 pub fn account(look: &Look, main: &Main, id: &str) -> Option<El> {
-    let subject = main.sign_in_subject(id)?;
+    let subject = main.sign_in_subject(id).filter(Subject::has_account)?;
     let account = Account {
         subject: &subject,
         auth: main.auth(id),
@@ -149,20 +149,42 @@ fn open_button(key: &str, label: &str, look: &Look, link: String, off: bool) -> 
         .key(key.to_owned())
 }
 
-/// Opens the sign-in page, after telling the provider so if it asks for consent first.
+const NOT_OPENED: &str =
+    "Could not open the sign-in page. Copy the link and open it in your browser.";
+
+/// Opens the sign-in page. A provider that asks for consent first is told, and the page opens
+/// once the server has taken that.
 fn open(app: &mut App, tx: &mut Tx, link: &str) {
-    let opener = app.open_link;
     let Some(main) = app.main_mut() else { return };
     if !sign_in::is_web_address(link) {
         main.sign_in_failed_to("This sign-in link is not a web address, so it was not opened.");
-        return;
+    } else if main.sign_in_asks_consent() {
+        main.accept_sign_in_page(Some(link.to_owned()));
+    } else {
+        launch(app, tx, link);
     }
-    main.accept_sign_in_page();
-    if !opener(tx, link) {
-        main.sign_in_failed_to(
-            "Could not open the sign-in page. Copy the link and open it in your browser.",
-        );
+}
+
+/// Hands the page to the system and says so if that does not work. The link holds secrets of the
+/// attempt, so Rune keeps it out of its logs.
+fn launch(app: &mut App, tx: &mut Tx, link: &str) {
+    let asked = tx.open_url_redacted_then(link, |app: &mut App, result, _| {
+        if let (Err(_), Some(main)) = (result, app.main_mut()) {
+            main.sign_in_failed_to(NOT_OPENED);
+        }
+    });
+    if let (Err(_), Some(main)) = (asked, app.main_mut()) {
+        main.sign_in_failed_to(NOT_OPENED);
     }
+}
+
+/// Opens the page that waited for the server, if one does. True when it did something.
+pub(crate) fn open_waiting(app: &mut App, tx: &mut Tx) -> bool {
+    let Some(link) = app.main_mut().and_then(Main::take_page_to_open) else {
+        return false;
+    };
+    launch(app, tx, &link);
+    true
 }
 
 /// "Open browser" and "Copy link".
@@ -192,7 +214,7 @@ fn link_actions(look: &Look, main: &Main, link: &str, filled: bool) -> El {
                 .on_press(move |app: &mut App, tx: &mut Tx| {
                     tx.copy(copied.clone());
                     if let Some(main) = app.main_mut() {
-                        main.accept_sign_in_page();
+                        main.accept_sign_in_page(None);
                     }
                 })
                 .build(&look.kit)
@@ -295,6 +317,11 @@ fn credentials_step(
                 let input = input
                     .width(None)
                     .disabled(off)
+                    .on_submit(|app: &mut App, _: &mut Tx| {
+                        if let Some(main) = app.main_mut() {
+                            main.send_credentials();
+                        }
+                    })
                     .on_edit(move |app: &mut App| match &mut app.screen {
                         Screen::Main(main) => match main.sign_in_field_mut(index) {
                             Some(edit) => edit,
@@ -358,7 +385,7 @@ fn steps(look: &Look, main: &Main, layer: &mut Vec<El>, account: &Account<'_>) -
                     .child(words(
                         look,
                         "This sign-in needs a terminal, which this app does not have yet. \
-                         Finish it in the web app.",
+                         Cancel it and sign in from the web app.",
                     ))
                     .children(link.map(|link| link_actions(look, main, link, false))),
                 (Some(Step::Credentials { fields, .. }), _) => {

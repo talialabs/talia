@@ -47,6 +47,8 @@ pub struct State {
     /// The way to sign in that was chosen; none is the provider's default.
     method: Option<String>,
     methods_open: bool,
+    /// A page to open now that the server has taken the consent for it.
+    to_open: Option<String>,
     /// Notices put away.
     dismissed: HashSet<String>,
     /// The app runs on the server's machine.
@@ -118,9 +120,30 @@ impl State {
 impl Main {
     /// Follows the sign-in of the provider the window shows one for, if it shows one.
     pub(super) fn sync_sign_in(&mut self) {
+        // A provider that is gone takes its dialog and its question with it.
+        if self.server_config().loaded() {
+            let gone = |id: &str| self.sign_in_subject(id).is_none();
+            let dialog = self.sign_in.dialog.as_ref();
+            let dialog_gone = dialog.is_some_and(|dialog| gone(&dialog.instance));
+            let question_gone = self.sign_in.signing_out.as_deref().is_some_and(gone);
+            if dialog_gone {
+                self.sign_in.dialog = None;
+                self.sign_in.methods_open = false;
+                self.sign_in.to_open = None;
+            }
+            if question_gone {
+                self.sign_in.signing_out = None;
+            }
+        }
+        let has_account = |id: &String| {
+            self.sign_in_subject(id)
+                .is_some_and(|one| one.has_account())
+        };
         let wanted = match &self.sign_in.dialog {
             Some(dialog) => Some(dialog.instance.clone()),
-            None if self.settings_page() == Some(Page::Providers) => self.picked_provider(),
+            None if self.settings_page() == Some(Page::Providers) => {
+                self.picked_provider().filter(has_account)
+            }
             None => None,
         };
         let followed = self.sign_in.following.as_ref().map(|(id, _)| id.as_str());
@@ -161,6 +184,8 @@ impl Main {
             return;
         }
         match news {
+            // The same attempt may still run; what was typed for it stays until a state says
+            // otherwise.
             News::Again => {
                 self.sign_in.auth = None;
                 self.sign_in.lost = None;
@@ -265,19 +290,20 @@ impl Main {
         self.sign_in.methods_open = false;
     }
 
-    /// The signed-in mark: a failed or cancelled change of account leaves the old one, which is
-    /// no success.
+    /// The signed-in mark: a change of account that did not succeed leaves the old one.
     #[must_use]
     pub fn sign_in_done(&self, account: &Account<'_>) -> bool {
         let Some(dialog) = &self.sign_in.dialog else {
             return false;
         };
-        let ended_badly = account
+        // For a change of account, that somebody is signed in proves nothing: the old one may
+        // still be. The attempt that was watched has to have succeeded.
+        let succeeded = account
             .auth
-            .is_some_and(|auth| matches!(auth.phase, Phase::Failed | Phase::Cancelled));
+            .is_some_and(|auth| auth.phase == Phase::Succeeded);
         account.signed_in()
             && !account.active()
-            && (!dialog.change_account || (dialog.saw_active && !ended_badly))
+            && (!dialog.change_account || (dialog.saw_active && succeeded))
     }
 
     /// Opens the dialog for a provider. With one way to sign in, it starts at once.
@@ -301,6 +327,7 @@ impl Main {
     }
 
     pub fn close_sign_in(&mut self) {
+        self.sign_in.to_open = None;
         self.sign_in.dialog = None;
         self.sign_in.methods_open = false;
         self.sign_in.code = self.sign_in.empty_code();
@@ -310,7 +337,8 @@ impl Main {
         self.sync_sign_in();
     }
 
-    /// Sends one call about the sign-in. Its answer is the new state.
+    /// Sends one call about the sign-in. The state comes from the stream alone: an answer can
+    /// be older than what the stream has said since.
     fn about_sign_in(
         &mut self,
         method: &'static str,
@@ -329,12 +357,7 @@ impl Main {
         self.call(Call::change(method, payload), move |main, answer| {
             main.sign_in.pending = false;
             match answer {
-                Ok(state) => {
-                    if main.follows(&id) {
-                        main.sign_in.heard(Auth::read(&state));
-                    }
-                    then(main);
-                }
+                Ok(_) => then(main),
                 Err(refusal) => {
                     if main.follows(&id) {
                         let words = match refusal.text.as_str() {
@@ -362,7 +385,17 @@ impl Main {
         let Some((id, _)) = self.account_in_reach() else {
             return;
         };
-        let payload = sign_in::start(&id, self.sign_in.local, self.sign_in.method.as_deref());
+        // A way that was chosen and is no longer offered is not sent.
+        let offered = self
+            .sign_in
+            .auth
+            .as_ref()
+            .and_then(|auth| auth.methods.as_deref());
+        let method =
+            self.sign_in.method.as_deref().filter(|chosen| {
+                offered.is_some_and(|ways| ways.iter().any(|way| way.id == *chosen))
+            });
+        let payload = sign_in::start(&id, self.sign_in.local, method);
         self.about_sign_in(sign_in::START, payload, |_| {});
     }
 
@@ -410,25 +443,38 @@ impl Main {
         });
     }
 
-    /// The person opened or copied the link of a page that asks for consent first.
-    pub fn accept_sign_in_page(&mut self) {
+    /// The step that asks for consent before its page is used.
+    fn consent_step(&self) -> Option<&str> {
+        match self.sign_in.auth.as_ref()?.step.as_ref()? {
+            Step::Browser {
+                id, consent: true, ..
+            } => Some(id),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn sign_in_asks_consent(&self) -> bool {
+        self.consent_step().is_some()
+    }
+
+    /// Tells the provider that the person agrees; `link` is opened once the server has taken it.
+    pub fn accept_sign_in_page(&mut self, link: Option<String>) {
         let Some((id, flow)) = self.flow() else {
             return;
         };
-        let step = self
-            .sign_in
-            .auth
-            .as_ref()
-            .and_then(|auth| auth.step.as_ref());
-        if let Some(Step::Browser {
-            id: step,
-            consent: true,
-            ..
-        }) = step
-        {
-            let payload = sign_in::accept(&id, &flow, step);
-            self.about_sign_in(sign_in::RESPOND, payload, |_| {});
-        }
+        let Some(step) = self.consent_step() else {
+            return;
+        };
+        let payload = sign_in::accept(&id, &flow, step);
+        self.about_sign_in(sign_in::RESPOND, payload, |main| {
+            main.sign_in.to_open = link;
+        });
+    }
+
+    /// The page that waits to be opened.
+    pub(crate) fn take_page_to_open(&mut self) -> Option<String> {
+        self.sign_in.to_open.take()
     }
 
     pub fn sign_in_failed_to(&mut self, words: &str) {
