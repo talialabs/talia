@@ -71,10 +71,10 @@ impl Error {
 /// What assembling the features needs besides [`Core`].
 pub(crate) struct Assembled {
     pub app: App,
-    sessions: Arc<dyn SessionCheck>,
+    pub sessions: Arc<dyn SessionCheck>,
     /// None with a test session.
     pairing: Option<Arc<dyn StartupPairing>>,
-    public: Arc<dyn PublicHost>,
+    pub public: Arc<dyn PublicHost>,
 }
 
 /// Connects `features`. Fails with everything that is wrong at once.
