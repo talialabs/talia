@@ -111,7 +111,6 @@ fn is_compact_command(message: &TurnMessage) -> bool {
 }
 
 impl State {
-    /// `finalizeTurn`
     /// `reportProviderRetry`
     pub(super) fn retrying(
         &mut self,
@@ -141,6 +140,7 @@ impl State {
         });
     }
 
+    /// `finalizeTurn`
     pub(super) fn finish(
         &mut self,
         shared: &Shared,
