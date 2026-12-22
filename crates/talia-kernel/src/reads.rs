@@ -240,7 +240,8 @@ pub struct RoutableSubagent {
 
 #[derive(Clone, Debug, thiserror::Error)]
 pub enum ReadError {
-    #[error("Orchestration thread {0} was not found.")]
+    /// `ProjectionStoreThreadNotFoundError` (`ProjectionStore.ts:209-218`).
+    #[error("No orchestration projection exists for thread {0}.")]
     NotFound(ThreadId),
     #[error("Failed to read orchestration records.")]
     Failed { cause: Cause },
