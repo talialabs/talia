@@ -3,6 +3,9 @@
 
 use std::sync::Arc;
 
+use talia_kernel::RunningShell;
+use talia_model::ThreadId;
+
 use super::{Inner, Key, State, Terminals, is_running};
 use crate::process;
 use crate::subprocess::Processes;
@@ -131,6 +134,23 @@ impl Terminals {
             }
         }
         self.0.close_idle_locked(thread_id, None, None, true).await;
+    }
+
+    /// The shells that had a command running at the last look.
+    pub(crate) fn running_shells(&self) -> Vec<RunningShell> {
+        let state = self.0.state();
+        let busy = state
+            .sessions
+            .values()
+            .filter(|session| is_running(session) && session.running_subprocess);
+        busy.filter_map(|session| {
+            Some(RunningShell {
+                thread_id: ThreadId::new(session.thread_id.as_str()).ok()?,
+                terminal_id: session.terminal_id.clone(),
+                pid: u32::try_from(session.pid()?).ok()?,
+            })
+        })
+        .collect()
     }
 
     /// Whether a program runs that should keep the thread from being settled.

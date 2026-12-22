@@ -14,21 +14,8 @@ const expected = join(dirname(fileURLToPath(import.meta.url)), "expected");
 mkdirSync(expected, { recursive: true });
 
 const calls = {
-  "server.reportClientActivity": {
-    environmentId: "environment",
-    clientId: "client",
-    clientKind: "web",
-    visible: true,
-    focused: true,
-    recentlyInteracted: true,
-    appState: "active",
-    scopes: [],
-    ttlMs: 120000,
-    observedAt: "2026-01-02T03:04:05.000Z",
-  },
   "server.refreshProviders": { omitProviders: true },
   "server.getSettings": {},
-  "server.getProviderRuntimeModeLimits": { instanceId: "codex", cwd: "/usr/share" },
   "preview.reportProfiles": { profiles: [], defaultProfileId: "default", recordingFrameRate: 30 },
   "preview.list": { threadId: "thread:none" },
   "issueTrackers.list": {},
@@ -51,7 +38,6 @@ const streams = {
   subscribeAuthAccess: {},
   subscribeProjectClones: {},
   "orchestration.subscribePromptSuggestion": { threadId: "thread:none" },
-  subscribeDiscoveredLocalServers: {},
 };
 // The answer depends on the agent asked about.
 const agents = ["claudeAgent", "codex", "antigravity"];
@@ -106,7 +92,5 @@ await withUpstream(async ({ connect, scrub, sandbox }) => {
   ]) {
     answers.calls[tag] = { payload, exit: await client.call(tag, payload) };
   }
-  // Whatever runs on the recording machine stays out of the recording.
-  for (const item of answers.streams.subscribeDiscoveredLocalServers.items) item.servers = [];
   writeFileSync(join(expected, "answers.json"), `${JSON.stringify(scrub(answers), null, 1)}\n`);
 });

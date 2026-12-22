@@ -1213,13 +1213,10 @@ const UNANSWERED = {
   "provider.auth.subscribe": "no sign-in from here yet: idle, with no way to sign in",
   "provider.install.subscribe": "nothing is installed from here: idle",
   "server.getProcessResourceHistory": "its error field says that no history is recorded",
-  "server.getProviderRuntimeModeLimits": "no limits, so every permission level is offered",
   "server.getResourceTelemetryHistory": "empty, below the monitor's \"Unavailable\"",
   "server.getTraceDiagnostics": "its error field says that no trace files are written",
-  "server.reportClientActivity": "nothing reads it yet",
   "server.searchAcpRegistry": "its error says that the registry is not built",
   subscribeDeviceState: "device tools are not built; the page calls their version unknown",
-  subscribeDiscoveredLocalServers: "no local servers are looked for",
   subscribeProjectClones: "nothing is ever cloning",
   subscribeResourceTelemetry: "the monitor is \"Unavailable\", and the page says why",
 };
