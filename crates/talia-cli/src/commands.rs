@@ -42,10 +42,12 @@ const fn leaf(
 const THREAD: Positional = Positional {
     name: "thread",
     description: "Thread id.",
+    optional: false,
 };
 const MESSAGE: Positional = Positional {
     name: "message",
     description: "Message for the agent, or - to read it from stdin.",
+    optional: false,
 };
 const PROVIDER: Flag = Flag {
     name: "provider",
@@ -90,6 +92,7 @@ const THREAD_COMMANDS: &[Spec] = &[
             Positional {
                 name: "project",
                 description: "Project id or a path inside the project, such as .",
+                optional: false,
             },
             MESSAGE,
         ],
@@ -168,6 +171,7 @@ const THREAD_COMMANDS: &[Spec] = &[
 const PROJECT_IDENTIFIER: Positional = Positional {
     name: "project",
     description: "Project id or workspace root to remove.",
+    optional: false,
 };
 
 const PROJECT_COMMANDS: &[Spec] = &[
@@ -177,6 +181,7 @@ const PROJECT_COMMANDS: &[Spec] = &[
         &[Positional {
             name: "path",
             description: "Workspace root to add as a project.",
+            optional: false,
         }],
         &[
             BASE_DIR,
@@ -212,10 +217,12 @@ const PROJECT_COMMANDS: &[Spec] = &[
             Positional {
                 name: "project",
                 description: "Project id or workspace root to rename.",
+                optional: false,
             },
             Positional {
                 name: "title",
                 description: "New project title.",
+                optional: false,
             },
         ],
         &[BASE_DIR],
@@ -228,6 +235,7 @@ const BROWSER_COMMANDS: &[Spec] = &[leaf(
     &[Positional {
         name: "url",
         description: "The page to open.",
+        optional: false,
     }],
     &[BASE_DIR],
 )];

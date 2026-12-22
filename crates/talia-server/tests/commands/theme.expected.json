@@ -292,7 +292,7 @@
    "show"
   ],
   "code": 0,
-  "stdout": "Published themes: mine, night.\n\n",
+  "stdout": "Environment theme: not set.\n\nPublished themes: mine, night.\n\n",
   "stderr": ""
  },
  {
