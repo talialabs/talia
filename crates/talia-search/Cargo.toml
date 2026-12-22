@@ -11,6 +11,7 @@ license.workspace = true
 async-trait.workspace = true
 icu_normalizer.workspace = true
 icu_properties.workspace = true
+pulldown-cmark.workspace = true
 regress = { workspace = true, features = ["utf16"] }
 serde.workspace = true
 serde_json.workspace = true
@@ -20,7 +21,9 @@ talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
+talia-rules = { path = "../talia-rules" }
 talia-store = { path = "../talia-store" }
+talia-timeline = { path = "../talia-timeline" }
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
