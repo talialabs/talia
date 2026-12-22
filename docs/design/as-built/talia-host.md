@@ -18,9 +18,14 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
 - The trace section of the diagnostics page as a placeholder: what upstream says
   when it has no trace files, with talia's own reason in the error fields. The
   resource monitor and `server.signalProcess` are `talia-telemetry`'s.
+- `guestShare.create` answers as upstream without T3 Connect: `disabled` while
+  the Labs setting is off, else `connect_unavailable`.
+- `HostMachine`: how loaded the computer is, for `t3_environment_read`.
 
 ## Missing
 
+- Guest links, on purpose: they live on the host T3 Connect serves, which talia
+  does not have, so nothing of `apps/server/src/guest` is built.
 - Trace files, so the trace section is empty.
 - Linux only: elsewhere process diagnostics say so and host resources fail.
 - Only one disk is named.

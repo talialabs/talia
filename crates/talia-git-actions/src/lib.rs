@@ -6,6 +6,7 @@
 //! The git commands are in `talia-git`; this crate is the methods, their errors
 //! and which folders they may read.
 
+mod agent;
 mod change_request;
 mod checkout;
 mod errors;

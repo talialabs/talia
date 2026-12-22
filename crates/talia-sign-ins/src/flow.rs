@@ -194,6 +194,47 @@ pub trait SignIn: Send + Sync {
 /// Ends the sessions that run on the credentials that are about to change.
 pub type StopSessions = BoxFuture<'static, Result<(), Refused>>;
 
+/// What the calls of a client do to an instance's sign-in.
+#[async_trait]
+pub trait Controls: Send + Sync {
+    /// Whether credentials may just be changing.
+    fn is_changing(&self) -> bool;
+    /// Why a session cannot open meanwhile.
+    fn changing_words(&self) -> &'static str;
+    /// Ends when the credentials a session is opened with are given up.
+    fn access(&self) -> CancellationToken;
+    /// Every state from the present one on, as `client` may see them.
+    async fn subscribe(&self, client: &str) -> mpsc::UnboundedReceiver<Value>;
+    /// Starts an attempt, or shows a client the one it has running.
+    async fn start(
+        &self,
+        client: &str,
+        method: Option<String>,
+        callback_mode: Option<CallbackMode>,
+        stop: StopSessions,
+    ) -> Result<Value, Refused>;
+    /// Hands over what the person pasted.
+    async fn complete(&self, client: &str, id: &str, text: String) -> Result<Value, Refused>;
+    /// Hands over what the person entered for `interaction`. `given` is `None`
+    /// for an answer that no sign-in here asks for.
+    async fn respond(
+        &self,
+        client: &str,
+        id: &str,
+        interaction: &str,
+        given: Option<Given>,
+    ) -> Result<Value, Refused>;
+    /// Gives an attempt up and waits until nothing of it runs.
+    async fn cancel(&self, client: &str, id: &str) -> Result<Value, Refused>;
+    /// Gives up an attempt that runs, ends the sessions and signs out.
+    async fn logout(&self, stop: StopSessions) -> Result<Value, Refused>;
+    /// Another instance with the same credentials has changed them.
+    async fn invalidate(&self);
+    /// The instance is gone or its settings are others. Ends once nothing runs
+    /// any more that may change the credentials.
+    fn close(&self) -> BoxFuture<'static, ()>;
+}
+
 /// What the person gives back. No `Debug`, as it is not to be logged.
 pub enum Given {
     /// The address or code they pasted.
@@ -559,23 +600,49 @@ impl Flow {
         lock(&self.inner.shared)
     }
 
-    /// Whether credentials may just be changing.
-    pub fn is_changing(&self) -> bool {
-        self.shared().operation != Operation::Idle
-    }
-
-    /// Ends when the credentials a session is opened with are given up.
-    pub fn access(&self) -> CancellationToken {
-        self.shared().access.clone()
-    }
-
     fn state(&self) -> Value {
         let shared = self.shared();
         shared.wire(&shared.state)
     }
 
-    /// Every state from the present one on, as `client` may see them.
-    pub async fn subscribe(&self, client: &str) -> mpsc::UnboundedReceiver<Value> {
+    /// The attempt `id` if `client` started it and still has time.
+    fn attempt(&self, client: &str, id: &str) -> Result<Arc<Attempt>, Refused> {
+        let now = self.inner.env.clock.now_millis();
+        let shared = self.shared();
+        shared
+            .active
+            .as_ref()
+            .filter(|attempt| {
+                shared.operation == Operation::SigningIn
+                    && attempt.client == client
+                    && attempt.id == id
+                    && now < attempt.expires_at
+            })
+            .cloned()
+            .ok_or_else(|| {
+                refused(
+                    "respond",
+                    "This sign-in is no longer active in this client.",
+                )
+            })
+    }
+}
+
+#[async_trait]
+impl Controls for Flow {
+    fn is_changing(&self) -> bool {
+        self.shared().operation != Operation::Idle
+    }
+
+    fn changing_words(&self) -> &'static str {
+        "This provider's sign-in is changing. Try again after it finishes."
+    }
+
+    fn access(&self) -> CancellationToken {
+        self.shared().access.clone()
+    }
+
+    async fn subscribe(&self, client: &str) -> mpsc::UnboundedReceiver<Value> {
         self.inner.asked.cancelled().await;
         let (sender, receiver) = mpsc::unbounded_channel();
         let mut shared = self.shared();
@@ -587,8 +654,7 @@ impl Flow {
         receiver
     }
 
-    /// Starts an attempt, or shows a client the one it has running.
-    pub async fn start(
+    async fn start(
         &self,
         client: &str,
         method: Option<String>,
@@ -644,30 +710,7 @@ impl Flow {
         Ok(started)
     }
 
-    /// The attempt `id` if `client` started it and still has time.
-    fn attempt(&self, client: &str, id: &str) -> Result<Arc<Attempt>, Refused> {
-        let now = self.inner.env.clock.now_millis();
-        let shared = self.shared();
-        shared
-            .active
-            .as_ref()
-            .filter(|attempt| {
-                shared.operation == Operation::SigningIn
-                    && attempt.client == client
-                    && attempt.id == id
-                    && now < attempt.expires_at
-            })
-            .cloned()
-            .ok_or_else(|| {
-                refused(
-                    "respond",
-                    "This sign-in is no longer active in this client.",
-                )
-            })
-    }
-
-    /// Hands over what the person pasted.
-    pub async fn complete(&self, client: &str, id: &str, text: String) -> Result<Value, Refused> {
+    async fn complete(&self, client: &str, id: &str, text: String) -> Result<Value, Refused> {
         let _deciding = self.inner.deciding.lock().await;
         let attempt = self.attempt(client, id)?;
         let takes = {
@@ -684,9 +727,7 @@ impl Flow {
         Ok(self.state())
     }
 
-    /// Hands over what the person entered for `interaction`. `given` is `None`
-    /// for an answer that no sign-in here asks for.
-    pub async fn respond(
+    async fn respond(
         &self,
         client: &str,
         id: &str,
@@ -731,8 +772,7 @@ impl Flow {
         Ok(self.state())
     }
 
-    /// Gives an attempt up and waits until nothing of it runs.
-    pub async fn cancel(&self, client: &str, id: &str) -> Result<Value, Refused> {
+    async fn cancel(&self, client: &str, id: &str) -> Result<Value, Refused> {
         let attempt = {
             let _deciding = self.inner.deciding.lock().await;
             let attempt = self.attempt(client, id)?;
@@ -753,8 +793,7 @@ impl Flow {
         Ok(self.state())
     }
 
-    /// Gives up an attempt that runs, ends the sessions and signs out.
-    pub async fn logout(&self, stop: StopSessions) -> Result<Value, Refused> {
+    async fn logout(&self, stop: StopSessions) -> Result<Value, Refused> {
         let _change = self.inner.changes.token();
         let active = {
             let _deciding = self.inner.deciding.lock().await;
@@ -799,8 +838,7 @@ impl Flow {
         result.map(|_| wire)
     }
 
-    /// Another instance with the same credentials has changed them.
-    pub async fn invalidate(&self) {
+    async fn invalidate(&self) {
         let _deciding = self.inner.deciding.lock().await;
         let mut shared = self.shared();
         if shared.operation != Operation::Idle {
@@ -814,9 +852,7 @@ impl Flow {
         shared.set(state);
     }
 
-    /// The instance is gone or its settings are others. Ends once nothing runs
-    /// any more that may change the credentials.
-    pub fn close(&self) -> impl Future<Output = ()> + Send + use<> {
+    fn close(&self) -> BoxFuture<'static, ()> {
         let active = {
             let mut shared = self.shared();
             shared.operation = Operation::Closed;
@@ -827,7 +863,7 @@ impl Flow {
         }
         let changes = self.inner.changes.clone();
         changes.close();
-        async move { changes.wait().await }
+        Box::pin(async move { changes.wait().await })
     }
 }
 
@@ -843,7 +879,7 @@ async fn hand_over(
 }
 
 /// Epoch milliseconds as `Date.toISOString` writes them.
-fn iso(millis: i64) -> String {
+pub(crate) fn iso(millis: i64) -> String {
     talia_contracts::DateTimeUtc::from_epoch_millis(millis)
         .unwrap_or_default()
         .to_string()

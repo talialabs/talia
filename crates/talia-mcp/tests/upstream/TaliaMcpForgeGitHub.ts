@@ -365,6 +365,21 @@ export const answer = (request: Seen): Reply => {
         },
       });
     }
+    case "PullRequestSubject":
+      return graphql({
+        repository: { pullRequest: { id: "PR_1" } },
+        node: {
+          __typename: "PullRequestReviewThread",
+          id: "T_1",
+          threadPullRequest: { id: "PR_1" },
+        },
+      });
+    case "AddReviewThreadReply":
+      return graphql({ addPullRequestReviewThreadReply: { comment: { id: "C_1" } } });
+    case "ResolveReviewThread":
+      return graphql({ resolveReviewThread: { thread: { isResolved: true } } });
+    case "UnresolveReviewThread":
+      return graphql({ unresolveReviewThread: { thread: { isResolved: false } } });
     case "ConversationThreadComments":
       return graphql({
         repository: { pullRequest: { id: "PR_1" } },
@@ -377,6 +392,10 @@ export const answer = (request: Seen): Reply => {
     default:
       if (body?.query?.startsWith("mutation") && name !== null) {
         return graphql({ [name[0]!.toLowerCase() + name.slice(1)]: null });
+      }
+      // A label the repository does not let be added.
+      if (path.endsWith("/labels") && JSON.stringify(body).includes("missing")) {
+        return { status: 403, body: { message: "Forbidden" } };
       }
       if (path.startsWith("/repos/") && method !== "GET") {
         return { status: 201, body: { id: 5, node_id: "C_5", number: 7 } };

@@ -16,6 +16,7 @@ use talia_claude_cli::{Spawner, process_env};
 use talia_kernel::{TextGenerator, TextQuestion};
 use talia_prims::{Clock, clock};
 
+use crate::agents::Shared;
 use crate::flavor::DRIVER;
 use crate::launch;
 use crate::settings::Instance;
@@ -29,6 +30,8 @@ const FAILED: &str = "The ACP text generation request failed.";
 pub struct Writer {
     pub spawner: Arc<dyn Spawner>,
     pub clock: Arc<dyn Clock>,
+    /// Where a registry agent comes from.
+    pub agents: Arc<Shared>,
 }
 
 /// What the agent said, message by message: it can replace and clear one.
@@ -103,12 +106,14 @@ impl Writer {
                 .prefix("t3-acp-text-")
                 .tempdir()
                 .map_err(|error| error.to_string())?;
-            let command = launch::command(&instance, folder.path(), &[])?;
-            Ok::<_, String>((instance, folder, command))
+            Ok::<_, String>((Arc::new(instance), folder))
         });
-        let (instance, folder, command) = prepared
+        let (instance, folder) = prepared
             .await
             .map_err(|error| failed(&error))?
+            .map_err(|error| failed(&error))?;
+        let command = launch::start(&self.agents, &instance, folder.path(), Vec::new())
+            .await
             .map_err(|error| failed(&error))?;
         let method = &instance.auth_method_id;
         let cwd = folder.path().display().to_string();

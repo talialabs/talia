@@ -191,7 +191,8 @@ hooks, plugins and MCP servers, and by default a thread has full access. It was 
 real `claude` and a made-up setup of that kind (`docs/design/first-morning.md`).
 Settings > Providers changes a Claude account or signs it out, by `claude auth login` and
 `claude auth logout`: that is the login your terminal uses too. The same holds for Codex, whose
-own `codex app-server` signs in and out. The other agents sign in only in a terminal.
+own `codex app-server` signs in and out. Antigravity signs in and out there too, with the
+code that Google's page shows. The other agents sign in only in a terminal.
 
 They also get the environment of the shell that started talia, as with upstream's server.
 What is set there counts, above all these:

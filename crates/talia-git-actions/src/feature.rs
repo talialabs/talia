@@ -10,12 +10,13 @@ use talia_app::{Feature, Need, Registry, RpcError, RpcRequest, ServerOptions};
 use talia_contracts::DateTimeUtc;
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
-    Dispatcher, Env, ImportedWork, PullRequestCheckout, PullRequestCreation, Reads, SettingsReader,
-    SourceControlModel,
+    AgentPullRequests, Dispatcher, Env, ImportedWork, PullRequestCheckout, PullRequestCreation,
+    Reads, SettingsReader, SourceControlModel,
 };
 use talia_store::Store;
 use talia_vcs::GitActionHost;
 
+use crate::agent::Opener;
 use crate::prepare::PullRequestThreads;
 use crate::review::Review;
 use crate::stacked::StackedActions;
@@ -218,6 +219,12 @@ impl Feature for GitActionsFeature {
                 async move { threads.prepare(decode(request.payload)?).await }
             },
         );
+        let opener = Opener {
+            services: services.clone(),
+            host: app.wants::<dyn GitActionHost>(),
+            creation: app.wants::<dyn PullRequestCreation>(),
+        };
+        app.provides::<dyn AgentPullRequests>(Arc::new(opener));
         let actions = StackedActions {
             services,
             host: app.wants::<dyn GitActionHost>(),

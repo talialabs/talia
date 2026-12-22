@@ -1,4 +1,4 @@
-//! The tools that read and change pull requests, against what upstream
+//! The tools that open, read and change pull requests, against what upstream
 //! answered and what it asked GitHub for it
 //! (`tests/upstream/TaliaMcpForge.test.ts`), with the real log, engine and
 //! pull request service, and a local server in GitHub's place.
@@ -19,7 +19,9 @@ use serde_json::{Value, json};
 use talia_app::{Feature, Need, Registry};
 use talia_auth::SessionCheck;
 use talia_fold::Fold;
-use talia_kernel::{Cause, EventSink, ProjectFolders, Write};
+use talia_kernel::{
+    AgentPullRequest, AgentPullRequests, Cause, EventSink, OpenedForAgent, ProjectFolders, Write,
+};
 use talia_log::LogFeature;
 use talia_model::{Event, ProjectId};
 use talia_pull_requests::PullRequestsFeature;
@@ -146,7 +148,62 @@ impl ProjectFolders for Folders {
     }
 }
 
+/// `createPullRequest` as the recorder's stand-in scripts it, by the title;
+/// what it is asked is noted.
+#[derive(Default)]
+struct Opener(Mutex<Vec<Value>>);
+
+#[async_trait]
+impl AgentPullRequests for Opener {
+    async fn open_for_agent(&self, input: AgentPullRequest) -> Result<OpenedForAgent, String> {
+        let mut asked = json!({
+            "cwd": input.cwd,
+            "title": input.title,
+            "body": input.body,
+            "draft": input.draft,
+            "private": input.private,
+            "hooks": format!("{:?}", input.hooks),
+        });
+        asked["head"] = json!(input.head);
+        asked["base"] = json!(input.base);
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(asked);
+        if input.title == "refused" {
+            return Err("Git manager failed in createPullRequest: This repository has no local branch x. Nothing was pushed.".to_owned());
+        }
+        let existing = input.title == "existing";
+        let number = if existing { 43 } else { 7 };
+        Ok(OpenedForAgent {
+            created: !existing,
+            url: (input.title != "unlisted")
+                .then(|| format!("https://github.com/Acme/App/pull/{number}")),
+            head: input.head.unwrap_or_else(|| "feature/one".to_owned()),
+            draft: (input.title != "unlisted" && !existing)
+                .then_some(input.draft && input.title != "ready"),
+            hooks_skipped: false,
+        })
+    }
+}
+
+/// What upstream asked `createPullRequest` for, in the port's words.
+fn opening(recorded: &Value) -> Value {
+    let flag = |key: &str| recorded[key] == true;
+    json!({
+        "cwd": recorded["cwd"],
+        "title": recorded["title"],
+        "body": recorded["body"],
+        "draft": flag("draft"),
+        "private": flag("private"),
+        "hooks": if recorded.get("pushHooks").is_none() { "Run" } else { "Off" },
+        "head": recorded["headBranch"],
+        "base": recorded["baseBranch"],
+    })
+}
+
 struct Stack {
+    opener: Arc<Opener>,
     store: Arc<Store>,
     folders: Arc<Folders>,
     projects: Arc<Projects>,
@@ -163,6 +220,7 @@ impl Feature for Stack {
         app.provides::<Store>(Arc::clone(&self.store));
         app.provides::<dyn ProjectShells>(self.projects.clone());
         app.provides::<dyn ProjectFolders>(self.folders.clone());
+        app.provides::<dyn AgentPullRequests>(self.opener.clone());
         app.provides::<dyn SessionCheck>(Arc::new(NoClients));
         LogFeature.register(app);
         ReadsFeature.register(app);
@@ -223,7 +281,9 @@ async fn replay(name: &str, skipped: &[&str]) {
         let run = Command::new("git").args(args).current_dir(&clone).status();
         assert!(run.unwrap().success());
     }
+    let opener = Arc::new(Opener::default());
     let stack = Stack {
+        opener: Arc::clone(&opener),
         folders: Arc::new(Folders(clone.display().to_string())),
         store: Arc::new(store.await.unwrap()),
         projects: Arc::new(Projects(projects.collect())),
@@ -266,6 +326,13 @@ async fn replay(name: &str, skipped: &[&str]) {
         github.asked.lock().unwrap().clear();
         let params = json!({ "name": tool, "arguments": call["arguments"] });
         let answer = world.ask(session, "tools/call", params).await;
+        let opened = std::mem::take(&mut *opener.0.lock().unwrap());
+        let expected: Vec<Value> = call.get("opening").map(opening).into_iter().collect();
+        if opened != expected {
+            wrong.push(format!(
+                "{tool} {label}: asks to open\n  talia    {opened:?}\n  upstream {expected:?}"
+            ));
+        }
         let (seen, expected) = (said(&answer), said(call));
         if seen != expected {
             wrong.push(format!(
@@ -286,6 +353,45 @@ async fn replay(name: &str, skipped: &[&str]) {
             ));
         }
     }
+    // A client that can put the question to a person is not pushed past the
+    // hooks: the opening is told to ask.
+    let thread = recorded["callers"]["limited"]["thread"].as_str().unwrap();
+    let authorization = signed_in[thread].0.authorization.reveal();
+    let create = json!({
+        "name": "pull_request_create",
+        "arguments": { "title": "new", "body": "", "stack": false },
+    });
+    let asked_with = || std::mem::take(&mut *opener.0.lock().unwrap());
+    for (capabilities, hooks) in [
+        (json!({ "elicitation": {} }), "NeedApproval"),
+        (json!({ "elicitation": { "form": {} } }), "NeedApproval"),
+        (json!({ "elicitation": { "url": {} } }), "Off"),
+    ] {
+        let params = create.clone();
+        world
+            .ask_with(authorization, capabilities.clone(), "tools/call", params)
+            .await;
+        assert_eq!(asked_with()[0]["hooks"], hooks, "{capabilities}");
+    }
+    // A request of the newer protocol says for itself what its client can.
+    let mut params = create.clone();
+    params["_meta"] = json!({
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": { "elicitation": {} },
+    });
+    let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params });
+    let request = axum::http::Request::post("/mcp")
+        .header("authorization", authorization)
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .header("mcp-protocol-version", "2026-07-28")
+        .header("mcp-method", "tools/call")
+        .header("mcp-name", "pull_request_create")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let answered = world.send(request).await.text().await;
+    assert_eq!(asked_with()[0]["hooks"], "NeedApproval", "{answered}");
+
     let unknown = github.unknown.lock().unwrap().clone();
     assert!(
         wrong.is_empty(),
@@ -295,7 +401,7 @@ async fn replay(name: &str, skipped: &[&str]) {
 }
 
 #[tokio::test]
-async fn pull_requests_are_listed_read_and_changed_as_upstream_does() {
+async fn pull_requests_are_opened_listed_read_and_changed_as_upstream_does() {
     // A project on no forge is listed the pull request tools here, where
     // upstream hides them.
     let skipped = ["without a remote", "without a remote by number"];

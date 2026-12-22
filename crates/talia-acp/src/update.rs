@@ -3,7 +3,8 @@
 use serde_json::{Value, json};
 
 use crate::js::{Object, filled, head, object, put, text, trimmed};
-use crate::model::{CallStatus, ToolCall, content_text, tool_call};
+use crate::model::{CallStatus, MAX_CONTENT_TEXT, ToolCall, content_text, tool_call};
+use crate::prompt::strip_instructions;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Update {
@@ -19,7 +20,16 @@ pub enum Update {
         message_id: Option<String>,
         text: String,
     },
-    Thought(String),
+    Thought {
+        message_id: Option<String>,
+        text: String,
+    },
+    /// A whole message of version 2, which replaces what its id has said.
+    Message {
+        speaker: Speaker,
+        message_id: String,
+        text: String,
+    },
     /// `usedTokens`, `maxTokens` and `cost`.
     Usage(Object),
     SessionInfo(Object),
@@ -29,6 +39,50 @@ pub enum Update {
         description: Option<String>,
     },
     Unknown(String),
+}
+
+/// Whose message an [`Update::Message`] is.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Speaker {
+    /// With the content as it came, which tells the echo of a prompt.
+    User(Value),
+    Agent,
+    Thought,
+}
+
+/// What a whole message says. It says nothing without `content`; `null`
+/// clears what was said.
+fn whole_message(update: &Object, kind: &str) -> Option<Update> {
+    let content = update.get("content")?;
+    let message_id = text(update, "messageId")?.to_owned();
+    let blocks = match content {
+        Value::Null => &[][..],
+        Value::Array(blocks) => blocks,
+        _ => return None,
+    };
+    let shown = blocks.iter().filter_map(|block| {
+        if kind != "user_message" {
+            return content_text(block);
+        }
+        // Stripped before it is cut: the cut can drop the closing tag of the
+        // instructions.
+        let typed = object(Some(block)).filter(|block| text(block, "type") == Some("text"));
+        let shown = match typed.and_then(|block| text(block, "text")) {
+            Some(written) => head(strip_instructions(written), MAX_CONTENT_TEXT),
+            None => strip_instructions(&content_text(block)?).to_owned(),
+        };
+        (!shown.is_empty()).then_some(shown)
+    });
+    let speaker = match kind {
+        "user_message" => Speaker::User(content.clone()),
+        "agent_message" => Speaker::Agent,
+        _ => Speaker::Thought,
+    };
+    Some(Update::Message {
+        speaker,
+        message_id,
+        text: shown.collect::<Vec<_>>().join("\n"),
+    })
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -155,24 +209,23 @@ pub fn parse(params: &Object) -> Vec<Update> {
         })),
         "tool_call" => one(boxed(tool_call(update, Some(CallStatus::Pending)))),
         "tool_call_update" => one(boxed(tool_call(update, None))),
-        "agent_message_chunk" => {
-            let text = update.get("content").and_then(content_text);
-            one(text
-                .filter(|text| !text.is_empty())
-                .map(|text| Update::Text {
-                    message_id: self::text(update, "messageId")
-                        .filter(|id| !id.is_empty())
-                        .map(str::to_owned),
-                    text,
-                }))
-        }
-        "agent_thought_chunk" => {
-            let content = object(update.get("content"));
-            let content = content.filter(|content| text(content, "type") == Some("text"));
-            let thought = content.and_then(|content| text(content, "text"));
-            one(thought
-                .filter(|thought| !thought.is_empty())
-                .map(|thought| Update::Thought(thought.to_owned())))
+        kind @ ("agent_message_chunk" | "agent_thought_chunk") => {
+            let shown = update.get("content").and_then(content_text);
+            one(shown.filter(|shown| !shown.is_empty()).map(|shown| {
+                let message_id = self::text(update, "messageId")
+                    .filter(|id| !id.is_empty())
+                    .map(str::to_owned);
+                match kind {
+                    "agent_message_chunk" => Update::Text {
+                        message_id,
+                        text: shown,
+                    },
+                    _ => Update::Thought {
+                        message_id,
+                        text: shown,
+                    },
+                }
+            }))
         }
         "compaction_update" => {
             let status = match text(update, "status") {
@@ -245,10 +298,10 @@ pub fn parse(params: &Object) -> Vec<Update> {
                 description: limited("description", 4096),
             }
         })),
+        kind @ ("user_message" | "agent_message" | "agent_thought") => {
+            one(whole_message(update, kind))
+        }
         "user_message_chunk"
-        | "agent_message"
-        | "agent_thought"
-        | "user_message"
         | "tool_call_content_chunk"
         | "state_update"
         | "terminal_update"
