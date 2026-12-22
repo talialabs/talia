@@ -8,6 +8,7 @@
   { "args": ["project", "add", "two", "--title", "  "] },
   { "args": ["project", "add", "two", "--track", ""] },
   { "args": ["project", "add", "repos"] },
+  { "args": ["project", "add", "box"] },
   { "args": ["project", "add", "two", "--title", " Two ", "--track", "one/a", "--track", "one/a/", "--track", "repos/inner"] },
   { "args": ["project", "rename", "one", "First"] },
   { "args": ["project", "rename", "one", "First"] },

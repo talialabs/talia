@@ -18,21 +18,18 @@ use crate::core::Core;
 use crate::features::features;
 use crate::front::{self, Stage};
 use crate::options::create_folders;
-use crate::run::{Assembled, assemble, open_store, system_env};
+use crate::run::{Assembled, Owner, assemble, open_store, system_env};
 
 pub(crate) async fn open(options: ServerOptions) -> Result<Local, LocalError> {
     let failed = |error: &dyn std::fmt::Display| LocalError::Failed(error.to_string());
     create_folders(&options).map_err(|error| failed(&error))?;
     let (stage, _) = watch::channel(Stage::Opening(None));
-    let store =
-        open_store(options.clone(), Arc::new(stage))
-            .await
-            .map_err(|error| match error {
-                talia_store::Error::ServerAlreadyRunning(_) => {
-                    LocalError::Running(error.to_string())
-                }
-                _ => failed(&error),
-            })?;
+    let store = open_store(options.clone(), Arc::new(stage), Owner::Command)
+        .await
+        .map_err(|error| match error {
+            talia_store::Error::ServerAlreadyRunning(_) => LocalError::Running(error.to_string()),
+            _ => failed(&error),
+        })?;
     let core = Core {
         options: Arc::new(options),
         store: store.clone(),

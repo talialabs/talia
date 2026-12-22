@@ -85,7 +85,7 @@ fn span(line: &str) -> Option<Span> {
     let digits = end.strip_prefix('-').unwrap_or(end);
     let whole = !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit());
     let end_nanos: f64 = trimmed.parse().ok()?;
-    if !((end_nanos / 1e6).abs() <= MAX_DATE_MILLIS) {
+    if end_nanos.is_nan() || (end_nanos / 1e6).abs() > MAX_DATE_MILLIS {
         return None;
     }
     let tag = exit.and_then(|exit| exit.get("_tag")?.as_str());

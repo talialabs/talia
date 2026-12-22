@@ -55,6 +55,7 @@ async function record(steps, into, serve) {
       .replaceAll(top, "<TOP>")
       .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "<uuid>")
       .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/g, "<time>")
+      .replace(/trace [0-9a-f]{32}/g, "trace <id>")
       // Only the address of the run differs.
       .replace(/127\.0\.0\.1:\d+/g, "<address>");
 
@@ -127,6 +128,7 @@ function traces(logs) {
 
 // What the commands are run on.
 function folders(project) {
+  worktreeContainer(path.join(project, "box"));
   for (const dir of ["src", "one/a", "two", "repos/inner"]) {
     fs.mkdirSync(path.join(project, dir), { recursive: true });
   }
@@ -134,6 +136,27 @@ function folders(project) {
   fs.symlinkSync("one", path.join(project, "link"));
   const made = spawnSync("git", ["init", "-q", path.join(project, "repos/inner")]);
   if (made.status !== 0) throw new Error("git init failed");
+}
+
+// A folder that holds only a repository's worktrees.
+function worktreeContainer(box) {
+  const git = (...args) => {
+    const who = ["-c", "user.name=t", "-c", "user.email=t@example.test"];
+    const ran = spawnSync("git", [...who, ...args], { encoding: "utf8" });
+    if (ran.status !== 0) throw new Error(`git ${args.join(" ")}: ${ran.stderr}`);
+  };
+  const metadata = path.join(box, ".bare");
+  fs.mkdirSync(box, { recursive: true });
+  git("init", "-q", "--bare", metadata);
+  const tree = spawnSync("git", ["-C", metadata, "mktree"], { input: "", encoding: "utf8" });
+  const commit = spawnSync(
+    "git",
+    ["-C", metadata, "-c", "user.name=t", "-c", "user.email=t@example.test", "commit-tree", tree.stdout.trim(), "-m", "first"],
+    { encoding: "utf8" },
+  );
+  git("-C", metadata, "update-ref", "HEAD", commit.stdout.trim());
+  fs.writeFileSync(path.join(box, ".git"), "gitdir: ./.bare\n");
+  git("-C", metadata, "worktree", "add", "-q", path.join(box, "main"), "-b", "main-tree");
 }
 
 // Starts a talia with one project at `project`; returns how to change and stop it.

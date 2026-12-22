@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use axum::http::{Method, StatusCode, header};
+use axum::http::{Method, header};
 use serde_json::{Value, json};
 use talia_auth::standard_client_scopes;
 use talia_contracts::ProjectTrackedFolder;
@@ -16,6 +16,7 @@ use unicode_segmentation::UnicodeSegmentation as _;
 use crate::Around;
 use crate::change::{self, Change};
 use crate::failure::Failure;
+use crate::http::Answer;
 use crate::paths;
 use crate::server;
 use crate::spec::Line;
@@ -110,15 +111,20 @@ fn absolute(around: &Around, value: &str) -> PathBuf {
     paths::resolve(&around.cwd, &expanded)
 }
 
-/// `normalizeWorkspaceRoot` of a folder that must be there.
-fn workspace_root(around: &Around, input: &str) -> Result<PathBuf, Failure> {
-    // Leading spaces in front of an absolute path are a slip of the shell.
+/// The folder a typed path names: leading spaces in front of an absolute one are
+/// a slip of the shell.
+fn typed(around: &Around, input: &str) -> PathBuf {
     let mut input = input;
     let rooted = paths::expand_home(talia_prims::js::trim(input), around.home.as_deref());
     if input != input.trim_start() && rooted.has_root() {
         input = input.trim_start();
     }
-    let root = absolute(around, input);
+    absolute(around, input)
+}
+
+/// `normalizeWorkspaceRoot` of a folder that must be there.
+fn workspace_root(around: &Around, input: &str) -> Result<PathBuf, Failure> {
+    let root = typed(around, input);
     let shown = root.display();
     match std::fs::metadata(&root) {
         Ok(found) if found.is_dir() => Ok(root),
@@ -165,7 +171,7 @@ fn target<'a>(
     if let Some(found) = projects.iter().find(|project| project.id == trimmed) {
         return Ok(found);
     }
-    let root = absolute(around, identifier);
+    let root = typed(around, identifier);
     if let Some(found) = by_root(projects, &root.display().to_string()) {
         return Ok(found);
     }
@@ -255,8 +261,13 @@ fn too_many(count: usize) -> Failure {
 }
 
 /// What the server answered to a request it did not accept.
-fn refused(status: StatusCode, body: &[u8]) -> Failure {
-    let body: Value = serde_json::from_slice(body).unwrap_or_default();
+fn refused(answer: &Answer) -> Failure {
+    // Without a server, what it would have logged is the only account there is.
+    if let Some(reason) = &answer.reason {
+        return Failure::new(reason.clone());
+    }
+    let status = answer.status;
+    let body: Value = serde_json::from_slice(&answer.body).unwrap_or_default();
     let (code, trace) = (text(&body, "code"), text(&body, "traceId"));
     if code.is_empty() {
         return Failure::new(format!(
@@ -280,7 +291,7 @@ impl Api<'_> {
         method: Method,
         path: &str,
         body: Option<&Value>,
-    ) -> Result<(StatusCode, Vec<u8>), Failure> {
+    ) -> Result<Answer, Failure> {
         let authorization = format!("Bearer {}", self.token);
         let mut headers = vec![(header::AUTHORIZATION.as_str(), authorization.as_str())];
         let body = body
@@ -294,15 +305,16 @@ impl Api<'_> {
             .change
             .request(self.around, method, path, &headers, body)
             .await?;
-        Ok((answer.status, answer.body))
+        Ok(answer)
     }
 
     /// The projects that were not deleted.
     async fn projects(&mut self) -> Result<Vec<Project>, Failure> {
-        let (status, body) = self.call(Method::GET, "/api/projects", None).await?;
-        if !status.is_success() {
-            return Err(refused(status, &body));
+        let answer = self.call(Method::GET, "/api/projects", None).await?;
+        if !answer.status.is_success() {
+            return Err(refused(&answer));
         }
+        let body = answer.body;
         let snapshot: Value = serde_json::from_slice(&body)
             .map_err(|error| Failure::new(format!("The server's answer: {error}")))?;
         let listed = snapshot.get("projects").and_then(Value::as_array);
@@ -334,18 +346,18 @@ impl Api<'_> {
             .collect())
     }
 
-    async fn mutate(&mut self, mutation: &Value) -> Result<(StatusCode, Vec<u8>), Failure> {
+    async fn mutate(&mut self, mutation: &Value) -> Result<Answer, Failure> {
         self.call(Method::POST, "/api/projects/mutate", Some(mutation))
             .await
     }
 
     /// Makes a change; a refusal becomes the command's failure.
     async fn dispatch(&mut self, mutation: &Value) -> Result<(), Failure> {
-        let (status, body) = self.mutate(mutation).await?;
-        if status.is_success() {
+        let answer = self.mutate(mutation).await?;
+        if answer.status.is_success() {
             Ok(())
         } else {
-            Err(refused(status, &body))
+            Err(refused(&answer))
         }
     }
 }
@@ -474,16 +486,16 @@ async fn apply(api: &mut Api<'_>, request: &Request) -> Result<String, Failure> 
                 "projectId": project.id,
                 "force": force,
             });
-            let (status, body) = api.mutate(&delete).await?;
-            if !status.is_success() {
-                let body_of: Value = serde_json::from_slice(&body).unwrap_or_default();
+            let answer = api.mutate(&delete).await?;
+            if !answer.status.is_success() {
+                let body_of: Value = serde_json::from_slice(&answer.body).unwrap_or_default();
                 return Err(if text(&body_of, "reason") == "project_not_empty" {
                     Failure::new(format!(
                         "Project {} ({}) is not empty. Pass --force to remove it and its threads.",
                         project.id, project.title
                     ))
                 } else {
-                    refused(status, &body)
+                    refused(&answer)
                 });
             }
             Ok(format!(

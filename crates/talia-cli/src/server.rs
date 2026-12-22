@@ -37,7 +37,9 @@ fn alive(pid: i32) -> bool {
 
 /// The server that runs on this data, if one does. Ask before any credential is
 /// sent: a server that was killed leaves its file, and another program may have
-/// its pid and its port by now. Only a server holds the data's owner lock.
+/// its pid and its port by now. A server holds the data's owner lock, and so
+/// does a command that changes the data without one, which removes any file as
+/// soon as it has the lock and the database is open.
 pub(crate) fn running(base_dir: &Path) -> Option<Running> {
     let state_dir = StateDir::new(base_dir.join("userdata"));
     if !is_owner_lock_held(&state_dir).unwrap_or(false) {
@@ -95,7 +97,7 @@ pub(crate) struct Stop {
 }
 
 impl Stop {
-    fn watch() -> Result<Self, Failure> {
+    pub(crate) fn watch() -> Result<Self, Failure> {
         let watched = |kind| {
             signal(kind)
                 .map_err(|error| Failure::new(format!("Could not watch for signals: {error}")))
@@ -137,8 +139,22 @@ pub(crate) async fn signed_in<T, F>(
 where
     F: Future<Output = Result<T, Failure>>,
 {
-    let sessions = sessions(around, base_dir).await?;
     let stop = Stop::watch()?;
+    signed_in_watched(around, base_dir, purpose, stop, work).await
+}
+
+/// [`signed_in`] for a caller that watches for signals already.
+pub(crate) async fn signed_in_watched<T, F>(
+    around: &Around,
+    base_dir: &Path,
+    purpose: Purpose<'_>,
+    stop: Stop,
+    work: impl FnOnce(String, Stop) -> F,
+) -> Result<T, Failure>
+where
+    F: Future<Output = Result<T, Failure>>,
+{
+    let sessions = sessions(around, base_dir).await?;
     let CommandSession { id, token } = match purpose {
         Purpose::Agent(label) => sessions.agent(label).await,
         Purpose::Client(label, scopes) => sessions.client(label, scopes).await,

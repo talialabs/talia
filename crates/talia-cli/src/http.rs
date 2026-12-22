@@ -18,6 +18,8 @@ pub(crate) struct Answer {
     pub status: StatusCode,
     pub headers: HeaderMap,
     pub body: Vec<u8>,
+    /// Why, when the request was answered in this process and refused.
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -84,6 +86,7 @@ pub(crate) async fn request(
             status,
             headers,
             body: body.to_bytes().to_vec(),
+            reason: None,
         })
     };
     let answer = talia_prims::timeout(clock, REPLY, answered).await;

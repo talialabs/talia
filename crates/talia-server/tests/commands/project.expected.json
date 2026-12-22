@@ -97,6 +97,16 @@
   "args": [
    "project",
    "add",
+   "box"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Server request failed (invalid_request, trace <id>).\n"
+ },
+ {
+  "args": [
+   "project",
+   "add",
    "two",
    "--title",
    " Two ",

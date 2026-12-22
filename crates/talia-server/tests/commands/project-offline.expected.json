@@ -97,6 +97,16 @@
   "args": [
    "project",
    "add",
+   "box"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "<TOP>/project/box holds a repository's worktrees but is not a checkout itself. Add one of its worktrees as the project instead.\n"
+ },
+ {
+  "args": [
+   "project",
+   "add",
    "two",
    "--title",
    " Two ",
