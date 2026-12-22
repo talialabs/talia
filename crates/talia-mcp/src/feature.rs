@@ -94,8 +94,11 @@ impl Feature for McpFeature {
             Arc::clone(&gateway),
         );
         register_relay(app, Arc::clone(&gateway), Arc::clone(&credentials));
+        let gateway_for_sign_ins = Arc::clone(&gateway);
         app.provides::<dyn McpGatewayRoutes>(gateway);
-        register_gateway(app, self.variables, self.login_shell);
+        let list = register_gateway(app, self.variables, self.login_shell);
+        app.provides::<GatewayList>(list);
+        app.provides::<Gateway>(gateway_for_sign_ins);
         register_tool_list(app);
         app.provides::<McpSessions>(sessions);
         app.provides::<dyn McpCredentials>(credentials.clone());
@@ -137,7 +140,7 @@ fn register_gateway(
     app: &mut Registry,
     variables: fn(&str) -> Option<String>,
     login_shell: fn() -> Option<PathBuf>,
-) {
+) -> Arc<GatewayList> {
     let list = Arc::new(GatewayList {
         env: app.needs::<Env>(),
         settings: app.wants::<dyn SettingsReader>(),
@@ -148,12 +151,14 @@ fn register_gateway(
         icons: Icons::default(),
     });
     let icons = Arc::clone(&list);
+    let listed = Arc::clone(&list);
     app.unary("mcpGateway.servers", move |request: RpcRequest| {
-        gateway_list::rpc(Arc::clone(&list), request)
+        gateway_list::rpc(Arc::clone(&listed), request)
     });
     app.unary("mcpGateway.serverIcons", move |request: RpcRequest| {
         gateway_list::icons_rpc(Arc::clone(&icons), request)
     });
+    list
 }
 
 /// The addresses agents reach the servers the user is signed in to at.
