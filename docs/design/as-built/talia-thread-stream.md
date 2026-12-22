@@ -13,6 +13,7 @@ One thread for a client. Upstream: `ws.ts` (the subscription and
 - `orchestration.getThreadProjection`: the named lists of a thread, or without
   `turnItems` and `messages` named, its bounded window. Never the whole of a
   long thread.
+- `orchestration.getTurnItem`: one item with its bodies, or `item: null`.
 - `GET /api/orchestration/threads/:id`, `/bounded` (ETag, 304) and `/history`
   (its refusals), behind `SessionCheck`. CORS and compression are the server's
   `talia_web::around_routes`, as for every feature route.
@@ -27,7 +28,10 @@ One thread for a client. Upstream: `ws.ts` (the subscription and
   the web app does not page backwards.
 - `deferWork` and `deferTurns` are not looked at: finished work comes in full.
 - The transcript and search routes.
-- The `cause` field of `OrchestrationV2GetThreadProjectionError`. A failed
+- A running command's live output in `getTurnItem`: the session pump drops
+  `AdapterEvent::CommandOutput`, so there is no buffer to read.
+- The `cause` field of `OrchestrationV2GetThreadProjectionError`, which both
+  unary methods fail with. A failed
   subscription's `message` also carries the cause's text, which upstream's
   does not.
 - Preloading the thread's provider adapter.
