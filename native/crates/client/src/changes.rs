@@ -210,6 +210,15 @@ pub fn read_file(answer: &Value, against: Against) -> Option<&str> {
     source["diff"].as_str()
 }
 
+/// Whether the server cut that patch short, at a mebibyte.
+#[must_use]
+pub fn file_is_cut(answer: &Value, against: Against) -> bool {
+    let sources = answer["sources"].as_array();
+    let source = sources
+        .and_then(|sources| { sources.iter() }.find(|source| source["kind"] == against.kind()));
+    source.is_some_and(|source| source["truncated"] == true)
+}
+
 /// `orchestration.getTurnDiff` of what one turn changed.
 #[must_use]
 pub fn turn(thread: &str, ordinal: u32, ignore_whitespace: bool) -> Value {
@@ -219,10 +228,13 @@ pub fn turn(thread: &str, ordinal: u32, ignore_whitespace: bool) -> Value {
     })
 }
 
-/// The patch of all files the turn changed.
+/// The patch of all files the turn changed, and whether the server cut it short.
 #[must_use]
-pub fn read_turn(answer: &Value) -> Option<&str> {
-    answer.get("diff")?.as_str()
+pub fn read_turn(answer: &Value) -> Option<(&str, bool)> {
+    let patch = answer.get("diff")?.as_str()?;
+    // `CHECKPOINT_DIFF_TRUNCATED_MARKER`.
+    let whole = patch.strip_suffix("\n\n[truncated]");
+    Some((whole.unwrap_or(patch), whole.is_some()))
 }
 
 /// Paths as the web app orders them: numbers by their value, letters without regard to case.
@@ -331,6 +343,8 @@ mod tests {
             turn("t", 3, true),
             json!({"threadId": "t", "fromTurnCount": 2, "toTurnCount": 3, "ignoreWhitespace": true})
         );
-        assert_eq!(read_turn(&json!({"diff": "patch"})), Some("patch"));
+        assert_eq!(read_turn(&json!({"diff": "patch"})), Some(("patch", false)));
+        let cut = json!({"diff": "patch\n\n[truncated]"});
+        assert_eq!(read_turn(&cut), Some(("patch", true)));
     }
 }

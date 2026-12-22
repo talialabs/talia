@@ -40,6 +40,44 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
   `talia-vcs`) until everything is recorded: no turn starts in it, above it or
   below it, so nobody comes to it after `Isolation` looked. A rewind of the
   conversation alone reserves only the folder itself.
+- `repositories.rs`: the other repositories a thread reaches (`dyn
+  ThreadRepositories` of `talia-vcs`: tracked folders, submodules, the worktrees
+  of a task folder). Each has a scope of its own with `repositoryPath`; a folder
+  around it leaves it out, but not a declared submodule. At the start of a turn a
+  clean one is only noted, one with uncommitted work is captured; at the end only
+  those the turn changed get checkpoints. `repository_diffs.rs` gives their patches
+  as `repositories` of a turn's diff.
+- `undo.rs`: a rewind with files takes only the thread's own folder back, with its
+  submodules. Every other repository that a discarded turn changed, or can have
+  changed because its snapshot failed, stays as it is and is named in
+  `rollbackUnrestored`: also a submodule without the snapshot, and one that the
+  thread does not reach any more. **Upstream puts them back in a task folder**
+  (`repositoryRewindCheckpoint`). talia does not yet: nobody keeps those folders free
+  meanwhile, and a rewind that fails halfway has to put back all of them. The app's
+  sentence for them ("had no snapshot from before these turns") is upstream's.
+  Whether a rewind is accepted is as upstream. A project folder that is only linked
+  has no checkpoint of its own; there the conversation alone goes back.
+  How such a repository was before the discarded turns can be in no snapshot but
+  theirs: it came later, with uncommitted work in it. Before their refs go, that one
+  is kept as `…/ordinal/<the turn that stays>`, if there is none. No record names it.
+  Every ref of a later turn goes, also one that an undo which was stopped left.
+- An undo that is done leaves the mark `…/pre-rewind-done-<request>`, one per folder,
+  until the next one is done. The server can stop before the effect has ended, which
+  then runs again after the person has worked in the folder: with the mark the files
+  stay, and when the undo is recorded too, only the refs are cleaned up. A worktree
+  that was made anew needs `forget_restore`.
+- An undo is refused before anything is touched when something that no snapshot has
+  stands where the checkpoint has a file: ignored files, or another repository
+  (`check_room` in `talia-git`). Upstream deletes it without a word.
+- Repositories that somebody checked out in a task folder later
+  (`checkedOutSince`) count like the others from the start of the next turn on.
+  One that came during a turn is recorded without a baseline, so an undo names it.
+  Upstream does so only when the turn left uncommitted work in it; talia also when
+  it was clean or committed, when a steered turn starts again (upstream then takes the middle of
+  the turn for its start), and when the repository was removed again later. What
+  was there at the start is known in memory only: after a restart in the middle of
+  that turn talia is as upstream. One that a turn removed gets a `missing`
+  checkpoint of that turn, so an undo names it too.
 - `Isolation` (`isolation.rs`): files go back only in a worktree where no other
   thread works. Side chats that only answered and tasks that ended do not count.
 
@@ -93,26 +131,25 @@ Rollback: `tests/upstream/rollback/record.sh` (over two minutes) lets upstream's
 orchestrator and effect worker decide and execute the cases of `decide.mjs` and
 `execute.mjs` through `tools/upstream-decide`; `tests/it/rollback/` compares every
 file there. The refs and files are real in the `execute` cases, and what should
-happen to them is stated by the test, because upstream's recorder has none.
+happen to them is stated by the test, because upstream's recorder has none. The
+`undo_*` cases of `cases.mjs` run upstream's `CheckpointRollbackService` on real
+repositories of a task folder and compare what is on disk before the refs of the
+discarded turns go; `rollback/repositories.rs` has the whole effect.
 `talia-server`'s `a_rewind_with_and_without_the_files` goes through the whole server
 with the scripted `claude`.
 
 ## Missing
 
-- An ignored folder in the place of a file of the checkpoint (or an ignored file in
-  the place of a folder) is replaced by an undo, and is lost when that undo fails.
-- A server that is killed in the middle of an undo does it again when it starts,
+- A plain worktree's tracked folders are neither captured nor taken back, and
+  its submodules go back with it without a word when one fails: as upstream.
+- A server that is killed while an undo changes the files does it again when it starts,
   with what was done in between; the snapshots of both stay until it succeeds, and
-  then go.
-
-- **Further repositories of a thread** (tracked folders and submodules:
-  `repositoryScopes`, `nestedScopePaths`, `captureRepository`). Only the thread's
-  own folder is captured and compared; a diff's `repositories` is never there. It needs `dyn ThreadFolders`, which nothing provides yet.
+  then go. If it fails, the message names them.
+- The other repositories of a thread do not go back (`undo.rs`, above).
 - For rollback also:
   - **A removed worktree is not made again** (`restoreMissingWorktree`, shared with
     turn start). The rollback then fails before the agent goes back: no session
     opens in a folder that is gone.
-  - Task folders and tracked repositories, with `rollbackUnrestored`.
 - Objects staged before a timeout are not reused by the next capture; `talia-git`
   has no such option. Costs time only.
 - The crate makes its own `GitDriver`, so the limit of concurrent git commands
@@ -138,4 +175,9 @@ time, three seconds at most. No capture waits for it.
 - A rewind to the start gives Claude's thread a new native id without a
   transcript, so the next turn fails to resume it, warns, and opens one more
   session. Upstream does the same.
+- After a rewind that failed and could not be undone, upstream lets the next one
+  that fails put the folder back to how it was before the first, also when
+  somebody worked in it since. talia does so only when the folder is as the first
+  one left it (`pre-rewind-left`); else that work stays (`pre-rewind-since`), and
+  so does the older snapshot.
 - A rollback puts back contents, not what was staged, also when it fails.

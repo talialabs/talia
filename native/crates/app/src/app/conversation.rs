@@ -149,7 +149,7 @@ impl Main {
         let (Some(failed), Some(row)) = (failure.retry, self.thread_row().cloned()) else {
             return;
         };
-        let (model, access) = self.field.changes(Some(&row));
+        let (model, access) = self.take_changes(Some(&row));
         if let Some(access) = access {
             let id = self.new_id("command");
             let set = commands::access(&id, &row.id, access);
