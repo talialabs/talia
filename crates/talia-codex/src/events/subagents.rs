@@ -535,7 +535,7 @@ impl Events {
         let is_answered = self.turns.values().any(|it| {
             let active = it.phase == Phase::Active && it.subagent.is_none();
             active && it.provider_thread.id == owner.provider_thread
-        });
+        }) || self.continuing.contains_key(&owner.native_thread);
         if owner.subagent.is_some() || self.terminalized.contains(&owner.native) || is_answered {
             return;
         }

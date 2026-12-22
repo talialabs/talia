@@ -50,6 +50,7 @@ impl SessionRuntime for CodexSession {
         SessionFeatures {
             resume_turn: true,
             compact: true,
+            apply_model_selection: true,
             apply_thread_title: true,
             unload_thread: true,
             reports_steer_acceptance: true,
@@ -119,6 +120,17 @@ impl SessionRuntime for CodexSession {
             turn: input.provider_turn_id,
             cause: Some(cause(error)),
         })
+    }
+
+    async fn apply_model_selection(
+        &self,
+        thread: &ProviderThread,
+        selection: ModelSelection,
+    ) -> Result<(), AdapterError> {
+        if let Some(native) = native_id(thread) {
+            self.0.apply_tier(native, Some(&selection)).await;
+        }
+        Ok(())
     }
 
     async fn apply_thread_title(

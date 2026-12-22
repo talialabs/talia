@@ -4,6 +4,7 @@
 
 #![allow(clippy::unwrap_used)]
 
+mod again;
 mod codex;
 mod history;
 mod managed;
