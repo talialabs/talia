@@ -119,6 +119,8 @@ const plain = (value) =>
         ),
       );
 
+const innermost = (error) => (error?.cause === undefined ? error : innermost(error.cause));
+
 const describeError = (error) => {
   const { _tag: tag, cause, ...fields } = error;
   return {
@@ -129,7 +131,12 @@ const describeError = (error) => {
       : {
           cause:
             typeof cause === "object" && cause !== null && "message" in cause
-              ? { tag: cause._tag ?? cause.name, message: cause.message }
+              ? {
+                  tag: cause._tag ?? cause.name,
+                  message: cause.message,
+                  // Without words of its own, the user is shown what it wraps.
+                  ...(cause.message === "" ? { cause: plain(innermost(cause)) } : {}),
+                }
               : plain(cause),
         }),
     fields: plain(fields),
@@ -185,6 +192,9 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
           ...(config.needsOwnTurn === undefined
             ? {}
             : { needsOwnTurn: () => Effect.succeed(config.needsOwnTurn) }),
+          ...(config.backgroundWork === true
+            ? { hasPendingBackgroundWork: Effect.succeed(true) }
+            : {}),
         },
         calls,
         turns,
@@ -206,6 +216,13 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
             ),
       };
     },
+  );
+
+  // Instances with the same key continue each other's native threads.
+  const continuationKeys = Object.fromEntries(
+    Object.entries(testCase.providers ?? {}).flatMap(([key, { continuationKey }]) =>
+      continuationKey === undefined ? [] : [[key, continuationKey]],
+    ),
   );
 
   // Reads of the orchestrator, written down only while `log` is set.
@@ -252,7 +269,7 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
       database,
       layerWithRegistry(
         { name: "talia-decide" },
-        ProviderAdapterRegistry.layerFromAdapters(adapters),
+        ProviderAdapterRegistry.layerFromAdapters(adapters, { continuationKeys }),
         {
           databaseLayer: database,
           runEffectWorker: false,
@@ -328,8 +345,9 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
 
   /** The tables a decision may read, those without rows left out. */
   const stateTables = Effect.gen(function* () {
+    const log = testCase.log === true ? ` OR name IN ('${RECEIPTS}', 'orchestration_events')` : "";
     const found = yield* sql.unsafe(`SELECT name FROM sqlite_master WHERE type = 'table'
-      AND (name GLOB 'orchestration_v2_*' AND name NOT LIKE '%_search%' OR name = 'projection_projects') ORDER BY name`);
+      AND (name GLOB 'orchestration_v2_*' AND name NOT LIKE '%_search%' OR name = 'projection_projects'${log}) ORDER BY name`);
     const filled = [];
     for (const { name } of found) {
       if ((yield* sql.unsafe(`SELECT 1 FROM "${name}" LIMIT 1`)).length > 0) filled.push(name);
@@ -470,7 +488,7 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
             layerThreads,
             NodeCrypto.layer,
             ProviderRegistryMock.layer(testCase.catalog ?? []),
-            ProviderAdapterRegistry.layerFromAdapters(adapters),
+            ProviderAdapterRegistry.layerFromAdapters(adapters, { continuationKeys }),
             Layer.succeed(ProjectService.ProjectService, {
               getById: () => Effect.succeedSome({ workspaceRoot: workspace }),
               workspaceScanDirectory: (cwd) => Effect.succeed(cwd),

@@ -52,6 +52,8 @@ pub(crate) struct Exec<'a> {
     pub truncate: bool,
     /// With `truncate`: end git at the limit and call that success.
     pub stop_at_limit: bool,
+    /// With `truncate`: say in the output that it was cut.
+    pub marker: bool,
     pub fallback_detail: Option<String>,
     pub on_stdout: Option<ChunkSink<'a>>,
     pub on_stderr: Option<ChunkSink<'a>>,
@@ -76,6 +78,7 @@ impl<'a> Exec<'a> {
             max_output_bytes: DEFAULT_MAX_OUTPUT_BYTES,
             truncate: false,
             stop_at_limit: false,
+            marker: true,
             fallback_detail: None,
             on_stdout: None,
             on_stderr: None,
@@ -131,6 +134,13 @@ impl<'a> Exec<'a> {
     pub fn stop_at_limit(mut self) -> Self {
         self.truncate = true;
         self.stop_at_limit = true;
+        self
+    }
+
+    /// Truncate over the limit, adding nothing to what git said.
+    pub fn cut(mut self) -> Self {
+        self.truncate = true;
+        self.marker = false;
         self
     }
 
@@ -234,7 +244,7 @@ impl GitDriver {
             } else {
                 OutputMode::Error
             },
-            truncated_marker: if exec.truncate {
+            truncated_marker: if exec.truncate && exec.marker {
                 OUTPUT_TRUNCATED_MARKER
             } else {
                 ""

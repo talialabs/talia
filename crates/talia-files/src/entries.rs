@@ -12,7 +12,7 @@ use crate::entries_errors::EntriesError;
 use crate::errno::{NodeError, defect};
 use crate::host::expand_home;
 use crate::node_path;
-use crate::search::{IndexError, Kind, Listing, blocking};
+use crate::search::{ContentQuery, ContentResult, IndexError, Kind, Listing, blocking};
 
 const IGNORED_FILES_LIMIT: usize = 200;
 
@@ -30,6 +30,7 @@ pub(crate) fn index_error(cwd: &str, error: IndexError) -> EntriesError {
     match error {
         IndexError::Create { reason } => EntriesError::Create { cwd, reason },
         IndexError::Search { reason } => EntriesError::Search { cwd, reason },
+        IndexError::ScanTimedOut => EntriesError::ScanTimedOut { cwd },
     }
 }
 
@@ -120,6 +121,39 @@ impl Files {
         let truncated = found.truncated || entries.len() > search.limit;
         entries.truncate(search.limit);
         Ok(Listing { entries, truncated })
+    }
+
+    /// Whether the content index of `cwd` is built, starting it if there is
+    /// none. True when `cwd` has none to wait for.
+    pub(crate) async fn content_ready(&self, cwd: &str) -> bool {
+        let Ok(root) = self.workspace_root(cwd).await else {
+            return true;
+        };
+        let clock = Arc::clone(&self.env.get().clock);
+        self.indexes
+            .with(&self.git, &clock, &root, true, async |index| {
+                Ok(index.is_content_ready().await)
+            })
+            .await
+            .unwrap_or(true)
+    }
+
+    /// `use_index` off takes the path of an index still being built.
+    pub(crate) async fn search_in_files(
+        &self,
+        cwd: &str,
+        query: &ContentQuery,
+        use_index: bool,
+    ) -> Result<ContentResult, EntriesError> {
+        let root = self.workspace_root(cwd).await?;
+        let clock = Arc::clone(&self.env.get().clock);
+        self.indexes.mark_searched(clock.as_ref(), &root, true);
+        self.indexes
+            .with(&self.git, &clock, &root, true, async |index| {
+                index.search_contents(query, use_index).await
+            })
+            .await
+            .map_err(|error| index_error(&root, error))
     }
 
     pub(crate) async fn list(

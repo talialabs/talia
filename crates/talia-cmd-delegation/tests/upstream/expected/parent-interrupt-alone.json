@@ -1,5 +1,5 @@
 {
- "name": "tool-caller-ended",
+ "name": "parent-interrupt-alone",
  "now": "1970-01-01T00:00:01.000Z",
  "providers": {
   "claudeAgent": {
@@ -203,163 +203,14 @@
    }
   }
  },
- "catalog": [
-  {
-   "instanceId": "claudeAgent",
-   "driver": "claudeAgent",
-   "enabled": true,
-   "installed": true,
-   "version": "2.0.0",
-   "status": "ready",
-   "auth": {
-    "status": "authenticated"
-   },
-   "checkedAt": "1970-01-01T00:00:00.000Z",
-   "models": [
-    {
-     "slug": "claude-opus-5-5",
-     "name": "claude-opus-5-5",
-     "isCustom": false,
-     "capabilities": {
-      "optionDescriptors": [
-       {
-        "id": "effort",
-        "label": "effort",
-        "type": "select",
-        "options": [
-         {
-          "id": "low",
-          "label": "low"
-         },
-         {
-          "id": "high",
-          "label": "high"
-         },
-         {
-          "id": "xhigh",
-          "label": "xhigh"
-         }
-        ],
-        "currentValue": "high"
-       },
-       {
-        "id": "fastMode",
-        "label": "Fast",
-        "type": "boolean"
-       }
-      ]
-     },
-     "aliases": [
-      "opus"
-     ]
-    },
-    {
-     "slug": "claude-haiku-5-5",
-     "name": "claude-haiku-5-5",
-     "isCustom": false,
-     "capabilities": {
-      "optionDescriptors": []
-     }
-    }
-   ],
-   "slashCommands": [],
-   "skills": []
-  },
-  {
-   "instanceId": "codex",
-   "driver": "codex",
-   "enabled": true,
-   "installed": true,
-   "version": "2.0.0",
-   "status": "ready",
-   "auth": {
-    "status": "authenticated"
-   },
-   "checkedAt": "1970-01-01T00:00:00.000Z",
-   "models": [
-    {
-     "slug": "gpt-5.5-codex",
-     "name": "gpt-5.5-codex",
-     "isCustom": false,
-     "capabilities": {
-      "optionDescriptors": [
-       {
-        "id": "effort",
-        "label": "effort",
-        "type": "select",
-        "options": [
-         {
-          "id": "low",
-          "label": "low"
-         },
-         {
-          "id": "high",
-          "label": "high"
-         },
-         {
-          "id": "xhigh",
-          "label": "xhigh"
-         }
-        ],
-        "currentValue": "high"
-       },
-       {
-        "id": "fastMode",
-        "label": "Fast",
-        "type": "boolean"
-       }
-      ]
-     }
-    },
-    {
-     "slug": "gpt-5.5-mini",
-     "name": "gpt-5.5-mini",
-     "isCustom": false,
-     "capabilities": {
-      "optionDescriptors": [
-       {
-        "id": "effort",
-        "label": "effort",
-        "type": "select",
-        "options": [
-         {
-          "id": "low",
-          "label": "low"
-         },
-         {
-          "id": "high",
-          "label": "high"
-         },
-         {
-          "id": "xhigh",
-          "label": "xhigh"
-         }
-        ],
-        "currentValue": "high"
-       },
-       {
-        "id": "fastMode",
-        "label": "Fast",
-        "type": "boolean"
-       }
-      ]
-     }
-    }
-   ],
-   "slashCommands": [],
-   "skills": []
-  }
- ],
- "tool": {
-  "name": "delegate_task",
-  "arguments": {
-   "task": "Look at it",
-   "clientRequestId": "1"
-  }
+ "command": {
+  "type": "run.interrupt",
+  "commandId": "command:interrupt",
+  "threadId": "thread:parent",
+  "runId": "run:thread:thread%3Aparent:ordinal:1"
  },
- "during": [],
  "before": {
-  "sequence": 27,
+  "sequence": 16,
   "tables": {
    "orchestration_v2_effect_outbox": [
     {
@@ -368,22 +219,6 @@
      "thread_id": "thread:parent",
      "effect_type": "provider-turn.start",
      "payload_json": "{\"type\":\"provider-turn.start\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\"}",
-     "status": "succeeded",
-     "attempt_count": 1,
-     "available_at": "1970-01-01T00:00:00.000Z",
-     "lease_owner": null,
-     "lease_expires_at": null,
-     "created_at": "1970-01-01T00:00:00.000Z",
-     "updated_at": "1970-01-01T00:00:00.000Z",
-     "completed_at": "1970-01-01T00:00:00.000Z",
-     "last_error": null
-    },
-    {
-     "effect_id": "effect:checkpoint.capture:run:thread:thread%3Aparent:ordinal:1",
-     "command_id": "command:effect:checkpoint.capture:run:thread:thread%3Aparent:ordinal:1",
-     "thread_id": "thread:parent",
-     "effect_type": "checkpoint.capture",
-     "payload_json": "{\"type\":\"checkpoint.capture\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"scopeId\":\"checkpoint-scope:thread:thread%3Aparent:name:root\"}",
      "status": "succeeded",
      "attempt_count": 1,
      "available_at": "1970-01-01T00:00:00.000Z",
@@ -410,34 +245,6 @@
      "payload_json": "{\"id\":\"checkpoint-scope:thread:thread%3Aparent:name:root\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"nodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"parentScopeId\":null,\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"kind\":\"root_run\",\"ordinalWithinParent\":0,\"advancesAppRunCount\":true,\"cwd\":\"/workspace\",\"createdAt\":\"1970-01-01T00:00:00.000Z\"}"
     }
    ],
-   "orchestration_v2_projection_checkpoints": [
-    {
-     "checkpoint_id": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253Aparent%3Aname%3Aroot:name:0",
-     "thread_id": "thread:parent",
-     "scope_id": "checkpoint-scope:thread:thread%3Aparent:name:root",
-     "run_id": null,
-     "node_id": "node:run:9AH0NddrnidAh_7mYmbIjR",
-     "parent_checkpoint_id": null,
-     "ordinal_within_scope": 0,
-     "app_run_ordinal": null,
-     "status": "ready",
-     "captured_at": "1970-01-01T00:00:00.000Z",
-     "payload_json": "{\"id\":\"checkpoint:scope:checkpoint-scope%3Athread%3Athread%253Aparent%3Aname%3Aroot:name:0\",\"threadId\":\"thread:parent\",\"scopeId\":\"checkpoint-scope:thread:thread%3Aparent:name:root\",\"runId\":null,\"nodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"parentCheckpointId\":null,\"ordinalWithinScope\":0,\"appRunOrdinal\":null,\"ref\":\"refs/t3/orchestration-v2/checkpoints/MWY4YWNlMmFlYzc3Mzc2NTQ2NTU2MjU3MmY2NzY2ZDk/ordinal/0\",\"status\":\"ready\",\"files\":[],\"capturedAt\":\"1970-01-01T00:00:00.000Z\"}"
-    },
-    {
-     "checkpoint_id": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253Aparent%3Aname%3Aroot:name:1",
-     "thread_id": "thread:parent",
-     "scope_id": "checkpoint-scope:thread:thread%3Aparent:name:root",
-     "run_id": "run:thread:thread%3Aparent:ordinal:1",
-     "node_id": "node:run:9AH0NddrnidAh_7mYmbIjR",
-     "parent_checkpoint_id": null,
-     "ordinal_within_scope": 1,
-     "app_run_ordinal": 1,
-     "status": "ready",
-     "captured_at": "1970-01-01T00:00:00.000Z",
-     "payload_json": "{\"id\":\"checkpoint:scope:checkpoint-scope%3Athread%3Athread%253Aparent%3Aname%3Aroot:name:1\",\"threadId\":\"thread:parent\",\"scopeId\":\"checkpoint-scope:thread:thread%3Aparent:name:root\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"nodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"parentCheckpointId\":\"checkpoint:scope:checkpoint-scope%3Athread%3Athread%253Aparent%3Aname%3Aroot:name:0\",\"ordinalWithinScope\":1,\"appRunOrdinal\":1,\"ref\":\"refs/t3/orchestration-v2/checkpoints/MWY4YWNlMmFlYzc3Mzc2NTQ2NTU2MjU3MmY2NzY2ZDk/ordinal/1\",\"status\":\"ready\",\"files\":[],\"capturedAt\":\"1970-01-01T00:00:00.000Z\"}"
-    }
-   ],
    "orchestration_v2_projection_messages": [
     {
      "message_id": "message:1",
@@ -451,26 +258,13 @@
      "payload_json": "{\"createdBy\":\"user\",\"creationSource\":\"web\",\"id\":\"message:1\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"nodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"role\":\"user\",\"text\":\"Message 1\",\"attachments\":[],\"streaming\":false,\"createdAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\"}",
      "search_text": null,
      "cjk_bigrams": null
-    },
-    {
-     "message_id": "message:given:assistant:1",
-     "thread_id": "thread:parent",
-     "run_id": "run:thread:thread%3Aparent:ordinal:1",
-     "node_id": "node:run:9AH0NddrnidAh_7mYmbIjR",
-     "role": "assistant",
-     "streaming": 0,
-     "created_at": "1970-01-01T00:00:00.000Z",
-     "updated_at": "1970-01-01T00:00:00.000Z",
-     "payload_json": "{\"createdBy\":\"agent\",\"creationSource\":\"provider\",\"id\":\"message:given:assistant:1\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"nodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"role\":\"assistant\",\"text\":\"Done\",\"attachments\":[],\"streaming\":false,\"createdAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\"}",
-     "search_text": null,
-     "cjk_bigrams": null
     }
    ],
    "orchestration_v2_projection_metadata": [
     {
      "projection_name": "thread-projections",
      "schema_version": 2,
-     "last_sequence": 27,
+     "last_sequence": 16,
      "updated_at": "1970-01-01T00:00:00.000Z"
     }
    ],
@@ -482,14 +276,14 @@
      "parent_node_id": null,
      "root_node_id": "node:run:9AH0NddrnidAh_7mYmbIjR",
      "kind": "root_turn",
-     "status": "completed",
+     "status": "running",
      "provider_thread_id": null,
      "provider_turn_id": null,
      "runtime_request_id": null,
      "checkpoint_scope_id": null,
      "started_at": "1970-01-01T00:00:00.000Z",
-     "completed_at": "1970-01-01T00:00:00.000Z",
-     "payload_json": "{\"id\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"parentNodeId\":null,\"rootNodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"kind\":\"root_turn\",\"status\":\"completed\",\"countsForRun\":true,\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"providerTurnId\":null,\"nativeItemRef\":null,\"runtimeRequestId\":null,\"checkpointScopeId\":\"checkpoint-scope:thread:thread%3Aparent:name:root\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":\"1970-01-01T00:00:00.000Z\"}"
+     "completed_at": null,
+     "payload_json": "{\"id\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"parentNodeId\":null,\"rootNodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"kind\":\"root_turn\",\"status\":\"running\",\"countsForRun\":true,\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"providerTurnId\":null,\"nativeItemRef\":null,\"runtimeRequestId\":null,\"checkpointScopeId\":\"checkpoint-scope:thread:thread%3Aparent:name:root\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":null}"
     }
    ],
    "orchestration_v2_projection_provider_session_bindings": [
@@ -518,11 +312,11 @@
      "owner_node_id": null,
      "provider": "claudeAgent",
      "provider_session_id": "provider-session:provider-instance:claudeAgent:thread:thread%3Aparent:f2604e9d-55b7-45de-a716-838867faae7e",
-     "status": "idle",
+     "status": "active",
      "first_run_ordinal": 1,
      "last_run_ordinal": 1,
      "updated_at": "1970-01-01T00:00:00.000Z",
-     "payload_json": "{\"id\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"driver\":\"claudeAgent\",\"providerInstanceId\":\"claudeAgent\",\"providerSessionId\":\"provider-session:provider-instance:claudeAgent:thread:thread%3Aparent:f2604e9d-55b7-45de-a716-838867faae7e\",\"appThreadId\":\"thread:parent\",\"ownerNodeId\":null,\"nativeThreadRef\":{\"driver\":\"claudeAgent\",\"nativeId\":\"native:claudeAgent:thread:parent\",\"strength\":\"strong\"},\"nativeConversationHeadRef\":null,\"status\":\"idle\",\"firstRunOrdinal\":1,\"lastRunOrdinal\":1,\"handoffIds\":[],\"forkedFrom\":null,\"contextUsage\":null,\"createdAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\"}",
+     "payload_json": "{\"id\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"driver\":\"claudeAgent\",\"providerInstanceId\":\"claudeAgent\",\"providerSessionId\":\"provider-session:provider-instance:claudeAgent:thread:thread%3Aparent:f2604e9d-55b7-45de-a716-838867faae7e\",\"appThreadId\":\"thread:parent\",\"ownerNodeId\":null,\"nativeThreadRef\":{\"driver\":\"claudeAgent\",\"nativeId\":\"native:claudeAgent:thread:parent\",\"strength\":\"strong\"},\"nativeConversationHeadRef\":null,\"status\":\"active\",\"firstRunOrdinal\":1,\"lastRunOrdinal\":1,\"handoffIds\":[],\"forkedFrom\":null,\"contextUsage\":null,\"createdAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\"}",
      "driver": "claudeAgent",
      "provider_instance_id": "claudeAgent"
     }
@@ -535,10 +329,10 @@
      "node_id": "node:run:9AH0NddrnidAh_7mYmbIjR",
      "run_attempt_id": "run-attempt:9AH0NddrnidAh_7mYmbIjR:1",
      "ordinal": 1,
-     "status": "completed",
+     "status": "running",
      "started_at": "1970-01-01T00:00:00.000Z",
-     "completed_at": "1970-01-01T00:00:00.000Z",
-     "payload_json": "{\"id\":\"provider-turn:run-attempt:9AH0NddrnidAh_7mYmbIjR:1\",\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"nodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"runAttemptId\":\"run-attempt:9AH0NddrnidAh_7mYmbIjR:1\",\"nativeTurnRef\":{\"driver\":\"claudeAgent\",\"nativeId\":\"native:run-attempt:9AH0NddrnidAh_7mYmbIjR:1\",\"strength\":\"strong\"},\"ordinal\":1,\"status\":\"completed\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":\"1970-01-01T00:00:00.000Z\"}"
+     "completed_at": null,
+     "payload_json": "{\"id\":\"provider-turn:run-attempt:9AH0NddrnidAh_7mYmbIjR:1\",\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"nodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"runAttemptId\":\"run-attempt:9AH0NddrnidAh_7mYmbIjR:1\",\"nativeTurnRef\":{\"driver\":\"claudeAgent\",\"nativeId\":\"native:run-attempt:9AH0NddrnidAh_7mYmbIjR:1\",\"strength\":\"strong\"},\"ordinal\":1,\"status\":\"running\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":null}"
     }
    ],
    "orchestration_v2_projection_run_attempts": [
@@ -551,8 +345,8 @@
      "provider": "claudeAgent",
      "provider_thread_id": "provider-thread:2PUGBr1PKuUNESoSlTDYL2",
      "provider_turn_id": null,
-     "status": "completed",
-     "payload_json": "{\"id\":\"run-attempt:9AH0NddrnidAh_7mYmbIjR:1\",\"nativeThreadId\":\"native:claudeAgent:thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"attemptOrdinal\":1,\"rootNodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"providerInstanceId\":\"claudeAgent\",\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"providerTurnId\":null,\"reason\":\"initial\",\"status\":\"completed\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":\"1970-01-01T00:00:00.000Z\",\"startedModes\":{\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\"}}",
+     "status": "running",
+     "payload_json": "{\"id\":\"run-attempt:9AH0NddrnidAh_7mYmbIjR:1\",\"nativeThreadId\":\"native:claudeAgent:thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"attemptOrdinal\":1,\"rootNodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"providerInstanceId\":\"claudeAgent\",\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"providerTurnId\":null,\"reason\":\"initial\",\"status\":\"running\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":null,\"startedModes\":{\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\"}}",
      "provider_instance_id": "claudeAgent"
     }
    ],
@@ -563,18 +357,18 @@
      "ordinal": 1,
      "provider": "claudeAgent",
      "provider_thread_id": "provider-thread:2PUGBr1PKuUNESoSlTDYL2",
-     "status": "completed",
+     "status": "running",
      "requested_at": "1970-01-01T00:00:00.000Z",
-     "completed_at": "1970-01-01T00:00:00.000Z",
-     "payload_json": "{\"id\":\"run:thread:thread%3Aparent:ordinal:1\",\"threadId\":\"thread:parent\",\"ordinal\":1,\"providerInstanceId\":\"claudeAgent\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-opus-5-5\"},\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"userMessageId\":\"message:1\",\"rootNodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"activeAttemptId\":\"run-attempt:9AH0NddrnidAh_7mYmbIjR:1\",\"status\":\"completed\",\"queuePosition\":null,\"requestedAt\":\"1970-01-01T00:00:00.000Z\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":\"1970-01-01T00:00:00.000Z\",\"checkpointId\":\"checkpoint:scope:checkpoint-scope%3Athread%3Athread%253Aparent%3Aname%3Aroot:name:1\",\"contextHandoffId\":null}",
+     "completed_at": null,
+     "payload_json": "{\"id\":\"run:thread:thread%3Aparent:ordinal:1\",\"threadId\":\"thread:parent\",\"ordinal\":1,\"providerInstanceId\":\"claudeAgent\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-opus-5-5\"},\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"userMessageId\":\"message:1\",\"rootNodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"activeAttemptId\":\"run-attempt:9AH0NddrnidAh_7mYmbIjR:1\",\"status\":\"running\",\"queuePosition\":null,\"requestedAt\":\"1970-01-01T00:00:00.000Z\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":null,\"checkpointId\":null,\"contextHandoffId\":null}",
      "provider_instance_id": "claudeAgent",
-     "model_anchor": 1
+     "model_anchor": 0
     }
    ],
    "orchestration_v2_projection_thread_item_counts": [
     {
      "thread_id": "thread:parent",
-     "item_count": 3
+     "item_count": 1
     }
    ],
    "orchestration_v2_projection_threads": [
@@ -599,7 +393,7 @@
     {
      "thread_id": "thread:parent",
      "run_key": "run:thread:thread%3Aparent:ordinal:1",
-     "item_count": 3
+     "item_count": 1
     }
    ],
    "orchestration_v2_projection_turn_item_ordinal_buckets": [
@@ -607,13 +401,13 @@
      "thread_id": "thread:parent",
      "level": 1,
      "bucket": 0,
-     "item_count": 3
+     "item_count": 1
     },
     {
      "thread_id": "thread:parent",
      "level": 2,
      "bucket": 976,
-     "item_count": 3
+     "item_count": 1
     }
    ],
    "orchestration_v2_projection_turn_items": [
@@ -631,36 +425,6 @@
      "updated_at": "1970-01-01T00:00:00.000Z",
      "payload_json": "{\"id\":\"turn-item:message:message%3A1\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"nodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"providerTurnId\":null,\"nativeItemRef\":null,\"parentItemId\":null,\"ordinal\":1000001,\"status\":\"completed\",\"title\":null,\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"type\":\"user_message\",\"messageId\":\"message:1\",\"inputIntent\":\"turn_start\",\"text\":\"Message 1\",\"attachments\":[]}",
      "inline_work_output": 0
-    },
-    {
-     "turn_item_id": "item:message:given:assistant:1",
-     "thread_id": "thread:parent",
-     "run_id": "run:thread:thread%3Aparent:ordinal:1",
-     "node_id": "node:run:9AH0NddrnidAh_7mYmbIjR",
-     "provider_thread_id": "provider-thread:2PUGBr1PKuUNESoSlTDYL2",
-     "provider_turn_id": "provider-turn:run-attempt:9AH0NddrnidAh_7mYmbIjR:1",
-     "parent_item_id": null,
-     "ordinal": 1000002,
-     "type": "assistant_message",
-     "status": "completed",
-     "updated_at": "1970-01-01T00:00:00.000Z",
-     "payload_json": "{\"id\":\"item:message:given:assistant:1\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"nodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"providerTurnId\":\"provider-turn:run-attempt:9AH0NddrnidAh_7mYmbIjR:1\",\"nativeItemRef\":null,\"parentItemId\":null,\"ordinal\":1000002,\"status\":\"completed\",\"title\":null,\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\",\"type\":\"assistant_message\",\"messageId\":\"message:given:assistant:1\",\"text\":\"Done\",\"streaming\":false}",
-     "inline_work_output": 0
-    },
-    {
-     "turn_item_id": "turn-item:provider:claudeAgent:native-item:checkpoint%3Acheckpoint%3Ascope%3Acheckpoint-scope%253Athread%253Athread%25253Aparent%253Aname%253Aroot%3Aname%3A1",
-     "thread_id": "thread:parent",
-     "run_id": "run:thread:thread%3Aparent:ordinal:1",
-     "node_id": "node:run:9AH0NddrnidAh_7mYmbIjR",
-     "provider_thread_id": "provider-thread:2PUGBr1PKuUNESoSlTDYL2",
-     "provider_turn_id": null,
-     "parent_item_id": null,
-     "ordinal": 1000003,
-     "type": "checkpoint",
-     "status": "completed",
-     "updated_at": "1970-01-01T00:00:00.000Z",
-     "payload_json": "{\"id\":\"turn-item:provider:claudeAgent:native-item:checkpoint%3Acheckpoint%3Ascope%3Acheckpoint-scope%253Athread%253Athread%25253Aparent%253Aname%253Aroot%3Aname%3A1\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"nodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"providerTurnId\":null,\"nativeItemRef\":null,\"parentItemId\":null,\"ordinal\":1000003,\"status\":\"completed\",\"title\":null,\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\",\"type\":\"checkpoint\",\"checkpointId\":\"checkpoint:scope:checkpoint-scope%3Athread%3Athread%253Aparent%3Aname%3Aroot:name:1\",\"scopeId\":\"checkpoint-scope:thread:thread%3Aparent:name:root\",\"files\":[]}",
-     "inline_work_output": 0
     }
    ],
    "orchestration_v2_turn_item_positions": [
@@ -668,16 +432,6 @@
      "thread_id": "thread:parent",
      "turn_item_id": "turn-item:message:message%3A1",
      "ordinal": 1000001
-    },
-    {
-     "thread_id": "thread:parent",
-     "turn_item_id": "item:message:given:assistant:1",
-     "ordinal": 1000002
-    },
-    {
-     "thread_id": "thread:parent",
-     "turn_item_id": "turn-item:provider:claudeAgent:native-item:checkpoint%3Acheckpoint%3Ascope%3Acheckpoint-scope%253Athread%253Athread%25253Aparent%253Aname%253Aroot%3Aname%3A1",
-     "ordinal": 1000003
     }
    ],
    "projection_projects": [
@@ -703,12 +457,104 @@
   }
  },
  "result": {
-  "error": {
-   "code": "parent_not_active",
-   "message": "The calling provider no longer owns an active thread run."
+  "ok": {
+   "sequence": 17,
+   "replayed": false
   }
  },
- "writes": [],
- "events": [],
- "effects": []
+ "plan": {
+  "events": [
+   {
+    "type": "turn-item.updated",
+    "threadId": "thread:parent",
+    "runId": "run:thread:thread%3Aparent:ordinal:1",
+    "nodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+    "providerInstanceId": "claudeAgent",
+    "occurredAt": "1970-01-01T00:00:01.000Z",
+    "payload": {
+     "id": "turn-item:run:run%3Athread%3Athread%253Aparent%3Aordinal%3A1:signal:interrupt-request",
+     "threadId": "thread:parent",
+     "runId": "run:thread:thread%3Aparent:ordinal:1",
+     "nodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "providerThreadId": "provider-thread:2PUGBr1PKuUNESoSlTDYL2",
+     "providerTurnId": "provider-turn:run-attempt:9AH0NddrnidAh_7mYmbIjR:1",
+     "nativeItemRef": null,
+     "parentItemId": null,
+     "ordinal": 1000002,
+     "status": "completed",
+     "title": "Interrupt requested",
+     "startedAt": "1970-01-01T00:00:01.000Z",
+     "completedAt": "1970-01-01T00:00:01.000Z",
+     "updatedAt": "1970-01-01T00:00:01.000Z",
+     "type": "run_interrupt_request",
+     "message": "Stopped by user"
+    },
+    "id": "event:00000000-03e8-7369-a68c-9600558072c3"
+   }
+  ],
+  "effects": [
+   {
+    "id": "effect:command:interrupt:provider-turn.interrupt:provider-turn:run-attempt:9AH0NddrnidAh_7mYmbIjR:1",
+    "commandId": "command:interrupt",
+    "threadId": "thread:parent",
+    "request": {
+     "type": "provider-turn.interrupt",
+     "providerSessionId": "provider-session:provider-instance:claudeAgent:thread:thread%3Aparent:f2604e9d-55b7-45de-a716-838867faae7e",
+     "providerThreadId": "provider-thread:2PUGBr1PKuUNESoSlTDYL2",
+     "providerTurnId": "provider-turn:run-attempt:9AH0NddrnidAh_7mYmbIjR:1"
+    }
+   }
+  ]
+ },
+ "events": [
+  {
+   "sequence": 17,
+   "event_id": "event:00000000-03e8-7369-a68c-9600558072c3",
+   "aggregate_kind": "thread",
+   "stream_id": "thread:parent",
+   "stream_version": 16,
+   "event_type": "turn-item.updated",
+   "occurred_at": "1970-01-01T00:00:01.000Z",
+   "command_id": "command:interrupt",
+   "causation_event_id": null,
+   "correlation_id": "command:interrupt",
+   "actor_kind": "server",
+   "payload_json": "{\"id\":\"turn-item:run:run%3Athread%3Athread%253Aparent%3Aordinal%3A1:signal:interrupt-request\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"nodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"providerTurnId\":\"provider-turn:run-attempt:9AH0NddrnidAh_7mYmbIjR:1\",\"nativeItemRef\":null,\"parentItemId\":null,\"ordinal\":1000002,\"status\":\"completed\",\"title\":\"Interrupt requested\",\"startedAt\":\"1970-01-01T00:00:01.000Z\",\"completedAt\":\"1970-01-01T00:00:01.000Z\",\"updatedAt\":\"1970-01-01T00:00:01.000Z\",\"type\":\"run_interrupt_request\",\"message\":\"Stopped by user\"}",
+   "metadata_json": "{\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"nodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"providerInstanceId\":\"claudeAgent\"}",
+   "application_event_version": 2
+  }
+ ],
+ "effects": [
+  {
+   "effect_id": "effect:command:interrupt:provider-turn.interrupt:provider-turn:run-attempt:9AH0NddrnidAh_7mYmbIjR:1",
+   "command_id": "command:interrupt",
+   "thread_id": "thread:parent",
+   "effect_type": "provider-turn.interrupt",
+   "payload_json": "{\"type\":\"provider-turn.interrupt\",\"providerSessionId\":\"provider-session:provider-instance:claudeAgent:thread:thread%3Aparent:f2604e9d-55b7-45de-a716-838867faae7e\",\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"providerTurnId\":\"provider-turn:run-attempt:9AH0NddrnidAh_7mYmbIjR:1\"}",
+   "status": "pending",
+   "attempt_count": 0,
+   "available_at": "1970-01-01T00:00:01.000Z",
+   "lease_owner": null,
+   "lease_expires_at": null,
+   "created_at": "1970-01-01T00:00:01.000Z",
+   "updated_at": "1970-01-01T00:00:01.000Z",
+   "completed_at": null,
+   "last_error": null
+  }
+ ],
+ "cancelled": [],
+ "receipt": {
+  "command_id": "command:interrupt",
+  "aggregate_kind": "thread",
+  "aggregate_id": "thread:parent",
+  "accepted_at": "1970-01-01T00:00:01.000Z",
+  "result_sequence": 17,
+  "status": "accepted",
+  "error": null,
+  "command_type": "run.interrupt"
+ },
+ "later": {
+  "events": [],
+  "effects": []
+ }
 }

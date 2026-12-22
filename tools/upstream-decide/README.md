@@ -23,8 +23,9 @@ A case file's default export (or the JSON) is a list of these. It is plain data.
 | `tool` | instead of `command`: a call of `delegate_task`, `task_status` or `task_cancel`, `{ name, arguments, caller }`. `caller` may have `threadId` (default `thread:parent`), `providerInstanceId` (`claudeAgent`) and `capabilities` (`["orchestration"]`) |
 | `catalog` | with `tool`: what the providers report of themselves, a list of `ServerProvider` |
 | `during` | with `tool`: steps performed while the call runs, for one that waits |
+| `log` | `true`: `before.tables` also has the stored events and the receipts of commands, for a case that repeats a command |
 | `limit` | runs it under a `DispatchModeLimit` |
-| `providers` | agents by instance id, default `{ claudeAgent: {} }`. Each may have `driver` (default: the id), `capabilities` (changes to the driver's real ones, by section: `{ turns: { supportsActiveSteering: false } }`), `selectionTransition` (default `{ type: "apply_on_next_turn" }`), `needsOwnTurn`, `reportsSteerAcceptance` |
+| `providers` | agents by instance id, default `{ claudeAgent: {} }`. Each may have `driver` (default: the id), `capabilities` (changes to the driver's real ones, by section: `{ turns: { supportsActiveSteering: false } }`), `selectionTransition` (default `{ type: "apply_on_next_turn" }`), `needsOwnTurn`, `reportsSteerAcceptance`, `backgroundWork` (its sessions always have some), `continuationKey` (instances with the same key continue each other's native threads; default: a key of its own) |
 | `settings`, `managedPolicy` | server settings over the defaults of the harness; a managed policy document |
 | `tables` | names of tables to add to `before`, or `"all"`: every table with rows that a decision may read |
 | `threads` | `false` leaves `before.threads` out (for tests that load the tables) |

@@ -1,0 +1,277 @@
+{
+ "setup": [
+  "git init -q unborn && cd unborn && printf 'staged\\n' > staged.txt && git add staged.txt && printf 'loose\\n' > loose.txt",
+  "git init -q detached && cd detached && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git switch -qc side && printf 'b\\n' >> a.txt && git commit -qam 'Side' && git switch -q --detach && printf 'c\\n' >> a.txt",
+  "mkdir plain && printf 'x\\n' > plain/x.txt",
+  "git init -q --bare bare.git",
+  "git init -q --bare origin.git && git clone -q origin.git cloned 2>/dev/null && cd cloned && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git push -q origin main && git switch -qc topic && printf 'b\\n' >> a.txt && git commit -qam 'Topic' && git switch -q main && printf 'm\\n' > m.txt && git add -A && git commit -qm 'Main moves' && git switch -q topic && git branch -qD main && git remote set-head origin main",
+  "git init -q orphan && cd orphan && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git switch -q --orphan other && printf 'o\\n' > o.txt && git add -A && git commit -qm 'Unrelated'",
+  "git init -q based && cd based && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git switch -qc release && printf 'r\\n' > r.txt && git add -A && git commit -qm 'Release' && git switch -qc fix && printf 'f\\n' > f.txt && git add -A && git commit -qm 'Fix' && git config branch.fix.gh-merge-base release",
+  "git init -q odd && cd odd && git config core.quotePath false && git config diff.noprefix true && git config diff.mnemonicprefix true && git config color.ui always && git config diff.renames false && git config diff.context 0 && printf '1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n' > é.txt && git add -A && git commit -qm 'Start' && sed -i 's/^5$/five/' é.txt && git mv é.txt ü.txt",
+  "mkdir -p elsewhere && git init -q elsewhere/secret && cd elsewhere/secret && git commit -q --allow-empty -m 'Start'"
+ ],
+ "steps": [
+  {
+   "project": "unborn",
+   "folder": "unborn"
+  },
+  {
+   "project": "detached",
+   "folder": "detached"
+  },
+  {
+   "project": "plain",
+   "folder": "plain"
+  },
+  {
+   "project": "bare-git",
+   "folder": "bare.git"
+  },
+  {
+   "project": "cloned",
+   "folder": "cloned"
+  },
+  {
+   "project": "orphan",
+   "folder": "orphan"
+  },
+  {
+   "project": "based",
+   "folder": "based"
+  },
+  {
+   "project": "odd",
+   "folder": "odd"
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/unborn"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/unborn",
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/unborn",
+    "trackedOnly": true
+   }
+  },
+  {
+   "call": "review.getBranchCommits",
+   "payload": {
+    "cwd": "$ROOT/unborn"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/unborn",
+    "file": {
+     "path": "staged.txt",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "new"
+    }
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/unborn",
+    "sourceKind": "working-tree",
+    "changeType": "new",
+    "baseRef": null,
+    "headRef": null,
+    "oldPath": "loose.txt",
+    "newPath": "loose.txt"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/unborn",
+    "sourceKind": "working-tree",
+    "changeType": "change",
+    "baseRef": "HEAD",
+    "headRef": null,
+    "oldPath": "loose.txt",
+    "newPath": "loose.txt"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/detached"
+   }
+  },
+  {
+   "call": "review.getBranchCommits",
+   "payload": {
+    "cwd": "$ROOT/detached"
+   }
+  },
+  {
+   "call": "review.getBranchCommits",
+   "payload": {
+    "cwd": "$ROOT/detached",
+    "baseRef": "main"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/plain"
+   }
+  },
+  {
+   "call": "review.getBranchCommits",
+   "payload": {
+    "cwd": "$ROOT/plain"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/plain",
+    "sourceKind": "working-tree",
+    "changeType": "change",
+    "baseRef": "HEAD",
+    "headRef": null,
+    "oldPath": "x.txt",
+    "newPath": "x.txt"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/bare.git"
+   }
+  },
+  {
+   "call": "review.getBranchCommits",
+   "payload": {
+    "cwd": "$ROOT/bare.git"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/cloned"
+   }
+  },
+  {
+   "call": "review.getBranchCommits",
+   "payload": {
+    "cwd": "$ROOT/cloned"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/cloned",
+    "baseRef": "origin/main",
+    "sourceKind": "branch-range"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/orphan"
+   }
+  },
+  {
+   "call": "review.getBranchCommits",
+   "payload": {
+    "cwd": "$ROOT/orphan"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/orphan",
+    "baseRef": "main"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/orphan",
+    "baseRef": "gone"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/based"
+   }
+  },
+  {
+   "call": "review.getBranchCommits",
+   "payload": {
+    "cwd": "$ROOT/based"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/odd"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/odd",
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/unborn/nothing"
+   }
+  },
+  {
+   "call": "review.getBranchCommits",
+   "payload": {
+    "cwd": "$ROOT/unborn/nothing"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/elsewhere/secret"
+   }
+  },
+  {
+   "call": "review.getBranchCommits",
+   "payload": {
+    "cwd": "$ROOT/elsewhere/secret"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/elsewhere/secret",
+    "sourceKind": "working-tree",
+    "changeType": "change",
+    "baseRef": "HEAD",
+    "headRef": null,
+    "oldPath": "x",
+    "newPath": "x"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/unborn/.git"
+   }
+  }
+ ]
+}

@@ -342,6 +342,13 @@ fn sent_lines(run: &Value) -> impl Iterator<Item = &Value> {
 fn reason(error: &dyn std::error::Error) -> String {
     match error.source() {
         Some(source) => reason(source),
+        // Upstream has no words for it, and nothing shows them.
+        None if error
+            .to_string()
+            .starts_with("the provider declined the steer") =>
+        {
+            String::new()
+        }
         None => error.to_string(),
     }
 }
@@ -570,6 +577,33 @@ echo bye > ../bye
         tokio::task::yield_now().await;
     }
     session.rest().await;
+}
+
+/// A message that waits behind a turn is looked at with the skills the turn
+/// began with.
+#[tokio::test]
+async fn a_message_with_a_skill_needs_a_turn_of_its_own() {
+    let temp = tempfile::tempdir().unwrap();
+    let skill = temp.path().join("home/.claude/skills/review");
+    std::fs::create_dir_all(&skill).unwrap();
+    std::fs::write(skill.join("SKILL.md"), "Read it.").unwrap();
+    let scripts = Scripts::default();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": ""});
+    let script = Script::new().initialize().expect_user().send(init);
+    scripts.push(script.step(Step::Wait("end".to_owned())).send(result));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    let thread = session.thread.id.clone();
+    let adapter = std::sync::Arc::clone(&session.adapter);
+    let needs = async |text: &str| adapter.needs_own_turn(text, &thread).await;
+    assert!(!needs("$review it").await, "no turn runs");
+    session.start(&json!({"text": "Hello"})).await;
+    assert!(needs("Then $review it").await);
+    assert!(!needs("Then $other").await);
+    session.scripts.played.gates.open("end");
+    session.terminal().await;
+    assert!(!needs("$review it").await, "the turn has ended");
 }
 
 #[tokio::test]

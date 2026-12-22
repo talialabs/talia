@@ -1,7 +1,10 @@
+mod feature;
+mod history;
 mod manager;
 mod metadata;
 mod output;
 mod pty;
+mod settle;
 mod shell;
 mod subprocess;
 mod support;

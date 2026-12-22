@@ -23,6 +23,7 @@ use crate::client::Client;
 use crate::server::{Home, PATIENCE, SECRET, Server, command};
 
 mod accounts;
+mod delegated;
 mod installed;
 mod worktree;
 
@@ -33,7 +34,7 @@ const LONGEST_WAIT: Duration = Duration::from_secs(15);
 const UNBUILT: &[&str] = &["not available on this server yet", "is not built yet"];
 
 /// What is allowed to go wrong until its owner has built it.
-const KNOWN_GAPS: &[&str] = &["thread-title.generate", "delegated-tasks.stop"];
+const KNOWN_GAPS: &[&str] = &[];
 
 const THREAD: &str = "thread-first-turn";
 const PROJECT: &str = "project-first-turn";

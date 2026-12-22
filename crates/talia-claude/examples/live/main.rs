@@ -7,6 +7,7 @@
 //! cargo run -p talia-claude --example live -- <empty folder> --steer
 //! cargo run -p talia-claude --example live -- <empty folder> --ask
 //! cargo run -p talia-claude --example live -- <empty folder> --back
+//! cargo run -p talia-claude --example live -- <empty folder> --skill
 //! ```
 //!
 //! The first form runs one turn. `--stop` interrupts a turn during a command,
@@ -15,6 +16,7 @@
 //! and a new title into a turn whose command runs. `--ask` lets Claude
 //! ask before two commands, allows the first and denies the second. `--back` takes
 //! the second of two turns back and asks what was said, then takes all back.
+//! `--skill` names a skill of the folder in a message.
 //!
 //! `CLAUDE_CONFIG_DIR` has to name the Claude configuration with the login. Of
 //! that configuration only the login is used: see `guard.rs`, which also checks
@@ -302,6 +304,7 @@ async fn run(bare: &Bare, model: &str, what: &str) -> Result<(), Failure> {
         "--stop" => stop(&mut live).await,
         "--steer" => steer(&mut live).await,
         "--back" => back(&mut live).await,
+        "--skill" => skill(&mut live, bare).await,
         "--ask" => {
             live.policy.runtime_mode = read(json!("approval-required"))?;
             ask(&mut live, bare).await
@@ -370,6 +373,23 @@ async fn ask(live: &mut Live, bare: &Bare) -> Result<(), Failure> {
         }
     }
     open.runtime.close().await;
+    Ok(())
+}
+
+async fn skill(live: &mut Live, bare: &Bare) -> Result<(), Failure> {
+    let folder = bare.work.join(".claude/skills/fruit");
+    std::fs::create_dir_all(&folder)?;
+    let text = "---\ndescription: Names a fruit\ndisable-model-invocation: true\n---\n\
+        Use no tools. Answer with the word quince and then this word: $ARGUMENTS\n";
+    std::fs::write(folder.join("SKILL.md"), text)?;
+    let mut open = live.open(None).await?;
+    live.start(&open, "Please use $fruit pie", false).await?;
+    open.follow(Until::End).await?;
+    open.runtime.close().await;
+    let said = open.said.to_lowercase();
+    if !said.contains("quince") || !said.contains("pie") {
+        return Err(format!("Claude said {said:?}").into());
+    }
     Ok(())
 }
 

@@ -14,6 +14,7 @@ use talia_prims::clock::timeout;
 use tokio::sync::watch;
 
 use super::finder::Finder;
+use super::git_grep::Planned;
 use super::ignore_file::{Decision, IgnoreFile};
 use super::query::{is_lone_fuzzy_path, lowercase_plain_words, merge_symlink_matches, words};
 use super::results::{
@@ -46,7 +47,7 @@ pub(crate) async fn blocking<T: Send + 'static>(run: impl FnOnce() -> T + Send +
     joined(tokio::task::spawn_blocking(run).await)
 }
 
-fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(super) fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -152,13 +153,20 @@ impl Ignored {
 }
 
 /// The nearest `.ignore` with a pattern matching a path decides about it.
-struct Decider<'a> {
+pub(super) struct Decider<'a> {
     cwd: &'a str,
     files: HashMap<String, Option<IgnoreFile>>,
 }
 
-impl Decider<'_> {
-    fn decide(&mut self, path: &str, is_folder: bool) -> Option<Decision> {
+impl<'a> Decider<'a> {
+    pub(super) fn new(cwd: &'a str) -> Self {
+        Self {
+            cwd,
+            files: HashMap::new(),
+        }
+    }
+
+    pub(super) fn decide(&mut self, path: &str, is_folder: bool) -> Option<Decision> {
         let segments: Vec<&str> = path.split('/').collect();
         for ancestor in (0..segments.len()).rev() {
             let directory = segments[..ancestor].join("/");
@@ -194,8 +202,14 @@ struct LinkCache {
 /// Why a request could not be answered from an index.
 #[derive(Debug, Clone)]
 pub(crate) enum IndexError {
-    Create { reason: String },
-    Search { reason: String },
+    Create {
+        reason: String,
+    },
+    Search {
+        reason: String,
+    },
+    /// The content index was not built in time.
+    ScanTimedOut,
 }
 
 pub(crate) struct Index {
@@ -204,6 +218,9 @@ pub(crate) struct Index {
     pub(super) git: Git,
     pub(super) clock: Arc<dyn Clock>,
     initial_scan_timed_out: bool,
+    /// A content index that has not been seen ready yet.
+    pub(super) content_pending: AtomicBool,
+    pub(super) planned: Mutex<Option<Planned>>,
     flags: Arc<Flags>,
     ignored: Mutex<Arc<Ignored>>,
     reload: tokio::sync::Mutex<()>,
@@ -243,6 +260,8 @@ impl Index {
             git,
             clock,
             initial_scan_timed_out: false,
+            content_pending: AtomicBool::new(content),
+            planned: Mutex::default(),
             flags,
             ignored: Mutex::default(),
             reload: tokio::sync::Mutex::new(()),
@@ -296,10 +315,7 @@ impl Index {
         let listed = self.git_ignored_paths().await;
         let cwd = self.cwd.clone();
         blocking(move || {
-            let mut decider = Decider {
-                cwd: &cwd,
-                files: HashMap::new(),
-            };
+            let mut decider = Decider::new(&cwd);
             let mut ignored = Ignored::default();
             for entry in listed {
                 let path = entry.strip_suffix('/').unwrap_or(&entry);

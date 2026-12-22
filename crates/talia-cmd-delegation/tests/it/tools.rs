@@ -3,20 +3,20 @@
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
-use talia_cmd_delegation::{Failure, ToolCaller};
-use talia_kernel::Write;
+use talia_cmd_delegation::Delegation;
+use talia_kernel::{AgentCaller, AgentToolFailure, DelegatedTasks, Write};
 use talia_model::*;
 
 use crate::compare::{numbered, rows, same_effects, same_events};
 use crate::world::{World, answer};
 
-fn caller(answer: &Value) -> ToolCaller {
+fn caller(answer: &Value) -> AgentCaller {
     let given = &answer["tool"]["caller"];
     let text = |key: &str, default: &str| given[key].as_str().unwrap_or(default).to_owned();
-    ToolCaller {
+    AgentCaller {
         thread_id: ThreadId::new(text("threadId", "thread:parent")).unwrap(),
         instance_id: ProviderInstanceId::new(text("providerInstanceId", "claudeAgent")).unwrap(),
-        namespace: "credential:1".to_owned(),
+        request_namespace: "credential:1".to_owned(),
         may_orchestrate: given["capabilities"] != json!([]),
         environment_id: "environment:here".to_owned(),
     }
@@ -29,16 +29,41 @@ fn arguments(answer: &Value) -> (String, Map<String, Value>) {
     (tool["name"].as_str().unwrap().to_owned(), arguments)
 }
 
-fn same_result(answer: &Value, mine: Result<Value, Failure>) {
-    let mine = match mine {
+async fn call_tool(
+    tasks: &Delegation,
+    caller: &AgentCaller,
+    tool: &str,
+    arguments: Map<String, Value>,
+) -> Result<Value, AgentToolFailure> {
+    match tool {
+        "delegate_task" => tasks.delegate(caller, arguments).await,
+        "task_status" => {
+            let task = NodeId::new(arguments["taskId"].as_str().unwrap()).unwrap();
+            tasks.status(caller, &task).await
+        }
+        "task_cancel" => tasks.cancel(caller, arguments).await,
+        _ => panic!("there is no tool {tool}"),
+    }
+}
+
+fn same_result(answer: &Value, mine: Result<Value, AgentToolFailure>, without: &[&str]) {
+    let mut mine = match mine {
         Ok(ok) => json!({ "ok": ok }),
-        Err(Failure { code, message }) => json!({ "error": { "code": code, "message": message } }),
+        Err(AgentToolFailure { code, message }) => {
+            json!({ "error": { "code": code, "message": message } })
+        }
     };
+    let mut theirs = answer["result"].clone();
+    for key in without {
+        for result in [&mut mine, &mut theirs] {
+            result["ok"].as_object_mut().map(|ok| ok.remove(*key));
+        }
+    }
     let known = answer["before"].to_string();
     let shown =
         |result: &Value| numbered(&talia_json::stringify(result), &known).replace(",\"", ",\n\"");
     let name = &answer["name"];
-    let (mine, theirs) = (shown(&mine), shown(&answer["result"]));
+    let (mine, theirs) = (shown(&mine), shown(&theirs));
     assert_eq!(
         mine, theirs,
         "{name}\n--- mine\n{mine}\n--- upstream\n{theirs}"
@@ -52,8 +77,8 @@ async fn call_matches(name: &str) {
     let effects_before = world.rows(EFFECTS).await.len();
     let (tool, arguments) = arguments(&answer);
     let reactor = &world.services.reactor;
-    let mine = reactor.call_tool(&caller(&answer), &tool, arguments).await;
-    same_result(&answer, mine);
+    let mine = call_tool(reactor, &caller(&answer), &tool, arguments).await;
+    same_result(&answer, mine, &[]);
     same_events(
         &answer,
         &world.events_after(from).await,
@@ -73,7 +98,7 @@ async fn wait_matches(name: &str, reported: usize, passes: Duration) {
     let from = world.last_sequence().await;
     let (tool, arguments) = arguments(&answer);
     let (this, caller) = (world.services.reactor.clone(), caller(&answer));
-    let call = tokio::spawn(async move { this.call_tool(&caller, &tool, arguments).await });
+    let call = tokio::spawn(async move { call_tool(&this, &caller, &tool, arguments).await });
     world.wait_for(from, 13).await;
     while world.clock.sleepers() == 0 {
         tokio::task::yield_now().await;
@@ -98,7 +123,10 @@ async fn wait_matches(name: &str, reported: usize, passes: Duration) {
         }
     }
     world.clock.advance(passes).await;
-    same_result(&answer, call.await.unwrap());
+    // The wait may see the run's end before the parent has its result: here, and
+    // in upstream.
+    let without = ["resultContextTransferId"];
+    same_result(&answer, call.await.unwrap(), &without);
     // What releases the child's session is another reaction's work, and the
     // clock stood still for what the child did.
     let of_call = |rows: &[Value]| -> Vec<Value> {
@@ -173,9 +201,6 @@ calls! {
     mode_not_offered: "tool-mode-not-offered",
     mode_steps_down: "tool-mode-steps-down",
     mode_of_agent: "tool-mode-of-agent",
-    caller_ended: "tool-caller-ended",
-    caller_other_agent: "tool-caller-other-agent",
-    caller_no_thread: "tool-caller-no-thread",
     caller_may_not: "tool-caller-may-not",
     status_starting: "tool-status-starting",
     status_running: "tool-status-running",

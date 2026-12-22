@@ -17,12 +17,15 @@ use talia_contracts::{
     OrchestrationV2RuntimeRequestStatus as RequestStatus, OrchestrationV2SubagentOrigin as Origin,
     OrchestrationV2SubagentStatus as TaskStatus,
 };
-use talia_kernel::{DispatchError, RecordFilter, SettledSubagents, SinkError, Subscription};
+use talia_kernel::{
+    AgentCaller, AgentToolFailure, DispatchError, RecordFilter, SettledSubagents, SinkError,
+    Subscription,
+};
 use talia_model::*;
 use talia_rules as rules;
 use tokio_util::sync::CancellationToken;
 
-use super::{Failure, ToolCaller, latest_active_run};
+use super::{command_id, internal, latest_active_run, refusal};
 use crate::Delegation;
 use crate::complete::awaits_follow_up;
 use crate::plan::delivery_state;
@@ -259,9 +262,9 @@ fn asks_user(child: &ThreadRecords) -> bool {
 impl Delegation {
     pub(super) async fn task(
         &self,
-        caller: &ToolCaller,
+        caller: &AgentCaller,
         task_id: &NodeId,
-    ) -> Result<Subagent, Failure> {
+    ) -> Result<Subagent, AgentToolFailure> {
         let filter = RecordFilter {
             subagent_ids: Some(vec![task_id.clone()]),
             ..RecordFilter::default()
@@ -280,17 +283,21 @@ impl Delegation {
     }
 
     /// Whose the task is, or which ones the caller has open (`taskNotFound`).
-    async fn not_found(&self, caller: &ToolCaller, task_id: &NodeId) -> Result<Failure, Failure> {
+    async fn not_found(
+        &self,
+        caller: &AgentCaller,
+        task_id: &NodeId,
+    ) -> Result<AgentToolFailure, AgentToolFailure> {
         let own = &caller.thread_id;
         let reads = self.services().reads.get();
         let owner = reads.app_owned_task_thread(task_id).await;
-        if let Some(owner) = owner.map_err(Failure::internal)?
+        if let Some(owner) = owner.map_err(internal)?
             && owner != *own
         {
             let why = format!(
                 "Delegated task {task_id} belongs to thread {owner}, not thread {own}. Only the thread that delegated a task can check or cancel it."
             );
-            return Ok(Failure::new("task_not_found", why));
+            return Ok(refusal("task_not_found", why));
         }
         let filter = RecordFilter {
             omit_settled_subagents: SettledSubagents::Omit,
@@ -321,7 +328,7 @@ impl Delegation {
             ),
         };
         let why = format!("No delegated task with id {task_id} exists on thread {own}. {has}");
-        Ok(Failure::new("task_not_found", why))
+        Ok(refusal("task_not_found", why))
     }
 
     pub(super) async fn child_records(
@@ -329,16 +336,16 @@ impl Delegation {
         child: &ThreadId,
         fields: &[RecordField],
         filter: RecordFilter,
-    ) -> Result<ThreadRecords, Failure> {
+    ) -> Result<ThreadRecords, AgentToolFailure> {
         let records = self.records().of(child, fields, filter).await;
-        records.map_err(Failure::internal)
+        records.map_err(internal)
     }
 
     async fn work_of<'a>(
         &self,
         child: &'a ThreadRecords,
         task: &Subagent,
-    ) -> Result<Work<'a>, Failure> {
+    ) -> Result<Work<'a>, AgentToolFailure> {
         let has_result = task.result.is_some();
         let cancelled = value(&task.cancelled_run_id).is_some();
         let first = first_run(child, task);
@@ -360,7 +367,7 @@ impl Delegation {
         };
         let is_held = !has_result && state == State::ResultAvailable && {
             let pending = self.result_pending(&child.thread.id, follow_up).await;
-            pending.map_err(Failure::internal)?
+            pending.map_err(internal)?
         };
         let latest = latest_result_run(child, first, result.filter(|_| is_held));
         if has_result {
@@ -450,7 +457,7 @@ impl Delegation {
         child: &ThreadRecords,
         work: &Work<'_>,
         has_result: bool,
-    ) -> Result<[Option<String>; 2], Failure> {
+    ) -> Result<[Option<String>; 2], AgentToolFailure> {
         let summary = work
             .result
             .filter(|_| !has_result && work.status.is_terminal());
@@ -497,15 +504,15 @@ impl Delegation {
     /// `acknowledge`: whoever reads a result here needs no wake for it.
     pub(super) async fn read_task(
         &self,
-        caller: &ToolCaller,
+        caller: &AgentCaller,
         task_id: &NodeId,
         timed_out: bool,
         acknowledge: bool,
-    ) -> Result<TaskRead, Failure> {
+    ) -> Result<TaskRead, AgentToolFailure> {
         let task = self.task(caller, task_id).await?;
         let Some(child_id) = task.child_thread_id.clone() else {
             let why = "This server cannot follow a task in a linked environment yet.";
-            return Err(Failure::internal(why));
+            return Err(internal(why));
         };
         let fields = [
             RecordField::Runs,
@@ -558,7 +565,11 @@ impl Delegation {
         })
     }
 
-    async fn acknowledge(&self, caller: &ToolCaller, task_id: &NodeId) -> Result<(), Failure> {
+    async fn acknowledge(
+        &self,
+        caller: &AgentCaller,
+        task_id: &NodeId,
+    ) -> Result<(), AgentToolFailure> {
         let parent = self.caller_thread(caller).await?;
         let own =
             { parent.runs.iter() }.filter(|run| run.provider_instance_id == caller.instance_id);
@@ -566,14 +577,14 @@ impl Delegation {
         let key = self.request_key(None);
         let command = ClientCommand::DelegatedTaskCompletionDeliveryAcknowledge(Acknowledge {
             r#type: Default::default(),
-            command_id: caller.command_id("task-status-acknowledge", &key)?,
+            command_id: command_id(caller, "task-status-acknowledge", &key)?,
             parent_thread_id: caller.thread_id.clone(),
             task_id: task_id.clone(),
             observed_by_run_id: observer,
         });
         let sent = self.send_whole(command).await;
         sent.map(drop).map_err(|error| {
-            Failure::internal(format!(
+            internal(format!(
                 "Unable to acknowledge delegated task {task_id}: {error}"
             ))
         })
@@ -584,12 +595,12 @@ impl Delegation {
     /// agent gave up, which `gone` tells.
     pub(super) async fn await_task(
         &self,
-        caller: &ToolCaller,
+        caller: &AgentCaller,
         task_id: &NodeId,
         request_key: &str,
         timeout_ms: Option<f64>,
         gone: &CancellationToken,
-    ) -> Result<TaskRead, Failure> {
+    ) -> Result<TaskRead, AgentToolFailure> {
         let timeout = timeout_ms
             .unwrap_or(DEFAULT_WAIT_MS)
             .clamp(1.0, MAX_WAIT_MS);
@@ -605,16 +616,16 @@ impl Delegation {
             _ => self.wake_after_all(caller, task_id, request_key).await,
         }
         if is_gone {
-            return Err(Failure::internal("The call was cancelled."));
+            return Err(internal("The call was cancelled."));
         }
         let timed_out = waited?.is_none();
         let read = self.read_task(caller, task_id, timed_out, true);
         let read = gone.run_until_cancelled(read).await;
-        read.unwrap_or_else(|| Err(Failure::internal("The call was cancelled.")))
+        read.unwrap_or_else(|| Err(internal("The call was cancelled.")))
     }
 
-    async fn wake_after_all(&self, caller: &ToolCaller, task_id: &NodeId, request_key: &str) {
-        let command_id = match caller.command_id("delegate-task-wake-policy", request_key) {
+    async fn wake_after_all(&self, caller: &AgentCaller, task_id: &NodeId, request_key: &str) {
+        let command_id = match command_id(caller, "delegate-task-wake-policy", request_key) {
             Ok(id) => id,
             Err(error) => return tracing::warn!(%task_id, %error, "a wake has no command id"),
         };
@@ -633,11 +644,11 @@ impl Delegation {
     /// `None` when the events end first (`waitForTask`).
     async fn wait_for_end(
         &self,
-        caller: &ToolCaller,
+        caller: &AgentCaller,
         task_id: &NodeId,
-    ) -> Result<Option<TaskRead>, Failure> {
+    ) -> Result<Option<TaskRead>, AgentToolFailure> {
         let failed = |error: SinkError| {
-            Failure::internal(format!("Unable to watch delegated task {task_id}: {error}"))
+            internal(format!("Unable to watch delegated task {task_id}: {error}"))
         };
         // Read before the task, so that nothing passes between the two.
         let sink = self.services().sink.get();
@@ -677,7 +688,12 @@ impl Delegation {
 
 /// `OrchestratorMcpDelegateTaskResult`, in its order. The caller fills in what is
 /// `null` here and always has a value.
-fn describe(caller: &ToolCaller, task: &Subagent, child: &ThreadRecords, work: &Work<'_>) -> Value {
+fn describe(
+    caller: &AgentCaller,
+    task: &Subagent,
+    child: &ThreadRecords,
+    work: &Work<'_>,
+) -> Value {
     let results: Vec<&ContextTransfer> = { child.context_transfers.iter() }
         .filter(|transfer| {
             transfer.r#type == TransferType::SubagentResult

@@ -1,0 +1,148 @@
+{
+ "setup": [
+  "git init -q main-repo && cd main-repo && echo a > a && git add -A && git commit -qm 'Start' && git worktree add -q ../listed -b listed && git worktree add -q $BASE/worktrees/main-repo/managed -b managed && git worktree add -q ../unused -b unused",
+  "for n in tracked stranger other; do git init -q $n && git -C $n commit -q --allow-empty -m 'Start'; done",
+  "mkdir -p listed/inner $BASE/worktrees/main-repo/managed/inner",
+  "git init -q stray && git -C stray commit -q --allow-empty -m 'Start' && ln -s $ROOT/stranger $BASE/worktrees/link && ln -s $ROOT/main-repo alias",
+  "git init -q $BASE/userdata && mkdir -p $BASE/userdata/secrets && printf 'k\\n' > $BASE/userdata/secrets/key && printf 's\\n' > $BASE/userdata/notes.sqlite-wal && printf 'o\\n' > $BASE/userdata/other.txt"
+ ],
+ "steps": [
+  {
+   "project": "p",
+   "folder": "main-repo",
+   "tracked": [
+    {
+     "path": "$ROOT/tracked",
+     "name": "tracked"
+    }
+   ]
+  },
+  {
+   "thread": "t-listed",
+   "project": "p",
+   "worktree": "$ROOT/listed"
+  },
+  {
+   "thread": "t-stray",
+   "project": "p",
+   "worktree": "$ROOT/stray"
+  },
+  {
+   "thread": "t-managed",
+   "project": "p",
+   "worktree": "$BASE/worktrees/main-repo/managed"
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/main-repo"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/alias"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/tracked"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/listed"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/listed/inner"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$BASE/worktrees/main-repo/managed"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$BASE/worktrees/main-repo/managed/inner"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/unused"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/stray"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/other"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$BASE/worktrees/link"
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/main-repo/../stranger"
+   }
+  },
+  {
+   "project": "state",
+   "folder": "../base/userdata"
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$BASE/userdata",
+    "sourceKind": "working-tree",
+    "changeType": "new",
+    "baseRef": null,
+    "headRef": null,
+    "oldPath": "secrets/key",
+    "newPath": "secrets/key"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$BASE/userdata",
+    "sourceKind": "working-tree",
+    "changeType": "new",
+    "baseRef": null,
+    "headRef": null,
+    "oldPath": "notes.sqlite-wal",
+    "newPath": "notes.sqlite-wal"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$BASE/userdata",
+    "sourceKind": "working-tree",
+    "changeType": "new",
+    "baseRef": null,
+    "headRef": null,
+    "oldPath": "other.txt",
+    "newPath": "other.txt"
+   }
+  }
+ ]
+}

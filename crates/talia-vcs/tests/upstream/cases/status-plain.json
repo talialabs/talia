@@ -84,12 +84,6 @@
    }
   },
   {
-   "call": "vcs.refreshBranch",
-   "payload": {
-    "cwd": "$ROOT/repo"
-   }
-  },
-  {
    "sh": "cd repo; git switch -q --detach; git reset -q --hard"
   },
   {
@@ -97,6 +91,12 @@
   },
   {
    "settle": "branch"
+  },
+  {
+   "call": "vcs.refreshBranch",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
   },
   {
    "close": "full"

@@ -26,7 +26,7 @@ use talia_contracts::{
 };
 use talia_kernel::{
     Decide, DispatchError, EffectRequest, ReadError, RecentRuns, RecordFilter, SettledSubagents,
-    TitleKind,
+    TitleKind, cause,
 };
 use talia_model::*;
 use talia_provider::ProviderAdapter;
@@ -282,6 +282,23 @@ impl Send<'_, '_> {
 
     pub fn unbuilt(&self, what: &str) -> DispatchError {
         unbuilt(self.cx, self.command, what)
+    }
+
+    /// `OrchestratorProviderAdapterError`
+    pub fn adapter_error(
+        &self,
+        instance: &ProviderInstanceId,
+        error: impl Into<Box<dyn std::error::Error + std::marker::Send + Sync>>,
+    ) -> DispatchError {
+        DispatchError::Adapter {
+            command_id: self.command.command_id().clone(),
+            provider_instance_id: instance.clone(),
+            cause: Some(cause(error)),
+        }
+    }
+
+    pub async fn compactions(&self) -> Result<Vec<TurnItem>, DispatchError> {
+        ask::compactions(self.cx, &self.records).await
     }
 
     pub fn is_fresh(&self) -> bool {

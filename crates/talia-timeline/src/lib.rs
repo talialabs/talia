@@ -28,4 +28,5 @@ pub use projection::{Projection, VisibleItem};
 pub use read::{
     DetachedPrompt, Snapshot, SnapshotOptions, snapshot, snapshot_window, thread_records,
 };
+pub use records::thread as thread_record;
 pub use response::{Response, WireOptions, bounded_snapshot, full_snapshot};

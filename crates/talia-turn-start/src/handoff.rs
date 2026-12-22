@@ -9,7 +9,6 @@ use std::collections::{HashMap, HashSet};
 use talia_contracts::{
     OrchestrationV2Actor, OrchestrationV2ContextHandoffCoveredRunOrdinals as Covered,
     OrchestrationV2ContextHandoffDeliveryStatus as DeliveryStatus,
-    OrchestrationV2ContextHandoffHistory as History, OrchestrationV2ContextHandoffStatus,
     OrchestrationV2ContextHandoffStrategy as Strategy, OrchestrationV2ContextSourcePoint,
     OrchestrationV2ContextTransferResolution as Resolution,
     OrchestrationV2ContextTransferResolutionVariant1 as Portable,
@@ -20,9 +19,10 @@ use talia_contracts::{
 use talia_kernel::{ReadError, RecordFilter};
 use talia_model::*;
 use talia_prims::ids;
+use talia_rules::handoff;
+use talia_rules::history::{self, Room};
 
 use crate::delivery::Prompt;
-use crate::history::{self, Omitted, Room};
 use crate::records;
 use crate::starter::Start;
 
@@ -152,65 +152,28 @@ impl Start {
         self.read(&fields, RecordFilter::default()).await.map(Some)
     }
 
-    /// `prepareProviderHandoff`
+    /// `prepareProviderHandoff` for this provider thread's own history.
     fn handoff(&self, order: Order<'_>, rows: &[&Row], runs: &[Run]) -> ContextHandoff {
         let run = self.run();
         let thread = &self.thread().id;
-        let runs: HashMap<&RunId, &Run> = runs.iter().map(|run| (&run.id, run)).collect();
-        let coverage = history::coverage(
-            thread,
-            order.covered.from,
-            order.covered.to,
-            rows.first().map(|row| &row.id),
-            rows.last().map(|row| &row.id),
-        );
-        let messages = rows.iter().filter_map(|row| {
-            let item = history::with_context_sources(&row.item);
-            let mut message = history::historical_message(&item, false)?;
-            if let Some(run) = row.run_id.as_ref().and_then(|id| runs.get(id)) {
-                message.run_status = Some(Some(run.status.as_str().to_owned()));
-                let resumes = matches!(run.usage_limit_continuation_of_run_id, Some(Some(_)));
-                if let TurnItem::UserMessage(item) = &row.item
-                    && resumes
-                    && item.message_id == run.user_message_id
-                {
-                    message.usage_limit_resume = Some(Some(true));
-                }
-            }
-            Some(message)
-        });
-        let none = Omitted::default();
-        let picked = history::select(messages.collect(), &coverage, &none, history::BYTE_CAP);
         let id = ids::context_handoff(
             thread.as_str(),
             order.from_instance.as_str(),
             run.provider_instance_id.as_str(),
             &self.env().uuids.v4(),
         );
-        ContextHandoff {
+        let route = handoff::Route {
             id: ContextHandoffId::new(id).expect("the id has a prefix"),
-            transfer_id: Some(order.transfer),
+            transfer_id: order.transfer,
             thread_id: thread.clone(),
             target_run_id: run.id.clone(),
-            from_provider_thread_ids: vec![self.provider_thread.id.clone()],
-            to_provider_thread_id: self.provider_thread.id.clone(),
-            covered_run_ordinals: order.covered,
-            strategy: order.strategy,
-            status: OrchestrationV2ContextHandoffStatus::Ready,
-            summary_message_id: None,
-            summary_text: history::render(&picked.messages, &picked.context),
-            history: Some(Some(History {
-                messages: picked.messages,
-                coverage,
-                omitted_items: picked.omitted,
-                omitted_item_ids: Some(Some(picked.omitted_ids)),
-            })),
-            delivery: None,
-            detail_in_turn_item: None,
-            created_by_provider_instance_id: None,
-            created_at: order.now,
-            updated_at: order.now,
-        }
+            from: vec![self.provider_thread.id.clone()],
+            to: self.provider_thread.id.clone(),
+            covered: order.covered,
+            now: order.now,
+        };
+        let items: Vec<&TurnItem> = rows.iter().map(|row| &row.item).collect();
+        handoff::provider_handoff(route, thread, order.strategy, &items, runs)
     }
 
     /// What `loaded` must be told besides `handoffs`: the messages that never
