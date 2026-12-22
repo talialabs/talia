@@ -23,7 +23,8 @@
 //                  in this prompt or its transcript, and its config folder
 //   PARITY COMPACT  compact the conversation before it answers; with `PARITY
 //                  REFUSED` as well, try to and fail
-//   PARITY AGENT   have a subagent of its own look around first
+//   PARITY AGENT   have a subagent of its own look around first; with `PARITY
+//                  HOLD` as well, the subagent works until it is told to stop
 //   PARITY WORKFLOW  run a workflow of its own in the background, two agents,
 //                  which goes on after the turn until it is told to stop; with
 //                  `PARITY HOLD` the turn too goes on until then
@@ -530,7 +531,7 @@ async function turn(prompt) {
     await text(reply);
     await finish(reply);
   } else if (word === "AGENT") {
-    await runAgent();
+    await runAgent(/PARITY HOLD\b/.test(said));
   } else if (word === "BACKGROUND") {
     await runBackground();
   } else if (word === "MONITOR") {
@@ -751,14 +752,32 @@ async function runElicit() {
   await answered(reply);
 }
 
+/** The subagent that works until it is stopped, and what stops it. */
+let heldAgent;
+
 /** A subagent the CLI runs itself: its lines name the call that started it. */
-async function runAgent() {
+async function runAgent(holds) {
   const id = nextId("toolu");
   const task = nextId("task");
   const input = { description: "Look around", prompt: "Look at the files", subagent_type: "Explore" };
   await say({ type: "tool_use", id, name: "Agent", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
   system("task_started", { task_id: task, tool_use_id: id, description: input.description, task_type: "local_agent", subagent_type: input.subagent_type, prompt: input.prompt });
   await beat();
+  if (holds) {
+    await new Promise((stop) => {
+      heldAgent = { task, stop };
+    });
+    heldAgent = undefined;
+    system("task_notification", { task_id: task, tool_use_id: id, status: "stopped", output_file: "", summary: input.description });
+    const stopped = { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: [{ type: "text", text: "Stopped by the user." }], is_error: true }] };
+    remember("user", stopped);
+    envelope({ type: "user", message: stopped, parent_tool_use_id: null });
+    await beat();
+    const reply = "The agent was stopped.";
+    await text(reply);
+    await finish(reply);
+    return;
+  }
   const found = "There is one file, a README.";
   const message = { model, id: nextId("msg"), type: "message", role: "assistant", content: [{ type: "text", text: found }], stop_reason: "end_turn", stop_sequence: null, usage };
   envelope({ type: "assistant", message, parent_tool_use_id: id });
@@ -929,6 +948,7 @@ async function control(frame) {
   if (subtype === "stop_task" && workflow?.task === frame.request.task_id) {
     turns = turns.then(stopWorkflow).catch((error) => log({ error: String(error?.stack ?? error) }));
   }
+  if (subtype === "stop_task" && heldAgent?.task === frame.request.task_id) heldAgent.stop();
   if (subtype === "interrupt" && held) {
     held = false;
     envelope({
