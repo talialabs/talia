@@ -102,7 +102,10 @@ async fn tailscale_serve_publishes_and_takes_down() {
     let published = format!("serve --bg --https=443 http://127.0.0.1:{port}\n");
     assert!(calls().contains(&published), "{}", calls());
 
-    tailscale.write("serve.json", &route(443, port.parse().expect("a port")));
+    let published = route(443, port.parse().expect("a port"));
+    tailscale.write("serve.json", &published);
+    // The script's `serve --bg` succeeds when it has routes to leave behind.
+    tailscale.write("after.json", &published);
     // `pair` knows that this server takes its route down again.
     let paired = tailscale
         .pair(&home, &[])
@@ -110,10 +113,9 @@ async fn tailscale_serve_publishes_and_takes_down() {
         .await
         .expect("talia runs");
     let said = String::from_utf8_lossy(&paired.stdout).into_owned();
-    assert!(
-        said.contains("takes the route down when it stops"),
-        "{said}"
-    );
+    let failed = String::from_utf8_lossy(&paired.stderr);
+    let note = "takes the route down when it stops";
+    assert!(said.contains(note), "{said}{failed}");
     assert!(!said.contains("persists across restarts"), "{said}");
     server.signal(rustix::process::Signal::TERM);
     assert_eq!(server.exit_code().await, Some(0), "{}", server.log.text());
@@ -173,11 +175,14 @@ async fn pair_gives_a_code_only_for_a_server_it_could_publish() {
     refused(&[], why).await;
     fs::remove_file(tailscale.0.path().join("bg.stderr")).expect("removed");
 
+    // The script's `serve --bg` succeeds when it has routes to leave behind.
+    tailscale.write("after.json", &route(8443, port));
     let asked = ["--tailscale-serve-port", "8443"];
     let ran = tailscale.pair(&home, &asked).output().await;
     let ran = ran.expect("talia runs");
     let said = String::from_utf8_lossy(&ran.stdout).into_owned();
-    assert_eq!(ran.status.code(), Some(0), "{said}");
+    let failed = String::from_utf8_lossy(&ran.stderr);
+    assert_eq!(ran.status.code(), Some(0), "{said}{failed}");
     let publish = format!("serve --bg --https=8443 http://127.0.0.1:{port}");
     assert!(tailscale.read("calls").lines().any(|call| call == publish));
     let url = "Pairing URL: https://desktop.invalid:8443/pair#token=";
