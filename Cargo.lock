@@ -1998,6 +1998,7 @@ dependencies = [
  "talia-claude",
  "talia-claude-cli",
  "talia-cmd-control",
+ "talia-cmd-delegation",
  "talia-cmd-message",
  "talia-cmd-queue",
  "talia-cmd-thread",

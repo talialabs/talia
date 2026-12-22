@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
-use talia_app::{App, Feature, Need, Registry, assemble};
+use talia_app::{App, Feature, Need, Registry, Want, assemble};
 use talia_cmd_control::CmdControl;
 use talia_cmd_delegation::CmdDelegation;
 use talia_cmd_message::CmdMessage;
@@ -52,7 +52,7 @@ impl UuidSource for Numbered {
 
 pub struct Services {
     pub dispatcher: Need<dyn Dispatcher>,
-    pub delegation: Need<dyn DelegationHooks>,
+    pub delegation: Want<dyn DelegationHooks>,
     pub reads: Need<dyn Reads>,
     pub sink: Need<dyn EventSink>,
 }
@@ -81,7 +81,7 @@ impl Feature for Rest {
         app.provides::<dyn Sessions>(self.sessions.clone());
         *self.services.lock().unwrap() = Some(Services {
             dispatcher: app.needs(),
-            delegation: app.needs(),
+            delegation: app.wants(),
             reads: app.needs(),
             sink: app.needs(),
         });
@@ -142,8 +142,9 @@ impl World {
         let query = query.to_owned();
         let rows = self.store.read(move |connection| {
             let mut statement = connection.prepare(&query)?;
-            let names = statement.column_names().iter().map(ToString::to_string);
-            let names: Vec<String> = names.collect();
+            let names: Vec<String> = { statement.column_names().into_iter() }
+                .map(str::to_owned)
+                .collect();
             let rows = statement.query_map([], |row| read_row(&names, row))?;
             Ok::<_, talia_store::Error>(rows.collect::<Result<Vec<_>, _>>()?)
         });

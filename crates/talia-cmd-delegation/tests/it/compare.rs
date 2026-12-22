@@ -131,14 +131,19 @@ fn error_json(error: &DispatchError) -> Value {
             ("OrchestratorCommandRejectedError", cause.as_ref())
         }
         DispatchError::Projection { cause, .. } => ("OrchestratorProjectionError", cause.as_ref()),
-        DispatchError::ProviderAdapter { cause, .. } => {
+        DispatchError::Adapter { cause, .. } => {
             ("OrchestratorProviderAdapterError", cause.as_ref())
         }
         other => panic!("{other:?}"),
     };
     let mut out = json!({ "tag": tag, "message": error.to_string() });
     if let Some(cause) = cause {
-        out["cause"] = json!(cause.to_string());
+        // The kernel has words of its own for a thread that is not there.
+        let missing = cause.to_string();
+        let missing = { missing.strip_prefix("Orchestration thread ") }
+            .and_then(|rest| rest.strip_suffix(" was not found."))
+            .map(|id| format!("No orchestration projection exists for thread {id}."));
+        out["cause"] = json!(missing.unwrap_or_else(|| cause.to_string()));
     }
     out
 }
@@ -170,7 +175,19 @@ pub async fn command_matches(name: &str) -> World {
     };
     let events = world.rows(&mine("orchestration_events", "sequence")).await;
     same_events(&answer, &events, rows(&answer["events"]));
-    let effects = world.rows(&mine("orchestration_v2_effect_outbox", "rowid"));
-    same_effects(&answer, &effects.await, rows(&answer["effects"]));
+    let effects = mine("orchestration_v2_effect_outbox", "rowid");
+    let effects = world.rows(&effects).await;
+    same_effects(&answer, &effects, rows(&answer["effects"]));
     world
 }
+
+/// A test for each case that is one command.
+macro_rules! commands {
+    ($($test:ident: $case:literal,)*) => {$(
+        #[tokio::test]
+        async fn $test() {
+            crate::compare::command_matches($case).await;
+        }
+    )*};
+}
+pub(crate) use commands;

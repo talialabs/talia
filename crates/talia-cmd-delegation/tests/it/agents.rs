@@ -112,8 +112,8 @@ impl Alive {
             let own = { provider_threads.iter() }
                 .find(|thread| thread["providerSessionId"] == session["id"])
                 .unwrap_or(&provider_threads[0]);
-            let thread = talia_contracts::stored::from_value(own.clone()).unwrap();
-            let session = talia_contracts::stored::from_value(session).unwrap();
+            let thread = serde_json::from_value(own.clone()).unwrap();
+            let session = serde_json::from_value(session).unwrap();
             Arc::new(FakeSession::new(session, thread).0)
         });
         Self(sessions.collect())

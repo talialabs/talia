@@ -20,7 +20,7 @@ use talia_contracts::{
 };
 use talia_kernel::{Decide, DispatchError, RecordFilter, cause};
 use talia_model::*;
-use talia_rules as rules;
+use talia_rules::{self as rules, TurnItemFields};
 
 use crate::Services;
 use crate::records::{PlainMessage, Transfer, plain_message, task_item, task_node, transfer};
@@ -39,9 +39,7 @@ pub(crate) async fn request(
     let target = adapter(services.adapters.get(), command, instance).await?;
     let driver = target.driver().clone();
 
-    let now = value(&sent.created_at)
-        .copied()
-        .unwrap_or_else(|| cx.now());
+    let now = value(&sent.created_at).copied().unwrap_or_else(|| cx.now());
     let node_id = derive::delegated_task_node(&sent.command_id);
     let child_id = derive::delegated_task_thread(&sent.command_id);
     let title = value(&sent.title);
@@ -132,7 +130,9 @@ pub(crate) async fn request(
     let item = EventBody::TurnItemUpdated(Box::new(TurnItem::Subagent(Box::new(item))));
     cx.emit(scope.draft(item));
 
-    let first = Command::from(ClientCommand::MessageDispatch(Box::new(first_message(sent))));
+    let first = Command::from(ClientCommand::MessageDispatch(Box::new(first_message(
+        sent,
+    ))));
     cx.nested(&first).await?;
     let fields = [RecordField::Runs];
     let child = { cx.records_with_pending(&child_id, &fields, RecordFilter::default()) }.await?;
@@ -165,9 +165,10 @@ async fn parent_of(
     if stopping.map_err(|error| cx.fail(command, inner_cause(error)))? {
         return Err(refuse(format!("Parent run {run_id} is stopping.")));
     }
-    let is_of_run = parent.nodes.iter().any(|node| {
-        node.id == sent.parent_node_id && node.run_id.as_ref() == Some(&run.id)
-    });
+    let is_of_run = parent
+        .nodes
+        .iter()
+        .any(|node| node.id == sent.parent_node_id && node.run_id.as_ref() == Some(&run.id));
     match run.root_node_id.clone().filter(|_| is_of_run) {
         Some(root) => Ok((parent, run, root)),
         None => Err(refuse(format!(
@@ -208,6 +209,12 @@ async fn background_subagent_outlives(cx: &Decide<'_>, run: &Run) -> Result<bool
     {
         return Ok(false);
     }
+    let owners = records.turn_items.iter().filter_map(|item| {
+        let owner = item.provider_thread_id()?;
+        let owner = { records.provider_threads.iter() }.find(|thread| thread.id == *owner)?;
+        Some((item.id().clone(), owner.provider_instance_id.clone()))
+    });
+    let owners = owners.collect();
     let pending = rules::pending_background_work(&rules::BackgroundWork {
         latest_run: latest,
         provider_threads: &records.provider_threads,
@@ -216,7 +223,7 @@ async fn background_subagent_outlives(cx: &Decide<'_>, run: &Run) -> Result<bool
         has_active_run: None,
         runs: Some(&records.runs),
         pull_requests: &[],
-        owning_instances: None,
+        owning_instances: Some(&owners),
     });
     Ok(rules::has_pending_background_subagent(
         &pending,

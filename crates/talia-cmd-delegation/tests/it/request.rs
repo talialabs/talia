@@ -1,26 +1,21 @@
 //! `delegated_task.request`.
 
-use crate::compare::command_matches;
+use crate::compare::commands;
 
-#[tokio::test]
-async fn requests_are_decided_as_upstream_does() {
-    for name in [
-        "request-plain",
-        "request-title",
-        "request-other-agent",
-        "request-worktree",
-        "request-long",
-        "request-second",
-        "request-before-turn",
-        "request-finished",
-        "request-stopping",
-        "request-no-run",
-        "request-foreign-node",
-        "request-unknown-agent",
-        "request-no-thread",
-        "request-background-worker",
-        "request-user-steered",
-    ] {
-        command_matches(name).await;
-    }
+commands! {
+    request_plain: "request-plain",
+    request_title: "request-title",
+    request_other_agent: "request-other-agent",
+    request_worktree: "request-worktree",
+    request_long: "request-long",
+    request_second: "request-second",
+    request_before_turn: "request-before-turn",
+    request_finished: "request-finished",
+    request_stopping: "request-stopping",
+    request_no_run: "request-no-run",
+    request_foreign_node: "request-foreign-node",
+    request_unknown_agent: "request-unknown-agent",
+    request_no_thread: "request-no-thread",
+    request_background_worker: "request-background-worker",
+    request_user_steered: "request-user-steered",
 }

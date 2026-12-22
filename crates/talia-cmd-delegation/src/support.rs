@@ -124,7 +124,11 @@ pub(crate) async fn stop_reached(
 }
 
 /// `mapDispatchError`: a failure inside a decision names its command.
-pub(crate) fn of_command(cx: &Decide<'_>, command: &Command, error: DispatchError) -> DispatchError {
+pub(crate) fn of_command(
+    cx: &Decide<'_>,
+    command: &Command,
+    error: DispatchError,
+) -> DispatchError {
     cx.fail(command, cause(error))
 }
 
