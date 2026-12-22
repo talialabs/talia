@@ -43,6 +43,8 @@ pub(crate) struct ServerFields {
     pub title_renamed: bool,
     /// The schema of the result the first message asks for.
     pub output_schema: Option<serde_json::Value>,
+    /// The run and step of the workflow whose agent step makes the thread.
+    pub workflow_run: Option<serde_json::Value>,
 }
 
 pub(crate) fn branch(strategy: &WorkspaceStrategy) -> Option<&str> {
