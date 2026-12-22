@@ -18,6 +18,7 @@ pub use hyper::Method;
 pub use hyper::header::HeaderMap;
 use hyper::header::{HeaderName, HeaderValue};
 use serde_json::{Value, json};
+pub(crate) use summary::actor;
 use talia_prims::Clock;
 use tokio::sync::Semaphore;
 
