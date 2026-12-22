@@ -1,0 +1,621 @@
+//! Acting on a pull request: `pullRequests.runAction`, `comment`,
+//! `submitReview` and `update` on GitHub.
+
+use serde_json::{Map, Value, json};
+
+use crate::detail::{Pull, allowed_actions, can_write};
+use crate::github::{Context, GitHubError, GraphQlRequest, Method, RestRequest};
+use crate::list::{Listing, Repository};
+use crate::summary::ReadFailure;
+
+/// Every other document an action sends, one a line.
+const DOCUMENTS: &str = include_str!("github/queries/actions.graphql");
+
+fn document(name: &str) -> &'static str {
+    let found = DOCUMENTS.lines().find(|line| {
+        let after = line.split_once(' ').map_or("", |(_, rest)| rest);
+        after
+            .strip_prefix(name)
+            .is_some_and(|rest| rest.starts_with('('))
+    });
+    found.unwrap_or_default()
+}
+
+/// Why an action did not happen.
+struct Refused(Value);
+
+impl Refused {
+    fn say(operation: &str, detail: impl Into<String>) -> Self {
+        Self(json!({
+            "_tag": "PullRequestOperationError",
+            "operation": operation,
+            "detail": detail.into(),
+        }))
+    }
+}
+
+/// The failure of a request to GitHub as the action's error.
+fn refused(operation: &str) -> impl Fn(GitHubError) -> Refused {
+    move |error| {
+        let mut wire = ReadFailure::from(error).wire();
+        if wire["_tag"] == "PullRequestOperationError" {
+            wire["operation"] = json!(operation);
+        }
+        Refused(wire)
+    }
+}
+
+/// What the viewer may do here.
+struct Viewer {
+    actions: Vec<&'static str>,
+    authored: bool,
+}
+
+fn access_refusal(action: &str) -> &'static str {
+    match action {
+        "merge" => "You need write access on this repository to merge.",
+        "ready" => {
+            "You need write access on this repository, or to have opened this change request, to mark it ready for review."
+        }
+        "draft" => {
+            "You need write access on this repository, or to have opened this change request, to return it to a draft."
+        }
+        "close" => {
+            "You need write access on this repository, or to have opened this change request, to close it."
+        }
+        "reopen" => {
+            "You need write access on this repository, or to have opened this change request, to reopen it."
+        }
+        "update-branch" => {
+            "You need write access on this repository, or to have opened this change request, to update its branch."
+        }
+        "enable-auto-merge" => {
+            "Auto-merge needs write access on this repository, and the repository has to allow it."
+        }
+        "disable-auto-merge" => {
+            "You need write access on this repository to stop it being merged for you once it is ready."
+        }
+        "revert" => "You need write access on this repository to open a revert pull request.",
+        "delete-branch" => "You need write access on the source repository to delete its branch.",
+        _ => {
+            "You need write access on this repository to approve workflows from a fork pull request."
+        }
+    }
+}
+
+struct Target<'a> {
+    repository: Repository,
+    owner: String,
+    name: String,
+    number: u64,
+    operation: &'a str,
+}
+
+impl Listing {
+    /// Upstream's `pullRequests.runAction`, `comment`, `submitReview` or
+    /// `update`, by the method's last word. Answers the project's folder.
+    pub async fn act(&self, method: &str, input: &Value) -> Result<String, Value> {
+        let repository = self.addressed(input).await?;
+        let root = repository.root.clone();
+        let done = self.acted(method, repository, input).await;
+        done.map(|()| root).map_err(|refused| refused.0)
+    }
+
+    async fn acted(
+        &self,
+        method: &str,
+        repository: Repository,
+        input: &Value,
+    ) -> Result<(), Refused> {
+        let (owner, name) = repository
+            .name
+            .split_once('/')
+            .map(|(owner, name)| (owner.to_owned(), name.to_owned()))
+            .ok_or_else(|| Refused::say(method, "The repository name is not valid."))?;
+        let target = Target {
+            owner,
+            name,
+            number: input["number"].as_u64().unwrap_or_default(),
+            operation: method,
+            repository,
+        };
+        match method {
+            "comment" => self.post_comment(&target, input).await,
+            "submitReview" => self.review(&target, input).await,
+            "update" => self.rewrite(&target, input).await,
+            _ => self.run(&target, input).await,
+        }
+    }
+
+    async fn send(
+        &self,
+        target: &Target<'_>,
+        name: &str,
+        variables: Value,
+    ) -> Result<Value, Refused> {
+        let request = GraphQlRequest {
+            query: document(name).to_owned(),
+            operation_name: name.to_owned(),
+            variables,
+            max_bytes: None,
+            timeout: None,
+        };
+        let context = Context::new(&target.repository.host, target.operation).interactive(true);
+        let answer = self.github.graphql(&context, request).await;
+        answer
+            .and_then(|answer| answer.strict())
+            .map_err(refused(target.operation))
+    }
+
+    /// A query about the pull request itself, which has to be there.
+    async fn about(&self, target: &Target<'_>, name: &str, extra: Value) -> Result<Value, Refused> {
+        let mut variables = Map::new();
+        variables.insert("owner".to_owned(), json!(target.owner));
+        variables.insert("name".to_owned(), json!(target.name));
+        variables.insert("number".to_owned(), json!(target.number));
+        if let Value::Object(extra) = extra {
+            variables.extend(extra);
+        }
+        let data = self.send(target, name, Value::Object(variables)).await?;
+        let repository = data["repository"].clone();
+        if repository["pullRequest"].is_null() {
+            return Err(refused(target.operation)(GitHubError::NotFound {
+                host: target.repository.host.clone(),
+                operation: target.operation.to_owned(),
+                errors: Vec::new(),
+                credential: None,
+                account: None,
+                repository_visible: false,
+            }));
+        }
+        Ok(repository)
+    }
+
+    async fn node_id(&self, target: &Target<'_>) -> Result<Value, Refused> {
+        let found = self.about(target, "PullRequestNodeId", Value::Null).await?;
+        Ok(found["pullRequest"]["id"].clone())
+    }
+
+    async fn access(&self, target: &Target<'_>) -> Result<Viewer, Refused> {
+        let found = self.about(target, "ViewerPermissions", Value::Null).await?;
+        let pr = &found["pullRequest"];
+        let writes = can_write(&found["viewerPermission"], &[]);
+        let head = pr["headRepository"].get("viewerPermission");
+        Ok(Viewer {
+            actions: allowed_actions(
+                writes,
+                head.is_some_and(|permission| can_write(permission, &[])),
+                found["autoMergeAllowed"] == true,
+                pr["viewerCanUpdate"] != false,
+                false,
+            ),
+            authored: pr["viewerDidAuthor"] == true,
+        })
+    }
+
+    async fn rest_post(
+        &self,
+        target: &Target<'_>,
+        path: String,
+        body: Option<Value>,
+    ) -> Result<(), Refused> {
+        let mut request = RestRequest::new(Method::POST, path);
+        request.body = body;
+        let context = Context::new(&target.repository.host, target.operation).interactive(true);
+        let sent = self.github.rest(&context, request).await;
+        sent.map(drop).map_err(refused(target.operation))
+    }
+
+    /// Refuses when the head is no longer the one the person read
+    /// (`pinnedHead`).
+    async fn pinned(&self, target: &Target<'_>, input: &Value) -> Result<Option<String>, Refused> {
+        let Some(expected) = input["expectedHeadSha"].as_str() else {
+            return Ok(None);
+        };
+        let found = self.current(target).await?;
+        let head = found["pullRequest"]["headRefOid"].as_str();
+        match head {
+            Some(head) if head.eq_ignore_ascii_case(expected) => Ok(Some(head.to_owned())),
+            _ => Err(Refused::say(
+                target.operation,
+                format!(
+                    "The head is now {}, not {expected}. Review the new commits first.",
+                    head.unwrap_or("unknown")
+                ),
+            )),
+        }
+    }
+
+    async fn current(&self, target: &Target<'_>) -> Result<Value, Refused> {
+        let found = self.core(&target.repository, target.number).await;
+        found.map_err(|failure| {
+            let mut wire = failure.wire();
+            if wire["_tag"] == "PullRequestOperationError" {
+                wire["operation"] = json!(target.operation);
+            }
+            Refused(wire)
+        })
+    }
+
+    async fn post_comment(&self, target: &Target<'_>, input: &Value) -> Result<(), Refused> {
+        let body = input["body"].as_str().unwrap_or_default();
+        if talia_prims::js::trim(body).is_empty() {
+            return Err(Refused::say("comment", "A comment cannot be empty."));
+        }
+        self.access(target).await?;
+        let id = self.node_id(target).await?;
+        let variables = json!({ "subjectId": id, "body": body });
+        self.send(target, "AddComment", variables).await.map(drop)
+    }
+
+    async fn rewrite(&self, target: &Target<'_>, input: &Value) -> Result<(), Refused> {
+        let mut variables = Map::new();
+        for key in ["title", "body"] {
+            if let Some(value) = input.get(key).filter(|value| value.is_string()) {
+                variables.insert(key.to_owned(), value.clone());
+            }
+        }
+        if variables.is_empty() {
+            return Err(Refused::say("update", "Nothing was changed."));
+        }
+        let id = self.node_id(target).await?;
+        variables.insert("pullRequestId".to_owned(), id);
+        let variables = Value::Object(variables);
+        self.send(target, "UpdatePullRequest", variables)
+            .await
+            .map(drop)
+    }
+
+    async fn review(&self, target: &Target<'_>, input: &Value) -> Result<(), Refused> {
+        let verdict = input["verdict"].as_str().unwrap_or_default();
+        let body = input["body"].as_str().unwrap_or_default();
+        let comments = input["comments"].as_array().map_or(&[][..], Vec::as_slice);
+        let refuse = |detail: String| Err(Refused::say("submitReview", detail));
+        if verdict != "approve" && talia_prims::js::trim(body).is_empty() && comments.is_empty() {
+            return refuse("A review needs a summary or at least one comment.".to_owned());
+        }
+        let viewer = self.access(target).await?;
+        // GitHub refuses an author's approval of their own change.
+        if viewer.authored && verdict != "comment" {
+            let what = if verdict == "approve" {
+                "approve"
+            } else {
+                "request changes on"
+            };
+            return refuse(format!(
+                "You need write access on this repository to {what} a change request."
+            ));
+        }
+        let commit = self.pinned(target, input).await?;
+        let mut submission = Map::new();
+        if let Some(commit) = commit {
+            submission.insert("commit_id".to_owned(), json!(commit));
+        }
+        let event = match verdict {
+            "approve" => "APPROVE",
+            "request-changes" => "REQUEST_CHANGES",
+            _ => "COMMENT",
+        };
+        submission.insert("event".to_owned(), json!(event));
+        submission.insert("body".to_owned(), json!(body));
+        submission.insert("comments".to_owned(), json!(review_comments(comments)));
+        let path = format!(
+            "repos/{}/pulls/{}/reviews",
+            target.repository.name, target.number
+        );
+        self.rest_post(target, path, Some(Value::Object(submission)))
+            .await
+    }
+
+    async fn run(&self, target: &Target<'_>, input: &Value) -> Result<(), Refused> {
+        let target = &Target {
+            repository: target.repository.clone(),
+            owner: target.owner.clone(),
+            name: target.name.clone(),
+            number: target.number,
+            operation: "runAction",
+        };
+        let action = input["action"].as_str().unwrap_or_default();
+        if !input["stackNumber"].is_null() {
+            return Err(Refused::say(
+                "runAction",
+                "This stack action is not supported or has no expected head revision.",
+            ));
+        }
+        let update = input["updateMethod"].as_str();
+        let may = if action == "update-branch" {
+            let found = self.current(target).await?;
+            let pr = &found["pullRequest"];
+            pr["state"] == "OPEN"
+                && pr["baseRef"]["compare"].is_object()
+                && pr["viewerCanUpdateBranch"] == true
+        } else {
+            if action == "delete-branch" {
+                // The deletion is one account's from here to the end.
+                let seen = self.viewer(&target.repository.host).await;
+                seen.map_err(|failure| Refused(failure.wire()))?;
+            }
+            self.access(target).await?.actions.contains(&action)
+        };
+        if !may {
+            return Err(Refused::say("runAction", access_refusal(action)));
+        }
+        let expected = self.pinned(target, input).await?;
+        match action {
+            "ready" | "draft" | "close" | "reopen" | "revert" => {
+                let id = self.node_id(target).await?;
+                let name = match action {
+                    "ready" => "MarkPullRequestReadyForReview",
+                    "draft" => "ConvertPullRequestToDraft",
+                    "close" => "ClosePullRequest",
+                    "reopen" => "ReopenPullRequest",
+                    _ => "RevertPullRequest",
+                };
+                let variables = json!({ "pullRequestId": id });
+                self.send(target, name, variables).await.map(drop)
+            }
+            "delete-branch" => self.delete_branch(target).await,
+            "approve-workflows" => self.approve_workflows(target).await,
+            _ => {
+                self.merge(
+                    target,
+                    action,
+                    input["mergeMethod"].as_str(),
+                    update,
+                    expected,
+                )
+                .await
+            }
+        }
+    }
+
+    async fn merge(
+        &self,
+        target: &Target<'_>,
+        action: &str,
+        wanted: Option<&str>,
+        update: Option<&str>,
+        expected: Option<String>,
+    ) -> Result<(), Refused> {
+        let rules = matches!(action, "merge" | "enable-auto-merge");
+        let extra = json!({
+            "headRef": format!("refs/pull/{}/head", target.number),
+            "branchRules": rules,
+        });
+        let found = self.about(target, "PullRequestActionState", extra).await?;
+        let state = &found["pullRequest"];
+        let id = state["id"].clone();
+        let of_id = json!({ "pullRequestId": id });
+        if action == "disable-auto-merge" {
+            let name = if state["isInMergeQueue"] == true {
+                "DequeuePullRequest"
+            } else {
+                "DisablePullRequestAutoMerge"
+            };
+            return self.send(target, name, of_id).await.map(drop);
+        }
+        if action == "update-branch" {
+            if state["baseRef"]["compare"]["behindBy"] == 0 {
+                return Ok(());
+            }
+            let method = if update == Some("rebase") {
+                "REBASE"
+            } else {
+                "MERGE"
+            };
+            let variables = json!({
+                "pullRequestId": id,
+                "expectedHeadOid": state["headRefOid"],
+                "updateMethod": method,
+            });
+            return self
+                .send(target, "UpdatePullRequestBranch", variables)
+                .await
+                .map(drop);
+        }
+        let ready = matches!(
+            state["mergeStateStatus"].as_str(),
+            Some("CLEAN" | "HAS_HOOKS" | "UNSTABLE")
+        );
+        let queued = state["isMergeQueueEnabled"] == true;
+        if queued && (ready || found["autoMergeAllowed"] != true) {
+            let head = expected.map_or_else(|| state["headRefOid"].clone(), Value::from);
+            let input = json!({ "input": { "pullRequestId": id, "expectedHeadOid": head } });
+            return self
+                .send(target, "EnqueuePullRequest", input)
+                .await
+                .map(drop);
+        }
+
+        let base = &state["baseRef"];
+        let linear = base["refUpdateRule"]["requiresLinearHistory"] == true;
+        let applied = base["rules"]["nodes"].as_array();
+        let applied = applied.map_or(&[][..], Vec::as_slice);
+        let allows = |method: &str, repository: &str| {
+            let wanted = method.to_uppercase();
+            found[repository] == true
+                && !(method == "merge"
+                    && (linear
+                        || applied
+                            .iter()
+                            .any(|rule| rule["type"] == "REQUIRED_LINEAR_HISTORY")))
+                && applied.iter().all(|rule| {
+                    let allowed = rule["parameters"]["allowedMergeMethods"].as_array();
+                    allowed.is_none_or(|allowed| allowed.iter().any(|m| *m == wanted))
+                })
+        };
+        let allowed: Vec<&str> = [
+            ("merge", "mergeCommitAllowed"),
+            ("squash", "squashMergeAllowed"),
+            ("rebase", "rebaseMergeAllowed"),
+        ]
+        .into_iter()
+        .filter(|(method, repository)| allows(method, repository))
+        .map(|(method, _)| method)
+        .collect();
+        // A queue merges its own way.
+        let wanted = wanted.filter(|_| !queued);
+        let method = match wanted {
+            None => allowed.first().copied(),
+            Some(wanted) => allowed.iter().find(|method| **method == wanted).copied(),
+        };
+        let Some(method) = method else {
+            let branch = state["baseRefName"].as_str().unwrap_or_default();
+            let detail = match wanted {
+                Some(wanted) if !allowed.is_empty() => format!(
+                    "The {wanted} merge method is unavailable for {branch}. Allowed methods: {}.",
+                    allowed.join(", ")
+                ),
+                _ => format!("No merge method is allowed for {branch}."),
+            };
+            return Err(Refused::say("runAction", detail));
+        };
+        let mut merge = Map::new();
+        merge.insert("pullRequestId".to_owned(), id);
+        merge.insert("mergeMethod".to_owned(), json!(method.to_uppercase()));
+        if let Some(head) = expected {
+            merge.insert("expectedHeadOid".to_owned(), json!(head));
+        }
+        let auto = queued || (action == "enable-auto-merge" && !ready);
+        let name = if auto {
+            "EnablePullRequestAutoMerge"
+        } else {
+            "MergePullRequest"
+        };
+        self.send(target, name, json!({ "input": merge }))
+            .await
+            .map(drop)
+    }
+
+    async fn delete_branch(&self, target: &Target<'_>) -> Result<(), Refused> {
+        let refuse = |detail: String| Err(Refused::say("runAction", detail));
+        let number = target.number;
+        let found = self
+            .about(target, "PullRequestBranchToDelete", Value::Null)
+            .await?;
+        let branch = &found["pullRequest"];
+        if branch["state"] == "OPEN" {
+            return refuse(format!(
+                "Close or merge pull request #{number} before deleting its source branch."
+            ));
+        }
+        let unavailable =
+            format!("GitHub did not report a complete source branch for pull request #{number}.");
+        let (Some(repository), Some(head), Some(sha)) = (
+            branch["headRepository"]["id"].as_str(),
+            branch["headRefName"].as_str(),
+            branch["headRefOid"].as_str(),
+        ) else {
+            return refuse(unavailable);
+        };
+        let unsafe_branch =
+            "The source branch is a default or base branch and cannot be deleted here.".to_owned();
+        if branch["headRefName"] == branch["baseRefName"] {
+            return refuse(unsafe_branch);
+        }
+        let name = format!("refs/heads/{head}");
+        let variables = json!({ "repositoryId": repository, "ref": name });
+        let source = self
+            .send(target, "PullRequestSourceBranch", variables)
+            .await?;
+        let node = &source["node"];
+        if node["__typename"] != "Repository" {
+            return refuse(unavailable);
+        }
+        // Already gone.
+        if node["ref"].is_null() {
+            return Ok(());
+        }
+        if node["defaultBranchRef"].is_null() || node["defaultBranchRef"]["name"] == head {
+            return refuse(unsafe_branch);
+        }
+        if node["ref"]["target"]["oid"] != sha {
+            return refuse("The source branch has new commits and was not deleted.".to_owned());
+        }
+        let update = json!({ "input": {
+            "repositoryId": repository,
+            "refUpdates": [{
+                "name": name,
+                "beforeOid": sha,
+                "afterOid": "0000000000000000000000000000000000000000",
+            }],
+        }});
+        self.send(target, "DeletePullRequestBranch", update)
+            .await
+            .map(drop)
+    }
+
+    async fn approve_workflows(&self, target: &Target<'_>) -> Result<(), Refused> {
+        let found = self.current(target).await?;
+        let pr = &found["pullRequest"];
+        let (Some(head_sha), Some(head_owner)) = (
+            pr["headRefOid"].as_str(),
+            pr["headRepositoryOwner"]["login"].as_str(),
+        ) else {
+            return Err(Refused::say(
+                "runAction",
+                "The head revision of the pull request could not be read.",
+            ));
+        };
+        let pull = Pull {
+            repository: &target.repository,
+            number: target.number,
+            head_sha,
+            head_branch: pr["headRefName"].as_str().unwrap_or_default(),
+            head_owner: Some(head_owner),
+            cross_repository: pr["isCrossRepository"] == true,
+        };
+        let waiting = self.waiting(&pull).await.map_err(refused("runAction"))?;
+        let Some(waiting) = waiting else {
+            return Err(Refused::say(
+                "runAction",
+                "GitHub could not determine which workflows are awaiting approval.",
+            ));
+        };
+        for run in waiting {
+            let path = format!(
+                "repos/{}/actions/runs/{}/approve",
+                target.repository.name, run.id
+            );
+            self.rest_post(target, path, None).await?;
+        }
+        Ok(())
+    }
+}
+
+/// `buildReviewSubmission`: comments at one position are sent as one, which
+/// GitHub otherwise answers with a server error.
+fn review_comments(drafts: &[Value]) -> Vec<Value> {
+    let position = |at: &Value| match at["kind"].as_str() {
+        Some("added") => (at["newLine"].clone(), "RIGHT"),
+        Some("deleted") => (at["oldLine"].clone(), "LEFT"),
+        _ if at["side"] == "left" => (at["oldLine"].clone(), "LEFT"),
+        _ => (at["newLine"].clone(), "RIGHT"),
+    };
+    let mut sent: Vec<(Value, String)> = Vec::new();
+    for draft in drafts {
+        let (line, side) = position(&draft["position"]);
+        let mut anchor = json!({ "path": draft["path"], "line": line, "side": side });
+        if let Some(start) = draft.get("startPosition").filter(|at| at.is_object()) {
+            let (start_line, start_side) = position(start);
+            if start_line != anchor["line"] || start_side != side {
+                anchor["start_line"] = start_line;
+                anchor["start_side"] = json!(start_side);
+            }
+        }
+        let body = draft["body"].as_str().unwrap_or_default();
+        match sent.iter_mut().find(|(at, _)| *at == anchor) {
+            Some((_, held)) => {
+                held.push_str("\n\n");
+                held.push_str(body);
+            }
+            None => sent.push((anchor, body.to_owned())),
+        }
+    }
+    sent.into_iter()
+        .map(|(mut anchor, body)| {
+            anchor["body"] = json!(body);
+            anchor
+        })
+        .collect()
+}
