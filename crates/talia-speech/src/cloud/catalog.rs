@@ -1,13 +1,14 @@
 //! What the providers have: OpenRouter's public lists of models, and the voices
 //! an account has for reading aloud.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use http_body_util::{BodyExt as _, Limited};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use talia_prims::{Clock, clock, js};
+use tokio::sync::OnceCell;
 
 use super::Provider;
 use super::net::Net;
@@ -20,28 +21,60 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 const VOICES_LIMIT: usize = 4 << 20;
 const LIMIT: usize = 1 << 20;
 
-/// A list that is kept once it has been read.
-struct Kept<T>(Mutex<Option<(Duration, Arc<T>)>>);
+/// A read of a list, which all who ask while it runs wait for.
+type Reading<T> = Arc<OnceCell<Result<Arc<T>, &'static str>>>;
+
+struct State<T> {
+    kept: Option<(Duration, Arc<T>)>,
+    reading: Option<Reading<T>>,
+}
+
+/// A list that is kept once it has been read. A failure is not kept
+/// (`Effect.cachedWithTTL` with no time for it).
+struct Kept<T>(Mutex<State<T>>);
 
 impl<T> Default for Kept<T> {
     fn default() -> Self {
-        Self(Mutex::new(None))
+        Self(Mutex::new(State {
+            kept: None,
+            reading: None,
+        }))
     }
 }
 
 impl<T> Kept<T> {
-    fn get(&self, now: Duration) -> Option<Arc<T>> {
-        let kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        kept.as_ref()
-            .filter(|(at, _)| now.saturating_sub(*at) < KEEP)
-            .map(|(_, value)| Arc::clone(value))
+    fn state(&self) -> MutexGuard<'_, State<T>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn keep(&self, now: Duration, value: T) -> Arc<T> {
-        let value = Arc::new(value);
-        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        *kept = Some((now, Arc::clone(&value)));
-        value
+    /// The list, kept or read now by `read`.
+    async fn get(
+        &self,
+        time: &dyn Clock,
+        read: impl Future<Output = Result<T, &'static str>>,
+    ) -> Result<Arc<T>, &'static str> {
+        let reading = {
+            let mut state = self.state();
+            let now = time.monotonic();
+            if let Some((at, value)) = &state.kept
+                && now.saturating_sub(*at) < KEEP
+            {
+                return Ok(Arc::clone(value));
+            }
+            Arc::clone(state.reading.get_or_insert_default())
+        };
+        let read = reading.get_or_init(|| async { read.await.map(Arc::new) });
+        let read = read.await.clone();
+        let mut state = self.state();
+        // The first to see the read end keeps what it gave.
+        let current = state.reading.as_ref();
+        if current.is_some_and(|current| Arc::ptr_eq(current, &reading)) {
+            state.reading = None;
+            if let Ok(value) = &read {
+                state.kept = Some((time.monotonic(), Arc::clone(value)));
+            }
+        }
+        read
     }
 }
 
@@ -100,27 +133,27 @@ impl Catalogs {
             id: String,
             name: Option<String>,
         }
-        if let Some(kept) = self.dictation.get(time.monotonic()) {
-            return Ok(kept);
-        }
-        let url = "https://openrouter.ai/api/v1/models?output_modalities=transcription&zdr=true";
-        let fetch = read::<Data<Entry>>(net, url, None, VOICES_LIMIT);
-        let listed = clock::timeout(time, TIMEOUT, fetch).await;
-        let listed = listed.and_then(Result::ok).ok_or("unavailable")?;
-        let models = listed
-            .data
-            .into_iter()
-            .filter(|entry| super::is_model_id(&entry.id))
-            .map(|entry| {
-                let name = entry.name.as_deref().map(js::trim).unwrap_or_default();
-                let name = if name.is_empty() { &entry.id } else { name };
-                Named {
-                    name: name.to_owned(),
-                    id: entry.id,
-                }
-            })
-            .collect();
-        Ok(self.dictation.keep(time.monotonic(), models))
+        let read = async {
+            let url =
+                "https://openrouter.ai/api/v1/models?output_modalities=transcription&zdr=true";
+            let fetch = read::<Data<Entry>>(net, url, None, VOICES_LIMIT);
+            let listed = clock::timeout(time, TIMEOUT, fetch).await;
+            let listed = listed.and_then(Result::ok).ok_or("unavailable")?;
+            let models = listed
+                .data
+                .into_iter()
+                .filter(|entry| super::is_model_id(&entry.id))
+                .map(|entry| {
+                    let name = entry.name.as_deref().map(js::trim).unwrap_or_default();
+                    let name = if name.is_empty() { &entry.id } else { name };
+                    Named {
+                        name: name.to_owned(),
+                        id: entry.id,
+                    }
+                });
+            Ok(models.collect())
+        };
+        self.dictation.get(time, read).await
     }
 
     /// The models of a provider that reads aloud, each with its voices.
@@ -131,26 +164,24 @@ impl Catalogs {
         provider: Provider,
         key: Option<&str>,
     ) -> Result<Arc<Vec<Value>>, &'static str> {
-        if provider == Provider::Openrouter
-            && let Some(kept) = self.speech.get(time.monotonic())
-        {
-            return Ok(kept);
-        }
         let key = key.map(|key| (provider, key));
-        let fetch = async {
-            match provider {
-                Provider::Elevenlabs => elevenlabs(net, key).await,
-                Provider::Xai => xai(net, key).await,
-                Provider::Openrouter | Provider::Openai => openrouter(net).await,
-            }
+        let read = async {
+            let fetch = async {
+                match provider {
+                    Provider::Elevenlabs => elevenlabs(net, key).await,
+                    Provider::Xai => xai(net, key).await,
+                    Provider::Openrouter | Provider::Openai => openrouter(net).await,
+                }
+            };
+            let models = clock::timeout(time, TIMEOUT, fetch).await;
+            models.unwrap_or(Err("unavailable"))
         };
-        let models = clock::timeout(time, TIMEOUT, fetch).await;
-        let models = models.unwrap_or(Err("unavailable"))?;
-        Ok(if provider == Provider::Openrouter {
-            self.speech.keep(time.monotonic(), models)
+        // OpenRouter's list is public; the others are an account's own.
+        if provider == Provider::Openrouter {
+            self.speech.get(time, read).await
         } else {
-            Arc::new(models)
-        })
+            read.await.map(Arc::new)
+        }
     }
 }
 

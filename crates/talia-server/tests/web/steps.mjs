@@ -1886,7 +1886,7 @@ async function webhookTask(walk) {
   await page.goto(origin);
 }
 
-/** Voice settings with nothing installed: the model to download, and no error. */
+/** Voice settings with no engine here: the page says so and offers no model, and no error. */
 async function voiceSettings(walk) {
   const { page, origin, settle, shoot } = walk;
   await page.goto(`${origin}/settings/voice`);
@@ -1894,7 +1894,8 @@ async function voiceSettings(walk) {
   await page.getByRole("combobox", { name: "Transcribe with", exact: true }).click();
   // Off comes first; this machine is the only environment.
   await page.getByRole("option").nth(1).click();
-  await page.getByText("Parakeet Unified English 0.6B · 697 MB · Not downloaded").waitFor();
+  await page.getByText("can’t transcribe audio locally. Choose another destination.").waitFor();
+  assert.equal(await page.getByText("697 MB").count(), 0, "no model is offered that nothing can run");
   await settle();
   await shoot("voice-settings");
 }

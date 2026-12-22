@@ -16,11 +16,16 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
 
 ## What is missing
 
-- No speech engine: nothing transcribes or speaks on this machine. `speech_unavailable` answers
-  download, link and prepare.
+- No speech engine: nothing transcribes or speaks on this machine. The status says
+  `supported: false` with a reason and `voiceTranscription` is off, as upstream has both where its
+  engines do not run, so the page offers no model to download. `speech_unavailable` answers
+  download, link, prepare and unload. `SpeechFeature::with_engine` is for the tests, which compare
+  with upstream where an engine runs.
 - Reading aloud through a provider: the stream route answers `unavailable`.
 - A key that names a secret in a vault is not read (`unreadable-key`).
-- `POST /api/voice/synthesis/math`, the OpenRouter sign-in, the local model store's downloads.
+- `POST /api/voice/post-process` (with transcript cleanup on, each dictation reports a cleanup
+  error), `POST /api/voice/synthesis/math`, `POST /api/voice/synthesis/local/models/link`, the
+  OpenRouter sign-in, the local model store's downloads.
 
 ## What surprised
 
