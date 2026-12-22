@@ -25,6 +25,23 @@ pub struct ServerOptions {
     pub auto_bootstrap_project_from_cwd: bool,
 }
 
+/// Put on every request that came through the public tunnel, told apart by the
+/// host name and the headers Cloudflare adds. A client can make its request look
+/// like one of these, which only takes rights away from it; one that did come
+/// through the tunnel cannot lose the mark. Whoever sent it is somewhere on the
+/// internet, whatever its headers say.
+#[derive(Clone, Copy, Debug)]
+pub struct ViaTunnel;
+
+/// The host name this server has on the internet, always reached by HTTPS.
+/// `talia-tunnel` provides it.
+pub trait PublicHost: Send + Sync {
+    /// The name the server was started with, reachable or not.
+    fn configured(&self) -> Option<String>;
+    /// The name while the tunnel is connected.
+    fn serving(&self) -> Option<String>;
+}
+
 /// One feature's share of the `subscribeServerConfig` stream (`ws.ts:2247-2840`).
 /// `talia-config` puts the shares of [`ConfigParts`] into one snapshot and
 /// merges their events, so a feature adds a field without touching it.

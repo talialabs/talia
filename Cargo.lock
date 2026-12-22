@@ -4141,6 +4141,7 @@ dependencies = [
  "talia-themes",
  "talia-thread-stream",
  "talia-triage",
+ "talia-tunnel",
  "talia-turn-start",
  "talia-usage",
  "talia-vcs",
@@ -4558,6 +4559,30 @@ dependencies = [
  "talia-kernel",
  "talia-prims",
  "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
+name = "talia-tunnel"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "base64",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-app",
+ "talia-install",
+ "talia-json",
+ "talia-kernel",
+ "talia-opencode",
+ "talia-prims",
+ "tempfile",
+ "thiserror 2.0.21",
  "tokio",
  "tokio-util",
  "tracing",
