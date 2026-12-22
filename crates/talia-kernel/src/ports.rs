@@ -382,6 +382,15 @@ pub trait ProviderSnapshots: Send + Sync {
     ) -> Vec<ProviderSnapshot> {
         self.current()
     }
+    /// [`ProviderSnapshots::refresh_folder`] that asks again, after dropping
+    /// what the other instances know of the folder (`fresh`).
+    async fn rescan_folder(
+        &self,
+        instance: &ProviderInstanceId,
+        cwd: &str,
+    ) -> Vec<ProviderSnapshot> {
+        self.refresh_folder(instance, cwd).await
+    }
 }
 
 /// The text of the documents among a message's files, made before the agent
