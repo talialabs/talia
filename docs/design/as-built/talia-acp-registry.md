@@ -98,6 +98,9 @@ of one agent.
   the folder).
 - The temporary folders of launches are not swept at the server's start, so a
   server that was killed leaves them.
+- An agent and what it started end with a server that crashes or is killed (the
+  group's watchdog of `talia-claude-cli`), but not a process the agent moved into
+  a session of its own: upstream's systemd scope stops those at the next start.
 - Sign-in in a terminal.
 - The stdio bridge to the MCP server (`acp-mcp-bridge`): an agent that takes no
   MCP over HTTP gets no talia tools.
