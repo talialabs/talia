@@ -53,9 +53,6 @@ Each of these is refused, never half accepted:
 
 - DPoP: any `dpop` header, also an empty one, is refused as `invalid_proof`, and
   so are tokens and tickets bound to a key. Never fall back to the bearer token.
-- Agent approval codes (`access` without `purpose: "peer-link"` in a
-  pairing-token request) fail with `pairing_credential_issuance_failed`:
-  nothing in talia can spend them. Codes for a link work, see below.
 - `/api/auth/connect-devices/approve` always fails with
   `connect_device_approve_failed`: no device can wait without cloud accounts.
   Known devices are listed and can be revoked.

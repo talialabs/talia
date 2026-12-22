@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
 
 use talia_contracts::Number;
 use talia_contracts_rpc::{
@@ -42,6 +43,8 @@ pub(crate) struct Ports {
     pub snapshots: Option<Snapshots>,
     /// Only say what would be deleted.
     pub dry_run: bool,
+    /// How many sweeps there were.
+    pub sweeps: AtomicU64,
 }
 
 /// The undo snapshots of deleted threads. No rule of the user's is about them

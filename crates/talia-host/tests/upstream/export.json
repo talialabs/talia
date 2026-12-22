@@ -1,0 +1,584 @@
+{
+ "environments": [
+  {
+   "name": "nothing",
+   "env": {},
+   "saved": {}
+  },
+  {
+   "name": "generic",
+   "env": {
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://collector.test:4318"
+   },
+   "saved": {}
+  },
+  {
+   "name": "generic with a path and a query",
+   "env": {
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://collector.test:4318/intake?key=abc",
+    "OTEL_EXPORTER_OTLP_PROTOCOL": "HTTP/JSON"
+   },
+   "saved": {}
+  },
+  {
+   "name": "own claims the signal",
+   "env": {
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://collector.test:4318",
+    "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "https://traces.test/x",
+    "OTEL_EXPORTER_OTLP_HEADERS": "a=1,b=two%20words",
+    "OTEL_EXPORTER_OTLP_TRACES_HEADERS": "authorization=Bearer%20t"
+   },
+   "saved": {}
+  },
+  {
+   "name": "own not a url",
+   "env": {
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://collector.test:4318",
+    "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT": "ftp://no"
+   },
+   "saved": {}
+  },
+  {
+   "name": "bad protocol",
+   "env": {
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://collector.test:4318",
+    "OTEL_EXPORTER_OTLP_PROTOCOL": "grpc"
+   },
+   "saved": {}
+  },
+  {
+   "name": "bad headers",
+   "env": {
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://collector.test:4318",
+    "OTEL_EXPORTER_OTLP_METRICS_HEADERS": "novalue"
+   },
+   "saved": {}
+  },
+  {
+   "name": "broken escape",
+   "env": {
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://collector.test:4318",
+    "OTEL_EXPORTER_OTLP_HEADERS": "a=%zz"
+   },
+   "saved": {}
+  },
+  {
+   "name": "exporters",
+   "env": {
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://collector.test:4318",
+    "OTEL_TRACES_EXPORTER": "none",
+    "OTEL_LOGS_EXPORTER": "console, otlp",
+    "OTEL_METRICS_EXPORTER": "Prometheus,zipkin,zipkin"
+   },
+   "saved": {}
+  },
+  {
+   "name": "disabled",
+   "env": {
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://collector.test:4318",
+    "OTEL_SDK_DISABLED": "TRUE",
+    "T3CODE_OTLP_TRACES_URL": "http://collector.test:4318"
+   },
+   "saved": {}
+  },
+  {
+   "name": "disabled ours",
+   "env": {
+    "T3CODE_OTEL_SDK_DISABLED": "yes"
+   },
+   "saved": {}
+  },
+  {
+   "name": "enabled over the spec",
+   "env": {
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://collector.test:4318",
+    "OTEL_SDK_DISABLED": "true",
+    "T3CODE_OTEL_SDK_DISABLED": "0"
+   },
+   "saved": {}
+  },
+  {
+   "name": "odd switches",
+   "env": {
+    "OTEL_SDK_DISABLED": "yes",
+    "T3CODE_OTEL_SDK_DISABLED": "maybe"
+   },
+   "saved": {}
+  },
+  {
+   "name": "ours wins",
+   "env": {
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "http://collector.test:4318",
+    "T3CODE_OTLP_TRACES_URL": "http://ours.test/t",
+    "T3CODE_OTLP_HEADERS": "x-team=1",
+    "T3CODE_OTLP_PROTOCOL": "http/protobuf",
+    "T3CODE_OTLP_EXPORT_INTERVAL_MS": "2000"
+   },
+   "saved": {}
+  },
+  {
+   "name": "saved",
+   "env": {
+    "T3CODE_OTLP_HEADERS": "x-team=1"
+   },
+   "saved": {
+    "otlpTracesUrl": " http://saved.test/v1/traces ",
+    "otlpLogsUrl": "http://saved.test/v1/logs"
+   }
+  },
+  {
+   "name": "saved and environment",
+   "env": {
+    "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "https://traces.test/x"
+   },
+   "saved": {
+    "otlpTracesUrl": "http://saved.test/v1/traces",
+    "otlpMetricsUrl": "http://saved.test/v1/metrics"
+   }
+  },
+  {
+   "name": "attributes",
+   "env": {
+    "OTEL_RESOURCE_ATTRIBUTES": "a=1, b = two%2C ,host.name=box"
+   },
+   "saved": {}
+  },
+  {
+   "name": "bad attributes",
+   "env": {
+    "OTEL_RESOURCE_ATTRIBUTES": "a=1,b"
+   },
+   "saved": {}
+  },
+  {
+   "name": "odd attributes",
+   "env": {
+    "OTEL_RESOURCE_ATTRIBUTES": "a=1,,b=2=3, =x,c="
+   },
+   "saved": {}
+  },
+  {
+   "name": "broken attribute escape",
+   "env": {
+    "OTEL_RESOURCE_ATTRIBUTES": "a=%zz,b=2"
+   },
+   "saved": {}
+  },
+  {
+   "name": "only a word",
+   "env": {
+    "OTEL_RESOURCE_ATTRIBUTES": "nonsense"
+   },
+   "saved": {}
+  }
+ ],
+ "protobuf": {
+  "traces": {
+   "resourceSpans": [
+    {
+     "resource": {
+      "attributes": [
+       {
+        "key": "service.name",
+        "value": {
+         "stringValue": "t"
+        }
+       },
+       {
+        "key": "n",
+        "value": {
+         "intValue": 3
+        }
+       },
+       {
+        "key": "neg",
+        "value": {
+         "intValue": -2
+        }
+       },
+       {
+        "key": "big",
+        "value": {
+         "intValue": "9007199254740993"
+        }
+       },
+       {
+        "key": "d",
+        "value": {
+         "doubleValue": 1.5
+        }
+       },
+       {
+        "key": "b",
+        "value": {
+         "boolValue": false
+        }
+       },
+       {
+        "key": "empty",
+        "value": {
+         "stringValue": ""
+        }
+       },
+       {
+        "key": "list",
+        "value": {
+         "arrayValue": {
+          "values": [
+           {
+            "stringValue": "x"
+           },
+           {
+            "intValue": 0
+           }
+          ]
+         }
+        }
+       }
+      ],
+      "droppedAttributesCount": 0
+     },
+     "scopeSpans": [
+      {
+       "scope": {
+        "name": "talia",
+        "version": "1"
+       },
+       "spans": [
+        {
+         "traceId": "0af7651916cd43dd8448eb211c80319c",
+         "spanId": "b7ad6b7169203331",
+         "parentSpanId": "00f067aa0ba902b7",
+         "name": "ws.rpc.server.getConfig",
+         "kind": 1,
+         "startTimeUnixNano": "1700000000000000000",
+         "endTimeUnixNano": "1700000000250000000",
+         "attributes": [
+          {
+           "key": "rpc.method",
+           "value": {
+            "stringValue": "server.getConfig"
+           }
+          }
+         ],
+         "droppedAttributesCount": 0,
+         "events": [
+          {
+           "name": "hello",
+           "timeUnixNano": "1700000000100000000",
+           "attributes": [
+            {
+             "key": "effect.logLevel",
+             "value": {
+              "stringValue": "WARN"
+             }
+            }
+           ],
+           "droppedAttributesCount": 0
+          }
+         ],
+         "droppedEventsCount": 0,
+         "status": {
+          "code": 2,
+          "message": "boom"
+         },
+         "links": [],
+         "droppedLinksCount": 0
+        },
+        {
+         "traceId": "0af7651916cd43dd8448eb211c80319c",
+         "spanId": "b7ad6b7169203331",
+         "name": "",
+         "kind": 1,
+         "startTimeUnixNano": "1700000000000000000",
+         "endTimeUnixNano": "1700000000250000000",
+         "attributes": [],
+         "droppedAttributesCount": 0,
+         "events": [],
+         "droppedEventsCount": 0,
+         "status": {
+          "code": 0
+         },
+         "links": [],
+         "droppedLinksCount": 0
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "logs": {
+   "resourceLogs": [
+    {
+     "resource": {
+      "attributes": [
+       {
+        "key": "service.name",
+        "value": {
+         "stringValue": "t"
+        }
+       },
+       {
+        "key": "n",
+        "value": {
+         "intValue": 3
+        }
+       },
+       {
+        "key": "neg",
+        "value": {
+         "intValue": -2
+        }
+       },
+       {
+        "key": "big",
+        "value": {
+         "intValue": "9007199254740993"
+        }
+       },
+       {
+        "key": "d",
+        "value": {
+         "doubleValue": 1.5
+        }
+       },
+       {
+        "key": "b",
+        "value": {
+         "boolValue": false
+        }
+       },
+       {
+        "key": "empty",
+        "value": {
+         "stringValue": ""
+        }
+       },
+       {
+        "key": "list",
+        "value": {
+         "arrayValue": {
+          "values": [
+           {
+            "stringValue": "x"
+           },
+           {
+            "intValue": 0
+           }
+          ]
+         }
+        }
+       }
+      ],
+      "droppedAttributesCount": 0
+     },
+     "scopeLogs": [
+      {
+       "scope": {
+        "name": "talia",
+        "version": "1"
+       },
+       "logRecords": [
+        {
+         "severityNumber": 13,
+         "severityText": "Warn",
+         "timeUnixNano": "1700000000000000000",
+         "observedTimeUnixNano": "1700000000000000001",
+         "attributes": [],
+         "body": {
+          "stringValue": "careful"
+         },
+         "droppedAttributesCount": 0
+        },
+        {
+         "severityNumber": 13,
+         "severityText": "Warn",
+         "timeUnixNano": "1700000000000000000",
+         "observedTimeUnixNano": "1700000000000000001",
+         "attributes": [],
+         "body": {
+          "stringValue": "careful"
+         },
+         "droppedAttributesCount": 0,
+         "traceId": "0af7651916cd43dd8448eb211c80319c",
+         "spanId": "b7ad6b7169203331"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "metrics": {
+   "resourceMetrics": [
+    {
+     "resource": {
+      "attributes": [
+       {
+        "key": "service.name",
+        "value": {
+         "stringValue": "t"
+        }
+       },
+       {
+        "key": "n",
+        "value": {
+         "intValue": 3
+        }
+       },
+       {
+        "key": "neg",
+        "value": {
+         "intValue": -2
+        }
+       },
+       {
+        "key": "big",
+        "value": {
+         "intValue": "9007199254740993"
+        }
+       },
+       {
+        "key": "d",
+        "value": {
+         "doubleValue": 1.5
+        }
+       },
+       {
+        "key": "b",
+        "value": {
+         "boolValue": false
+        }
+       },
+       {
+        "key": "empty",
+        "value": {
+         "stringValue": ""
+        }
+       },
+       {
+        "key": "list",
+        "value": {
+         "arrayValue": {
+          "values": [
+           {
+            "stringValue": "x"
+           },
+           {
+            "intValue": 0
+           }
+          ]
+         }
+        }
+       }
+      ],
+      "droppedAttributesCount": 0
+     },
+     "scopeMetrics": [
+      {
+       "scope": {
+        "name": "t"
+       },
+       "metrics": [
+        {
+         "name": "c",
+         "description": "a counter",
+         "unit": "",
+         "sum": {
+          "aggregationTemporality": 2,
+          "isMonotonic": true,
+          "dataPoints": [
+           {
+            "attributes": [
+             {
+              "key": "method",
+              "value": {
+               "stringValue": "a"
+              }
+             }
+            ],
+            "startTimeUnixNano": "1700000000000000000",
+            "timeUnixNano": "1700000010000000000",
+            "asInt": 7
+           }
+          ]
+         }
+        },
+        {
+         "name": "g",
+         "description": "",
+         "unit": "By",
+         "gauge": {
+          "dataPoints": [
+           {
+            "attributes": [
+             {
+              "key": "method",
+              "value": {
+               "stringValue": "a"
+              }
+             }
+            ],
+            "startTimeUnixNano": "1700000000000000000",
+            "timeUnixNano": "1700000010000000000",
+            "asDouble": 12.5
+           },
+           {
+            "attributes": [
+             {
+              "key": "method",
+              "value": {
+               "stringValue": "a"
+              }
+             }
+            ],
+            "startTimeUnixNano": "1700000000000000000",
+            "timeUnixNano": "1700000010000000000",
+            "asDouble": 0
+           }
+          ]
+         }
+        },
+        {
+         "name": "h",
+         "unit": "ms",
+         "histogram": {
+          "aggregationTemporality": 2,
+          "dataPoints": [
+           {
+            "attributes": [
+             {
+              "key": "method",
+              "value": {
+               "stringValue": "a"
+              }
+             }
+            ],
+            "startTimeUnixNano": "1700000000000000000",
+            "timeUnixNano": "1700000010000000000",
+            "count": 3,
+            "min": 0.5,
+            "max": 90,
+            "sum": 100.5,
+            "bucketCounts": [
+             1,
+             0,
+             2
+            ],
+            "explicitBounds": [
+             1,
+             2
+            ]
+           }
+          ]
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

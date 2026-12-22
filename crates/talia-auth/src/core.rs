@@ -11,7 +11,8 @@ use rusqlite::Connection;
 use serde::Serialize;
 use talia_app::Refusals;
 use talia_contracts::{
-    AuthEnvironmentScope as Scope, RuntimeMode, ServerAuthSessionMethod as Method,
+    AuthEnvironmentScope as Scope, AuthMcpClientAccess as Access, RuntimeMode,
+    ServerAuthSessionMethod as Method,
 };
 use talia_kernel::Env;
 use talia_prims::{DateTimeUtc, Random, js};
@@ -35,10 +36,22 @@ pub(crate) const CODE_ALPHABET: &[u8; 32] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const CODE_LENGTH: usize = 12;
 const APPROVAL_CODES: [&str; 5] = ["READ", "SUPERVISED", "EDITS", "AUTO", "FULL"];
 
+/// What a code for this level starts with (`MCP_APPROVAL_CODE_PREFIXES`).
+fn approval_prefix(access: Access) -> &'static str {
+    let [read, supervised, edits, auto, full] = APPROVAL_CODES;
+    match access {
+        Access::ReadOnly => read,
+        Access::ApprovalRequired => supervised,
+        Access::AutoAcceptEdits => edits,
+        Access::Auto => auto,
+        Access::FullAccess => full,
+    }
+}
+
 const STARTUP_SUBJECT: &str = "administrative-bootstrap";
 pub(crate) const PAIRING_SUBJECT: &str = "one-time-token";
-/// Codes with one purpose: `mcp-approval:<access>` lets an agent sign in (talia
-/// makes none; upstream may have), `mcp-approval:peer-link:<access>` a link.
+/// Codes with one purpose: `mcp-approval:<access>` lets an agent sign in,
+/// `mcp-approval:peer-link:<access>` a link.
 pub(crate) const APPROVAL_SUBJECT: &str = "mcp-approval:";
 /// Sessions of agents and links, which are only good for the MCP endpoint.
 pub(crate) const AGENT_SUBJECT: &str = "mcp-client";
@@ -543,8 +556,36 @@ impl Core {
         label: Option<String>,
         ttl: Option<i64>,
     ) -> Result<Code> {
-        let id = self.env.uuids.v4();
         let credential = self.random_code();
+        self.insert_code(tx, credential, subject, scopes, label, ttl)
+    }
+
+    /// A code that approves one agent's sign-in at `access` and nothing else,
+    /// such as `AUTO-…`. `caller` is checked again, as for a pairing code.
+    pub(crate) fn create_approval_code(
+        self: &Arc<Self>,
+        tx: &mut WriteTx<'_>,
+        caller: &str,
+        access: Access,
+        label: Option<String>,
+    ) -> Result<Code> {
+        live(tx, caller, self.now())?;
+        let credential = format!("{}-{}", approval_prefix(access), self.random_code());
+        let subject = format!("{APPROVAL_SUBJECT}{}", access.as_str());
+        let scopes = crate::links::scopes_of(access);
+        self.insert_code(tx, credential, &subject, scopes, label, None)
+    }
+
+    fn insert_code(
+        self: &Arc<Self>,
+        tx: &mut WriteTx<'_>,
+        credential: String,
+        subject: &str,
+        scopes: Vec<Scope>,
+        label: Option<String>,
+        ttl: Option<i64>,
+    ) -> Result<Code> {
+        let id = self.env.uuids.v4();
         let now = self.now();
         let link = Link {
             id,
