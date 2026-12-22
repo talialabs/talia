@@ -1,6 +1,7 @@
 // What a person does in the web app, step by step.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
@@ -4209,6 +4210,90 @@ async function linkMachine(walk) {
   await closeSettings(walk);
 }
 
+/**
+ * An agent from outside signs in: it registers and opens the sign-in page, a
+ * person approves it there, and its token calls a tool. The settings list it
+ * and shut it out.
+ */
+async function agentSignIn(walk) {
+  const { page, origin, settle, shoot, sandbox } = walk;
+  // Where the agent waits for the answer. Nothing listens: the page is answered here.
+  const redirect = "http://localhost:3118/callback";
+  let answered;
+  await page.route("http://localhost:3118/**", (route) => {
+    answered = new URL(route.request().url());
+    return route.fulfill({ contentType: "text/plain", body: "Signed in." });
+  });
+  const registered = await fetch(`${origin}/oauth/mcp/register`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ client_name: "Walk agent", redirect_uris: [redirect] }),
+  });
+  assert.equal(registered.status, 201);
+  const { client_id } = await registered.json();
+  const verifier = "walk".repeat(12);
+  const query = new URLSearchParams({
+    response_type: "code",
+    client_id,
+    redirect_uri: redirect,
+    code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+    code_challenge_method: "S256",
+    state: "walk-state",
+    resource: `${origin}/mcp`,
+  });
+  await page.goto(`${origin}/oauth/mcp/authorize?${query}`);
+  await page.getByRole("heading", { name: "Connect Walk agent" }).waitFor();
+  await page.getByRole("radio", { name: /^Auto(?!-)/ }).click();
+  await settle();
+  await shoot("agent-sign-in");
+  await page.getByRole("button", { name: "Approve Auto", exact: true }).click();
+  await page.getByText("Signed in.").waitFor();
+  assert.equal(answered.searchParams.get("state"), "walk-state");
+  const exchanged = await fetch(`${origin}/oauth/mcp/token`, {
+    method: "POST",
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      code: answered.searchParams.get("code"),
+      redirect_uri: redirect,
+      client_id,
+      code_verifier: verifier,
+    }),
+  });
+  const token = await exchanged.json();
+  assert.equal(token.scope, "orchestration:read orchestration:operate", JSON.stringify(token));
+
+  const call = (method, params) =>
+    fetch(`${origin}/mcp`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token.access_token}`,
+        accept: "application/json, text/event-stream",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    });
+  const clientInfo = { name: "walk", version: "1" };
+  const hello = await call("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo });
+  assert.equal(hello.status, 200);
+  await hello.text();
+  const listed = await call("tools/call", { name: "t3_project_list", arguments: {} });
+  const said = await listed.text();
+  assert.ok(said.includes(basename(sandbox.project)) && !said.includes('"isError":true'), said);
+
+  await page.unroute("http://localhost:3118/**");
+  await page.goto(`${origin}/settings/connections`);
+  const row = page.getByRole("heading", { name: "Walk agent", exact: true });
+  await row.waitFor();
+  await row.scrollIntoViewIfNeeded();
+  await settle();
+  await shoot("agent-signed-in");
+  // The row is the nearest block around the name that has a button to end it.
+  await row.locator('xpath=ancestor::div[.//button[normalize-space()="Revoke"]][1]').getByRole("button", { name: "Revoke" }).click();
+  await row.waitFor({ state: "detached" });
+  assert.equal((await call("tools/list", {})).status, 401);
+  await page.goto(origin);
+}
+
 /** A checkout of one repository in a folder of its own, the same wherever it is made. */
 function sharedCheckout({ dir, env }) {
   const folder = join(dir, "shared");
@@ -5554,6 +5639,7 @@ const STEPS = [
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "a watched pull request", run: watchedPullRequest, needs: ["add a project"] },
   { name: "a subagent stopped", run: stoppedSubagent, needs: ["add a project"] },
+  { name: "an agent from outside signed in", run: agentSignIn, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
   { name: "a thread moved to another machine", run: moveThread, needs: ["add a project"] },
   { name: "a workflow file", run: workflows, needs: ["add a project"] },
