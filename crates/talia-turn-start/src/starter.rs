@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use futures_util::FutureExt;
@@ -121,8 +121,13 @@ impl Starter {
         thread_id: &ThreadId,
         run_id: &RunId,
         will_retry: bool,
-        captured: &OnceLock<StartingRun>,
+        captured: &Captured,
     ) -> Result<(), Halt> {
+        // Before the wait for the folder, which can fail too.
+        captured.note(
+            thread_id,
+            self.stored_run(thread_id, run_id).await?.as_ref(),
+        );
         let leased = self.lease(thread_id).await?;
         let context = self
             .services
@@ -135,15 +140,7 @@ impl Starter {
         if context.records.thread.deleted_at.is_some() || run.status != RunStatus::Starting {
             return Ok(());
         }
-        if let (Some(attempt), Some(node)) = (&run.active_attempt_id, &run.root_node_id) {
-            let _ = captured.set(StartingRun {
-                thread_id: thread_id.clone(),
-                run_id: run_id.clone(),
-                attempt_id: attempt.clone(),
-                root_node_id: node.clone(),
-                message: None,
-            });
-        }
+        captured.note(thread_id, Some(run));
         let (lease, folder) = leased.unzip();
         let lease = lease.map(Arc::new);
         if folder.is_some_and(|folder| folder != folder_of(&context.records.thread)) {
@@ -164,6 +161,21 @@ impl Starter {
         }
     }
 
+    async fn stored_run(
+        &self,
+        thread_id: &ThreadId,
+        run_id: &RunId,
+    ) -> Result<Option<Run>, ReadError> {
+        let filter = RecordFilter {
+            run_ids: Some(vec![run_id.clone()]),
+            ..RecordFilter::default()
+        };
+        let reads = self.services.reads.get();
+        let records = reads.thread_records(thread_id, &[RecordField::Runs], filter);
+        let mut runs = records.await?.runs.into_iter();
+        Ok(runs.find(|run| run.id == *run_id))
+    }
+
     /// Waits until nobody changes the thread's folder, and keeps it so until the
     /// run is shown as running. What the start reads, it reads after this.
     async fn lease(&self, thread_id: &ThreadId) -> Result<Option<(FolderLease, Folder)>, Halt> {
@@ -178,6 +190,29 @@ impl Starter {
         let lease = leases.start_turn(&thread.project_id, worktree);
         let lease = lease.await.map_err(Halt::Failed)?;
         Ok(Some((lease, folder_of(&thread))))
+    }
+}
+
+/// The attempt that a start is for, which is the one to end when the last try
+/// fails. Another can be current by then.
+#[derive(Default)]
+struct Captured(Mutex<Option<StartingRun>>);
+
+impl Captured {
+    fn note(&self, thread_id: &ThreadId, run: Option<&Run>) {
+        let Some(run) = run.filter(|run| run.status == RunStatus::Starting) else {
+            return;
+        };
+        if let (Some(attempt), Some(node)) = (&run.active_attempt_id, &run.root_node_id) {
+            let starting = StartingRun {
+                thread_id: thread_id.clone(),
+                run_id: run.id.clone(),
+                attempt_id: attempt.clone(),
+                root_node_id: node.clone(),
+                message: None,
+            };
+            *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(starting);
+        }
     }
 }
 
@@ -197,7 +232,7 @@ impl TurnStarter for Starter {
         run_id: &RunId,
         will_retry: bool,
     ) -> Result<(), EffectError> {
-        let captured = OnceLock::new();
+        let captured = Captured::default();
         // Upstream starts again at most twice, and as often after each setup.
         let mut again = 0;
         let started = loop {
@@ -217,7 +252,8 @@ impl TurnStarter for Starter {
             }
             Err(Halt::Failed(error)) => error,
         };
-        match captured.into_inner() {
+        let captured = captured.0.into_inner();
+        match captured.unwrap_or_else(PoisonError::into_inner) {
             Some(run) if !will_retry => {
                 let run_id = run_id.as_str();
                 tracing::warn!(run = run_id, %error, "the last attempt to start a run failed");

@@ -65,7 +65,9 @@ holds the folder (`FolderLeases::start_turn`, `talia-vcs`), so that no undo,
 switch, pull or commit works in it. The setup script of a restored worktree runs
 without the lease, since it opens a terminal, which waits for starts; then the
 start begins again (`Halt::NeedsSetUp`). It also begins again when the thread
-has moved while it waited (`Halt::Moved`). `tests/it/folders.rs` has these.
+has moved while it waited (`Halt::Moved`). `tests/it/folders.rs` has these. The
+attempt is noted before the wait, so that a folder that cannot be read ends the
+run with a message on the last try and not in an endless "starting".
 
 A message `/logout` never reaches the agent of an instance whose sign-in takes it
 (Antigravity): `checks.rs` asks the kernel's `SignInGate::prompt_command`

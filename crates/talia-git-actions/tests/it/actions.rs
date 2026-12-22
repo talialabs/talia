@@ -20,14 +20,16 @@ use tokio::sync::Notify;
 use crate::fixture::Server;
 
 #[derive(Default)]
-struct Heard {
+pub struct Heard {
     questions: Mutex<Vec<ModelQuestion>>,
-    held: Mutex<Vec<String>>,
+    pub held: Mutex<Vec<String>>,
     leases: Leases,
     refreshed: Notify,
     commands: Mutex<Vec<Command>>,
     /// Refuses a checkout, as while a run works in it.
     busy: bool,
+    /// Pulls when the status is read, as a project can want.
+    pub pulls: bool,
     worktrees: PathBuf,
     set_up: Mutex<Vec<String>>,
 }
@@ -94,6 +96,13 @@ impl GitActionHost for Heard {
     }
 
     async fn refresh_status(&self, _: &str) {
+        let root = {
+            let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+            held.last().filter(|_| self.pulls).cloned()
+        };
+        if let Some(root) = root {
+            drop(self.leases.checkout(&root).await);
+        }
         self.refreshed.notify_one();
     }
 
@@ -111,9 +120,9 @@ impl GitActionHost for Heard {
     }
 }
 
-struct Host {
-    heard: Arc<Heard>,
-    writes: bool,
+pub struct Host {
+    pub heard: Arc<Heard>,
+    pub writes: bool,
 }
 
 impl Feature for Host {
@@ -233,6 +242,52 @@ async fn a_client_that_leaves_mid_commit_leaves_the_index_as_it_was() -> Result<
     heard.refreshed.notified().await;
     let after = server.sh(&format!("{state} 2>/dev/null"))?;
     ensure!(before == after, "{before}\nbecame\n{after}");
+    Ok(())
+}
+
+/// Nothing may start on a branch that a commit is moving; a push can take long
+/// and changes no files.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_waits_for_a_commit_and_starts_during_the_push() -> Result<()> {
+    let heard = Arc::new(Heard::default());
+    let host = Host {
+        heard: Arc::clone(&heard),
+        writes: false,
+    };
+    let server = Server::with(&[&host]).await?;
+    server.sh(SETUP)?;
+    server.sh("git init -q --bare one.git; mkfifo started go; cd repo; \
+         git remote add origin ../one.git; git push -qu origin main; \
+         for hook in pre-commit pre-push; do \
+         printf '#!/bin/sh\\necho %s > ../started\\nread line < ../go\\n' $hook \
+         > .git/hooks/$hook; chmod +x .git/hooks/$hook; done")?;
+    let typed = json!({ "action": "commit_push", "commitMessage": "Typed" });
+    let mut action = std::pin::pin!(server.run(payload(&server, typed)));
+    let folder = format!("{}/repo", server.root);
+    let hook = || tokio::fs::read_to_string(format!("{}/started", server.root));
+    let go_on = || tokio::fs::write(format!("{}/go", server.root), "\n");
+    let others = async {
+        ensure!(hook().await? == "pre-commit\n");
+        let checkouts = [folder.clone()];
+        let mut turn = std::pin::pin!(heard.leases.start_turn(&folder, &checkouts));
+        tokio::select! {
+            biased;
+            _ = turn.as_mut() => anyhow::bail!("it started during the commit"),
+            () = async { while heard.leases.waiting() == 0 { tokio::task::yield_now().await } } => {}
+        }
+        go_on().await?;
+        ensure!(hook().await? == "pre-push\n");
+        let turn = tokio::time::timeout(std::time::Duration::from_secs(20), turn);
+        drop(turn.await.context("it waited for the push")?);
+        go_on().await?;
+        Ok(())
+    };
+    tokio::select! {
+        ended = action.as_mut() => anyhow::bail!("{ended}"),
+        others = others => others?,
+    }
+    let run = action.await;
+    ensure!(run["exit"]["_tag"] == "Success", "{run}");
     Ok(())
 }
 
