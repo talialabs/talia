@@ -2566,6 +2566,7 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "talia-rules",
+ "talia-vcs",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -2809,6 +2810,7 @@ name = "talia-codex"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "futures-util",
  "indexmap",
  "regex",
  "serde",
@@ -3063,6 +3065,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-fx"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "regex",
+ "serde",
+ "serde_json",
+ "talia-acp",
+ "talia-acp-registry",
+ "talia-app",
+ "talia-claude",
+ "talia-claude-cli",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "talia-git"
 version = "0.0.0"
 dependencies = [
@@ -3102,6 +3128,7 @@ dependencies = [
  "talia-auth",
  "talia-contracts",
  "talia-contracts-rpc",
+ "talia-fold",
  "talia-git",
  "talia-json",
  "talia-kernel",
@@ -3378,6 +3405,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-maintenance"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "futures-util",
+ "rustix",
+ "serde_json",
+ "sha2",
+ "talia-acp-registry",
+ "talia-claude-cli",
+ "talia-contracts",
+ "talia-prims",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "talia-mcp"
 version = "0.0.0"
 dependencies = [
@@ -3477,10 +3524,12 @@ dependencies = [
  "hyper-util",
  "indexmap",
  "regex",
+ "rusqlite",
  "rustix",
  "rustls",
  "serde",
  "serde_json",
+ "sha2",
  "talia-acp",
  "talia-app",
  "talia-claude",
@@ -3491,6 +3540,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-provider",
+ "talia-rules",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3677,12 +3727,14 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "talia-acp-registry",
  "talia-app",
  "talia-claude",
  "talia-claude-cli",
  "talia-contracts",
  "talia-json",
  "talia-kernel",
+ "talia-maintenance",
  "talia-model",
  "talia-prims",
  "talia-provider",
@@ -3969,6 +4021,7 @@ dependencies = [
  "talia-feedback",
  "talia-files",
  "talia-fold",
+ "talia-fx",
  "talia-git-actions",
  "talia-handoff",
  "talia-host",
@@ -4323,6 +4376,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "talia-acp-registry",
  "talia-app",
  "talia-contracts",
  "talia-contracts-rpc",
@@ -4464,6 +4518,7 @@ dependencies = [
  "hyper-rustls",
  "hyper-util",
  "indexmap",
+ "rusqlite",
  "rustls",
  "serde",
  "serde_json",

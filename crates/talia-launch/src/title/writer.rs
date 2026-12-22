@@ -9,14 +9,19 @@ use talia_contracts::{
 };
 use talia_kernel::ProviderSnapshot;
 use talia_model::ModelSelection;
-use talia_prims::datetime::{Zone, date_parse_in};
+use talia_rules::{exhausted_usage_window, resolve_project_provider_instance_enabled};
 
 use super::TitleError;
 
-/// `DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER`, in the order they are tried.
-const DEFAULT_MODELS: [(&str, &str); 3] = [
+/// `TEXT_GENERATION_FALLBACK_DRIVERS` in the order they are tried, each with
+/// the model that writes by default (`defaultTextGenerationModel`).
+const DEFAULT_MODELS: [(&str, &str); 7] = [
     ("codex", "gpt-6-luna"),
     ("claudeAgent", "claude-haiku-5-5"),
+    ("cursor", "composer-2.5"),
+    ("muse", "default"),
+    ("pi", "default"),
+    ("opencode", "opencode/big-pickle"),
     ("antigravity", "antigravity-default"),
 ];
 pub(super) const NO_GENERATOR: &str = "No text generation provider is available. Enable a provider that can generate text in Settings → Providers.";
@@ -40,7 +45,7 @@ pub(crate) fn choose(
     let api = |id: &str| settings["textGenerators"].get(id);
     let enabled = |id: &str| match api(id) {
         Some(api) => api["enabled"] != false,
-        None => talia_rules::resolve_project_provider_instance_enabled(typed, Some(project), id),
+        None => resolve_project_provider_instance_enabled(typed, Some(project), id),
     };
     let instances = &settings["providerInstances"];
     let usable = |id: &str| (api(id).is_some() || writes(driver_of(instances, id))) && enabled(id);
@@ -91,34 +96,34 @@ impl Writer {
     }
 }
 
-/// `fallbackTextGenerationModelSelection`.
+/// `fallbackTextGenerationModelSelection`. `usable` is asked about an instance
+/// and a model.
 fn fallback(
     instances: &Value,
     preferred: Option<&Value>,
     usable: &dyn Fn(&str, &str) -> bool,
 ) -> Option<Value> {
-    let configured = instances.as_object().into_iter().flat_map(|i| i.keys());
-    DEFAULT_MODELS
-        .iter()
-        .map(|(driver, _)| *driver)
-        .chain(configured.map(String::as_str))
-        .find_map(|id| {
-            // A model of the user's own, chosen for new threads, comes first.
-            let own = preferred
-                .filter(|s| s["instanceId"] == id && has_own_model(&instances[id], &s["model"]));
-            let driver = driver_of(instances, id);
-            let model = DEFAULT_MODELS.iter().find(|(of, _)| *of == driver);
-            let model = model.map_or("default", |(_, model)| *model);
-            let default = json!({ "instanceId": id, "model": model });
-            own.cloned()
-                .into_iter()
-                .chain([default])
-                .find(|it| usable(id, it["model"].as_str().unwrap_or_default()))
-        })
-}
-
-fn has_failed(provider: &ProviderSnapshot) -> bool {
-    provider.status == ServerProviderState::Error
+    let default_of = |driver: &str| {
+        let found = DEFAULT_MODELS.iter().find(|(of, _)| *of == driver);
+        found.map(|(_, model)| *model)
+    };
+    let built_in = { DEFAULT_MODELS.iter() }.filter_map(|(id, model)| {
+        // An instance of another driver can have this name.
+        (driver_of(instances, id) == *id).then_some((*id, *model))
+    });
+    let configured = instances.as_object().into_iter().flatten();
+    let configured = configured.filter_map(|(id, instance)| {
+        let model = default_of(instance["driver"].as_str()?)?;
+        Some((id.as_str(), model))
+    });
+    built_in.chain(configured).find_map(|(id, model)| {
+        // A model of the user's own, chosen for new threads, comes first.
+        let own = preferred
+            .filter(|it| it["instanceId"] == id && has_own_model(&instances[id], &it["model"]))
+            .filter(|it| it["model"].as_str().is_some_and(|model| usable(id, model)));
+        let default = || usable(id, model).then(|| json!({ "instanceId": id, "model": model }));
+        own.cloned().or_else(default)
+    })
 }
 
 /// Whether nobody is signed in there.
@@ -126,31 +131,91 @@ fn is_signed_out(provider: &ProviderSnapshot) -> bool {
     provider.auth.status == ServerProviderAuthStatus::Unauthenticated
 }
 
-/// Who writes in place of an instance that is not installed or signed out, as
-/// its last check found (`TextGeneration.ts`). Not yet looked at: whether the
-/// account of an instance is used up, and models that write no texts.
-pub(super) fn stand_in(
-    settings: &ServerSettings,
-    providers: &[ProviderSnapshot],
-    selection: &ModelSelection,
-    writes: &dyn Fn(&str) -> bool,
-) -> Option<Writer> {
-    let of = |id: &str| { providers.iter() }.find(|it| it.instance_id.as_str() == id);
-    let rejected = selection.instance_id.as_str();
-    // Only a failed check counts: before the first one nothing is installed.
-    of(rejected)
-        .filter(|it| it.enabled && has_failed(it) && (!it.installed || is_signed_out(it)))?;
-    let all = serde_json::to_value(settings).ok()?;
-    let instances = &all["providerInstances"];
-    let usable = |id: &str| {
-        let is_ready = |it: &ProviderSnapshot| {
-            it.enabled && it.installed && !is_signed_out(it) && !has_failed(it)
+/// Whether an instance has a model at all that writes texts, and this is one.
+fn can_write(provider: &ProviderSnapshot, model: &str) -> bool {
+    let mut models = provider.models.iter();
+    let listed = models.find(|it| it.slug.as_str() == model);
+    provider.supports_text_generation.flatten() != Some(false)
+        && listed.is_none_or(|it| it.supports_text_generation.flatten() != Some(false))
+}
+
+/// What is known when a text is asked for.
+pub(super) struct Situation<'a> {
+    pub settings: &'a ServerSettings,
+    /// What the last check of each instance found.
+    pub providers: &'a [ProviderSnapshot],
+    pub project: Option<&'a str>,
+    /// Milliseconds since the Unix epoch.
+    pub now: i64,
+    pub writes: &'a dyn Fn(&str) -> bool,
+}
+
+impl Situation<'_> {
+    fn provider(&self, id: &str) -> Option<&ProviderSnapshot> {
+        { self.providers.iter() }.find(|it| it.instance_id.as_str() == id)
+    }
+
+    /// Who writes in place of an instance that cannot (`generate` of
+    /// `TextGeneration.ts`): it is off, not installed, signed out, writes no
+    /// texts, or its account is used up. `None` leaves the question where it
+    /// is, also when nobody else can answer it. An agent that is asked and
+    /// fails is not replaced: its error is the answer.
+    pub fn stand_in(&self, selection: &ModelSelection) -> Result<Option<Writer>, TitleError> {
+        let (id, model) = (selection.instance_id.as_str(), selection.model.as_str());
+        let Some(selected) = self.provider(id) else {
+            return Ok(None);
         };
-        id != rejected && writes(driver_of(instances, id)) && of(id).is_some_and(is_ready)
-    };
-    let preferred = all.get("defaultModelSelection");
-    let selection = fallback(instances, preferred, &|id, _| usable(id))?;
-    Writer::new(instances, selection).ok()
+        if self.can_still_be_asked(selected, model) {
+            return Ok(None);
+        }
+        let found = self.instead(selection)?;
+        let is_same = { found.as_ref() }.is_none_or(|it| it.selection.instance_id.as_str() == id);
+        if !selected.enabled && is_same {
+            return Err(TitleError(NO_GENERATOR.to_owned()));
+        }
+        Ok(found)
+    }
+
+    fn can_still_be_asked(&self, selected: &ProviderSnapshot, model: &str) -> bool {
+        // Only a failed check counts: before the first one nothing is installed.
+        let has_failed = selected.status == ServerProviderState::Error
+            && (!selected.installed || is_signed_out(selected));
+        selected.enabled
+            && can_write(selected, model)
+            && !has_failed
+            && exhausted_usage_window(selected, self.now, model).is_none()
+    }
+
+    /// Another instance that can, or another model of the same one.
+    fn instead(&self, selection: &ModelSelection) -> Result<Option<Writer>, TitleError> {
+        let (id, model) = (selection.instance_id.as_str(), selection.model.as_str());
+        let failed = |error: serde_json::Error| TitleError(error.to_string());
+        let all = serde_json::to_value(self.settings).map_err(failed)?;
+        let instances = &all["providerInstances"];
+        let find = |usable: &dyn Fn(&str, &str) -> bool| {
+            fallback(instances, all.get("defaultModelSelection"), &|id, model| {
+                usable(id, model)
+                    && (self.writes)(driver_of(instances, id))
+                    && self.is_ready(id, model)
+            })
+        };
+        // Another model of the same instance only when no other instance can.
+        let found = find(&|other, _| other != id).or_else(|| find(&|_, other| other != model));
+        found.map(|found| Writer::new(instances, found)).transpose()
+    }
+
+    fn is_ready(&self, id: &str, model: &str) -> bool {
+        self.provider(id).is_some_and(|it| {
+            it.enabled
+                && resolve_project_provider_instance_enabled(self.settings, self.project, id)
+                && it.installed
+                && !is_signed_out(it)
+                && it.status != ServerProviderState::Error
+                && it.availability.flatten() != Some(ServerProviderAvailability::Unavailable)
+                && can_write(it, model)
+                && exhausted_usage_window(it, self.now, model).is_none()
+        })
+    }
 }
 
 fn has_own_model(instance: &Value, model: &Value) -> bool {
@@ -209,47 +274,11 @@ pub(crate) fn guide_model(
 }
 
 fn is_available(provider: &ProviderSnapshot) -> bool {
-    provider.availability != Some(Some(ServerProviderAvailability::Unavailable))
+    provider.availability.flatten() != Some(ServerProviderAvailability::Unavailable)
 }
 
 fn writes_texts(provider: &ProviderSnapshot) -> bool {
     provider.supports_text_generation != Some(Some(false))
-}
-
-/// Whether `model` of a provider writes texts, as far as its check listed it.
-fn model_writes(provider: &Value, model: &str) -> bool {
-    let models = provider["models"].as_array().into_iter().flatten();
-    let listed = { models }.find(|it| it["slug"] == model);
-    listed.is_none_or(|it| it["supportsTextGeneration"] != false)
-}
-
-/// Whether an allowance that covers `model` is used up at `now`
-/// (`exhaustedUsageWindow`).
-fn is_spent(provider: &Value, model: &str, now: i64) -> bool {
-    let windows = provider["usageLimits"]["windows"].as_array();
-    let windows: Vec<&Value> = windows.into_iter().flatten().collect();
-    let id = |window: &Value| window["id"].as_str().unwrap_or_default().to_owned();
-    let has = |ids: [&str; 2]| windows.iter().any(|it| ids.contains(&id(it).as_str()));
-    // An allowance that only counts where the rolling ones are not listed.
-    let beside = match provider["driver"].as_str() {
-        Some("codex") if has(["primary", "secondary"]) => Some("individual"),
-        Some("claudeAgent") if has(["five_hour", "seven_day"]) => Some("monthly_spend"),
-        _ => None,
-    };
-    let names = |listed: &Value, wanted: &str| {
-        let listed = listed.as_array();
-        listed.is_none_or(|listed| listed.iter().any(|it| it == wanted))
-    };
-    let vendor = model.split('/').next().unwrap_or_default();
-    windows.iter().any(|window| {
-        let resets = window["resetsAt"].as_str();
-        let resets = resets.and_then(|at| date_parse_in(at, &Zone::utc()));
-        beside != Some(id(window).as_str())
-            && window["usedPercent"].as_f64().unwrap_or_default() >= 100.0
-            && names(&window["modelIds"], model)
-            && names(&window["providerIds"], vendor)
-            && resets.is_none_or(|resets| resets > now)
-    })
 }
 
 /// Who writes a guide when `selection` is what is set (`TextGeneration.ts`, for
@@ -265,153 +294,41 @@ pub(crate) fn guide_writer(
 ) -> Result<Writer, TitleError> {
     let instances = &settings["providerInstances"];
     let rejected = selection.instance_id.as_str();
-    let of = |id: &str| providers.iter().find(|it| it.instance_id.as_str() == id);
-    let listed = |it: &ProviderSnapshot| serde_json::to_value(it).unwrap_or_default();
-    let selection =
-        serde_json::to_value(selection).map_err(|error| TitleError(error.to_string()))?;
-    let asked = selection["model"].as_str().unwrap_or_default();
-    let investigates = |id: &str| INVESTIGATORS.contains(&driver_of(instances, id));
-    let selected = of(rejected);
-    let disabled = selected.is_some_and(|it| !it.enabled);
-    // A guide reaches an agent that cannot read only through a fallback.
-    let cannot =
-        is_text_generator(settings, rejected) || (selected.is_some() && !investigates(rejected));
-    let unusable = cannot
-        || disabled
-        || selected.is_some_and(|it| {
-            !writes_texts(it)
-                || !model_writes(&listed(it), asked)
-                || (has_failed(it) && (!it.installed || is_signed_out(it)))
-        });
-    let spent = selected.is_some_and(|it| is_spent(&listed(it), asked, now));
-    let ready = |id: &str, model: &str| {
-        investigates(id)
-            && talia_rules::resolve_project_provider_instance_enabled(typed, Some(project), id)
-            && of(id).is_some_and(|it| {
-                let listed = listed(it);
-                it.enabled
-                    && it.installed
-                    && !is_signed_out(it)
-                    && !has_failed(it)
-                    && is_available(it)
-                    && writes_texts(it)
-                    && model_writes(&listed, model)
-                    && !is_spent(&listed, model, now)
-            })
+    let investigates = |driver: &str| INVESTIGATORS.contains(&driver);
+    let situation = Situation {
+        settings: typed,
+        providers,
+        project: Some(project),
+        now,
+        writes: &investigates,
     };
-    let preferred = settings.get("defaultModelSelection");
-    // Another instance first; the rejected one's other models only when none
-    // will do.
-    let stand_in = (unusable || spent)
-        .then(|| {
-            fallback(instances, preferred, &|id, model| {
-                id != rejected && ready(id, model)
-            })
-            .or_else(|| {
-                fallback(instances, preferred, &|id, model| {
-                    id == rejected && model != asked && ready(id, model)
-                })
-            })
-        })
-        .flatten();
-    let same = stand_in
-        .as_ref()
-        .is_none_or(|it| it["instanceId"] == rejected);
+    let selected = situation.provider(rejected);
+    // A guide reaches an agent that cannot read only through a fallback.
+    let cannot = is_text_generator(settings, rejected)
+        || (selected.is_some() && !investigates(driver_of(instances, rejected)));
+    let model = selection.model.as_str();
+    let unusable = cannot || selected.is_some_and(|it| !situation.can_still_be_asked(it, model));
+    let stand_in = match unusable {
+        true => situation.instead(selection)?,
+        false => None,
+    };
+    let same = { stand_in.as_ref() }.is_none_or(|it| it.selection.instance_id.as_str() == rejected);
     if same && cannot {
         return Err(TitleError(NONE_INVESTIGATES.to_owned()));
     }
-    if same && disabled {
+    if same && selected.is_some_and(|it| !it.enabled) {
         return Err(TitleError(NO_GENERATOR.to_owned()));
     }
-    Writer::new(instances, stand_in.unwrap_or(selection))
+    match stand_in {
+        Some(writer) => Ok(writer),
+        None => {
+            let selection =
+                serde_json::to_value(selection).map_err(|error| TitleError(error.to_string()))?;
+            Writer::new(instances, selection)
+        }
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Who writes a guide when Codex is chosen for it, in this state, beside a
-    /// Claude that is ready.
-    fn guide_of(codex: Value) -> Option<(String, String)> {
-        let typed = serde_json::from_value(json!({})).unwrap();
-        let settings = json!({ "providerInstances": {} });
-        let claude = provider("claudeAgent", json!({}));
-        let selection = json!({ "instanceId": "codex", "model": "gpt-6-luna" });
-        let selection = serde_json::from_value(selection).unwrap();
-        let providers = [provider("codex", codex), claude];
-        // 2026-01-01T00:00:00Z.
-        let now = 1_767_225_600_000;
-        let writer = guide_writer(&typed, &settings, &providers, "p", &selection, now);
-        let writer = writer.ok()?;
-        let chosen = serde_json::to_value(&writer.selection).unwrap();
-        let text = |key: &str| chosen[key].as_str().unwrap().to_owned();
-        Some((text("instanceId"), text("model")))
-    }
-
-    #[test]
-    fn another_agent_writes_a_guide_for_a_used_up_or_unfit_one() {
-        let codex = Some(("codex".to_owned(), "gpt-6-luna".to_owned()));
-        let claude = Some(("claudeAgent".to_owned(), "claude-haiku-5-5".to_owned()));
-        let used = |percent: u64, resets: &str, models: Value| {
-            let mut window = json!({
-                "id": "primary", "kind": "session", "label": "Session",
-                "usedPercent": percent, "resetsAt": resets,
-            });
-            if !models.is_null() {
-                window["modelIds"] = models;
-            }
-            let checked = "2026-01-01T00:00:00.000Z";
-            json!({ "usageLimits": { "checkedAt": checked, "windows": [window] } })
-        };
-        let later = "2026-01-02T00:00:00.000Z";
-        let earlier = "2025-12-31T00:00:00.000Z";
-        assert_eq!(guide_of(used(100, later, Value::Null)), claude);
-        assert_eq!(guide_of(used(99, later, Value::Null)), codex);
-        assert_eq!(guide_of(used(100, earlier, Value::Null)), codex);
-        assert_eq!(guide_of(used(100, later, json!(["another"]))), codex);
-        let writes_none = json!({
-            "models": [{
-                "slug": "gpt-6-luna", "name": "Luna", "isCustom": false, "capabilities": null,
-                "supportsTextGeneration": false,
-            }],
-        });
-        assert_eq!(guide_of(writes_none), claude);
-    }
-
-    fn provider(id: &str, more: Value) -> ProviderSnapshot {
-        let mut provider = json!({
-            "instanceId": id, "driver": id, "enabled": true, "installed": true, "version": null,
-            "status": "ready", "auth": { "status": "authenticated" },
-            "checkedAt": "2026-01-01T00:00:00.000Z",
-            "models": [], "slashCommands": [], "skills": [],
-        });
-        let fields = provider.as_object_mut().unwrap();
-        fields.extend(more.as_object().unwrap().clone());
-        serde_json::from_value(provider).unwrap()
-    }
-
-    /// Who writes when Codex, which does by default, is in this state.
-    fn instead_of(codex: Value) -> Option<String> {
-        let settings = serde_json::from_value(json!({})).unwrap();
-        let claude = provider("claudeAgent", json!({}));
-        let selection = json!({ "instanceId": "codex", "model": "gpt-6-luna" });
-        let selection = serde_json::from_value(selection).unwrap();
-        let providers = [provider("codex", codex), claude];
-        stand_in(&settings, &providers, &selection, &|_| true)
-            .map(|writer| writer.selection.instance_id.as_str().to_owned())
-    }
-
-    #[test]
-    fn another_agent_writes_for_one_that_cannot() {
-        let claude = Some("claudeAgent".to_owned());
-        let gone = json!({ "installed": false, "status": "error" });
-        assert_eq!(instead_of(gone), claude);
-        let out = json!({ "auth": { "status": "unauthenticated" }, "status": "error" });
-        assert_eq!(instead_of(out), claude);
-        // Not checked yet, and an error that says nothing about either.
-        let unknown = json!({ "installed": false, "status": "warning" });
-        assert_eq!(instead_of(unknown), None);
-        assert_eq!(instead_of(json!({ "status": "error" })), None);
-        assert_eq!(instead_of(json!({})), None);
-    }
-}
+#[path = "writer_tests.rs"]
+mod tests;

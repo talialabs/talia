@@ -142,11 +142,16 @@ fn claude(base: &Path, environment: &[(&str, &Path)]) -> ClaudeTitles {
         },
         base.join("userdata/attachments"),
         base.join("caches/claude-title"),
-        Arc::new(|marker| {
-            Arc::new(talia_claude_cli::ProcessSpawner {
-                marker: Some(marker),
-                ..talia_claude_cli::ProcessSpawner::default()
-            })
+        // Once a CLI ends, whatever carries its marker is killed, and the ids
+        // here are the same in every test: the folder keeps the tests apart.
+        Arc::new({
+            let folder = base.display().to_string();
+            move |marker| {
+                Arc::new(talia_claude_cli::ProcessSpawner {
+                    marker: Some(format!("{folder} {marker}")),
+                    ..talia_claude_cli::ProcessSpawner::default()
+                })
+            }
         }),
         Arc::new(Ids(Mutex::default())),
     )
@@ -213,6 +218,7 @@ async fn claude_is_run_as_upstream_runs_it() {
             let request = TitleRequest {
                 instance,
                 selection,
+                project: None,
                 cwd,
                 message: "Fix the login button".to_owned(),
                 project_title: run["projectTitle"].as_str().map(str::to_owned),
@@ -524,6 +530,7 @@ fn investigation(run: &Value) -> Investigation {
     let question = TextQuestion {
         instance: json!({ "driver": "claudeAgent", "config": config }),
         selection: parse(&json!({ "instanceId": "claudeAgent", "model": "claude-haiku-5-5" })),
+        project: None,
         cwd: checkout.display().to_string(),
         prompt: "Write the guide.".to_owned(),
         attachments: Vec::new(),

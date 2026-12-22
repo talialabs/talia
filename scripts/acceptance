@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
 # The last check of a package before somebody uses it: the browser walks on
-# exactly its files. First with the scripted agent; then what a user does first,
-# on a home the package's `talia import` took from upstream's server; then with
-# the real `claude`.
+# exactly its files. With the scripted agent, in parts side by side; what a user
+# does first, on a home the package's `talia import` took from upstream's server;
+# and with the real `claude`. All of them at once.
 #
-#   scripts/acceptance [folder] [--look redesign] [--scripted-only] [--out <directory>]
+#   scripts/acceptance [folder] [--look redesign] [--parts <n>] [--scripted-only] [--out <directory>]
 #
 #   folder            what scripts/package.sh made; default target/package
 #   --look            where the packed web app has its controls (tests/web/walk)
+#   --parts           into how many walks the scripted one is split (1 to 5), each
+#                     with a home of its own; default 3. With more, a part may
+#                     leave no thread for its own look at them after a restart
 #   --scripted-only   without the real agent, which costs a little
 #   --out             pictures and logs; default target/acceptance
 #
+# What a walk says is printed when it ends; meanwhile it is in <out>/<walk>.log.
 # Everything temporary is in one folder of this run, which is removed at the end.
 # The server gets a temporary HOME, temporary data, a free port and none of this
 # shell's environment, so it can run beside a talia that is in use. The real agent needs
@@ -24,14 +28,16 @@
 # The last line is ACCEPTED or REFUSED and the exit code says the same.
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-usage() { echo "usage: scripts/acceptance [folder] [--look <name>] [--scripted-only] [--out <directory>]" >&2; exit 2; }
+usage() { echo "usage: scripts/acceptance [folder] [--look <name>] [--parts <n>] [--scripted-only] [--out <directory>]" >&2; exit 2; }
 folder=
 look=upstream
+parts=3
 real=yes
 out=$root/target/acceptance
 while [ $# -gt 0 ]; do
   case "$1" in
     --look) [ $# -ge 2 ] || usage; look=$2; shift ;;
+    --parts) [ $# -ge 2 ] && [[ $2 =~ ^[1-5]$ ]] || usage; parts=$2; shift ;;
     --out) [ $# -ge 2 ] || usage; out=$2; shift ;;
     --scripted-only) real= ;;
     -*) usage ;;
@@ -51,19 +57,33 @@ fi
 # Not directly in /tmp, where others tidy up too.
 TMPDIR=$(mktemp -d "${TMPDIR:-/tmp}/talia-acceptance-XXXXXX")
 export TMPDIR
-trap 'rm -rf "${TMPDIR:?}"' EXIT
+names=()
+walks=()
+stop() {
+  # Walks that still run stop their own servers and browser.
+  [ ${#walks[@]} = 0 ] || kill "${walks[@]}" 2>/dev/null || true
+  wait
+  rm -rf "${TMPDIR:?}"
+}
+trap stop EXIT
+trap 'exit 130' INT TERM HUP
 
 echo "$folder"
 cat "$folder/VERSION"
 sums() { (cd "$folder" && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum); }
 before=$(sums)
 failed=
+# Starts a walk that runs beside the others.
 walk() {
   local name=$1
   shift
-  echo
-  echo "== $name"
-  "$root/crates/talia-server/tests/web/walk" --package "$folder" --look "$look" --out "$out/$name" "$@" || failed="$failed $name"
+  mkdir -p "$(dirname "$out/$name")"
+  # Pictures of a run before would be read as this one's.
+  rm -f "$out/$name"/*.png
+  "$root/crates/talia-server/tests/web/walk" --package "$folder" --look "$look" --out "$out/$name" "$@" \
+    >"$out/$name.log" 2>&1 &
+  names+=("$name")
+  walks+=($!)
 }
 # The home's rows name its paths: it cannot be copied into this run's folder.
 walk_imported() {
@@ -88,9 +108,23 @@ walk_imported() {
   walk imported --imported "$home"
   exec 9>&-
 }
-walk scripted
+if [ "$parts" = 1 ]; then
+  walk scripted
+else
+  for part in $(seq "$parts"); do walk "scripted/$part" --shard "$part/$parts"; done
+fi
+# A login stays on this machine: this walk is never sent to another one.
+if [ -n "$real" ]; then TALIA_HERE=1 walk real --real-claude; fi
+# The last, as it may have to wait for the home it imports.
 walk_imported
-if [ -n "$real" ]; then walk real --real-claude; fi
+for at in "${!walks[@]}"; do
+  code=0
+  wait "${walks[$at]}" || code=$?
+  echo
+  echo "== ${names[$at]}"
+  cat "$out/${names[$at]}.log"
+  [ "$code" = 0 ] || failed="$failed ${names[$at]}"
+done
 if [ "$(sums)" != "$before" ]; then failed="$failed files-changed-meanwhile"; fi
 
 echo
