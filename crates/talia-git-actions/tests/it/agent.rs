@@ -192,11 +192,9 @@ chmod +x one/.git/hooks/pre-push"#,
     stack.server.sh("test ! -e hook-ran")?;
 
     // Nor past one that only Git's configuration defines.
-    stack.server.sh(
-        "rm one/.git/hooks/pre-push
+    stack.server.sh("rm one/.git/hooks/pre-push
 git -C one config hook.check.command true
-git -C one config hook.check.event pre-push",
-    )?;
+git -C one config hook.check.event pre-push")?;
     let mut limited = stack.asked(Some("topic"));
     limited.hooks = PushHooks::NeedApproval;
     let refused = stack.open(limited).await.err().context("it was pushed")?;

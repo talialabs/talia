@@ -376,7 +376,8 @@ impl World {
     }
 
     pub async fn ask_as(&self, authorization: &str, method: &str, params: Value) -> Value {
-        self.ask_with(authorization, json!({}), method, params).await
+        self.ask_with(authorization, json!({}), method, params)
+            .await
     }
 
     /// [`Self::ask_as`] of a client that declared `capabilities`.

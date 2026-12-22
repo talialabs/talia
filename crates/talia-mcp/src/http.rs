@@ -241,7 +241,8 @@ impl Message {
 /// that names no mode does, one that names only URLs does not.
 fn asks_people(capabilities: &Value) -> bool {
     let elicitation = &capabilities["elicitation"];
-    elicitation.is_object() && (elicitation.get("form").is_some() || elicitation.get("url").is_none())
+    elicitation.is_object()
+        && (elicitation.get("form").is_some() || elicitation.get("url").is_none())
 }
 
 /// The checks of a stateless request's envelope.
@@ -553,8 +554,10 @@ impl Endpoint {
             return response;
         }
         let session = self.env.get().uuids.v4();
-        self.sessions
-            .add(session.clone(), asks_people(&message.params["capabilities"]));
+        self.sessions.add(
+            session.clone(),
+            asks_people(&message.params["capabilities"]),
+        );
         in_session(with_header(response, SESSION_HEADER, &session))
     }
 

@@ -100,7 +100,11 @@ async fn hooks_off_turns_off_the_configured_ones_too() {
     };
     git(&driver, &["init", "-q"]).await;
     git(&driver, &["config", "hook.check.command", "true"]).await;
-    git(&driver, &["config", "--add", "hook.check.event", "pre-push"]).await;
+    git(
+        &driver,
+        &["config", "--add", "hook.check.event", "pre-push"],
+    )
+    .await;
     git(&driver, &["config", "hook.lint.command", "true"]).await;
     git(&driver, &["config", "hook.lint.event", "pre-commit"]).await;
     git(&driver, &["config", "hook.pre-push.enabled", "true"]).await;
