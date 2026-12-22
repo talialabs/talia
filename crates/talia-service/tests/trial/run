@@ -83,13 +83,18 @@ def talia(*words, inside=None):
     return run(command, env=env, cwd=top)
 
 
-def package(commit):
+def make(commit, program=None):
     folder = f"{top}/package-{commit}"
     os.makedirs(folder)
-    shutil.copy(arguments.binary, f"{folder}/talia")
+    shutil.copy(program or arguments.binary, f"{folder}/talia")
     shutil.copytree(arguments.web, f"{folder}/web")
     with open(f"{folder}/VERSION", "w") as file:
         file.write(f"talia {commit}\nweb app of the trial\n")
+    return folder
+
+
+def package(commit):
+    folder = make(commit)
     said = run([f"{ROOT}/scripts/install", folder, "--home", home])
     check(f"scripts/install {commit}", said.returncode == 0, said.stderr)
     return said.stdout
@@ -209,6 +214,23 @@ try:
     check("restart takes the newer version", "Version:  talia 2222222" in said.stdout and "Before:   talia 1111111" in said.stdout, said)
     until("the turn goes on and ends", lambda: went_on("t1"))
     check("the turn went on after the restart", True)
+
+    # A version that is installed and does not start, while an agent works.
+    with open(f"{top}/broken", "w") as file:
+        file.write('#!/bin/sh\ncase $1 in\n  --version) cat "$(dirname "$0")/VERSION" ;;\n  --help) echo "talia service" ;;\n'
+                   '  *) echo "this version is broken" >&2; exit 1 ;;\nesac\n')
+    os.chmod(f"{top}/broken", 0o755)
+    turn("t3")
+    said = talia("service", "update", make("3333333", f"{top}/broken"))
+    print(said.stderr, flush=True)
+    check("a version that does not start makes room for the one before", said.returncode == 1 and "this version is broken" in said.stderr
+          and "talia 2222222, web app of the trial runs again" in said.stderr and answers(), said)
+    check("which is the installed one again", "Another version" not in talia("service", "status").stdout)
+    until("the turn goes on and ends after the way back", lambda: went_on("t3"))
+    said = talia("service", "update", make("4444444"))
+    print(said.stdout, flush=True)
+    check("update installs a package and runs it", said.returncode == 0 and "Version:  talia 4444444" in said.stdout
+          and "Before:   talia 2222222" in said.stdout and answers(), said)
 
     turn("t2")
     before = show("MainPID")
