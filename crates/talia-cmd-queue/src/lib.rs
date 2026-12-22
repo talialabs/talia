@@ -16,6 +16,7 @@ use talia_kernel::{
 };
 use talia_model::*;
 use talia_provider::AdapterCatalog;
+use tokio_util::sync::CancellationToken;
 
 mod commit;
 mod common;
@@ -56,6 +57,8 @@ struct Shared {
     rewinds: Mutex<HashMap<ThreadId, Arc<RewindStart>>>,
     /// Completed runs whose checkpoint capture is being waited for.
     captures: Mutex<HashSet<RunId>>,
+    /// Ends what still waits. The next server starts the queues again.
+    stopping: CancellationToken,
 }
 
 /// The queue of every thread. Clones share it.
@@ -72,7 +75,19 @@ impl Queue {
             services,
             rewinds: Mutex::default(),
             captures: Mutex::default(),
+            stopping: CancellationToken::new(),
         }))
+    }
+
+    /// Nothing starts by itself any more.
+    pub fn stop(&self) {
+        self.0.stopping.cancel();
+    }
+
+    /// Work that waits for an effect to end, until the server stops.
+    fn wait(&self, work: impl Future<Output = ()> + Send + 'static) {
+        let stopping = self.0.stopping.clone();
+        tokio::spawn(stopping.run_until_cancelled_owned(work));
     }
 
     fn services(&self) -> &Services {
@@ -143,6 +158,13 @@ impl Feature for CmdQueue {
             delegation: app.wants::<dyn DelegationHooks>(),
         });
         app.reactor(Arc::new(queue.clone()));
+        app.on_stop({
+            let queue = queue.clone();
+            move || {
+                queue.stop();
+                async { Ok(()) }
+            }
+        });
         app.provides::<dyn QueueControl>(Arc::new(queue));
     }
 }

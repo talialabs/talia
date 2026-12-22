@@ -650,7 +650,7 @@ impl Queue {
         });
         self.rewinds().insert(thread.id.clone(), Arc::clone(&start));
         let thread_id = thread.id.clone();
-        tokio::spawn(
+        self.wait(
             self.clone()
                 .after_rewind(thread_id, effect, start, options.clone()),
         );

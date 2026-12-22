@@ -1525,6 +1525,7 @@ dependencies = [
  "talia-provider",
  "talia-rules",
  "tokio",
+ "tokio-util",
  "tracing",
 ]
 
