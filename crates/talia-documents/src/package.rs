@@ -8,7 +8,7 @@ use encoding_rs::{UTF_8, UTF_16BE, UTF_16LE};
 use crate::parse::{Context, WordStyles, odf, xml};
 use crate::stop::{Cancel, Flow, Stop};
 use crate::word::{ComplexScript, Visibility};
-use crate::xml::tree::{ROOT, Tree};
+use crate::xml::tree::{Held, ROOT, Tree};
 use crate::zip::{Archive, Entry};
 use crate::{Format, MAX_EXPANDED, MAX_OUTPUT};
 
@@ -119,6 +119,10 @@ impl Relationship {
     }
 }
 
+/// The longest target a relationship may name. A part name of a real document
+/// is a few dozen bytes.
+const MAX_TARGET: usize = 64 * 1024;
+
 pub(crate) struct Package<'a> {
     pub format: Format,
     pub cancel: &'a Cancel,
@@ -135,6 +139,8 @@ pub(crate) struct Package<'a> {
     pub complex_script: Option<ComplexScript>,
     pub odf: Option<odf::Styles>,
     pub layers: Option<HashSet<String>>,
+    /// What the trees of this document that are alive hold together.
+    held: Held,
 }
 
 impl<'a> Package<'a> {
@@ -156,6 +162,7 @@ impl<'a> Package<'a> {
             complex_script: None,
             odf: None,
             layers: None,
+            held: Held::default(),
         };
         let mut names = Vec::new();
         while let Some(entry) = package.archive.next_entry()? {
@@ -202,8 +209,40 @@ impl<'a> Package<'a> {
         self.files.contains_key(self.part(name))
     }
 
+    /// Whether a part of exactly this name is held.
+    pub fn holds(&self, name: &str) -> bool {
+        self.files.contains_key(name)
+    }
+
+    /// Whether an EPUB's entry of this name is still to be read.
+    pub fn has_unread(&self, name: &str) -> bool {
+        self.others.contains_key(name)
+    }
+
+    /// Reads such an entry, if there is one.
+    pub fn load_unread(&mut self, name: &str) -> Flow {
+        if let Some(entry) = self.others.remove(name) {
+            self.load(&entry)?;
+        }
+        Ok(())
+    }
+
     pub fn source(&self, name: &str) -> Option<&str> {
         self.files.get(self.part(name)).map(String::as_str)
+    }
+
+    /// Takes the `…/content.xml` parts, which are embedded objects: their
+    /// sources, and the names they answer to without ASCII case.
+    pub fn take_objects(&mut self) -> (HashMap<String, String>, HashMap<String, String>) {
+        let object = |name: &str| fold(name).ends_with("/content.xml");
+        let sources = self.files.extract_if(|name, _| object(name)).collect();
+        let folded = self
+            .folded
+            .iter()
+            .filter(|(folded, _)| object(folded))
+            .map(|(folded, name)| (folded.clone(), name.clone()))
+            .collect();
+        (sources, folded)
     }
 
     /// A part can be named again and again by one long name, so notes stop
@@ -241,6 +280,7 @@ impl<'a> Package<'a> {
                     complex_script: complex_script.as_mut(),
                     odf: odf.as_mut(),
                     layers: layers.as_mut(),
+                    held: self.held.clone(),
                     partial,
                     ..Context::new(self.format, self.cancel)
                 },
@@ -279,8 +319,15 @@ impl<'a> Package<'a> {
 
     pub fn relationships(&mut self, name: &str) -> Flow<Vec<Relationship>> {
         let tree = self.read(name)?;
-        Ok(tree
-            .all(ROOT, &["Relationship"], &[])?
+        let found = tree.all(ROOT, &["Relationship"], &[])?;
+        // A target is normalized each time it is followed.
+        if found
+            .iter()
+            .any(|&it| tree.attr(it, "Target").map_or(0, str::len) > MAX_TARGET)
+        {
+            return Err(Stop::Invalid("A relationship target is too long"));
+        }
+        Ok(found
             .into_iter()
             .map(|it| {
                 let attr = |key| tree.attr(it, key).map(str::to_owned);

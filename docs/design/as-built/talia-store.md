@@ -21,6 +21,27 @@ talia's access to upstream's SQLite database, `<state-dir>/statev2.sqlite`.
   `cjk_bigrams` must hold. Whoever writes messages has to set both, as
   upstream's `ProjectionStore` does; no trigger computes them.
 
+## The rewrite of a database that cannot shrink
+
+`Store::size`, `check_rewrite` and `rewrite`, all in `reclaim.rs`: for a database with `auto_vacuum` off, which
+only an imported one has. On the writer's connection, so writes wait and reads go on: `VACUUM` into incremental
+auto-vacuum (its copy in a temporary file, not in memory as other temporary tables), then the log truncated.
+
+- Refused while an agent works (a run that is preparing, starting, running or waiting, or an effect of the outbox
+  that is running), asked before the answer and again in the job: what an agent says meanwhile would wait in
+  memory and be lost with the server. Upstream does not refuse: it stops the server, which ends the agents.
+- The search indexes are filled again only if a message's row number changed. SQLite keeps those of a table that
+  has an index, so it does not happen; filling them would be most of the wait (6.4 s against 0.7 s for `VACUUM`
+  at 97 MB).
+- It asks for upstream's room: 1.1 times the live pages, twice that where the temporary folder is on the same
+  volume. The estimate leaves out how much the database file itself grows by pages that are only in the log.
+- How long writes wait: 14 s for a database of 2.1 GB, nearly all of it in use (made up: 450,000 rows of 4 KB
+  and 40,000 messages; SQLite optimized as in a release, 16 cores with other work on them).
+- `VACUUM` is one transaction. A server killed halfway or a disk that fills leaves the database as it was, and
+  the log is emptied again after a failure, so a full disk gets its room back.
+- A stop waits for the whole rewrite. A second signal ends the server at once, which is safe for the file.
+- A socket is answered while it runs: what a connection records is submitted, not waited for.
+
 ## The copy before migrating
 
 With `Options::backup` set, as the server sets it, a database that exists and has
@@ -68,9 +89,8 @@ a caller with many rows should write them in one closure.
 ## Missing
 
 - Upstream's periodic pruning of old events and of the effect outbox, and the
-  offline `doctor` (prune, `VACUUM`, search index rebuild). They are domain work
-  on top of this crate. `VACUUM` may change rowids, after which the search
-  indexes must be rebuilt.
+  offline `doctor`. They are domain work on top of this crate. The rewrite above
+  prunes nothing first.
 - Backups. Upstream's server makes none; its service launcher does on update.
 - The other ways upstream detects a running server (runtime state of pre-lock
   servers, an installed boot service), and reading another machine's claim.

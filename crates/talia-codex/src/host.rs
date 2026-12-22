@@ -7,6 +7,8 @@ use talia_codex_client::{Command, Connection, Env, Error};
 use talia_kernel::{ImportedWork, RateLimitReports, Reads, SettingsReader, SettingsWriter};
 use talia_provider::{Continuations, McpSessions};
 
+use crate::managed::Managed;
+
 /// Starts an app-server.
 pub type Spawn = Arc<dyn Fn(&Command) -> Result<Connection, Error> + Send + Sync>;
 
@@ -27,6 +29,10 @@ pub struct Host {
     pub rate_limits: Option<Arc<dyn RateLimitReports>>,
     /// What another server on this machine goes on with.
     pub imported: Option<Arc<dyn ImportedWork>>,
+    /// For the accounts whose login the server keeps, if they can run here.
+    pub managed: Option<Managed>,
+    /// Where those have their homes.
+    pub state_dir: PathBuf,
     pub settings: Option<Arc<dyn SettingsReader>>,
     /// The turns a subagent had before this session.
     pub reads: Option<Arc<dyn Reads>>,

@@ -1,6 +1,8 @@
 """Sample documents of our own, besides those upstream's tests build. All the
 text in them is made up."""
 
+import json
+import random
 import sys
 import zipfile
 from pathlib import Path
@@ -333,5 +335,260 @@ def open_documents(folder):
     package(folder / "slides.odp", {"content.xml": odf(f"<office:presentation>{pages}</office:presentation>"), "styles.xml": layers})
 
 
+# What a terminal leaves in saved output, in pieces to be shuffled.
+TERMINAL = [
+    "a", "bc", "loading ", " ", " 50%", "\t", "\r", "\n", "\r\n", "\b", "\u65e5", "\u00e9", "e\u0301", "\u0301", "\U0001F44D", "\u200d",
+    "\x1b[K", "\x1b[1K", "\x1b[2K", "\x1b[J", "\x1b[0J", "\x1b[2J", "\x1b[3D", "\x1b[2C", "\x1b[5G", "\x1b[`", "\x1b[2a", "\x1b[99999D", "\x1b[99999C",
+    "\x1b[s", "\x1b[u", "\x1b7", "\x1b8", "\x1bc", "\x1b[31m", "\x1b[0m", "\x1b[2X", "\x1b[2@", "\x1b[2P", "\x1b[P", "\x1b[3b", "\x1b[b", "\x1b[2I",
+    "\x1b[99I", "\x1b[Z", "\x1b[E", "\x1b[F", "\x1b[1;4H", "\x1b[3f", "\x1b[?25l", "\x1b[0 q", "\x1b[\x003D",
+    "\x1b]0;title\x07", "\x1b]0;t", "\x1b]8;;http://x\x1b\\", "\x1b\\", "\x1bP", "\x1b_x", "\x1b^", "\x1bX", "\x1b\x00P",
+    "\x9b", "\x9bK", "\x9b2 q", "\x90", "\x9d", "\x9c", "\x9e", "\x1b", "\x1b[", "\x1b[1", "\x1b(0", "\x1b ", "\x1bE", "\x85",
+    "\x18", "\x1a", "\x07", "\x00", "\x7f", "\x0c", "123;", "[", "]", ";", "?", "m", "K", "P",
+]
+
+
+def notebooks(folder):
+    chance = random.Random(79)
+
+    def soup(most):
+        return "".join(chance.choice(TERMINAL) for _ in range(chance.randint(1, most)))
+
+    def book(path, cells):
+        (folder / path).write_text(json.dumps({"cells": cells, "nbformat": 4}), encoding="utf-8")
+
+    def code(outputs, source="x"):
+        return {"cell_type": "code", "source": source, "outputs": outputs}
+
+    def stream(text, name="stdout"):
+        return {"output_type": "stream", "name": name, "text": text}
+
+    def shown(**data):
+        return {"output_type": "display_data", "data": {key.replace("_", "/", 1): value for key, value in data.items()}}
+
+    for number in range(40):
+        most = 6 if number < 16 else 24 if number < 32 else 120
+        book(f"stream{number:02}.ipynb", [code([stream(soup(most))]) for _ in range(20)])
+    for number in range(8):
+        book(f"plain{number}.ipynb", [code([
+            shown(text_plain=soup(12)),
+            {"output_type": "error", "ename": soup(3), "evalue": soup(3), "traceback": [soup(10), soup(10)]},
+            stream([soup(5), soup(5)]), stream(soup(5)), stream(soup(5), "stderr"),
+        ]) for _ in range(8)])
+    long = ["\r".join(f"{step:3}%|{'#' * (step // 10)}" for step in range(101)), "a\tb\rcc", "wide \u65e5\u65e5\u65e5\rab", "\u0301x\ry", "1234567890\r\U0001F44D"]
+    book("redraws.ipynb", [code([stream(line)]) for line in long])
+    book("shapes.ipynb", [
+        {"cell_type": "markdown", "source": ["# Title\n", "", 5, "text"]},
+        {"cell_type": "odd", "source": None},
+        "not a cell", None, [], {},
+        {"source": "\x00"},
+        code([None, 5, "text", [], {}, {"text": None}, {"text": "  "}, {"output_type": "stream", "text": "nameless\r1"}], ""),
+        code([shown(text_plain="<IPython.core.display.Markdown object>", text_markdown="**md**"), shown(text_plain="<IPython.core.display.Markdown object>", text_markdown=" ")]),
+        code([shown(text_plain=" ", text_markdown="m", text_latex="l"), shown(text_plain="<IPython.core.display.Math object>", text_latex="$x$")]),
+        code([shown(application_json={"b": [1, 1.5, 1e300, -0.0, "\x00\ud800"], "1": True}), shown(text_plain="<IPython.core.display.JSON object>", application_json=None)]),
+        code([shown(image_png="AAAA")]),
+        code([stream("   "), stream("\n\n", "stderr"), stream("after\n\n\n"), shown(text_plain="next")]),
+        {"cell_type": "raw", "source": "ends\n\n"},
+        {"cell_type": "raw", "source": "pair \ud83d"},
+        code([stream(["\ud83d", "\ude00"])], "\n"),
+    ])
+    book("long.ipynb", [code([stream("line\n" * 100000)]) for _ in range(3)])
+    (folder / "none.ipynb").write_text('\ufeff{"cells": []}', encoding="utf-8")
+    (folder / "bad.ipynb").write_text('{"cells": 1}', encoding="utf-8")
+
+
+XHTML = "http://www.w3.org/1999/xhtml"
+MATHML = "http://www.w3.org/1998/Math/MathML"
+OPS = "http://www.idpf.org/2007/ops"
+SVG = "http://www.w3.org/2000/svg"
+
+
+def container(path="book.opf", kind="application/oebps-package+xml"):
+    media = f' media-type="{kind}"' if kind else ""
+    return f'<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="{path}"{media}/></rootfiles></container>'
+
+
+def opf(items, spine):
+    manifest = "".join("<item " + " ".join(f'{key.replace("_", "-")}="{value}"' for key, value in item.items()) + "/>" for item in items)
+    refs = "".join(f'<itemref idref="{ref}"/>' for ref in spine)
+    return f'<package xmlns="http://www.idpf.org/2007/opf"><manifest>{manifest}</manifest><spine>{refs}</spine></package>'
+
+
+def page(body, root=""):
+    return f'<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n<html xmlns="{XHTML}" xmlns:epub="{OPS}" xmlns:m="{MATHML}"{root}><head><title>unseen</title><style>p {{}}</style></head><body>{body}</body></html>'
+
+
+def math(body, attributes=""):
+    return f'<math xmlns="{MATHML}"{attributes}>{body}</math>'
+
+
+def chapters(path, bodies, **extra):
+    items = [{"id": f"c{n}", "href": f"c{n}.xhtml", "media_type": "application/xhtml+xml"} for n in range(len(bodies))]
+    parts = {"META-INF/container.xml": container(), "book.opf": opf(items, [f"c{n}" for n in range(len(bodies))])}
+    parts.update({f"c{n}.xhtml": body if body.startswith("<?xml") else page(body) for n, body in enumerate(bodies)})
+    parts.update(extra)
+    package(path, parts)
+
+
+# Pieces of MathML to be nested in one another.
+TOKENS = [
+    "<mi>x</mi>", "<mi>lim</mi>", "<mi>f</mi>", "<mi> </mi>", "<mn>2</mn>", "<mn>1.</mn>", "<mn>.5</mn>", "<mn>10</mn>", "<mo>+</mo>",
+    "<mo>=</mo>", "<mo>\u2211</mo>", "<mo>\u222b</mo>", "<mo movablelimits='false'>\u2211</mo>", "<mo largeop='true'>&#x2295;</mo>", "<mo>max</mo>",
+    "<mo>\u2032</mo>", "<mo>\u2033</mo>", "<mo>\u00af</mo>", "<mo>\u203e</mo>", "<mo>\u2192</mo>", "<mo>^</mo>", "<mo form='postfix'>_</mo>",
+    "<mo>~</mo>", "<mo accent='false'>\u02d9</mo>", "<mo>(</mo>", "<mo>)</mo>", "<mo>\u2061</mo>", "<mo>,</mo>", "<mo>;</mo>", '<mo>"</mo>',
+    "<mtext>if </mtext>", "<mtext>a, b</mtext>", "<mtext>[empty]</mtext>", "<mtext></mtext>", "<mi>[em</mi>", "<mi>pty]</mi>",
+    "<mspace/>", "<mspace width='1em'/>", "<mspace width='0em'/>", "<mspace width='thinmathspace'/>", "<mspace width='50%'/>",
+    "<mphantom/>", "<none/>", "<mprescripts/>", "<maligngroup/>", "text", " ",
+]
+# Each with how many operands it is usually given.
+SHAPES = [
+    ("mrow", 0, ""), ("mstyle", 0, ""), ("mstyle", 0, " displaystyle='true'"), ("mstyle", 0, " accent='true' form='prefix'"), ("mpadded", 0, ""),
+    ("semantics", 2, ""), ("mfrac", 2, ""), ("mfrac", 2, " linethickness='0'"), ("mfrac", 2, " linethickness='0.0pt'"), ("msup", 2, ""),
+    ("msub", 2, ""), ("msubsup", 3, ""), ("munder", 2, ""), ("munder", 2, " accentunder='true'"), ("mover", 2, ""), ("mover", 2, " accent='false'"),
+    ("munderover", 3, ""), ("msqrt", 0, ""), ("mroot", 2, ""), ("mphantom", 0, ""), ("mmultiscripts", 5, ""), ("mmultiscripts", 3, ""),
+    ("mfenced", 2, ""), ("mfenced", 3, " open='[' close='' separators=';|'"), ("mfenced", 2, " open='' close='' separators=''"),
+    ("mtable", 0, ""), ("mtable", 0, " displaystyle='true'"), ("mtr", 0, ""), ("mtd", 0, ""), ("mo", 0, ""), ("mn", 0, ""),
+]
+
+
+def expression(chance, depth):
+    if depth == 0 or chance.random() < 0.45:
+        return chance.choice(TOKENS)
+    name, operands, attributes = chance.choice(SHAPES)
+    if name == "mtable":
+        rows = "".join(
+            "<mtr>" + "".join(f"<mtd>{expression(chance, depth - 1)}</mtd>" for _ in range(chance.randint(0, 3))) + "</mtr>"
+            for _ in range(chance.randint(0, 3))
+        )
+        return f"<mtable{attributes}>{rows}</mtable>"
+    count = operands if operands and chance.random() < 0.9 else chance.randint(0, 4)
+    inner = "".join(expression(chance, depth - 1) for _ in range(count))
+    return f"<{name}{attributes}>{inner}</{name}>"
+
+
+# Pieces of XHTML, opened and closed in any nesting.
+BLOCKS = [
+    ("p", ""), ("div", ""), ("span", ""), ("em", ""), ("ul", ""), ("ol", ""), ("li", ""), ("blockquote", ""), ("pre", ""), ("code", ""),
+    ("h1", ""), ("h3", ""), ("nav", ""), ("main", ""), ("details", ""), ("summary", ""), ("center", ""), ("figure", ""), ("aside", ""),
+    ("table", ""), ("thead", ""), ("tbody", ""), ("tfoot", ""), ("tr", ""), ("tr", ""), ("td", ""), ("td", " rowspan='2'"), ("td", " colspan='3'"),
+    ("td", " rowspan='0'"), ("th", " rowspan=' +3x' colspan='0'"), ("caption", ""), ("sup", ""), ("sub", ""), ("ruby", ""), ("rt", ""),
+    ("rp", ""), ("rtc", ""), ("a", " epub:type='x noteref'"), ("a", " role='doc-noteref'"), ("div", " hidden=''"),
+    ("div", " hidden='until-found'"), ("span", " style='display:none'"), ("template", ""), ("del", ""), ("dl", ""), ("dt", ""), ("dd", ""),
+]
+INLINE = [
+    "word", "two words ", " ", "\n", "\n\n\n", "1", "23", "\u22121", "+", "\u201e", "\u201c", ".", "(", "\u00ad",
+    "&nbsp;", "&mdash;", "&alpha;", "&NotEqualTilde;", "&lt;", "&#x41;",
+    "<br/>", "<hr/>", "<img alt='sign'/>", "<img alt='$'/>", "<img alt='  '/>", "<img src='x.png'/>", "<img alt='a picture.' style='visibility:hidden'/>",
+    "<input type='checkbox'/>", "<input type='CHECKBOX' checked='checked'/>",
+]
+
+
+def soup(chance, depth):
+    out = []
+    for _ in range(chance.randint(1, 5)):
+        roll = chance.random()
+        if roll < 0.4 or depth == 0:
+            out.append(chance.choice(INLINE))
+        elif roll < 0.45:
+            out.append(math(expression(chance, 3), " display='block'" if chance.random() < 0.3 else ""))
+        else:
+            name, attributes = chance.choice(BLOCKS)
+            out.append(f"<{name}{attributes}>{soup(chance, depth - 1)}</{name}>")
+    return "".join(out)
+
+
+STYLES = [
+    "display:none !important", "DISPLAY : NONE ! IMPORTANT ;", "display:none!important;display:block", "display:none !important; display:block !important",
+    "all: initial !important", "display:none !important; all:unset!important", "color:red; display:none !important", "display:none",
+    "content:';display:none !important'", "content:\";\" ; display:none !important", "/* display:none !important */", "display:/*x*/none !important",
+    "background:url(a;b) ; display:none !important", "background:url(a b) ; display:none !important", "background:url('a) ; display:none !important",
+    "background:myurl(;) ; display:none !important", "x:(;display:none !important)", "x:) ; display:none !important", "x:[;] ; display:none !important",
+    "x:'a\n';display:none !important", "display\\:none !important", "x:url( ); display:none !important", "x:url(; display:none !important",
+    "display:none !important /*", "display: !important; display:none !important", "xurl(/*) ; display:none !important */",
+    "#url(') ; display:none !important", "display:none !important;x:url(\"y\")",
+]
+
+
+def books(folder):
+    for number in range(6):
+        chance = random.Random(1000 + number)
+        chapters(folder / f"math{number}.epub", [
+            "".join(f"<p>{n} {math(expression(chance, 4), chance.choice(['', ' display=' + chr(39) + 'block' + chr(39)]))} end</p>" for n in range(60))
+            for _ in range(3)
+        ] + ["<table><tr><td>" + math(expression(chance, 4)) + "</td><td>2</td></tr></table>" for _ in range(30)])
+        chapters(folder / f"soup{number}.epub", [soup(chance, 6) for _ in range(40)])
+    # Limits are beside an operator unless every script above holds it as a base.
+    limits = "<munder><mo>\u2211</mo><mi>n</mi></munder>"
+    places = [
+        limits, f"<msub><mi>a</mi>{limits}</msub>", f"<msub>{limits}<mi>a</mi></msub>",
+        f"<msub><msub><mi>a</mi><mrow>{limits}<mi>b</mi></mrow></msub><mi>c</mi></msub>",
+        f"<mroot><mi>a</mi><mrow>{limits}<mi>b</mi></mrow></mroot>", f"<mfrac>{limits}<mi>a</mi></mfrac>",
+        f"<mtable><mtr><mtd>{limits}</mtd></mtr></mtable>", f"<mstyle displaystyle='true'><msup><mi>a</mi><mrow>{limits}<mi>b</mi></mrow></msup></mstyle>",
+    ]
+    chapters(folder / "display.epub", ["".join(f"<p>{math(place, shown)}</p>" for place in places for shown in ("", " display='block'"))])
+    chapters(folder / "styles.epub", ["".join(f'<p style="{style.replace(chr(34), "&quot;").replace(chr(10), "&#10;")}">{n}</p>' for n, style in enumerate(STYLES))])
+    chapters(folder / "switch.epub", [
+        f'<epub:switch><epub:case required-namespace="{MATHML}"><p>math</p></epub:case><epub:default><p>fallback</p></epub:default></epub:switch>'
+        '<epub:switch><epub:case required-namespace="urn:other"><p>other</p></epub:case><epub:default><p>fallback</p></epub:default></epub:switch>'
+        f'<epub:switch><epub:case required-namespace=" {SVG} " required-modules="x"><p>no</p></epub:case></epub:switch>'
+        f'<epub:switch><epub:default><p>first default</p></epub:default><epub:case required-namespace="{SVG}"><p>then case</p></epub:case><epub:case required-namespace="{MATHML}"><p>second</p></epub:case></epub:switch>'
+        '<switch><case><p>not OPS</p></case><default><p>shown too</p></default></switch>',
+        f'<svg xmlns="{SVG}" viewBox="0 0 1 1"><title>Drawing</title><desc>About</desc><metadata>unseen</metadata><defs><text>unseen</text></defs><text>one</text><g><text><tspan>two</tspan></text><svg><text>three</text></svg></g><text> </text><text>four</text></svg><p>after<svg xmlns="{SVG}"><text>label</text></svg>tail</p>',
+    ])
+    # The names a package and its chapters can be found under.
+    one = {"id": "a", "href": "a%20b.xhtml", "media_type": "application/xhtml+xml"}
+    package(folder / "encoded.epub", {"META-INF/container.xml": container("O/b%20k.opf"), "O/b k.opf": opf([one], ["a"]), "O/a b.xhtml": page("<p>decoded</p>")})
+    package(folder / "literal.epub", {"META-INF/container.xml": container("b%20k.opf"), "b%20k.opf": opf([one], ["a"]), "a%20b.xhtml": page("<p>literal</p>")})
+    package(folder / "percent.epub", {"META-INF/container.xml": container("100%.opf"), "100%.opf": opf([{**one, "href": "5%.xhtml#x"}], ["a"]), "5%.xhtml": page("<p>percent</p>")})
+    package(folder / "padded.epub", {"META-INF/container.xml": container(" p.opf "), " p.opf ": opf([one], ["a"]), "a b.xhtml": page("<p>padded</p>")})
+    package(folder / "dotted.epub", {"META-INF/container.xml": container("./x/../O/p.opf"), "O/p.opf": opf([{**one, "href": "../O/./c.xhtml?q"}], ["a"]), "O/c.xhtml": page("<p>dotted</p>")})
+    for name, kind in (("unnamed", ""), ("typed", "application/oebps-package+xml"), ("foreign", "text/plain")):
+        package(folder / f"{name}.epub", {"META-INF/container.xml": container("PACKAGE", kind), "PACKAGE": opf([one], ["a"]), "a b.xhtml": page("<p>found</p>")})
+    package(folder / "nowhere.epub", {"META-INF/container.xml": container(" "), "a.xhtml": page("<p>x</p>")})
+    package(folder / "empty.epub", {"other.txt": "x"})
+    items = [
+        {"id": "data", "href": "a.pdf", "media_type": "application/pdf", "fallback": "text"},
+        {"id": "text", "href": "t.bin", "media_type": "APPLICATION/XHTML+XML "},
+        {"id": "gone", "href": "none.xhtml", "media_type": "application/xhtml+xml", "fallback": "text"},
+        {"id": "loop", "href": "l.pdf", "media_type": "application/pdf", "fallback": "back"},
+        {"id": "back", "href": "b.pdf", "media_type": "application/pdf", "fallback": "loop"},
+        {"id": "plain", "href": "plain.txt", "media_type": "text/plain"},
+        {"id": "bare", "href": "t.bin"},
+        {"id": "kept", "href": "k.xml", "media_type": "text/x", "fallback": "text"},
+        {"id": "text", "href": "t.bin", "media_type": "application/xhtml+xml"},
+        {"id": "broken", "href": "broken.xhtml", "media_type": "application/xhtml+xml"},
+        {"href": "t.bin"},
+    ]
+    package(folder / "fallbacks.epub", {
+        "META-INF/container.xml": container(), "book.opf": opf(items, ["data", "gone", "loop", "plain", "bare", "kept", "text", "text", "broken", "nobody", " data ", ""]),
+        "t.bin": page("<p>fallback text</p>"), "plain.txt": "<p>as it is</p>", "k.xml": page("<p>an XML name</p>"), "broken.xhtml": "<html><p>",
+        "l.pdf": "x", "a.pdf": "x",
+    })
+
+
+def formulas(folder):
+    drawing = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"
+
+    def object_(href):
+        return f'<draw:frame><draw:object xlink:href="{href}" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:draw="{drawing}"/></draw:frame>'
+
+    chance = random.Random(2000)
+    hrefs = [f"./Object {n}" for n in range(40)]
+    parts = {f"Object {n}/content.xml": math(f"<semantics>{expression(chance, 4)}<annotation encoding='StarMath 5.0'>unseen</annotation></semantics>") for n in range(40)}
+    parts["Object x/content.xml"] = math("<mi>x</mi>")
+    parts["Object chart/content.xml"] = f'<office:document-content {NS}/>'
+    parts["Object bad/content.xml"] = "<math><mi>"
+    parts["Object html/content.xml"] = f'<math xmlns="{MATHML}"><mi>&alpha;</mi><mn>&nbsp;2</mn></math>'
+    hrefs += ["Object x", "object X/", "./Object chart", "./Object bad", "./Object html", "./Object x", "./none", "", "."]
+    text = "".join(f"<text:p>{n} a{object_(href)}b</text:p>" for n, href in enumerate(hrefs))
+    text += f'<text:p>x<text:note><text:note-citation>1</text:note-citation><text:note-body><text:p>{object_("Object x")}</text:p></text:note-body></text:note></text:p>'
+    text += f'<table:table><table:table-row><table:table-cell><text:p>{object_("Object 1")}</text:p></table:table-cell></table:table-row></table:table>'
+    package(folder / "formulas.odt", {"content.xml": odf(f"<office:text>{text}</office:text>"), **parts})
+    pages = "".join(f'<draw:page draw:name="page{n + 1}">{object_(href)}{object_("Object x")}</draw:page>' for n, href in enumerate(hrefs))
+    package(folder / "formulas.odp", {"content.xml": odf(f"<office:presentation>{pages}</office:presentation>"), **parts})
+
+
 if __name__ == "__main__":
     samples(Path(sys.argv[1]))
+    notebooks(Path(sys.argv[1]))
+    books(Path(sys.argv[1]))
+    formulas(Path(sys.argv[1]))

@@ -5,12 +5,13 @@
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 
-use super::Builder;
+use super::{Builder, Context, MAX_NODES, xml};
 use crate::js::{self, re};
-use crate::stop::Flow;
+use crate::package::posix;
+use crate::stop::{Flow, Stop};
 use crate::walk::{self, schema_true};
 use crate::xml::scan::Attributes;
-use crate::xml::tree::{Child, Id, Node, OdfScript, Script, Tree};
+use crate::xml::tree::{Child, Id, Node, OdfScript, ROOT, Script, Tree};
 use crate::{Format, MAX_OUTPUT, word};
 
 const DRAW: &str = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
@@ -95,12 +96,60 @@ impl Family {
     }
 }
 
+/// What a formula's object shows.
+#[derive(Debug, Clone, Copy)]
+enum Shown {
+    /// Its `math` element, in the tree of `content.xml`.
+    Math(Id),
+    LeftOut,
+    Nothing,
+}
+
+/// The parts that may be formulas, and what has been made of those drawn.
+/// Only `content.xml` draws them.
+#[derive(Debug, Default)]
+pub(crate) struct Formulas {
+    sources: HashMap<String, String>,
+    folded: HashMap<String, String>,
+    /// A formula is read once however often it is drawn.
+    shown: HashMap<String, Shown>,
+    nodes: usize,
+}
+
+impl Formulas {
+    pub fn new(sources: HashMap<String, String>, folded: HashMap<String, String>) -> Self {
+        Self {
+            sources,
+            folded,
+            ..Self::default()
+        }
+    }
+
+    /// The part an object names: what it showed before, or the source to
+    /// read, which is none once the formulas are at their limit.
+    fn drawn(&mut self, part: &str) -> Option<(String, Option<Shown>, Option<String>)> {
+        let held = |name: &str| self.shown.contains_key(name) || self.sources.contains_key(name);
+        let name = if held(part) {
+            part.to_owned()
+        } else {
+            self.folded.get(&part.to_ascii_lowercase())?.clone()
+        };
+        if let Some(&shown) = self.shown.get(&name) {
+            return Some((name, Some(shown), None));
+        }
+        let source = self.sources.remove(&name)?;
+        let source = (self.nodes < MAX_NODES).then_some(source);
+        Some((name, None, source))
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Styles {
     text: Family,
     paragraph: Family,
     /// A `style:font-face` name to its `svg:font-family`.
     fonts: HashMap<String, String>,
+    pub formulas: Formulas,
 }
 
 /// What one part's form controls show, gathered before they are drawn.
@@ -589,6 +638,82 @@ impl Builder<'_, '_> {
             || (format == Format::Ods && under("table-cell") && self.namespace(name) == Some(DRAW))
     }
 
+    /// An object that draws a formula shows its MathML, read like an EPUB's.
+    fn formula(&mut self, id: Id) -> Flow {
+        let Some(href) = self.tree.attr(id, "href").filter(|it| !it.is_empty()) else {
+            return Ok(());
+        };
+        let part = format!(
+            "{}/content.xml",
+            posix::normalize(href).trim_end_matches('/')
+        );
+        let Some(odf) = self.context.odf.as_deref_mut() else {
+            return Ok(());
+        };
+        let Some((name, known, source)) = odf.formulas.drawn(&part) else {
+            return Ok(());
+        };
+        let shown = match (known, source) {
+            (Some(known), _) => known,
+            (None, source) => {
+                let shown = match source {
+                    Some(source) => self.read_formula(&source)?,
+                    None => Shown::LeftOut,
+                };
+                if let Some(odf) = self.context.odf.as_deref_mut() {
+                    odf.formulas.shown.insert(name, shown);
+                }
+                shown
+            }
+        };
+        let shown = match shown {
+            Shown::Math(math) => Child::Node(math),
+            Shown::LeftOut => Child::Text("[Formula left out]".to_owned()),
+            Shown::Nothing => return Ok(()),
+        };
+        let mut children = vec![shown];
+        // An Impress formula is a shape of its own, which ends its line.
+        if self.format() == Format::Odp {
+            children.push(Child::Text("\n".to_owned()));
+        }
+        let node = self.tree.node_mut(id);
+        node.children = children;
+        node.has_text = true;
+        Ok(())
+    }
+
+    /// The `math` element of a formula part, moved into this tree. A damaged
+    /// part must not hide the rest of the document.
+    fn read_formula(&mut self, source: &str) -> Flow<Shown> {
+        let mut context = Context {
+            held: self.context.held.clone(),
+            ..Context::new(Format::Epub, self.context.cancel)
+        };
+        let mut formula = match xml(source, &mut context) {
+            Ok(formula) => formula,
+            Err(Stop::Cancelled) => return Err(Stop::Cancelled),
+            Err(Stop::NodeLimit) => return Ok(Shown::LeftOut),
+            Err(_) => return Ok(Shown::Nothing),
+        };
+        let math = formula
+            .elements(ROOT)
+            .find(|&it| formula.name(it) == "math");
+        let Some(math) = math else {
+            return Ok(Shown::Nothing);
+        };
+        // All formulas together get one part's worth of elements.
+        let Some(odf) = self.context.odf.as_deref_mut() else {
+            return Ok(Shown::Nothing);
+        };
+        odf.formulas.nodes += formula.len();
+        if odf.formulas.nodes > MAX_NODES {
+            return Ok(Shown::LeftOut);
+        }
+        // Linear formulas such as x need spaces kept around them too.
+        formula.node_mut(math).math_expression = true;
+        Ok(Shown::Math(self.tree.graft(formula, math)))
+    }
+
     /// What is rewritten in an element that stays.
     pub(super) fn odf_settle(&mut self, id: Id, name: &str, attributes: &Attributes) -> Flow {
         let format = self.format();
@@ -596,6 +721,9 @@ impl Builder<'_, '_> {
         let element = element.as_str();
         let namespace = self.namespace(name).map(str::to_owned);
         let namespace = namespace.as_deref();
+        if element == "object" && namespace == Some(DRAW) {
+            self.formula(id)?;
+        }
         if format == Format::Odt && element == "note" && namespace == Some(TEXT) {
             let citation = self.tree.named(id, "note-citation");
             let body = self.tree.named(id, "note-body");

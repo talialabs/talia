@@ -25,6 +25,7 @@ use crate::launch;
 use crate::live::{self, Live};
 use crate::settings::{Instance, Source};
 use crate::snapshot::{self, ASKING, Failure, Inspection, Probe, State};
+use crate::url_auth::UrlAuth;
 
 /// How long the agent has to say what it offers.
 const PROBE: Duration = Duration::from_secs(60);
@@ -55,21 +56,21 @@ pub struct Cache {
     runtime_changed: bool,
     /// A person signed in here, and nothing has said otherwise since.
     signed_in: bool,
-    /// Whose credentials the agent uses.
-    agent_key: Option<String>,
+    /// Where that is kept, and whose credentials the agent uses.
+    record: Option<Record>,
 }
 
 impl Cache {
-    pub(crate) fn of(agent_key: String, signed_in: bool) -> Self {
+    pub(crate) fn of(record: Record) -> Self {
         Self {
-            signed_in,
-            agent_key: Some(agent_key),
+            signed_in: record.confirmed(),
+            record: Some(record),
             ..Self::default()
         }
     }
 
     pub(crate) fn agent_key(&self) -> Option<&str> {
-        self.agent_key.as_deref()
+        self.record.as_ref().map(|record| record.agent_key.as_str())
     }
 
     /// What was found before says nothing of the account now.
@@ -77,10 +78,21 @@ impl Cache {
         self.signed_in = signed_in;
         self.found = None;
         if !signed_in {
+            // Also of an instance whose credentials another one gave up.
+            if let Some(record) = &self.record {
+                record.keep(false);
+            }
             self.live = None;
             self.commands = None;
             self.shown = Vec::new();
         }
+    }
+
+    /// What was found says nothing of an agent that was set up anew.
+    pub(crate) fn forget(&mut self) {
+        self.found = None;
+        self.live = None;
+        self.shown = Vec::new();
     }
 
     /// Whether this is news.
@@ -149,6 +161,10 @@ struct Heard {
 struct Look {
     heard: Mutex<Heard>,
     listed: watch::Sender<(bool, bool)>,
+    /// Where a page the agent asks a person to open waits for them.
+    asks: Arc<UrlAuth>,
+    instance: String,
+    clock: Arc<dyn Clock>,
 }
 
 /// Whether these options or models are a catalog, not a placeholder
@@ -195,15 +211,14 @@ impl Listener for Look {
     }
 
     /// Nothing is granted to a test session.
-    fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, _params: Object) {
-        let answer = match method {
-            "elicitation/create" => Ok(json!({"action": "decline"})),
-            _ => Err(AcpError::request(
-                METHOD_NOT_FOUND,
-                format!("Method not found: {method}"),
-            )),
-        };
-        runtime.respond(id, answer);
+    fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, params: Object) {
+        if method == "elicitation/create" {
+            let (instance, clock) = (&self.instance, &*self.clock);
+            self.asks.answer(instance, clock, runtime, id, &params);
+            return;
+        }
+        let error = AcpError::request(METHOD_NOT_FOUND, format!("Method not found: {method}"));
+        runtime.respond(id, Err(error));
     }
 
     fn closed(&self, _runtime: &Arc<Runtime>, _error: &AcpError) {}
@@ -264,7 +279,24 @@ impl Status {
             self.lay_over(&mut shown);
         }
         self.show_sign_in(&mut shown);
+        self.show_page(&mut shown);
         shown
+    }
+
+    /// The page a person is asked to open, while one is waited for
+    /// (`applyAcpRegistryUrlAuthAction`).
+    fn show_page(&self, shown: &mut Value) {
+        let action = self.agents.url_auth.action(&self.id);
+        if let Some(auth) = shown["auth"].as_object_mut() {
+            match action {
+                Some(action) => {
+                    auth.insert("action".to_owned(), action);
+                }
+                None => {
+                    auth.shift_remove("action");
+                }
+            }
+        }
     }
 
     /// An agent says nothing of being signed in, so what a person did here does
@@ -374,6 +406,9 @@ impl Status {
         let ear = Arc::new(Look {
             heard: Mutex::default(),
             listed: watch::Sender::new((false, false)),
+            asks: Arc::clone(&self.agents.url_auth),
+            instance: self.id.clone(),
+            clock: Arc::clone(&self.clock),
         });
         let listener = Arc::clone(&ear) as Arc<dyn Listener>;
         let runtime = Runtime::start(&*self.spawner, launch, Arc::clone(&self.clock), listener)
@@ -472,6 +507,10 @@ impl Status {
 
 #[async_trait]
 impl ProviderStatus for Status {
+    fn restate(&self, shown: &mut Value) {
+        self.show_page(shown);
+    }
+
     /// The program is looked for, which is quick; the agent is not asked.
     fn pending(&self, now: i64) -> Value {
         let inspection = match self.cache().looked.clone() {

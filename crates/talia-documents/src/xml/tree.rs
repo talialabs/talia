@@ -3,10 +3,11 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use indexmap::IndexMap;
 
-use crate::stop::{Cancel, Flow};
+use crate::stop::{Cancel, Flow, Stop};
 
 pub(crate) type Id = usize;
 
@@ -92,6 +93,22 @@ pub(crate) struct Node {
     pub office_math: Option<OfficeMath>,
     pub office_math_char: Option<String>,
     pub math_expression: bool,
+    pub epub_table: bool,
+    pub epub_block: bool,
+    pub epub_svg: bool,
+    pub epub_svg_text: bool,
+    /// A label of a drawing that starts its own line.
+    pub epub_svg_label_break: bool,
+    pub epub_script: Option<Script>,
+    pub mathml_style: bool,
+    /// `mtable`, `mtr` or `mtd`.
+    pub mathml_table: Option<&'static str>,
+    /// On `semantics`: only its first element is shown.
+    pub mathml_first_child_seen: Option<bool>,
+    /// The base that limits or prescripts moved away from the front.
+    pub mathml_script_base: Option<Id>,
+    pub mathml_fenced: bool,
+    pub quoted_mathml_cell: bool,
     /// Whether a column element's namespace is SpreadsheetML's, if it was
     /// looked at.
     pub xlsx_spreadsheet: Option<bool>,
@@ -101,13 +118,48 @@ pub(crate) struct Node {
     pub has_selected_choice: bool,
 }
 
+/// The attributes and runs of text that the trees of one document hold.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Held(Arc<AtomicUsize>);
+
+/// One tree's share of [`Held`], given back when the tree goes.
+#[derive(Debug, Default)]
+pub(crate) struct Share {
+    held: Held,
+    own: usize,
+}
+
+impl Share {
+    pub fn of(held: Held) -> Self {
+        Self { held, own: 0 }
+    }
+
+    /// Counts `more` and answers what the document now holds.
+    pub fn add(&mut self, more: usize) -> usize {
+        self.own = self.own.saturating_add(more);
+        let before = self.held.0.fetch_add(more, Ordering::Relaxed);
+        before.saturating_add(more)
+    }
+}
+
+impl Drop for Share {
+    fn drop(&mut self) {
+        self.held.0.fetch_sub(self.own, Ordering::Relaxed);
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Tree {
     nodes: Vec<Node>,
     pub cancel: Cancel,
+    pub share: Share,
 }
 
 pub(crate) const ROOT: Id = 0;
+
+/// The most matches one search keeps. A tree has fewer elements, but a formula
+/// that is drawn many times is searched as often.
+const MAX_FOUND: usize = 250_000;
 
 impl Tree {
     pub fn new(cancel: Cancel) -> Self {
@@ -116,6 +168,7 @@ impl Tree {
             ..Node::default()
         };
         Self {
+            share: Share::default(),
             nodes: vec![root],
             cancel,
         }
@@ -124,6 +177,29 @@ impl Tree {
     pub fn push(&mut self, node: Node) -> Id {
         self.nodes.push(node);
         self.nodes.len() - 1
+    }
+
+    pub fn len(&self) -> usize {
+        self.nodes.len()
+    }
+
+    /// Moves in the nodes of another tree of the same document and answers
+    /// where its `id` now is. What it held stays counted, with this tree.
+    pub fn graft(&mut self, mut other: Tree, id: Id) -> Id {
+        let offset = self.nodes.len();
+        for node in &mut other.nodes {
+            for child in &mut node.children {
+                if let Child::Node(child) = child {
+                    *child += offset;
+                }
+            }
+            if let Some(base) = &mut node.mathml_script_base {
+                *base += offset;
+            }
+        }
+        self.nodes.append(&mut other.nodes);
+        self.share.own += std::mem::take(&mut other.share.own);
+        offset + id
     }
 
     #[cfg(test)]
@@ -181,6 +257,9 @@ impl Tree {
             self.cancel.check()?;
             let name = self.name(child);
             if names.contains(&name) {
+                if found.len() == MAX_FOUND {
+                    return Err(Stop::Truncated);
+                }
                 found.push(child);
             } else if !skip.contains(&name) {
                 let at = stack.len();

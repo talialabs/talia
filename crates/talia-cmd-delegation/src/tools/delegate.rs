@@ -6,9 +6,11 @@ use talia_contracts::{
     OrchestrationV2CommandDelegatedTaskRequestCompletionWake as Wake,
     OrchestrationV2CreationSource as Source, OrchestrationV2SubagentOrigin as Origin,
     OrchestrationV2ThreadLaunchWorkspaceStrategy as WorkspaceStrategy,
-    OrchestrationV2ThreadLaunchWorkspaceStrategyWorktree as NewWorktree, TrimmedNonEmptyString,
+    OrchestrationV2ThreadLaunchWorkspaceStrategyWorktree as NewWorktree,
+    OrchestrationV2ThreadLaunchWorkspaceStrategyWorktreeRepositoriesItem as Repository,
+    TrimmedNonEmptyString,
 };
-use talia_kernel::{AgentCaller, AgentToolFailure, RecordFilter};
+use talia_kernel::{AgentCaller, AgentToolFailure, RecordFilter, WorktreeRefusal};
 use talia_model::*;
 use talia_prims::js;
 use tokio_util::sync::CancellationToken;
@@ -187,17 +189,43 @@ impl Delegation {
             return Err(refusal("invalid_request", why));
         };
         let (folder, branch) = (parent.worktree_path.as_deref(), parent.branch.as_deref());
+        let refused = |refused: WorktreeRefusal| refusal("invalid_request", refused.message);
+        let plain = worktrees.is_plain_folder(&parent.project_id).await;
         let base = worktrees.base_of_child(&parent.project_id, folder, branch);
-        let base = { base.await }.map_err(|refused| refusal("invalid_request", refused.message))?;
+        let base = { base.await }.map_err(refused)?;
+        // The agent cannot name repositories, so it cannot choose them for its
+        // child. A parent in a worktree of a repository keeps the launch
+        // default: its saved selection may name untracked folders.
+        let chosen = match plain || folder.is_none() {
+            true => {
+                let chosen = worktrees.child_repositories(&parent.project_id, folder);
+                chosen.await.map_err(refused)?
+            }
+            false => None,
+        };
+        // At the project's folder these are every repository; a parent's task
+        // folder holds ones that someone chose.
+        let discovered_optional = (chosen.is_some() && folder.is_none()).then_some(Some(true));
+        let repositories = match chosen {
+            Some(paths) => {
+                let each = paths.into_iter().map(|path| {
+                    path.try_into()
+                        .map(|path| Repository { path })
+                        .map_err(|error: talia_contracts::BlankStringError| internal(error))
+                });
+                Some(Some(each.collect::<Result<Vec<_>, _>>()?))
+            }
+            None => None,
+        };
         Ok(WorkspaceStrategy::Worktree(NewWorktree {
             r#type: Default::default(),
             base_ref: base
                 .try_into()
                 .map_err(|error: talia_contracts::BlankStringError| internal(error))?,
             branch: None,
-            start_from_origin: Some(Some(false)),
-            repositories: None,
-            discovered_optional: None,
+            start_from_origin: (!plain).then_some(Some(false)),
+            repositories,
+            discovered_optional,
         }))
     }
 

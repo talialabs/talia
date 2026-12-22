@@ -5,6 +5,7 @@
 use std::any::Any;
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -60,6 +61,9 @@ pub struct Card {
 
 /// Makes the agent's answer of what the user filled in, or of nothing.
 pub type Respond = Box<dyn Fn(Option<&Object>) -> Value + Send>;
+
+/// Whether a person opened the page an agent asks for.
+pub type Consent = Pin<Box<dyn Future<Output = bool> + Send>>;
 
 /// Questions to the user, and the agent's answer made of theirs. `None`
 /// stands for a user who did not answer.
@@ -265,6 +269,12 @@ pub trait Flavor: Send + Sync {
         false
     }
 
+    /// Refuses a turn whose model the session no longer offers
+    /// (`validateModelSelection`). Asked before every turn.
+    fn check_model(&self, _runtime: &Runtime, _selection: &ModelSelection) -> Result<(), AcpError> {
+        Ok(())
+    }
+
     async fn select_model(
         &self,
         runtime: &Runtime,
@@ -326,6 +336,12 @@ pub trait Flavor: Send + Sync {
     }
     /// The form of an elicitation, when the general reading would not fit.
     fn elicitation(&self, _params: &Object) -> Option<Form> {
+        None
+    }
+    /// A page the agent asks a person to open before it goes on, of
+    /// `elicitation/create` in the mode `url` (`onUrlElicitation`). `None`
+    /// declines it at once.
+    fn open_url(&self, _params: &Object) -> Option<Consent> {
         None
     }
     /// Reads a file for the agent. Runs on a blocking thread.

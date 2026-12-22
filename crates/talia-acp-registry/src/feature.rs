@@ -38,10 +38,11 @@ impl Feature for AcpRegistryFeature {
     }
 
     fn register(&self, app: &mut App) {
-        let shared = Shared::new(app.needs::<Env>(), app.needs::<ServerOptions>());
+        let snapshots = app.wants::<dyn ProviderSnapshots>();
+        let shared = Shared::new(app.needs::<Env>(), app.needs::<ServerOptions>(), snapshots);
         rpc::register(app, &shared);
-        sessions::register(app, &shared);
         let caches = Caches::default();
+        sessions::register(app, &shared, &caches);
         let accounts = Accounts {
             agents: Arc::clone(&shared),
             env: app.needs::<Env>(),
@@ -100,10 +101,8 @@ impl Driver {
         let id = instance.to_string();
         caches.retain(|(other, how), _| *other != id || *how == started);
         let record = self.record(&id, own);
-        Arc::clone(caches.entry((id, started)).or_insert_with(|| {
-            let signed_in = record.confirmed();
-            Arc::new(Mutex::new(Cache::of(record.agent_key, signed_in)))
-        }))
+        let kept = caches.entry((id, started));
+        Arc::clone(kept.or_insert_with(|| Arc::new(Mutex::new(Cache::of(record)))))
     }
 
     fn record(&self, id: &str, own: &Instance) -> Record {
@@ -135,6 +134,7 @@ impl DriverFactory for Driver {
             cache: self.cache(instance, &own),
             instance: own,
             snapshots: self.snapshots.clone(),
+            clock: Arc::clone(&self.host().env.clock),
         };
         let host = self.host().clone();
         let adapter = AcpAdapter::new(instance.clone(), Arc::new(flavor), host);

@@ -120,6 +120,26 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
 - `session/history.rs`: where a cut-off turn is taken up (`claudeResumeSessionAt`)
   and when the CLI must not repeat the last request by itself.
 - **MCP apps** (`apps.rs`, `session/apps.rs`). With a CLI that names the three app capabilities, the result of a successful call of a user's MCP tool in the main conversation is held until the tool's `ui://` document is read and stored as an `-html` attachment, 20 s at most; `talia-claude-events` puts the reference in the result (`app_captured`). The session serves `McpApps`: listing, calling (never past a deny rule) and reading, on the live CLI only. `tests/oracle/apps.mjs` compares the rules, the stored file and the reference with upstream.
+- **The models** (`manifest.rs`, `models.rs`, `online.rs`, `catalog.rs`). The list
+  comes from upstream's manifest: a copy ships with the build
+  (`data/model-manifest.json`), and a newer one is downloaded from upstream's
+  address as upstream downloads it (`ModelManifest.ts`): at a check of a CLI
+  when the one at hand is an hour old, after five minutes for somebody who
+  looks at the model list, at once for "refresh models", never with
+  `enableProviderUpdateChecks` off. A download has 10 s; a failed, older or
+  strange answer keeps what is there; the last good one is kept in
+  `model-manifest.json` of the state folder. `Host.models` is one
+  `ClaudeModels` for the whole server, also in `app.provides` for the checks
+  (`talia-providers`) and the title writer (`talia-launch`).
+- **Cloud model ids** (`Catalog::with_routes`, `models::Routes`,
+  `withClaudeCodeModelRoutes`): the ids an instance's `initialize` lists on
+  Bedrock, Vertex and the like are sent for the models they name, in folders
+  whose settings read a model name as those of the check did, and not when the
+  launch arguments name a model. A turn waits for the first check, 120 s at
+  most. `tests/it/manifest.rs` and `tests/it/routes.rs` compare both with
+  upstream (`oracle/manifest.mjs`, `oracle/routes.mjs`).
+- **Agent feedback.** With the setting on and the server's tools there, the
+  instructions say when to send `t3_feedback` (`mcp::feedback_line`).
 - `tests/oracle/regenerate.sh` makes all expectations again. `upstream.mjs` can
   export upstream's private functions in memory (`exposing`).
 
@@ -129,20 +149,16 @@ Against upstream's `ClaudeAdapter.ts`, both this crate and `talia-claude-events`
 in the order of how much a person notices it. What each line says about talia
 comes from reading the code; none of it was run.
 
-1. **Documents.** A `docx`, `xlsx`, `pptx`, OpenDocument or `rtf` attachment
-   comes with its text beside it (`talia-documents`), an OpenDocument one
-   without its formulas. An `epub` or `ipynb` attachment still reaches Claude
-   as the file only.
-2. **New and cloud models.** No downloaded model manifest and no cloud model ids
-   (`withClaudeCodeModelRoutes`): a model newer than the build is not offered,
-   and Bedrock or Vertex can get an id they do not know.
-3. **Compaction ahead of time** (`prepareCompaction`, `applyPreparedCompaction`,
+1. **Parts of the manifest.** Its compatibility policies are only read for
+   their shape: what is said about a CLI's version still comes from the
+   `claude-policy.json` of this build. Upstream also reads the manifest again
+   after it updated a CLI; talia updates none yet.
+2. **Compaction ahead of time** (`prepareCompaction`, `applyPreparedCompaction`,
    "Before the cache expires"): both are beta settings and do nothing. The
    default, "When you return", works.
-4. **Signing an MCP server in through Claude itself, the Stop hook for
+3. **Signing an MCP server in through Claude itself, the Stop hook for
    delegated tasks** (`talia-mcp.md`).
-5. **Agent feedback:** the setting does nothing for Claude.
-6. **Questions of the server's own tools** (`findApprovalRequest`,
+4. **Questions of the server's own tools** (`findApprovalRequest`,
    `pushHooks`): upstream's MCP server asks a person through an elicitation
    before a push that runs hooks; `talia-mcp` never asks, so there is nothing to
    recognise.
@@ -185,6 +201,9 @@ Proof: `parity/scenarios/15-mcp-servers.mjs`.
   (`knownProviderFailureMessage`).
 - A CLI is only replaced once the old one of the same thread is gone, or ten
   seconds have passed.
+- A downloaded manifest may be 4 MiB at most (upstream sets no limit), and a
+  redirect is not followed. `TALIA_MODEL_MANIFEST_URL` names another address,
+  or none when empty; tests set it.
 - Going back and closing a session wait for the process too, at most as long.
   Upstream only starts the close there. A closed CLI's lines end at once, but it
   can still write its transcript, and a command it moved to the background is

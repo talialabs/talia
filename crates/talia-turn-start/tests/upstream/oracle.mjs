@@ -415,7 +415,16 @@ export async function run(scenario) {
         ),
     },
     setupScripts: {},
-    providerAuth: { tryHandlePromptCommand: () => Effect.succeed(false) },
+    providerAuth: {
+      tryHandlePromptCommand: ({ instanceId, text, hasAttachments, sentByPerson }) => {
+        // Every other command asks as well; only these scenarios are about it.
+        if (scenario.signOut === undefined) return Effect.succeed(false);
+        call("promptCommand", { instanceId, text, hasAttachments, sentByPerson });
+        return typeof scenario.signOut === "string"
+          ? Effect.fail({ detail: scenario.signOut })
+          : Effect.succeed(scenario.signOut);
+      },
+    },
     projectionStore: {
       getTurnStartContext: () =>
         Effect.sync(() => ({

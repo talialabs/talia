@@ -140,6 +140,12 @@ impl InstallError {
     }
 }
 
+/// Waits for installs that were given up to have ended what they started and
+/// removed what they unpacked.
+pub async fn settled() {
+    drop(INSTALLING.lock().await);
+}
+
 /// Installs the pinned version unless it is there already, and says where.
 pub async fn ensure(env: &HostEnv, base_dir: &Path, tool: Tool) -> Result<ToolPaths, InstallError> {
     // A task of its own: who stops waiting cancels it, and it removes what it
@@ -195,7 +201,7 @@ async fn install(
         &package,
     ];
     let options = || RunOptions {
-        timeout: INSTALL_TIMEOUT,
+        timeout: Some(INSTALL_TIMEOUT),
         cancel: cancel.clone(),
         ..RunOptions::default()
     };

@@ -33,6 +33,11 @@ fn named_styles(package: &mut Package<'_>) -> Flow {
             }
         }
     }
+    // Upstream reads formulas in `.odt` and `.odp` only.
+    if package.format != Format::Ods {
+        let (sources, folded) = package.take_objects();
+        styles.formulas = odf::Formulas::new(sources, folded);
+    }
     package.odf = Some(styles);
     package.layers = layers;
     Ok(())

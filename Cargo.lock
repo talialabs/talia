@@ -2579,9 +2579,14 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "base64",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
  "indexmap",
  "regex",
  "rustix",
+ "rustls",
  "serde",
  "serde_json",
  "sha2",
@@ -2933,6 +2938,7 @@ version = "0.0.0"
 dependencies = [
  "encoding_rs",
  "flate2",
+ "icu_properties",
  "indexmap",
  "regex",
  "serde_json",
@@ -3166,6 +3172,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "toml",
+ "tracing",
 ]
 
 [[package]]
@@ -3960,6 +3967,7 @@ dependencies = [
  "base64",
  "flate2",
  "futures-util",
+ "hyper",
  "regex",
  "rustix",
  "serde",
@@ -4190,6 +4198,7 @@ dependencies = [
  "notify",
  "regex",
  "ring",
+ "rustix",
  "rustls",
  "serde",
  "serde_json",

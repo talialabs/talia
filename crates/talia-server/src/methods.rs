@@ -13,6 +13,8 @@ use talia_rpc::{Chunk, Failure, RequestContext, Router, Sink};
 use talia_schema::{Schema, schema};
 use tokio_util::sync::CancellationToken;
 
+use crate::tracefile::{Span, Traces};
+
 /// The target of every line below: `RUST_LOG=methods=debug` shows all calls.
 const TARGET: &str = "methods";
 
@@ -96,6 +98,7 @@ struct Bridge {
     table: RpcTable,
     sessions: Arc<dyn SessionCheck>,
     log: Arc<MethodLog>,
+    traces: Option<Arc<Traces>>,
 }
 
 impl Bridge {
@@ -138,7 +141,13 @@ impl Bridge {
         })
     }
 
-    fn ended<T>(&self, method: &str, result: Result<T, RpcError>) -> Result<T, Failure> {
+    fn ended<T>(
+        &self,
+        method: &str,
+        span: Span,
+        result: Result<T, RpcError>,
+    ) -> Result<T, Failure> {
+        span.end(result.as_ref().err());
         result.map_err(|error| {
             MethodLog::failed(&self.table, method, &error);
             failure(error)
@@ -151,12 +160,14 @@ pub fn router(
     table: RpcTable,
     sessions: Arc<dyn SessionCheck>,
     log: Arc<MethodLog>,
+    traces: Option<Arc<Traces>>,
 ) -> Result<Router, Vec<String>> {
     let methods = table.methods();
     let bridge = Arc::new(Bridge {
         table,
         sessions,
         log,
+        traces,
     });
     let mut router = Router::new();
     let mut without_schema = Vec::new();
@@ -173,10 +184,16 @@ pub fn router(
                     // The router drops this future when the client goes away.
                     let cancelled = CancellationToken::new();
                     let _cancel = cancelled.clone().drop_guard();
-                    let request = bridge
-                        .admit(schema, &payload, &context, cancelled)
-                        .map_err(failure)?;
-                    bridge.ended(context.method(), bridge.table.call(request).await)
+                    let span = Span::start(bridge.traces.as_ref(), context.method());
+                    let result = match bridge.admit(schema, &payload, &context, cancelled) {
+                        Ok(request) => bridge.table.call(request).await,
+                        // `admit` has logged it.
+                        Err(error) => {
+                            span.end(Some(&error));
+                            return Err(failure(error));
+                        }
+                    };
+                    bridge.ended(context.method(), span, result)
                 }
             }),
             MethodKind::Stream => router.push(method, move |payload, context, sink| {
@@ -184,14 +201,17 @@ pub fn router(
                 async move {
                     let cancelled = CancellationToken::new();
                     let _cancel = cancelled.clone().drop_guard();
-                    let request = bridge
-                        .admit(schema, &payload, &context, cancelled)
-                        .map_err(failure)?;
+                    let span = Span::start(bridge.traces.as_ref(), context.method());
+                    let request = match bridge.admit(schema, &payload, &context, cancelled) {
+                        Ok(request) => request,
+                        Err(error) => {
+                            span.end(Some(&error));
+                            return Err(failure(error));
+                        }
+                    };
                     let mut sink = ToClient(sink);
-                    bridge.ended(
-                        context.method(),
-                        bridge.table.stream(request, &mut sink).await,
-                    )
+                    let result = bridge.table.stream(request, &mut sink).await;
+                    bridge.ended(context.method(), span, result)
                 }
             }),
         }

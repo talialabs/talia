@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
-use talia_acp_registry::text::json_object;
+use talia_json::first_object;
 use talia_kernel::{TextGenerator, TextQuestion};
 use talia_prims::timeout;
 
@@ -167,7 +167,7 @@ impl Instance {
         if text.is_empty() {
             return Err("Pi returned empty output.".to_owned());
         }
-        serde_json::from_str::<Value>(json_object(text))
+        serde_json::from_str::<Value>(first_object(text))
             .ok()
             .filter(Value::is_object)
             .ok_or_else(|| "Pi returned invalid structured output.".to_owned())

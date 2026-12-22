@@ -15,6 +15,11 @@ fs.writeFileSync(
         themeRouting: true,
         widgetRouting: false,
       }),
+      // With a ChatGPT subscription that is shared, Codex has no agents of its own.
+      orchestration_alone: Shared.t3CodeOrchestrationSections(false, {
+        themeRouting: true,
+        widgetRouting: false,
+      }),
       // "MODEL" and "EFFORT" stand for the turn's.
       runtime: Runtime.buildRuntimeInstructions({
         harness: "Codex",
