@@ -317,3 +317,27 @@ async fn a_repository_in_another_is_left_to_its_own_checkpoint() {
         assert_eq!(three.a_txt(name), "turn\n", "{name}");
     }
 }
+
+/// The server can stop between any two of these.
+#[tokio::test]
+async fn a_folder_that_is_made_anew_goes_back_alone() {
+    let three = Three::new(":").await;
+    assert!(three.undo().await.unwrap());
+    for name in NAMES {
+        three.place.sh(name, "echo since > a.txt");
+    }
+    let two = three.place.root.join("two");
+    for _ in 0..2 {
+        let forgotten = { &three.checkpoints }.forget_restore(UNDO, &three.folders[1].0, &two);
+        forgotten.await.unwrap();
+        assert!(!three.undo().await.unwrap());
+        let now = NAMES.map(|name| three.a_txt(name));
+        assert_eq!(now, ["since\n", "turn\n", "since\n"]);
+        three.place.sh("two", "echo since > a.txt");
+        assert!(!three.undo().await.unwrap());
+        assert_eq!(three.a_txt("two"), "since\n");
+    }
+    for name in NAMES {
+        assert_eq!(three.marks(name), 1, "{name}");
+    }
+}

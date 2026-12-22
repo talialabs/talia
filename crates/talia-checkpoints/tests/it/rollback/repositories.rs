@@ -1,6 +1,7 @@
 //! A rewind with files in a task folder: a thread in its worktree, and the
 //! worktree of a second repository beside it.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -8,12 +9,15 @@ use async_trait::async_trait;
 use talia_app::Want;
 use talia_checkpoints::SharedCheckpoints;
 use talia_contracts::OrchestrationV2CheckpointStatus as Status;
+use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::testing::id;
 use talia_kernel::{
-    BaselineInput, Cause, CheckpointScopes, EffectRequest, FolderUser, ThreadRepositories,
-    ThreadRepository, ThreadTaskFolder,
+    BaselineInput, Cause, CheckpointScopes, EffectRequest, FolderLease, FolderUser,
+    MissingWorktree, ReplacedFolder, ThreadRepositories, ThreadRepository, ThreadTaskFolder,
+    WorktreeRestore,
 };
 use talia_model::*;
+use tokio_util::sync::CancellationToken;
 
 use super::execute::Accepted;
 
@@ -189,6 +193,104 @@ async fn a_repository_that_a_discarded_run_changed_goes_back_too() {
     // Later turns get refs of the same names, which must not be found.
     assert_eq!(task.api_refs(), ["1"]);
     assert_eq!(task.discarded(), [2, 3]);
+}
+
+/// Checks `api` out again when it is gone.
+struct OfTask(PathBuf);
+
+#[async_trait]
+impl WorktreeRestore for OfTask {
+    async fn removed(&self, _: &Thread) -> Option<String> {
+        panic!("not for an undo")
+    }
+    async fn restore(&self, _: &Thread) -> Result<(), Cause> {
+        panic!("not for an undo")
+    }
+    async fn set_up(&self, _: &Thread) -> Result<bool, Cause> {
+        panic!("not for an undo")
+    }
+    async fn missing_for_undo(&self, _: &Thread, _: bool) -> Option<MissingWorktree> {
+        Some(MissingWorktree::OfTask { is_own_gone: false })
+    }
+    async fn make_again_for_undo(
+        &self,
+        _: &Thread,
+        _: MissingWorktree,
+        _: Option<Arc<FolderLease>>,
+    ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
+        let script = "[ -e api ] || { git -C api-source worktree prune
+            git -C api-source worktree add -q ../api of-thread; }";
+        let mut sh = std::process::Command::new("sh");
+        let made = sh.args(["-c", script]).current_dir(&self.0).status();
+        assert!(made.unwrap().success());
+        Ok(None)
+    }
+}
+
+/// The server stopped after the files were back and before that was recorded, and
+/// then somebody removed one checkout and worked in the other.
+#[tokio::test]
+async fn only_a_repository_that_is_made_anew_gets_its_files_a_second_time() {
+    for is_removed in [true, false] {
+        let mut task = TaskFolder::new(&[1, 2], true);
+        let root = task.case.place.root.clone();
+        let to_worktree = "mv api api-source
+            git -C api-source branch of-thread
+            git -C api-source worktree add -q ../api of-thread
+            echo hand > api/a.txt; echo late > api/late.txt";
+        task.case.place.sh("", to_worktree);
+        let source = root.join("api-source").to_str().unwrap().to_owned();
+        task.case.threads.change(|records| {
+            let mut scopes = records.checkpoint_scopes.iter_mut();
+            let api = scopes.find(|it| it.repository_path.is_some()).unwrap();
+            api.repository_path = Some(source.parse().unwrap());
+        });
+        task.case.rollback.worktrees = Want::ready(Arc::new(OfTask(root.clone())) as _);
+        let stop = task.case.cancel.clone();
+        *task.case.commands.meanwhile.lock().unwrap() = Some(Box::new(move |_| stop.cancel()));
+        task.case.run(true).await.unwrap_err();
+        assert!(task.case.written().is_empty());
+        assert_eq!(task.api_files(), ("1\n".to_owned(), false));
+        task.case.cancel = CancellationToken::new();
+
+        task.case.place.sh("repo", "echo since > a.txt");
+        let then = if is_removed {
+            "rm -r api"
+        } else {
+            "echo since > api/a.txt"
+        };
+        task.case.place.sh("", then);
+        task.case.run(false).await.unwrap();
+        assert_eq!(task.case.a_txt(), "since\n");
+        let expected = if is_removed { "1\n" } else { "since\n" };
+        assert_eq!(task.api_files(), (expected.to_owned(), false));
+        assert!(task.unrestored().is_empty());
+        let marks = "test $(git for-each-ref | grep -c pre-rewind) = 1
+            git for-each-ref | grep -q -- -done-";
+        task.case.place.sh("api", marks);
+    }
+}
+
+#[tokio::test]
+async fn a_repository_that_cannot_go_back_leaves_all_as_they_were() {
+    let task = TaskFolder::new(&[1, 2], true);
+    task.case.place.sh("api", "touch .git/index.lock");
+    task.case.run(false).await.unwrap_err();
+    assert_eq!(task.case.told().unwrap(), GIT_INDEX_LOCKED_DETAIL);
+    task.case.place.sh("api", "rm .git/index.lock");
+    task.is_untouched();
+    assert_eq!(task.api_refs(), ["1", "2"]);
+
+    // Its name is in the message.
+    let ignored = "rm a.txt; mkdir a.txt; echo mine > a.txt/key; echo key > .gitignore";
+    task.case.commands.sent.lock().unwrap().clear();
+    task.case.place.sh("api", ignored);
+    task.case.run(false).await.unwrap_err();
+    let told = task.case.told().unwrap();
+    let start = "The files were not rolled back, because git cannot save them as they are now in api: a.txt/key is in the way";
+    assert!(told.starts_with(start), "{told}");
+    assert_eq!(task.case.a_txt(), "hand\n");
+    task.case.place.sh("api", "test $(cat a.txt/key) = mine");
 }
 
 #[tokio::test]

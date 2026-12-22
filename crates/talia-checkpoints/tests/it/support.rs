@@ -87,7 +87,7 @@ impl Place {
     pub fn drop_marks(&self, folder: &Path) {
         let script = "git for-each-ref --format='delete %(refname)' | grep -- -done- \\
             | git update-ref --stdin 2>/dev/null || true";
-        if folder.join(".git").exists() {
+        if folder.is_dir() {
             self.sh(folder.to_str().unwrap(), script);
         }
     }
