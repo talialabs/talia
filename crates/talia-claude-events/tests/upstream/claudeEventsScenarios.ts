@@ -1334,4 +1334,22 @@ export const scenarios = (tape: (name: string) => Scenario): ReadonlyArray<Scena
       wait(10),
     ],
   },
+  {
+    // What the CLI says when a workflow is stopped between turns.
+    name: "workflow_stop_reported",
+    steps: [
+      ...begin("Review it"),
+      ...workflowStarted("w1", "toolu_w"),
+      snapshot("w1", "toolu_w", [member(0, "start", { ...running, agentId: undefined }), member(1, "queued")]),
+      says("msg_2", "It reviews.", { user_message_uuids: ["$prompt:0"] }),
+      result(),
+      wait(100),
+      snapshot("w1", "toolu_w", [member(0, "error", { endedWithRun: "stopped", lastProgressAt: 1_700_000_005_000 }), member(1, "error", { endedWithRun: "stopped" })]),
+      roster(),
+      system("task_notification", { task_id: "w1", tool_use_id: "toolu_w", status: "stopped", output_file: "", summary: "Review the files" }),
+      { wake: true },
+      says("msg_3", "The review was stopped."),
+      result(origin()),
+    ],
+  },
 ];

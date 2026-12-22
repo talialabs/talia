@@ -550,5 +550,6 @@ recordings! {
     wake_taken_in
     wake_that_is_over
     workflow
+    workflow_stop_reported
     workflow_stopped
 }

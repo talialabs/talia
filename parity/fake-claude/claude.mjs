@@ -18,6 +18,9 @@
 //                  in this prompt or its transcript, and its config folder
 //   PARITY COMPACT  compact the conversation before it answers; with `PARITY
 //                  REFUSED` as well, try to and fail
+//   PARITY WORKFLOW  run a workflow of its own in the background, two agents,
+//                  which goes on after the turn until it is told to stop; with
+//                  `PARITY HOLD` the turn too goes on until then
 //   PARITY SUGGEST <text>  after the turn, predict that <text> is said next,
 //                  if it was started to predict
 //   /compact       compact the conversation, as Claude Code's own command does
@@ -337,7 +340,7 @@ async function turn(prompt) {
   // A result quotes the task, which may hold a word of its own.
   const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(prompt);
   const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(prompt);
-  const word = /PARITY (HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT)\b/.exec(prompt)?.[1];
+  const word = /PARITY (HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|WORKFLOW)\b/.exec(prompt)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
     const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
@@ -359,6 +362,8 @@ async function turn(prompt) {
     const reply = taken ? "The task is with another thread." : "The task was not taken.";
     await text(reply);
     await finish(reply);
+  } else if (word === "WORKFLOW") {
+    await runWorkflow(/PARITY HOLD\b/.test(prompt));
   } else if (word === "RECALL") {
     const folder = basename(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"));
     const words = recalled(prompt).join(" and ") || "nothing";
@@ -439,6 +444,83 @@ async function turn(prompt) {
   }
 }
 
+// Turns run one after another.
+let turns = Promise.resolve();
+
+/** The workflow this process runs, until it is stopped. */
+let workflow;
+const workflowUsage = { total_tokens: 500, tool_uses: 1, duration_ms: 20 };
+const member = (index, state, more = {}) => ({
+  type: "workflow_agent",
+  index,
+  label: ["read the sources", "read the tests"][index],
+  state,
+  phaseIndex: 0,
+  phaseTitle: "Read",
+  queuedAt: Date.now(),
+  ...more,
+});
+function workflowSnapshot(members) {
+  const progress = [{ type: "workflow_phase", index: 0, title: "Read" }, ...members];
+  const fields = { task_id: workflow.task, tool_use_id: workflow.id, description: "Read", usage: workflowUsage };
+  system("task_progress", { ...fields, workflow_progress: progress });
+}
+
+async function runWorkflow(holding) {
+  const id = nextId("toolu");
+  const task = nextId("task");
+  const dir = join(transcripts, session, "workflows");
+  mkdirSync(dir, { recursive: true });
+  const scriptPath = join(dir, "parity-review.js");
+  const script = "export const meta = { name: 'parity-review' };\n";
+  writeFileSync(scriptPath, script);
+  const input = { script };
+  await say({ type: "tool_use", id, name: "Workflow", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
+  workflow = { id, task, holding };
+  const description = "Review the project";
+  system("task_started", { task_id: task, tool_use_id: id, description, task_type: "local_workflow", workflow_name: "parity-review", prompt: script });
+  const message = { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "Workflow launched in background." }] };
+  remember("user", message);
+  envelope({
+    type: "user",
+    message,
+    parent_tool_use_id: null,
+    tool_use_result: { status: "async_launched", taskType: "local_workflow", taskId: task, runId: "wf_parity", transcriptDir: dir, scriptPath, workflowName: "parity-review" },
+  });
+  system("background_tasks_changed", { tasks: [{ task_id: task, task_type: "local_workflow", description }] });
+  await beat();
+  workflow.started = Date.now();
+  workflowSnapshot([member(0, "start", { startedAt: workflow.started, model: "claude-haiku-4-5" }), member(1, "queued")]);
+  await beat();
+  const reply = "The review runs in the background.";
+  await text(reply);
+  if (!holding) await finish(reply);
+}
+
+/** Ends the workflow as a Stop does, and takes up the news in a turn of its own. */
+async function stopWorkflow() {
+  const { id, task, started, holding } = workflow;
+  const ended = { startedAt: started, lastProgressAt: Date.now(), endedWithRun: "stopped" };
+  workflowSnapshot([member(0, "error", ended), member(1, "error", { lastProgressAt: Date.now(), endedWithRun: "stopped" })]);
+  await beat();
+  system("background_tasks_changed", { tasks: [] });
+  await beat();
+  system("task_notification", { task_id: task, tool_use_id: id, status: "stopped", output_file: "", summary: "Review the project", usage: workflowUsage });
+  workflow = undefined;
+  const reply = "The review was stopped.";
+  if (holding) {
+    await beat();
+    await text(reply);
+    await finish(reply);
+    return;
+  }
+  // Long enough for the server to have opened the turn that takes it up.
+  await delay(1500);
+  system("session_state_changed", { state: "running" });
+  await text(reply);
+  await finish(reply, { own: { origin: { kind: "task-notification" } } });
+}
+
 /** What `startClaude` of a scenario wants of the next start. */
 const start = () => {
   const file = `${process.env.PARITY_CLAUDE_LOG}.start`;
@@ -486,6 +568,9 @@ async function control(frame) {
   }
   log({ control: subtype });
   send({ type: "control_response", response: { subtype: "success", request_id: frame.request_id, response } });
+  if (subtype === "stop_task" && workflow?.task === frame.request.task_id) {
+    turns = turns.then(stopWorkflow).catch((error) => log({ error: String(error?.stack ?? error) }));
+  }
   if (subtype === "interrupt" && held) {
     held = false;
     envelope({
@@ -498,7 +583,6 @@ async function control(frame) {
 }
 
 // Turns run one after another; control traffic is answered at any time.
-let turns = Promise.resolve();
 for await (const line of createInterface({ input: process.stdin })) {
   const frame = JSON.parse(line);
   if (deaf) continue;
