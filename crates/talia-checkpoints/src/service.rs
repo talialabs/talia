@@ -481,6 +481,10 @@ fn not_cancelled(error: talia_git::Error) -> Result<talia_git::Error, Checkpoint
 
 #[async_trait]
 impl CheckpointScopes for Checkpoints {
+    /// Nothing: which folders are a project's is not known here. The server
+    /// provides `SharedCheckpoints`, which does this.
+    async fn prepare_project_checkpoint(&self, _cwd: &str) {}
+
     async fn prepare_root_run_scope(
         &self,
         input: RootScopeInput,
