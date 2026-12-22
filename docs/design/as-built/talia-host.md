@@ -21,7 +21,7 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
 - `guestShare.create` answers as upstream without T3 Connect: `disabled` while
   the Labs setting is off, else `connect_unavailable`.
 - What talia cannot do, in upstream's form (`unbuilt.rs`,
-  `parity/scenarios/37-server-cannot.mjs`): `server.updateServer`, its stream and
+  `parity/scenarios/39-server-cannot.mjs`): `server.updateServer`, its stream and
   `commitDesktopUpdate` refuse as a server started by hand (talia never replaces
   a binary); the relay client is `missing` and is not installed, for only T3
   Connect would run it; `server.checkSecretSource` says it cannot read the
