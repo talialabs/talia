@@ -572,6 +572,40 @@ impl Providers {
         self.host.models.force_refresh().await;
     }
 
+    /// `refreshModels`: an instance that learns its models in a session of its
+    /// own is asked again, then checked. `Ok(true)` when any was asked; `Err`
+    /// names the instance that could not and says why.
+    pub async fn refresh_models(&self, instance: Option<&str>) -> Result<bool, (String, String)> {
+        let mut asked = false;
+        for slot in self.slots() {
+            if instance.is_some_and(|instance| instance != slot.instance.id.as_str()) {
+                continue;
+            }
+            let usable = {
+                let shown = lock(&slot.snapshot);
+                shown["enabled"] == true && shown["installed"] == true
+            };
+            let Answers::Status(status) = &slot.answers else {
+                continue;
+            };
+            if !usable {
+                continue;
+            }
+            let Some(answer) = status.refresh_models().await else {
+                continue;
+            };
+            asked = true;
+            // What a failure found out is shown too. Not a check that runs
+            // already: it may have read what was known before.
+            {
+                let _checking = slot.checking.lock().await;
+                self.check_now(&slot, false).await;
+            }
+            answer.map_err(|why| (slot.instance.id.as_str().to_owned(), why))?;
+        }
+        Ok(asked)
+    }
+
     /// For somebody who looks at the model list (`refreshModelCatalog`): the
     /// manifest is downloaded if it is five minutes old, and when the models on
     /// show are of another one, everything is checked again.
