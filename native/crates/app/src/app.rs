@@ -53,6 +53,8 @@ pub struct App {
     pub dark: Option<bool>,
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
+    /// Stands for the diff of a screen that has none.
+    pub(crate) no_diff: rune_kit::diff::DiffState,
     /// Read once per change, so that a picture of a scene is always the same.
     pub now: Millis,
     clock: fn() -> Millis,
@@ -232,6 +234,7 @@ impl App {
             looks: [Look::new(false), Look::new(true)],
             dark: None,
             nowhere: TextEdit::new(""),
+            no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
             clock,
             store,
@@ -496,7 +499,9 @@ impl Main {
         self.forget_started();
         self.launch_again();
         self.settle_requests();
+        self.load_pictures();
         self.refold();
+        self.follow_diff();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.
@@ -522,6 +527,7 @@ impl Main {
             Event::Failed { reason } => self.notice = Some(reason),
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
+            Event::Fetched { number, bytes } => self.fetched(number, bytes),
             Event::NotAnswered {
                 thread,
                 request,

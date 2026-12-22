@@ -20,6 +20,8 @@ pub mod ask;
 pub mod choose;
 pub mod clipboard;
 pub mod composer;
+mod diff_panel;
+pub mod diff_scenes;
 mod diff_stat;
 pub mod failed;
 pub mod field;
@@ -28,6 +30,7 @@ pub mod keys;
 pub mod kit;
 pub mod limits;
 pub mod look;
+mod media;
 pub mod mentions;
 pub mod new_thread;
 pub mod pairing;
@@ -148,4 +151,5 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(right.map(|wide| right_panel::column(app, main, dark, wide)))
         .children(details.then(|| panel::column(app, main, dark)))
         .children(offered.then(|| panel::toggle(look, width, details)))
+        .children(media::preview(look, main))
 }
