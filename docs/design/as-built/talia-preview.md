@@ -46,6 +46,12 @@ The browser has **no debugging port**. It is started with `--remote-debugging-pi
 runs over two pipes that only this process holds (fds 3 and 4 of the child). No web page, other
 user or agent can connect to it.
 
+`POST /api/preview/open` (`open_route.rs`) lets a session with `preview:operate` open an http(s)
+address in a new, shown tab of a thread's browser, as upstream's does; `browser open` in a
+thread's terminal calls it. talia has no desktop mode, so it always answers `{"target":"app"}`.
+As upstream, a body without a `Content-Type` is read as JSON, so a page of another port on the
+same host could post with the person's cookie.
+
 ## What an agent reads and does
 
 `preview_snapshot`, `preview_act` and `preview_wait_for` read and address the page with
