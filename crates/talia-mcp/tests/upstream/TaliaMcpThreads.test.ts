@@ -63,6 +63,9 @@ import {
 import { environmentId, toolHandlerServices } from "./TaliaMcpServices.ts";
 import * as Workflows from "../workflows/Workflows.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as DocumentText from "../provider/DocumentText.ts";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
 import * as ServerConfig from "../config.ts";
 import * as EnvironmentTheme from "../environmentTheme.ts";
 
@@ -1098,11 +1101,26 @@ const record = (
         Layer.provide(NodeServices.layer),
       );
       const real = yield* Layer.build(
-        file.startsWith("wire/theme-") ? Layer.mergeAll(base, themes) : base,
+        file.startsWith("wire/theme-")
+          ? Layer.mergeAll(base, themes)
+          : file.startsWith("wire/attachment-")
+            ? Layer.mergeAll(
+                base,
+                config,
+                NodeCrypto.layerDigest,
+                NodeCrypto.layerSecureRandom,
+                DocumentText.layer.pipe(Layer.provide(config), Layer.provide(NodeServices.layer)),
+              )
+            : base,
       );
       const mocked = yield* Layer.build(toolHandlerServices);
       // The real services win over the mocks of the same kind.
       const context = Context.merge(mocked, real);
+      if (file.startsWith("wire/attachment-")) {
+        const folder = Context.get(context, ServerConfig.ServerConfig).attachmentsDir;
+        NodeFS.mkdirSync(folder, { recursive: true });
+        for (const one of uploads) NodeFS.writeFileSync(NodePath.join(folder, one.file), one.text);
+      }
       const projections = Context.get(context, ProjectionStore.ProjectionStoreV2);
       for (const one of seeded) yield* projections.apply(one);
       // Search reads the project's name beside each thread's.
@@ -1212,6 +1230,7 @@ const record = (
       writeJson(file, {
         ...header(),
         environmentId,
+        ...(file.startsWith("wire/attachment-") ? { uploads } : {}),
         ...(file.startsWith("wire/theme-")
           ? { themesDir: Context.get(context, ServerConfig.ServerConfig).environmentThemesDir }
           : {}),
@@ -1567,3 +1586,45 @@ const themeCalls = [
 ];
 
 it.live("talia: themes", () => record("wire/theme-tools.json", {}, scope, themeCalls), 120_000);
+
+// Files that were uploaded and wait for a send.
+const upload = (end: string) => `pending-00000000-0000-4000-8000-00000000000${end}-txt`;
+const uploads = ["1", "2", "3"].map((end) => ({ file: `${upload(end)}.txt`, text: "hello" }));
+const attached = (id: string, sizeBytes = 5) => ({
+  type: "file",
+  id,
+  name: "a.txt",
+  mimeType: "text/plain",
+  sizeBytes,
+});
+const attach = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_send_attachments", label, arguments: args }) as const;
+const first = { threadId: "t-done", message: "Look.", clientRequestId: "files-1" };
+const attachCalls = [
+  attach("to a finished thread", { ...first, attachments: [attached(upload("1"))] }),
+  attach("the same call again", { ...first, attachments: [attached(upload("1"))] }),
+  attach("another message under its key", {
+    ...first,
+    message: "Look again.",
+    attachments: [attached(upload("1"))],
+  }),
+  attach("a file of another thread", {
+    threadId: "t-done",
+    attachments: [attached("t-failed-00000000-0000-4000-8000-000000000009-txt")],
+  }),
+  attach("a size that does not match", {
+    threadId: "t-done",
+    attachments: [attached(upload("2"), 99)],
+  }),
+  attach("a thread that is not there", {
+    threadId: "t-none",
+    attachments: [attached(upload("2"))],
+  }),
+  attach("to its own thread", { attachments: [attached(upload("3"))] }),
+];
+
+it.live(
+  "talia: attachments",
+  () => record("wire/attachment-tools.json", {}, scope, attachCalls),
+  120_000,
+);

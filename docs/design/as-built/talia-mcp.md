@@ -30,6 +30,7 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | `html_render` | works; no `heights`, as upstream without a browser |
 | `html_preview` | checks the page, then answers as upstream does where there can be no browser |
 | `t3_theme_read`, `t3_theme_set` | work; `talia-themes` answers them (`EnvironmentThemes`) |
+| `t3_thread_send_attachments` | works, here and in linked environments; the uploads are `talia-handoff`'s (`t3_attachment_prepare_upload`/`_discard`) |
 | `t3_workflow` | lists, reads, starts, resumes, cancels, hooks, the key-value store; signals and questions are not built. `talia-workflows` answers it (`WorkflowRuns`); only clients from outside are listed it |
 | `t3_submit_output`, `outputSchema` of `t3_thread_send` and `t3_thread_launch` | work; the checks are `talia-run-output` |
 | `delegate_task`, `task_status`, `task_cancel` | work once something provides `talia_kernel::DelegatedTasks` (`talia-cmd-delegation`); until then not listed |
@@ -211,7 +212,6 @@ talia-server's `first_turn/agent_tools.rs`.
 
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
-- `t3_thread_send_attachments`; uploads only for a move (`t3_attachment_prepare_upload`/`_discard`).
 - The rest of preview; the rest of devices (interaction, recording); review guides.
 - The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills; signing in through an agent's own OAuth.
 - MCP apps of Codex sessions.
@@ -231,7 +231,7 @@ talia-server's `first_turn/agent_tools.rs`.
 
 ## Handover: porting the missing agent tools (`feat/agent-tools-2`)
 
-The task, in this order: ~~`t3_workflow_stop`~~; ~~`outputSchema` + `t3_submit_output`~~; ~~`t3_workflow`~~; `t3_thread_configure` to another provider instance and `t3_thread_launch` with `scratch`; `t3_attachment_prepare_upload`/`_discard` and `t3_thread_send_attachments`; ~~`t3_theme_read`/`_set`~~; `t3_widget_set`/`_list`/`_delete` with `homeWidgets.applyEdits`/`.delete`/`.subscribe`; `t3_thread_import`, `t3_thread_force_stop`, `t3_feedback`. Others have pull requests, issues, CI, projects, MCP servers, environments and handoff, preview and devices.
+The task, in this order: ~~`t3_workflow_stop`~~; ~~`outputSchema` + `t3_submit_output`~~; ~~`t3_workflow`~~; `t3_thread_configure` to another provider instance and `t3_thread_launch` with `scratch`; ~~`t3_attachment_prepare_upload`/`_discard` and `t3_thread_send_attachments`~~; ~~`t3_theme_read`/`_set`~~; `t3_widget_set`/`_list`/`_delete` with `homeWidgets.applyEdits`/`.delete`/`.subscribe`; `t3_thread_import`, `t3_thread_force_stop`, `t3_feedback`. Others have pull requests, issues, CI, projects, MCP servers, environments and handoff, preview and devices.
 
 ### How a tool is added
 
