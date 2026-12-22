@@ -23,6 +23,14 @@ fx (`fx acp`) on top of `talia-acp`. Upstream: `packages/provider-fx/src/server/
 - Maintenance: no look for a newer version and no `fx upgrade`. talia does that
   for no provider.
 - Text generation: upstream's fx has none either.
+- Suggestions of the next prompt: upstream asks an ACP agent for them when the
+  setting is on; talia shows none from any ACP agent and does not ask.
+
+## Not known
+
+No real fx has been run. In particular: when fx answers a prompt marked as a
+steer. talia (as upstream) takes that answer for the end of the turn, so the
+scripted fx answers it when the turn ends.
 
 ## What surprised
 
@@ -36,3 +44,7 @@ fx (`fx acp`) on top of `talia-acp`. Upstream: `packages/provider-fx/src/server/
 `cancel_check`, `apply_mode`, `Runtime::prompt_with` and `cwd`, and
 `close_session` says whether it was taken), and `talia-acp-registry` a bounded
 command runner that takes a folder (`to_end_in`).
+
+Two things fx showed up that hold for every ACP agent: a subagent's result is
+written as the reply in its thread, and `initialize` tells version 2 of the
+protocol only what upstream tells it.

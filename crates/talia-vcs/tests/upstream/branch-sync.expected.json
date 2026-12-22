@@ -1,0 +1,191 @@
+[
+ [
+  {
+   "type": "thread.metadata.update",
+   "threadId": "rejected",
+   "branch": "feature",
+   "expectedBranch": "old",
+   "expectedWorktreePath": "$ROOT/wt"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "earlier",
+   "branch": "feature",
+   "expectedBranch": "old",
+   "expectedWorktreePath": "$ROOT/wt"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "linked",
+   "branch": "feature",
+   "expectedBranch": "other",
+   "expectedWorktreePath": "$ROOT/link"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "later",
+   "branch": "feature",
+   "expectedBranch": "old",
+   "expectedWorktreePath": "$ROOT/wt"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "unnamed",
+   "branch": "feature",
+   "expectedBranch": null,
+   "expectedWorktreePath": "$ROOT/wt"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "same-time-a",
+   "branch": "feature",
+   "expectedBranch": "old",
+   "expectedWorktreePath": "$ROOT/wt"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "same-time-b",
+   "branch": "feature",
+   "expectedBranch": "old",
+   "expectedWorktreePath": "$ROOT/wt"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "archived",
+   "branch": "feature",
+   "expectedBranch": "old",
+   "expectedWorktreePath": "$ROOT/wt"
+  }
+ ],
+ [],
+ [
+  {
+   "type": "thread.metadata.update",
+   "threadId": "current",
+   "branch": "second",
+   "expectedBranch": "feature",
+   "expectedWorktreePath": "$ROOT/wt"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "rejected",
+   "branch": "second",
+   "expectedBranch": "old",
+   "expectedWorktreePath": "$ROOT/wt"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "earlier",
+   "branch": "second",
+   "expectedBranch": "feature",
+   "expectedWorktreePath": "$ROOT/wt"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "linked",
+   "branch": "second",
+   "expectedBranch": "feature",
+   "expectedWorktreePath": "$ROOT/link"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "later",
+   "branch": "second",
+   "expectedBranch": "feature",
+   "expectedWorktreePath": "$ROOT/wt"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "unnamed",
+   "branch": "second",
+   "expectedBranch": "feature",
+   "expectedWorktreePath": "$ROOT/wt"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "same-time-a",
+   "branch": "second",
+   "expectedBranch": "feature",
+   "expectedWorktreePath": "$ROOT/wt"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "same-time-b",
+   "branch": "second",
+   "expectedBranch": "feature",
+   "expectedWorktreePath": "$ROOT/wt"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "archived",
+   "branch": "second",
+   "expectedBranch": "feature",
+   "expectedWorktreePath": "$ROOT/wt"
+  }
+ ],
+ [
+  {
+   "type": "thread.metadata.update",
+   "threadId": "current",
+   "branch": "third",
+   "expectedBranch": "second",
+   "expectedWorktreePath": "$ROOT/wt"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "rejected",
+   "branch": "third",
+   "expectedBranch": "old",
+   "expectedWorktreePath": "$ROOT/wt"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "earlier",
+   "branch": "third",
+   "expectedBranch": "second",
+   "expectedWorktreePath": "$ROOT/wt"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "linked",
+   "branch": "third",
+   "expectedBranch": "second",
+   "expectedWorktreePath": "$ROOT/link"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "later",
+   "branch": "third",
+   "expectedBranch": "second",
+   "expectedWorktreePath": "$ROOT/wt"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "unnamed",
+   "branch": "third",
+   "expectedBranch": "second",
+   "expectedWorktreePath": "$ROOT/wt"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "same-time-a",
+   "branch": "third",
+   "expectedBranch": "second",
+   "expectedWorktreePath": "$ROOT/wt"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "same-time-b",
+   "branch": "third",
+   "expectedBranch": "second",
+   "expectedWorktreePath": "$ROOT/wt"
+  },
+  {
+   "type": "thread.metadata.update",
+   "threadId": "archived",
+   "branch": "third",
+   "expectedBranch": "second",
+   "expectedWorktreePath": "$ROOT/wt"
+  }
+ ]
+]
