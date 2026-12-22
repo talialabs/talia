@@ -462,7 +462,8 @@ impl Threads {
         for raw in requested.iter().chain(&latest) {
             self.meet(raw);
         }
-        for node in nodes(&pr["reviewRequestEvents"]).filter(|node| node.get("createdAt").is_some()) {
+        for node in nodes(&pr["reviewRequestEvents"]).filter(|node| node.get("createdAt").is_some())
+        {
             self.meet(&node["actor"]);
             self.meet(&node["requestedReviewer"]);
         }
