@@ -13,13 +13,15 @@ use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
+use futures_util::stream::BoxStream;
 use futures_util::{SinkExt as _, StreamExt as _};
 use serde_json::{Value, json};
 use talia_app::{
     App, ClientSession, Feature, Registry, RpcError, RpcRequest, ServerOptions, assemble,
 };
 use talia_auth::{Connection, SessionCheck, TicketUse};
-use talia_kernel::{EffectTable, Env};
+use talia_contracts::ServerSettings;
+use talia_kernel::{EffectTable, Env, SettingsReader};
 use talia_preview::PreviewFeature;
 use talia_preview::chrome::install::{Archives, Download};
 use talia_prims::{SeededRandom, SystemClock, Uuids};
@@ -104,11 +106,30 @@ impl Archives for Offline {
     }
 }
 
+/// The server's settings, of which the preview asks for one.
+pub struct Settings(pub tokio::sync::watch::Sender<bool>);
+
+impl SettingsReader for Settings {
+    fn current(&self) -> Arc<ServerSettings> {
+        let on = json!({ "enablePreviewTunnel": *self.0.borrow() });
+        Arc::new(serde_json::from_value(on).unwrap_or_else(|error| panic!("{error}")))
+    }
+
+    fn changes(&self) -> BoxStream<'static, ()> {
+        let changed = self.0.subscribe();
+        Box::pin(futures_util::stream::unfold(changed, |mut changed| async {
+            changed.changed().await.ok()?;
+            Some(((), changed))
+        }))
+    }
+}
+
 /// Stands in for the rest of the server.
 struct Around {
     options: ServerOptions,
     open: Arc<Mutex<Vec<CancellationToken>>>,
     store: Store,
+    settings: Arc<Settings>,
 }
 
 impl Feature for Around {
@@ -125,6 +146,7 @@ impl Feature for Around {
         }));
         app.provides(Arc::new(self.options.clone()));
         app.provides::<dyn SessionCheck>(Arc::new(Tickets(Arc::clone(&self.open))));
+        app.provides::<dyn SettingsReader>(Arc::clone(&self.settings) as _);
         // The agents' tools read the threads from it.
         app.provides(Arc::new(self.store.clone()));
         app.slot::<EffectTable>();
@@ -202,6 +224,7 @@ pub struct Server {
     pub home: tempfile::TempDir,
     /// One per socket the server took, to end it as a revoked session is.
     pub open: Arc<Mutex<Vec<CancellationToken>>>,
+    pub settings: Arc<Settings>,
     serving: tokio::task::JoinHandle<()>,
 }
 
@@ -220,10 +243,13 @@ impl Server {
             install(home.path(), browser)?;
         }
         let open = Arc::default();
+        let settings = Arc::new(Settings(tokio::sync::watch::Sender::new(true)));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let address = listener.local_addr()?;
         let around = Around {
             options: ServerOptions {
                 host: None,
-                port: 0,
+                port: address.port(),
                 base_dir: home.path().to_owned(),
                 state_dir: home.path().join("userdata"),
                 cwd: home.path().to_owned(),
@@ -232,6 +258,7 @@ impl Server {
                 auto_bootstrap_project_from_cwd: false,
             },
             open: Arc::clone(&open),
+            settings: Arc::clone(&settings),
             store: Store::open(talia_store::Options::new(StateDir::new(
                 home.path().join("userdata"),
             )))
@@ -252,8 +279,6 @@ impl Server {
         for route in std::mem::take(&mut app.http) {
             router = router.route(&route.path, route.handler);
         }
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
-        let address = listener.local_addr()?;
         let serving = tokio::spawn(async move {
             let _ = axum::serve(listener, router).await;
         });
@@ -262,6 +287,7 @@ impl Server {
             address,
             home,
             open,
+            settings,
             serving,
         })
     }

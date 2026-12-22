@@ -10,7 +10,9 @@ use axum::http::{Method, StatusCode};
 use axum::routing::{get, post};
 use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerOptions};
 use talia_auth::SessionCheck;
-use talia_kernel::{EffectError, EffectHandler, Env, OrchestrationRegistry as _, PendingEffect};
+use talia_kernel::{
+    EffectError, EffectHandler, Env, OrchestrationRegistry as _, PendingEffect, SettingsReader,
+};
 use talia_mcp::ToolError;
 use talia_prims::{Clock, UuidSource};
 use tokio::sync::OnceCell;
@@ -21,7 +23,7 @@ use crate::chrome::install::{Archives, Online};
 use crate::open_route;
 use crate::sessions::Sessions;
 use crate::tools::broker::Broker;
-use crate::{chrome, rpc, stream, tools};
+use crate::{chrome, rpc, stream, tools, tunnel};
 
 const STREAM: &str = "/api/preview-stream/ws";
 const DOWNLOAD: &str = "/api/preview-stream/download";
@@ -38,6 +40,9 @@ pub(crate) struct Services {
     /// Takes agents' calls to the browser.
     pub broker: Broker,
     pub state_dir: PathBuf,
+    pub settings: Arc<dyn SettingsReader>,
+    /// The port this server listens on.
+    pub port: u16,
     environment_id: OnceCell<String>,
 }
 
@@ -74,6 +79,7 @@ struct Needs {
     options: Need<ServerOptions>,
     env: Need<Env>,
     auth: Need<dyn SessionCheck>,
+    settings: Need<dyn SettingsReader>,
 }
 
 impl Needs {
@@ -110,6 +116,8 @@ impl Needs {
             stopping: CancellationToken::new(),
             broker,
             state_dir: options.state_dir.clone(),
+            settings: Arc::clone(self.settings.get()),
+            port: options.port,
             environment_id: OnceCell::new(),
         }
     }
@@ -160,6 +168,7 @@ impl Feature for PreviewFeature {
             options: app.needs(),
             env: app.needs(),
             auth: app.needs(),
+            settings: app.needs(),
         };
         let build: Box<dyn FnOnce() -> Services + Send> = Box::new(move || needs.build());
         let services = Shared(Arc::new(LazyLock::new(build)));
@@ -207,10 +216,20 @@ impl Feature for PreviewFeature {
                 async move { open_route::serve(services.get(), request).await }
             }),
         );
+        let tunnelling = services.clone();
+        app.http(
+            Method::GET,
+            tunnel::PATH,
+            get(move |request: Request| {
+                let services = tunnelling.clone();
+                async move { tunnel::serve(services.get(), request).await }
+            }),
+        );
         app.effect("preview.cleanup", Arc::new(Cleanup(services.clone())));
         // The web app opens server tabs only where this is said.
+        // And the switch of the tunnel only where this is.
         app.slot::<EnvironmentCapabilities>()
-            .announce(&["serverBrowser"]);
+            .announce(&["serverBrowser", "previewTunnelSetting"]);
         let started = services.clone();
         app.on_start(Phase::Configure, move |_| {
             let services = started.clone();
