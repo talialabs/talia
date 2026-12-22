@@ -2382,6 +2382,9 @@ pub struct AgentLaunch {
     /// The schema of the result the first message asks for. A client's launch
     /// cannot name one.
     pub output_schema: Option<serde_json::Value>,
+    /// The pull request the new thread is to review: `{host, repository,
+    /// number, url}`. A client's launch cannot name one.
+    pub review_pull_request: Option<serde_json::Value>,
 }
 
 /// What a launch for a linked environment stores with the thread. The values

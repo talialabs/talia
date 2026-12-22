@@ -165,6 +165,28 @@
                     "isDefault": true
                   }
                 ]
+              },
+              {
+                "type": "select",
+                "id": "agent",
+                "label": "Agent",
+                "role": "mode",
+                "options": [
+                  {
+                    "id": "build",
+                    "label": "Build"
+                  },
+                  {
+                    "id": "yolo",
+                    "label": "Yolo"
+                  }
+                ]
+              },
+              {
+                "type": "boolean",
+                "id": "auto",
+                "label": "Auto",
+                "role": "mode"
               }
             ]
           }
@@ -1140,6 +1162,48 @@
     },
     {
       "id": "seed:84",
+      "threadId": "t-narrow-held",
+      "occurredAt": "2026-01-01T00:44:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-narrow-held",
+        "projectId": "project:one",
+        "title": "Thread t-narrow-held",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4",
+          "options": [
+            {
+              "id": "_t3/session-mode",
+              "value": "yolo"
+            }
+          ]
+        },
+        "runtimeMode": "approval-required",
+        "interactionMode": "plan",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-narrow-held"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:44:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:85",
       "threadId": "t-rewinding",
       "occurredAt": "2026-01-01T00:43:00.000Z",
       "type": "thread.created",
@@ -1264,6 +1328,119 @@
     },
     {
       "tool": "t3_thread_configure",
+      "label": "a mode option of the other provider",
+      "arguments": {
+        "threadId": "t-narrow-idle",
+        "modelSelection": {
+          "instanceId": "opencode",
+          "model": "mine",
+          "options": {
+            "agent": "yolo"
+          }
+        }
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"runtime_mode_escalation_denied\",\"message\":\"Option agent sets the agent's own mode, which T3 cannot hold to approval-required. Only a full-access caller may set it; leave it out.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_thread_configure",
+      "label": "a mode switch of the other provider",
+      "arguments": {
+        "threadId": "t-narrow-idle",
+        "modelSelection": {
+          "instanceId": "opencode",
+          "model": "mine",
+          "options": {
+            "auto": true
+          }
+        }
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"runtime_mode_escalation_denied\",\"message\":\"Option auto sets the agent's own mode, which T3 cannot hold to approval-required. Only a full-access caller may set it; leave it out.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_thread_configure",
+      "label": "a mode it holds, carried to another provider",
+      "arguments": {
+        "threadId": "t-narrow-held",
+        "modelSelection": {
+          "instanceId": "opencode",
+          "model": "mine",
+          "options": {
+            "_t3/session-mode": "yolo"
+          }
+        }
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"runtime_mode_escalation_denied\",\"message\":\"Option _t3/session-mode sets the agent's own mode, which T3 cannot hold to approval-required. Only a full-access caller may set it; leave it out.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_thread_configure",
+      "label": "a mode it holds, kept on its own provider",
+      "arguments": {
+        "threadId": "t-narrow-held",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4-mini",
+          "options": {
+            "_t3/session-mode": "yolo"
+          }
+        }
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":1}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 1
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_configure",
       "label": "its own thread while its turn runs",
       "arguments": {
         "modelSelection": {
@@ -1301,11 +1478,11 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"sequence\":1}"
+            "text": "{\"sequence\":2}"
           }
         ],
         "structuredContent": {
-          "sequence": 1
+          "sequence": 2
         },
         "isError": false
       }
