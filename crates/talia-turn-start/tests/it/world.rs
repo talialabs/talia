@@ -31,6 +31,10 @@ pub struct Agent {
     pub resumes_turns: bool,
     /// What the session says about each stopped turn.
     pub turns: Option<std::collections::HashMap<String, String>>,
+    /// The window it knows the chosen model to have.
+    pub window: Option<u64>,
+    /// It says that the usage of the model before holds for the chosen one.
+    pub reuses: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -653,6 +657,12 @@ impl SessionRuntime for Session {
     }
     fn provider_session(&self) -> &ProviderSession {
         &self.0.session
+    }
+    fn model_context_window(&self, _selection: &ModelSelection) -> Option<u64> {
+        self.0.scenario.agent.window
+    }
+    fn can_reuse_context_usage(&self, _previous: &ModelSelection, _next: &ModelSelection) -> bool {
+        self.0.scenario.agent.reuses
     }
     fn features(&self) -> SessionFeatures {
         SessionFeatures {

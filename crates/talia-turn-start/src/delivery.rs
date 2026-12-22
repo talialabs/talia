@@ -499,6 +499,12 @@ impl SessionRuntime for DeliverySession {
     fn idle_timeout_ms(&self) -> Option<u64> {
         self.session.idle_timeout_ms()
     }
+    fn model_context_window(&self, selection: &ModelSelection) -> Option<u64> {
+        self.session.model_context_window(selection)
+    }
+    fn can_reuse_context_usage(&self, previous: &ModelSelection, next: &ModelSelection) -> bool {
+        self.session.can_reuse_context_usage(previous, next)
+    }
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
         self.session.ensure_thread(input).await
     }

@@ -1063,7 +1063,7 @@ impl ClaudeEvents {
     }
 
     /// `claudeContextWindow`: the catalog's, else the one the CLI reported.
-    pub(crate) fn context_window(&self, selection: &ModelSelection) -> Option<u64> {
+    pub fn context_window(&self, selection: &ModelSelection) -> Option<u64> {
         self.config.models.context_window(selection).or_else(|| {
             let model = self.config.models.api_model_id(selection);
             self.windows
