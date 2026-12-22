@@ -1,0 +1,218 @@
+[
+ {
+  "step": "a card is asked for",
+  "answer": {
+   "status": "pending",
+   "turnItemId": "turn-item:link-request:<id 3>:<id 1>:<id 2>"
+  }
+ },
+ {
+  "step": "the card",
+  "answer": {
+   "type": "link_request",
+   "title": "Link an environment",
+   "linkStatus": "pending",
+   "hint": "vps",
+   "reason": "To run the tests there.",
+   "requestedAccess": "auto",
+   "status": "waiting"
+  }
+ },
+ {
+  "step": "a wrong code",
+  "answer": null
+ },
+ {
+  "step": "which ends the card",
+  "answer": {
+   "type": "link_request",
+   "title": "Link an environment",
+   "linkStatus": "failed",
+   "hint": "vps",
+   "reason": "To run the tests there.",
+   "requestedAccess": "auto",
+   "status": "failed"
+  }
+ },
+ {
+  "step": "and the agent hears of it",
+  "answer": "Linking a machine failed: That pairing code is unknown, expired, or already used.. Call t3_environment_link again if the user still wants it."
+ },
+ {
+  "step": "so it is asked for again",
+  "answer": {
+   "status": "pending",
+   "turnItemId": "turn-item:link-request:<id 3>:<id 1>:<id 4>"
+  }
+ },
+ {
+  "step": "a right code",
+  "answer": null
+ },
+ {
+  "step": "the card once linked",
+  "answer": {
+   "type": "link_request",
+   "title": "Link an environment",
+   "linkStatus": "linked",
+   "hint": "vps",
+   "reason": "",
+   "linkedEnvironmentId": "<right>",
+   "linkedLabel": "right",
+   "linkedAccess": "full-access",
+   "status": "completed"
+  }
+ },
+ {
+  "step": "the agent hears of it",
+  "answer": "The user linked right with full-access access. Pass environmentId <right> to act there: to run a task there and report back in this conversation, use delegate_task with target.environmentId <right>. Use t3_thread_handoff only when the user asks to move this conversation there."
+ },
+ {
+  "step": "the answer twice",
+  "answer": {
+   "failed": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PeerLinkRequestError",
+      "reason": "already_answered"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "the links then",
+  "answer": {
+   "environmentId": "<left>",
+   "links": [
+    {
+     "environmentId": "<right>",
+     "label": "right",
+     "status": "reachable",
+     "access": "full-access",
+     "expiresAt": "<time>",
+     "lastError": null
+    }
+   ],
+   "notListed": "Not listed: not linked yet. Call t3_environment_link with a hint from the user's words."
+  }
+ },
+ {
+  "step": "a machine that is linked",
+  "answer": {
+   "status": "linked",
+   "environmentId": "<right>",
+   "label": "right",
+   "access": "full-access"
+  }
+ },
+ {
+  "step": "another card",
+  "answer": {
+   "status": "pending",
+   "turnItemId": "turn-item:link-request:<id 3>:<id 1>:<id 5>"
+  }
+ },
+ {
+  "step": "one there is",
+  "answer": null
+ },
+ {
+  "step": "the card then",
+  "answer": {
+   "type": "link_request",
+   "title": "Link an environment",
+   "linkStatus": "linked",
+   "hint": "the box",
+   "reason": "",
+   "linkedEnvironmentId": "<right>",
+   "linkedLabel": "right",
+   "linkedAccess": "full-access",
+   "status": "completed"
+  }
+ },
+ {
+  "step": "a third card",
+  "answer": {
+   "status": "pending",
+   "turnItemId": "turn-item:link-request:<id 3>:<id 1>:<id 6>"
+  }
+ },
+ {
+  "step": "a machine that is not linked",
+  "answer": null
+ },
+ {
+  "step": "the card after that",
+  "answer": {
+   "type": "link_request",
+   "title": "http://<address>",
+   "linkStatus": "failed",
+   "url": "http://<address>",
+   "reason": "",
+   "status": "failed"
+  }
+ },
+ {
+  "step": "a fourth card",
+  "answer": {
+   "status": "pending",
+   "turnItemId": "turn-item:link-request:<id 3>:<id 1>:<id 7>"
+  }
+ },
+ {
+  "step": "a no",
+  "answer": null
+ },
+ {
+  "step": "the card after a no",
+  "answer": {
+   "type": "link_request",
+   "title": "Link an environment",
+   "linkStatus": "declined",
+   "reason": "",
+   "status": "cancelled"
+  }
+ },
+ {
+  "step": "a card that is none",
+  "answer": {
+   "failed": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PeerLinkRequestError",
+      "reason": "not_found"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "all the agent heard",
+  "answer": [
+   "Linking a machine failed: That pairing code is unknown, expired, or already used.. Call t3_environment_link again if the user still wants it.",
+   "The user linked right with full-access access. Pass environmentId <right> to act there: to run a task there and report back in this conversation, use delegate_task with target.environmentId <right>. Use t3_thread_handoff only when the user asks to move this conversation there.",
+   "The user linked right with full-access access. Pass environmentId <right> to act there: to run a task there and report back in this conversation, use delegate_task with target.environmentId <right>. Use t3_thread_handoff only when the user asks to move this conversation there.",
+   "Linking http://<address> failed: That environment is no longer linked here, or its link expired. Link it again.. Call t3_environment_link again if the user still wants it.",
+   "The user declined to link a machine."
+  ]
+ },
+ {
+  "step": "the tool that forgets",
+  "answer": {
+   "environmentId": "<right>",
+   "removed": true,
+   "endedThere": true
+  }
+ },
+ {
+  "step": "and again",
+  "answer": {
+   "environmentId": "<right>",
+   "removed": false,
+   "endedThere": false
+  }
+ }
+]

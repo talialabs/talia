@@ -15,24 +15,54 @@ machines that hand work both ways have two links.
 - `transport.rs` never follows a redirect and names a failed connection as Node does.
 - The sessions and codes themselves are `talia-auth`'s (`LinkSessions`).
 
+- **Reading a thread there**: the link asks `GET /api/links/thread/stream`, `history`
+  and `item` of the other side; `peerLinks.subscribeThread`, `threadHistoryPage` and
+  `threadItem` give it to the web app. This side answers the same three routes.
+- **Tools there** (`calls/`): `LinkedEnvironments` of `talia-kernel`. `talia-mcp` checks the
+  caller here and gives the call over; the other side sees a link, never the user, and
+  checks again: the link's access is the most it may do, and work a link started
+  stays within that link (`linkOrigin`).
+- **Asking for a link** (`requests/`): `t3_environment_link` shows the user a card,
+  `peerLinks.answerRequest` answers it. The code goes from the card to the other
+  machine; the agent never sees it.
+- **Tasks there** (`tasks/`): `RemoteTasks` follows each task whose thread is in a linked
+  environment until its result is here: brings the result and open questions to the
+  parent, passes on Stop, makes a follow-up of a message to that thread. It starts again
+  with the server, retries a link that does not answer after 2 s up to 5 min, and gives up
+  a task after three panics in a row.
+
 A code or token leaves only for an address that has just answered as the
 expected environment. Neither is ever logged, nor is an answer that could not be read.
 
 ## Proof
 
-`tests/upstream/record.sh` plays two scenarios and writes `expected/`:
-`links.mjs` between two servers through a recording proxy, and
-`accepting.mjs`, the 99 requests of `requests.json` to one. With `--against <linking> <linked>`
-(`talia` or `upstream`) it plays the same and compares. All pairings give
-the same answers and the same bytes on the wire. The tests in `it/` play both
-scenarios without Node; `strangers.rs` has what must not leak.
+`tests/upstream/record.sh` plays five scenarios and writes `expected/`:
+
+- `links.mjs`: two servers link, list and unlink, through a recording proxy;
+- `accepting.mjs`: the requests of `requests.json` to one server;
+- `threads.mjs`: a thread of the other side is read, compared with what its owner sees;
+- `delegating.mjs`: the scripted agent calls the tools: links, projects, a task and its
+  result, a follow-up, a question, a cancel, a result after the linking side was down, a launch;
+- `asking.mjs`: the agent asks for a link, and the user answers the card in every way.
+
+With `--against <linking> <linked>` (`talia` or `upstream`) it plays the same and compares.
+All pairings give the same answers. The tests in `it/` play the first two without Node.
+`record-tasks.sh` runs upstream's own services for tasks over a link on some 70 cases
+(`expected/tasks.json`), which `it/tasks.rs` compares, commands and calls. `it/strangers.rs`
+has what must not leak. The browser walk ("another machine linked") links, lists and
+forgets a machine on the environments page.
 
 ## Missing or different
 
 - Agents from outside (Codex, Claude on another machine) cannot sign in:
   registration refuses any software id but a link's. `/oauth/mcp/authorize`,
   `/approval` and `/.well-known/oauth-*` are not there.
-- `/mcp` refuses a link's token still, so a linked agent can do nothing here.
+- Handing a thread over to another machine and adopting one (`threadHandoff.*`).
+- A thread launched there does not join its launcher's group.
+- A launch here for a link that names no workspace follows the settings but not `t3.json`.
+  No fallback model when the account is used up; `workflowRun` is not kept.
+- An answer of the other side is checked for its rough shape only.
+- When several follow-ups share one answer and its wake is interrupted, no other one takes it over.
 - `PeerLinkError` has no `cause`. Field errors in a registration are not spelled out.
 - No HTTP proxy, and names are looked up without upstream's own worker.
 - Upstream's `fetch` refuses some ports (1, 22, 25, ...) before connecting; talia tries them.
