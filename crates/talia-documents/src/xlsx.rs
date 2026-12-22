@@ -466,17 +466,27 @@ pub(crate) fn read(package: &mut Package<'_>, out: &mut Writer) -> Flow {
             "1900"
         },
     };
-    for sheet in workbook.all(ROOT, &["sheet"], &[])? {
+    let sheets: Vec<(String, Option<String>)> = workbook
+        .all(ROOT, &["sheet"], &[])?
+        .into_iter()
+        .map(|sheet| {
+            let name = match workbook.attr(sheet, "name") {
+                None => "undefined".to_owned(),
+                Some(name) => single_line(&decode_xstring(name)),
+            };
+            let id = workbook
+                .attr(sheet, "r:id")
+                .or_else(|| workbook.attr(sheet, "id"));
+            (name, id.map(str::to_owned))
+        })
+        .collect();
+    // Not kept beside the tree of each sheet.
+    drop(workbook);
+    for (name, id) in sheets {
         // A sheet whose part is missing costs no output and reads nothing.
         package.cancel.check()?;
-        let name = match workbook.attr(sheet, "name") {
-            None => "undefined".to_owned(),
-            Some(name) => single_line(&decode_xstring(name)),
-        };
         out.push(Part::Text(format!("\n## Sheet: {name}\n").into()))?;
-        let id = workbook
-            .attr(sheet, "r:id")
-            .or_else(|| workbook.attr(sheet, "id"));
+        let id = id.as_deref();
         let Some(target) = Relationship::target_of(&relations, id) else {
             package.skip(&format!("sheet relationship {name}"));
             continue;
