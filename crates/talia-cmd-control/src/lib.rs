@@ -1,7 +1,7 @@
 //! Stop and answers: `thread.stop` (`16957-17091`), `run.interrupt` (`Orchestrator.ts:16265-16746`, and the
-//! delegation part of its `case`, `19031-19049`), what the server sends itself
-//! once it has asked an agent to stop (`15949-16145`), and the commands on
-//! runtime requests (`13506-14076`).
+//! delegation part of its `case`, `19031-19049`), `subagent.stop`
+//! (`16146-16263`), what the server sends itself once it has asked an agent to
+//! stop (`15949-16145`), and the commands on runtime requests (`13506-14076`).
 //!
 //! See `docs/design/as-built/talia-cmd-control.md`.
 
@@ -23,6 +23,7 @@ mod interrupt;
 mod respond;
 mod settle;
 mod stopped;
+mod subagent;
 mod support;
 mod thread_stop;
 
@@ -80,6 +81,7 @@ impl CommandHandler for Control {
                 ClientCommand::RunInterrupt(interrupt) => {
                     self.interrupt(cx, command, interrupt, false).await
                 }
+                ClientCommand::SubagentStop(sent) => subagent::stop(cx, command, sent).await,
                 ClientCommand::ThreadStop(sent) => {
                     thread_stop::stop(services, cx, command, sent).await
                 }
@@ -156,6 +158,7 @@ impl Feature for CmdControl {
         let control = Arc::new(Control::new(services));
         for kind in [
             "run.interrupt",
+            "subagent.stop",
             "thread.stop",
             "thread.background-work.settle",
             "thread.interrupt.unresponsive",

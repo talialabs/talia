@@ -1,0 +1,307 @@
+//! The panel at the right of a thread: the tabs, and under them what the one that is shown holds.
+//! Another kind of tab needs an arm in [`body`] and, to be opened from "+", a row in [`launcher`].
+
+use rune::{Cursor, Drag, El, Icon, Key, KeyEvent, Phase, Tx, col, el, icon, row, text};
+
+use crate::app::right::{SHARE, Surface};
+use crate::app::{App, Main};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::{diff_panel, icons, sidebar};
+
+/// The space between the thread and the panel, which drags, and at the window's edge.
+const GAP: f32 = 8.0;
+/// The narrowest a column is dragged to, where the window has room for two of them
+/// (`LAYOUT_READABLE_COLUMN_PX`).
+const READABLE: f32 = 420.0;
+
+/// The two columns together, in a window of this width.
+fn both(main: &Main, window: f32) -> f32 {
+    let side = if main.sidebar_hidden {
+        sidebar::RAIL
+    } else {
+        sidebar::WIDTH
+    };
+    (window - side - 2.0 * GAP).max(0.0)
+}
+
+/// The panel's width, in a window of this width.
+#[must_use]
+pub fn width(main: &Main, window: f32) -> f32 {
+    let both = both(main, window);
+    let least = READABLE.min(both / 2.0);
+    (both * main.right.share.unwrap_or(SHARE)).clamp(least, both - least)
+}
+
+/// The bar between the columns, which is dragged to size them.
+pub fn handle(main: &Main, window: f32) -> El {
+    let both = both(main, window);
+    let share = width(main, window) / both.max(1.0);
+    el().key("panel-resize")
+        .role("separator")
+        .label("Resize panel")
+        .w(GAP)
+        .h_full()
+        .cursor(Cursor::ResizeColumn)
+        .on_drag(move |app: &mut App, drag: &mut Drag, _: &mut Tx| {
+            if drag.phase == Phase::Down {
+                drag.data = share;
+                return;
+            }
+            if let Some(main) = app.main_mut() {
+                main.resize_panel(drag.data - drag.dx / both.max(1.0));
+            }
+        })
+}
+
+/// The column: its tabs and the panel. `wide` is the panel's [`width`].
+pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
+    let look = app.look(dark);
+    let (surfaces, shown) = main.panel_tabs().unwrap_or_default();
+    let listing = main.right.adding || shown.is_none();
+    let first = !listing && surfaces.first() == shown;
+    let tabs = surfaces
+        .iter()
+        .map(|surface| tab(look, surface, !listing && Some(surface) == shown));
+    let adds = el()
+        .key("add-surface")
+        .role("button")
+        .focusable(true)
+        .label("Add panel surface")
+        .expanded(listing)
+        .size(24.0, 24.0)
+        .mb(6.0)
+        .ml(8.0)
+        .radius(8.0)
+        .center()
+        .hover_fill(look.hover)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.right.adding = !main.right.adding;
+            }
+        })
+        .child(icon(&icons::PLUS, 14.0).color(look.muted));
+    let content = if listing {
+        launcher(look, main)
+    } else {
+        match shown {
+            Some(surface) => body(app, main, dark, surface, wide),
+            None => el(),
+        }
+    };
+    col()
+        .w(wide + GAP)
+        .h_full()
+        .pr(GAP)
+        .pb(GAP)
+        .child(
+            row()
+                .h(44.0)
+                .items_end()
+                .window_drag()
+                .children(tabs)
+                .child(adds),
+        )
+        .child(
+            col()
+                .key("right-panel")
+                .role("complementary")
+                .label("Panel")
+                .grow(1.0)
+                .min_h(0.0)
+                .corners([if first { 0.0 } else { 12.0 }, 12.0, 12.0, 12.0])
+                .fill(look.panel)
+                .clip_rounded(12.0)
+                .child(content),
+        )
+        .children(diff_menu(app, main, dark, listing, shown))
+}
+
+/// The lists of the Diff tab lie over the whole column.
+fn diff_menu(
+    app: &App,
+    main: &Main,
+    dark: bool,
+    listing: bool,
+    shown: Option<&Surface>,
+) -> Vec<El> {
+    if listing || shown != Some(&Surface::Diff) {
+        return Vec::new();
+    }
+    diff_panel::menu(app, main, dark)
+}
+
+fn sign(surface: &Surface) -> &'static Icon {
+    match surface {
+        Surface::Diff => &icons::DIFF,
+        Surface::Terminal(_) => &icons::TERMINAL,
+        Surface::File(_) => &icons::FILE,
+        Surface::PullRequest { .. } => &icons::BRANCH,
+    }
+}
+
+/// A tab. Its sign gives way to a cross under the pointer, as in the web app.
+fn tab(look: &Look, surface: &Surface, shown: bool) -> El {
+    let title = surface.title();
+    let (show, close) = (surface.id(), surface.id());
+    let cross = el()
+        .key("close")
+        .role("button")
+        .focusable(true)
+        .label(format!("Close {title}"))
+        .absolute(0.0, 0.0)
+        .size(14.0, 14.0)
+        .radius(4.0)
+        .center()
+        .group_opacity(0.0, 1.0)
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.close_surface(&close);
+            }
+        })
+        .child(icon(&icons::CLOSE, 12.0).color(look.muted));
+    let tab = row()
+        .key(format!("tab:{}", surface.id()))
+        .role("tab")
+        .focusable(true)
+        .label(title.clone())
+        .a11y_selected(shown)
+        .hover_group()
+        .h(36.0)
+        .max_w(220.0)
+        .px(12.0)
+        .gap(7.0)
+        .items_center()
+        .corners([9.0, 9.0, 0.0, 0.0])
+        .on_press(move |app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.show_surface(&show);
+            }
+        })
+        .child(
+            el().size(14.0, 14.0)
+                .child(
+                    el().absolute(0.0, 0.0)
+                        .size(14.0, 14.0)
+                        .center()
+                        .group_opacity(1.0, 0.0)
+                        .child(icon(sign(surface), 14.0).color(look.muted)),
+                )
+                .child(cross),
+        )
+        .child(
+            text(title)
+                .font(SMALL_MEDIUM)
+                .color(if shown { look.text } else { look.muted })
+                .truncate(),
+        );
+    if shown { tab.fill(look.panel) } else { tab }
+}
+
+/// What the tab that is shown holds.
+fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El {
+    let look = app.look(dark);
+    match surface {
+        Surface::Diff => diff_panel::view(app, main, dark, wide),
+        Surface::Terminal(_) | Surface::File(_) | Surface::PullRequest { .. } => col()
+            .grow(1.0)
+            .center()
+            .child(text(surface.title()).font(SMALL).color(look.muted)),
+    }
+}
+
+/// One thing that can be opened.
+struct Opens {
+    surface: Surface,
+    letter: &'static str,
+    /// Why it cannot be opened now.
+    unavailable: Option<&'static str>,
+}
+
+/// "Open a surface": what can be opened here.
+fn launcher(look: &Look, main: &Main) -> El {
+    let repository = main.view.changes.is_some();
+    let offered = [Opens {
+        surface: Surface::Diff,
+        letter: "D",
+        unavailable: (!repository).then_some("Available for Git repositories."),
+    }];
+    let rows = offered.into_iter().map(|one| {
+        let title = one.surface.title();
+        let line = row()
+            .key(format!("open:{}", one.surface.id()))
+            .role("button")
+            .label(title.clone())
+            .h(36.0)
+            .px(10.0)
+            .gap(10.0)
+            .radius(8.0)
+            .items_center()
+            .child(icon(sign(&one.surface), 16.0).color(look.muted))
+            .child(
+                text(title)
+                    .font(SMALL_MEDIUM)
+                    .color(if one.unavailable.is_some() {
+                        look.muted
+                    } else {
+                        look.text
+                    })
+                    .grow(1.0),
+            );
+        if let Some(why) = one.unavailable {
+            return line
+                .aria_disabled(true)
+                .child(text(why).font(TINY).color(look.muted));
+        }
+        line.focusable(true)
+            .hover_fill(look.hover)
+            .on_press(move |app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.open_surface(one.surface.clone());
+                }
+            })
+            .child(text(one.letter).font(TINY).color(look.muted))
+    });
+    col()
+        .grow(1.0)
+        .center()
+        .px(16.0)
+        .label("Open a surface")
+        .child(col().w_full().max_w(440.0).gap(2.0).children(rows))
+}
+
+/// The web app's `diff.toggle`, `rightPanel.toggle` and `rightPanel.close`.
+pub fn key(app: &mut App, event: &KeyEvent) -> bool {
+    let mods = event.mods;
+    if event.key == Key::Escape {
+        let open = app.main_mut().and_then(|main| main.changes.menu.take());
+        return open.is_some();
+    }
+    let Key::Text(typed) = &event.key else {
+        return false;
+    };
+    if !(mods.cmd || mods.ctrl) || mods.shift {
+        return false;
+    }
+    let Some(main) = app.main_mut() else {
+        return false;
+    };
+    match (typed.to_ascii_lowercase().as_str(), mods.alt) {
+        ("d", false) => {
+            if main.surface() == Some(&Surface::Diff) {
+                main.toggle_panel();
+            } else {
+                main.open_surface(Surface::Diff);
+            }
+        }
+        ("b", true) => main.toggle_panel(),
+        ("w", false) => {
+            let Some(id) = main.surface().map(Surface::id) else {
+                return false;
+            };
+            main.close_surface(&id);
+        }
+        _ => return false,
+    }
+    true
+}

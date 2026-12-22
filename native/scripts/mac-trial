@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Runs on a Mac: builds the app and does all of a trial that needs no person.
+#   native/scripts/mac-trial <folder for the results> [session.json]
+# With a session (native/looks/serve.mjs writes one) the app also runs in a window with that server.
+# It opens windows for two minutes in all, types and clicks nothing, and reads no other app. HOME of
+# the app is a temporary folder, so an app that is in use there keeps its session.
+set -uo pipefail
+[ "$(uname)" = Darwin ] || { echo "this is for a Mac"; exit 2; }
+mkdir -p "$1" && out=$(cd "$1" && pwd)
+session=${2:-}
+[ -z "$session" ] || session=$(cd "$(dirname "$session")" && pwd)/$(basename "$session")
+cd "$(dirname "$0")/.."
+dir=$(mktemp -d)
+pid=
+trap '[ -z "$pid" ] || kill "$pid" 2>/dev/null; rm -rf "$dir"' EXIT
+failed=0
+step() { # step <name> <command...>: its output goes into a file, its result into the summary
+  local name=$1 from=$SECONDS; shift
+  if "$@" > "$out/$name.log" 2>&1; then echo "ok      $name ($((SECONDS - from)) s)"
+  else echo "FAILED  $name ($((SECONDS - from)) s): $out/$name.log"; failed=1; return 1; fi
+}
+
+{
+  sw_vers; sysctl -n hw.model hw.memsize machdep.cpu.brand_string
+  system_profiler SPDisplaysDataType | grep -E 'Resolution|Refresh|Main Display|Chipset'
+} > "$out/machine.txt" 2>&1
+
+export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4} MACOSX_DEPLOYMENT_TARGET=13.0
+step build cargo build --release --locked -p talia-native || exit 1
+program=target/release/talia-native
+step package scripts/mac-app "$program" "$out" || exit 1
+# The tests with a server need its programs, which are another build: TALIA_SERVER_PROGRAMS names
+# their folder. Without them these tests are left out, by a part of their names.
+step tests cargo test --release --locked -p talia-native-client --lib
+if [ -x "${TALIA_SERVER_PROGRAMS:-}/talia" ]; then
+  step window-tests cargo test --release --locked -p talia-native --test it -- --test-threads=3
+else
+  echo "left out: the tests with a server"
+  step window-tests cargo test --release --locked -p talia-native --test it -- --skip server:: --skip _real_ --skip day::
+fi
+step pictures sh -c '
+  mkdir -p "$2/pictures"
+  for scene in $("$1" --list-scenes | awk "{print \$1}"); do
+    [ "$scene" = live ] || "$1" --snap "$2/pictures/$scene.png" --scene "$scene" --settle --size 1360x860 --scale 2 || exit 1
+  done' sh "$PWD/$program" "$out"
+step measure scripts/measure "$out/talia.app/Contents/MacOS/talia-native"
+
+if [ -n "$session" ]; then
+  mkdir -p "$dir/Library/Application Support/talia desktop"
+  cp "$session" "$dir/Library/Application Support/talia desktop/session.json"
+  HOME=$dir TALIA_MEASURE=1 "$out/talia.app/Contents/MacOS/talia-native" > "$out/server.log" 2>&1 &
+  pid=$!
+  # At rest: after the start the app must draw nothing and use no processor.
+  sleep 20; before=$(ps -o time= -p "$pid"); sleep 30; after=$(ps -o time= -p "$pid")
+  if [ -n "$after" ]; then
+    {
+      ps -o rss= -p "$pid" | awk '{print "with a server: resident " $1 / 1024 " MB"}'
+      footprint "$pid" 2>/dev/null | grep -i 'footprint:' | head -1
+      echo "processor time after 20 s: $before, after 50 s:$after"
+    } | tee -a "$out/server.log"
+    echo "ok      server"
+  else echo "FAILED  server: the app ended, see $out/server.log"; failed=1; fi
+  kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; pid=
+fi
+exit $failed

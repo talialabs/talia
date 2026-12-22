@@ -3,6 +3,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use talia_server::TraceLines;
 use talia_server::logfile::LogFile;
 use talia_server::login_path;
 use talia_server::options::{Command, Options, Surroundings, USAGE, parse};
@@ -22,7 +23,11 @@ const PANIC: &str = "panic";
 /// What the program writes to its log: to the terminal at `level`, and to
 /// `file` from info up, whatever the terminal shows. Finer levels would put
 /// whole requests of libraries into it.
-fn log(level: Level, file: Option<LogFile>) -> impl Subscriber + Send + Sync {
+fn log(
+    level: Level,
+    file: Option<LogFile>,
+    trace: Option<TraceLines>,
+) -> impl Subscriber + Send + Sync {
     let filter = EnvFilter::builder()
         .with_default_directive(level.into())
         .from_env_lossy();
@@ -36,7 +41,8 @@ fn log(level: Level, file: Option<LogFile>) -> impl Subscriber + Send + Sync {
             .with_ansi(false)
             .with_filter(LevelFilter::INFO)
     });
-    registry().with(terminal).with(file)
+    let trace = trace.map(|trace| trace.with_filter(LevelFilter::INFO));
+    registry().with(terminal).with(file).with(trace)
 }
 
 /// Starts the log, with the file in `state_dir` if it can be had.
@@ -46,7 +52,7 @@ fn start_log(options: &Options, version: &str) {
         Ok(file) => (Some(file), None),
         Err(error) => (None, Some(error)),
     };
-    log(options.log_level, file).init();
+    log(options.log_level, file, Some(options.recorder.layer())).init();
     if let Some(error) = failed {
         tracing::warn!(%error, "there is no log file, only this terminal");
     }
@@ -73,8 +79,18 @@ fn main() -> ExitCode {
         }
         _ => {}
     }
+    // `talia thread …` and the like talk to a running server and are over.
+    if let Some(words) = std::env::args_os()
+        .skip(1)
+        .map(|word| word.into_string().ok())
+        .collect::<Option<Vec<_>>>()
+        && talia_cli::claims(&words)
+    {
+        return talia_server::commands::run(&words);
+    }
     // Before anything else reads the environment.
-    if let Err(error) = tracing::subscriber::with_default(log(Level::INFO, None), leave_agent) {
+    if let Err(error) = tracing::subscriber::with_default(log(Level::INFO, None, None), leave_agent)
+    {
         eprintln!(
             "Could not start again outside the T3 Code agent whose shell this is: {error}. \
              Start talia from a terminal of your own."
@@ -124,7 +140,8 @@ fn main() -> ExitCode {
     talia_memory::give_back_freed();
     // Before anything looks for a program: the program runs again with what the
     // login shell adds to `PATH`.
-    let read = tracing::subscriber::with_default(log(options.log_level, None), login_path::take_up);
+    let read =
+        tracing::subscriber::with_default(log(options.log_level, None, None), login_path::take_up);
     start_log(&options, &version);
     if let Err(error) = read {
         tracing::warn!(%error, "the login shell's PATH was not taken up");

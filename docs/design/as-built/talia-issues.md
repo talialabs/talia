@@ -1,6 +1,7 @@
 # talia-issues
 
-Issues on GitHub, GitLab, Forgejo and Gitea, Linear and Jira, and the threads that work on them.
+Issues on GitHub, GitLab, Forgejo and Gitea, Azure DevOps, Linear and Jira, and the threads that
+work on them.
 
 ## What exists
 
@@ -24,13 +25,23 @@ Issues on GitHub, GitLab, Forgejo and Gitea, Linear and Jira, and the threads th
 - Forgejo and Gitea (`forgejo/`), over the accounts of their pull requests (`talia-pull-requests`'
   `ForgejoCli`: `gt`, or `fj`'s stored token), so no keys here either. It creates issues, comments,
   changes title, body, labels and assignees, closes, reopens and reacts.
+- Azure DevOps work items (`azure/`), over `az` with `az`'s own login, so no keys here: the
+  organization is named on every call and no checkout is asked (`--detect false`). A scope is
+  `organization/project`, out of the remote's `organization/project/_git/repository`. A listing is a
+  WIQL query paged by date and id; a request body goes through a temporary file and a text that
+  starts with `@` through stdin, as `az` would otherwise read the file it names. Which states are
+  closed is kept 10 minutes, and a refresh reads it anew. It creates work items, comments, changes
+  title, description, tags and assignee, sets a state and reacts to comments.
 - Announced capabilities: `issues`, `issueLinkedThreads`, `issueTrackerAccounts`.
 
 Proof: `tests/upstream/record.sh` runs upstream's services on invented replies and records what they
 asked GitHub, Linear and Jira and ran `glab` with and what they answered, and what upstream's decider says to the link
 commands; `cargo test` replays all of it. The walk has `the issues page`, `the issues of GitLab` and
 `the issue trackers` (Linear: a refused key, connect, bind, list, open, comment, disconnect).
-Forgejo is replayed through a scripted `gt` (`upstream/forgejo.mjs`) and has no walk step.
+Forgejo is replayed through a scripted `gt` (`upstream/forgejo.mjs`) and Azure DevOps through a
+scripted `az` (`upstream/azure.mjs`); Azure has no walk step, and upstream's scenario
+`issues-refresh-reads-new-azure-state` drives the Azure list. The walk's `the issues of Forgejo`
+runs a scripted `gt` (`upstream/page-forgejo.mjs`): list, open, comment.
 
 `service/agent.rs` is what only the agents' tools ask (`projectScope`, `resolveUrl`, `linkMetadata`),
 offered with the `issues.*` calls as `talia_kernel::IssueActions`. `tests/upstream/agent.mjs` and
@@ -38,14 +49,10 @@ offered with the `issues.*` calls as `talia_kernel::IssueActions`. `tests/upstre
 
 ## Missing, against upstream
 
-- Azure DevOps, GitCafe and TanStack Source have their own tracker in their host's
-  package; a project there is listed as one whose issues cannot be browsed yet. Each would sit
-  beside `gitlab/`; `IssueTracker` already gets the project's checkout and can read several issues
-  at once.
-  - Azure DevOps: `az` alone, so no keys here. Upstream passes `--detect false`, sends request
-    bodies through a temporary file and text that starts with `@` on stdin, and caches which states
-    are closed for 10 minutes.
-  - GitCafe and TanStack Source read a stored login too (their `*Credentials.ts`).
+- GitCafe and TanStack Source have their own tracker in their host's package; a project there is
+  listed as one whose issues cannot be browsed yet. Each would sit beside `gitlab/`;
+  `IssueTracker` already gets the project's checkout and can read several issues at once. Both
+  read a stored login too (their `*Credentials.ts`).
 - For the agents' tools: an issue URL of a forge without a tracker here is not recognised, and a link
   reads the whole issue where upstream asks for its title alone (`getIssueLink`). Resolving a Linear
   or Jira URL follows `resolveUrl` but is not replayed against upstream.

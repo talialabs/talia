@@ -134,13 +134,19 @@ impl ServerLaunches for Launches {
     async fn launch_for_agent(&self, launch: AgentLaunch) -> Result<Value, AgentLaunchError> {
         let generated = launch.input.generate_title.flatten() == Some(true);
         let mut input = json!(launch.input);
+        if let Some(review) = launch.review_pull_request {
+            input["reviewPullRequest"] = review;
+        }
         // What the launch crate adds for an agent.
         if !generated {
             input["titleRenamed"] = json!(true);
         }
         input["createdBy"] = json!("agent");
         if !input["initialMessage"].is_null() {
-            input["initialMessage"]["senderThreadId"] = json!(launch.sender_thread_id);
+            // A caller outside a thread sends as none.
+            if let Some(sender) = &launch.sender_thread_id {
+                input["initialMessage"]["senderThreadId"] = json!(sender);
+            }
             if let Some(schema) = &launch.output_schema {
                 input["initialMessage"]["outputSchema"] = schema.clone();
             }
@@ -651,6 +657,30 @@ async fn groups_and_created_threads_are_upstreams() {
 }
 
 #[tokio::test]
+async fn a_new_thread_passes_over_an_account_that_is_used_up() {
+    // What a client outside a thread starts in the projects `one`, `two` and
+    // `scratch`, while `claudeAgent`, the server's default, has nothing left.
+    let cases = [
+        // The fallback takes it, but not over a project's own default with
+        // room, nor where the project has the fallback's provider off.
+        (
+            "wire/thread-starts.json",
+            ["codex", "claude_work", "claudeAgent"],
+        ),
+        // Nor when the fallback is used up too. A project's default that is
+        // hidden, or on a provider it has off, counts as none.
+        ("wire/thread-starts-shut.json", ["claudeAgent"; 3]),
+    ];
+    for (name, on) in cases {
+        let recorded = fixture(name);
+        let calls = recorded["calls"].as_array().unwrap().iter();
+        let started = calls.map(|call| &call["launched"][0]["modelSelection"]["instanceId"]);
+        assert_eq!(started.collect::<Vec<_>>(), on, "{name}");
+        replay(name, recorded["settings"].clone()).await;
+    }
+}
+
+#[tokio::test]
 async fn a_wait_on_the_callers_own_task_says_what_upstream_says() {
     replay("wire/thread-waits.json", json!({})).await;
 }
@@ -660,6 +690,11 @@ async fn what_stands_before_another_provider_is_upstreams() {
     for name in ["narrow", "refusals"] {
         replay(&format!("wire/configure-{name}.json"), json!({})).await;
     }
+}
+
+#[tokio::test]
+async fn a_thread_that_reviews_a_pull_request_is_started_as_upstream_does() {
+    replay("wire/launch-review.json", json!({})).await;
 }
 
 #[tokio::test]

@@ -1825,6 +1825,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "qrcodegen"
+version = "1.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4339fc7a1021c9c1621d87f5e3505f2805c8c105420ba2f2a4df86814590c142"
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2538,6 +2544,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
  "tracing",
  "url",
 ]
@@ -2689,6 +2696,35 @@ dependencies = [
  "talia-timeline",
  "tempfile",
  "thiserror 2.0.21",
+ "unicode-segmentation",
+ "url",
+]
+
+[[package]]
+name = "talia-cli"
+version = "0.0.0"
+dependencies = [
+ "axum",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "qrcodegen",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-auth",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-prims",
+ "talia-store",
+ "talia-vcs",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower-service",
  "unicode-segmentation",
  "url",
 ]
@@ -2946,6 +2982,7 @@ dependencies = [
  "hyper-rustls",
  "hyper-util",
  "regex",
+ "regress",
  "rustix",
  "rustls",
  "serde",
@@ -3220,6 +3257,7 @@ name = "talia-host"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "futures-util",
  "jsonc-parser",
  "regex",
  "rustix",
@@ -3227,15 +3265,19 @@ dependencies = [
  "serde_json",
  "talia-app",
  "talia-claude",
+ "talia-claude-cli",
+ "talia-codex-client",
  "talia-contracts",
  "talia-contracts-rpc",
  "talia-json",
  "talia-kernel",
+ "talia-model",
  "talia-prims",
  "talia-providers",
  "talia-store",
  "tempfile",
  "tokio",
+ "tokio-util",
  "toml",
  "tracing",
 ]
@@ -3732,6 +3774,7 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "talia-store",
+ "talia-web",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -4103,6 +4146,7 @@ dependencies = [
  "talia-checkpoints",
  "talia-claude",
  "talia-claude-cli",
+ "talia-cli",
  "talia-cmd-control",
  "talia-cmd-delegation",
  "talia-cmd-fork",
@@ -4356,6 +4400,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-source-rules"
+version = "0.0.0"
+
+[[package]]
 name = "talia-speech"
 version = "0.0.0"
 dependencies = [
@@ -4605,6 +4653,7 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "talia-rules",
+ "talia-vcs",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
@@ -4639,6 +4688,7 @@ dependencies = [
  "talia-kernel",
  "talia-prims",
  "talia-rules",
+ "talia-settings",
  "tempfile",
  "tokio",
  "tracing",
@@ -4752,6 +4802,7 @@ dependencies = [
  "subtle",
  "talia-app",
  "talia-auth",
+ "talia-contracts",
  "talia-contracts-rpc",
  "talia-fold",
  "talia-json",

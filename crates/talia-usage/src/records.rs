@@ -75,7 +75,7 @@ pub(crate) enum Speed {
 }
 
 /// Whose transcripts these are.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) enum Provider {
     Claude,
     Codex,
@@ -111,6 +111,13 @@ impl Provider {
             Self::OpenCode => 5,
             Self::Antigravity => 6,
         }
+    }
+
+    /// The agent of that name, of those that keep transcripts.
+    pub(crate) fn of_transcripts(name: &str) -> Option<Self> {
+        [Self::Claude, Self::Codex, Self::Pi, Self::Grok, Self::Muse]
+            .into_iter()
+            .find(|provider| provider.name() == name)
     }
 
     /// The only file name its transcripts have, where they have one.

@@ -1,4 +1,287 @@
 //! What is done with a thread's messages and runs: the state, and what changes it.
 
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use rune::Pixels;
+use rune::image::ImageLimits;
+use talia_native_client::attached::{Decoded, File, Source};
+use talia_native_client::retry::{self, Failed};
+use talia_native_client::thread::Kind;
+use talia_native_client::{Call, NOT_REACHED, Refusal, attached, commands};
+
+use super::Main;
+
+/// Twice the points a picture takes in the conversation at most.
+const SMALL: (u32, u32) = (1200, 768);
+/// Of a picture opened over the window.
+const LARGE: u32 = 2400;
+
+/// A picture of a sent message.
+#[derive(Clone)]
+pub enum Loaded {
+    Loading,
+    Ready(Picture),
+    /// It cannot be got or read.
+    Gone,
+}
+
+#[derive(Clone)]
+pub struct Picture {
+    pub pixels: Pixels,
+    /// Its own width and height.
+    pub natural: (f32, f32),
+    file: Arc<[u8]>,
+}
+
+/// The picture that is open over the window.
+struct Preview {
+    id: String,
+    name: String,
+    /// The small one until the large one is made.
+    picture: Picture,
+}
+
+impl Picture {
+    fn of(file: Arc<[u8]>, decoded: Decoded) -> Self {
+        let (width, height) = decoded.natural;
+        #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
+        let natural = (width.max(1) as f32, height.max(1) as f32);
+        let (width, height) = decoded.size;
+        Self {
+            pixels: Pixels::from_rgba(width, height, decoded.rgba),
+            natural,
+            file,
+        }
+    }
+}
+
+fn small(file: &[u8]) -> Option<Decoded> {
+    decode(file, SMALL.0, SMALL.1)
+}
+
+fn large(file: &[u8]) -> Option<Decoded> {
+    decode(file, LARGE, LARGE)
+}
+
+fn decode(file: &[u8], width: u32, height: u32) -> Option<Decoded> {
+    let limits = ImageLimits::default();
+    let info = rune::image::probe_raster(file, limits).ok()?;
+    let [own_width, own_height] = info.upright_size.unwrap_or(info.encoded_size);
+    let (width, height, rgba) =
+        rune::image::raster_rgba_contain(file, width, height, limits).ok()?;
+    Some(Decoded {
+        natural: (own_width, own_height),
+        size: (width, height),
+        rgba,
+    })
+}
+
 #[derive(Default)]
-pub struct State {}
+pub struct State {
+    /// Failures put away, by thread and words.
+    dismissed: HashSet<(String, String)>,
+    /// The run that was sent again. It stays so until the server says how it goes on, so that a
+    /// slow one gives no second press.
+    retrying: Option<String>,
+    /// By attachment.
+    pictures: HashMap<String, Loaded>,
+    /// Counts what came, so that rows are drawn again.
+    arrived: u64,
+    preview: Option<Preview>,
+    /// The thread whose pictures are kept.
+    pictures_of: Option<String>,
+}
+
+/// The strip over the message field that says why the last run failed.
+#[derive(Debug)]
+pub struct Failure {
+    pub words: String,
+    /// What a retry would send, if the failed run can be run again.
+    pub retry: Option<Failed>,
+    pub retrying: bool,
+}
+
+impl Main {
+    #[must_use]
+    pub fn failure(&self) -> Option<Failure> {
+        let row = self.thread_row()?;
+        let error = row.error.as_ref()?;
+        let put_away = (row.id.clone(), error.clone());
+        if self.conversation.dismissed.contains(&put_away) {
+            return None;
+        }
+        // Another thread's rows are on screen for a moment after a switch.
+        let thread = self.thread().filter(|thread| thread.id == row.id);
+        let retry = thread.and_then(retry::failed);
+        let under_way = self.conversation.retrying.as_ref();
+        Some(Failure {
+            words: retry::readable(error),
+            retrying: under_way.is_some_and(|run| retry.as_ref().is_some_and(|it| it.run == *run)),
+            retry,
+        })
+    }
+
+    /// Sends the failed run's message again, with the model and access the field stands at.
+    pub fn retry_failed(&mut self) {
+        let Some(failure) = self.failure().filter(|failure| !failure.retrying) else {
+            return;
+        };
+        let (Some(failed), Some(row)) = (failure.retry, self.thread_row().cloned()) else {
+            return;
+        };
+        let (model, access) = self.field.changes(Some(&row));
+        if let Some(access) = access {
+            let id = self.new_id("command");
+            let set = commands::access(&id, &row.id, access);
+            self.call(Call::command(set), |main, answer| {
+                if let Err(refusal) = answer {
+                    main.notice = Some(refusal.text);
+                }
+            });
+        }
+        let id = self.new_id("command");
+        let message = retry::payload(&id, &row.id, &failed, model.as_ref());
+        self.notice = None;
+        self.conversation.retrying = Some(failed.run);
+        self.call(Call::command(message), |main, answer| {
+            if let Err(refusal) = answer {
+                main.conversation.retrying = None;
+                main.notice = Some(format!("Not sent. {}", refusal.text));
+            }
+        });
+    }
+
+    #[must_use]
+    pub fn sent_pictures(&self) -> &HashMap<String, Loaded> {
+        &self.conversation.pictures
+    }
+
+    #[must_use]
+    pub fn pictures_arrived(&self) -> u64 {
+        self.conversation.arrived
+    }
+
+    /// Gets the pictures of the open thread's messages that are not here yet.
+    pub(super) fn load_pictures(&mut self) {
+        let Some(thread) = self.view.thread.as_deref() else {
+            return;
+        };
+        // Those of the thread before are forgotten: they are large.
+        if self.conversation.pictures_of.as_ref() != Some(&thread.id) {
+            self.conversation.pictures_of = Some(thread.id.clone());
+            self.conversation.pictures.clear();
+            self.conversation.preview = None;
+        }
+        let wanted: Vec<String> = { thread.items.iter() }
+            .filter_map(|item| match &item.kind {
+                Kind::User { attachments, .. } => Some(attached::attached(attachments)),
+                _ => None,
+            })
+            .flatten()
+            .filter(|one| one.picture && !self.conversation.pictures.contains_key(&one.id))
+            .map(|one| one.id)
+            .collect();
+        for id in wanted {
+            self.load_picture(id);
+        }
+    }
+
+    fn load_picture(&mut self, id: String) {
+        self.conversation
+            .pictures
+            .insert(id.clone(), Loaded::Loading);
+        self.call(attached::ask(&id), move |main, answer| match answer {
+            Ok(value) => match attached::address(&value) {
+                Some(path) => {
+                    let source = Source::Path(path.to_owned());
+                    main.get_file(source, small, move |main, file| match file {
+                        Ok(file) => main.keep_picture(&id, Some(file)),
+                        Err(refusal) => main.without_picture(&id, &refusal),
+                    });
+                }
+                None => main.keep_picture(&id, None),
+            },
+            Err(refusal) => main.without_picture(&id, &refusal),
+        });
+    }
+
+    /// Only the server's "no" is for good; after anything else it is asked again.
+    fn without_picture(&mut self, id: &str, refusal: &Refusal) {
+        if refusal.tag == NOT_REACHED {
+            self.conversation.pictures.remove(id);
+        } else {
+            self.keep_picture(id, None);
+        }
+    }
+
+    /// What came for a picture that was asked for: its file with its pixels, or nothing.
+    fn keep_picture(&mut self, id: &str, file: Option<File>) {
+        // Another thread is open now.
+        let Some(slot) = self.conversation.pictures.get_mut(id) else {
+            return;
+        };
+        let picture = file.and_then(|file| Some(Picture::of(file.bytes, file.decoded?)));
+        *slot = picture.map_or(Loaded::Gone, Loaded::Ready);
+        self.conversation.arrived += 1;
+    }
+
+    /// [`Main::keep_picture`] for a picture of a scene, which has no server.
+    pub fn keep_picture_file(&mut self, id: &str, bytes: Vec<u8>) {
+        let decoded = small(&bytes);
+        let bytes = bytes.into();
+        self.keep_picture(id, Some(File { bytes, decoded }));
+    }
+
+    pub fn preview_picture(&mut self, id: &str) {
+        let Some(Loaded::Ready(picture)) = self.conversation.pictures.get(id) else {
+            return;
+        };
+        let picture = picture.clone();
+        let file = Source::File(Arc::clone(&picture.file));
+        let name = self.thread().and_then(|thread| {
+            { thread.items.iter() }.find_map(|item| match &item.kind {
+                Kind::User { attachments, .. } => attached::attached(attachments)
+                    .into_iter()
+                    .find(|one| one.id == id)
+                    .map(|one| one.name),
+                _ => None,
+            })
+        });
+        let name = name.unwrap_or_default();
+        let id = id.to_owned();
+        self.conversation.preview = Some(Preview {
+            id: id.clone(),
+            name,
+            picture,
+        });
+        self.get_file(file, large, move |main, file| {
+            let preview = main.conversation.preview.as_mut();
+            if let Some(preview) = preview.filter(|preview| preview.id == id)
+                && let Ok(File {
+                    bytes,
+                    decoded: Some(decoded),
+                }) = file
+            {
+                preview.picture = Picture::of(bytes, decoded);
+            }
+        });
+    }
+
+    #[must_use]
+    pub fn previewed(&self) -> Option<(&str, &Picture)> {
+        let preview = self.conversation.preview.as_ref();
+        preview.map(|preview| (preview.name.as_str(), &preview.picture))
+    }
+
+    pub fn close_preview(&mut self) {
+        self.conversation.preview = None;
+    }
+
+    pub fn dismiss_failure(&mut self) {
+        let row = self.thread_row();
+        if let Some((thread, Some(error))) = row.map(|row| (row.id.clone(), row.error.clone())) {
+            self.conversation.dismissed.insert((thread, error));
+        }
+    }
+}

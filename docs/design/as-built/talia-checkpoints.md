@@ -32,9 +32,31 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
   checkpoints go last. Only the last attempt tells the client.
   With files it first reserves the folder (`FolderLeases::undo` of the kernel,
   `talia-vcs`) until everything is recorded: no turn starts in it, above it or
-  below it, so nobody comes to it after `Isolation` looked.
+  below it, so nobody comes to it after `Isolation` looked. A rewind of the
+  conversation alone reserves only the folder itself.
 - `Isolation` (`isolation.rs`): files go back only in a worktree where no other
   thread works. Side chats that only answered and tasks that ended do not count.
+
+What an undo cannot lose, stricter than upstream (`restore.rs`, `rollback.rs`,
+`talia-git/src/checkpoints/restore.rs`; `tests/it/restore.rs`):
+
+- Before each attempt the folder is saved as `pre-rewind`, and put back from
+  there when the attempt fails or is cancelled. If a `pre-rewind` is there
+  already, an earlier undo could not put it back or the server ended; it stays,
+  and this attempt saves to `pre-rewind-2` and so on. Upstream puts the old one
+  back and deletes it, with everything since. The log names a snapshot that
+  stayed, for finding it by hand. All go when an undo succeeds, as upstream.
+- When putting back fails too, the undo is not tried again: another try would take
+  the half restored folder for the person's work. The person is told the ref that
+  has it. Not when nothing changed at all, as with a locked index.
+- A submodule that fails makes the undo fail, and all of it is put back. Upstream
+  says nothing and deletes the snapshot. `GitDriver::save_files` says which
+  submodules it saved, also those that only the checkpoint has (a turn deleted
+  `.gitmodules`); another one is not touched, and the undo fails. The user's
+  `submodule.recurse` is off for these commands.
+- The files go back in a task of its own, which keeps the folder reserved. The
+  engine drops an effect 5 s after its thread was deleted, and git can take
+  longer. A stopping server waits up to 10 s for it.
 
 What goes wrong with git is a checkpoint with the status `error` or `missing`,
 not a failed effect: the effect fails only when its run is missing or not over,

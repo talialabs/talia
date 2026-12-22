@@ -105,7 +105,10 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                 };
                 let next = main.rows.get(index + 1).map(|next| &next.row);
                 let tight = next.is_some_and(|next| match next {
-                    Row::Item(item) => rows::is_step(item),
+                    // An approval's card brings its own room.
+                    Row::Item(item) => {
+                        rows::is_step(item) || matches!(item.kind, Kind::Approval(_))
+                    }
                     Row::Group { .. } | Row::Live { .. } => true,
                     _ => false,
                 });
@@ -116,13 +119,13 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                     aside: &entry.aside,
                     root: main.thread_row().map(|row| &*row.root),
                     tight,
+                    pictures: main.sent_pictures(),
                 };
                 // The row of a running turn counts seconds.
                 let now = matches!(entry.row, Row::Working { paused: None, .. })
                     .then_some(app.now / 1_000);
-                memo(entry.row.key(), (entry.version, dark, now, tight), || {
-                    rows::view(&entry.row, &shown)
-                })
+                let deps = (entry.version, dark, now, tight, main.pictures_arrived());
+                memo(entry.row.key(), deps, || rows::view(&entry.row, &shown))
             },
         )
         .virtual_rows_version(main.revision)
@@ -153,7 +156,12 @@ fn estimate(row: &Row) -> f32 {
         Row::Member(_) => 28.0,
         Row::Group { .. } => 32.0,
         Row::Item(item) => match &item.kind {
-            Kind::User { text, .. } => lines(text, 75) * 22.0 + 68.0,
+            Kind::User {
+                text, attachments, ..
+            } => {
+                let media = if attachments.is_empty() { 0.0 } else { 200.0 };
+                lines(text, 75) * 22.0 + 68.0 + media
+            }
             Kind::Assistant { text, .. } | Kind::Plan { text, .. } => lines(text, 95) * 26.0 + 12.0,
             _ => 32.0,
         },
