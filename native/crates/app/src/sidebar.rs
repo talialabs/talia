@@ -711,14 +711,22 @@ fn connection(look: &Look, state: &Connection) -> El {
         Connection::Connected { .. } => el(),
         Connection::Connecting { failures: 0 } => line("Connecting…", "", None),
         Connection::Connecting { .. } => line("Reconnecting…", "", None),
+        // Waiting may never end: a server that moved, or a certificate that stays wrong.
         Connection::Waiting { reason, .. } => line(
             "Not connected",
             reason,
-            Some(button(look, "retry", "Try now", |app, _| {
-                if let Some(main) = app.main_mut() {
-                    main.act(talia_native_client::Action::RetryNow);
-                }
-            })),
+            Some(
+                row()
+                    .gap(6.0)
+                    .child(button(look, "retry", "Try now", |app, _| {
+                        if let Some(main) = app.main_mut() {
+                            main.act(talia_native_client::Action::RetryNow);
+                        }
+                    }))
+                    .child(button(look, "pair-again", "Pair again", |app, _| {
+                        app.pair_again();
+                    })),
+            ),
         ),
         Connection::Blocked { reason, pair_again } => line(
             "Not connected",

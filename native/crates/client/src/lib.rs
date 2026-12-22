@@ -39,6 +39,7 @@ pub mod threads;
 pub mod time;
 pub mod timeline;
 pub mod titles;
+pub mod transport;
 pub mod turns;
 pub mod vcs;
 pub mod wire;
@@ -50,3 +51,4 @@ pub use client::{
 pub use pairing::Pairing;
 pub use rpc::Refusal;
 pub use store::{Session, Store};
+pub use transport::Trust;
