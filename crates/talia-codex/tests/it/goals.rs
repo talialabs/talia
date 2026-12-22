@@ -3,9 +3,11 @@
 
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_contracts::{OrchestrationV2ProviderGoalStatus as GoalStatus, ServerSettings};
-use talia_kernel::SettingsReader;
+use talia_kernel::{ReadError, Reads, RecordFilter, SettingsReader};
+use talia_model::*;
 use talia_provider::*;
 
 use crate::codex::{from, policy, selection};
@@ -401,4 +403,89 @@ async fn codex_predicts_the_next_message_of_a_person() {
     completes(&mut play, "turn-1").await;
     // The next thing Codex is asked is the next turn.
     play.start("More.", "turn-2").await;
+}
+
+/// A thread with one task of another agent.
+struct Delegated(ThreadRecords);
+
+#[async_trait]
+impl Reads for Delegated {
+    async fn find_thread(&self, _: &ThreadId) -> Result<Option<Thread>, ReadError> {
+        unreachable!()
+    }
+    async fn thread_records(
+        &self,
+        _: &ThreadId,
+        _: &[RecordField],
+        _: RecordFilter,
+    ) -> Result<ThreadRecords, ReadError> {
+        Ok(self.0.clone())
+    }
+    async fn turn_item(&self, _: &ThreadId, _: &TurnItemId) -> Result<Option<TurnItem>, ReadError> {
+        unreachable!()
+    }
+    async fn threads_to_recover(&self) -> Result<Vec<ThreadId>, ReadError> {
+        unreachable!()
+    }
+    async fn recovery_records(&self, _: &ThreadId) -> Result<ThreadRecords, ReadError> {
+        unreachable!()
+    }
+}
+
+/// A thread whose run gave a task to another agent, which is in this state.
+async fn with_a_task(status: &str) -> Play {
+    const AT: &str = "1970-01-01T00:00:00.000Z";
+    let thread = Play::new().await.input("").app_thread;
+    let mut records = ThreadRecords::of(thread);
+    records.runs = vec![from(json!({
+        "id": "run", "threadId": "thread", "ordinal": 1, "providerInstanceId": "codex",
+        "modelSelection": selection(), "providerThreadId": null, "userMessageId": "message",
+        "rootNodeId": null, "activeAttemptId": null, "status": "running", "requestedAt": AT,
+        "startedAt": AT, "completedAt": null, "checkpointId": null, "contextHandoffId": null,
+    }))];
+    records.subagents = vec![from(json!({
+        "id": "task", "threadId": "thread", "runId": "run", "parentNodeId": "node",
+        "origin": "app_owned", "createdBy": "agent", "driver": "codex",
+        "providerInstanceId": "codex", "providerThreadId": null, "childThreadId": "child",
+        "nativeTaskRef": null, "prompt": "Look around", "title": null, "model": null,
+        "status": status, "result": null, "startedAt": AT, "completedAt": null, "updatedAt": AT,
+    }))];
+    Play::with(std::path::Path::new("/nowhere"), |host| {
+        host.reads = Some(Arc::new(Delegated(records)));
+        host.mcp = crate::managed::mcp();
+    })
+    .await
+}
+
+/// Codex's next turn could only say that the task still runs.
+#[tokio::test]
+async fn a_goal_waits_for_a_delegated_task() {
+    let mut play = with_a_task("running").await;
+    has_goal(&mut play).await;
+    is_now(&mut play, "active").await;
+    completes(&mut play, "turn-0").await;
+    // At once, not after the time Codex has to go on.
+    assert_eq!(sets(&mut play, "paused").await["status"], "paused");
+    assert_eq!(
+        play.ended().await,
+        [TerminalStatus::Completed { reason: None }]
+    );
+    assert_eq!(
+        shown(&mut play).await.last(),
+        Some(&(GoalStatus::Paused, true))
+    );
+}
+
+#[tokio::test]
+async fn a_goal_does_not_wait_for_a_task_that_is_done() {
+    let mut play = with_a_task("completed").await;
+    has_goal(&mut play).await;
+    is_now(&mut play, "active").await;
+    completes(&mut play, "turn-0").await;
+    goes_on(&mut play, "turn-1").await;
+    assert_eq!(play.ended().await, []);
+    assert_eq!(
+        shown(&mut play).await.last(),
+        Some(&(GoalStatus::Active, false))
+    );
 }

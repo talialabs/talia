@@ -197,3 +197,15 @@ async fn a_subagent_asks_the_person_who_wrote_again_meanwhile() {
     assert_eq!(answer["id"], 7);
     assert_eq!(answer["result"], json!({ "decision": "accept" }));
 }
+
+/// So the server does not end a silent command after four hours, and says so on
+/// the thread when one dies with the app-server.
+#[tokio::test]
+async fn a_command_that_goes_on_lives_as_long_as_the_app_server() {
+    let (mut play, _) = at_work(&[]).await;
+    runs_a_command(&mut play, "native", "root", "7").await;
+    play.ends("native", "root", "completed", Value::Null).await;
+    settle().await;
+    assert!(play.runtime.has_background_work(None).await);
+    assert!(play.runtime.features().background_tasks_end_with_process);
+}
