@@ -7,7 +7,7 @@ use crate::app::App;
 use crate::{ask, right_panel};
 
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if ask::key(app, event, tx) || right_panel::key(app, event) {
+    if ask::key(app, event, tx) || right_panel::key(app, event, tx) {
         return true;
     }
     let mods = event.mods;

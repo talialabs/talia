@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use rune::clipboard::{self, MemoryClipboard};
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::changes::{Phase, Scope};
@@ -379,4 +380,77 @@ fn the_diff_of_a_real_checkout_and_of_a_turn() {
     });
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// The row of the diff that shows this line, as a path.
+fn line_of(runtime: &Runtime<App>, words: &str) -> String {
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| {
+        let label = one.label.as_deref();
+        label.is_some_and(|label| label.ends_with(words))
+    });
+    found.unwrap_or_else(|| panic!("{words}")).path.clone()
+}
+
+fn copied(clipboard: &MemoryClipboard) -> Option<String> {
+    clipboard.text().map(|text| text.to_string())
+}
+
+#[test]
+fn selected_lines_are_copied_with_the_keys_and_the_menu() {
+    let mut runtime = scene("diff");
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    let first = line_of(&runtime, "const LIMIT: u32 = 900;");
+    let last = line_of(&runtime, "const LIMIT: u32 = 900;");
+    let (from_x, from_y) = runtime
+        .find(&format!("{first}/gutter/nn"))
+        .expect("a number");
+    let (_, to_y) = runtime
+        .find(&format!("{last}/gutter/nn"))
+        .expect("a number");
+
+    // Nothing is selected: the other button opens nothing.
+    let (code_x, code_y) = runtime
+        .find(&format!("{first}/gutter/bar"))
+        .expect("a line");
+    runtime.secondary_down(code_x, code_y);
+    runtime.secondary_up(code_x, code_y);
+    settle(&mut runtime);
+    assert!(runtime.popup_menu().is_none());
+
+    runtime.pointer_down(from_x, from_y);
+    runtime.pointer_move(from_x, to_y);
+    runtime.pointer_up(from_x, to_y);
+    settle(&mut runtime);
+    let mut keys = KeyEvent::from(Key::Text("c".to_owned()));
+    keys.mods.cmd = true;
+    runtime.key(keys);
+    settle(&mut runtime);
+    assert_eq!(copied(&board).as_deref(), Some("const LIMIT: u32 = 900;"));
+
+    board.set_text("");
+    runtime.secondary_down(from_x, from_y);
+    runtime.secondary_up(from_x, from_y);
+    settle(&mut runtime);
+    assert!(runtime.popup_menu().is_some());
+    runtime.resolve_popup(Some("copy")).expect("the menu");
+    settle(&mut runtime);
+    assert_eq!(copied(&board).as_deref(), Some("const LIMIT: u32 = 900;"));
+}
+
+#[test]
+fn the_card_opens_the_diff_at_the_last_general_scope() {
+    let mut runtime = scene("panel");
+    press(&mut runtime, "Diff scope: Branch changes");
+    press(&mut runtime, "Working tree");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.choose_scope(Scope::Turn(Some(1)));
+        main.close_surface("diff");
+    });
+    settle(&mut runtime);
+    runtime.click("changes");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).diff_scope(), Scope::Uncommitted);
 }

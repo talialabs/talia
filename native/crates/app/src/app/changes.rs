@@ -122,6 +122,8 @@ struct Shown {
 pub struct State {
     /// By thread.
     scopes: HashMap<String, Scope>,
+    /// What the tab is opened at: the last general choice (`defaultScope`).
+    opens_at: Scope,
     pub split: bool,
     /// Long lines are cut off at the side instead of wrapped.
     pub unwrapped: bool,
@@ -153,11 +155,24 @@ impl Main {
         turns
     }
 
+    /// Opens the Diff tab as the card's "Changes", the list behind "+" and the key do: at the
+    /// scope that was last chosen in general, whatever the thread showed before.
+    pub fn open_diff(&mut self) {
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.changes.scopes.insert(thread, self.changes.opens_at);
+        }
+        self.open_surface(Surface::Diff);
+    }
+
     pub fn choose_scope(&mut self, scope: Scope) {
         self.changes.menu = None;
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
+        // One older turn of one thread is nothing to open other threads at.
+        if !matches!(scope, Scope::Turn(Some(_))) {
+            self.changes.opens_at = scope;
+        }
         self.changes.scopes.insert(thread, scope);
         self.follow_diff();
     }

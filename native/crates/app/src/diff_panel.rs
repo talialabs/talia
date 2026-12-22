@@ -1,6 +1,8 @@
 //! The Diff tab: which changes, the files they are in, and their patches.
 
-use rune::{El, Icon, ScrollSpec, col, el, icon, row, text};
+use rune::{
+    El, Icon, PointerPress, PopupItem, PopupMenu, ScrollSpec, Tx, col, el, icon, row, text,
+};
 use rune_kit::diff::{DiffState, DiffView};
 use talia_native_client::changes::{Changed, Turn};
 use talia_native_client::time;
@@ -216,6 +218,8 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
     });
     let narrow = wide < NAMES_ONLY;
     let list = DiffView::new(state, state_mut)
+        // The arrows move over the lines, and ⌘C copies the selected ones.
+        .focusable(true)
         .header_height(ROW)
         .file_header(move |app: &App, index, _| {
             let look = app.look(dark);
@@ -228,11 +232,30 @@ fn files(app: &App, main: &Main, dark: bool, wide: f32) -> El {
             note(look, file)
         })
         .build(app, &look.kit);
-    col()
-        .grow(1.0)
-        .min_h(0.0)
-        .children(cut)
-        .child(col().key("diff-files").grow(1.0).min_h(0.0).child(list))
+    col().grow(1.0).min_h(0.0).children(cut).child(
+        col()
+            .key("diff-files")
+            .grow(1.0)
+            .min_h(0.0)
+            .on_secondary_press(selection_menu)
+            .child(list),
+    )
+}
+
+/// The menu of a press with the other button on selected lines. Selected words have the menu that
+/// text has everywhere.
+fn selection_menu(app: &mut App, at: PointerPress, tx: &mut Tx) {
+    if state(app).selection().is_none() {
+        return;
+    }
+    let menu = PopupMenu::new().item(PopupItem::new("copy", "Copy"));
+    tx.popup_menu(menu, at, |app: &mut App, picked, tx| {
+        if picked == Some("copy")
+            && let Some(lines) = state(app).selected_text()
+        {
+            tx.copy(lines);
+        }
+    });
 }
 
 /// The line a file is listed with, which opens and closes it.

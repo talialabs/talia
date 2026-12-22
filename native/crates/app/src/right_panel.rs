@@ -257,7 +257,10 @@ fn launcher(look: &Look, main: &Main) -> El {
             .hover_fill(look.hover)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
-                    main.open_surface(one.surface.clone());
+                    match &one.surface {
+                        Surface::Diff => main.open_diff(),
+                        other => main.open_surface(other.clone()),
+                    }
                 }
             })
             .child(text(one.letter).font(TINY).color(look.muted))
@@ -271,7 +274,7 @@ fn launcher(look: &Look, main: &Main) -> El {
 }
 
 /// The web app's `diff.toggle`, `rightPanel.toggle` and `rightPanel.close`.
-pub fn key(app: &mut App, event: &KeyEvent) -> bool {
+pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let mods = event.mods;
     if event.key == Key::Escape {
         let open = app.main_mut().and_then(|main| main.changes.menu.take());
@@ -291,8 +294,16 @@ pub fn key(app: &mut App, event: &KeyEvent) -> bool {
             if main.surface() == Some(&Surface::Diff) {
                 main.toggle_panel();
             } else {
-                main.open_surface(Surface::Diff);
+                main.open_diff();
             }
+        }
+        // Lines of the diff that are selected, while nothing else has taken the key.
+        ("c", false) => {
+            let shown = main.surface() == Some(&Surface::Diff);
+            let Some(lines) = main.changes.diff.selected_text().filter(|_| shown) else {
+                return false;
+            };
+            tx.copy(lines);
         }
         ("b", true) => main.toggle_panel(),
         ("w", false) => {
