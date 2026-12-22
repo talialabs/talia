@@ -195,16 +195,15 @@ impl Main {
 
     /// Takes one item of the configuration's stream. Scenes and tests give their own.
     pub fn configured(&mut self, event: &Value) {
-        let settings = self.settings.config.settings().clone();
         if self.settings.config.apply(event) {
             self.settings.reread();
             // The made-up configurations of scenes may have no providers; a server's always has.
             if self.settings.config.value()["providers"].is_array() {
                 self.view.catalog = Arc::new(self.settings.config.catalog());
             }
-            if *self.settings.config.settings() != settings {
-                self.aim_drafts();
-            }
+            // Also when only the providers changed: a thread that is begun before the server has
+            // looked at them has no model until then.
+            self.aim_drafts();
             self.sync_sign_in();
         }
     }
