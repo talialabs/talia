@@ -97,6 +97,24 @@ pub fn status(item: &TurnItem) -> Status {
     each_item!(item, v => v.status)
 }
 
+/// Makes a record stand for the row with these columns.
+pub(crate) fn place(
+    item: &mut TurnItem,
+    id: TurnItemId,
+    run_id: Option<RunId>,
+    node_id: Option<NodeId>,
+    ordinal: u64,
+    status: Status,
+) {
+    each_item!(item, v => {
+        v.id = id;
+        v.run_id = run_id;
+        v.node_id = node_id;
+        v.ordinal = ordinal;
+        v.status = status;
+    });
+}
+
 /// The message a user or assistant item shows.
 pub fn message_id(item: &TurnItem) -> Option<&MessageId> {
     match item {
