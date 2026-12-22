@@ -22,7 +22,7 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 
 ## Proof
 
-`tests/upstream/record.sh` runs upstream's own endpoint in a private worktree and records `tests/fixtures/`: requests and answers on the wire, the lists of five kinds of caller, and 2,593 argument sets with upstream's refusals. `it::tools` runs this crate's tools over rows that upstream wrote (`talia-shell`'s fixture) with a fake task service. The texts of its two refusals were read in `threadAccess.ts`, not recorded.
+`tests/upstream/record.sh` runs upstream's own endpoint in a private worktree and records `tests/fixtures/`: requests and answers on the wire, the lists of six kinds of caller, and 2,593 argument sets with upstream's refusals. `it::tools` runs this crate's tools over rows that upstream wrote (`talia-shell`'s fixture) with a fake task service. The texts of its two refusals were read in `threadAccess.ts`, not recorded.
 
 ## Missing
 

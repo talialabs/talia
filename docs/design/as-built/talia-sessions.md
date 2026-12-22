@@ -51,7 +51,7 @@ failing store.
   scopes and the port check), a compaction in the background, and for Codex a user who looks at the thread
   (`viewedIdlePolicy`). An update of the agent that waits for the process to become idle.
 - Agent scopes. MCP credentials are prepared by `talia-session-effects`; here they are kept valid while a
-  turn runs and revoked with the session.
+  turn runs, and end with the session.
 - Live command output and suggested prompts: these events are dropped.
 - Closing the sessions of an instance that was changed, retired or updated.
 - `failure_message` knows the general error categories, not the texts single adapters mark as safe to
