@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 use talia_prims::js;
 
 use crate::catalogue::Definition;
+use crate::thread_group;
 
 const MAX_NAMED: usize = 5;
 const MAX_NAME_CHARS: usize = 64;
@@ -38,15 +39,45 @@ impl Definition {
         if !unknown.is_empty() {
             return Err(unknown_arguments(&unknown, properties));
         }
+        // The last argument of this tool is decoded by hand.
+        let group = match self.name.as_str() {
+            "t3_thread_group" => arguments
+                .shift_remove("group")
+                .filter(|group| !group.is_null()),
+            _ => None,
+        };
         let mut check = Check {
             definition: self,
             problems: Vec::new(),
         };
-        let accepted = check.object(&self.input_schema, arguments, "", "");
+        let mut accepted = check.object(&self.input_schema, arguments, "", "");
+        if let Some(group) = group {
+            let group = thread_group::decode(group, &mut check.problems);
+            accepted.insert("group".to_owned(), group);
+        }
+        if self.name == "create_threads" {
+            long_texts(&accepted, &mut check.problems);
+        }
         if check.problems.is_empty() {
             Ok(accepted)
         } else {
             Err(check.problems.join("\n"))
+        }
+    }
+}
+
+/// The lengths a decoder of `create_threads` allows, which its advertised
+/// schema leaves out (`OrchestratorMcpPrompt`, `OrchestratorMcpTitle`).
+fn long_texts(arguments: &Map<String, Value>, problems: &mut Vec<String>) {
+    let threads = arguments.get("threads").and_then(Value::as_array);
+    for (index, thread) in threads.into_iter().flatten().enumerate() {
+        for (key, max) in [("prompt", 120_000), ("title", 512)] {
+            let text = thread[key].as_str().map(js::trim);
+            if text.is_some_and(|text| js::utf16_len(text) > max) {
+                problems.push(format!(
+                    "Expected a value with a length of at most {max}\n  at [\"threads\"][{index}][\"{key}\"]"
+                ));
+            }
         }
     }
 }

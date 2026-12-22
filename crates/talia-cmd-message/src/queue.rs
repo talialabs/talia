@@ -6,8 +6,9 @@ use std::collections::HashSet;
 use talia_contracts::{
     OrchestrationV2Actor as Actor, OrchestrationV2CommandRunInterrupt as RunInterrupt,
     OrchestrationV2ContextTransferType as TransferType,
-    OrchestrationV2CreationSource as CreationSource, OrchestrationV2TurnItemStatus as ItemStatus,
-    OrchestrationV2TurnItemUserMessage as UserMessage,
+    OrchestrationV2CreationSource as CreationSource,
+    OrchestrationV2TurnItemNotification as NotificationItem,
+    OrchestrationV2TurnItemStatus as ItemStatus, OrchestrationV2TurnItemUserMessage as UserMessage,
     OrchestrationV2UserMessageInputIntent as InputIntent,
 };
 use talia_kernel::{Decide, DispatchError};
@@ -126,8 +127,14 @@ pub(crate) async fn queue(
     // A cancelled run may or may not have shown its agent the message, so a
     // person decides.
     let source_cancelled = source.is_some_and(|run| run.status == RunStatus::Cancelled);
+    // Only a launch notice is sent again after Stop, and it waits for a person too.
+    let stopped = match value(&message.steer_follow_up_of_run_id) {
+        Some(run_id) => send.stop_reached(run_id).await?,
+        None => false,
+    };
     let stop = delivery.ahead.stop;
     if setup_failed
+        || stopped
         || source_cancelled
         || (is_held
             && !released
@@ -208,10 +215,56 @@ async fn existing_item(
     }
     let id = derive::user_turn_item(message_id);
     let stored = { send.cx.reads.turn_item(&send.message.thread_id, &id) }.await;
+    let sent_into = value(&send.message.steer_follow_up_of_run_id);
     match stored.map_err(|error| failed(send.cx, send.command, error))? {
         Some(TurnItem::UserMessage(item)) => Ok(Some(item)),
+        // A launch notice joined its turn as a notification and waits as a message.
+        Some(TurnItem::Notification(card)) if card.run_id.as_ref() == sent_into => {
+            Ok(Some(as_message(send, *card)))
+        }
         _ => Ok(None),
     }
+}
+
+fn as_message(send: &Send<'_, '_>, card: NotificationItem) -> Box<UserMessage> {
+    let message = send.message;
+    Box::new(UserMessage {
+        deferred_work: None,
+        tool_non_execution_kind: None,
+        tool_surface: None,
+        tool_icon: None,
+        tool_source: None,
+        id: card.id,
+        thread_id: card.thread_id,
+        run_id: card.run_id,
+        node_id: card.node_id,
+        provider_thread_id: card.provider_thread_id,
+        provider_turn_id: card.provider_turn_id,
+        native_item_ref: card.native_item_ref,
+        parent_item_id: card.parent_item_id,
+        ordinal: card.ordinal,
+        status: ItemStatus::Pending,
+        title: card.title,
+        started_at: None,
+        completed_at: None,
+        updated_at: card.updated_at,
+        created_by: message.created_by,
+        creation_source: message.creation_source,
+        r#type: Default::default(),
+        message_id: message.message_id.clone(),
+        scheduled_task_id: message.scheduled_task_id.clone(),
+        sender_thread_id: message.sender_thread_id.clone(),
+        linked_sender: message.linked_sender.clone(),
+        idle_compaction: message.idle_compaction,
+        workflow_script: None,
+        fresh_context: None,
+        input_intent: InputIntent::QueuedTurn,
+        text: send.text(),
+        text_omitted: None,
+        context: message.context.clone(),
+        attachments: message.attachments.clone(),
+        model_switch: None,
+    })
 }
 
 /// A message the agent did not read goes behind what was queued before it was

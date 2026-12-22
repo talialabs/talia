@@ -14,6 +14,7 @@ mod identity;
 mod log;
 mod managed;
 mod monogram;
+pub use monogram::count_graphemes as count_monogram_graphemes;
 mod names;
 mod paths;
 mod plan;

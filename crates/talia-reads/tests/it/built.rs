@@ -112,6 +112,7 @@ async fn no_read_answers_not_built() -> Result<()> {
             { reads.turn_item_tail(&thread, tail).await }.err(),
         ),
         ("folder_users", reads.folder_users().await.err()),
+        ("group_members", reads.group_members("none").await.err()),
         ("threads_to_recover", reads.threads_to_recover().await.err()),
         (
             "recovery_records",

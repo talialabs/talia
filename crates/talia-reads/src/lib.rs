@@ -136,6 +136,12 @@ impl Reads for SqlReads {
             .await
     }
 
+    async fn group_members(&self, group_id: &str) -> Result<Vec<ThreadId>, ReadError> {
+        let group_id = group_id.to_owned();
+        self.read(move |conn| control::group_members(conn, &group_id))
+            .await
+    }
+
     async fn app_owned_children(&self, thread_id: &ThreadId) -> Result<Vec<ThreadId>, ReadError> {
         let thread_id = thread_id.clone();
         self.read(move |conn| control::app_owned_children(conn, &thread_id))

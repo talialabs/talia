@@ -12,11 +12,12 @@ use talia_fold::MemoryOverlay;
 use talia_kernel::testing::{CountingUuids, FakeReads, UpsertOverlay};
 use talia_kernel::{
     CommandHandler, CommandTable, Decide, DispatchError, Env, KeyedLocks, Overlay, Plan, Reads,
+    SettingsReader,
 };
-use talia_model::{ClientCommand, Command, InternalCommand, ThreadRecords, Timestamp};
+use talia_model::{ClientCommand, Command, InternalCommand, ThreadRecords, ThreadShell, Timestamp};
 use talia_prims::ManualClock;
 
-use crate::fakes::{Adapters, Cwd, Folders, LiveSessions, Recorder, TestReads};
+use crate::fakes::{Adapters, Cwd, Folders, LiveSessions, Recorder, Rows, Settings, TestReads};
 
 /// Cases where upstream's plan also holds what another handler decided, and
 /// which end of upstream's events is this crate's.
@@ -178,8 +179,31 @@ async fn decide(name: &str, answer: &Value, busy: bool) -> Decided {
     let mut sessions = LiveSessions::from_threads(fake.threads.values());
     sessions.busy = busy;
     let adapters = || Arc::new(Adapters::from_answer(&answer["providers"]));
+    let settings = match answer.get("settings") {
+        Some(settings) => {
+            let settings = serde_json::from_value(settings.clone()).expect("settings");
+            Want::ready(Arc::new(Settings(Arc::new(settings))) as Arc<dyn SettingsReader>)
+        }
+        None => Want::absent(),
+    };
+    // What upstream read of other threads, in the order it read it.
+    let (mut members, mut rows) = (Vec::new(), Rows::default());
+    for read in answer["reads"].as_array().into_iter().flatten() {
+        let found = match read["method"].as_str() {
+            Some("getShellSnapshot") => read["result"]["threads"].as_array().cloned(),
+            _ => Some(vec![read["result"].clone()]),
+        };
+        for shell in found.unwrap_or_default() {
+            let shell: ThreadShell = serde_json::from_value(shell).expect("a thread row");
+            if read["method"] == "getShellSnapshot" {
+                members.push(shell.id.clone());
+            }
+            rows.0.push(shell);
+        }
+    }
     let services = Services {
-        settings: Want::absent(),
+        settings,
+        shells: Want::ready(Arc::new(rows)),
         adapters: Want::ready(adapters()),
         handoffs: Want::ready(Arc::new(Handoffs {
             adapters: Want::ready(adapters()),
@@ -226,7 +250,7 @@ async fn decide(name: &str, answer: &Value, busy: bool) -> Decided {
 
     // The answers keep no outbox: this case is the one with a capture left in it.
     let saving = name == "move-saving";
-    let reads: Arc<dyn Reads> = Arc::new(TestReads(fake, saving));
+    let reads: Arc<dyn Reads> = Arc::new(TestReads(fake, saving, members));
     let overlay: Arc<dyn Overlay> = if continues {
         Arc::new(MemoryOverlay)
     } else {

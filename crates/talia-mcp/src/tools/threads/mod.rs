@@ -1,12 +1,17 @@
 //! The thread tools (`OrchestratorMcpService`).
 
 mod configure;
+mod create;
+mod group;
+mod grouping;
 mod interrupt;
 mod item;
 mod launch;
 pub(super) mod links;
 mod list;
+mod notice;
 mod organize;
+mod queue;
 mod read;
 mod rows;
 mod search;
@@ -85,13 +90,25 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         };
         add_tool(app, name, tool);
     }
+    let groups = grouping::SpawnGroups::new(Arc::clone(services));
     let launch = launch::Launch {
         services: Arc::clone(services),
+        groups: Arc::clone(&groups),
         launches: app.wants(),
         delegated: app.wants(),
         modes: app.wants(),
     };
     add_tool(app, "t3_thread_launch", launch);
+    let create = create::CreateThreads {
+        services: Arc::clone(services),
+        delegated: app.wants(),
+        groups,
+    };
+    add_tool(app, "create_threads", create);
+    let group = group::Group {
+        services: Arc::clone(services),
+    };
+    add_tool(app, "t3_thread_group", group);
     let configure = configure::Configure {
         services: Arc::clone(services),
         providers: app.wants(),
@@ -110,4 +127,8 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         services: Arc::clone(services),
     };
     add_tool(app, "t3_thread_interrupt", interrupt);
+    let queue = queue::Queue {
+        services: Arc::clone(services),
+    };
+    add_tool(app, "t3_queue", queue);
 }

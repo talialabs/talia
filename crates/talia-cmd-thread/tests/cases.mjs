@@ -431,4 +431,55 @@ add("continue-resume-finished", finished, handoff(resume()));
 add("continue-resume-other-run", turn, handoff(resume(9)));
 add("continue-resume-stopped", [...turn, step("run.interrupt", { runId: run(1) }), later], handoff(resume()));
 
+// Thread groups: `thread.group.set`, with Labs → Thread groups on.
+const groups = { settings: { threadGroupsEnabled: true }, reads: true };
+const one = { id: "group-one", name: "One" };
+const flask = { kind: "lucide", name: "flask-conical", color: "teal" };
+const group = (value, extra = {}) => command("thread.group.set", { group: value, ...extra });
+const grouped = (value = one, thread = threadId) =>
+  [{ dispatch: command("thread.group.set", { threadId: thread, group: value, commandId: `command:group:${thread}` }) }, later];
+add("group-set", fresh, group(one), groups);
+add("group-set-icon", turn, group({ ...one, icon: flask }), groups);
+add("group-off", fresh, group(one), { reads: true });
+add("group-expected", fresh, group(one, { expectedGroup: one }), groups);
+add("group-expected-null", [...fresh, ...grouped()], group(one, { expectedGroup: null }), groups);
+add("group-same", [...fresh, ...grouped()], group(one, { expectedGroup: one }), groups);
+add("group-rename", [...fresh, ...grouped()], group({ ...one, name: "Uno", icon: flask }, { expectedGroup: one }), groups);
+add("group-keeps-no-icon", [...fresh, ...grouped({ ...one, icon: flask })], group(one), groups);
+add("group-remove", [...fresh, ...grouped()], group(null), groups);
+add("group-remove-none", fresh, group(null), groups);
+add("group-monogram", fresh, group({ ...one, icon: { kind: "monogram", text: "क्षब", color: "red" } }), groups);
+add("group-monogram-long", fresh, group({ ...one, icon: { kind: "monogram", text: "abc", color: "red" } }), groups);
+add("group-archived", archived, group(one), groups);
+add("group-deleted", deleted, group(one), groups);
+
+// Joining a group that sleeps. `thread:other` and `thread:third` are its members.
+const member = (thread, until = tomorrow) => [
+  { dispatch: createCommand(thread) },
+  later,
+  ...grouped(one, thread),
+  ...(until === null ? [] : [step("thread.snooze", { threadId: thread, snoozedUntil: until, commandId: `command:snooze:${thread}` }), later]),
+];
+const afterTomorrow = "1970-01-03T00:00:00.000Z";
+add("group-join-asleep", [...fresh, ...member("thread:other")], group(one), groups);
+add("group-join-latest", [...fresh, ...member("thread:other", afterTomorrow), ...member("thread:third")], group(one), groups);
+// A thread that joins a sleeping group sleeps too, so the awake one is woken.
+const wake = (thread) => [step("thread.unsnooze", { threadId: thread, reason: "user", commandId: `command:wake:${thread}` }), later];
+add("group-join-one-awake", [...fresh, ...member("thread:other"), ...member("thread:third", null), ...wake("thread:third")], group(one), groups);
+const settledMember = [
+  ...member("thread:third", null),
+  step("thread.settle", { threadId: "thread:third", commandId: "command:settle:third" }),
+  later,
+];
+add("group-join-settled-member", [...fresh, ...member("thread:other"), ...settledMember], group(one), groups);
+add("group-join-only-settled", [...fresh, ...settledMember], group(one), groups);
+add("group-join-running", [...turn, ...member("thread:other")], group(one), groups);
+add("group-join-queued", [...queued, ...member("thread:other")], group(one), groups);
+add("group-join-approval", [...approval, ...member("thread:other")], group(one), groups);
+add("group-join-question", [...question, ...member("thread:other")], group(one), groups);
+add("group-join-failed", [...limited, ...member("thread:other")], group(one), groups);
+add("group-join-pinned", [...fresh, step("thread.pin"), later, ...member("thread:other")], group(one), groups);
+add("group-join-snoozed", [...fresh, step("thread.snooze", { snoozedUntil: afterTomorrow }), later, ...member("thread:other")], group(one), groups);
+add("group-join-recovery", [...limited, step("thread.metadata.update", recover(false)), later, ...member("thread:other")], group(one), groups);
+
 export default cases;

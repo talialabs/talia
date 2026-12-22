@@ -4,8 +4,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
+use talia_contracts::{
+    OrchestrationV2AppThreadForkedFrom as ForkedFrom,
+    OrchestrationV2DelegatedCompletionTaskDeliveryState as Delivery,
+    OrchestrationV2RuntimeRequestResponseCapability as Capability,
+    OrchestrationV2RuntimeRequestStatus as RequestStatus, OrchestrationV2SubagentOrigin as Origin,
+};
 use talia_kernel::{DelegatedTasks, RecordFilter};
-use talia_model::{RecordField, Run, RunId, RunStatus, ThreadId};
+use talia_model::{RecordField, Run, RunId, RunStatus, Thread, ThreadId};
 use talia_prims::clock;
 
 use super::{Services, output};
@@ -16,6 +22,8 @@ use crate::tools::access::{failed, id_argument, unavailable};
 const DEFAULT_TIMEOUT_MS: u64 = 30_000;
 const MAX_TIMEOUT_MS: u64 = 45_000;
 const POLL: Duration = Duration::from_millis(100);
+/// `ORCHESTRATOR_MCP_RUNNING_TASK_NEXT`.
+const WAKES: &str = "Completion wakes this thread. Do not wait on it or poll it. Continue other work, and end your turn when none is left.";
 
 fn refused(code: &str, message: String) -> ToolError {
     ToolError::orchestrator(code, message)
@@ -76,6 +84,8 @@ struct Waited<'a> {
     until_output: bool,
     /// The run that is followed, once one is chosen.
     chosen: Option<RunId>,
+    /// How often it looks.
+    every: Duration,
 }
 
 impl Waited<'_> {
@@ -148,12 +158,79 @@ impl Waited<'_> {
             if look.settled {
                 return Ok(look);
             }
-            services.env.get().clock.sleep(POLL).await;
+            services.env.get().clock.sleep(self.every).await;
         }
     }
 }
 
 impl Services {
+    /// Whether the run a wait gave up on is work the caller delegated, whose end
+    /// wakes it (`wakesCaller`).
+    async fn wakes_caller(
+        &self,
+        caller: &ThreadId,
+        target: &Thread,
+        run: &Run,
+    ) -> Result<bool, ToolError> {
+        let of_run = run.delegated_task_id.as_ref().and_then(Option::as_ref);
+        let of_fork = match &target.forked_from {
+            Some(ForkedFrom::Node(from)) => Some(&from.node_id),
+            _ => None,
+        };
+        let Some(task_id) = of_run.or(of_fork) else {
+            return Ok(false);
+        };
+        if outcome(run) == RunStatus::Waiting {
+            return Ok(false);
+        }
+        let reads = self.reads()?;
+        let records =
+            reads.thread_records(caller, &[RecordField::Subagents], RecordFilter::default());
+        let tasks = records.await.map_err(failed)?.subagents;
+        let owned = tasks.iter().any(|task| {
+            let delivery = task.completion_delivery.as_ref().and_then(Option::as_ref);
+            task.id == *task_id
+                && task.origin == Origin::AppOwned
+                && task.thread_id == *caller
+                && task.child_thread_id.as_ref() == Some(&target.id)
+                && delivery.is_none_or(|delivery| delivery.state != Delivery::Disposed)
+                && (of_run.is_some() || task.result.is_none())
+        });
+        if !owned {
+            return Ok(false);
+        }
+        // A child that waits on a question or an approval needs an answer, not a wake.
+        let fields = [RecordField::RuntimeRequests];
+        let records = reads.thread_records(&target.id, &fields, RecordFilter::default());
+        let requests = records.await.map_err(failed)?.runtime_requests;
+        Ok(!requests.iter().any(|request| {
+            request.status == RequestStatus::Pending
+                && matches!(request.response_capability, Capability::Live(_))
+        }))
+    }
+
+    /// How a run and the work it delegated came to an end, however long that
+    /// takes (`waitForThread` with `untilDelegatedWorkSettled`).
+    pub(super) async fn work_end(
+        &self,
+        delegated: &Arc<dyn DelegatedTasks>,
+        thread: ThreadId,
+        run: RunId,
+        every: Duration,
+    ) -> Result<Option<RunStatus>, ToolError> {
+        let mut waited = Waited {
+            services: self,
+            delegated: Some(delegated),
+            thread,
+            named: Some(run),
+            until_output: false,
+            chosen: None,
+            every,
+        };
+        let look = waited.settled(self).await?;
+        Ok(look.result.or(look.run).as_ref().map(outcome))
+    }
+
     pub(super) async fn wait_for_thread(
         &self,
         caller: &Arc<Caller>,
@@ -187,6 +264,7 @@ impl Services {
             named: run_id.and_then(|id| RunId::new(id).ok()),
             until_output: arguments.get("untilOutput") == Some(&Value::Bool(true)),
             chosen: None,
+            every: POLL,
         };
         let clock = Arc::clone(&self.env.get().clock);
         let settled = clock::timeout(clock.as_ref(), limit, waited.settled(self)).await;
@@ -215,6 +293,14 @@ impl Services {
                 "runId": answering.id,
                 "status": outcome(answering).as_str(),
             });
+        }
+        if timed_out
+            && let Some(run) = &run
+            && self
+                .wakes_caller(&caller.grant.thread_id, &target, run)
+                .await?
+        {
+            result["next"] = json!(WAKES);
         }
         Ok(output("t3_thread_wait", &result))
     }
