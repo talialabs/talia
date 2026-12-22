@@ -29,6 +29,7 @@ The pieces of upstream and where they are here:
 | Playwright | `cdp.rs`: our own client over `--remote-debugging-pipe` |
 | `preview/ServerBrowser.ts`, `ServerBrowserPage.ts`, `SessionControl.ts` | `browser/` |
 | `preview/ServerBrowserStream.ts` | `stream.rs` |
+| `htmlRender/headlessChrome.ts`, `publicProxy.ts` | `render/` |
 | `mcp/toolkits/preview*`, `PreviewAutomationBroker.ts` | `tools/` |
 
 The names of the tools are in talia-mcp's catalogue: `preview_open`, `preview_status`,
@@ -77,6 +78,27 @@ a page of its own, in a context of its own, whose `MediaRecorder` encodes it, wi
 script (`data/recording_encoder.js`), so the agent's cursor and clicks are in the video. The video
 becomes the thread's attachment. Unlike upstream it always comes out of the encoder's page in
 pieces over the protocol, also when large, and a crashed encoder is noticed only at the stop.
+
+## Drawing an agent's page
+
+`render/` is upstream's `htmlRender/headlessChrome.ts` and `publicProxy.ts`, behind
+`talia_kernel::PageRenderer` for `html_preview` and `html_render`. It shares the install and the
+environment with the tabs and nothing else. Each render starts a browser with upstream's arguments
+and an empty profile in a temporary folder of its own, hands it the page from memory under
+`http://t3-page.localhost`, and keeps the main frame there. Everything the browser asks of the
+network goes to a SOCKS5 proxy on loopback that refuses loopback, private, link-local and
+multicast addresses and every address this machine holds, resolving names itself. A picture is
+given up after 20 s, measuring after 6 s, and the browser's process group is killed. Two browsers
+draw at once at most. The browser is closed after the limit, in 2 s of its own, so a finished
+result is not lost to a slow close. Renders end when the server stops. `tests/upstream/proxy.record.ts`
+records upstream's verdicts on addresses and SOCKS requests; `it::render` runs a real browser
+against a listener on this machine, `render/tests.rs` a redirect to it.
+
+What a page can make the server hold is bounded more tightly than upstream does: a browser whose
+message is over 64 MiB is given up ("exited unexpectedly"), of a console argument 8 KiB are
+looked at, a tab is given the page 32 times, and the page's bytes are shared by those answers.
+
+Unlike upstream, a browser that dies is reported without its exit code.
 
 ## Files pages download
 
@@ -142,6 +164,11 @@ Not built:
   on it does nothing.
 - Copying from such a frame: copy and cut reach the person's clipboard from the other frames
   (upstream gives each such frame a session).
+- Drawing an agent's page, as upstream: WebRTC is taken away only in frames of the page's own
+  process. A frame of another site still has `RTCPeerConnection`; its UDP is shut off, but the
+  names of ICE servers can be looked up outside the proxy.
+- Drawing, as upstream: the proxy does not refuse a public address that NAT leads back to this
+  machine, `168.63.129.16` or `fec0::/10`.
 
 Less than upstream:
 
