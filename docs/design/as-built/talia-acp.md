@@ -2,14 +2,16 @@
 
 The Agent Client Protocol: agents that run as a process and speak JSON-RPC over
 its standard streams (T49). Upstream: `packages/provider-acp/src/server/adapter.ts`
-and what it stands on. What is special about one agent is a `Flavor`; the first is
-`talia-antigravity`.
+and what it stands on. What is special about one agent is a `Flavor`:
+`talia-antigravity`, and `talia-acp-registry` for agents a person added.
 
 ## What exists
 
 - `wire.rs`: the connection. `runtime.rs`: one process with one session at a time:
   handshake, sign-in, `session/new`, `load`, `resume`, `fork`, `close`, prompts,
-  `cancel`, options and modes. An agent that does not stop in time is killed.
+  `cancel`, options and modes, and models that a session lists beside its options
+  (`session/set_model`). HTTP MCP servers go only to an agent that says it takes them,
+  unless the flavor says it does. An agent that does not stop in time is killed.
 - `update.rs`, `model.rs`, `item.rs`, `activity.rs`, `diff.rs`, `grep.rs`: what the
   agent's updates mean, and the timeline items they become.
 - `permission.rs`, `policy.rs`, `form.rs`: what the user is asked, what the thread's

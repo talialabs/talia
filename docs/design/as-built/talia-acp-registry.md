@@ -1,0 +1,57 @@
+# talia-acp-registry
+
+Agents a person added, over the Agent Client Protocol: upstream's `acpRegistry`
+driver (`packages/provider-acp-registry`), for now only for agents started by a
+command of their own (`source: "local"`). The protocol and the sessions are
+`talia-acp`'s; this crate is the `Flavor`, the `ProviderStatus` and the
+`DriverFactory`.
+
+## What exists
+
+- `settings.rs`: an instance (`AcpRegistrySettings`) and the environment of its
+  agent. `launch.rs`: whether the program is there, how it is started, what it is
+  told of its client.
+- `flavor.rs`: how a model is chosen (the model option, else `session/set_model`;
+  a custom model is asked for although not listed; an unlisted one is refused),
+  which mode choices a person may make, and that tools are offered on demand.
+- `status.rs`: the entry in the provider list. A test session in the server's
+  folder reads models, options, modes, commands, skills and abilities, is deleted
+  if the agent can, and the process ends. It never signs in. A success stands for
+  15 minutes, 30 s to 5 min if it listed at most one model.
+- `feature.rs`: the driver. A turn with another model is refused by a session that
+  cannot switch, as upstream does, where `talia-acp` would start anew.
+
+## What differs from upstream
+
+- A change of mode or option by the agent, and what a running session learns about
+  models, do not change the provider list.
+- `setup.canAuthenticate` is always false: there is no sign-in terminal or button.
+
+## What is missing
+
+- Agents from the ACP Registry: search, install, update. Such an instance says it
+  cannot be installed here.
+- Sessions made outside talia (list, import, delete), sign-out, sign-in through a
+  web page, providers the agent lets a person set.
+- The stdio bridge to the MCP server (`acp-mcp-bridge`): an agent that takes no
+  MCP over HTTP gets no talia tools.
+- Reading the options of every model, not only of the current one.
+- What upstream does for single agents (Devin, Droid, OMP, OpenCode, Copilot,
+  Kimi, Claude's subagents), and compaction by an advertised command.
+- Everything `talia-acp` lacks (see its notes), above all work after the end of a
+  turn and `terminal/*`.
+
+## What surprised us
+
+- Upstream's replay agent is not the registry's `acp-replay-agent.ts` but
+  `dev-replay-agent.ts`: its scenarios are "models", listed beside the options
+  (`models`, `session/set_model`), not in `configOptions`.
+- Upstream shows three snapshots before an instance is ready, and the probe waits
+  5 s for commands that may never come, so "ready" takes at least that long.
+
+## Checked by
+
+`tests/it`: what the crate makes of sessions, commands, ways to sign in and of a
+whole entry, against upstream's own functions (`tests/oracle/regenerate.sh`), and
+the test session against a scripted agent with a manual clock. `parity/run`
+30-acp-replay-turn runs upstream's replay agent against both servers.
