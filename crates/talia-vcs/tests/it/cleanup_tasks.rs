@@ -14,8 +14,12 @@ use talia_store::Query as _;
 
 use crate::cleanup::due;
 use crate::cleanup_folders::while_a_turn_waits;
+use crate::fixture::add_thread;
 use crate::restore::thread_at;
-use crate::task_losses::{PROJECT, REMOVE_ALL, Shop, shop};
+use crate::task_losses::{
+    PROJECT, REMOVE_ALL, Shop, WAIT_ONCE, go_on, lay_out, let_the_others_wait, made_path, pipes,
+    shop, started,
+};
 
 const HOLDS_KEPT: &str = "holds a repository that was kept";
 
@@ -473,5 +477,231 @@ async fn a_folder_that_is_not_the_servers_own_stays() -> Result<()> {
     let outcome = shop.server.cleanup.remove(request).await;
     assert_eq!(kept(outcome), "outside the managed worktree folder");
     assert!(Path::new(&elsewhere).join("api/.git").exists());
+    Ok(())
+}
+
+type Looked = futures_util::future::BoxFuture<'static, Option<String>>;
+
+/// The request with `then` done when the cleanup looks again right before the
+/// project's checkout goes: that of `api` is gone by then.
+fn between_the_checkouts(
+    shop: &Shop,
+    mut request: UnneededWorktree,
+    then: impl Fn() -> Looked + Send + Sync + 'static,
+) -> UnneededWorktree {
+    let api = Path::new(&shop.made).join("api");
+    request.kept_since = Arc::new(move || match api.exists() {
+        true => Box::pin(async { None }),
+        false => then(),
+    });
+    request
+}
+
+/// The project may hold the other repository as a gitlink. Its removal forces
+/// git then, which looks at no file any more.
+#[tokio::test]
+async fn a_file_that_comes_last_keeps_its_checkout() -> Result<()> {
+    for is_gitlink in [false, true] {
+        for (file, reason) in [
+            ("late", "has uncommitted changes (1 file)"),
+            ("out", "has ignored files (out)"),
+        ] {
+            let shop = shop(false, &[]).await?;
+            shop.server.sh(&format!(
+                "printf 'out\\n' >> shop/.git/info/exclude; cd '{}'; {}",
+                shop.made,
+                match is_gitlink {
+                    true => "git add api 2> /dev/null; git commit -q -m api",
+                    false => "echo /api/ >> \"$(git rev-parse --git-common-dir)/info/exclude\"",
+                }
+            ))?;
+            let mut request = of(&shop, true);
+            request.keep_ignored_files = true;
+            let late = Path::new(&shop.made).join(file);
+            let request = between_the_checkouts(&shop, request, move || {
+                std::fs::write(&late, "work").expect("a file");
+                Box::pin(async { None })
+            });
+            let (goes, stays) = split(&shop, shop.server.cleanup.remove(request).await);
+            let case = format!("{file}, gitlink {is_gitlink}");
+            assert_eq!(goes, ["api"], "{case}");
+            assert_eq!(stays, [(String::new(), reason.to_owned())], "{case}");
+            assert!(is_there(&shop, file), "{case}");
+        }
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn who_comes_between_two_checkouts_keeps_the_rest() -> Result<()> {
+    let program = Arc::new(std::sync::Mutex::new(None));
+    for who in ["rule", "thread", "program"] {
+        let shop = shop(false, &[]).await?;
+        let (store, made, slot) = (
+            shop.server.store.clone(),
+            shop.made.clone(),
+            Arc::clone(&program),
+        );
+        let request = between_the_checkouts(&shop, of(&shop, true), move || {
+            let (store, made, slot) = (store.clone(), made.clone(), Arc::clone(&slot));
+            Box::pin(async move {
+                match who {
+                    "rule" => return Some("settings changed since check".to_owned()),
+                    "thread" => add_thread(&store, "late", PROJECT, Some(&made), "idle")
+                        .await
+                        .expect("a thread"),
+                    _ => {
+                        let mut sleep = std::process::Command::new("sleep");
+                        let sleep = sleep.arg("600").current_dir(&made).spawn();
+                        *slot.lock().expect("lock") = Some(sleep.expect("sleep"));
+                    }
+                }
+                None
+            })
+        });
+        let outcome = shop.server.cleanup.remove(request).await;
+        let sleep = program.lock().expect("lock").take();
+        let reason = match (who, sleep) {
+            ("rule", _) => "settings changed since check".to_owned(),
+            ("thread", _) => "a thread uses it".to_owned(),
+            (_, sleep) => {
+                let mut sleep = sleep.expect("it was started");
+                sleep.kill()?;
+                sleep.wait()?;
+                format!("`sleep` (process {}) runs in it", sleep.id())
+            }
+        };
+        let (goes, stays) = split(&shop, outcome);
+        assert_eq!(goes, ["api"], "{who}");
+        assert_eq!(stays, [(String::new(), reason)], "{who}");
+        assert!(is_there(&shop, ".git"), "{who}");
+    }
+    Ok(())
+}
+
+/// Another command of the project's can hold it up for minutes.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn the_projects_command_does_not_run_on_old_answers() -> Result<()> {
+    for late in [
+        "echo secret > api/.env",
+        "git -C api worktree lock \"$PWD/api\"",
+        "sleep 600 > /dev/null 2>&1 & echo $! > \"$OLDPWD/pid\"",
+    ] {
+        let shop = shop(false, &[]).await?;
+        let server = &shop.server;
+        server
+            .sh("echo .env >> shop/api/.git/info/exclude; echo /api/ >> shop/.git/info/exclude")?;
+        let second = made_path(&shop.create("second").await)?;
+        let command = format!("{WAIT_ONCE}; {REMOVE_ALL}");
+        let project = format!("{}/shop", server.root);
+        lay_out(server, &project, &[("remove", &command)]).await?;
+        pipes(server)?;
+        let mut request = UnneededWorktree {
+            path: second.clone(),
+            branch: "second".to_owned(),
+            ..of(&shop, true)
+        };
+        request.keep_ignored_files = true;
+
+        let meanwhile = async {
+            started(server).await?;
+            let release = async {
+                let_the_others_wait(server).await?;
+                server.sh(&format!("cd '{second}'; {late}"))?;
+                go_on(server).await
+            };
+            let (outcome, released) = tokio::join!(server.cleanup.remove(request), release);
+            released?;
+            anyhow::Ok(outcome)
+        };
+        let (first, outcome) = tokio::join!(shop.remove(), meanwhile);
+        server.sh("[ ! -e pid ] || kill \"$(cat pid)\"")?;
+        let outcome = outcome?;
+        assert_eq!(first["_tag"], "Success", "{first}");
+        assert!(
+            Path::new(&second).join("api/.git").exists(),
+            "{late}: {outcome:?}"
+        );
+        // Only for the first.
+        server.sh("[ $(grep -c remove ran) = 1 ]")?;
+    }
+    Ok(())
+}
+
+/// The server can end at any time. What it did not get to is still recorded,
+/// and nothing that is there is made again.
+#[tokio::test]
+async fn half_a_removal_can_be_finished_or_taken_back() -> Result<()> {
+    for is_deleted in [true, false] {
+        let shop = shop(false, &[]).await?;
+        let server = &shop.server;
+        server.sh(&format!(
+            "printf '/api/\\nmine\\n' >> shop/.git/info/exclude; cd '{}'; echo 1 > mine; \
+             git -C api commit -q --allow-empty -m two",
+            shop.made
+        ))?;
+        let killed = between_the_checkouts(&shop, of(&shop, is_deleted), || panic!("killed"));
+        let outcome = server.cleanup.remove(killed).await;
+        assert!(matches!(outcome, WorktreeRemoval::Failed(_)), "{outcome:?}");
+        assert!(!is_there(&shop, "api") && is_there(&shop, "mine"));
+        let recorded = server.store.read(|conn| {
+            let sql = "SELECT repositories_json FROM task_folders";
+            let found = conn.query_row(sql, [], |row| row.get::<_, String>(0));
+            found.map_err(talia_store::Error::from)
+        });
+        let recorded = recorded.await?;
+        assert!(recorded.contains("/api"), "{recorded}");
+
+        if is_deleted {
+            let outcome = server.cleanup.remove(of(&shop, true)).await;
+            assert_eq!(split(&shop, outcome), (vec![String::new()], Vec::new()));
+            assert!(!is_there(&shop, "") && records(&shop).await? == 0);
+        } else {
+            let thread = thread_at(PROJECT, Some("task"), &shop.made)?;
+            let restored = server.restores.restore(&thread).await;
+            restored.map_err(|error| anyhow!("{error}"))?;
+            server.sh(&format!(
+                "cd '{}'; [ $(cat mine) = 1 ]; [ $(git -C api branch --show-current) = task ]; \
+                 [ $(git -C api log --format=%s -1) = two ]",
+                shop.made
+            ))?;
+        }
+    }
+    Ok(())
+}
+
+/// A person who moved a checkout can still repair it, and git keeps no names of
+/// what the project's command deleted.
+#[tokio::test]
+async fn only_what_the_command_took_is_unregistered() -> Result<()> {
+    let shop = shop(false, &[]).await?;
+    let server = &shop.server;
+    server.sh(&format!(
+        "echo /api/ >> shop/.git/info/exclude; mv '{}/api' moved; cd moved; echo 1 > staged",
+        shop.made
+    ))?;
+    let outcome = server.cleanup.remove(of(&shop, true)).await;
+    assert_eq!(split(&shop, outcome), (vec![String::new()], Vec::new()));
+    server.sh(
+        "cd moved; git worktree repair > /dev/null 2>&1; git add staged; \
+         [ $(git branch --show-current) = task ]",
+    )?;
+
+    for is_asked in [false, true] {
+        let shop = crate::task_losses::shop(false, &[("remove", REMOVE_ALL)]).await?;
+        match is_asked {
+            true => assert_eq!(shop.remove().await["_tag"], "Success"),
+            false => {
+                let outcome = shop.server.cleanup.remove(of(&shop, true)).await;
+                assert_eq!(split(&shop, outcome).1, Vec::new());
+            }
+        }
+        assert!(shop.ran());
+        shop.server
+            .sh("[ $(git -C shop worktree list | wc -l) = 1 ]; \
+             [ $(git -C shop/api worktree list | wc -l) = 1 ]")?;
+    }
     Ok(())
 }

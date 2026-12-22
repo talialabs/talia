@@ -738,3 +738,32 @@ async fn a_commit_that_comes_and_goes_in_a_submodule_keeps_it() -> Result<()> {
     assert!(is_there(&path));
     Ok(())
 }
+
+/// git's own checks look neither at ignored files nor at the rules.
+#[tokio::test]
+async fn what_comes_after_the_second_look_keeps_it() -> Result<()> {
+    for (rule, expected) in [
+        (None, "has ignored files (out)"),
+        (Some("settings changed"), "settings changed"),
+    ] {
+        let server = server().await?;
+        let path = own(&server, "wt");
+        server.sh("echo out >> repo/.git/info/exclude")?;
+        let mut request = due(&server, &path);
+        request.keep_ignored_files = true;
+        let late = Path::new(&path).join("out");
+        let looks = std::sync::atomic::AtomicUsize::new(0);
+        request.kept_since = Arc::new(move || {
+            let is_last = looks.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 1;
+            if is_last {
+                std::fs::write(&late, "work").expect("a file");
+            }
+            let reason = rule.filter(|_| is_last).map(str::to_owned);
+            Box::pin(async move { reason })
+        });
+        let outcome = server.cleanup.remove(request).await;
+        assert_eq!(kept(outcome), expected);
+        assert!(is_there(&path));
+    }
+    Ok(())
+}

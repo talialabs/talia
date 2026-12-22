@@ -12,12 +12,13 @@
 
 use std::path::{Path, PathBuf};
 
+use futures_util::FutureExt as _;
 use talia_git::{GitDriver, Invoke, RemoveWorktree};
 
 use super::layout::{Asker, Cleared, Commands, LayoutRun};
 use super::{Folder, Operation, TaskError, by_depth, store};
 use crate::at_risk::{program_to_wait_for, reason_to_keep_beside, what_would_be_lost_beside};
-use crate::cleanup::{Stop, Unneeded};
+use crate::cleanup::{MayGo, Stop, Unneeded};
 use crate::error::VcsError;
 use crate::feature::Services;
 use crate::places::threads_in;
@@ -254,7 +255,7 @@ async fn nested_gitlinks_only(git: &GitDriver, worktree: &Path, nested: &[PathBu
 /// Unregisters the one checkout at `worktree` if nothing is there.
 /// `git worktree prune` would also drop those of the user's own that are only
 /// out of reach for now, with what they have staged.
-async fn unregister_gone(git: &GitDriver, repository: &str, worktree: &str) {
+pub(crate) async fn unregister_gone(git: &GitDriver, repository: &str, worktree: &str) {
     if !is_gone(worktree) {
         return;
     }
@@ -475,14 +476,18 @@ impl Services {
         };
         match who {
             Who::Asked => git_remove(git, folder, repository, worktree, force).await?,
-            Who::Unneeded(_) => {
+            Who::Unneeded(unneeded) => {
                 let request = RemoveWorktree {
                     cwd: repository.into(),
-                    path: real,
+                    path: real.clone(),
                     force,
                     allow_untracked: false,
                 };
-                let removed = self.remove_unasked(&request, None).await;
+                let may_go = || {
+                    let looked = self.may_checkout_go(folder, &real, &nested, unneeded);
+                    looked.boxed()
+                };
+                let removed = self.remove_unasked(&request, None, &may_go).await;
                 removed.map_err(Stop::into_reason)?;
             }
         }
@@ -511,7 +516,9 @@ impl Services {
 
         // The project's own teardown goes first, only when every checkout may
         // go: it cannot be told which to keep.
-        if self.run_remove_command(cwd, &folder, commands).await?
+        if self
+            .run_remove_command(cwd, &folder, commands, None)
+            .await?
             && let Some(reason) = program_to_wait_for(self.env.clock.as_ref(), &real).await
         {
             return Err(VcsError::Kept(reason));
@@ -560,8 +567,11 @@ impl Services {
             }
             if is_gone(&worktree) {
                 // Only this one: a prune would also drop the user's other
-                // worktrees that are out of reach for now.
-                unregister_gone(git, &repository, &worktree).await;
+                // worktrees that are out of reach for now. A person who moved
+                // it with `mv` can still repair it after a cleanup.
+                if matches!(who, Who::Asked) {
+                    unregister_gone(git, &repository, &worktree).await;
+                }
             } else {
                 let gone = self.remove_checked(folder, &repository, &worktree, who);
                 match gone.await {
@@ -597,7 +607,12 @@ impl Services {
                     let checked = self.remove_checked(folder, &folder.project_root, project, who);
                     checked.await.map(Some)
                 }
-                false => Ok(None),
+                false => {
+                    if matches!(who, Who::Asked) {
+                        unregister_gone(git, &folder.project_root, project).await;
+                    }
+                    Ok(None)
+                }
             };
             match gone {
                 Err(reason) => kept.push((project.to_owned(), reason)),
@@ -636,12 +651,13 @@ impl Services {
     }
 
     /// Runs the project's remove command, if it may run and nothing would be
-    /// lost by it. True when it ran.
+    /// lost by it. `may_run` is asked last. True when it ran.
     pub(crate) async fn run_remove_command(
         &self,
         cwd: &str,
         folder: &Folder,
         commands: Commands,
+        may_run: Option<MayGo<'_>>,
     ) -> Result<bool, VcsError> {
         let asker = Asker::Request(commands);
         let command = match self.layout_command(folder, Kind::Remove, &asker).await {
@@ -676,6 +692,17 @@ impl Services {
             return Ok(false);
         }
         if !self.all_saved(folder).await {
+            return Ok(false);
+        }
+        if let Some(may_run) = may_run
+            && let Err(stop) = may_run().await
+        {
+            let reason = stop.into_reason();
+            tracing::info!(
+                root = folder.root,
+                reason,
+                "the layout remove command was left out"
+            );
             return Ok(false);
         }
         let repositories: Vec<String> = folder

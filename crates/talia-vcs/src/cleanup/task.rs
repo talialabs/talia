@@ -5,19 +5,20 @@
 
 use std::path::{Path, PathBuf};
 
+use futures_util::FutureExt as _;
 use talia_git::{Invoke, UnsavedWork, WorktreeState};
 use talia_kernel::{
     FolderLease, RemovedCheckout, UnneededWorktree, WorktreePlace, WorktreeRemoval,
 };
 
-use super::{OUTSIDE, Stop, at_risk, failed, git_failed, kept};
-use crate::at_risk::{Loss, occupied, what_would_be_lost_beside};
+use super::{MayGo, OUTSIDE, Stop, at_risk, failed, git_failed, kept, nobody_in};
+use crate::at_risk::{Loss, what_would_be_lost_beside};
 use crate::feature::Services;
 use crate::records;
 use crate::restore::real_location;
 use crate::tasks::{
     Commands, ELSEWHERE, Folder, ONLY_HERE, Removal, Who, checkouts, holds_only, is_gone,
-    is_only_links, lies_in, store,
+    is_only_links, lies_in, store, unregister_gone,
 };
 
 const HOLDS_KEPT: &str = "holds a repository that was kept";
@@ -25,6 +26,8 @@ const HOLDS_KEPT: &str = "holds a repository that was kept";
 /// What a removal of a task folder asks for each checkout.
 #[derive(Clone, Copy)]
 pub(crate) struct Unneeded<'a> {
+    /// The real path of the whole folder.
+    pub root: &'a Path,
     pub request: &'a UnneededWorktree,
     /// The project checkout's commit that a rule about commits passed.
     pub shipped_head: Option<&'a str>,
@@ -52,6 +55,7 @@ impl Services {
         Unneeded {
             request,
             shipped_head,
+            ..
         }: Unneeded<'_>,
     ) -> Result<u64, Stop> {
         let git = &self.workflow.git;
@@ -66,26 +70,8 @@ impl Services {
             WorktreeState::Keep(reason) => return Err(Stop::Kept(reason)),
             WorktreeState::Clean { head } => head,
         };
-        let names: Vec<String> = nested
-            .iter()
-            .map(|it| it.to_string_lossy().into_owned())
-            .collect();
         // Cheaper than the walk through all files, which asks again.
-        let work = git.unsaved_work_beside(&real, &names).await;
-        match work.map_err(git_failed)? {
-            Some(UnsavedWork::Submodule) => return Err(kept("has submodules")),
-            Some(work) => return Err(at_risk(Loss::Work(work))),
-            None => {}
-        }
-        if request.keep_ignored_files {
-            let inside: Vec<PathBuf> = nested.iter().map(|it| real.join(it)).collect();
-            for file in git.ignored_files(&real).await.map_err(git_failed)? {
-                // The folder with the task's other checkouts is none of the user's files.
-                if !holds_only(real.join(&file), inside.clone()).await {
-                    return Err(Stop::Kept(format!("has ignored files ({file})")));
-                }
-            }
-        }
+        self.no_files(&real, nested, request).await?;
         match shipped_head {
             Some(shipped) if is_project && head != shipped => {
                 return Err(kept("commit changed since check"));
@@ -95,6 +81,63 @@ impl Services {
         }
         let lost = what_would_be_lost_beside(git, &real, nested).await;
         lost.map_err(at_risk)
+    }
+
+    /// Nothing that is not committed, apart from the `nested` checkouts.
+    async fn no_files(
+        &self,
+        real: &Path,
+        nested: &[PathBuf],
+        request: &UnneededWorktree,
+    ) -> Result<(), Stop> {
+        let git = &self.workflow.git;
+        let names: Vec<String> = nested
+            .iter()
+            .map(|it| it.to_string_lossy().into_owned())
+            .collect();
+        let work = git.unsaved_work_beside(real, &names).await;
+        match work.map_err(git_failed)? {
+            Some(UnsavedWork::Submodule) => return Err(kept("has submodules")),
+            Some(work) => return Err(at_risk(Loss::Work(work))),
+            None => {}
+        }
+        if request.keep_ignored_files {
+            let inside: Vec<PathBuf> = nested.iter().map(|it| real.join(it)).collect();
+            for file in git.ignored_files(real).await.map_err(git_failed)? {
+                // The folder with the task's other checkouts is none of the user's files.
+                if !holds_only(real.join(&file), inside.clone()).await {
+                    return Err(Stop::Kept(format!("has ignored files ({file})")));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Asked right before one of the folder's checkouts goes. Whoever came to
+    /// any part of the folder since keeps what is left of it. A forced git does
+    /// not look at the files, and none looks at the ignored ones.
+    pub(crate) async fn may_checkout_go(
+        &self,
+        folder: &Folder,
+        real: &Path,
+        nested: &[PathBuf],
+        Unneeded { root, request, .. }: Unneeded<'_>,
+    ) -> Result<(), Stop> {
+        self.still_unneeded(root, &folder.root, request).await?;
+        self.no_files(real, nested, request).await?;
+        nobody_in(root).await
+    }
+
+    /// Asked right before the project's command takes the whole folder: the wait
+    /// for its turn can last minutes.
+    async fn may_all_go(&self, folder: &Folder, unneeded: Unneeded<'_>) -> Result<(), Stop> {
+        let Unneeded { root, request, .. } = unneeded;
+        self.still_unneeded(root, &folder.root, request).await?;
+        let found = self.look_at_task(folder, unneeded).await;
+        if let Some((path, reason)) = found.kept.first() {
+            return Err(Stop::Kept(format!("{path} {reason}")));
+        }
+        nobody_in(root).await
     }
 
     /// The rules about commits look at the project's checkout only.
@@ -239,12 +282,11 @@ impl Services {
             shipped_head = Some(head);
         }
         let unneeded = Unneeded {
+            root,
             request,
             shipped_head: shipped_head.as_deref(),
         };
-        if let Some(reason) = occupied(root).await {
-            return Err(Stop::Kept(reason));
-        }
+        nobody_in(root).await?;
         let mut found = self.look_at_task(&folder, unneeded).await;
         if request.dry_run || (found.removed.is_empty() && !found.kept.is_empty()) {
             return Ok(outcome(found, shipped));
@@ -253,9 +295,7 @@ impl Services {
         // From here on no turn starts anywhere in it, and everything is looked
         // at again.
         let _leases = self.hold_task(&folder).await;
-        if let Some(reason) = (request.kept_since)().await {
-            return Err(Stop::Kept(reason));
-        }
+        self.still_unneeded(root, &folder.root, request).await?;
         if self.task_at(&request.path).await? != folder {
             return Err(kept("task folder changed since check"));
         }
@@ -263,23 +303,28 @@ impl Services {
         {
             return Err(kept("worktree moved since check"));
         }
-        self.users_of(root, &folder.root, request).await?;
+        let mut has_run = false;
         if is_deleted && self.has_remove_command(&folder) {
             found = self.look_at_task(&folder, unneeded).await;
             // It cannot be told which checkouts to keep.
             if found.kept.is_empty() {
                 let commands = self.commands_of_deleted(&folder).await?;
-                let ran = self.run_remove_command(&folder.project_root, &folder, commands);
-                ran.await.map_err(failed)?;
+                let may_run = || self.may_all_go(&folder, unneeded).boxed();
+                let (cwd, may_run) = (&folder.project_root, Some(&may_run as MayGo<'_>));
+                let ran = self.run_remove_command(cwd, &folder, commands, may_run);
+                has_run = ran.await.map_err(failed)?;
             }
-            self.users_of(root, &folder.root, request).await?;
+            self.still_unneeded(root, &folder.root, request).await?;
         }
-        if let Some(reason) = occupied(root).await {
-            return Err(Stop::Kept(reason));
-        }
+        nobody_in(root).await?;
         // A live thread gets all of it back with its next turn, by the record.
         let removal = self.remove_checkouts(&folder, is_deleted, Who::Unneeded(unneeded));
         let mut removal = removal.await.map_err(|error| failed(error.detail))?;
+        if has_run {
+            for (repository, worktree) in checkouts(&folder) {
+                unregister_gone(&self.workflow.git, &repository, &worktree).await;
+            }
+        }
         // What the project's command took went by the look before it.
         for (path, bytes) in found.removed {
             let is_named = removal.removed.iter().any(|(it, _)| *it == path)

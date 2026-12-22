@@ -27,7 +27,7 @@ pub(crate) use layout::{Asker, Commands};
 pub(crate) use plan::{Chosen, Plan, require_some_repository};
 pub(crate) use remove::{
     ELSEWHERE, ONLY_HERE, Removal, Who, checkouts, holds_only, is_gone, is_only_links, lies_in,
-    remove_links,
+    remove_links, unregister_gone,
 };
 pub use repositories::{discover_folders, merge_project_folders, project_folders};
 

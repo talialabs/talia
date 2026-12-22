@@ -15,9 +15,11 @@ mod shipped;
 mod task;
 
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use async_trait::async_trait;
 use futures_util::FutureExt as _;
+use futures_util::future::BoxFuture;
 use talia_git::{
     CountToo, RemoveWorktree, Unasked, UnsavedWork, WorktreeState, is_home_in_worktree,
     is_own_worktree_name, resolve_path, worktrees_directory,
@@ -49,11 +51,25 @@ pub(crate) enum Stop {
 }
 
 impl Stop {
-    pub(crate) fn into_reason(self) -> String {
+    fn reason(&self) -> &str {
         match self {
             Self::Kept(reason) | Self::Failed(reason) => reason,
-            Self::NotShipped(reason) => reason.unwrap_or_default(),
+            Self::NotShipped(reason) => reason.as_deref().unwrap_or_default(),
         }
+    }
+
+    pub(crate) fn into_reason(self) -> String {
+        self.reason().to_owned()
+    }
+}
+
+/// A last look: an error is why it stays.
+pub(crate) type MayGo<'a> = &'a (dyn Fn() -> BoxFuture<'a, Result<(), Stop>> + Send + Sync);
+
+async fn nobody_in(folder: &Path) -> Result<(), Stop> {
+    match occupied(folder).await {
+        Some(reason) => Err(Stop::Kept(reason)),
+        None => Ok(()),
     }
 }
 
@@ -269,17 +285,37 @@ impl Services {
         Ok(head)
     }
 
-    /// git's own checks take their time, and a program may come meanwhile: it is
-    /// looked for once more right before the folder goes.
-    pub(crate) async fn remove_unasked(
+    /// Whether the rules still want `real` gone and nobody works in any part of
+    /// it, except for programs.
+    async fn still_unneeded(
+        &self,
+        real: &Path,
+        named_so: &str,
+        request: &UnneededWorktree,
+    ) -> Result<(), Stop> {
+        if let Some(reason) = (request.kept_since)().await {
+            return Err(Stop::Kept(reason));
+        }
+        self.users_of(real, named_so, request).await
+    }
+
+    /// The checks before a removal take their time, git's own too, and somebody
+    /// may come meanwhile: `may_go` is asked right before the folder goes.
+    pub(crate) async fn remove_unasked<'a>(
         &self,
         removal: &RemoveWorktree,
         submodules: Option<CountToo>,
+        may_go: MayGo<'a>,
     ) -> Result<(), Stop> {
-        let came = std::sync::OnceLock::new();
+        let stopped = Mutex::new(None);
+        let slot = &stopped;
         let last_look = || {
-            let looked = occupied(&removal.path);
-            let looked = looked.map(|found| found.map(|it| came.get_or_init(|| it).clone()));
+            let looked = may_go().map(move |found| {
+                let stop = found.err()?;
+                let reason = stop.reason().to_owned();
+                *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(stop);
+                Some(reason)
+            });
             looked.boxed()
         };
         let unasked = Unasked {
@@ -287,9 +323,10 @@ impl Services {
             last_look: &last_look,
         };
         let removed = self.workflow.git.remove_unasked(removal, unasked).await;
-        match (removed, came.get()) {
+        let stopped = stopped.into_inner().unwrap_or_else(PoisonError::into_inner);
+        match (removed, stopped) {
             (Ok(()), _) => Ok(()),
-            (Err(_), Some(reason)) => Err(Stop::Kept(reason.clone())),
+            (Err(_), Some(stop)) => Err(stop),
             (Err(error), None) => Err(git_failed(error)),
         }
     }
@@ -317,9 +354,7 @@ impl Services {
             Some(rule) => Some(self.shipped_by(&real, request, &head, rule).await?),
             None => None,
         };
-        if let Some(reason) = occupied(&real).await {
-            return Err(Stop::Kept(reason));
-        }
+        nobody_in(&real).await?;
         let git = &self.workflow.git;
         let count = CountToo {
             ignored: request.keep_ignored_files,
@@ -348,9 +383,7 @@ impl Services {
         }
         let bytes = lost().await.map_err(at_risk)?;
         self.users_of(&real, &request.path, request).await?;
-        if let Some(reason) = occupied(&real).await {
-            return Err(Stop::Kept(reason));
-        }
+        nobody_in(&real).await?;
         if request.dry_run {
             return Ok(WorktreeRemoval::WouldRemove { shipped });
         }
@@ -361,7 +394,20 @@ impl Services {
             force: false,
             allow_untracked: false,
         };
-        self.remove_unasked(&removal, Some(count)).await?;
+        let may_go = || {
+            let looked = async {
+                self.still_unneeded(&real, &request.path, request).await?;
+                // git does not look at these.
+                if request.keep_ignored_files
+                    && let Some(file) = git.ignored_file(&real).await.map_err(git_failed)?
+                {
+                    return Err(Stop::Kept(format!("has ignored files ({file})")));
+                }
+                nobody_in(&real).await
+            };
+            looked.boxed()
+        };
+        self.remove_unasked(&removal, Some(count), &may_go).await?;
         Ok(WorktreeRemoval::Removed {
             bytes: Some(bytes),
             shipped,
