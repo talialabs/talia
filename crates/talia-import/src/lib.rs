@@ -198,7 +198,7 @@ impl Plan {
             "Copying the database ({})",
             megabytes(self.source.database_bytes())
         ));
-        let from = tokio::task::block_in_place(|| self.source.copy(&state.database()))?;
+        let from = tokio::task::block_in_place(|| self.source.copy(&state.database(), progress))?;
 
         let mut options = talia_store::Options::new(state.clone());
         options.progress = Box::new(|step| {

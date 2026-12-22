@@ -979,6 +979,31 @@ pub struct AgentCaller {
     pub environment_id: String,
 }
 
+/// One thread that `create_threads` is asked to make.
+#[derive(Clone, Debug)]
+pub struct CreatedThread<'a> {
+    /// The thread that asks.
+    pub parent: &'a Thread,
+    /// The command that creates it; a receipt of it makes the call a retry.
+    pub command_id: &'a CommandId,
+    pub thread_id: &'a ThreadId,
+    /// The request's `target`, as the call sent it.
+    pub target: Option<serde_json::Value>,
+    /// `None` inherits the parent's.
+    pub runtime_mode: Option<RuntimeMode>,
+    pub interaction_mode: Option<ProviderInteractionMode>,
+}
+
+/// What a thread of [`CreatedThread`] runs with, never more than its parent.
+#[derive(Clone, Debug)]
+pub struct CreatedThreadTarget {
+    pub selection: ModelSelection,
+    pub runtime_mode: RuntimeMode,
+    pub interaction_mode: ProviderInteractionMode,
+    /// The command had a receipt: the call only asks for its answer again.
+    pub is_retry: bool,
+}
+
 /// `OrchestratorMcpFailure`: why a tool refused, in words for the agent.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{message}")]
@@ -1040,6 +1065,19 @@ pub trait DelegatedTasks: Send + Sync {
         arguments: serde_json::Map<String, serde_json::Value>,
     ) -> Result<serde_json::Value, AgentToolFailure> {
         let _ = (caller, runtime_mode, interaction_mode, arguments);
+        Err(AgentToolFailure {
+            code: "orchestration_error",
+            message: "The operation could not be completed.".to_owned(),
+        })
+    }
+
+    /// The agent, model, options and modes a thread of `create_threads` runs
+    /// with (`resolveTarget` and what `createThreads` checks after it).
+    async fn created_thread(
+        &self,
+        request: CreatedThread<'_>,
+    ) -> Result<CreatedThreadTarget, AgentToolFailure> {
+        let _ = request;
         Err(AgentToolFailure {
             code: "orchestration_error",
             message: "The operation could not be completed.".to_owned(),

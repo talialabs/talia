@@ -809,7 +809,50 @@ const continued = [
   { name: "continue-unknown", prepare: [...thread, ...running(1), ...cut], command: goOn(2, 7) },
 ];
 
-export default [...start, ...queued, ...steered, ...declined, ...wakes, ...continued];
+// The caller of `t3_thread_launch` with `notifyOnCompletion` is told that the
+// launched thread ended.
+const launched = (n, over = {}) =>
+  message(n, {
+    commandId: `server:launch-notice:${n}`,
+    text: "The thread you launched ended: completed.",
+    notification: {
+      source: { kind: "system", launchedThreadId: "thread:launched" },
+      outcome: "completed",
+      summary: "Launched thread completed",
+    },
+    createdBy: "agent",
+    creationSource: "server",
+    ...queue,
+    ...over,
+  });
+const launches = [
+  { name: "launch-notice", prepare: [...thread, ...finished(1)], command: launched(2) },
+  // Only a steer receipt proves the model read it, so without one it queues.
+  { name: "launch-notice-unproven", prepare: [...thread, ...running(1)], command: launched(2) },
+  {
+    name: "launch-notice-running",
+    providers: { claudeAgent: { reportsSteerAcceptance: true } },
+    prepare: [...thread, ...running(1)],
+    command: launched(2),
+  },
+  {
+    name: "launch-notice-behind-queue",
+    prepare: [...thread, ...running(1), send(2, queue)],
+    command: launched(3),
+  },
+  {
+    name: "launch-notice-after-stop",
+    providers: { claudeAgent: { reportsSteerAcceptance: true } },
+    prepare: [...thread, ...running(1), { dispatch: launched(2) }, stop()],
+    command: launched(2, {
+      commandId: "command:steer-follow-up:2",
+      steerFollowUpOfRunId: run(1),
+      steerFollowUpAfterRunOrdinal: 1,
+    }),
+  },
+];
+
+export default [...start, ...queued, ...steered, ...declined, ...wakes, ...continued, ...launches];
 
 /** `queued.mjs` starts from the same threads. */
 export {

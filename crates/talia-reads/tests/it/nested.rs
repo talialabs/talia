@@ -76,3 +76,39 @@ async fn nested_threads_are_found_by_lineage() -> Result<()> {
     assert!(!reads.has_provider_thread(&root, &other).await?);
     Ok(())
 }
+
+#[tokio::test]
+async fn a_group_is_its_open_threads() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let store = Store::open(Options::new(StateDir::new(directory.path()))).await?;
+    store
+        .write(|tx| -> Result<(), talia_store::Error> {
+            let group = |id: &str| serde_json::json!({ "id": id, "name": "One" });
+            let rows = [
+                ("open", None, None, serde_json::json!({ "group": group("g") })),
+                ("woken", None, None, serde_json::json!({ "group": group("g"), "settledOverride": "active", "settledAt": null })),
+                ("other", None, None, serde_json::json!({ "group": group("h") })),
+                ("none", None, None, serde_json::json!({ "group": null })),
+                ("settled", None, None, serde_json::json!({ "group": group("g"), "settledAt": "then" })),
+                ("kept-settled", None, None, serde_json::json!({ "group": group("g"), "settledOverride": "settled" })),
+                ("archived", Some("then"), None, serde_json::json!({ "group": group("g") })),
+                ("deleted", None, Some("then"), serde_json::json!({ "group": group("g") })),
+            ];
+            for (id, archived, deleted, payload) in rows {
+                tx.execute(
+                    "INSERT INTO orchestration_v2_projection_threads
+                    (thread_id, project_id, title, default_provider, runtime_mode,
+                    interaction_mode, created_at, updated_at, archived_at, deleted_at, payload_json)
+                    VALUES (?, 'p', 't', 'claudeAgent', 'full-access', 'default', '', '', ?, ?, ?)",
+                    params![id, archived, deleted, payload.to_string()],
+                )?;
+            }
+            Ok(())
+        })
+        .await?;
+    let reads = SqlReads::new(store);
+    let expected = [ThreadId::new("open")?, ThreadId::new("woken")?];
+    assert_eq!(reads.group_members("g").await?, expected);
+    assert!(reads.group_members("none").await?.is_empty());
+    Ok(())
+}

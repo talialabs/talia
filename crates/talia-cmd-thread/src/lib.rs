@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use talia_app::{EnvironmentCapabilities, Feature, Registry, Want};
 use talia_kernel::{
     CommandHandler, ContextHandoffs, Decide, DispatchError, OrchestrationRegistry, ProjectFolders,
-    Sessions, SettingsReader,
+    Sessions, SettingsReader, ThreadShells,
 };
 use talia_model::{ClientCommand, Command, InternalCommand};
 use talia_provider::AdapterCatalog;
@@ -18,6 +18,7 @@ mod checks;
 mod continuation;
 mod create;
 mod delete;
+mod group;
 mod helpers;
 mod limits;
 mod model;
@@ -41,6 +42,8 @@ pub struct Services {
     pub handoffs: Want<dyn ContextHandoffs>,
     /// Live agent processes. Without it no session is busy.
     pub sessions: Want<dyn Sessions>,
+    /// Who of a group sleeps, for a thread that joins it. Without it none does.
+    pub shells: Want<dyn ThreadShells>,
 }
 
 impl Services {
@@ -51,6 +54,7 @@ impl Services {
             adapters: Want::absent(),
             handoffs: Want::absent(),
             sessions: Want::absent(),
+            shells: Want::absent(),
         }
     }
 }
@@ -83,6 +87,7 @@ impl ThreadCommands {
         "thread.active.reorder",
         "thread.mark-unread",
         "thread.tag.set",
+        "thread.group.set",
         "thread.title.regeneration.complete",
         "thread.delete",
         "thread.created.record",
@@ -143,6 +148,7 @@ impl CommandHandler for ThreadCommands {
             | ClientCommand::ThreadActiveReorder(_)
             | ClientCommand::ThreadMarkUnread(_)
             | ClientCommand::ThreadTagSet(_)
+            | ClientCommand::ThreadGroupSet(_)
             | ClientCommand::ThreadTitleRegenerationComplete(_) => {
                 let origin = mutation::Origin::Client;
                 mutation::mutate(&self.services, cx, command, client, origin).await
@@ -165,6 +171,7 @@ impl Feature for CmdThread {
             adapters: app.wants::<dyn AdapterCatalog>(),
             handoffs: app.wants::<dyn ContextHandoffs>(),
             sessions: app.wants::<dyn Sessions>(),
+            shells: app.wants::<dyn ThreadShells>(),
         };
         let projects = app.wants::<dyn ProjectFolders>();
         let handler = Arc::new(ThreadCommands::new(services).with_projects(projects));
@@ -179,6 +186,7 @@ impl Feature for CmdThread {
             "threadActiveReorder",
             "threadAutoSettleOptOut",
             "threadVisitedTracking",
+            "threadGroups",
         ]);
     }
 }

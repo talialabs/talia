@@ -23,6 +23,7 @@ import { HttpBody, HttpClient, HttpRouter, HttpServer } from "effect/http";
 import * as McpHttpServer from "./McpHttpServer.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as ToolFailures from "./ToolFailures.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import { header, parseBody, writeJson, writeText } from "./TaliaMcpDump.ts";
 import {
   claude,
@@ -328,7 +329,14 @@ const wrongFor = (schema: JsonSchema, depth: number): ReadonlyArray<unknown> => 
 it.effect("talia: the MCP wire", () =>
   Effect.scoped(
     Effect.gen(function* () {
-      yield* HttpRouter.serve(layerServer, {
+      // Built here, so that a setting can be changed below.
+      const handlers = yield* Layer.build(toolHandlerServices);
+      const server = McpHttpServer.layer.pipe(
+        Layer.provide(layerRegistry),
+        Layer.provide(layerOutsideClients),
+        Layer.provide(Layer.succeedContext(handlers)),
+      );
+      yield* HttpRouter.serve(server, {
         disableListenLog: true,
         // TALIA_MCP_LOG=1 shows the server's own log, for a call that fails unexpectedly.
         disableLogger: process.env.TALIA_MCP_LOG !== "1",
@@ -1034,8 +1042,17 @@ it.effect("talia: the MCP wire", () =>
       const placed = registered.map((entry) => (reordered.has(entry) ? inOrder.shift()! : entry));
       // 9. Arguments a decoder refuses, and in what words. `null`: the call got past it.
       const lines: Array<string> = [];
-      for (const { tool } of registered) {
-        if (!(listings["thread-claude"] ?? []).includes(tool.name)) continue;
+      const threadListed = new Set(listings["thread-claude"] ?? []);
+      // The tool hidden while Thread groups is off comes last, asked with it on.
+      const grouping = "t3_thread_group";
+      for (const { tool } of [
+        ...registered.filter(({ tool }) => threadListed.has(tool.name)),
+        ...registered.filter(({ tool }) => tool.name === grouping),
+      ]) {
+        if (tool.name === grouping) {
+          const settings = Context.get(handlers, ServerSettings.ServerSettingsService);
+          yield* settings.updateSettings({ threadGroupsEnabled: true });
+        }
         const schema = tool.inputSchema as JsonSchema;
         const base = requiredOf(schema);
         const seen = new Set<string>();

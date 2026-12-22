@@ -3,14 +3,18 @@
 
 use std::fs;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use axum::http::request::Parts;
+use axum::response::Response;
 use futures_util::stream::BoxStream;
+use regex::Regex;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
-use talia_app::{Feature, Need, Registry};
+use talia_app::{ClientSession, Feature, Need, Registry, RpcError};
+use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_cmd_delegation::CmdDelegation;
 use talia_contracts::OrchestrationProjectShell;
 use talia_fold::Fold;
@@ -149,6 +153,29 @@ fn launch_id(namespace: &str, key: &str) -> String {
     format!("mcp:launch:{hex}")
 }
 
+/// The shell feature serves clients as well; none connects here.
+struct NoClients;
+
+#[async_trait]
+impl SessionCheck for NoClients {
+    async fn authenticate(&self, _: &Parts) -> Result<ClientSession, Response> {
+        unreachable!("no client connects here")
+    }
+    async fn authenticate_upgrade(
+        &self,
+        _: &Parts,
+        _: TicketUse,
+    ) -> Result<ClientSession, Response> {
+        unreachable!("no client connects here")
+    }
+    fn authorize(&self, _: &ClientSession, _: &str, _: &Value) -> Result<(), RpcError> {
+        unreachable!("no client connects here")
+    }
+    async fn connected(&self, _: &ClientSession) -> Connection {
+        unreachable!("no client connects here")
+    }
+}
+
 struct Stack {
     store: Arc<Store>,
     providers: Arc<Providers>,
@@ -177,13 +204,24 @@ impl Feature for Stack {
         CmdDelegation.register(app);
         talia_cmd_control::CmdControl.register(app);
         talia_search::SearchFeature.register(app);
+        // Who reads the members of a thread group.
+        app.provides::<dyn SessionCheck>(Arc::new(NoClients));
+        talia_shell::ShellFeature.register(app);
         *self.sink.lock().unwrap() = Some(app.needs());
     }
 }
 
-#[tokio::test]
-async fn lists_reads_sends_waits_and_launches_are_upstreams() {
-    let recorded = fixture("wire/thread-tools.json");
+/// Upstream's calls made again over the threads it was recorded on.
+struct Replay {
+    recorded: Value,
+    stack: Stack,
+    world: World,
+    sink: Need<dyn EventSink>,
+    _directory: tempfile::TempDir,
+}
+
+async fn replay(name: &str, settings: Value) -> Replay {
+    let recorded = fixture(name);
     let directory = tempfile::tempdir().unwrap();
     let environment = recorded["environmentId"].as_str().unwrap();
     fs::write(directory.path().join("environment-id"), environment).unwrap();
@@ -196,6 +234,10 @@ async fn lists_reads_sends_waits_and_launches_are_upstreams() {
         sink: Mutex::default(),
     };
     let world = World::stored(directory.path(), &stack);
+    world.set(settings);
+    // The seeded threads are of the start of 2026; what the calls make is later.
+    let february = Duration::from_millis(1_769_904_000_000);
+    world.clock.advance(february).await;
     let sink = stack.sink.lock().unwrap().take().unwrap();
     for event in recorded["seed"].as_array().unwrap() {
         let event: Event = serde_json::from_value(event.clone()).unwrap();
@@ -218,6 +260,8 @@ async fn lists_reads_sends_waits_and_launches_are_upstreams() {
 
     let mut wrong = Vec::new();
     for call in recorded["calls"].as_array().unwrap() {
+        // Threads made one after another are listed in that order.
+        world.clock.advance(Duration::from_secs(1)).await;
         let params = json!({ "name": call["tool"], "arguments": call["arguments"] });
         let asked = world.ask(&session, "tools/call", params);
         // Time passes for the call that waits for a run that goes on.
@@ -246,7 +290,9 @@ async fn lists_reads_sends_waits_and_launches_are_upstreams() {
                 ),
                 None => text,
             };
-            text.replace(&namespace, "namespace-talia")
+            let encoded = talia_prims::js::encode_uri_component(&namespace).unwrap();
+            text.replace(&encoded, "namespace-talia")
+                .replace(&namespace, "namespace-talia")
         };
         let seen = ours(talia_json::stringify(&said(&answer)));
         let seen: Value = serde_json::from_str(&seen).unwrap();
@@ -264,6 +310,7 @@ async fn lists_reads_sends_waits_and_launches_are_upstreams() {
             ));
         }
         let expected = said(call);
+        let (seen, expected) = (each_side_its_own(seen), each_side_its_own(expected));
         if seen != expected {
             wrong.push(format!(
                 "{}:\n  talia    {seen}\n  upstream {expected}",
@@ -272,6 +319,47 @@ async fn lists_reads_sends_waits_and_launches_are_upstreams() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Replay {
+        recorded,
+        stack,
+        world,
+        sink,
+        _directory: directory,
+    }
+}
+
+#[tokio::test]
+async fn groups_and_created_threads_are_upstreams() {
+    let _log =
+        tracing::subscriber::set_default(tracing_subscriber::fmt().with_test_writer().finish());
+    let _log =
+        tracing::subscriber::set_default(tracing_subscriber::fmt().with_test_writer().finish());
+    let settings = json!({
+        "threadGroupsEnabled": true,
+        "projectSettingsOverrides": { "project:one": { "newWorktreesStartFromOrigin": false } },
+    });
+    replay("wire/thread-groups.json", settings).await;
+}
+
+#[tokio::test]
+async fn a_wait_on_the_callers_own_task_says_what_upstream_says() {
+    replay("wire/thread-waits.json", json!({})).await;
+}
+
+#[tokio::test]
+async fn the_queue_tool_answers_as_upstreams_does() {
+    replay("wire/thread-queue.json", json!({})).await;
+}
+
+#[tokio::test]
+async fn lists_reads_sends_waits_and_launches_are_upstreams() {
+    let Replay {
+        recorded,
+        stack,
+        world,
+        sink,
+        _directory,
+    } = replay("wire/thread-tools.json", json!({})).await;
 
     // The settle the agent asked for above waits for its turn to end.
     let settled = async || {
@@ -305,6 +393,38 @@ async fn lists_reads_sends_waits_and_launches_are_upstreams() {
         assert!(looked < 1000, "the thread was never settled");
         world.clock.advance(Duration::from_secs(1)).await;
         tokio::task::yield_now().await;
+    }
+}
+
+/// Leaves out what each side makes up: the ids of new groups and the times of
+/// what the calls made (the seeded ones are of the first hour of 2026).
+fn each_side_its_own(value: Value) -> Value {
+    static GROUP: LazyLock<Regex> = LazyLock::new(|| {
+        // A UUID, or what the test's source of random ids writes in its place.
+        Regex::new(r"^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|v4-\d+)$")
+            .unwrap()
+    });
+    static TIME: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$").unwrap());
+    match value {
+        Value::String(text) if GROUP.is_match(&text) => json!("a new id"),
+        Value::String(text) if TIME.is_match(&text) && !text.starts_with("2026-01-01T0") => {
+            json!("a time")
+        }
+        Value::Array(mut items) => {
+            // Rows written within one millisecond on one side come out in
+            // either order; what was recorded apart keeps its order elsewhere.
+            if items.iter().all(|item| item.get("updatedAt").is_some()) {
+                items.sort_by_key(|item| item["threadId"].to_string());
+            }
+            items.into_iter().map(each_side_its_own).collect()
+        }
+        Value::Object(fields) => Value::Object(
+            { fields.into_iter() }
+                .map(|(key, value)| (key, each_side_its_own(value)))
+                .collect(),
+        ),
+        value => value,
     }
 }
 

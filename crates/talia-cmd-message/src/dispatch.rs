@@ -132,6 +132,20 @@ fn resumes_a_move(notice: &Notification) -> bool {
     matches!(notice.source, NotificationSource::System(_)) && notice.outcome == Outcome::Updated
 }
 
+/// `isLaunchCompletion`, of the command: the server says that a thread this one
+/// launched has ended.
+fn tells_of_a_launch(message: &MessageCommand) -> bool {
+    message.creation_source == CreationSource::Server
+        && matches!(
+            value(&message.notification),
+            Some(notice) if matches!(
+                &notice.source,
+                NotificationSource::System(source)
+                    if matches!(source.launched_thread_id, Some(Some(_)))
+            )
+        )
+}
+
 /// Messages of other features. Each needs more than this crate does.
 fn refuse_what_is_not_built(
     cx: &Decide<'_>,
@@ -144,6 +158,7 @@ fn refuse_what_is_not_built(
         && message.creation_source != CreationSource::Provider
         && value(&message.restart_continuation_of_run_id).is_none()
         && rules::question_wake_tasks(value(&message.notification)).is_none()
+        && !tells_of_a_launch(message)
     {
         "Waking a thread with a result"
     } else if value(&message.source_plan_ref).is_some() {
@@ -469,7 +484,8 @@ impl Send<'_, '_> {
     async fn wake_joins(&self) -> Result<Option<RunId>, DispatchError> {
         let (records, message) = (&self.records, self.message);
         let asks = rules::question_wake_tasks(self.notification()).is_some();
-        if self.wake.is_none() && !asks {
+        let launch = tells_of_a_launch(message);
+        if self.wake.is_none() && !asks && !launch {
             return Ok(None);
         }
         let wakes_always = |id: &NodeId| {
@@ -502,8 +518,18 @@ impl Send<'_, '_> {
         let Some(session) = sessions.get(session).await else {
             return Ok(None);
         };
+        // Only a steer receipt proves the model read a launch notice.
+        let unread = launch
+            && (!session.features().reports_steer_acceptance
+                || !rules::unattended_steer_allowed(
+                    records,
+                    &active.id,
+                    &active.model_selection,
+                    !message.attachments.is_empty(),
+                ));
         let turns = &session.provider_session().capabilities.turns;
-        let joins = turns.supports_active_steering
+        let joins = !unread
+            && turns.supports_active_steering
             && turns.active_steering_interrupts_tools != Some(Some(true))
             && !self.stop_reached(&active.id).await?;
         Ok(joins.then(|| active.id.clone()))
@@ -534,8 +560,9 @@ impl Send<'_, '_> {
         let thread = &self.records.thread;
         let sent_there = { self.records.messages.iter() }
             .any(|sent| sent.id == message.message_id && sent.run_id.as_ref() == Some(source));
+        // A launch notice the agent did not read comes again after Stop too.
         Ok(self.run(source).is_none()
-            || self.stop_reached(source).await?
+            || (!tells_of_a_launch(message) && self.stop_reached(source).await?)
             || !matches!(message.dispatch_mode, DispatchMode::QueueAfterActive(_))
             || !sent_there
             || thread.archived_at.is_some()

@@ -23,6 +23,10 @@ pub(super) struct Target {
 }
 
 impl Target {
+    pub fn read(value: Value) -> Result<Self, AgentToolFailure> {
+        decode(value)
+    }
+
     /// Written as a list, or as an object with the ids as keys.
     pub fn options(&self) -> Result<Option<Vec<ProviderOptionSelection>>, AgentToolFailure> {
         let options = match &self.options {

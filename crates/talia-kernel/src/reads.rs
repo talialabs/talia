@@ -74,6 +74,12 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("next_turn_item_ordinal"))
     }
 
+    /// The threads of a thread group that are not archived, settled or deleted
+    /// (`getShellSnapshot` with `unsettledOnly` and `groupId`).
+    async fn group_members(&self, _group_id: &str) -> Result<Vec<ThreadId>, ReadError> {
+        Err(ReadError::NotBuilt("group_members"))
+    }
+
     /// Child threads of the tasks the server started for this thread, in order.
     async fn app_owned_children(&self, _thread_id: &ThreadId) -> Result<Vec<ThreadId>, ReadError> {
         Err(ReadError::NotBuilt("app_owned_children"))

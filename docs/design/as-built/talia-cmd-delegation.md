@@ -10,7 +10,7 @@ An agent hands work to a child thread and hears of its result.
 - **A child that asks** (`questions.rs`): the parent is told of an open question of a child in a message of its own. It is withdrawn when the question closes or the task ends, and the queue drops one that comes too late. The message names the tool `t3_pending_request` of `talia-mcp`.
 - **Follow-ups** (`followup.rs`, `DelegationHooks::message_sent`): a message to a child that has given its result, from a person or an agent, is a new task of the parent, which is woken by the answer.
 - **Stop** (`disposal.rs`, `stop.rs`): `DelegationHooks::parent_stopped` drops the results a stopped thread waits for, in the same commit. The effect `delegated-tasks.stop` then stops the children.
-- **The agents' tools** (`tools/`): the kernel's `DelegatedTasks`, which talia-mcp serves as `delegate_task`, `task_status` and `task_cancel`.
+- **The agents' tools** (`tools/`): the kernel's `DelegatedTasks`, which talia-mcp serves as `delegate_task`, `task_status` and `task_cancel`, and what `create_threads` asks for each new thread (`created_thread`).
 - **A worktree for the child** (`isolation: "worktree"`): `WorktreeLaunches::base_of_child` (`talia-vcs`) says what to start from, the command commits the child's run as "preparing", and `RunPreparations::prepare_run` (`talia-launch`) makes the worktree and starts the run.
 
 ## Proof

@@ -11,11 +11,13 @@ use talia_contracts::{OrchestrationProjectShell, OrchestrationV2ThreadLaunchInpu
 use talia_kernel::{
     AgentLaunch, AgentLaunchError, DelegatedTasks, InstanceModes, ServerLaunches, WorktreeRefusal,
 };
-use talia_model::{ModelSelection, ProviderInstanceId, ThreadId};
+use talia_model::{ModelSelection, ProviderInstanceId, RunId, ThreadId};
 use talia_prims::js;
 use talia_provider::McpCapability;
 
+use super::grouping::SpawnGroups;
 use super::links::thread_link;
+use super::notice::Launched;
 use super::{Services, output};
 use crate::caller::Caller;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
@@ -31,6 +33,7 @@ const RUNTIME_MODES: [&str; 4] = [
 
 pub(super) struct Launch {
     pub services: Arc<Services>,
+    pub groups: Arc<SpawnGroups>,
     pub launches: Want<dyn ServerLaunches>,
     /// Checks a selection the caller names.
     pub delegated: Want<dyn DelegatedTasks>,
@@ -125,7 +128,7 @@ fn interaction_mode<'a>(parent: &'a str, asked: Option<&'a str>) -> Result<&'a s
 }
 
 /// `firstLineTitle`
-fn first_line(title: &str) -> Option<&str> {
+pub(super) fn first_line(title: &str) -> Option<&str> {
     title
         .split(['\r', '\n', '\u{2028}', '\u{2029}'])
         .map(js::trim)
@@ -224,13 +227,15 @@ impl Launch {
                 }
                 // A stale local branch does not silently become the base.
                 if !replaying && asked["startFromOrigin"].is_null() {
-                    let settings = self
-                        .services
-                        .settings
-                        .get()
-                        .map(|settings| settings.current());
-                    strategy["startFromOrigin"] =
-                        json!(settings.is_none_or(|it| it.new_worktrees_start_from_origin));
+                    let settings = self.services.settings.get();
+                    let settings = settings.map(|settings| settings.current());
+                    strategy["startFromOrigin"] = json!(settings.is_none_or(|settings| {
+                        let own = project.and_then(|project| {
+                            settings.project_settings_overrides.get(project.id.as_str())
+                        });
+                        own.and_then(|own| own.new_worktrees_start_from_origin)
+                            .unwrap_or(settings.new_worktrees_start_from_origin)
+                    }));
                 }
             }
             _ => {}
@@ -299,9 +304,11 @@ impl Launch {
             }
             return Err(unbuilt("scratch"));
         }
-        if flag("notifyOnCompletion") {
-            return Err(unbuilt("notifyOnCompletion"));
-        }
+        // The notice waits for the delegated work too.
+        let notify = flag("notifyOnCompletion")
+            .then(|| self.delegated.get().cloned())
+            .map(|delegated| delegated.ok_or_else(|| unbuilt("notifyOnCompletion")))
+            .transpose()?;
         let project_id = project_named.unwrap_or(thread.project_id.as_str());
 
         // A retry replays the accepted launch: it keeps the model it started
@@ -407,14 +414,36 @@ impl Launch {
             .into_iter()
             .flatten()
             .find(|run| run["userMessageId"] == json!(id));
+        // A retry leaves the thread's group to the user. One that raced the
+        // first call only shows as resumed.
+        if !replaying
+            && result["resumed"] != Value::Bool(true)
+            && let Some(child) = thread["id"].as_str()
+        {
+            let parent = ThreadId::new(caller.grant.thread_id.as_str()).map_err(unavailable)?;
+            let child = ThreadId::new(child).map_err(unavailable)?;
+            self.groups.join(caller, &parent, child).await;
+        }
         let environment = services.environment_id().await?;
         let id = thread["id"].as_str().unwrap_or_default();
         let title = thread["title"].as_str().unwrap_or_default();
+        let link = thread_link(environment, id, title);
+        if let Some(delegated) = notify
+            && let Some(run) = run.and_then(|run| run["id"].as_str())
+        {
+            let launched = Launched {
+                caller: ThreadId::new(caller.grant.thread_id.as_str()).map_err(unavailable)?,
+                thread: ThreadId::new(id).map_err(unavailable)?,
+                run: RunId::new(run).map_err(unavailable)?,
+                link: link.clone(),
+            };
+            services.notify_when_ended(delegated, launched);
+        }
         Ok(output(
             "t3_thread_launch",
             &json!({
                 "threadId": id,
-                "link": thread_link(environment, id, title),
+                "link": link,
                 "projectId": thread["projectId"],
                 "modelSelection": thread["modelSelection"],
                 "runId": run.map(|run| &run["id"]),

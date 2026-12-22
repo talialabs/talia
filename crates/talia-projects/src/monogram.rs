@@ -137,7 +137,7 @@ fn fold_clusters(text: &str) -> String {
     out
 }
 
-pub(crate) fn count_graphemes(text: &str) -> usize {
+pub fn count_graphemes(text: &str) -> usize {
     let stacked = PATTERNS.tai_tham_stack.replace_all(text, "${1}");
     let folded = fold_clusters(&stacked);
     let spaced = PATTERNS.excluded_spacing_marks.replace_all(&folded, "");

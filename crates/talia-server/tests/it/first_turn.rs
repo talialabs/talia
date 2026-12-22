@@ -36,6 +36,7 @@ mod scratch;
 mod search;
 mod settlement;
 mod several;
+mod thread_groups;
 mod tool_servers;
 mod tools;
 mod wakes;
