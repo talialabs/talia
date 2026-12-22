@@ -5336,7 +5336,7 @@ async function hubLimits(walk) {
     await page.getByRole("button", { name: "Start", exact: true }).waitFor();
     await page.goto(`${its.origin}/settings/providers`);
     await page.getByRole("button", { name: "Add hub", exact: true }).click();
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByRole("dialog", { name: "Add a CLIProxyAPI hub" });
     await dialog.getByLabel("Hub URL").fill(hub.url);
     await dialog.getByLabel("Management key").fill(hub.key);
     await dialog.getByLabel("Label (optional)").fill("The walk's hub");
@@ -5347,9 +5347,15 @@ async function hubLimits(walk) {
     await shoot("hub-saved", page);
     await page.goto(`${its.origin}/usage`);
     await page.getByRole("button", { name: "Limits", exact: true }).click();
-    // Of the week's allowance 60% is used, of the session's 25%.
-    await page.getByText(/40% left|60% used/).first().waitFor({ timeout: 30_000 });
-    await page.getByText(/75% left|25% used/).first().waitFor();
+    // Of the week's allowance 60% is used, of the session's 25%. The number and
+    // what it counts are apart in the page.
+    const week = /40%\s*left|60%\s*used/;
+    const session = /75%\s*left|25%\s*used/;
+    await settle();
+    await shoot("usage-limits-opened", page);
+    for (const share of [week, session]) {
+      await page.waitForFunction((source) => new RegExp(source).test(document.body.innerText), share.source, { timeout: 30_000 });
+    }
     await settle();
     await shoot("hub-limits", page);
     assert.ok(hub.asked.every((sent) => sent === `Bearer ${hub.key}`), "the key with every request");

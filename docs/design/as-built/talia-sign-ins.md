@@ -51,7 +51,7 @@ Nobody has signed in with the real `codex` or `agy` through talia, nor at the re
 - Nobody provides `talia_codex::managed::Programs` yet, so no account that the server keeps can be used. When somebody does, the lines of `37-chatgpt-accounts` leave `parity/known.tsv`, and the walk step "an account that cannot run yet" goes.
 - Two servers with one state folder: upstream locks a kept login between processes, talia only within one. The counts of accounts that upstream sends to its analytics are left out.
 - `provider.install.*`.
-- Claude's banked resets: talia does not read them, so the app shows none and the call answers `noCredit`. Usage limit hubs (`usageLimitSources`): every one is "missing or disabled".
+- Claude's banked resets: talia does not read them, so the app shows none and the call answers `noCredit`. A usage limit hub's reset is redeemed by `talia-limit-sources`, which `provider.consumeResetCredit` with a `sourceId` goes to.
 - Upstream adds a `cause` to the error of a sign-out whose `claude` could not be started; talia leaves it out.
 
 A sign-in to an MCP server can use `flow.rs` as it is: implement `SignIn`.
