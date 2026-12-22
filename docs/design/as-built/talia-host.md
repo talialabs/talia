@@ -79,7 +79,9 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
 - Metrics: the calls (count by method and outcome, duration), the server's
   memory and processor share, and failed export attempts; none of upstream's
   others (git, runs, turns, webhooks, secrets, event loop). The browser's
-  spans are not taken in. A saved
+  spans are not taken in (they stay in the local trace file) and the config
+  has no `browserTraceUpload`; an untested start on both is parked on branch
+  `feat/otlp-browser-spans` (it touches `talia-web`). A saved
   address is read at start only; `server.checkOtlpEndpoint` still adds no
   headers. No address from a desktop bootstrap. An unreadable `T3CODE_OTLP_*`
   setting warns and stops that export; upstream does not start.
