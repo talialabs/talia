@@ -6,8 +6,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
-use talia_kernel::Env;
 use talia_kernel::testing::CountingUuids;
+use talia_kernel::{Env, WorkflowFilter};
 use talia_prims::ManualClock;
 use talia_store::{Options, StateDir, Store};
 use tempfile::TempDir;
@@ -344,4 +344,94 @@ async fn a_group_without_the_mark_is_left_alone() {
     exec.end_left();
     let ended = tokio::time::timeout(Duration::from_millis(300), other.wait()).await;
     assert!(ended.is_err(), "it was not ours to end: {ended:?}");
+}
+
+/// The queries behind `t3_workflow`; no Node.js is needed.
+#[tokio::test]
+async fn an_outside_client_lists_the_runs_it_asks_for_and_keeps_values() {
+    let home = tempfile::tempdir().unwrap();
+    let state = StateDir::new(home.path().join("userdata"));
+    let store = Store::open(Options::new(state)).await.unwrap();
+    runs::prepare(&store).await.unwrap();
+    store
+        .write(|tx| {
+            let rows = [
+                (
+                    "a",
+                    "completed",
+                    r#"["x"]"#,
+                    "https://example.com/1",
+                    "01",
+                    "NULL",
+                ),
+                (
+                    "b",
+                    "skipped",
+                    r#"["x"]"#,
+                    "https://example.com/2",
+                    "02",
+                    "NULL",
+                ),
+                ("c", "failed", "[]", "https://example.com/1", "03", "NULL"),
+                // Skipped, but another run invoked it.
+                ("d", "skipped", "[]", "https://example.com/3", "04", "'a'"),
+            ];
+            for (id, status, tags, url, day, parent) in rows {
+                tx.execute_batch(&format!(
+                    "INSERT INTO workflow_runs (run_id, workflow, version, engine_tag, \
+                     idempotency_key, title, status, started_at, updated_at, tags_json, \
+                     subject_url, parent_run_id) VALUES ('{id}', 't', 1, 't@1', '{id}', \
+                     '{id}', '{status}', '2026-01-{day}', '2026-01-{day}', '{tags}', '{url}', \
+                     {parent})"
+                ))?;
+            }
+            store::keep(tx, "flags/a", Some("1"), "now")?;
+            store::keep(tx, "flags/b", Some("2"), "now")?;
+            store::keep(tx, "flags/b", Some("3"), "later")?;
+            store::keep(tx, "flags%", Some("4"), "now")?;
+            store::keep(tx, "gone", Some("5"), "now")?;
+            store::keep(tx, "gone", None, "now")
+        })
+        .await
+        .unwrap();
+
+    let ids = |filter: WorkflowFilter, top: Option<bool>| {
+        let store = store.clone();
+        async move {
+            let rows = store
+                .read(move |conn| store::listed(conn, &filter, top))
+                .await
+                .unwrap();
+            rows.into_iter().map(|row| row.run_id).collect::<String>()
+        }
+    };
+    let all = WorkflowFilter::default;
+    let some = |set: fn(&mut WorkflowFilter)| {
+        let mut filter = WorkflowFilter::default();
+        set(&mut filter);
+        filter
+    };
+    assert_eq!(ids(all(), None).await, "dcba");
+    assert_eq!(ids(all(), Some(false)).await, "dca");
+    assert_eq!(ids(all(), Some(true)).await, "b");
+    let failed = some(|it| it.status = Some("failed".to_owned()));
+    assert_eq!(ids(failed, None).await, "c");
+    let tagged = some(|it| it.tag = Some("x".to_owned()));
+    assert_eq!(ids(tagged, None).await, "ba");
+    let about = some(|it| it.subject = Some("https://example.com/1".to_owned()));
+    assert_eq!(ids(about, None).await, "ca");
+    let after = some(|it| {
+        it.before = Some("c".to_owned());
+        it.limit = Some(1);
+    });
+    assert_eq!(ids(after, None).await, "b");
+
+    let kept = store
+        .read(|conn| store::stored(conn, "flags/"))
+        .await
+        .unwrap();
+    let kept: Vec<(&str, &str)> = kept.iter().map(|(k, v)| (&**k, &**v)).collect();
+    assert_eq!(kept, [("flags/a", "1"), ("flags/b", "3")]);
+    let every = store.read(|conn| store::stored(conn, "")).await.unwrap();
+    assert_eq!(every.len(), 3);
 }

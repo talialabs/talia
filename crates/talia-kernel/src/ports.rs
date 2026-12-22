@@ -1975,6 +1975,59 @@ pub struct ServerLaunch {
     pub scheduled_task_id: String,
 }
 
+/// The durable workflow runs (upstream's `Workflows`), as `t3_workflow` asks
+/// for them; `talia-workflows`. What it answers with is upstream's JSON.
+#[async_trait]
+pub trait WorkflowRuns: Send + Sync {
+    /// Runs, newest first.
+    async fn runs(&self, filter: WorkflowFilter)
+    -> Result<Vec<serde_json::Value>, WorkflowRefusal>;
+    /// One run with its steps and questions.
+    async fn run(&self, run_id: &str) -> Result<serde_json::Value, WorkflowRefusal>;
+    async fn questions(&self) -> Result<Vec<serde_json::Value>, WorkflowRefusal>;
+    /// The paths that start runs. A path holds its secret.
+    async fn hooks(&self) -> Result<Vec<serde_json::Value>, WorkflowRefusal>;
+    /// The id of the run under `key`, started if there is none.
+    async fn start(
+        &self,
+        name: &str,
+        input: serde_json::Value,
+        key: &str,
+    ) -> Result<String, WorkflowRefusal>;
+    async fn resume(&self, run_id: &str) -> Result<(), WorkflowRefusal>;
+    async fn cancel(&self, run_id: &str, reason: Option<String>) -> Result<(), WorkflowRefusal>;
+    /// What workflows keep under keys that start with `prefix`.
+    async fn stored(&self, prefix: &str) -> Result<Vec<serde_json::Value>, WorkflowRefusal>;
+    /// Keeps `value` under `key`; `None` removes the key.
+    async fn store(
+        &self,
+        key: &str,
+        value: Option<serde_json::Value>,
+    ) -> Result<(), WorkflowRefusal>;
+}
+
+/// Which runs to list. With `limit` or `before`, one page of a single list.
+#[derive(Debug, Clone, Default)]
+pub struct WorkflowFilter {
+    pub status: Option<String>,
+    pub tag: Option<String>,
+    /// A subject's web address or key.
+    pub subject: Option<String>,
+    /// Only runs after the run with this id.
+    pub before: Option<String>,
+    pub limit: Option<u32>,
+}
+
+#[derive(Debug, Clone, thiserror::Error)]
+pub enum WorkflowRefusal {
+    /// Upstream's sentence for the caller.
+    #[error("{0}")]
+    Refused(String),
+    /// It broke here; the caller is not told what.
+    #[error("{0}")]
+    Failed(String),
+}
+
 /// `talia-launch`.
 #[async_trait]
 pub trait ServerLaunches: Send + Sync {
