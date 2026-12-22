@@ -15,19 +15,22 @@
 
 ## Task folders
 
-`tasks/`: upstream's `TaskFolders.ts` for a project with several repositories, those found in its folder and those added. A worktree there is one folder with a checkout of each repository on the same branch, and links to what belongs to none. `workspace.taskFolder`, `addTaskFolderRepository`, `layoutCommands`, `approveLayoutCommands`, `vcs.createWorktree` and `removeWorktree` of the project's folder, a launch with several repositories (and of a plain folder that has some; past eight a launch takes none by default, a scheduled run all), the rename of a thread's branch in all of them, and the kernel's `ThreadFolders`: an agent is told about and granted the worktrees, never the checkouts they were made from. `talia-projects` lists the repositories it finds on the project (`syncFolders`), without which the web app offers no worktree.
+`tasks/`: upstream's `TaskFolders.ts` for a project with several repositories, those found in its folder and those added. A worktree there is one folder with a checkout of each repository on the same branch, and links to what belongs to none. `workspace.taskFolder`, `addTaskFolderRepository`, `layoutCommands`, `approveLayoutCommands`, `vcs.createWorktree` and `removeWorktree` of the project's folder, a launch with several repositories (and of a plain folder that has some; past eight a launch takes none by default, a scheduled run all), the rename of a thread's branch in all of them, and the kernel's `ThreadFolders`: an agent is told about and granted the worktrees, never the checkouts they were made from, and also a tracked repository that was checked out in its place in the folder later. The checkouts of one folder run four at once, a repository after the one that holds it, and the progress counts the skipped ones. `talia-projects` lists the repositories it finds on the project (`syncFolders`), without which the web app offers no worktree.
 
 `thread_repositories.rs`: the kernel's `ThreadRepositories`, for the checkpoints: the tracked repositories of a thread and the submodules below them and its own folder (`WorkspaceFolders.forThread`, `submodules`), and what a rewind has to know of its task folder. `tests/upstream/repositories.sh` records upstream's answers.
 
 `tests/upstream/tasks.sh` records upstream's service over six scripted cases (a plain folder, a repository with others beside it, names that are taken, a failing hook, a layout command); `tests/it/tasks.rs` compares answers, what is on disk and the branches. The walk has a step in both looks.
 
-What deletes is in `tasks/remove.rs`. It never removes a folder recursively and never passes `force` to git for a removal a person asked for: a checkout with work in it stays (the reasons above), as does anything somebody put beside the checkouts, and the message names what stayed. Upstream passes the app's `force` on.
+What deletes is in `tasks/remove.rs`. It never removes a folder recursively, and a removal a person asked for does not pass `force` to git: a checkout with work in it stays (the reasons above), as does anything somebody put beside the checkouts, and the message names what stayed. Upstream passes the app's `force` on. The one exception is upstream's `nestedGitlinksOnly`: when the project's repository holds a gitlink where a nested checkout was, git removes it only with force. Then it is forced, if each gitlink without its folder is one of a checkout this folder records, and only after the same look, which comes last; something staged of such a gitlink counts as a change. Such a checkout stays recorded until the checkout that holds it has gone.
 
 - git follows a link, so before every removal, forced or not, the checkout must be no link and really lie in the task folder (`lies_in`).
 - The project's own remove command cannot be told what to keep. It runs only when every checkout, asked by itself without the ones nested in it, loses nothing, and only links are beside them.
-- Every wait is followed by a new look: who uses the folder after programs ended and after a command ran, the record after the folder's lock, and the command, its approval, the branches and the work when the command's turn comes. Who asked for a launch is not looked at again then.
+- Every wait is followed by a new look: who uses the folder after programs ended and after a command ran, the record after the folder's lock, and the command, its approval, who asks for it, the branches and the work when the command's turn comes.
 - A launch that is taken back holds the folder's lock, reads the record again and stays if another thread works anywhere in the folder.
 - `vcs.createWorktree` and `removeWorktree` run a project command only for a session with `orchestration:operate` or `terminal:operate`.
+- A creation that fails after the project's create command was started, and a launch or a handoff that is taken back, run the project's remove command first, for whoever asked, if it may still run and no other thread is in the folder, which is looked at again when the command has run. A stop of the server ends the wait for the command and the command; the folder then stays, recorded. Checkouts that are gone, deleted by the command or by anyone, are unregistered one by one: `git worktree prune` would also drop worktrees of the user's own that are only out of reach for now.
+- A task's branch is renamed in one repository at a time, so two launches that picked one name get `x` and `x-2`.
+- A scheduled run takes every repository, and a delegated child takes its parent's, or all when the default would take none (`childWorktreeRepositories`).
 
 `tests/it/task_losses.rs` and `losses.rs` have a case for each; a new way to lose work gets one there.
 
@@ -64,9 +67,8 @@ These refusals go out as `EnvironmentAuthorizationError`, not as `GitCommandErro
 
 - A message through `t3_thread_send` to a thread whose worktree cannot be made again is accepted and its run fails; upstream refuses the message.
 - Setup scripts are compared with upstream in bash only; the wrapping for the other shells is written from its code and untested. After a script upstream also looks for new provider commands and skills in the worktree (`rescanWorkspace`); talia does not.
-- Task folders: a missing one is not made again, a thread is not handed off into one, the storage cleanup leaves them alone, repositories are checked out one after another (upstream does four at once), and repositories checked out later by hand are not added to what the agent is told (`checkedOutSince`).
+- Task folders: the storage cleanup leaves them alone.
 - A folder that was kept at removal has no later way out: its thread is gone and nothing lists it.
-- From the review of the task folders, not built: a gitlink without `.gitmodules` keeps the project checkout; discovery scans can overlap; a create command that failed, and a handoff that cannot move its thread, are rolled back without the remove command; two launches with one generated name do not become `-2`.
 - `threads.moveWorkspace`, `pr`.
 
 ## Surprises
