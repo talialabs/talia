@@ -61,6 +61,8 @@ const LOOKS = {
     /** Shows the lines of a file above its first hunk. */
     expandAbove: (page) => page.locator("[data-expand-button]").first().click(),
     /** The terminal is below the conversation, so both are in sight. */
+    /** An issue's page has the box for a comment at its end. */
+    openIssueComment: async () => {},
     conversationTab: async () => {},
     showConversation: async () => {},
     showTerminal: async () => {},
@@ -68,6 +70,8 @@ const LOOKS = {
     processRows: (page, pid) => page.getByRole("row").filter({ has: page.getByRole("cell", { name: pid, exact: true }) }),
   },
   redesign: {
+    /** The box for a comment on an issue opens from a button that floats over its page. */
+    openIssueComment: (page) => page.getByRole("button", { name: "Add a comment" }).click(),
     /** The process id is part of the name's cell. */
     processRows: (page, pid) =>
       page.getByRole("row").filter({ has: page.getByRole("cell", { name: new RegExp(`PID ${pid}$`) }) }),
@@ -1931,6 +1935,7 @@ async function issuesPage(walk) {
     await page.getByText(ISSUES.remark, { exact: true }).first().waitFor();
     await settle();
     await shoot("issue");
+    await LOOKS[walk.look].openIssueComment(page);
     await page.getByPlaceholder("Leave a comment").fill(ISSUES.said);
     await page.getByRole("button", { name: "Comment", exact: true }).last().click();
     await waitUntil(() => fake.asked.includes("POST /repos/Acme/App/issues/7/comments"), "the comment reaches GitHub");
@@ -1986,6 +1991,7 @@ async function gitlabIssues(walk) {
     await page.getByText(GITLAB.remark, { exact: true }).first().waitFor();
     await settle();
     await shoot("gitlab-issue");
+    await LOOKS[walk.look].openIssueComment(page);
     await page.getByPlaceholder("Leave a comment").fill(GITLAB.said);
     await page.getByRole("button", { name: "Comment", exact: true }).last().click();
     const posted = "POST projects/acme%2Fgroup%2Fapp/issues/7/notes";
@@ -2052,6 +2058,7 @@ async function issueTrackers(walk) {
     await page.getByText(LINEAR.body, { exact: true }).first().waitFor();
     await settle();
     await shoot("linear-issue");
+    await LOOKS[walk.look].openIssueComment(page);
     await page.getByPlaceholder("Leave a comment").fill(LINEAR.said);
     await page.getByRole("button", { name: "Comment", exact: true }).last().click();
     await waitUntil(() => fake.asked.includes("T3CommentCreate"), "the comment reaches Linear");
