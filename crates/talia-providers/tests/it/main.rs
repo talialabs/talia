@@ -3,6 +3,7 @@
 
 mod adapters;
 mod feature;
+mod interval;
 mod machine;
 mod refresh;
 mod upstream;
