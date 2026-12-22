@@ -66,7 +66,10 @@ impl Adapters {
         let named = secrets::references(instance);
         instance.enabled()
             && !named.is_empty()
-            && self.secrets.get().is_some_and(|reader| !reader.holds(&named))
+            && self
+                .secrets
+                .get()
+                .is_some_and(|reader| !reader.holds(&named))
     }
 
     /// The adapter built from the entry `instance` has now.

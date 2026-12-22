@@ -13,9 +13,7 @@ use talia_app::Want;
 use talia_contracts::{
     ProviderInstanceConfig, ProviderInstanceId, SecretReference, ServerProvidersItem,
 };
-use talia_kernel::{
-    ProviderStatus, SecretReader, Sessions, SettingsReader, unreadable_instance,
-};
+use talia_kernel::{ProviderStatus, SecretReader, Sessions, SettingsReader, unreadable_instance};
 use talia_maintenance::{Maintenance, Program, installed_version};
 use talia_prims::{Clock, collate};
 use talia_provider::Secret;
@@ -327,7 +325,9 @@ impl Providers {
             return;
         }
         if let Some(sessions) = self.sessions.get().and_then(Want::get) {
-            sessions.release_reconfigured(std::slice::from_ref(id)).await;
+            sessions
+                .release_reconfigured(std::slice::from_ref(id))
+                .await;
         }
     }
 

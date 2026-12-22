@@ -207,7 +207,10 @@ struct Locked(tokio::sync::Notify);
 impl SecretReader for Locked {
     async fn read(&self, references: &[SecretReference], _: bool) -> Vec<Option<Secret>> {
         self.0.notified().await;
-        references.iter().map(|_| Some(Secret::new("made-up"))).collect()
+        references
+            .iter()
+            .map(|_| Some(Secret::new("made-up")))
+            .collect()
     }
 
     async fn invalidate(&self, _: Option<&[SecretReference]>) {}

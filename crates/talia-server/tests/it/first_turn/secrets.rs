@@ -140,10 +140,7 @@ async fn an_agent_reads_the_secret_its_variable_names() {
 
     let before = accounts(&config);
     assert!(!before.is_empty());
-    assert!(
-        before.iter().all(|read| read == SECRET_VALUE),
-        "{before:?}"
-    );
+    assert!(before.iter().all(|read| read == SECRET_VALUE), "{before:?}");
 
     // The secret is rotated and read again. The session that holds the old one
     // ends, so the next turn has the new one.

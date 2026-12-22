@@ -17,10 +17,10 @@ use talia_contracts::{ProviderInstanceId, SecretReference};
 use talia_kernel::{Cause, DriverFactory, DriverList, ProviderStatus, SecretReader, cause};
 use talia_prims::ManualClock;
 use talia_provider::{AdapterCatalog, McpSessions, ProviderAdapter, Secret};
-use tokio::sync::Semaphore;
 use talia_providers::{
     Adapters, Carried, Config, Drivers, Providers, REFRESH, Refresh, Settings, Source, Timeouts,
 };
+use tokio::sync::Semaphore;
 
 use crate::machine::Machine;
 
@@ -585,10 +585,9 @@ async fn a_checked_secret_reaches_an_instance_that_cannot_read_another() {
     *vault.0.lock().unwrap() = HashMap::from([("first", "two")]);
     let first = serde_json::from_value(variable("first")["secret"].clone()).unwrap();
     providers.secret_checked(&first, &Secret::new("two")).await;
-    catalog.get(&ProviderInstanceId::new("named").unwrap()).await;
+    catalog
+        .get(&ProviderInstanceId::new("named").unwrap())
+        .await;
 
-    assert_eq!(
-        *noted.seen.lock().unwrap(),
-        ["one", "two", "adapter two"]
-    );
+    assert_eq!(*noted.seen.lock().unwrap(), ["one", "two", "adapter two"]);
 }

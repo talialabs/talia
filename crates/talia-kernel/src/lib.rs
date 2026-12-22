@@ -51,8 +51,8 @@ pub use reads::{
     EffectStatus, FolderUser, ItemTail, ReadError, Reads, RecentRuns, RecordFilter, RemoteResult,
     RoutableSubagent, SettledSubagents, StoredEffect, TurnStartContext,
 };
-pub use secrets::{carry_secret, 
-    SecretReader, SecretUnresolved, drop_instance_secrets, encode_update_secrets,
+pub use secrets::{
+    SecretReader, SecretUnresolved, carry_secret, drop_instance_secrets, encode_update_secrets,
     encode_variable_secrets, instance_references, read_secret, require_secret, resolve_instance,
     secret_label, secret_reference, unreadable_instance,
 };

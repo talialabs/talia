@@ -767,7 +767,10 @@ async fn a_home_kept_in_a_secret_provider_is_not_signed_in_to() {
         },
         "codex": {"driver": "codex", "environment": named("CODEX_HOME")},
     }));
-    for (instance, variable) in [("claudeAgent", "CLAUDE_CONFIG_DIR"), ("codex", "CODEX_HOME")] {
+    for (instance, variable) in [
+        ("claudeAgent", "CLAUDE_CONFIG_DIR"),
+        ("codex", "CODEX_HOME"),
+    ] {
         for name in ["start", "logout"] {
             let answer = world.call(name, json!({"instanceId": instance})).await;
             let told = format!("{:?}", answer.expect_err("refused"));
