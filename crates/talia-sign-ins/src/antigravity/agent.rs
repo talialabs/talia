@@ -291,7 +291,7 @@ fn is_google(url: &str) -> bool {
 #[async_trait]
 impl Driver for Agy {
     fn uses_browser(&self) -> bool {
-        self.instance.auth_method.starts_with("oauth-")
+        self.instance.uses_browser()
     }
 
     async fn sign_in(&self, attempt: &Attempt) -> Result<(), Failure> {

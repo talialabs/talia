@@ -219,6 +219,27 @@ async fn a_code_that_is_not_taken_changes_nothing() {
     assert_eq!(world.catalog.known().signed_in, Some(true));
 }
 
+/// A session shows that the account works, so the page no longer says what went
+/// wrong with a sign-in before.
+#[tokio::test]
+async fn a_session_that_opens_ends_the_talk_of_a_failure() {
+    let mut world = World::new(json!({})).await;
+    world.catalog.on_session(world.flow.session_opened());
+    world.start().await;
+    let prompt = world.phase(&["waiting"]).await;
+    let flow = prompt["flowId"].as_str().unwrap();
+    world.catalog.learn(&[], &[], false);
+    assert_eq!(world.phase(&["waiting"]).await["flowId"], prompt["flowId"]);
+    world.flow.cancel("me", flow).await.unwrap();
+    world.phase(&["cancelled"]).await;
+    world.catalog.learn(&[], &[], false);
+    let idle = world.states.recv().await.unwrap();
+    assert_eq!(
+        (&idle["phase"], &idle["message"]),
+        (&json!("idle"), &Value::Null)
+    );
+}
+
 #[tokio::test]
 async fn giving_up_ends_the_login() {
     let mut world = World::new(json!({})).await;

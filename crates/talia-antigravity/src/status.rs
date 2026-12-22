@@ -183,10 +183,12 @@ impl Status {
             modes.push("auto");
         }
         modes.push("full-access");
+        let (kind, label) = (&self.instance.auth_method, self.instance.auth_label());
         let auth = match known.signed_in {
-            Some(true) => "authenticated",
-            Some(false) => "unauthenticated",
-            None => "unknown",
+            Some(true) => json!({"status": "authenticated", "type": kind, "label": label}),
+            Some(false) if self.instance.uses_browser() => json!({"status": "unauthenticated"}),
+            Some(false) => json!({"status": "unauthenticated", "type": kind, "label": label}),
+            None => json!({"status": "unknown", "type": kind}),
         };
         let offered = |list: Vec<Value>| if checked.installed { list } else { Vec::new() };
         let mut shown = json!({
@@ -198,7 +200,7 @@ impl Status {
             "installed": checked.installed,
             "version": checked.version,
             "status": status,
-            "auth": {"status": auth, "type": self.instance.auth_method},
+            "auth": auth,
             // Installing does not work through this server yet.
             "setup": {"canAuthenticate": true, "canInstall": false},
             "models": offered(known.models),
@@ -240,7 +242,8 @@ impl ProviderStatus for Status {
         let checked = self.checked(now).await;
         let known = self.catalog.known();
         let signed_in = known.signed_in == Some(true);
-        let by_browser = self.instance.auth_method.starts_with("oauth-");
+        let by_browser = self.instance.uses_browser();
+        let label = self.instance.auth_label();
         let message = checked
             .error
             .clone()
@@ -251,15 +254,12 @@ impl ProviderStatus for Status {
                     "Antigravity is installed. Google account access is not checked yet."
                         .to_owned(),
                 ),
-                (_, false) => {
-                    let label = match self.instance.auth_method.as_str() {
-                        "gemini-api-key" => "Gemini API key",
-                        _ => "Agent Platform",
-                    };
-                    Some(format!(
-                        "Connect with {label} to use Antigravity and load models."
-                    ))
-                }
+                (Some(false), false) => Some(format!(
+                    "Connect with {label} to use Antigravity and load models."
+                )),
+                (None, false) => Some(format!(
+                    "Antigravity is installed. Connect with {label} to load models."
+                )),
             });
         let status = match (&checked.error, signed_in) {
             (Some(_), _) => "error",

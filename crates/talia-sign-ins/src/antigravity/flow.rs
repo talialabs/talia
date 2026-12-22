@@ -492,6 +492,26 @@ impl Flow {
         }
     }
 
+    /// `onSignedInElsewhere`: to be called when a session has opened. What went
+    /// wrong with a sign-in before is no longer of interest then. Everybody is
+    /// told the state again, as upstream does, even when it is the same.
+    pub fn session_opened(&self) -> impl Fn() + Send + Sync + 'static {
+        let shared = Arc::downgrade(&self.inner.shared);
+        move || {
+            let Some(shared) = shared.upgrade() else {
+                return;
+            };
+            let mut shared = lock(&shared);
+            if shared.operation == Operation::Idle
+                && matches!(shared.state.phase, Phase::Failed | Phase::Cancelled)
+            {
+                shared.client = None;
+                shared.state = IDLE;
+            }
+            shared.tell();
+        }
+    }
+
     fn shared(&self) -> MutexGuard<'_, Shared> {
         lock(&self.inner.shared)
     }

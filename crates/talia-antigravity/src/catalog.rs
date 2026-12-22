@@ -30,9 +30,13 @@ pub struct Known {
     pub auth_method: String,
 }
 
+type Heard = Box<dyn Fn() + Send + Sync>;
+
 pub struct Catalog {
     file: PathBuf,
     known: Mutex<Known>,
+    /// Told of each session that opens.
+    heard: Mutex<Option<Heard>>,
 }
 
 fn thinking(options: &[Value]) -> Option<&Value> {
@@ -98,6 +102,7 @@ impl Catalog {
         Self {
             file,
             known: Mutex::new(known),
+            heard: Mutex::default(),
         }
     }
 
@@ -122,9 +127,23 @@ impl Catalog {
         }
     }
 
+    /// Has `heard` called whenever a session opens, which shows that somebody
+    /// is signed in. The last one that asks is called.
+    pub fn on_session(&self, heard: impl Fn() + Send + Sync + 'static) {
+        *self.heard.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(heard));
+    }
+
     /// The options and modes of an open session. `fresh`: it has the account's
     /// defaults, not a thread's choices.
     pub fn learn(&self, options: &[Value], modes: &[String], fresh: bool) {
+        self.take(options, modes, fresh);
+        let heard = self.heard.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(heard) = &*heard {
+            heard();
+        }
+    }
+
+    fn take(&self, options: &[Value], modes: &[String], fresh: bool) {
         let model = options
             .iter()
             .find(|it| it["id"] == "model" || it["category"] == "model");

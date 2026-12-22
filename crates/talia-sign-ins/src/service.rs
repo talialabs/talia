@@ -188,14 +188,16 @@ impl SignIns {
         // The login is in the instance's own profile.
         let key = format!("antigravity:{}", own.profile.display());
         let credentials: Which = Arc::new(move || (Owner::Provider, key.clone()));
+        let catalog = self.deps.catalogs.of(id.as_str(), &own);
         let agy = Agy {
-            catalog: self.deps.catalogs.of(id.as_str(), &own),
+            catalog: Arc::clone(&catalog),
             instance: own,
             spawner: Arc::new(Marked(Arc::clone(&self.deps.env.uuids))),
             clock: Arc::clone(&self.deps.env.clock),
             on_changed: self.on_changed(&id, &credentials),
         };
         let flow = antigravity::Flow::new(id, Arc::new(agy), self.deps.env.clone());
+        catalog.on_session(flow.session_opened());
         Some(Controller {
             instance,
             credentials,
