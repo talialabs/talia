@@ -550,7 +550,8 @@ async function attachedDocument(walk) {
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line).prompt)
-    .findLast((text) => text?.startsWith(asked));
+    // The composer's chip for the file stands before what was typed.
+    .findLast((text) => text?.includes(asked));
   const [, text] = / \(text extracted to: (.+)\)\]$/.exec(prompt ?? "") ?? [];
   assert.ok(text, `the agent is told where the text is: ${prompt}`);
   assert.equal(readFileSync(text, "utf8"), "Hello from a document");
