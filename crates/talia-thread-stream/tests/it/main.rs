@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::StreamExt as _;
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_app::{RpcRequest, Streaming as _};
 use talia_kernel::{
     CommandCommit, CommandReceipt, Committed, EventSink, EventStream, RejectedCommand, SinkError,
@@ -152,3 +152,44 @@ fixtures!(
     todo_list,
     web_search,
 );
+
+/// The log deletes old events. A client that missed one of them gets the
+/// snapshot, never a part of what it missed; one that missed nothing resumes.
+#[tokio::test]
+async fn a_cursor_before_deleted_events_gets_a_snapshot() -> anyhow::Result<()> {
+    let fixture = include_str!("../fixtures/thread_rollback.json");
+    let fixture: Value = talia_json::from_str(fixture)?;
+    let cases = fixture["cases"].as_array().cloned().unwrap_or_default();
+    let find = |name: &str| { cases.iter() }.find(|case| case["name"] == name).cloned();
+    let (Some(web), Some(resume), Some(idle)) = (find("web"), find("resume"), find("idle")) else {
+        anyhow::bail!("a case is missing");
+    };
+    let cursor = resume["input"]["afterSequence"]
+        .as_i64()
+        .unwrap_or_default();
+    for (pruned_through, asked, expected) in [
+        (cursor, &resume, &resume),
+        (cursor + 1, &resume, &web),
+        (i64::MAX, &idle, &idle),
+    ] {
+        let mut rows = fixture["rows"].clone();
+        let numbers = rows["orchestration_v2_projection_metadata"].as_array_mut();
+        let row = json!(["event-log-pruned-through", 2, pruned_through, ""]);
+        numbers
+            .into_iter()
+            .for_each(|numbers| numbers.push(row.clone()));
+        let (_directory, store) = database(&rows).await?;
+        let recorded = Recorded(Vec::new(), Vec::new());
+        let stream = ThreadStream::new(Arc::new(store), Arc::new(recorded));
+        let input = asked["input"].clone();
+        let request = RpcRequest::local("orchestration.subscribeThread", input);
+        let mut sent: Vec<Value> = Vec::new();
+        stream.run(request, &mut sent).await?;
+        let items = { expected["items"].as_array().into_iter().flatten() }
+            .map(|item| talia_json::from_str::<Value>(item.as_str().unwrap_or_default()))
+            .collect::<Result<Vec<_>, _>>()?;
+        let difference = difference(&Value::Array(items), &Value::Array(sent), "items");
+        anyhow::ensure!(difference.is_none(), "{pruned_through}: {difference:?}");
+    }
+    Ok(())
+}

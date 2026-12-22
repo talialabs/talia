@@ -32,5 +32,16 @@
     "server.updateSettings",
     "subscribeServerConfig",
     "subscribeServerLifecycle"
+  ],
+  "additions": [
+    {
+      "key": "retryOfRunId",
+      "schema": { "$ref": "#/$defs/RunId", "x-talia-undefined-or": true },
+      "after": {
+        "OrchestrationV2CommandMessageDispatch": "idleCompaction",
+        "OrchestrationV2ConversationMessage": "workflowScript",
+        "OrchestrationV2TurnItemUserMessage": "workflowScript"
+      }
+    }
   ]
 }
