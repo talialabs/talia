@@ -95,12 +95,24 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   model manifest and cloud model ids (`withClaudeCodeModelRoutes`), the check
   for a CLI program that was updated, usage limits.
 
+## A CLI that is slow to start
+
+As upstream: the thread shows `launch`, then `mcp` while the servers connect.
+After 90 s the CLI is started again, and the third time with only this server's
+own MCP server. If that hangs too the turn fails with "Claude timed out while
+registering its MCP tools…". Stop during any of this ends the start, and the
+prompt is never sent (`talia-run.md`). `servers_that_do_not_register` and
+`dies_before_it_is_ready` in `tests/it/turns.rs`, and
+`parity/scenarios/12-slow-start.mjs`, cover it. Upstream kills the CLI that
+hangs with SIGKILL at once; here it is closed, and killed when it stays.
+
 ## Where talia differs on purpose
 
 - A CLI that cannot be started is an error of `start_turn`, not a failed turn.
-- The cause in that error has the sentence upstream shows the user; upstream
-  picks it by the error's tag (`knownProviderFailureMessage`). Whoever shows the
-  error must take the text of the cause.
+  This includes a CLI that dies while its MCP servers connect. A reason meant for
+  the user is wrapped in `talia_provider::failure::UserFacing` (`for_the_user` in
+  `open.rs`), where upstream goes by the error's tag
+  (`knownProviderFailureMessage`).
 - A CLI is only replaced once the old one of the same thread is gone, or ten
   seconds have passed.
 - Going back and closing a session wait for the process too, at most as long.

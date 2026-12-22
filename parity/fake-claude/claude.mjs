@@ -391,6 +391,7 @@ async function control(frame) {
     log({ hangs: true });
     while (start() === "hangs") await delay(20);
   }
+  if (subtype === "mcp_set_servers" && start() === "connects") await beat();
   let response = {};
   if (subtype === "initialize") {
     stopHooks = (frame.request.hooks?.Stop ?? []).flatMap((matcher) => matcher.hookCallbackIds ?? []);
@@ -432,11 +433,6 @@ async function control(frame) {
   }
 }
 
-const ofThread = process.argv.some((word) => /^--(session-id|resume)\b/.test(word));
-if (ofThread && start() === "dies") {
-  console.error("Something is wrong with this machine");
-  process.exit(3);
-}
 // Turns run one after another; control traffic is answered at any time.
 let turns = Promise.resolve();
 for await (const line of createInterface({ input: process.stdin })) {

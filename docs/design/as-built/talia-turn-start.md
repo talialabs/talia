@@ -12,8 +12,9 @@ Turns a stored run in status `starting` into a running turn. Upstream:
   agent may still be working on, take the baseline, open the session, load the
   native thread, write the run as running, call `RunExecutor::start_root_run`.
   The last two happen in a task of their own, so that a cancelled effect cannot
-  leave a running run without an owner. After the write, errors belong to the
-  executor and `start` answers `Ok`.
+  leave a running run without an owner. The task passes the cancellation on, and
+  the executor gives up the start if the run was stopped. After the write, errors
+  belong to the executor and `start` answers `Ok`.
 - `dropped.rs`: asks a session that can drop a cancelled turn's request whether
   it kept it, marks the ones it did not and starts again, so their messages go
   along. No adapter here answers yet: upstream's only one is Cursor's.

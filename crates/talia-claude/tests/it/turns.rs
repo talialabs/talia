@@ -782,6 +782,9 @@ async fn servers_that_do_not_register() {
         reason(&failed),
         "Claude timed out while registering its MCP tools. Retry the turn; if it keeps failing, check Claude and the server logs."
     );
+    // The user reads this, not that some turn could not start.
+    let shown = talia_provider::failure::known_message(&failed);
+    assert_eq!(shown, Some(reason(&failed)));
     let both = vec!["slow".to_owned(), "t3-code".to_owned()];
     let own = vec!["t3-code".to_owned()];
     assert_eq!(registered(&scripts), [both.clone(), both, own]);
@@ -798,4 +801,32 @@ async fn servers_that_do_not_register() {
         "provider_thread.updated idle",
     ];
     assert!(seen.ends_with(&last.map(str::to_owned)), "{seen:?}");
+}
+
+/// The turn never starts, whoever notices the end first.
+#[tokio::test]
+async fn dies_before_it_is_ready() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    scripts.push(
+        Script::new()
+            .initialize()
+            .step(Step::Stderr("something private\n".to_owned()))
+            .step(Step::Exit(3)),
+    );
+    let mut session = Session::open(temp.path(), with_mcp(&json!([])), scripts).await;
+    let failed = session
+        .try_start(&json!({"text": "Hello"}))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        talia_provider::failure::known_message(&failed).as_deref(),
+        Some(
+            "Claude Code process exited with code 3 before it started. Check the server logs for the provider's output, then retry the turn."
+        )
+    );
+    session.runtime.close().await;
+    session.rest().await;
+    let seen: Vec<String> = session.events.iter().map(summary).collect();
+    assert!(!seen.iter().any(|event| event.contains("turn")), "{seen:?}");
 }

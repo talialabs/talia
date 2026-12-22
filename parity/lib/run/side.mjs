@@ -1,6 +1,6 @@
 // One scenario played against one server: the `t` a scenario file is written
 // against, and the records it leaves to be compared.
-import { rmSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { claudeLog, stateRecords } from "./state.mjs";
@@ -210,14 +210,10 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
 
     /**
      * How a `claude` for a thread starts from now on: it `hangs` while it
-     * connects to its MCP servers, `dies`, or starts as usual (`null`), which
-     * also ends the hanging of one that does.
+     * connects to its MCP servers, or `connects` after a moment, which also
+     * ends the hanging of one that does.
      */
-    startClaude(how) {
-      const file = `${sandbox.claudeLog}.start`;
-      if (how === null) rmSync(file, { force: true });
-      else writeFileSync(file, how);
-    },
+    startClaude: (how) => writeFileSync(`${sandbox.claudeLog}.start`, how),
 
     /** Until the fake `claude` has logged a matching entry. */
     async claudeReceived(predicate, what = "a message to claude") {
