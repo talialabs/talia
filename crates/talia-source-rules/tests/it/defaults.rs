@@ -24,6 +24,9 @@ const KNOWN: &[&str] = &[
     // docs/design/as-built/.
     "ProviderStatus::folder",
     "ProviderStatus::limits",
+    // Only a driver that picks the program itself says which one runs
+    // (talia-antigravity, for its one-click update).
+    "ProviderStatus::program",
     // Only a reading that takes long is left to run by itself
     // (talia-antigravity); the others answer what `limits` answers.
     "ProviderStatus::recent_limits",
