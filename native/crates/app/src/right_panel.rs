@@ -135,7 +135,7 @@ fn sign(surface: &Surface) -> &'static Icon {
         Surface::Diff => &icons::DIFF,
         Surface::Terminal(_) => &icons::TERMINAL,
         Surface::File(_) => &icons::FILE,
-        Surface::PullRequest { .. } => &icons::BRANCH,
+        Surface::PullRequest { .. } => &icons::PULL_REQUEST,
     }
 }
 
