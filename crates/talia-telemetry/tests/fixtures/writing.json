@@ -1,0 +1,747 @@
+{
+ "textGenerators": {
+  "fenced": {
+   "kind": "openaiCompatible",
+   "baseUrl": "http://127.0.0.1:{port}/fenced/v1",
+   "apiKey": "sk-test",
+   "enabled": true,
+   "label": "Mine"
+  },
+  "claude": {
+   "kind": "anthropic",
+   "baseUrl": "http://127.0.0.1:{port}/claude/v1",
+   "apiKey": "sk-test",
+   "enabled": true
+  },
+  "plain": {
+   "kind": "openaiCompatible",
+   "baseUrl": "http://127.0.0.1:{port}/plain/v1",
+   "apiKey": "sk-test",
+   "enabled": true
+  },
+  "typed": {
+   "kind": "openaiCompatible",
+   "baseUrl": "http://127.0.0.1:{port}/typed/v1",
+   "apiKey": "sk-test",
+   "enabled": true
+  },
+  "commit": {
+   "kind": "openaiCompatible",
+   "baseUrl": "http://127.0.0.1:{port}/commit/v1",
+   "apiKey": "sk-test",
+   "enabled": true
+  },
+  "branched": {
+   "kind": "openaiCompatible",
+   "baseUrl": "http://127.0.0.1:{port}/branched/v1",
+   "apiKey": "sk-test",
+   "enabled": true
+  },
+  "pull": {
+   "kind": "openaiCompatible",
+   "baseUrl": "http://127.0.0.1:{port}/pull/v1",
+   "apiKey": "sk-test",
+   "enabled": true
+  },
+  "cleaned": {
+   "kind": "openaiCompatible",
+   "baseUrl": "http://127.0.0.1:{port}/cleaned/v1",
+   "apiKey": "sk-test",
+   "enabled": true
+  },
+  "prose": {
+   "kind": "openaiCompatible",
+   "baseUrl": "http://127.0.0.1:{port}/prose/v1",
+   "apiKey": "sk-test",
+   "enabled": true
+  },
+  "missing": {
+   "kind": "openaiCompatible",
+   "baseUrl": "http://127.0.0.1:{port}/missing/v1",
+   "apiKey": "sk-test",
+   "enabled": true
+  },
+  "nulled": {
+   "kind": "openaiCompatible",
+   "baseUrl": "http://127.0.0.1:{port}/nulled/v1",
+   "apiKey": "sk-test",
+   "enabled": true
+  },
+  "listed": {
+   "kind": "openaiCompatible",
+   "baseUrl": "http://127.0.0.1:{port}/listed/v1",
+   "apiKey": "sk-test",
+   "enabled": true
+  },
+  "long": {
+   "kind": "openaiCompatible",
+   "baseUrl": "http://127.0.0.1:{port}/long/v1",
+   "apiKey": "sk-test",
+   "enabled": true
+  },
+  "mute": {
+   "kind": "openaiCompatible",
+   "baseUrl": "http://127.0.0.1:{port}/mute/v1",
+   "apiKey": "sk-test",
+   "enabled": true
+  },
+  "maxed": {
+   "kind": "anthropic",
+   "baseUrl": "http://127.0.0.1:{port}/maxed/v1",
+   "apiKey": "sk-test",
+   "enabled": true
+  },
+  "denied": {
+   "kind": "openaiCompatible",
+   "baseUrl": "http://127.0.0.1:{port}/denied/v1",
+   "apiKey": "sk-test",
+   "enabled": true
+  },
+  "moved": {
+   "kind": "openaiCompatible",
+   "baseUrl": "http://127.0.0.1:{port}/moved/v1",
+   "apiKey": "sk-test",
+   "enabled": true,
+   "label": "Moved"
+  },
+  "off": {
+   "kind": "openaiCompatible",
+   "baseUrl": "http://127.0.0.1:{port}/off/v1",
+   "apiKey": "sk-test",
+   "enabled": false,
+   "label": "Resting"
+  },
+  "unnamed": {
+   "kind": "openaiCompatible",
+   "baseUrl": "http://127.0.0.1:{port}/unnamed/v1",
+   "apiKey": "sk-test",
+   "enabled": false
+  },
+  "secret": {
+   "kind": "openaiCompatible",
+   "baseUrl": "http://127.0.0.1:{port}/secret/v1",
+   "apiKey": {
+    "type": "secret",
+    "provider": "vault",
+    "reference": "key"
+   },
+   "enabled": true
+  }
+ },
+ "replies": {
+  "/fenced/v1/chat/completions": [
+   200,
+   {
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "message": {
+       "content": "Sure:\n```json\n{\"title\":\"Fix the été bug\",\"needsRefinement\":true,\"extra\":1}\n```"
+      }
+     }
+    ]
+   }
+  ],
+  "/claude/v1/messages": [
+   200,
+   {
+    "stop_reason": "end_turn",
+    "content": [
+     {
+      "type": "thinking"
+     },
+     {
+      "type": "text",
+      "text": "{\"branch\":"
+     },
+     {
+      "type": "text",
+      "text": "\"fix-x\"}"
+     }
+    ]
+   }
+  ],
+  "/plain/v1/chat/completions": [
+   200,
+   {
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "message": {
+       "content": "  {\"title\":\"A title\"}  "
+      }
+     }
+    ]
+   }
+  ],
+  "/typed/v1/chat/completions": [
+   200,
+   {
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "message": {
+       "content": "{\"title\":\"A title\",\"needsRefinement\":\"yes\"}"
+      }
+     }
+    ]
+   }
+  ],
+  "/commit/v1/chat/completions": [
+   200,
+   {
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "message": {
+       "content": "{\"subject\":\"Add x\",\"body\":\"\"}"
+      }
+     }
+    ]
+   }
+  ],
+  "/branched/v1/chat/completions": [
+   200,
+   {
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "message": {
+       "content": "{\"subject\":\"Add x\",\"body\":\"Why.\",\"branch\":\"add-x\"}"
+      }
+     }
+    ]
+   }
+  ],
+  "/pull/v1/chat/completions": [
+   200,
+   {
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "message": {
+       "content": "{\"title\":\"Add x\",\"body\":\"- x\"}"
+      }
+     }
+    ]
+   }
+  ],
+  "/cleaned/v1/chat/completions": [
+   200,
+   {
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "message": {
+       "content": "{\"transcription\":\"hello there\"}"
+      }
+     }
+    ]
+   }
+  ],
+  "/prose/v1/chat/completions": [
+   200,
+   {
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "message": {
+       "content": "I cannot help with that."
+      }
+     }
+    ]
+   }
+  ],
+  "/missing/v1/chat/completions": [
+   200,
+   {
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "message": {
+       "content": "{\"subject\":\"Add x\"}"
+      }
+     }
+    ]
+   }
+  ],
+  "/nulled/v1/chat/completions": [
+   200,
+   {
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "message": {
+       "content": "{\"subject\":\"Add x\",\"body\":null}"
+      }
+     }
+    ]
+   }
+  ],
+  "/listed/v1/chat/completions": [
+   200,
+   {
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "message": {
+       "content": "[{\"branch\":\"x\"}]"
+      }
+     }
+    ]
+   }
+  ],
+  "/long/v1/chat/completions": [
+   200,
+   {
+    "choices": [
+     {
+      "finish_reason": "length",
+      "message": {
+       "content": "{\"branch\":\"x\"}"
+      }
+     }
+    ]
+   }
+  ],
+  "/mute/v1/chat/completions": [
+   200,
+   {
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "message": {
+       "content": "   "
+      }
+     }
+    ]
+   }
+  ],
+  "/maxed/v1/messages": [
+   200,
+   {
+    "stop_reason": "max_tokens",
+    "content": [
+     {
+      "type": "text",
+      "text": "{}"
+     }
+    ]
+   }
+  ],
+  "/denied/v1/chat/completions": [
+   401,
+   {
+    "error": {
+     "message": "Invalid API key."
+    }
+   }
+  ],
+  "/moved/v1/chat/completions": [
+   302,
+   {}
+  ],
+  "/off/v1/chat/completions": [
+   200,
+   {
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "message": {
+       "content": "{\"branch\":\"x\"}"
+      }
+     }
+    ]
+   }
+  ],
+  "/unnamed/v1/chat/completions": [
+   200,
+   {
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "message": {
+       "content": "{\"branch\":\"x\"}"
+      }
+     }
+    ]
+   }
+  ],
+  "/secret/v1/chat/completions": [
+   200,
+   {
+    "choices": [
+     {
+      "finish_reason": "stop",
+      "message": {
+       "content": "{\"branch\":\"x\"}"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "prompt": "Line one\nLine \"two\" — é   \u0007 \\ end",
+ "cases": [
+  {
+   "id": "fenced",
+   "schema": "title",
+   "answer": {
+    "success": {
+     "title": "Fix the été bug",
+     "needsRefinement": true
+    }
+   },
+   "received": [
+    {
+     "method": "POST",
+     "path": "/fenced/v1/chat/completions",
+     "type": "application/json",
+     "authorization": "Bearer sk-test",
+     "key": null,
+     "version": null,
+     "body": "{\"model\":\"small-1\",\"messages\":[{\"role\":\"user\",\"content\":\"Line one\\nLine \\\"two\\\" — é   \\u0007 \\\\ end\"}]}"
+    }
+   ]
+  },
+  {
+   "id": "claude",
+   "schema": "branch",
+   "answer": {
+    "success": {
+     "branch": "fix-x"
+    }
+   },
+   "received": [
+    {
+     "method": "POST",
+     "path": "/claude/v1/messages",
+     "type": "application/json",
+     "authorization": null,
+     "key": "sk-test",
+     "version": "2023-06-01",
+     "body": "{\"model\":\"small-1\",\"max_tokens\":8192,\"messages\":[{\"role\":\"user\",\"content\":\"Line one\\nLine \\\"two\\\" — é   \\u0007 \\\\ end\"}]}"
+    }
+   ]
+  },
+  {
+   "id": "plain",
+   "schema": "title",
+   "answer": {
+    "success": {
+     "title": "A title",
+     "needsRefinement": false
+    }
+   },
+   "received": [
+    {
+     "method": "POST",
+     "path": "/plain/v1/chat/completions",
+     "type": "application/json",
+     "authorization": "Bearer sk-test",
+     "key": null,
+     "version": null,
+     "body": "{\"model\":\"small-1\",\"messages\":[{\"role\":\"user\",\"content\":\"Line one\\nLine \\\"two\\\" — é   \\u0007 \\\\ end\"}]}"
+    }
+   ]
+  },
+  {
+   "id": "typed",
+   "schema": "title",
+   "answer": {
+    "failure": "127.0.0.1:{port} returned invalid structured output."
+   },
+   "received": [
+    {
+     "method": "POST",
+     "path": "/typed/v1/chat/completions",
+     "type": "application/json",
+     "authorization": "Bearer sk-test",
+     "key": null,
+     "version": null,
+     "body": "{\"model\":\"small-1\",\"messages\":[{\"role\":\"user\",\"content\":\"Line one\\nLine \\\"two\\\" — é   \\u0007 \\\\ end\"}]}"
+    }
+   ]
+  },
+  {
+   "id": "commit",
+   "schema": "commit",
+   "answer": {
+    "success": {
+     "subject": "Add x",
+     "body": ""
+    }
+   },
+   "received": [
+    {
+     "method": "POST",
+     "path": "/commit/v1/chat/completions",
+     "type": "application/json",
+     "authorization": "Bearer sk-test",
+     "key": null,
+     "version": null,
+     "body": "{\"model\":\"small-1\",\"messages\":[{\"role\":\"user\",\"content\":\"Line one\\nLine \\\"two\\\" — é   \\u0007 \\\\ end\"}]}"
+    }
+   ]
+  },
+  {
+   "id": "branched",
+   "schema": "commitAndBranch",
+   "answer": {
+    "success": {
+     "subject": "Add x",
+     "body": "Why.",
+     "branch": "add-x"
+    }
+   },
+   "received": [
+    {
+     "method": "POST",
+     "path": "/branched/v1/chat/completions",
+     "type": "application/json",
+     "authorization": "Bearer sk-test",
+     "key": null,
+     "version": null,
+     "body": "{\"model\":\"small-1\",\"messages\":[{\"role\":\"user\",\"content\":\"Line one\\nLine \\\"two\\\" — é   \\u0007 \\\\ end\"}]}"
+    }
+   ]
+  },
+  {
+   "id": "pull",
+   "schema": "pullRequest",
+   "answer": {
+    "success": {
+     "title": "Add x",
+     "body": "- x"
+    }
+   },
+   "received": [
+    {
+     "method": "POST",
+     "path": "/pull/v1/chat/completions",
+     "type": "application/json",
+     "authorization": "Bearer sk-test",
+     "key": null,
+     "version": null,
+     "body": "{\"model\":\"small-1\",\"messages\":[{\"role\":\"user\",\"content\":\"Line one\\nLine \\\"two\\\" — é   \\u0007 \\\\ end\"}]}"
+    }
+   ]
+  },
+  {
+   "id": "cleaned",
+   "schema": "cleaned",
+   "answer": {
+    "success": {
+     "transcription": "hello there"
+    }
+   },
+   "received": [
+    {
+     "method": "POST",
+     "path": "/cleaned/v1/chat/completions",
+     "type": "application/json",
+     "authorization": "Bearer sk-test",
+     "key": null,
+     "version": null,
+     "body": "{\"model\":\"small-1\",\"messages\":[{\"role\":\"user\",\"content\":\"Line one\\nLine \\\"two\\\" — é   \\u0007 \\\\ end\"}]}"
+    }
+   ]
+  },
+  {
+   "id": "prose",
+   "schema": "branch",
+   "answer": {
+    "failure": "127.0.0.1:{port} returned invalid structured output."
+   },
+   "received": [
+    {
+     "method": "POST",
+     "path": "/prose/v1/chat/completions",
+     "type": "application/json",
+     "authorization": "Bearer sk-test",
+     "key": null,
+     "version": null,
+     "body": "{\"model\":\"small-1\",\"messages\":[{\"role\":\"user\",\"content\":\"Line one\\nLine \\\"two\\\" — é   \\u0007 \\\\ end\"}]}"
+    }
+   ]
+  },
+  {
+   "id": "missing",
+   "schema": "commit",
+   "answer": {
+    "failure": "127.0.0.1:{port} returned invalid structured output."
+   },
+   "received": [
+    {
+     "method": "POST",
+     "path": "/missing/v1/chat/completions",
+     "type": "application/json",
+     "authorization": "Bearer sk-test",
+     "key": null,
+     "version": null,
+     "body": "{\"model\":\"small-1\",\"messages\":[{\"role\":\"user\",\"content\":\"Line one\\nLine \\\"two\\\" — é   \\u0007 \\\\ end\"}]}"
+    }
+   ]
+  },
+  {
+   "id": "nulled",
+   "schema": "commit",
+   "answer": {
+    "failure": "127.0.0.1:{port} returned invalid structured output."
+   },
+   "received": [
+    {
+     "method": "POST",
+     "path": "/nulled/v1/chat/completions",
+     "type": "application/json",
+     "authorization": "Bearer sk-test",
+     "key": null,
+     "version": null,
+     "body": "{\"model\":\"small-1\",\"messages\":[{\"role\":\"user\",\"content\":\"Line one\\nLine \\\"two\\\" — é   \\u0007 \\\\ end\"}]}"
+    }
+   ]
+  },
+  {
+   "id": "listed",
+   "schema": "branch",
+   "answer": {
+    "success": {
+     "branch": "x"
+    }
+   },
+   "received": [
+    {
+     "method": "POST",
+     "path": "/listed/v1/chat/completions",
+     "type": "application/json",
+     "authorization": "Bearer sk-test",
+     "key": null,
+     "version": null,
+     "body": "{\"model\":\"small-1\",\"messages\":[{\"role\":\"user\",\"content\":\"Line one\\nLine \\\"two\\\" — é   \\u0007 \\\\ end\"}]}"
+    }
+   ]
+  },
+  {
+   "id": "long",
+   "schema": "branch",
+   "answer": {
+    "failure": "127.0.0.1:{port} reached its output limit."
+   },
+   "received": [
+    {
+     "method": "POST",
+     "path": "/long/v1/chat/completions",
+     "type": "application/json",
+     "authorization": "Bearer sk-test",
+     "key": null,
+     "version": null,
+     "body": "{\"model\":\"small-1\",\"messages\":[{\"role\":\"user\",\"content\":\"Line one\\nLine \\\"two\\\" — é   \\u0007 \\\\ end\"}]}"
+    }
+   ]
+  },
+  {
+   "id": "mute",
+   "schema": "branch",
+   "answer": {
+    "failure": "127.0.0.1:{port} returned no text."
+   },
+   "received": [
+    {
+     "method": "POST",
+     "path": "/mute/v1/chat/completions",
+     "type": "application/json",
+     "authorization": "Bearer sk-test",
+     "key": null,
+     "version": null,
+     "body": "{\"model\":\"small-1\",\"messages\":[{\"role\":\"user\",\"content\":\"Line one\\nLine \\\"two\\\" — é   \\u0007 \\\\ end\"}]}"
+    }
+   ]
+  },
+  {
+   "id": "maxed",
+   "schema": "branch",
+   "answer": {
+    "failure": "127.0.0.1:{port} reached its output limit."
+   },
+   "received": [
+    {
+     "method": "POST",
+     "path": "/maxed/v1/messages",
+     "type": "application/json",
+     "authorization": null,
+     "key": "sk-test",
+     "version": "2023-06-01",
+     "body": "{\"model\":\"small-1\",\"max_tokens\":8192,\"messages\":[{\"role\":\"user\",\"content\":\"Line one\\nLine \\\"two\\\" — é   \\u0007 \\\\ end\"}]}"
+    }
+   ]
+  },
+  {
+   "id": "denied",
+   "schema": "branch",
+   "answer": {
+    "failure": "127.0.0.1:{port} rejected the API key: Invalid API key."
+   },
+   "received": [
+    {
+     "method": "POST",
+     "path": "/denied/v1/chat/completions",
+     "type": "application/json",
+     "authorization": "Bearer sk-test",
+     "key": null,
+     "version": null,
+     "body": "{\"model\":\"small-1\",\"messages\":[{\"role\":\"user\",\"content\":\"Line one\\nLine \\\"two\\\" — é   \\u0007 \\\\ end\"}]}"
+    }
+   ]
+  },
+  {
+   "id": "moved",
+   "schema": "branch",
+   "answer": {
+    "failure": "Couldn't reach Moved. Check the base URL and your connection."
+   },
+   "received": [
+    {
+     "method": "POST",
+     "path": "/moved/v1/chat/completions",
+     "type": "application/json",
+     "authorization": "Bearer sk-test",
+     "key": null,
+     "version": null,
+     "body": "{\"model\":\"small-1\",\"messages\":[{\"role\":\"user\",\"content\":\"Line one\\nLine \\\"two\\\" — é   \\u0007 \\\\ end\"}]}"
+    }
+   ]
+  },
+  {
+   "id": "off",
+   "schema": "branch",
+   "answer": {
+    "failure": "Resting is off. Turn it on in Settings → Providers."
+   },
+   "received": []
+  },
+  {
+   "id": "unnamed",
+   "schema": "branch",
+   "answer": {
+    "failure": "127.0.0.1:{port} is off. Turn it on in Settings → Providers."
+   },
+   "received": []
+  },
+  {
+   "id": "secret",
+   "schema": "branch",
+   "answer": {
+    "failure": "Could not read the credential from the secret provider \"vault\". Unlock or fix it in Settings, then try again."
+   },
+   "received": []
+  },
+  {
+   "id": "codex",
+   "schema": "branch",
+   "answer": {
+    "none": true
+   },
+   "received": []
+  }
+ ]
+}

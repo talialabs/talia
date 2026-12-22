@@ -2,22 +2,73 @@
 //! the commands of `upstream/branch-sync.json`, as upstream sends them.
 
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, ensure};
+use async_trait::async_trait;
 use serde_json::{Value, json};
+use talia_app::{Feature, Registry};
+use talia_kernel::{DispatchError, DispatchOptions, Dispatched, Dispatcher, ThreadGuard};
+use talia_model::{Command, ThreadId};
 use talia_store::Query;
 
 use crate::fixture::Server;
 
+/// Keeps the commands the server sends and answers each, except those for a
+/// thread called `rejected`.
+#[derive(Clone, Default)]
+struct Commands(Arc<Mutex<Vec<Value>>>);
+
+#[async_trait]
+impl Dispatcher for Commands {
+    async fn dispatch(
+        &self,
+        command: Command,
+        _options: DispatchOptions,
+    ) -> Result<Dispatched, DispatchError> {
+        let Command::Client(client) = &command else {
+            panic!("not a client command");
+        };
+        let sent = json!(client);
+        let rejected = sent["threadId"] == "rejected";
+        self.0.lock().expect("lock").push(sent);
+        if rejected {
+            return Err(DispatchError::failed(
+                &command,
+                talia_kernel::cause("moved"),
+            ));
+        }
+        Ok(Dispatched {
+            sequence: 1,
+            events: Vec::new(),
+            replayed: false,
+        })
+    }
+
+    async fn lock_thread(&self, _: &ThreadId) -> ThreadGuard {
+        unreachable!("following a branch takes no lock")
+    }
+}
+
+impl Feature for Commands {
+    fn name(&self) -> &'static str {
+        "commands"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        app.provides::<dyn Dispatcher>(Arc::new(self.clone()));
+    }
+}
+
 /// Only a failing test waits this long.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-async fn sent(server: &Server, count: usize) -> Result<Vec<Value>> {
+async fn sent(dispatched: &Commands, count: usize) -> Result<Vec<Value>> {
     let waited = async {
         loop {
             {
-                let commands = server.commands.0.lock().expect("lock");
+                let commands = dispatched.0.lock().expect("lock");
                 if commands.len() >= count {
                     return commands.clone();
                 }
@@ -27,7 +78,7 @@ async fn sent(server: &Server, count: usize) -> Result<Vec<Value>> {
     };
     let commands = tokio::time::timeout(PATIENCE, waited).await;
     commands.with_context(|| {
-        let commands = server.commands.0.lock().expect("lock");
+        let commands = dispatched.0.lock().expect("lock");
         format!("expected {count} commands, got {commands:#?}")
     })
 }
@@ -37,7 +88,8 @@ async fn the_threads_of_a_worktree_follow_its_branch() -> Result<()> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/upstream");
     let input: Value =
         serde_json::from_str(&std::fs::read_to_string(folder.join("branch-sync.json"))?)?;
-    let server = Server::new(json!({})).await?;
+    let dispatched = Commands::default();
+    let server = Server::beside(json!({}), &[], &[&dispatched]).await?;
     server.sh(
         "git init -q repo; cd repo; git commit -q --allow-empty -m first; \
          git worktree add -q -b start ../wt; git worktree add -q -b aside ../other",
@@ -100,7 +152,7 @@ async fn the_threads_of_a_worktree_follow_its_branch() -> Result<()> {
         if expected.is_empty() {
             continue;
         }
-        let commands = sent(&server, before + expected.len()).await?;
+        let commands = sent(&dispatched, before + expected.len()).await?;
         let mut commands = commands[before..].to_vec();
         before += commands.len();
         for command in &mut commands {
@@ -136,7 +188,7 @@ async fn the_threads_of_a_worktree_follow_its_branch() -> Result<()> {
         }
     }
     ensure!(
-        server.commands.0.lock().expect("lock").len() == before,
+        dispatched.0.lock().expect("lock").len() == before,
         "a command too many"
     );
     Ok(())

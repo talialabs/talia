@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process;
+use std::process::Command;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -19,11 +19,10 @@ use talia_app::{
 use talia_contracts::ServerSettings;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
-    BranchHead, BranchPullRequest, BranchPullRequests, DispatchError, DispatchOptions, Dispatched,
-    Dispatcher, Env, ImportedWork, SettingsReader, ThreadFolders, ThreadGuard, WorktreeCleanup,
-    WorktreeLaunches, WorktreeRestore,
+    BranchHead, BranchPullRequest, BranchPullRequests, Env, ImportedWork, SettingsReader,
+    ThreadFolders, ThreadWorktrees, WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
 };
-use talia_model::{Command, ThreadId};
+use talia_model::ThreadId;
 use talia_prims::clock::Sleep;
 use talia_prims::{Clock, SystemClock};
 use talia_store::{Options, Query, StateDir, Store};
@@ -107,45 +106,8 @@ impl BranchPullRequests for PullRequests {
     fn forget(&self, _: &str) {}
 }
 
-/// Keeps the commands the server sends and answers each, except those for a
-/// thread called `rejected`.
-#[derive(Default)]
-pub struct Commands(pub Mutex<Vec<Value>>);
-
-#[async_trait]
-impl Dispatcher for Commands {
-    async fn dispatch(
-        &self,
-        command: Command,
-        _options: DispatchOptions,
-    ) -> Result<Dispatched, DispatchError> {
-        let Command::Client(client) = &command else {
-            panic!("not a client command");
-        };
-        let sent = json!(client);
-        let rejected = sent["threadId"] == "rejected";
-        self.0.lock().expect("lock").push(sent);
-        if rejected {
-            return Err(DispatchError::failed(
-                &command,
-                talia_kernel::cause("moved"),
-            ));
-        }
-        Ok(Dispatched {
-            sequence: 1,
-            events: Vec::new(),
-            replayed: false,
-        })
-    }
-
-    async fn lock_thread(&self, _: &ThreadId) -> ThreadGuard {
-        unreachable!("following a branch takes no lock")
-    }
-}
-
 struct Around {
     store: Store,
-    commands: Arc<Commands>,
     options: ServerOptions,
     settings: Arc<ServerSettings>,
     meanwhile: Meanwhile,
@@ -153,6 +115,7 @@ struct Around {
     cleanups: OnceLock<Want<dyn WorktreeCleanup>>,
     folders: OnceLock<Want<dyn ThreadFolders>>,
     launches: OnceLock<Want<dyn WorktreeLaunches>>,
+    handoffs: OnceLock<Want<dyn ThreadWorktrees>>,
 }
 
 impl Feature for Around {
@@ -171,11 +134,11 @@ impl Feature for Around {
         let shared = Shared(self.options.cwd.join("shared"));
         app.provides::<dyn ImportedWork>(Arc::new(shared));
         app.provides::<dyn BranchPullRequests>(Arc::new(PullRequests));
-        app.provides::<dyn Dispatcher>(self.commands.clone());
         let _ = self.restores.set(app.wants());
         let _ = self.cleanups.set(app.wants());
         let _ = self.folders.set(app.wants());
         let _ = self.launches.set(app.wants());
+        let _ = self.handoffs.set(app.wants());
     }
 }
 
@@ -193,9 +156,8 @@ pub struct Server {
     pub cleanup: Arc<dyn WorktreeCleanup>,
     pub folders: Arc<dyn ThreadFolders>,
     pub launches: Arc<dyn WorktreeLaunches>,
+    pub handoffs: Arc<dyn ThreadWorktrees>,
     pub app: Arc<App>,
-    /// What the server sent to the threads.
-    pub commands: Arc<Commands>,
     environment: HashMap<OsString, OsString>,
 }
 
@@ -205,6 +167,15 @@ impl Server {
     }
 
     pub async fn with(settings: Value, variables: &[(&str, &str)]) -> Result<Self> {
+        Self::beside(settings, variables, &[]).await
+    }
+
+    /// [`Self::with`], next to features of the test's own.
+    pub async fn beside(
+        settings: Value,
+        variables: &[(&str, &str)],
+        others: &[&dyn Feature],
+    ) -> Result<Self> {
         let directory = tempfile::tempdir()?;
         let top = directory.path().canonicalize()?;
         let [root, base, home, state] =
@@ -236,10 +207,8 @@ impl Server {
         environment.extend(variables.map(|(name, value)| (name.into(), value.into())));
         let store = Store::open(Options::new(StateDir::new(&state))).await?;
         let meanwhile = Meanwhile::default();
-        let commands = Arc::new(Commands::default());
         let around = Around {
             store: store.clone(),
-            commands: Arc::clone(&commands),
             options: ServerOptions {
                 host: None,
                 port: 0,
@@ -256,12 +225,17 @@ impl Server {
             cleanups: OnceLock::new(),
             folders: OnceLock::new(),
             launches: OnceLock::new(),
+            handoffs: OnceLock::new(),
         };
-        let app = assemble(&[&around, &VcsFeature::new(environment.clone())])?;
+        let vcs = VcsFeature::new(environment.clone());
+        let mut features: Vec<&dyn Feature> = vec![&around, &vcs];
+        features.extend(others);
+        let app = assemble(&features)?;
         let restores = around.restores.get().and_then(|it| it.get().cloned());
         let cleanup = around.cleanups.get().and_then(|it| it.get().cloned());
         let folders = around.folders.get().and_then(|it| it.get().cloned());
         let launches = around.launches.get().and_then(|it| it.get().cloned());
+        let handoffs = around.handoffs.get().and_then(|it| it.get().cloned());
         let text = |path: PathBuf| path.to_string_lossy().into_owned();
         Ok(Self {
             _directory: directory,
@@ -274,8 +248,8 @@ impl Server {
             cleanup: cleanup.context("nothing cleans worktrees up")?,
             folders: folders.context("nothing knows the threads' folders")?,
             launches: launches.context("nothing makes a launch's worktree")?,
+            handoffs: handoffs.context("nothing moves a thread into a worktree")?,
             app: Arc::new(app),
-            commands,
             environment,
         })
     }
@@ -325,7 +299,7 @@ impl Server {
 
     /// What it printed.
     pub fn output(&self, line: &str) -> Result<String> {
-        let output = process::Command::new("/bin/bash")
+        let output = Command::new("/bin/bash")
             .args(["-euc", line])
             .current_dir(&self.root)
             .env_clear()
