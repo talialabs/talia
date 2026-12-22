@@ -302,6 +302,15 @@ Nothing starts by itself unless you ran `talia service install`. To remove talia
 `~/.local/share/talia-app/talia service uninstall` if you did, and delete `~/.local/share/talia-app`, `~/.local/share/talia-apps` and `~/.talia`. (`~/.local/share/talia` holds the Node
 installs of the development tools.)
 
+## Where talia does it differently
+
+- **Pull automatically** leaves a checkout alone where upstream would move it: while a run works
+  there, while a merge, a rebase or `git am` is not finished, when the last fetch failed, and when
+  a new commit would overwrite a file that git ignores there, such as a local `.env`. It
+  fast-forwards to what was just fetched (`git merge --ff-only`) and does not run `git pull`, so
+  it puts no changes aside and asks no remote a second time; with automatic fetching off it moves
+  only to what you fetched yourself.
+
 ## What does not work yet
 
 - **Codex accounts added with "add account"**, in T3 Code or here: talia keeps no login for

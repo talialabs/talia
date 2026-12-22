@@ -162,6 +162,22 @@ impl GitDriver {
         self.unsaved_work_beside(worktree, &[]).await
     }
 
+    /// Whether a merge, a rebase or the like is not finished in the checkout
+    /// of `cwd`.
+    pub async fn half_done(&self, cwd: &Path) -> Result<bool> {
+        let args = ["rev-parse", "--absolute-git-dir"];
+        let admin = self
+            .stdout(Exec::new(OPERATION, cwd, args).stable())
+            .await?;
+        let admin = resolve_path(cwd, strip_newline(&admin));
+        for file in HALF_DONE {
+            if present(admin.join(file)).await {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// [`Self::unsaved_work`] without what is at `nested`, paths below
     /// `worktree` of checkouts that the caller asks about themselves.
     pub async fn unsaved_work_beside(
