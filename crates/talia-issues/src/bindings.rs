@@ -189,10 +189,7 @@ mod tests {
             scope(legacy, "DefaultCollection/_git/Site").as_deref(),
             Some("Site")
         );
-        assert_eq!(
-            scope(legacy, "Shop/_git/Site").as_deref(),
-            Some("Shop")
-        );
+        assert_eq!(scope(legacy, "Shop/_git/Site").as_deref(), Some("Shop"));
         assert_eq!(scope(legacy, "_git/Site").as_deref(), Some("Site"));
         assert_eq!(scope(cloud, "_git/Site"), None);
         assert_eq!(scope("server.test/x", "tfs/_git/Site"), None);

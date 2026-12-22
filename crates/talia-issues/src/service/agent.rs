@@ -41,9 +41,8 @@ fn on_path(url: &Url, tracker: &'static str) -> Option<Link> {
     static FORGEJO: LazyLock<Option<Regex>> =
         LazyLock::new(|| Regex::new(r"^/([^/]+(?:/[^/]+)+)/issues/([0-9]+)(?:/|$)").ok());
     // Work items belong to the project; a legacy host is the organization.
-    static AZURE: LazyLock<Option<Regex>> = LazyLock::new(|| {
-        Regex::new(r"^/([^/]+/[^/]+)/_workitems/edit/([0-9]+)(?:/|$)").ok()
-    });
+    static AZURE: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r"^/([^/]+/[^/]+)/_workitems/edit/([0-9]+)(?:/|$)").ok());
     static AZURE_LEGACY: LazyLock<Option<Regex>> =
         LazyLock::new(|| Regex::new(r"^/([^/]+)/_workitems/edit/([0-9]+)(?:/|$)").ok());
     if !matches!(url.scheme(), "https" | "http") {

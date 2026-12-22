@@ -97,7 +97,9 @@ async fn a_project_s_finished_states_are_kept_for_ten_minutes() {
         let listed = answer(&service, "list", listing).await;
         assert_eq!(listed["ok"]["errors"], json!([]), "{listed}");
         let calls = std::mem::take(&mut *tools.calls.lock().unwrap());
-        let of_types = calls.iter().filter(|call| call.contains("\"workitemtypes\""));
+        let of_types = calls
+            .iter()
+            .filter(|call| call.contains("\"workitemtypes\""));
         of_types.count()
     };
     assert_eq!(types_read(0).await, 1);
