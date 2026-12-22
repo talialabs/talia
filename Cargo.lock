@@ -3083,10 +3083,22 @@ dependencies = [
 name = "talia-schedules"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
+ "serde",
  "serde_json",
+ "talia-app",
  "talia-contracts",
  "talia-contracts-rpc",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
  "talia-prims",
+ "talia-schema",
+ "talia-store",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -3177,6 +3189,7 @@ dependencies = [
  "talia-recovery",
  "talia-rpc",
  "talia-run",
+ "talia-schedules",
  "talia-schema",
  "talia-search",
  "talia-session-effects",
