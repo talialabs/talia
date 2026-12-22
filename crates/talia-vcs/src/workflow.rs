@@ -4,13 +4,15 @@
 
 use std::path::Path;
 
+use talia_app::Want;
 use talia_contracts_rpc::{
     GitRefName, VcsListRefsInput, VcsListRefsResult, VcsStatusLocalResult,
-    VcsStatusLocalResultWorkingTree, VcsStatusRemoteResult,
+    VcsStatusLocalResultWorkingTree, VcsStatusRemoteResult, VcsStatusRemoteResultPr,
 };
 use talia_git::{
     GitDriver, LocalStatusOptions, RemoteStatusDetails, RemoteStatusOptions, Repository, StatusPoll,
 };
+use talia_kernel::{BranchHead, BranchPullRequest, BranchPullRequests};
 
 use crate::error::{Result, VcsError};
 use crate::provider::recognize_remote;
@@ -47,11 +49,77 @@ fn no_repository_status() -> VcsStatusLocalResult {
 #[derive(Clone)]
 pub struct Workflow {
     pub git: GitDriver,
+    /// Without it no status names a pull request.
+    pull_requests: Want<dyn BranchPullRequests>,
+}
+
+/// The status' `pr`, from the branch of `details`.
+async fn pull_request_of(
+    lookup: &dyn BranchPullRequests,
+    cwd: &str,
+    details: &RemoteStatusDetails,
+    refresh_missing: bool,
+) -> BranchPullRequest {
+    let Some(branch) = details.branch.as_deref() else {
+        return BranchPullRequest::default();
+    };
+    if !details.is_repo || !details.has_primary_remote {
+        return BranchPullRequest::default();
+    }
+    let head = BranchHead {
+        cwd,
+        branch,
+        upstream_ref: details.upstream_ref.as_deref(),
+        default_branch: details.default_branch.as_deref(),
+        is_default_branch: details.is_default_branch,
+    };
+    lookup.branch_pull_request(head, refresh_missing).await
+}
+
+fn status_pr(found: Option<serde_json::Value>) -> Option<VcsStatusRemoteResultPr> {
+    found.and_then(|pr| serde_json::from_value(pr).ok())
 }
 
 impl Workflow {
     pub fn new(git: GitDriver) -> Self {
-        Self { git }
+        Self {
+            git,
+            pull_requests: Want::absent(),
+        }
+    }
+
+    #[must_use]
+    pub fn with_pull_requests(mut self, pull_requests: Want<dyn BranchPullRequests>) -> Self {
+        self.pull_requests = pull_requests;
+        self
+    }
+
+    /// Drops what is remembered about the folder's pull request.
+    pub(crate) fn forget_pull_request(&self, cwd: &str) {
+        if let Some(lookup) = self.pull_requests.get() {
+            lookup.forget(cwd);
+        }
+    }
+
+    /// The pull request as it is now, asking again if there was none: a run may
+    /// just have opened it. `None` when nothing looks pull requests up.
+    pub(crate) async fn pull_request_after_run(
+        &self,
+        cwd: &str,
+    ) -> Result<Option<Option<VcsStatusRemoteResultPr>>> {
+        let Some(lookup) = self.pull_requests.get() else {
+            return Ok(None);
+        };
+        let options = RemoteStatusOptions {
+            refresh_upstream: false,
+            ..RemoteStatusOptions::default()
+        };
+        let details = self
+            .git
+            .status_details_remote(Path::new(cwd), options)
+            .await?;
+        let found = pull_request_of(lookup.as_ref(), cwd, &details, true).await;
+        Ok(Some(status_pr(found.pr)))
     }
 
     pub(crate) async fn is_repository(&self, operation: &str, cwd: &str) -> Result<bool> {
@@ -126,7 +194,6 @@ impl Workflow {
             })
     }
 
-    /// Pull requests are not looked up: `pr` is always null.
     pub(crate) async fn remote_status(
         &self,
         cwd: &str,
@@ -151,12 +218,29 @@ impl Workflow {
                     .await?
             }
         };
-        Ok(details.is_repo.then_some(VcsStatusRemoteResult {
+        if !details.is_repo {
+            return Ok(None);
+        }
+        let found = match self.pull_requests.get() {
+            Some(lookup) => pull_request_of(lookup.as_ref(), cwd, &details, false).await,
+            None => BranchPullRequest::default(),
+        };
+        // Merged by squash or rebase, so only the fallback that counts against
+        // the base still sees commits to ship.
+        let ahead_count = match found.shipped && !details.has_upstream {
+            true => 0,
+            false => details.ahead_count,
+        };
+        let ahead_of_default = match found.shipped {
+            true => 0,
+            false => details.ahead_of_default_count,
+        };
+        Ok(Some(VcsStatusRemoteResult {
             has_upstream: details.has_upstream,
-            ahead_count: details.ahead_count,
+            ahead_count,
             behind_count: details.behind_count,
-            ahead_of_default_count: Some(Some(details.ahead_of_default_count)),
-            pr: None,
+            ahead_of_default_count: Some(Some(ahead_of_default)),
+            pr: status_pr(found.pr),
             refs_revision: None,
         }))
     }

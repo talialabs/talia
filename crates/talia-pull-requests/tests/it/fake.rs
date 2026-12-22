@@ -202,7 +202,20 @@ impl Fake {
         }
     }
 
+    /// A client whose requests carry their host as the first path segment.
+    pub fn github_by_host(&self) -> GitHub {
+        let base = self.base.clone();
+        self.github_at(move |host| Endpoints {
+            rest: format!("{base}/{host}"),
+            graphql: format!("{base}/{host}/graphql"),
+        })
+    }
+
     pub fn github(&self) -> GitHub {
+        self.github_at(self.endpoints())
+    }
+
+    fn github_at(&self, endpoints: impl Fn(&str) -> Endpoints + Send + Sync + 'static) -> GitHub {
         GitHub::new(GitHubConfig {
             gh: GhProcess {
                 program: self.dir.path().join("gh").into(),
@@ -211,7 +224,7 @@ impl Fake {
             },
             clock: Arc::new(self.clock.clone()),
             settings: Arc::new(NoSettings),
-            endpoints: Arc::new(self.endpoints()),
+            endpoints: Arc::new(endpoints),
         })
     }
 
