@@ -11,6 +11,8 @@ use async_trait::async_trait;
 use futures_util::FutureExt;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use talia_antigravity::catalog::Catalogs;
+use talia_antigravity::spawner::Marked;
 use talia_app::{Need, RpcError, RpcRequest, RpcSink, Streaming, Want};
 use talia_contracts::OrchestrationV2ProviderSessionStatus as SessionStatus;
 use talia_kernel::{
@@ -24,9 +26,12 @@ use talia_providers::config::{self, CLAUDE, Instance};
 use tokio_util::sync::CancellationToken;
 
 use crate::OnChanged;
+use crate::antigravity::{self, Agy};
 use crate::claude::ClaudeSignIn;
 use crate::codex::CodexSignIn;
-use crate::flow::{CallbackMode, Flow, Given, Owner, Refused, SignIn, StopSessions, refused};
+use crate::flow::{
+    CallbackMode, Controls, Flow, Given, Owner, Refused, SignIn, StopSessions, refused,
+};
 
 /// Where the server settings come from.
 pub type Settings = Arc<dyn Fn() -> Arc<talia_contracts::ServerSettings> + Send + Sync>;
@@ -40,15 +45,18 @@ pub struct Deps {
     pub reads: Arc<dyn Reads>,
     pub sessions: Arc<dyn Sessions>,
     pub snapshots: Option<Arc<dyn ProviderSnapshots>>,
+    /// What Antigravity's accounts offer.
+    pub catalogs: Arc<Catalogs>,
 }
 
 const CODEX: &str = "codex";
+const ANTIGRAVITY: &str = "antigravity";
 
 /// A driver that cannot sign in here yet. Nor can a Codex account whose login
 /// the server would keep: the user's own must not be changed in its place.
 fn is_unsupported(instance: &Instance) -> bool {
     match instance.driver() {
-        CLAUDE => false,
+        CLAUDE | ANTIGRAVITY => false,
         CODEX => instance.config("setupMode").and_then(Value::as_str) == Some("managed"),
         _ => true,
     }
@@ -61,7 +69,7 @@ struct Controller {
     /// As [`runtime`] leaves it.
     instance: Instance,
     credentials: Credentials,
-    flow: Flow,
+    flow: Box<dyn Controls>,
 }
 
 #[derive(Default)]
@@ -88,8 +96,6 @@ fn runtime(mut instance: Instance) -> Instance {
     instance
 }
 
-const CHANGING: &str = "This provider's sign-in is changing. Try again after it finishes.";
-
 pub struct SignIns {
     deps: Deps,
     controllers: Mutex<Controllers>,
@@ -111,6 +117,9 @@ impl SignIns {
             return None;
         }
         let id = instance.id.clone();
+        if instance.driver() == ANTIGRAVITY {
+            return self.antigravity(instance);
+        }
         let (credentials, sign_in): (_, Arc<dyn SignIn>) = if instance.driver() == CLAUDE {
             let claude = talia_providers::claude_instance(&self.deps.host, &instance).ok()?;
             let credentials = claude.continuation_key();
@@ -125,9 +134,7 @@ impl SignIns {
         } else {
             let entry = serde_json::to_value(&instance.entry).ok()?;
             let (settings, variables) = talia_codex::settings::parse_instance(&entry).ok()?;
-            let env = &self.deps.host.env;
-            let home = env.get(OsStr::new("HOME")).map(PathBuf::from);
-            let home = home.or_else(std::env::home_dir).unwrap_or_default();
+            let (env, home) = (&self.deps.host.env, self.home());
             let codex = talia_codex::settings::Instance::new(settings, &variables, env, &home);
             // Of the folder with the login: accounts share the other home.
             let account = codex.home.own.as_ref().unwrap_or(&codex.home.shared);
@@ -144,7 +151,42 @@ impl SignIns {
         Some(Controller {
             instance,
             credentials,
-            flow,
+            flow: Box::new(flow),
+        })
+    }
+
+    fn home(&self) -> PathBuf {
+        let home = self.deps.host.env.get(OsStr::new("HOME"));
+        let home = home.map(PathBuf::from).or_else(std::env::home_dir);
+        home.unwrap_or_default()
+    }
+
+    fn antigravity(&self, instance: Instance) -> Option<Controller> {
+        let id = instance.id.clone();
+        let entry = serde_json::to_value(&instance.entry).ok()?;
+        let Host { env, state_dir, .. } = &self.deps.host;
+        let own = talia_antigravity::launch::Instance::read(
+            id.as_str(),
+            &entry,
+            env,
+            &self.home(),
+            state_dir,
+        );
+        let own = Arc::new(own.ok()?);
+        // The login is in the instance's own profile.
+        let credentials = format!("antigravity:{}", own.profile.display());
+        let agy = Agy {
+            catalog: self.deps.catalogs.of(id.as_str(), &own),
+            instance: own,
+            spawner: Arc::new(Marked(Arc::clone(&self.deps.env.uuids))),
+            clock: Arc::clone(&self.deps.env.clock),
+            on_changed: self.on_changed(&id),
+        };
+        let flow = antigravity::Flow::new(id, Arc::new(agy), self.deps.env.clone());
+        Some(Controller {
+            instance,
+            credentials: (Owner::Provider, credentials),
+            flow: Box::new(flow),
         })
     }
 
@@ -189,7 +231,7 @@ impl SignIns {
             .closing
             .retain(|(_, ended)| !ended.is_cancelled());
         for gone in before {
-            let mut close = Box::pin(gone.flow.close());
+            let mut close = gone.flow.close();
             if close.as_mut().now_or_never().is_some() {
                 continue;
             }
@@ -250,7 +292,7 @@ impl SignIns {
     ) -> Result<(), Refused> {
         let controllers = self.up_to_date();
         if controllers.is_closing(&controller.credentials) {
-            return Err(refused(operation, CHANGING));
+            return Err(refused(operation, controller.flow.changing_words()));
         }
         if controllers.live.iter().any(|other| {
             other.credentials == controller.credentials
@@ -374,7 +416,10 @@ impl SignIns {
 
 impl SignInGate for SignIns {
     fn admit(&self, id: &ProviderInstanceId) -> Result<SignInPass, Cause> {
-        let changing = || Err(cause(UserFacing(CHANGING.to_owned())));
+        let changing = |controller: &Controller| {
+            let words = controller.flow.changing_words();
+            Err(cause(UserFacing(words.to_owned())))
+        };
         let (controllers, own) = {
             let controllers = self.up_to_date();
             let own = controllers.live.iter().find(|own| &own.instance.id == id);
@@ -382,7 +427,7 @@ impl SignInGate for SignIns {
                 return Ok(SignInPass::default());
             };
             if controllers.is_closing(&own.credentials) {
-                return changing();
+                return changing(&own);
             }
             (controllers.live.clone(), own)
         };
@@ -395,7 +440,7 @@ impl SignInGate for SignIns {
             // withdraws it.
             pass.0.push(controller.flow.access());
             if controller.flow.is_changing() {
-                return changing();
+                return changing(controller);
             }
         }
         Ok(pass)
@@ -550,6 +595,7 @@ pub struct Needs {
     pub sessions: Need<dyn Sessions>,
     pub settings: Want<dyn SettingsReader>,
     pub snapshots: Want<dyn ProviderSnapshots>,
+    pub catalogs: Want<Catalogs>,
 }
 
 impl Needs {
@@ -565,6 +611,7 @@ impl Needs {
             reads: Arc::clone(self.reads.get()),
             sessions: Arc::clone(self.sessions.get()),
             snapshots: self.snapshots.get().cloned(),
+            catalogs: self.catalogs.get().cloned().unwrap_or_default(),
         }
     }
 }
