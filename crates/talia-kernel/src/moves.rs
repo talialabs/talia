@@ -42,11 +42,7 @@ pub trait ThreadMoves: Send + Sync {
 
     /// `t3_attachment_prepare_upload`: the signed address. Only `owner` may use
     /// the file.
-    async fn prepare_upload(
-        &self,
-        owner: &str,
-        upload: &Value,
-    ) -> Result<Value, AgentToolFailure>;
+    async fn prepare_upload(&self, owner: &str, upload: &Value) -> Result<Value, AgentToolFailure>;
 
     /// `t3_attachment_discard`.
     async fn discard_upload(

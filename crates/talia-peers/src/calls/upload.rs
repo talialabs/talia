@@ -44,7 +44,9 @@ pub(crate) async fn send(
     let url = address(&peer.url, relative_url).ok_or_else(unsent)?;
     let content_type = HeaderValue::from_str(content_type).map_err(|_| unsent())?;
     let body = Body::Bytes(content_type, bytes);
-    let sent = links.transport().send(Method::POST, &url, HeaderMap::new(), body);
+    let sent = links
+        .transport()
+        .send(Method::POST, &url, HeaderMap::new(), body);
     let reply = tokio::time::timeout(PATIENCE, sent).await;
     let reply = reply.map_err(|_| unsent())?.map_err(|_| unsent())?;
     Ok((
@@ -64,7 +66,12 @@ mod tests {
             address(base, "/api/attachments/upload/a.b"),
             Some("http://box.example:3773/api/attachments/upload/a.b".to_owned())
         );
-        for elsewhere in ["@other.example/x", ".other.example/x", "http://other.example/x", ""] {
+        for elsewhere in [
+            "@other.example/x",
+            ".other.example/x",
+            "http://other.example/x",
+            "",
+        ] {
             assert_eq!(address(base, elsewhere), None, "{elsewhere}");
         }
         // Two slashes after the host are part of the path.

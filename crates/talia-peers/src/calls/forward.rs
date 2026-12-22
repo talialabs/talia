@@ -215,7 +215,14 @@ impl LinkedEnvironments for Forward {
         content_type: &str,
         bytes: Vec<u8>,
     ) -> Result<(u16, String), AgentToolFailure> {
-        upload::send(&self.client.links, environment_id, relative_url, content_type, bytes).await
+        upload::send(
+            &self.client.links,
+            environment_id,
+            relative_url,
+            content_type,
+            bytes,
+        )
+        .await
     }
 
     async fn ask_for_link(
