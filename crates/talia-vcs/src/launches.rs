@@ -34,9 +34,7 @@ use crate::records::{self, ProjectPlace};
 use crate::scripts::{self, Completion, End, OnLine, ScriptError, SetupScript};
 use crate::settings::{project_scripts, temporary_branch};
 use crate::setup::{Begin, Cancel};
-use crate::tasks::{Chosen, Commands, Creation, Folder, Plan};
-
-pub(crate) const SEVERAL_REPOSITORIES: &str = "Handing a thread of a project with several repositories to a worktree is not available on this server yet. Start a new worktree thread instead.";
+use crate::tasks::{Chosen, Commands, Creation, Folder, Plan, left_out_detail};
 
 /// The ref as commands other than `git worktree add` read it, for which `-` is
 /// the branch that was checked out before.
@@ -60,19 +58,6 @@ fn no_such_base(project: &ProjectPlace, base_ref: &str) -> WorktreeRefusal {
             project.title, project.workspace_root
         ),
     )
-}
-
-/// Whether the project tracks a repository beside its own.
-pub(crate) async fn has_more_repositories(project: &ProjectPlace) -> bool {
-    for folder in &project.tracked_folders {
-        // A submodule has a file there and comes with its repository.
-        let own = Path::new(folder) == Path::new(&project.workspace_root);
-        let git = tokio::fs::metadata(Path::new(folder).join(".git")).await;
-        if !own && git.is_ok_and(|git| git.is_dir()) {
-            return true;
-        }
-    }
-    false
 }
 
 /// A refusal as the agent that delegates reads it.
@@ -352,17 +337,11 @@ impl WorktreeLaunches for Shared {
         };
         let git = &services.workflow.git;
         let root = Path::new(&project.workspace_root);
+        // A plain project folder has no commit of its own: each repository
+        // starts from the parent's branch where it has it, and `HEAD` leaves
+        // it on its default branch.
         if self.is_plain_folder(project_id).await {
-            // Upstream makes a folder with a worktree of each repository in it.
-            let wanted = WantedWorktree {
-                base_ref: "HEAD".to_owned(),
-                ..WantedWorktree::default()
-            };
-            let refused = services.check_worktree(&project, &wanted).await;
-            return match refused {
-                Err(refused) => Err(for_agent(refused)),
-                Ok(()) => Ok(wanted.base_ref),
-            };
+            return Ok(branch.unwrap_or("HEAD").to_owned());
         }
         let folder = worktree.map_or(root, Path::new);
         let Some(base) = commit(git, folder, "HEAD").await else {
@@ -391,6 +370,16 @@ impl WorktreeLaunches for Shared {
         // What this server cannot make is refused before there is a child.
         { services.check_worktree(&project, &wanted).await }.map_err(for_agent)?;
         Ok(wanted.base_ref)
+    }
+
+    async fn child_repositories(
+        &self,
+        project_id: &ProjectId,
+        worktree: Option<&str>,
+    ) -> Result<Option<Vec<String>>, WorktreeRefusal> {
+        let services = self.get();
+        let chosen = services.child_repositories(project_id.as_str(), worktree);
+        chosen.await.map_err(|detail| for_agent(refusal("OrchestratorMcpFailure", detail)))
     }
 
     fn hold(&self, thread_id: &ThreadId) -> WorkspaceHold {
@@ -803,6 +792,7 @@ impl Attempt {
                 commands,
                 cancel: self.cancel.asked.clone(),
                 progress: Some(self.progress(&branch)),
+                hooks: true,
                 on_claimed: Some(Arc::new(move |folder: &Folder, branch: &str| {
                     *lock(&claimed) = Some((folder.clone(), Vec::new()));
                     *lock(&made) = Some(MadeWorktree {
@@ -828,16 +818,7 @@ impl Attempt {
                 return Err(cause(error));
             }
         };
-        if created.skipped.is_empty() {
-            self.stage(StageId::Checkout, Status::Done);
-        } else {
-            let details: Vec<&str> = created
-                .skipped
-                .iter()
-                .map(|(_, detail)| detail.trim_end_matches('.'))
-                .collect();
-            let without = if details.len() == 1 { "it" } else { "them" };
-            let detail = format!("{}. Continued without {without}.", details.join("; "));
+        if let Some(detail) = left_out_detail(&created.skipped) {
             let setups = &services.setups;
             setups.status(
                 &self.thread,
@@ -845,6 +826,8 @@ impl Attempt {
                 Status::Warning,
                 Some(&detail),
             );
+        } else {
+            self.stage(StageId::Checkout, Status::Done);
         }
         let path = created.folder.project_path.clone();
         *lock(&self.task) = Some((created.folder, created.made_in));
@@ -869,7 +852,9 @@ impl Attempt {
             // Read again: a repository may have been added since it was made.
             let now = crate::tasks::store::find_containing(&services.store, &folder.root).await;
             if let Some(now) = now.map_err(cause)? {
-                services.discard_created(&now, &made.branch, &made_in).await;
+                services
+                    .discard_created(&now, &made.branch, &made_in, true)
+                    .await;
             }
             return match Path::new(&made.path).exists() {
                 true => Err(cause("the folder could not be removed")),
