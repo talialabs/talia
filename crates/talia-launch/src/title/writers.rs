@@ -10,14 +10,16 @@ use talia_claude::ClaudeModels;
 use talia_kernel::{
     DriverList, Env, ModelApis, ProviderSnapshots, SettingsReader, TextGenerator, TextQuestion,
 };
+use talia_prims::clock::Clock;
 
-use super::writer::stand_in;
+use super::writer::Situation;
 use super::{ClaudeTitles, TitleError, claude};
 
 pub(crate) struct Writers {
     claude: ClaudeTitles,
     others: Vec<Arc<dyn TextGenerator>>,
     health: Health,
+    clock: Arc<dyn Clock>,
 }
 
 /// What the writers ask the server for: whether an instance can write now, and
@@ -59,20 +61,30 @@ impl Writers {
                 .filter_map(|driver| driver.text_generator())
                 .collect(),
             health: health.clone(),
+            clock: Arc::clone(&env.clock),
         }
     }
 
-    /// The same question for another instance, when this one cannot answer.
-    fn redirected(&self, question: &TextQuestion) -> Option<TextQuestion> {
-        let settings = self.health.settings.get()?.current();
-        let providers = self.health.providers.get()?.current();
-        let writes = |driver: &str| self.writes(driver);
-        let writer = stand_in(&settings, &providers, &question.selection, &writes)?;
-        Some(TextQuestion {
+    /// The same question for another instance or model, when this one cannot
+    /// answer.
+    fn redirected(&self, question: &TextQuestion) -> Result<Option<TextQuestion>, TitleError> {
+        let (settings, providers) = (self.health.settings.get(), self.health.providers.get());
+        let (Some(settings), Some(providers)) = (settings, providers) else {
+            return Ok(None);
+        };
+        let situation = Situation {
+            settings: &settings.current(),
+            providers: &providers.current(),
+            project: question.project.as_deref(),
+            now: self.clock.now_millis(),
+            writes: &|driver| self.writes(driver),
+        };
+        let writer = situation.stand_in(&question.selection)?;
+        Ok(writer.map(|writer| TextQuestion {
             instance: writer.instance,
             selection: writer.selection,
             ..question.clone()
-        })
+        }))
     }
 
     fn of(&self, driver: &str) -> Option<&dyn TextGenerator> {
@@ -113,7 +125,7 @@ impl TextGenerator for Writers {
         {
             return answer;
         }
-        let redirected = self.redirected(question);
+        let redirected = self.redirected(question).map_err(|error| error.0)?;
         let question = redirected.as_ref().unwrap_or(question);
         match self.of(driver(question)) {
             Some(generator) => generator.ask(question).await,
