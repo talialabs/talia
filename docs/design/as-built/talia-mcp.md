@@ -88,6 +88,14 @@ The worktree tools are `tools/worktrees.rs` over the kernel's `ThreadWorktrees` 
 
 `McpSessions` (`talia-provider`) keeps which MCP servers an agent could not use, with where each is defined: the machine's settings, the project's, or the agent's own configuration. `McpSession::project` is there for that. A server that connects later is taken off the list. So is one the user changes, removes or switches off (`agent_tools::settles`, run by a task that follows the settings). `talia-providers` shows the list as `mcpStartupFailures` to clients with `providers:manage`.
 
+## Pending question tool
+
+`t3_pending_request` (`tools/pending.rs`) lists, reads and answers the questions
+a thread waits on; a parent is told to use it when its child asks. It never
+answers a permission. Compared with upstream's answers
+(`tests/upstream/TaliaMcpPending.test.ts`), and run through a whole server in
+talia-server's `first_turn/agent_tools.rs`.
+
 ## Missing
 
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
