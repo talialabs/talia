@@ -12,7 +12,7 @@ use talia_native_client::output::Detail;
 use talia_native_client::requests::{self, Answer, Approval, Asked, Decision, Reply};
 use talia_native_client::shell::{ThreadRow, ThreadState};
 use talia_native_client::thread::{Kind, Older, ThreadView};
-use talia_native_client::time::{Millis, age_changes_in};
+use talia_native_client::time::{Millis, age_changes_in, working_changes_in};
 use talia_native_client::timeline::{Row, rows};
 use talia_native_client::{Action, Client, Event, Session, Store, View};
 
@@ -78,9 +78,22 @@ pub struct Main {
     /// Folds and tool calls the user has opened, by the key of the row.
     pub open: HashSet<String>,
     pub draft: TextEdit,
+    /// What the sidebar looks for.
+    pub search: TextEdit,
+    pub sidebar_hidden: bool,
+    /// The sidebar's shelves, as the user left them.
+    pub working_open: Option<bool>,
+    pub settled_open: Option<bool>,
+    /// Threads left behind, and threads gone back from.
+    past: Vec<String>,
+    ahead: Vec<String>,
     /// Of the threads that are not open.
     drafts: HashMap<String, String>,
     pub notice: Option<String>,
+    /// What the server calls its machine.
+    pub environment: String,
+    /// The user has put the details card away.
+    pub details_hidden: bool,
     /// What was done on the card of an approval that waits, by request.
     cards: HashMap<String, Card>,
     /// The questions that wait, by request.
@@ -227,13 +240,18 @@ impl App {
 
     fn enter(&mut self, session: Session) {
         let waker = self.waker.clone();
+        let environment = session.label.clone();
         let client = Client::start(session, move || {
             if let Some(waker) = &waker {
                 waker();
             }
         });
         self.screen = match client {
-            Ok(client) => Screen::Main(Box::new(Main::new(Server::Live(client)))),
+            Ok(client) => {
+                let mut main = Main::new(Server::Live(client));
+                main.environment = environment;
+                Screen::Main(Box::new(main))
+            }
             Err(error) => Screen::Pairing(Box::new(Pairing::refused("", &error.to_string()))),
         };
     }
@@ -274,7 +292,12 @@ impl App {
             return None;
         }
         let next = |then: Millis| self.now + age_changes_in(then, self.now);
-        let ages = main.view.shell.threads.iter().map(|row| next(row.at)).min();
+        let ages = { main.view.shell.threads.iter() }
+            .map(|row| match row.since {
+                Some(since) => self.now + working_changes_in(self.now - since),
+                None => next(row.at),
+            })
+            .min();
         let second = { main.works_since() }.map(|_| self.now - self.now % 1_000 + 1_000);
         ages.into_iter().chain(second).chain(main.advance_at).min()
     }
@@ -334,6 +357,7 @@ impl Main {
                 connection: Connection::START,
                 shell: Arc::default(),
                 thread: None,
+                changes: None,
                 details: Arc::default(),
             },
             selected: None,
@@ -341,8 +365,16 @@ impl Main {
             revision: 0,
             open: HashSet::new(),
             draft: TextEdit::new(""),
+            search: TextEdit::new(""),
+            sidebar_hidden: false,
+            working_open: None,
+            settled_open: None,
+            past: Vec::new(),
+            ahead: Vec::new(),
             drafts: HashMap::new(),
             notice: None,
+            environment: String::new(),
+            details_hidden: false,
             cards: HashMap::new(),
             asks: HashMap::new(),
             asking: None,
@@ -543,6 +575,49 @@ impl Main {
         if self.thread_id() == Some(id) {
             return;
         }
+        if let Some(left) = &self.selected {
+            self.past.push(left.clone());
+            self.ahead.clear();
+        }
+        self.switch(id);
+    }
+
+    /// Whether there is a thread to go back to, or forward again.
+    #[must_use]
+    pub fn can_go(&self, back: bool) -> bool {
+        let there = if back { &self.past } else { &self.ahead };
+        there
+            .iter()
+            .any(|id| Some(id.as_str()) != self.thread_id() && self.view.shell.thread(id).is_some())
+    }
+
+    /// To the thread that was open before, or the one gone back from.
+    pub fn go(&mut self, back: bool) {
+        loop {
+            let from = if back {
+                &mut self.past
+            } else {
+                &mut self.ahead
+            };
+            let Some(id) = from.pop() else { return };
+            // Threads can have been removed since.
+            if Some(id.as_str()) == self.thread_id() || self.view.shell.thread(&id).is_none() {
+                continue;
+            }
+            if let Some(left) = self.selected.clone() {
+                let to = if back {
+                    &mut self.ahead
+                } else {
+                    &mut self.past
+                };
+                to.push(left);
+            }
+            self.switch(&id);
+            return;
+        }
+    }
+
+    fn switch(&mut self, id: &str) {
         // The field holds an answer: keep it with its question and take the message back.
         self.park();
         let draft = self.draft.text.to_string();

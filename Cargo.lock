@@ -3234,6 +3234,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
  "tracing",
  "unicode-segmentation",
  "url",
@@ -3321,6 +3322,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
  "tracing",
  "url",
 ]
@@ -3573,6 +3575,7 @@ dependencies = [
  "talia-usage",
  "talia-vcs",
  "talia-web",
+ "talia-workflows",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3984,6 +3987,35 @@ dependencies = [
  "tracing",
  "url",
  "zstd",
+]
+
+[[package]]
+name = "talia-workflows"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "futures-util",
+ "indexmap",
+ "notify",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "subtle",
+ "talia-app",
+ "talia-contracts-rpc",
+ "talia-fold",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-store",
+ "talia-timeline",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

@@ -1,0 +1,364 @@
+[
+ null,
+ {
+  "first": [],
+  "state": []
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "projectId": "f1",
+   "cwd": "$ROOT/made/nothing",
+   "remoteUrl": "file://$ROOT/nowhere",
+   "repository": null
+  }
+ },
+ {
+  "first": [],
+  "state": [
+   {
+    "projectId": "f1",
+    "remoteUrl": "file://$ROOT/nowhere",
+    "destinationPath": "$ROOT/made/nothing",
+    "repository": null,
+    "phase": "failed",
+    "stage": "connecting",
+    "percent": null,
+    "detail": null,
+    "stalled": false,
+    "error": "fatal: '$ROOT/nowhere' does not appear to be a git repository fatal: Could not read from remote repository. Please make sure you have the correct access rights and the repository exists.",
+    "startedAt": "$TIME",
+    "endedAt": "$TIME",
+    "sequence": 2
+   }
+  ]
+ },
+ "",
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "OrchestrationV2ThreadLaunchError",
+     "commandId": "c1:",
+     "projectId": "f1",
+     "message": "Failed to launch thread",
+     "cause": {
+      "name": "ThreadLaunchError",
+      "message": "Thread launch c1: failed during resolve-project.",
+      "cause": {
+       "name": "OrchestrationDispatchCommandError",
+       "message": "The repository was not cloned. Retry the clone first."
+      }
+     }
+    }
+   }
+  ]
+ },
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "applied": true
+  }
+ },
+ {
+  "first": [],
+  "state": [
+   {
+    "projectId": "f1",
+    "remoteUrl": "file://$ROOT/nowhere",
+    "destinationPath": "$ROOT/made/nothing",
+    "repository": null,
+    "phase": "done",
+    "stage": "checkout",
+    "percent": 100,
+    "detail": null,
+    "stalled": false,
+    "error": null,
+    "startedAt": "$TIME",
+    "endedAt": "$TIME",
+    "sequence": 23
+   }
+  ]
+ },
+ ".git\na.txt\nsub\n",
+ {
+  "_tag": "Success",
+  "value": {
+   "applied": false
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "applied": false
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "applied": false
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "projectId": "h1",
+   "cwd": "$ROOT/made/hung",
+   "remoteUrl": "ssh://host.test/app.git",
+   "repository": null
+  }
+ },
+ {
+  "first": [],
+  "state": [
+   {
+    "projectId": "f1",
+    "remoteUrl": "file://$ROOT/nowhere",
+    "destinationPath": "$ROOT/made/nothing",
+    "repository": null,
+    "phase": "done",
+    "stage": "checkout",
+    "percent": 100,
+    "detail": null,
+    "stalled": false,
+    "error": null,
+    "startedAt": "$TIME",
+    "endedAt": "$TIME",
+    "sequence": 23
+   },
+   {
+    "projectId": "h1",
+    "remoteUrl": "ssh://host.test/app.git",
+    "destinationPath": "$ROOT/made/hung",
+    "repository": null,
+    "phase": "running",
+    "stage": "connecting",
+    "percent": null,
+    "detail": null,
+    "stalled": false,
+    "error": null,
+    "startedAt": "$TIME",
+    "endedAt": null,
+    "sequence": 24
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "OrchestrationV2ThreadLaunchError",
+     "commandId": "c2:",
+     "projectId": "h1",
+     "message": "Failed to launch thread",
+     "cause": {
+      "name": "ThreadLaunchError",
+      "message": "Thread launch c2: failed during resolve-project.",
+      "cause": {
+       "name": "OrchestrationDispatchCommandError",
+       "message": "The repository is still being cloned."
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "SourceControlRepositoryError",
+     "provider": "unknown",
+     "operation": "cloneRepository",
+     "detail": "Destination path already exists and is not empty."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "applied": false
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "applied": true
+  }
+ },
+ {
+  "first": [],
+  "state": [
+   {
+    "projectId": "f1",
+    "remoteUrl": "file://$ROOT/nowhere",
+    "destinationPath": "$ROOT/made/nothing",
+    "repository": null,
+    "phase": "done",
+    "stage": "checkout",
+    "percent": 100,
+    "detail": null,
+    "stalled": false,
+    "error": null,
+    "startedAt": "$TIME",
+    "endedAt": "$TIME",
+    "sequence": 23
+   },
+   {
+    "projectId": "h1",
+    "remoteUrl": "ssh://host.test/app.git",
+    "destinationPath": "$ROOT/made/hung",
+    "repository": null,
+    "phase": "cancelled",
+    "stage": "connecting",
+    "percent": null,
+    "detail": null,
+    "stalled": false,
+    "error": null,
+    "startedAt": "$TIME",
+    "endedAt": "$TIME",
+    "sequence": 25
+   }
+  ]
+ },
+ "",
+ {
+  "_tag": "Success",
+  "value": {
+   "applied": false
+  }
+ },
+ null,
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "SourceControlRepositoryError",
+     "provider": "unknown",
+     "operation": "discardClone",
+     "detail": "Destination path contains files that are not from the clone."
+    }
+   }
+  ]
+ },
+ "notes\n",
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "applied": true
+  }
+ },
+ {
+  "first": [],
+  "state": [
+   {
+    "projectId": "f1",
+    "remoteUrl": "file://$ROOT/nowhere",
+    "destinationPath": "$ROOT/made/nothing",
+    "repository": null,
+    "phase": "done",
+    "stage": "checkout",
+    "percent": 100,
+    "detail": null,
+    "stalled": false,
+    "error": null,
+    "startedAt": "$TIME",
+    "endedAt": "$TIME",
+    "sequence": 23
+   },
+   {
+    "projectId": "h1",
+    "remoteUrl": "ssh://host.test/app.git",
+    "destinationPath": "$ROOT/made/hung",
+    "repository": null,
+    "phase": "running",
+    "stage": "connecting",
+    "percent": null,
+    "detail": null,
+    "stalled": false,
+    "error": null,
+    "startedAt": "$TIME",
+    "endedAt": null,
+    "sequence": 26
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "id": "h1",
+   "title": "h1",
+   "workspaceRoot": "$ROOT/made/hung",
+   "repositoryIdentity": null,
+   "faviconPath": null,
+   "projectIcon": null,
+   "defaultModelSelection": null,
+   "defaultThreadEnvMode": null,
+   "autoPull": false,
+   "scripts": [],
+   "trackedFolders": [],
+   "pinnedAt": null,
+   "archivedAt": null,
+   "createdAt": "$TIME",
+   "updatedAt": "$TIME",
+   "deletedAt": "$TIME"
+  }
+ },
+ {
+  "first": [],
+  "state": [
+   {
+    "projectId": "f1",
+    "remoteUrl": "file://$ROOT/nowhere",
+    "destinationPath": "$ROOT/made/nothing",
+    "repository": null,
+    "phase": "done",
+    "stage": "checkout",
+    "percent": 100,
+    "detail": null,
+    "stalled": false,
+    "error": null,
+    "startedAt": "$TIME",
+    "endedAt": "$TIME",
+    "sequence": 23
+   }
+  ]
+ },
+ "",
+ {
+  "_tag": "Success",
+  "value": {
+   "id": "f1",
+   "title": "f1",
+   "workspaceRoot": "$ROOT/made/nothing",
+   "repositoryIdentity": null,
+   "faviconPath": null,
+   "projectIcon": null,
+   "defaultModelSelection": null,
+   "defaultThreadEnvMode": null,
+   "autoPull": false,
+   "scripts": [],
+   "trackedFolders": [],
+   "pinnedAt": null,
+   "archivedAt": null,
+   "createdAt": "$TIME",
+   "updatedAt": "$TIME",
+   "deletedAt": "$TIME"
+  }
+ },
+ {
+  "first": [],
+  "state": []
+ }
+]

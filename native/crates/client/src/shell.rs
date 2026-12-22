@@ -10,7 +10,7 @@ use crate::wire::{Location, Project, ShellItem, ShellSnapshot, Thread};
 #[derive(Clone, Debug, Default)]
 pub struct ShellView {
     pub projects: Vec<Arc<Project>>,
-    /// Newest first; settled ones after all others.
+    /// By [`Section`], in the order in which the web app lists each.
     pub threads: Vec<Arc<ThreadRow>>,
     /// The whole list has arrived.
     pub loaded: bool,
@@ -33,10 +33,66 @@ pub struct ThreadRow {
     pub provider: String,
     pub access: Access,
     pub branch: Option<String>,
+    /// The folder it works in, empty while unknown.
+    pub cwd: String,
+    /// It works in a worktree of its own, not in the project's folder.
+    pub worktree: bool,
     pub state: ThreadState,
-    pub settled: bool,
-    /// When the user last wrote, or it was made.
+    pub section: Section,
+    /// The newest thing the user or a run did (`resolveThreadActivityTimestamp`).
     pub at: Millis,
+    /// When the running turn began.
+    pub since: Option<Millis>,
+    /// What its section is sorted by, newest first.
+    order: Millis,
+}
+
+impl ThreadRow {
+    /// A row for pictures that have no server.
+    #[must_use]
+    pub fn sample(id: &str, title: &str, project: &str, state: ThreadState, at: Millis) -> Self {
+        Self {
+            id: id.to_owned(),
+            title: title.to_owned(),
+            project: project.to_owned(),
+            model: "Opus 5.5".to_owned(),
+            provider: "claudeAgent".to_owned(),
+            access: Access::Full,
+            branch: Some("main".to_owned()),
+            cwd: String::new(),
+            worktree: false,
+            state,
+            section: Section::of(state, false),
+            at,
+            since: (state == ThreadState::Working).then_some(at),
+            order: at,
+        }
+    }
+
+    #[must_use]
+    pub fn settled(mut self) -> Self {
+        self.section = Section::Settled;
+        self
+    }
+}
+
+/// Where the web app puts a thread: the list, or one of the two shelves under it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Section {
+    Active,
+    /// A run goes on and needs nothing from the user.
+    Working,
+    Settled,
+}
+
+impl Section {
+    fn of(state: ThreadState, settled: bool) -> Self {
+        match state {
+            _ if settled => Self::Settled,
+            ThreadState::Working | ThreadState::Starting => Self::Working,
+            _ => Self::Active,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,8 +153,39 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
     let project = projects
         .iter()
         .find(|project| project.id == thread.project_id);
-    let at = optional(thread.latest_user_message_at.as_ref())
-        .or_else(|| crate::time::millis(&thread.created_at));
+    let state = state(thread);
+    let settled = thread.settled_override.as_deref() == Some("settled")
+        || (thread.settled_at.is_some() && thread.settled_override.is_none());
+    let section = Section::of(state, settled);
+    let created = crate::time::millis(&thread.created_at);
+    let requested = optional(thread.latest_run_requested_at.as_ref());
+    let started = optional(thread.latest_run_started_at.as_ref());
+    let completed = optional(thread.latest_run_completed_at.as_ref());
+    let wrote = optional(thread.latest_user_message_at.as_ref());
+    let at = [wrote, requested, started, completed]
+        .into_iter()
+        .flatten()
+        .max()
+        .or_else(|| crate::time::millis(&thread.updated_at))
+        .or(created)
+        .unwrap_or_default();
+    // `sortInboxThreadsByReturn`, `sortWorkingThreadsBySend` and `sortSettledThreads`.
+    let order = match section {
+        Section::Active => [
+            created,
+            optional(thread.unsettled_at.as_ref()),
+            requested,
+            completed,
+        ]
+        .into_iter()
+        .flatten()
+        .max()
+        .unwrap_or_default(),
+        Section::Working => created
+            .max(optional(thread.latest_user_authored_message_at.as_ref()).or(requested))
+            .unwrap_or_default(),
+        Section::Settled => optional(thread.settled_at.as_ref()).unwrap_or(at),
+    };
     ThreadRow {
         id: thread.id.clone(),
         title: thread.title.clone(),
@@ -112,10 +199,17 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             _ => Access::Supervised,
         },
         branch: thread.branch.clone(),
-        state: state(thread),
-        settled: thread.settled_override.as_deref() == Some("settled")
-            || (thread.settled_at.is_some() && thread.settled_override.is_none()),
-        at: at.unwrap_or_default(),
+        cwd: thread.worktree_path.clone().unwrap_or_else(|| {
+            project.map_or_else(String::new, |project| project.workspace_root.clone())
+        }),
+        worktree: thread.worktree_path.is_some(),
+        state,
+        section,
+        at,
+        since: (section == Section::Working)
+            .then(|| started.or(requested))
+            .flatten(),
+        order,
     }
 }
 
@@ -263,7 +357,8 @@ impl ShellFold {
     #[must_use]
     pub fn view(&self) -> ShellView {
         let mut threads: Vec<Arc<ThreadRow>> = self.rows.values().cloned().collect();
-        threads.sort_unstable_by(|a, b| (a.settled, b.at, &b.id).cmp(&(b.settled, a.at, &a.id)));
+        threads
+            .sort_unstable_by(|a, b| (a.section, b.order, &a.id).cmp(&(b.section, a.order, &b.id)));
         ShellView {
             projects: self.projects.clone(),
             threads,
@@ -288,6 +383,7 @@ mod tests {
             "modelSelection": {"instanceId": "claudeAgent", "model": "claude-opus-5-5"},
             "runtimeMode": "full-access", "createdAt": "2026-12-21T09:00:00.000Z",
             "latestUserMessageAt": format!("2026-12-21T10:{minute:02}:00.000Z"),
+            "latestRunRequestedAt": format!("2026-12-21T10:{minute:02}:00.000Z"),
         })
     }
 
@@ -319,9 +415,14 @@ mod tests {
         assert!(!fold.apply(event(5)), "it is in the snapshot");
         assert!(fold.apply(event(6)));
         let after = fold.view();
-        assert_eq!(ids(&after), ["one", "two"]);
-        assert_eq!(after.threads[0].state, ThreadState::Working);
-        assert!(Arc::ptr_eq(&before.threads[0], &after.threads[1]));
+        assert_eq!(
+            ids(&after),
+            ["two", "one"],
+            "a working one has a shelf below"
+        );
+        assert_eq!(after.threads[1].state, ThreadState::Working);
+        assert_eq!(after.threads[1].section, Section::Working);
+        assert!(Arc::ptr_eq(&before.threads[0], &after.threads[0]));
 
         let removed = json!({"kind": "thread.removed", "sequence": 7, "location": "active",
             "threadId": "two"});

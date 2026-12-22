@@ -42,6 +42,26 @@ pub fn age_changes_in(then: Millis, now: Millis) -> Millis {
     unit - past % unit
 }
 
+/// How long a turn has run, as the sidebar writes it (`formatWorkingDurationLabel`): `42s`, `4m`,
+/// `1h 5m`.
+#[must_use]
+pub fn working(length: Millis) -> String {
+    let seconds = length.max(0) / SECOND;
+    match seconds / 60 {
+        0 => format!("{seconds}s"),
+        minutes @ 1..60 => format!("{minutes}m"),
+        minutes => format!("{}h {}m", minutes / 60, minutes % 60),
+    }
+}
+
+/// When [`working`] will next read differently.
+#[must_use]
+pub fn working_changes_in(length: Millis) -> Millis {
+    let length = length.max(0);
+    let unit = if length < MINUTE { SECOND } else { MINUTE };
+    unit - length % unit
+}
+
 /// How long something took, as the web app writes it: `1.6s`, `42s`, `3m 5s`, `1h 12m 0s`.
 #[must_use]
 pub fn duration(length: Millis) -> String {
