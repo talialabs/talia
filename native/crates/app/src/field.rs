@@ -201,7 +201,7 @@ impl Main {
         Some(chosen.unwrap_or(mode(row.access)))
     }
 
-    fn change_model(&mut self, change: impl FnOnce(&mut ModelSelection)) {
+    pub(crate) fn change_model(&mut self, change: impl FnOnce(&mut ModelSelection)) {
         let Some(mut model) = self.selection().cloned() else {
             return;
         };

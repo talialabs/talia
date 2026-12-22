@@ -296,7 +296,7 @@ fn pictures_access_the_queue_and_branches() {
             thread
                 .items
                 .iter()
-                .any(|item| matches!(&item.kind, Kind::User { attachments: 1, .. }))
+                .any(|item| matches!(&item.kind, Kind::User { attachments, .. } if attachments.len() == 1))
         });
         sent && main
             .thread_row()
