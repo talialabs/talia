@@ -242,6 +242,28 @@ impl SessionCheck for Service {
         scopes::authorize(session, method, payload)
     }
 
+    async fn watched(&self, session: &ClientSession) -> Socket {
+        let ended = CancellationToken::new();
+        let Ok(auth) = self.auth() else {
+            ended.cancel();
+            return Socket::new(ended, ());
+        };
+        let changes = auth.core.changes.subscribe();
+        let stop = CancellationToken::new();
+        let watch = {
+            let (auth, ended, stop) = (auth.clone(), ended.clone(), stop.clone());
+            let id = session.session_id.clone();
+            async move {
+                tokio::select! {
+                    () = auth.ended(id, changes) => ended.cancel(),
+                    () = stop.cancelled() => {}
+                }
+            }
+        };
+        tokio::spawn(watch);
+        Socket::new(ended, stop.drop_guard())
+    }
+
     async fn connected(&self, session: &ClientSession) -> Socket {
         let ended = CancellationToken::new();
         let Ok(auth) = self.auth() else {
