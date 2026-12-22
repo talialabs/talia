@@ -31,6 +31,14 @@ const said = (page, text) => page.getByRole("region", { name: "Conversation" }).
  * Controls that a redesigned app has in another place or under another name
  * (`--look`). A step asks for what it wants done, the look knows where.
  */
+const accountRow = (page) =>
+  page.locator('[data-slot="settings-row"]').filter({ has: page.getByText("Account", { exact: true }) });
+
+async function chooseMethod(page, part, name) {
+  await part.getByRole("combobox", { name: "Sign-in method" }).click();
+  await page.getByRole("option", { name }).click();
+}
+
 const LOOKS = {
   upstream: {
     openThreads: (page) => page.getByRole("button", { name: "Toggle main sidebar" }).click(),
@@ -78,8 +86,31 @@ const LOOKS = {
     showTerminal: async () => {},
     /** The rows of a process in the diagnostics page's lists. */
     processRows: (page, pid) => page.getByRole("row").filter({ has: page.getByRole("cell", { name: pid, exact: true }) }),
+    /** An account in the settings of the providers. */
+    chooseProvider: (page, name) => page.getByRole("button", { name: `Select ${name}`, exact: true }).click(),
+    /** Where a sign-in that runs shows its link and its fields. */
+    signInPart: (page) => accountRow(page),
+    startSignIn: async (page, action, method) => {
+      if (method) await chooseMethod(page, page, method);
+      await accountRow(page).getByRole("button", { name: action, exact: true }).click();
+    },
+    signedIn: (page) => accountRow(page).getByText(/^Signed in/).waitFor({ timeout: 30_000 }),
   },
   redesign: {
+    chooseProvider: (page, name) => page.getByRole("button", { name: `Configure ${name}`, exact: true }).click(),
+    signInPart: (page) => page.getByRole("dialog", { name: /^(Sign in to|Connect) / }),
+    /** In a dialog, which stays open when a sign-in fails. */
+    startSignIn: async (page, action, method) => {
+      const dialog = LOOKS.redesign.signInPart(page);
+      if (!(await dialog.isVisible())) {
+        await accountRow(page).getByRole("button", { name: action, exact: true }).click();
+        // With nothing to choose from it starts at once.
+        if (method === null) return;
+      }
+      if (method) await chooseMethod(page, dialog, method);
+      await dialog.getByRole("button", { name: action, exact: true }).click();
+    },
+    signedIn: (page) => LOOKS.redesign.signInPart(page).getByRole("button", { name: "Done" }).click({ timeout: 30_000 }),
     /** The panel does not show the button for a new thread; the shortcut works there. */
     openInEditor: (page) => page.keyboard.press("ControlOrMeta+o"),
     /** The settings are a dialog over the thread, whose card may still be loading behind it. */
@@ -1261,48 +1292,52 @@ async function claudeLogin(walk) {
  */
 async function codexLogin(walk) {
   const { page, origin, sandbox, settle, shoot } = walk;
+  const look = LOOKS[walk.look];
   addCodex(sandbox);
   await walk.restart();
   await page.goto(`${origin}/settings/providers`);
-  await page.getByRole("button", { name: "Select Codex", exact: true }).click();
-  const setup = page.locator('[data-slot="settings-row"]').filter({ has: page.getByText("Account", { exact: true }) });
-  const button = (name) => setup.getByRole("button", { name, exact: true });
-  await page.getByRole("combobox", { name: "Sign-in method" }).click();
-  await page.getByRole("option", { name: "API key" }).click();
-  await button("Change account").click();
+  await look.chooseProvider(page, "Codex");
+  const setup = accountRow(page);
+  const signIn = look.signInPart(page);
+  const button = (part, name) => part.getByRole("button", { name, exact: true });
+  const inTheBrowser = async () => {
+    await button(signIn, "Open browser").waitFor();
+    writeFileSync(`${sandbox.codexLog}.login`, "ok");
+    await look.signedIn(page);
+  };
+  await look.startSignIn(page, "Change account", "API key");
   await page.getByLabel("OpenAI API key").fill("bad-key");
   await shoot("codex-login-key");
-  await button("Connect").click();
+  await button(signIn, "Connect").click();
   await page.getByText("Codex did not accept the API key.").waitFor();
-  await button("Change account").click();
+  await look.startSignIn(page, "Change account");
   await page.getByLabel("OpenAI API key").fill("good-key");
-  await button("Connect").click();
+  await button(signIn, "Connect").click();
+  await look.signedIn(page);
   await setup.getByText("Signed in.", { exact: true }).waitFor({ timeout: 30_000 });
 
-  await page.getByRole("combobox", { name: "Sign-in method" }).click();
-  await page.getByRole("option", { name: "ChatGPT account" }).click();
-  await button("Change account").click();
-  await button("Open browser").waitFor();
+  await look.startSignIn(page, "Change account", "ChatGPT account");
+  await button(signIn, "Open browser").waitFor();
   await shoot("codex-login-browser");
-  writeFileSync(`${sandbox.codexLog}.login`, "ok");
+  await inTheBrowser();
   await setup.getByText("Signed in as").waitFor({ timeout: 30_000 });
   await settle();
-  await button("Toggle account email visibility").click();
+  await button(setup, "Toggle account email visibility").click();
   await setup.getByText("browser@localhost").waitFor();
   await shoot("codex-login-changed");
 
-  await button("Sign out").click();
+  await button(setup, "Sign out").click();
   await page.getByText("This stops running threads that share this sign-in.").waitFor();
   await page.getByRole("alertdialog").getByRole("button").last().click();
-  await button("Sign in").waitFor({ timeout: 30_000 });
+  await button(setup, "Sign in").waitFor({ timeout: 30_000 });
   await settle();
   await shoot("codex-login-signed-out");
-  await button("Sign in").click();
-  await button("Open browser").waitFor();
-  await button("Cancel sign-in").click();
-  await button("Retry sign-in").click();
-  await button("Open browser").waitFor();
-  writeFileSync(`${sandbox.codexLog}.login`, "ok");
+  await look.startSignIn(page, "Sign in");
+  await button(signIn, "Open browser").waitFor();
+  await button(signIn, "Cancel sign-in").click();
+  await button(setup, "Retry sign-in").waitFor();
+  await look.startSignIn(page, "Retry sign-in");
+  await inTheBrowser();
   await setup.getByText("Signed in as").waitFor({ timeout: 30_000 });
   await page.goto(origin);
   await settle();
@@ -1327,6 +1362,49 @@ async function antigravity(walk) {
   await said(page, "This is prompt 3.").waitFor({ timeout: 30_000 });
   await settle();
   await shoot("antigravity-after-stop");
+}
+
+/**
+ * Another login for Antigravity: a code that is refused, one that is taken, and
+ * signing out. Google's page is never opened.
+ */
+async function antigravityLogin(walk) {
+  const { page, origin, settle, shoot } = walk;
+  const look = LOOKS[walk.look];
+  await page.goto(`${origin}/settings/providers`);
+  await look.chooseProvider(page, "Antigravity");
+  const setup = accountRow(page);
+  const signIn = look.signInPart(page);
+  const button = (part, name) => part.getByRole("button", { name, exact: true });
+  const enter = async (code) => {
+    await button(signIn, "Open browser").waitFor();
+    await signIn.getByLabel("Code from the Antigravity page").fill(code);
+    await button(signIn, "Connect").click();
+  };
+  await setup.getByText("Signed in.", { exact: true }).waitFor({ timeout: 30_000 });
+  await look.startSignIn(page, "Change account", null);
+  await enter("4/bad");
+  await page.getByText("Antigravity could not finish Google sign-in. Start sign-in again.").waitFor();
+  await shoot("antigravity-login-refused");
+  await look.startSignIn(page, "Change account", null);
+  await enter("4/good");
+  await look.signedIn(page);
+  await setup.getByText("Signed in.", { exact: true }).waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("antigravity-login-changed");
+
+  await button(setup, "Sign out").click();
+  await page.getByText("This stops running threads that share this sign-in.").waitFor();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await button(setup, "Sign in").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("antigravity-login-signed-out");
+  await look.startSignIn(page, "Sign in", null);
+  await enter("https://antigravity.google/oauth-callback?state=parity-state&code=4/good");
+  await look.signedIn(page);
+  await setup.getByText("Signed in.", { exact: true }).waitFor({ timeout: 30_000 });
+  await page.goto(origin);
+  await settle();
 }
 
 /**
@@ -3247,6 +3325,7 @@ const STEPS = [
   { name: "an MCP server signed in to for a thread", run: mcpThreadSignIn, needs: ["add a project"] },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
+  { name: "another login for Antigravity", run: antigravityLogin, needs: ["a thread on Antigravity"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
   { name: "undo and a fork in Codex", run: codexUndo, needs: ["add a project"] },
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },

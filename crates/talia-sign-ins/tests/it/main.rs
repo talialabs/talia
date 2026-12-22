@@ -2,6 +2,8 @@
 
 #![allow(clippy::unwrap_used)]
 
+mod agy;
+mod antigravity;
 mod claude;
 mod codex;
 mod flow;
