@@ -14,8 +14,17 @@ which posts usage events to its own service, is not ported.
 | `preview.stopLocalServer` | Ends such a server's process group (`servers/stop.rs`). |
 | `subscribeResourceTelemetry`, `server.getResourceTelemetryHistory`, `server.getProcessResourceHistory`, `server.retryResourceTelemetry` | The monitor (`monitor/`). |
 | `server.signalProcess` | Signals one process below the server (`signal.rs`). |
+| `server.checkOtlpEndpoint` | One empty OTLP export to the address the person typed (`otlp.rs`). |
+| `server.getNpmRelease` | A release of upstream's `t3` package, from `npm view` or the registry (`npm.rs`). |
+| `server.listTextGeneratorModels` | The models of the API a text generator is set up for, and a test of it (`generators.rs`). |
 
-The capability `localServerStop` is announced everywhere but on Windows.
+The capabilities `otlpEndpointCheck`, `npmReleaseLookup` and, everywhere but on
+Windows, `localServerStop` are announced.
+
+## What sends a key
+
+`generators.rs`: only to the address of the API itself, a saved key only to the
+address it was saved for, and no redirect is followed.
 
 ## What ends processes
 
@@ -47,6 +56,17 @@ The capability `localServerStop` is announced everywhere but on Windows.
 - A permission-mode question about a removed managed worktree is not moved to the
   project's folder first.
 - A client's leases end by their time to live, not when its socket closes.
+- A text generator's key that names a secret provider cannot be read (talia has
+  none), and the call says so. Nothing in talia writes titles or commit messages
+  with an API generator yet.
+- talia exports no telemetry, so `checkOtlpEndpoint` only tries the address.
+- `server.getTraceDiagnostics` is still `talia-host`'s placeholder: no trace file
+  is written. It needs an observer of socket calls in `talia-app`, a rotated
+  `server.trace.ndjson` and upstream's `diagnostics/TraceDiagnostics.ts`.
+- `homeWidgets.*` and `agentFeedback.answerRequest` are not built.
+  `server.checkSecretSource` is left out: its capability is not announced, so the
+  app hides the button.
+- No walk step presses the buttons behind the last three calls above.
 
 ## Surprises
 
@@ -58,6 +78,8 @@ The capability `localServerStop` is announced everywhere but on Windows.
 
 `tests/oracle/regenerate.sh` records, under upstream's code: the answers of its
 running server (`calls.mjs`), its tree, sums and histories over made-up readings
-(`monitor.mjs`) and each answer of `signal` (`signal.mjs`). `cargo test` compares
+(`monitor.mjs`), each answer of `signal` (`signal.mjs`), and the endpoint check,
+the npm lookup and the model lists against local servers (`otlp.mjs`, `npm.mjs`,
+`generators.mjs`). `cargo test` compares
 with the recordings. The walk step "a server in a terminal, and the diagnostics
 page" stops a server and ends a command from the unmodified web app.
