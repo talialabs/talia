@@ -26,6 +26,7 @@ pub mod diff_scenes;
 mod diff_stat;
 pub mod failed;
 pub mod field;
+mod file_view;
 pub mod icons;
 pub mod keys;
 pub mod kit;
