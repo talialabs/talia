@@ -12,6 +12,8 @@ pub(crate) enum Kind {
     Positive,
     /// `30m` or `15 minutes`.
     Duration,
+    /// A calendar day, `2026-02-28`.
+    Day,
     Switch,
     /// An integer from 1 to 500, the size of a page.
     Page,
@@ -22,7 +24,7 @@ pub(crate) enum Kind {
 impl Kind {
     fn shown(self) -> &'static str {
         match self {
-            Self::Text | Self::Duration => " string",
+            Self::Text | Self::Duration | Self::Day => " string",
             Self::Count | Self::Positive | Self::Page => " integer",
             Self::Choice(_) => " choice",
             Self::Switch => "",
@@ -41,6 +43,7 @@ pub(crate) struct Flag {
 pub(crate) struct Positional {
     pub name: &'static str,
     pub description: &'static str,
+    pub optional: bool,
 }
 
 /// A command: a group of commands, or one that runs.
@@ -53,8 +56,6 @@ pub(crate) struct Spec {
     pub commands: &'static [Spec],
     /// Flags that must be given.
     pub required: &'static [&'static str],
-    /// How many of the last arguments may be left out.
-    pub optional: usize,
 }
 
 /// What a line that runs a command said.
@@ -119,7 +120,7 @@ const LEVELS: &[&str] = &[
 ];
 
 /// Rows of two columns, the second four after the longest of the first.
-fn columns(out: &mut String, title: &str, rows: &[(String, &str)]) {
+fn columns<T: std::fmt::Display>(out: &mut String, title: &str, rows: &[(String, T)]) {
     let width = rows.iter().map(|(left, _)| left.len()).max().unwrap_or(0) + 4;
     let _ = writeln!(out, "\n{title}");
     for (left, right) in rows {
@@ -140,7 +141,11 @@ fn help(program: &str, path: &[&Spec]) -> String {
     if spec.commands.is_empty() {
         usage.push_str(" [flags]");
         for argument in spec.arguments {
-            let _ = write!(usage, " <{}>", argument.name);
+            let _ = if argument.optional {
+                write!(usage, " [<{}>]", argument.name)
+            } else {
+                write!(usage, " <{}>", argument.name)
+            };
         }
     } else {
         usage.push_str(" <subcommand> [flags]");
@@ -150,7 +155,13 @@ fn help(program: &str, path: &[&Spec]) -> String {
         let rows: Vec<_> = spec
             .arguments
             .iter()
-            .map(|argument| (format!("{} string", argument.name), argument.description))
+            .map(|argument| {
+                let optional = if argument.optional { " (optional)" } else { "" };
+                (
+                    format!("{} string", argument.name),
+                    format!("{}{optional}", argument.description),
+                )
+            })
             .collect();
         columns(&mut out, "ARGUMENTS", &rows);
     }
@@ -235,6 +246,27 @@ fn check(flag: &Flag, value: String) -> Result<String, String> {
     };
     match flag.kind {
         Kind::Text => Ok(value),
+        Kind::Day => {
+            let shaped = value.len() == 10
+                && value.bytes().enumerate().all(|(at, byte)| match at {
+                    4 | 7 => byte == b'-',
+                    _ => byte.is_ascii_digit(),
+                });
+            if !shaped {
+                return wrong(
+                    "Expected: Schema validation failed: Expected a string matching the RegExp \
+                     ^\\d{4}-\\d{2}-\\d{2}$",
+                );
+            }
+            let midnight = format!("{value}T00:00:00Z");
+            match talia_prims::DateTimeUtc::parse(&midnight) {
+                Some(day) if day.format_iso_date() == value => Ok(value),
+                _ => wrong(
+                    "Expected: Schema validation failed: Expected a valid calendar date \
+                     (YYYY-MM-DD).",
+                ),
+            }
+        }
         Kind::Duration => match crate::trace::duration(&value) {
             Some(_) => Ok(value),
             None => wrong(
@@ -380,10 +412,9 @@ pub(crate) fn read(program: &str, root: &'static Spec, arguments: &[String]) -> 
     if wants_help {
         return Read::Help(text);
     }
-    let needed = spec.arguments.len().saturating_sub(spec.optional);
     if errors.is_empty()
-        && line.arguments.len() < needed
         && let Some(missing) = spec.arguments.get(line.arguments.len())
+        && !missing.optional
     {
         errors.push(format!("Missing required argument: {}", missing.name));
     }
@@ -412,6 +443,7 @@ mod tests {
         arguments: &[Positional {
             name: "thread",
             description: "Thread id.",
+            optional: false,
         }],
         flags: &[
             Flag {
@@ -427,7 +459,6 @@ mod tests {
         ],
         commands: &[],
         required: &[],
-        optional: 0,
     };
     const ROOT: Spec = Spec {
         name: "",
@@ -436,7 +467,6 @@ mod tests {
         flags: &[],
         commands: &[LEAF],
         required: &[],
-        optional: 0,
     };
 
     fn line(words: &str) -> Read {

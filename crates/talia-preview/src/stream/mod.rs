@@ -6,7 +6,7 @@
 mod files;
 pub mod window;
 
-pub(crate) use files::download;
+pub(crate) use files::{download, upload};
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;

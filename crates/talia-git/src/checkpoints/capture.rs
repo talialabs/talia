@@ -35,10 +35,58 @@ impl GitDriver {
     /// Snapshots `cwd` as `capture.checkpoint_ref`. Returns the range from the
     /// previous checkpoint, or `None` when there is none to compare with.
     pub fn capture_checkpoint<'a>(&'a self, capture: &'a Capture) -> CaptureFuture<'a> {
-        Box::pin(self.capture_once(capture))
+        Box::pin(async move {
+            let (range, top_level) = self.capture_alone(capture).await?;
+            self.capture_submodules(capture, top_level.as_deref())
+                .await?;
+            Ok(range)
+        })
     }
 
-    async fn capture_once(&self, capture: &Capture) -> Result<Option<CheckpointRange>> {
+    /// Snapshots `cwd` as `checkpoint_ref` before a restore of `target`. The
+    /// submodules that were saved with it are returned: also those that only
+    /// `target` has, as after a turn that deleted `.gitmodules`.
+    pub fn save_files<'a>(
+        &'a self,
+        cwd: &'a Path,
+        checkpoint_ref: &'a str,
+        target: &'a str,
+    ) -> Saved<'a> {
+        Box::pin(async move {
+            let capture = Capture {
+                cwd: cwd.to_owned(),
+                checkpoint_ref: checkpoint_ref.to_owned(),
+                ..Capture::default()
+            };
+            let (_, top_level) = self.capture_alone(&capture).await?;
+            let mut submodules = self.present_submodules(cwd, top_level.as_deref()).await?;
+            if let Some(target) = self.resolve_checkpoint_commit(cwd, target).await? {
+                let restored = self.checked_out_gitlinks(cwd, &target).await;
+                submodules.extend(restored.or_else(ignore_unless_cancelled)?);
+            }
+            submodules.sort();
+            submodules.dedup();
+            let mut saved = Vec::new();
+            for submodule in submodules {
+                match self.save_files(&submodule, checkpoint_ref, target).await {
+                    Ok(inner) => {
+                        saved.push(submodule);
+                        saved.extend(inner);
+                    }
+                    Err(error) => {
+                        self.not_captured(&submodule, checkpoint_ref, error).await?;
+                    }
+                }
+            }
+            Ok(saved)
+        })
+    }
+
+    /// Without the submodules. Also says where the repository's top folder is.
+    async fn capture_alone(
+        &self,
+        capture: &Capture,
+    ) -> Result<(Option<CheckpointRange>, Option<PathBuf>)> {
         let cwd = capture.cwd.as_path();
         // git add rejects a pathspec naming an ignored folder.
         let exclusions = if capture.exclude_paths.is_empty() {
@@ -247,9 +295,7 @@ impl GitDriver {
                 end_head: parent_head.clone(),
             }
         });
-        self.capture_submodules(capture, repo.top_level.as_deref())
-            .await?;
-        Ok(range)
+        Ok((range, repo.top_level))
     }
 
     /// Fills the scratch index from the user's, keeping its stat cache, or
@@ -1002,34 +1048,84 @@ impl GitDriver {
     /// The tree records only each submodule's HEAD, so submodules keep their
     /// own ref. One that cannot be captured drops it, so restore leaves it.
     async fn capture_submodules(&self, capture: &Capture, top_level: Option<&Path>) -> Result<()> {
-        if let Some(top) = top_level
-            && !tokio::fs::try_exists(top.join(".gitmodules"))
-                .await
-                .unwrap_or(true)
-        {
-            return Ok(());
-        }
-        let submodules = match self.list_submodules(&capture.cwd).await {
-            Ok(submodules) => submodules,
-            Err(error) => return ignore_unless_cancelled(error),
-        };
-        for cwd in submodules {
+        for cwd in self.present_submodules(&capture.cwd, top_level).await? {
             let own = Capture {
                 cwd: cwd.clone(),
                 checkpoint_ref: capture.checkpoint_ref.clone(),
                 ..Capture::default()
             };
             if let Err(error) = self.capture_checkpoint(&own).await {
-                if error.is_cancelled() {
-                    return Err(error);
-                }
-                let refs = [capture.checkpoint_ref.clone()];
-                if let Err(error) = self.delete_checkpoint_refs(&cwd, &refs).await {
-                    ignore_unless_cancelled::<()>(error)?;
-                }
+                self.not_captured(&cwd, &capture.checkpoint_ref, error)
+                    .await?;
             }
         }
         Ok(())
+    }
+
+    /// Drops the ref of a submodule that could not be captured.
+    async fn not_captured(&self, cwd: &Path, checkpoint_ref: &str, error: Error) -> Result<()> {
+        ignore_unless_cancelled::<()>(error)?;
+        let refs = [checkpoint_ref.to_owned()];
+        let dropped = self.delete_checkpoint_refs(cwd, &refs).await;
+        dropped.or_else(ignore_unless_cancelled)
+    }
+
+    async fn present_submodules(
+        &self,
+        cwd: &Path,
+        top_level: Option<&Path>,
+    ) -> Result<Vec<PathBuf>> {
+        if let Some(top) = top_level
+            && !tokio::fs::try_exists(top.join(".gitmodules"))
+                .await
+                .unwrap_or(true)
+        {
+            return Ok(Vec::new());
+        }
+        let submodules = self.list_submodules(cwd).await;
+        submodules.or_else(ignore_unless_cancelled)
+    }
+
+    /// The submodules of `commit` that are checked out, also if `.gitmodules` does
+    /// not list them.
+    pub(super) async fn checked_out_gitlinks(
+        &self,
+        cwd: &Path,
+        commit: &str,
+    ) -> Result<Vec<PathBuf>> {
+        let mut paths = Vec::new();
+        let mut records = Records::default();
+        let mut record = |record: &[u8]| {
+            // `160000 commit <oid>\t<path>`
+            if record.starts_with(b"160000 ")
+                && let Ok(entry) = std::str::from_utf8(record)
+                && let Some((_, path)) = entry.split_once('\t')
+            {
+                paths.push(resolve_path(cwd, path));
+            }
+        };
+        let mut sink = |chunk: &[u8]| records.push(chunk, &mut record);
+        self.vcs
+            .run(
+                Invoke::new(
+                    "GitVcsDriver.checkpoints.listSubmodules",
+                    cwd,
+                    ["ls-tree", "-r", "-z", commit],
+                )
+                .max_output(4_096)
+                .on_stdout(&mut sink),
+            )
+            .await?;
+        let mut checked_out = Vec::new();
+        for path in paths {
+            if tokio::fs::try_exists(path.join(".git"))
+                .await
+                .unwrap_or(false)
+            {
+                checked_out.push(path);
+            }
+        }
+        Ok(checked_out)
     }
 
     pub(super) async fn list_submodules(&self, cwd: &Path) -> Result<Vec<PathBuf>> {

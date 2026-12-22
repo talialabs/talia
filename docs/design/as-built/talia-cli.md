@@ -18,10 +18,26 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   no server logged it. Data that something else holds: exit 78. A signal while the data is being
   migrated takes effect once that is done.
 - `trace summary`: from the server's trace files, with or without a server.
+- `theme set, clear, show`: the settings file and the themes folder, with or without a server,
+  which picks a saved file up. A theme file is published whole or not at all; upstream's lock file
+  against a publish of the server at the same moment is not taken, as talia's server takes none.
+- `mcp url`: the running server's `/mcp`. No T3 Connect, so no advice to turn it on.
+- `usage limits, tokens, cost`: the server's `/ws` (`rpc.rs`). The adding up is compared with
+  upstream's functions (`tests/oracle/usage.mjs`).
+- `doctor`: a rejected `settings.json`, the database's free space and the one from before 0.1.0.
+  Reads and repairs are `talia-store/src/doctor.rs`, which holds all that deletes. Before it
+  deletes the old database talia checks more than upstream does (messages written there after
+  the move, threads of the new format in it, damage to the current one) and keeps it whenever a
+  check cannot be made. talia installs
+  no service, so doctor stops none. talia prunes no old events yet (`talia-log.md`), so the repair
+  only rewrites the file. In a terminal it asks about each repair; upstream shows one list to pick from.
 - `browser open`: `/api/preview/open` of the server, else this machine's `xdg-open` or `open`.
   The opener gets a process group of its own, not a session of its own (that takes `setsid`, and
   so `unsafe` or a helper): a browser it starts survives Ctrl+C and a closed terminal, but not
   what ends the whole session.
+- `pair`: a new pairing code for the running server, as QR code, address and app link.
+  The code goes to standard output and nowhere else. The link, the app link, the QR code and
+  the durations of `--ttl` are compared with upstream's own code (`tests/upstream/record.sh`).
 - Compared with upstream's own commands: `talia-server/tests/commands/record.mjs`.
 
 ## How a command gets in
@@ -34,6 +50,8 @@ process lives. It then writes itself a session into that database with the serve
 
 - `project`'s other subcommands, `browser setup`, and the other
   command groups. `--completions` and `--wizard`. WSL's browser.
+- `auth` (list and revoke codes and sessions) is the next slice. `pair --tailscale` is
+  refused.
 - Where upstream prints a thrown error with its stack, talia prints the message.
 - A server that stops between the check and the request: talia says it refused the connection
   and changes nothing, where upstream takes the lock and makes the change itself.

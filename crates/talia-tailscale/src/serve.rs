@@ -79,6 +79,7 @@ impl Route<'_> {
         };
         let Err(error) = self.ensure().await else {
             tracing::info!(local_port, serve_port, "Tailscale Serve configured");
+            replaced(serve_port, &holder);
             return Some(true);
         };
         // A route an earlier run left already reaches this server. Setting it
@@ -114,7 +115,9 @@ impl Route<'_> {
         let Ok(holder) = self.holder().await else {
             return;
         };
-        if matches!(holder, RootHolder::Nobody | RootHolder::Dead) && self.ensure().await.is_ok() {
+        if matches!(holder, RootHolder::Nobody | RootHolder::Dead(_)) && self.ensure().await.is_ok()
+        {
+            replaced(self.publication.serve_port, &holder);
             tracing::info!(
                 local_port = self.publication.local_port,
                 serve_port = self.publication.serve_port,
@@ -160,6 +163,17 @@ impl Route<'_> {
     }
 }
 
+/// A route that led to a port where nothing listened just then may be one the
+/// person made for an app that was restarting: they are told what it was.
+fn replaced(serve_port: u16, holder: &RootHolder) {
+    if let RootHolder::Dead(old) = holder {
+        tracing::warn!(
+            serve_port,
+            "Tailscale Serve replaced the route to http://{old}, where nothing answered"
+        );
+    }
+}
+
 /// Publishes the server until `stop`, leaving another live server's route
 /// alone, taking the port once it is empty or left on a dead port, and turning
 /// off on the way out only the route that is still ours. `published` is told
@@ -190,15 +204,15 @@ pub async fn manage(
         return;
     };
     let _ = published.send(up);
-    let repairs = async {
-        loop {
-            tailscale.clock.sleep(REPAIR).await;
-            route.repair().await;
+    // Only the wait is cut: a repair that is under way ends first, or the
+    // release could look before the route it sets is there.
+    loop {
+        tokio::select! {
+            biased;
+            () = stop.cancelled() => break,
+            () = tailscale.clock.sleep(REPAIR) => {}
         }
-    };
-    tokio::select! {
-        () = repairs => {}
-        () = stop.cancelled() => {}
+        route.repair().await;
     }
     if route.may_own {
         let release = route.release();
