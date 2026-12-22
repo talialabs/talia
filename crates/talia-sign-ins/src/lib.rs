@@ -60,6 +60,16 @@ impl SignInGate for Gate {
     fn admit(&self, instance: &ProviderInstanceId) -> Result<SignInPass, Cause> {
         (self.0.0)().admit(instance)
     }
+
+    fn prompt_command<'a>(
+        &'a self,
+        instance: &'a ProviderInstanceId,
+        text: &'a str,
+        sent_by_person: bool,
+    ) -> BoxFuture<'a, Result<bool, String>> {
+        let service = (self.0.0)();
+        Box::pin(async move { service.prompt_command(instance, text, sent_by_person).await })
+    }
 }
 
 /// As [`Gate`]: what it asks is there when the server has started.

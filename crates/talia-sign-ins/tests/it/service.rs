@@ -667,6 +667,33 @@ async fn a_login_that_codex_cannot_use_is_not_offered() {
 }
 
 #[tokio::test]
+async fn a_person_signs_out_in_a_message() {
+    let world = World::new(vec![("stuck", "google", "ready")]);
+    let google = json!({"driver": "antigravity", "enabled": true});
+    let claude = json!({"driver": "claudeAgent", "enabled": true});
+    world.configure(&json!({"google": google, "claude": claude}));
+    let (google, claude, nobody) = (id("google"), id("claude"), id("nobody"));
+    let said = |instance, text, person| world.sign_ins.prompt_command(instance, text, person);
+    for (instance, text) in [
+        (&google, "hello"),
+        (&google, "/logout now"),
+        (&google, "/Logout"),
+        (&claude, "/logout"),
+        (&nobody, "/logout"),
+    ] {
+        assert_eq!(said(instance, text, false).await, Ok(false), "{text}");
+    }
+    let only = "Only a person can sign out of a provider from chat. Sign out in Settings.";
+    assert_eq!(said(&google, "/logout", false).await, Err(only.to_owned()));
+    assert!(world.released.0.lock().unwrap().is_empty());
+    // As everywhere, nobody is signed out below a session that goes on.
+    let failed = "Could not stop all sessions for this provider. Try again.";
+    let signed_out = said(&google, " /logout\n", true).await;
+    assert_eq!(signed_out, Err(failed.to_owned()));
+    assert_eq!(*world.released.0.lock().unwrap(), ["stuck"]);
+}
+
+#[tokio::test]
 async fn an_instance_without_a_sign_in_says_so() {
     let world = World::new(Vec::new());
     let other = json!({"driver": "acpRegistry", "enabled": true});

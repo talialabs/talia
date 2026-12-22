@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use async_trait::async_trait;
 use futures_util::FutureExt;
+use futures_util::future::BoxFuture;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use talia_antigravity::catalog::Catalogs;
@@ -25,7 +26,7 @@ use talia_kernel::{
     SignInPass, cause,
 };
 use talia_model::ProviderInstanceId;
-use talia_prims::{Random, SystemRandom};
+use talia_prims::{Random, SystemRandom, js};
 use talia_provider::failure::UserFacing;
 use talia_providers::Host;
 use talia_providers::config::{self, CLAUDE, Instance};
@@ -90,6 +91,8 @@ enum Listening {
 
 const CODEX: &str = "codex";
 const ANTIGRAVITY: &str = "antigravity";
+const ONLY_A_PERSON: &str =
+    "Only a person can sign out of a provider from chat. Sign out in Settings.";
 
 /// What is missing for an instance to sign in.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -774,6 +777,43 @@ impl SignInGate for SignIns {
             }
         }
         Ok(pass)
+    }
+
+    fn prompt_command<'a>(
+        &'a self,
+        id: &'a ProviderInstanceId,
+        text: &'a str,
+        sent_by_person: bool,
+    ) -> BoxFuture<'a, Result<bool, String>> {
+        Box::pin(async move {
+            // Only Antigravity has a sign-out that is typed (`isLogoutPrompt`).
+            let is_asked = || {
+                let mut live = self.controllers().into_iter();
+                js::trim(text) == "/logout"
+                    && live
+                        .any(|own| &own.instance.id == id && own.instance.driver() == ANTIGRAVITY)
+            };
+            if !is_asked() {
+                return Ok(false);
+            }
+            if !sent_by_person {
+                return Err(ONLY_A_PERSON.to_owned());
+            }
+            let _changing = self.changing.lock().await;
+            let signed_out = async {
+                let controller = self.controller(id, "logout")?;
+                if !is_asked() {
+                    return Ok(false);
+                }
+                self.check_shared(&controller, "logout")?;
+                let Some(this) = self.this.upgrade() else {
+                    return Ok(false);
+                };
+                controller.flow.logout(this.stopping(&controller)).await?;
+                Ok(true)
+            };
+            signed_out.await.map_err(|error: Refused| error.detail)
+        })
     }
 }
 
