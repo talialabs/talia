@@ -1,8 +1,10 @@
 //! One new branch name in every checkout of a task folder
 //! (`TaskFolders.renameBranch`).
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
+use super::create::common_dir;
 use super::names::free_branch_name;
 use super::{Folder, Operation, TaskError, store};
 use crate::feature::Services;
@@ -49,6 +51,23 @@ impl Services {
             .collect();
         if checkouts.is_empty() || old == wanted {
             return Ok(old.to_owned());
+        }
+        // Launches can pick the same name. Those that share a repository take
+        // turns in it, so that the second gets a number (`branchRenameLocks`).
+        // Taken in one order, so that two never wait for each other.
+        let project = folder.project_is_worktree.then_some(&folder.project_root);
+        let shared = folder.repositories.iter().map(|it| &it.repository_path);
+        let mut repositories = BTreeSet::new();
+        for repository in project.into_iter().chain(shared) {
+            let common = common_dir(git, repository).await;
+            repositories.insert(common.map_or_else(
+                || repository.clone(),
+                |it| it.to_string_lossy().into_owned(),
+            ));
+        }
+        let mut turns = Vec::new();
+        for repository in &repositories {
+            turns.push(self.branch_renames.lock(repository).await);
         }
         let mut names = Vec::new();
         for checkout in &checkouts {
