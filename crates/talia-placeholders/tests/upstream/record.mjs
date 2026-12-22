@@ -33,8 +33,6 @@ const calls = {
   "preview.list": { threadId: "thread:none" },
   "issueTrackers.list": {},
   "issues.list": { state: "open", involvement: "all", limit: 50 },
-  "peerLinks.list": {},
-  "peerLinks.names": {},
   "mcpGateway.servers": {},
   "tools.agentMcpServers": {},
   "orchestration.getArchivedShellSnapshot": {},

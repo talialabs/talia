@@ -17,7 +17,7 @@ previews takes it over.
 - `server.getSettings` (upstream's defaults, from `talia-config`),
   `server.refreshProviders`, `server.getProviderRuntimeModeLimits` (no limits).
 - `preview.*`, terminals, scheduled tasks, project clones and content search,
-  issues, peer links, MCP servers, prompt suggestions, discovered local servers
+  issues, MCP servers, prompt suggestions, discovered local servers
   (`scannedAt` is 1970: nothing was ever scanned).
 - `sourceControl.starred`: not starred, as for somebody who is not signed in.
 - `workspace.taskFolder`, `workspace.layoutCommands`: none, as upstream says for a plain

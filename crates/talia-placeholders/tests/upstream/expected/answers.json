@@ -306,24 +306,6 @@
     }
    }
   },
-  "peerLinks.list": {
-   "payload": {},
-   "exit": {
-    "_tag": "Success",
-    "value": {
-     "links": []
-    }
-   }
-  },
-  "peerLinks.names": {
-   "payload": {},
-   "exit": {
-    "_tag": "Success",
-    "value": {
-     "links": []
-    }
-   }
-  },
   "mcpGateway.servers": {
    "payload": {},
    "exit": {

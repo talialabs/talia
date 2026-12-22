@@ -2925,6 +2925,7 @@ dependencies = [
  "hyper",
  "hyper-rustls",
  "hyper-util",
+ "regex",
  "rusqlite",
  "rustls",
  "serde",
@@ -2943,6 +2944,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "tracing-subscriber",
  "url",
 ]
 

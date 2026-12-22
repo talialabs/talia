@@ -137,12 +137,18 @@ struct Registration {
 
 async fn register(accept: Arc<Accept>, _: Parts, body: Body) -> Answer {
     let bytes = text(body).await?;
-    let registration: Registration = talia_json::from_slice(&bytes).map_err(|_| {
+    let invalid = |why: &str| {
         refused(&Refusal {
             error: "invalid_client_metadata",
-            error_description: "Invalid client metadata.".to_owned(),
+            error_description: format!("Invalid client metadata{why}"),
         })
-    })?;
+    };
+    let given: Value =
+        talia_json::from_slice(&bytes).map_err(|_| invalid(": Expected a valid JSON string"))?;
+    if !given.is_object() {
+        return Err(invalid(": Expected object"));
+    }
+    let registration = Registration::deserialize(given).map_err(|_| invalid("."))?;
     let client = accept
         .register(
             registration.client_name.as_deref(),
