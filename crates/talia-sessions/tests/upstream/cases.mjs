@@ -680,6 +680,58 @@ const idle = [
   },
 ];
 
+// A server of an agent that listens on a port keeps its process
+// (`hasListeningAgentServerFor`): closing would kill it.
+const serves = (...threads) => now({ servers: threads });
+const agentServers = [
+  {
+    name: "idle, the agent's server listens",
+    ...alone,
+    canResume: false,
+    steps: [open(), serves(T1), ...waits(10, 30 * minute), serves(), wait(30 * minute)],
+  },
+  { name: "idle, a server of another thread", ...alone, steps: [open(), serves(T2), wait(2 * minute)] },
+  {
+    name: "idle, the agent's server listens past the limit of silent work",
+    ...alone,
+    canResume: false,
+    tasksEndWithProcess: false,
+    steps: [open(), now({ process: true }), serves(T1), ...waits(10, 30 * minute), serves(), wait(30 * minute)],
+  },
+  {
+    name: "idle, the agent's server stops and work goes on",
+    ...alone,
+    canResume: false,
+    tasksEndWithProcess: false,
+    steps: [open(), serves(T1), wait(30 * minute), serves(), now({ process: true }), ...waits(9, 30 * minute)],
+  },
+  {
+    name: "idle, a server while work that ends with the process runs",
+    ...alone,
+    canResume: false,
+    steps: [
+      open(),
+      now({ process: true }),
+      serves(T1),
+      wait(30 * minute),
+      now({ process: false }),
+      wait(30 * minute),
+      serves(),
+      wait(30 * minute),
+    ],
+  },
+  {
+    name: "an idle thread whose agent's server listens",
+    ...two,
+    steps: [...both, serves(T2), on("terminal", second), ...waits(3, 2 * minute), serves(), wait(2 * minute)],
+  },
+  {
+    name: "the server of the last idle thread stops",
+    ...one,
+    steps: [open(), on("start"), serves(T1), on("terminal"), ...waits(3, 2 * minute), serves(), wait(2 * minute)],
+  },
+];
+
 export const cases = [
   { name: "open and shut down", stored: [thread(T1)], steps: [open()] },
   {
@@ -787,4 +839,5 @@ export const cases = [
     steps: [open(), release("manual_shutdown")],
   },
   ...idle,
+  ...agentServers,
 ];

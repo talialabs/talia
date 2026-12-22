@@ -59,6 +59,7 @@ pub struct SessionDeps {
     pub command_output: Want<dyn CommandOutput>,
     pub sign_ins: Want<dyn SignInGate>,
     pub attachment_texts: Want<dyn AttachmentTexts>,
+    pub agent_servers: Want<dyn AgentServers>,
 }
 
 /// `busyTurnKey`: provider thread and run ordinal.
