@@ -69,6 +69,7 @@ impl Writer {
             clock: clock.clone(),
             settings: Arc::new(settings),
             shells: Arc::default(),
+            agents: Default::default(),
         };
         let claude = ClaudePlaces {
             home: home.path().join("home"),
