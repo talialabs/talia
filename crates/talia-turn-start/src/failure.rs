@@ -9,6 +9,7 @@ use talia_contracts::OrchestrationV2ProviderFailureClass;
 use talia_kernel::{Cause, SessionError};
 use talia_model::*;
 use talia_prims::js;
+use talia_provider::failure::UserFacing;
 use talia_provider::{AdapterError, KnownFailure};
 use unicode_segmentation::UnicodeSegmentation;
 use url::Url;
@@ -49,6 +50,10 @@ pub(crate) fn known_message(error: &(dyn Error + 'static)) -> Option<String> {
     for _ in 0..16 {
         let error = next?;
         if let Some(known) = error.downcast_ref::<KnownFailure>() {
+            return Some(known.0.clone());
+        }
+        // What an adapter or a sign-in wraps such a text in.
+        if let Some(known) = error.downcast_ref::<UserFacing>() {
             return Some(known.0.clone());
         }
         if let Some(
