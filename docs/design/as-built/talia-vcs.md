@@ -21,5 +21,6 @@
 - `ws.ts:3786` calls `checkWorktreeBase` for the web app's launches too: a taken branch or a missing base is refused before the thread exists.
 - Git is cancelled through `GitDriver::with_cancel`, never by dropping the future: the driver cleans up after a cancel.
 - `worktreeSetup.cancel` answers only when the attempt has cleaned up, as upstream's fiber interrupt does.
+- `vcs.refreshBranch` answers before its read of the status ends. If `HEAD` moves meanwhile, that read can drop the cached remote part, and `refsRevision` is missing until the next poll. Upstream does the same, so a recorded case must not move `HEAD` after that call.
 - Long texts are cut at a character; upstream cuts at a grapheme.
 - Upstream runs the setup script for `existing_worktree` launches as well.
