@@ -1,6 +1,6 @@
 // A message is taken back while a subagent it started still works: the subagent
 // is stopped first, and Codex forgets the turn after that.
-import { eventOf, openThread, runIs, sendMessage, turnEnds } from "./shared/flows.mjs";
+import { eventOf, openThread, runIs, sendMessage, subagentsSettle, turnEnds } from "./shared/flows.mjs";
 
 const why = "the end of the subagent is stored while the undo goes on";
 
@@ -15,6 +15,7 @@ export default {
     "node.updated": why,
     "subagent.updated": why,
     "turn-item.updated": why,
+    "thread.settled": "written by its own reader of the events",
   },
   async run(t) {
     await t.connect();
@@ -42,6 +43,7 @@ export default {
     await sendMessage(t, threadId, "recall", "PARITY RECALL");
     await turnEnds(thread, "completed", 3);
     await t.settle();
+    await subagentsSettle(t);
     await thread.close();
   },
 };

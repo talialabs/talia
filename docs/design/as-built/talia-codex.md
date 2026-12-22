@@ -194,6 +194,25 @@ Order the coordinator set for what is left: goals, `/feedback`, prompt
 suggestions and the second try, then the rest and the recorded sessions (see
 Proof). The next parity scenario of Codex is 48.
 
+Where to begin, in `CodexAdapter.ts` of the pin:
+
+- Goals: 1181–1262, 6300–6385, 7980–8100 (what holds a turn open), 9500–9640,
+  9955–9990. `talia-rules` has `parse_goal_command` and
+  `goal_command_stops_active_run`. Add `goal` and `feedback` to `commands()` in
+  `status.rs`, then drop the filter in scenario 44 and the line about
+  `slashCommands` in `parity/ignored.tsv`.
+- Prompt suggestions: `samplePromptSuggestion`. The stand-in for Codex does not
+  answer `thread/sample`, and `codexRecords` in `parity/lib/run/state.mjs`
+  leaves the calls out.
+- The second try: 8636–8800 (`serverOverloaded`, `turnContinuations`); the
+  context after an old compaction: 8812–8825.
+- Old approvals: 7526–7668. Reading the config again: 2751–2770 and 9181–9200.
+  `thread/inject_items`: 10046. Archiving threads: about 10290.
+
+Not compared with upstream: several subagents in one `wait`, a subagent that
+fails, `resumeAgent` and `closeAgent`. The label of the account that a turn's
+limits belong to (`usageAuthLabel`) is not kept.
+
 ## Deliberate differences
 
 - The texts Codex gets leave out what speaks of MCP tools talia does not have.

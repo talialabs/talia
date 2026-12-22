@@ -1,6 +1,6 @@
 // A subagent of Codex that ends after its turn: Codex does not say so to the
 // turn, so the server asks for one that reads the result.
-import { openThread, sendMessage, turnEnds } from "./shared/flows.mjs";
+import { openThread, sendMessage, subagentsSettle, turnEnds } from "./shared/flows.mjs";
 
 const why = "the end of the subagent is stored while the turn it asks for starts";
 
@@ -15,6 +15,7 @@ export default {
     "node.updated": why,
     "subagent.updated": why,
     "turn-item.updated": why,
+    "thread.settled": "written by its own reader of the events",
   },
   async run(t) {
     await t.connect();
@@ -25,6 +26,7 @@ export default {
     t.releaseCodex();
     await turnEnds(thread, "completed", 2);
     await t.settle();
+    await subagentsSettle(t);
     await thread.close();
   },
 };
