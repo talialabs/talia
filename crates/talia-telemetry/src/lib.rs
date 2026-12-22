@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use serde_json::{Value, json};
 use talia_app::{EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest};
 use talia_contracts_rpc::ClientActivityReportInput;
-use talia_kernel::{BackgroundWork, Env, ModelApis, SettingsReader};
+use talia_kernel::{AgentServers, BackgroundWork, Env, ModelApis, SettingsReader};
 
 use activity::{Leases, Policy};
 use generators::{Generators, Writing};
@@ -223,6 +223,8 @@ impl Feature for TelemetryFeature {
         register_checks(app, &env, &settings, releases);
         register_generators(app, &env, &settings);
         let servers = LocalServers::new(env.clone(), app.wants(), policy, machine);
+        // A session that ends would take the servers of its agent with it.
+        app.provides::<dyn AgentServers>(servers.clone());
 
         app.unary("server.reportClientActivity", move |request: RpcRequest| {
             let (leases, env) = (Arc::clone(&leases), env.clone());

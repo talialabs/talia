@@ -3,6 +3,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use serde_json::{Value, json};
+
 use crate::time::{Millis, optional};
 use crate::wire::{Location, ModelSelection, Project, ShellItem, ShellSnapshot, Thread};
 
@@ -23,6 +25,68 @@ impl ShellView {
     }
 }
 
+/// One of a project's actions (`ProjectScript`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ProjectAction {
+    pub name: String,
+    pub command: String,
+    /// The whole of it, to save the list again without losing what is not read here.
+    pub raw: Value,
+}
+
+impl ProjectAction {
+    fn read(raw: &Value) -> Option<Self> {
+        Some(Self {
+            name: raw["name"].as_str()?.to_owned(),
+            command: raw["command"].as_str()?.to_owned(),
+            raw: raw.clone(),
+        })
+    }
+
+    /// A new one, as the web app's form makes it: its id from its name, one nobody has yet
+    /// (`nextProjectScriptId`), the play icon, not run by itself.
+    #[must_use]
+    pub fn new(name: &str, command: &str, others: &[Self]) -> Self {
+        let mut base = String::new();
+        for sign in name.trim().chars().map(|sign| sign.to_ascii_lowercase()) {
+            if sign.is_ascii_alphanumeric() {
+                base.push(sign);
+            } else if !base.is_empty() && !base.ends_with('-') {
+                base.push('-');
+            }
+        }
+        base.truncate(SCRIPT_ID);
+        let base = base.trim_end_matches('-');
+        let base = if base.is_empty() { "script" } else { base };
+        let taken = |id: &str| others.iter().any(|other| other.raw["id"] == *id);
+        let numbered = |number: usize| {
+            let tail = format!("-{number}");
+            let room = SCRIPT_ID - tail.len();
+            format!("{}{tail}", &base[..base.len().min(room)])
+        };
+        let id = if taken(base) {
+            (2..)
+                .map(numbered)
+                .find(|id| !taken(id))
+                .unwrap_or_default()
+        } else {
+            base.to_owned()
+        };
+        let raw = json!({
+            "id": id, "name": name.trim(), "command": command.trim(), "icon": "play",
+            "runOnWorktreeCreate": false,
+        });
+        Self {
+            name: name.trim().to_owned(),
+            command: command.trim().to_owned(),
+            raw,
+        }
+    }
+}
+
+/// The longest id of an action (`MAX_SCRIPT_ID_LENGTH`).
+const SCRIPT_ID: usize = 24;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct ThreadRow {
     pub id: String,
@@ -39,6 +103,11 @@ pub struct ThreadRow {
     pub cwd: String,
     /// It works in a worktree of its own, not in the project's folder.
     pub worktree: bool,
+    pub project_id: String,
+    /// The project's folder.
+    pub root: String,
+    /// The project's actions.
+    pub actions: Arc<Vec<ProjectAction>>,
     pub state: ThreadState,
     pub section: Section,
     /// The newest thing the user or a run did (`resolveThreadActivityTimestamp`).
@@ -68,6 +137,9 @@ impl ThreadRow {
             branch: Some("main".to_owned()),
             cwd: String::new(),
             worktree: false,
+            project_id: "p".to_owned(),
+            root: String::new(),
+            actions: Arc::default(),
             state,
             section: Section::of(state, false),
             at,
@@ -211,6 +283,15 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             project.map_or_else(String::new, |project| project.workspace_root.clone())
         }),
         worktree: thread.worktree_path.is_some(),
+        project_id: thread.project_id.clone(),
+        root: project.map_or_else(String::new, |project| project.workspace_root.clone()),
+        actions: project.map_or_else(Arc::default, |project| {
+            Arc::new(
+                { project.scripts.iter() }
+                    .filter_map(ProjectAction::read)
+                    .collect(),
+            )
+        }),
         state,
         section,
         at,
@@ -380,6 +461,19 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_new_action_gets_an_id_nobody_has() {
+        let first = ProjectAction::new("  Run the tests! ", "cargo test", &[]);
+        assert_eq!(first.raw["id"], "run-the-tests");
+        assert_eq!(first.raw["icon"], "play");
+        assert_eq!(first.name, "Run the tests!");
+        let second = ProjectAction::new("run the tests", "x", std::slice::from_ref(&first));
+        assert_eq!(second.raw["id"], "run-the-tests-2");
+        assert_eq!(ProjectAction::new("!!", "x", &[]).raw["id"], "script");
+        let long = ProjectAction::new(&"a".repeat(40), "x", &[]);
+        assert_eq!(long.raw["id"].as_str().map(str::len), Some(24));
+    }
 
     fn item(value: serde_json::Value) -> ShellItem {
         serde_json::from_value(value).unwrap()
