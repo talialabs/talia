@@ -192,6 +192,10 @@ impl Reads for SqlReads {
         self.read(control::folder_users).await
     }
 
+    async fn has_provider_work(&self) -> Result<bool, ReadError> {
+        self.read(recovery::has_provider_work).await
+    }
+
     async fn threads_to_recover(&self) -> Result<Vec<ThreadId>, ReadError> {
         self.read(recovery::threads_to_recover).await
     }

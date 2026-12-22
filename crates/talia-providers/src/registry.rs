@@ -216,6 +216,12 @@ impl Providers {
             .find(|slot| slot.instance.id.as_str() == instance)
     }
 
+    /// The server's temporary folder, where the servers of a machine tell each
+    /// other about updates.
+    pub(crate) fn temporary(&self) -> std::path::PathBuf {
+        talia_maintenance::temporary(&self.host.env)
+    }
+
     pub(crate) fn program(&self, instance: &str) -> Option<Program> {
         let slot = self.slot(instance)?;
         let version = lock(&slot.snapshot)["version"].as_str().map(str::to_owned);

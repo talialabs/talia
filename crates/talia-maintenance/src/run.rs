@@ -4,7 +4,6 @@
 
 use std::any::Any;
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -49,12 +48,39 @@ pub trait Instances: Send + Sync {
     async fn close_idle(&self, instances: &[String]);
     /// The list as clients are shown it.
     fn list(&self) -> Vec<Value>;
+    /// Checks every instance again and returns the list.
+    async fn refresh(&self) -> Vec<Value>;
     /// Puts `state` on the instances as their `updateState`.
     fn show(&self, instances: &[String], state: Option<Value>);
     /// Checks the instance again and returns its snapshot.
     async fn check(&self, instance: &str) -> Option<Value>;
     /// Whether an agent of any of these instances is working.
     async fn working(&self, instances: &[String]) -> bool;
+}
+
+/// What an update that nobody asked for is for: it goes on only while `gate`
+/// is open and `release` is still the newest one, and otherwise leaves the
+/// instances as it found them.
+struct Unattended {
+    release: String,
+    gate: Arc<dyn Gate>,
+    /// The `updateState` to put back.
+    before: Option<Value>,
+}
+
+impl Unattended {
+    /// An installer that names no release before it installs is trusted with
+    /// the one that was waited for.
+    async fn may_start(&self, latest: Option<&str>) -> bool {
+        let plain = |version: &str| version.strip_prefix('v').unwrap_or(version).to_owned();
+        latest.is_none_or(|latest| plain(latest) == plain(&self.release)) && self.gate.open().await
+    }
+}
+
+/// Whether the server may update a provider now without anybody asking.
+#[async_trait]
+pub trait Gate: Send + Sync {
+    async fn open(&self) -> bool;
 }
 
 pub struct Runner {
@@ -96,6 +122,7 @@ struct Run {
     lock_key: String,
     shown_on: Vec<String>,
     started: Option<String>,
+    unattended: Option<Unattended>,
 }
 
 impl Runner {
@@ -143,6 +170,24 @@ impl Runner {
         );
     }
 
+    /// Leaves the instances as they were before an update that nobody asked
+    /// for and that is dropped.
+    fn put_back(&self, run: &Run) {
+        let before = run.unattended.as_ref().and_then(|it| it.before.clone());
+        self.instances.show(&run.shown_on, before);
+    }
+
+    /// The installation that the instance runs, as one name. Instances that
+    /// share a program share it.
+    pub(crate) async fn installation(&self, instance: &str) -> Option<String> {
+        let (program, install) = self.install(instance).await?;
+        Some(key(&program.driver, &install.update))
+    }
+
+    pub(crate) fn instances(&self) -> &dyn Instances {
+        &*self.instances
+    }
+
     async fn install(&self, instance: &str) -> Option<(Program, Install)> {
         let program = self.instances.program(instance)?;
         let install = self.maintenance.resolve(&program).await?;
@@ -184,6 +229,34 @@ impl Runner {
         instance: &str,
         target_version: Option<&str>,
     ) -> Result<Vec<Value>, &'static str> {
+        let targeted = target_version.is_some();
+        self.start(instance, targeted, None).await?;
+        Ok(self.instances.list())
+    }
+
+    /// The update that nobody asked for, of `release` and of no other.
+    pub(crate) async fn update_unattended(
+        self: &Arc<Self>,
+        instance: &str,
+        release: &str,
+        gate: Arc<dyn Gate>,
+    ) -> Result<(), &'static str> {
+        let list = self.instances.list();
+        let shown = list.iter().find(|it| it["instanceId"] == instance);
+        let unattended = Unattended {
+            release: release.to_owned(),
+            gate,
+            before: shown.and_then(|it| it.get("updateState")).cloned(),
+        };
+        self.start(instance, false, Some(unattended)).await
+    }
+
+    async fn start(
+        self: &Arc<Self>,
+        instance: &str,
+        targeted: bool,
+        unattended: Option<Unattended>,
+    ) -> Result<(), &'static str> {
         let (program, install) = self.install(instance).await.ok_or(UNSUPPORTED)?;
         let target = key(&program.driver, &install.update);
         if !lock(&self.asked).insert(target.clone()) {
@@ -199,13 +272,10 @@ impl Runner {
             lock_key: install.update.lock_key.clone(),
             shown_on: Vec::new(),
             started: None,
+            unattended,
         };
-        // Node's `os.tmpdir()`, so that T3 Code looks where talia does.
-        let temporary = program.server.get(std::ffi::OsStr::new("TMPDIR"));
-        let temporary = temporary.filter(|folder| !folder.is_empty());
-        let temporary = temporary.map_or_else(|| PathBuf::from("/tmp"), PathBuf::from);
+        let temporary = crate::temporary(&program.server);
         let runner = Arc::clone(self);
-        let targeted = target_version.is_some();
         // Nothing is awaited between the mark and the task: a caller that stops
         // waiting must not leave the mark behind.
         let task = tokio::spawn(async move {
@@ -235,7 +305,16 @@ impl Runner {
         if let Err(error) = task.await {
             tracing::error!(%error, "a provider update ended badly");
         }
-        Ok(self.instances.list())
+        Ok(())
+    }
+
+    /// Running work did not end. An update that nobody asked for is dropped
+    /// without a word.
+    fn busy(&self, run: &Run) {
+        match run.unattended {
+            Some(_) => self.put_back(run),
+            None => self.state(run, "failed", BUSY, None),
+        }
     }
 
     /// Why `latest` is not installed, for a provider that talia runs only up to
@@ -264,6 +343,13 @@ impl Runner {
         if let Some(why) = Self::refused(&install, latest.as_deref()) {
             return self.state(run, "failed", why, None);
         }
+        // The wait for another installer can outlast the reason the update was
+        // started, and a newer release can have landed.
+        if let Some(unattended) = &run.unattended
+            && !unattended.may_start(latest.as_deref()).await
+        {
+            return self.put_back(run);
+        }
         let before = self.instances.check(&run.instance).await;
         if let (Some(snapshot), Some(latest)) = (&before, &latest)
             && snapshot["installed"] == true
@@ -291,7 +377,7 @@ impl Runner {
         let mut waited = Duration::ZERO;
         while self.instances.working(&users).await {
             if waited >= self.drain {
-                return self.state(run, "failed", BUSY, None);
+                return self.busy(run);
             }
             let step = Duration::from_millis(250);
             tokio::time::sleep(step).await;
@@ -303,11 +389,21 @@ impl Runner {
         if !now.is_some_and(|(_, it)| same(&it)) {
             return self.state(run, "failed", CHANGED, None);
         }
+        // The wait can also outlast that reason, or the newest release.
+        if let Some(unattended) = &run.unattended {
+            let again = self.maintenance.latest.of(&install, true).await;
+            if let Some(why) = Self::refused(&install, again.as_deref()) {
+                return self.state(run, "failed", why, None);
+            }
+            if !unattended.may_start(again.as_deref()).await {
+                return self.put_back(run);
+            }
+        }
         // An idle agent reads files of the program that is replaced.
         self.instances.close_idle(&users).await;
         // One that a turn took meanwhile was not ended.
         if self.instances.working(&users).await {
-            return self.state(run, "failed", BUSY, None);
+            return self.busy(run);
         }
         let mut update = update_to(&install, latest.as_deref());
         // OpenCode's installer takes the newest release of any major unless one

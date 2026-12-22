@@ -2,6 +2,7 @@
 //! stands in for the registry and the installer.
 
 use std::any::Any;
+use std::collections::VecDeque;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,7 +14,7 @@ use futures_util::FutureExt as _;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_acp_registry::fetch::{Body, Fetch, FetchError};
-use talia_maintenance::{Instances, Maintenance, Program, Runner};
+use talia_maintenance::{Gate, Instances, Maintenance, Program, Runner, Seen, Unasked, sweep};
 use talia_prims::ManualClock;
 use tokio::sync::Notify;
 
@@ -77,7 +78,12 @@ struct Machine {
     also: Vec<&'static str>,
     /// Instances that are off.
     off: Vec<&'static str>,
-    working: bool,
+    working: AtomicBool,
+    /// The newest release the instances' advisory names.
+    advised: Option<&'static str>,
+    /// What the server answers when asked whether it may update unasked; yes
+    /// once they run out.
+    allows: Mutex<VecDeque<bool>>,
     /// A turn takes an agent while the idle ones are ended.
     slips: bool,
     /// Another installation answers to the name once running work was asked
@@ -128,8 +134,10 @@ impl Machine {
     fn said(&self) -> Vec<(String, String)> {
         let text = |value: &Value| value.as_str().unwrap().to_owned();
         let states = self.states.lock().unwrap();
+        // One that is taken back is `null`.
         states
             .iter()
+            .filter(|state| !state.is_null())
             .map(|state| (text(&state["status"]), text(&state["message"])))
             .collect()
     }
@@ -191,7 +199,21 @@ impl Instances for Machine {
 
     fn list(&self) -> Vec<Value> {
         let last = self.states.lock().unwrap().last().cloned();
-        vec![last.unwrap_or_default()]
+        let latest = self.advised.unwrap_or("2.0.0");
+        vec![json!({
+            "instanceId": self.driver,
+            "enabled": true,
+            "versionAdvisory": {
+                "status": "behind_latest",
+                "canUpdate": true,
+                "latestVersion": latest,
+            },
+            "updateState": last.unwrap_or_default(),
+        })]
+    }
+
+    async fn refresh(&self) -> Vec<Value> {
+        self.list()
     }
 
     fn show(&self, instances: &[String], state: Option<Value>) {
@@ -222,7 +244,7 @@ impl Instances for Machine {
             let asked = self.asked.lock().unwrap();
             asked.iter().any(|what| what.starts_with("close"))
         };
-        self.working || self.slips && ended()
+        self.working.load(Ordering::Relaxed) || self.slips && ended()
     }
 }
 
@@ -326,7 +348,7 @@ async fn a_failed_installer_is_quoted() {
 async fn nothing_is_installed_under_a_working_agent() {
     let (_folder, root) = folder();
     let working = Machine {
-        working: true,
+        working: AtomicBool::new(true),
         ..machine(&root)
     };
     let states = update(&Arc::new(working)).await;
@@ -648,4 +670,95 @@ fn versions_are_ordered_as_upstream_orders_them() {
     assert_eq!(compare("1.0.0-beta.2", "1.0.0-beta.11"), Less);
     assert_eq!(compare("1.0.0-rc", "1.0.0"), Less);
     assert_eq!(compare("1.0.0+build", "1.0.0"), Equal);
+}
+
+const DAY: i64 = 86_400_000;
+
+#[async_trait]
+impl Gate for Machine {
+    async fn open(&self) -> bool {
+        self.allows.lock().unwrap().pop_front().unwrap_or(true)
+    }
+}
+
+/// Sweeps at the release's first sight and a day later.
+async fn unasked(machine: &Arc<Machine>) -> (Unasked, Seen) {
+    let fleet = Unasked {
+        runner: runner(machine, &ManualClock::at(0)),
+        gate: machine.clone(),
+    };
+    let mut seen = Seen::default();
+    sweep(&fleet, 0, &mut seen).await;
+    assert!(machine.said().is_empty());
+    sweep(&fleet, DAY, &mut seen).await;
+    (fleet, seen)
+}
+
+#[tokio::test]
+async fn a_release_that_waited_its_day_is_installed_unasked() {
+    let (_folder, root) = folder();
+    let machine = Arc::new(machine(&root));
+    unasked(&machine).await;
+    assert_eq!(last(&machine.said()), ("succeeded", "Provider updated."));
+}
+
+/// Nothing is installed and the instances show what they showed before.
+fn dropped(root: &Path, machine: &Machine) {
+    assert!(!root.join("updated").exists());
+    assert_eq!(machine.states.lock().unwrap().last(), Some(&Value::Null));
+}
+
+#[tokio::test]
+async fn an_unasked_update_is_dropped_without_a_word_while_agents_work() {
+    let (_folder, root) = folder();
+    let machine = Arc::new(Machine {
+        working: AtomicBool::new(true),
+        ..machine(&root)
+    });
+    let (fleet, mut seen) = unasked(&machine).await;
+    dropped(&root, &machine);
+    // It counts for no attempt: the next sweep tries again.
+    machine.working.store(false, Ordering::Relaxed);
+    sweep(&fleet, DAY, &mut seen).await;
+    assert_eq!(last(&machine.said()), ("succeeded", "Provider updated."));
+}
+
+#[tokio::test]
+async fn an_unasked_update_installs_no_release_but_the_one_that_waited() {
+    let (_folder, root) = folder();
+    let machine = Arc::new(Machine {
+        advised: Some("1.5.0"),
+        ..machine(&root)
+    });
+    unasked(&machine).await;
+    dropped(&root, &machine);
+    assert!(
+        !machine
+            .asked
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|it| it.starts_with("hold"))
+    );
+}
+
+/// The settings are switched off, or work starts elsewhere, while the update
+/// waits its turn or for this server's agents.
+#[tokio::test]
+async fn an_unasked_update_asks_again_right_before_it_installs() {
+    for allows in [vec![true, true, false], vec![true, true, true, false]] {
+        let (_folder, root) = folder();
+        let drained = allows.len() == 4;
+        // The first sweep asks once.
+        let machine = Arc::new(Machine {
+            allows: Mutex::new(std::iter::once(true).chain(allows).collect()),
+            ..machine(&root)
+        });
+        unasked(&machine).await;
+        dropped(&root, &machine);
+        assert!(machine.allows.lock().unwrap().is_empty());
+        let asked = machine.asked.lock().unwrap();
+        assert_eq!(asked.iter().any(|it| it.starts_with("hold")), drained);
+        assert!(!asked.iter().any(|it| it.starts_with("close")));
+    }
 }

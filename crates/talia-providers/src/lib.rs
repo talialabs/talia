@@ -2,6 +2,7 @@
 //! one runs on, and what the web app is told about them.
 
 mod adapters;
+mod auto;
 mod claude;
 pub mod config;
 mod disabled;
@@ -131,6 +132,7 @@ impl Feature for ProvidersFeature {
             Arc::clone(&settings),
             Arc::clone(&drivers),
         )));
+        let auto_settings = Arc::clone(&settings);
         // The server's clock and folders are only there once every feature has
         // registered.
         let built = OnceLock::new();
@@ -154,15 +156,18 @@ impl Feature for ProvidersFeature {
         app.provides::<dyn ProviderSnapshots>(Arc::new(Snapshots(Arc::clone(&providers))));
         app.provides::<dyn RateLimitReports>(Arc::new(Reports(Arc::clone(&providers))));
         app.unary(REFRESH, Refresh(Arc::clone(&providers)));
-        let sessions = app.wants::<dyn Sessions>();
+        let updates = Arc::new(maintain::Updates {
+            sessions: app.wants::<dyn Sessions>(),
+            runner: OnceLock::new(),
+        });
         app.unary(
             maintain::UPDATE,
             maintain::Update {
                 providers: Arc::clone(&providers),
-                sessions,
-                runner: OnceLock::new(),
+                updates: Arc::clone(&updates),
             },
         );
+        auto::register(app, Arc::clone(&providers), updates, auto_settings);
         let mcp = app.wants::<McpSessions>();
         app.slot::<ConfigParts>()
             .0

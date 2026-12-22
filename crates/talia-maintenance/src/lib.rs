@@ -2,6 +2,7 @@
 //! update the settings offer (`maintenanceResolver.ts`,
 //! `providerMaintenanceRunner.ts`).
 
+mod auto;
 mod install;
 mod latest;
 mod machine_lock;
@@ -14,9 +15,20 @@ use serde_json::{Value, json};
 use talia_acp_registry::fetch::Fetch;
 use talia_prims::Clock;
 
+pub use auto::{Fleet, Seen, Unasked, run_unasked, sweep};
 pub use install::{CLAUDE, Install, Program, Source, Update};
 pub use latest::Latest;
-pub use run::{Instances, Runner};
+pub use machine_lock::{machine_has_work, publish_work};
+pub use run::{Gate, Instances, Runner};
+
+/// Node's `os.tmpdir()` for a process with this environment, so that T3 Code
+/// looks where talia does.
+#[must_use]
+pub fn temporary(env: &talia_claude_cli::options::Env) -> std::path::PathBuf {
+    let folder = env.get(std::ffi::OsStr::new("TMPDIR"));
+    let folder = folder.filter(|folder| !folder.is_empty());
+    folder.map_or_else(|| "/tmp".into(), Into::into)
+}
 
 const UPDATE_NOW: &str = "Install the update now or review provider settings.";
 

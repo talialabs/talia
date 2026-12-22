@@ -1,7 +1,8 @@
 # talia-maintenance
 
-Which newer release of a provider's CLI is out, and the settings' one-click
-update (`server.updateProvider`), for Claude, Codex and OpenCode.
+Which newer release of a provider's CLI is out, the settings' one-click update
+(`server.updateProvider`) and the updates that run by themselves
+(`autoUpdateProviders`, off by default), for Claude, Codex and OpenCode.
 
 ## What exists
 
@@ -17,7 +18,16 @@ update (`server.updateProvider`), for Claude, Codex and OpenCode.
   the end no session of the installation's instances opens, and their idle
   agents are ended first (`talia-sessions/src/holds.rs`).
 - `machine_lock.rs`: upstream's lock under `$TMPDIR/t3code-provider-updates`,
-  so that talia and T3 Code never replace one installation at once.
+  so that talia and T3 Code never replace one installation at once, and its work
+  lease, which says that a server's agents work. talia holds one while a run or
+  an awaited background task is open and a minute after, whatever its settings.
+- `auto.rs` (`ProviderAutoUpdate.ts`): five minutes after the start and then
+  every half hour. A release is installed once it has been the newest for a day,
+  only while nothing works here or in another server's lease, and asked again
+  right before the installer runs; if it may not, the instances show what they
+  showed before. A failed one is retried once, a day later. What was seen is in
+  memory: a restart starts the day again. `tests/upstream/make-auto.mjs` records
+  what upstream's sweep asks for.
 - An OpenCode 2 release is neither offered nor installed: talia cannot run it,
   and it converts the shared database for good.
 - `talia-providers` asks for the advisory after each check, without holding the
@@ -32,9 +42,8 @@ update (`server.updateProvider`), for Claude, Codex and OpenCode.
 - mise, Vite+, Volta, MacPorts and Windows installations are not recognised.
 - Installing a chosen version (`targetVersion`): talia has no list of
   compatible versions. `canInstallVersion` is false.
-- Automatic updates (`autoUpdateProviders`).
-- Another server's agents on the same CLI are not seen; only its updates are,
-  through the lock.
+- An update asked from the settings does not look at other servers' leases, as
+  upstream's does not.
 - `brew update` is not run before asking Homebrew for its newest release.
 
 ## What surprised us

@@ -95,6 +95,10 @@ impl Instances for Shown {
         self.providers.current()
     }
 
+    async fn refresh(&self) -> Vec<Value> {
+        self.providers.refresh(None).await
+    }
+
     fn show(&self, instances: &[String], state: Option<Value>) {
         self.providers.show_update(instances, state.as_ref());
     }
@@ -115,15 +119,18 @@ impl Instances for Shown {
     }
 }
 
-/// `server.updateProvider`. Built when first called, as the providers are.
-pub(crate) struct Update {
-    pub providers: Source,
+/// The one runner of updates, built when first needed, as the providers are.
+pub(crate) struct Updates {
     pub sessions: Want<dyn Sessions>,
     pub runner: std::sync::OnceLock<Arc<Runner>>,
 }
 
-impl Update {
-    fn runner(&self, maintenance: Arc<Maintenance>, providers: Arc<Providers>) -> &Arc<Runner> {
+impl Updates {
+    pub(crate) fn runner(
+        &self,
+        maintenance: Arc<Maintenance>,
+        providers: Arc<Providers>,
+    ) -> &Arc<Runner> {
         self.runner.get_or_init(|| {
             let clock = providers.clock();
             let shown = Shown {
@@ -133,6 +140,12 @@ impl Update {
             Runner::new(maintenance, Arc::new(shown), clock)
         })
     }
+}
+
+/// `server.updateProvider`.
+pub(crate) struct Update {
+    pub providers: Source,
+    pub updates: Arc<Updates>,
 }
 
 #[async_trait]
@@ -158,7 +171,7 @@ impl Unary for Update {
         if !of_provider {
             return Err(failed(unsupported));
         }
-        let runner = self.runner(maintenance, providers);
+        let runner = self.updates.runner(maintenance, providers);
         let target = payload["targetVersion"].as_str();
         // The update goes on when the client stops waiting.
         let providers = runner.update(instance, target).await.map_err(failed)?;
