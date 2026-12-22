@@ -122,7 +122,7 @@ pub(super) fn provider_turn(turn: &Turn, status: &str, ended: Option<Timestamp>)
         "id": turn.id,
         "providerThreadId": turn.provider_thread.id,
         "nodeId": turn.node,
-        "runAttemptId": turn.input.attempt_id,
+        "runAttemptId": turn.subagent.is_none().then_some(&turn.input.attempt_id),
         "nativeTurnRef": native_ref(&turn.native),
         "ordinal": turn.ordinal,
         "status": status,
@@ -137,4 +137,38 @@ pub(super) fn present<const N: usize>(fields: [(&str, Option<Value>); N]) -> Map
         .into_iter()
         .filter_map(|(key, value)| Some((key.to_owned(), value?)))
         .collect()
+}
+
+/// A row of the app itself about this turn.
+pub(super) fn notice(
+    turn: &mut Turn,
+    key: &str,
+    title: &str,
+    text: &str,
+    level: Option<&str>,
+    now: Timestamp,
+) -> Value {
+    let at = turn.position(key, now);
+    let mut row = json!({
+        "id": item_id(key),
+        "threadId": turn.thread,
+        "runId": turn.run,
+        "nodeId": turn.node,
+        "providerThreadId": turn.provider_thread.id,
+        "providerTurnId": turn.id,
+        "nativeItemRef": { "driver": DRIVER, "nativeId": key, "strength": "weak" },
+        "parentItemId": null,
+        "ordinal": at.ordinal,
+        "type": "system_notice",
+        "status": "completed",
+        "title": title,
+        "message": text,
+        "startedAt": at.started_at,
+        "completedAt": at.started_at,
+        "updatedAt": at.started_at,
+    });
+    if let Some(level) = level {
+        row["level"] = json!(level);
+    }
+    row
 }

@@ -1,0 +1,2622 @@
+[
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": null
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept"
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "url",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": null,
+   "url": "https://example.org",
+   "elicitationId": "one"
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "cancel"
+    },
+    {
+     "action": "cancel"
+    },
+    {
+     "action": "cancel"
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "Allow ChatGPT to use Slack?",
+   "_meta": null
+  },
+  "output": {
+   "appName": "Slack",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept"
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "allow chatgpt to use My App?",
+   "_meta": {
+    "connector_name": "Other"
+   }
+  },
+  "output": {
+   "appName": "My App",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept"
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": {
+    "app_name": "First",
+    "appName": "Second"
+   }
+  },
+  "output": {
+   "appName": "First",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept"
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": {
+    "app_name": null,
+    "target": {
+     "name": "Target"
+    },
+    "connectorName": "Connector"
+   }
+  },
+  "output": {
+   "appName": "Target",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept"
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": {
+    "tool_params": {
+     "app": "Params"
+    }
+   }
+  },
+  "output": {
+   "appName": "Params",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept"
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": {
+    "app_name": "First",
+    "persist": 3
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept"
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": {
+    "app_name": "First",
+    "target": "x"
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept"
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": {
+    "persist": "always"
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "acceptAlways",
+     "label": "Always allow"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept"
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": {
+    "persist": [
+     "session"
+    ]
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "acceptForSession",
+     "label": "Always allow this session"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept"
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": {
+    "persist": [
+     "session",
+     "FOREVER",
+     "once"
+    ]
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "acceptForSession",
+     "label": "Always allow this session"
+    },
+    {
+     "decision": "acceptAlways",
+     "label": "Always allow"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept"
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": {
+    "allowPersistentApproval": true
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "acceptAlways",
+     "label": "Always allow"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept"
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": {
+    "allowPersistentApproval": false,
+    "persist": null
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept"
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": null,
+   "requestedSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept",
+     "content": {}
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     },
+     "content": {}
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     },
+     "content": {}
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": null,
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept",
+     "content": {}
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     },
+     "content": {}
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     },
+     "content": {}
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": null,
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ]
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "cancel"
+    },
+    {
+     "action": "cancel"
+    },
+    {
+     "action": "cancel"
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": null,
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "default": "me"
+     },
+     "age": {
+      "type": "number",
+      "default": 0
+     },
+     "ok": {
+      "type": "boolean",
+      "default": false
+     },
+     "no": {
+      "type": "string",
+      "default": null
+     }
+    },
+    "required": [
+     "name"
+    ]
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept",
+     "content": {
+      "name": "me",
+      "age": 0,
+      "ok": false
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     },
+     "content": {
+      "name": "me",
+      "age": 0,
+      "ok": false
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     },
+     "content": {
+      "name": "me",
+      "age": 0,
+      "ok": false
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": null,
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "how": {
+      "type": "string",
+      "enum": [
+       "once",
+       "session",
+       "always"
+      ]
+     }
+    },
+    "required": [
+     "how"
+    ]
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "acceptForSession",
+     "label": "Always allow this session"
+    },
+    {
+     "decision": "acceptAlways",
+     "label": "Always allow"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept",
+     "content": {
+      "how": "once"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     },
+     "content": {
+      "how": "session"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     },
+     "content": {
+      "how": "always"
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": null,
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "how": {
+      "type": "string",
+      "enum": [
+       "Allow once only",
+       "Allow this time",
+       "for this session",
+       "Permanently"
+      ]
+     }
+    }
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "acceptForSession",
+     "label": "Always allow this session"
+    },
+    {
+     "decision": "acceptAlways",
+     "label": "Always allow"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept",
+     "content": {
+      "how": "Allow once only"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     },
+     "content": {
+      "how": "for this session"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     },
+     "content": {
+      "how": "Permanently"
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": null,
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "how": {
+      "type": "string",
+      "enum": [
+       "accept",
+       "accept_always"
+      ],
+      "enumNames": [
+       "Yes",
+       "Yes, and stop asking"
+      ]
+     }
+    }
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "acceptAlways",
+     "label": "Yes, and stop asking"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept",
+     "content": {
+      "how": "accept"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     },
+     "content": {}
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     },
+     "content": {
+      "how": "accept_always"
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": null,
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "how": {
+      "type": "string",
+      "oneOf": [
+       {
+        "const": "approve",
+        "title": "Yes"
+       },
+       {
+        "const": "approve_session",
+        "title": "For now"
+       },
+       {
+        "const": "approve_always",
+        "title": null
+       }
+      ]
+     }
+    }
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "acceptForSession",
+     "label": "For now"
+    },
+    {
+     "decision": "acceptAlways",
+     "label": "Always allow"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept",
+     "content": {
+      "how": "approve"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     },
+     "content": {
+      "how": "approve_session"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     },
+     "content": {
+      "how": "approve_always"
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": null,
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "how": {
+      "type": "string",
+      "enum": [
+       "session"
+      ],
+      "oneOf": []
+     }
+    },
+    "required": [
+     "how"
+    ]
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "cancel"
+    },
+    {
+     "action": "cancel"
+    },
+    {
+     "action": "cancel"
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": null,
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "how": {
+      "type": "string",
+      "enum": [
+       "maybe",
+       "session"
+      ]
+     }
+    },
+    "required": [
+     "how"
+    ]
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "acceptForSession",
+     "label": "Always allow this session"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "cancel"
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     },
+     "content": {
+      "how": "session"
+     }
+    },
+    {
+     "action": "cancel"
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": null,
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "remember": {
+      "type": "boolean",
+      "title": "Always do this"
+     }
+    }
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "acceptAlways",
+     "label": "Always do this"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept",
+     "content": {
+      "remember": false
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     },
+     "content": {
+      "remember": false
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     },
+     "content": {
+      "remember": true
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": null,
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "persist": {
+      "type": "boolean"
+     }
+    }
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "acceptAlways",
+     "label": "Always allow"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept",
+     "content": {
+      "persist": false
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     },
+     "content": {
+      "persist": false
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     },
+     "content": {
+      "persist": true
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": null,
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "again": {
+      "type": "boolean",
+      "description": "Keep it for the session"
+     }
+    },
+    "required": [
+     "again"
+    ]
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "acceptAlways",
+     "label": "Always allow"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept",
+     "content": {
+      "again": false
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     },
+     "content": {
+      "again": false
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     },
+     "content": {
+      "again": true
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": null,
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "keep": {
+      "type": "boolean"
+     },
+     "persistent": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept",
+     "content": {}
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     },
+     "content": {}
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     },
+     "content": {}
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": null,
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "odd": {
+      "type": 3
+     }
+    },
+    "required": [
+     "odd"
+    ]
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept"
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": null,
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "odd": {
+      "type": "string",
+      "enum": [
+       1
+      ]
+     }
+    }
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept"
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": null,
+   "requestedSchema": {
+    "type": "object",
+    "properties": {},
+    "required": [
+     "gone"
+    ]
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "cancel"
+    },
+    {
+     "action": "cancel"
+    },
+    {
+     "action": "cancel"
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": null,
+   "requestedSchema": "x"
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept"
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": null,
+   "requestedSchema": {
+    "type": "object",
+    "properties": {},
+    "required": null
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept",
+     "content": {}
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     },
+     "content": {}
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     },
+     "content": {}
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": {
+    "codex_approval_kind": "mcp_tool_call",
+    "tool_name": "t3_thread_list",
+    "persist": [
+     "session",
+     "always"
+    ]
+   },
+   "requestedSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "acceptForSession",
+     "label": "Always allow this session"
+    },
+    {
+     "decision": "acceptAlways",
+     "label": "Always allow"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": "t3_thread_list",
+   "answers": [
+    {
+     "action": "accept",
+     "content": {}
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     },
+     "content": {}
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     },
+     "content": {}
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": {
+    "codex_approval_kind": "mcp_tool_call",
+    "tool_name": "t3_thread_list",
+    "persist": [
+     "session"
+    ]
+   },
+   "requestedSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "acceptForSession",
+     "label": "Always allow this session"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept",
+     "content": {}
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     },
+     "content": {}
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     },
+     "content": {}
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": {
+    "codex_approval_kind": "mcp_tool_call",
+    "tool_name": "t3_thread_list",
+    "persist": "always"
+   },
+   "requestedSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "acceptAlways",
+     "label": "Always allow"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept",
+     "content": {}
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     },
+     "content": {}
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     },
+     "content": {}
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": {
+    "codex_approval_kind": "mcp_tool_call",
+    "tool_name": "a tool",
+    "persist": [
+     "session",
+     "always"
+    ]
+   },
+   "requestedSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "acceptForSession",
+     "label": "Always allow this session"
+    },
+    {
+     "decision": "acceptAlways",
+     "label": "Always allow"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept",
+     "content": {}
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     },
+     "content": {}
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     },
+     "content": {}
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": {
+    "codex_approval_kind": "mcp_tool_call",
+    "tool_name": "tool\n",
+    "persist": [
+     "session",
+     "always"
+    ]
+   },
+   "requestedSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "acceptForSession",
+     "label": "Always allow this session"
+    },
+    {
+     "decision": "acceptAlways",
+     "label": "Always allow"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept",
+     "content": {}
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     },
+     "content": {}
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     },
+     "content": {}
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": {
+    "codex_approval_kind": "other",
+    "tool_name": "t3_thread_list",
+    "persist": [
+     "session",
+     "always"
+    ]
+   },
+   "requestedSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "acceptForSession",
+     "label": "Always allow this session"
+    },
+    {
+     "decision": "acceptAlways",
+     "label": "Always allow"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept",
+     "content": {}
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     },
+     "content": {}
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     },
+     "content": {}
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": {
+    "codex_approval_kind": "mcp_tool_call",
+    "tool_name": "t3_thread_list",
+    "persist": [
+     "session",
+     "always"
+    ]
+   },
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "how": {
+      "type": "string",
+      "enum": [
+       "once"
+      ]
+     }
+    }
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "acceptForSession",
+     "label": "Always allow this session"
+    },
+    {
+     "decision": "acceptAlways",
+     "label": "Always allow"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept",
+     "content": {
+      "how": "once"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     },
+     "content": {}
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     },
+     "content": {}
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": {
+    "codex_approval_kind": "mcp_tool_call",
+    "tool_name": "t3_thread_list",
+    "persist": [
+     "session",
+     "always"
+    ]
+   },
+   "requestedSchema": {
+    "type": "object",
+    "properties": {},
+    "required": [
+     "x"
+    ]
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "cancel"
+    },
+    {
+     "action": "cancel"
+    },
+    {
+     "action": "cancel"
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ },
+ {
+  "input": {
+   "mode": "form",
+   "serverName": "notes",
+   "message": "May I?",
+   "_meta": {
+    "codex_approval_kind": "mcp_tool_call",
+    "tool_name": "t3_thread_list",
+    "persist": [
+     "session",
+     "always"
+    ]
+   }
+  },
+  "output": {
+   "appName": "notes",
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    },
+    {
+     "decision": "decline",
+     "label": "Decline"
+    },
+    {
+     "decision": "acceptForSession",
+     "label": "Always allow this session"
+    },
+    {
+     "decision": "acceptAlways",
+     "label": "Always allow"
+    },
+    {
+     "decision": "accept",
+     "label": "Approve"
+    }
+   ],
+   "tool": null,
+   "answers": [
+    {
+     "action": "accept"
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "session"
+     }
+    },
+    {
+     "action": "accept",
+     "_meta": {
+      "persist": "always"
+     }
+    },
+    {
+     "action": "decline"
+    },
+    {
+     "action": "cancel"
+    }
+   ]
+  }
+ }
+]

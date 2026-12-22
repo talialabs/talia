@@ -2,6 +2,7 @@
 //!
 //! - [`flow`]: one instance's sign-in as a state machine, for every driver.
 //! - [`claude`], [`codex`]: how each agent does it.
+//! - [`acp`]: the same for an agent that a person added over ACP.
 //! - [`antigravity`]: the same for Google's agent, which has a state machine of
 //!   its own.
 //! - [`chatgpt`]: a ChatGPT account whose login the server keeps for `codex`.
@@ -10,6 +11,7 @@
 //! - [`service`]: which instance a call is about, and the sessions and other
 //!   instances a change concerns.
 
+pub mod acp;
 pub mod antigravity;
 pub mod chatgpt;
 pub mod claude;
@@ -24,6 +26,7 @@ use std::sync::{Arc, OnceLock};
 
 use futures_util::StreamExt;
 use futures_util::future::BoxFuture;
+use talia_acp_registry::accounts::Accounts;
 use talia_antigravity::catalog::Catalogs;
 use talia_antigravity::managed::Runtimes;
 use talia_app::{Feature, Phase, Registry, RpcRequest, ServerOptions};
@@ -74,6 +77,7 @@ impl Feature for SignInsFeature {
             settings: settings.clone(),
             snapshots: app.wants::<dyn ProviderSnapshots>(),
             catalogs: app.wants::<Catalogs>(),
+            acp: app.wants::<Accounts>(),
             runtimes: app.wants::<Runtimes>(),
         };
         let feedback = Feedback {
@@ -94,6 +98,10 @@ impl Feature for SignInsFeature {
                 answer(source.clone(), name, request)
             });
         }
+        let out = source.clone();
+        app.unary("server.logoutAcpRegistry", move |request: RpcRequest| {
+            service::log_out_acp(out.clone(), request)
+        });
         let credits = source.clone();
         app.unary("provider.consumeResetCredit", move |request: RpcRequest| {
             service::consume_reset_credit(credits.clone(), request)

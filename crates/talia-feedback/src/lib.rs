@@ -1,20 +1,23 @@
 //! The cards that ask a user to approve a feedback report about T3 Code which
 //! an agent wrote for them (`apps/server/src/feedback` of upstream).
 //!
-//! talia has no tool that makes such a report, so its cards come with an
-//! imported thread. It sends nothing to anybody either: an approved report is
+//! An agent makes a report with `t3_feedback` (`submit.rs`). talia sends nothing to anybody either: an approved report is
 //! kept in the database, and its card says that it was not sent, as upstream's
 //! does when telemetry is off.
 
 mod answer;
 mod card;
+mod scrub;
+mod subject;
+mod submit;
+mod trace;
 
 use std::sync::Arc;
 
 use serde_json::Value;
-use talia_app::{Feature, Registry, RpcError, RpcRequest};
+use talia_app::{EnvironmentCapabilities, Feature, Registry, RpcError, RpcRequest};
 use talia_contracts_rpc::AgentFeedbackAnswerInput;
-use talia_kernel::OrchestrationRegistry;
+use talia_kernel::{AgentFeedback, OrchestrationRegistry};
 
 pub struct FeedbackFeature;
 
@@ -25,6 +28,18 @@ impl Feature for FeedbackFeature {
 
     fn register(&self, app: &mut Registry) {
         app.command(card::COMMAND, Arc::new(card::Record));
+        let submit = submit::Submit {
+            env: app.needs(),
+            store: app.needs(),
+            reads: app.needs(),
+            dispatcher: app.needs(),
+            settings: app.needs(),
+            providers: app.wants(),
+            limits: tokio::sync::Mutex::default(),
+        };
+        app.provides::<dyn AgentFeedback>(Arc::new(submit));
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["agentFeedback"]);
         let reports = Arc::new(answer::Reports {
             env: app.needs(),
             store: app.needs(),

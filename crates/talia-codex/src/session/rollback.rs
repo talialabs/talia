@@ -112,6 +112,7 @@ impl Shared {
                 "Cannot roll back Codex thread {native}: no recorded native turn IDs are available for the turns being removed."
             )));
         }
+        self.stop_children(&thread.id).await?;
         let metadata = self.metadata(native).await?;
         if !metadata.paginated {
             return Err(Failed::Refused(format!(
@@ -130,7 +131,7 @@ impl Shared {
             if !metadata.loaded {
                 let params = self.saved_params(thread, metadata.cwd.as_deref()).await?;
                 let answer = self.load("thread/resume", native, &params).await?;
-                self.lock().events.resumed_with(native, &answer["model"]);
+                self.update(|state, now| state.events.resumed_with(native, &answer, now));
             }
             native
         };

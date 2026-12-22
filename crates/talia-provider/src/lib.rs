@@ -15,7 +15,7 @@ mod mcp;
 mod session;
 
 pub use apps::{AppContextNotes, McpApps};
-pub use continuation::{ContinuationRequest, Continuations};
+pub use continuation::{ContinuationDelivery, ContinuationRequest, Continuations};
 pub use error::{AdapterError, KnownFailure, NativeSessionLoadFailed, OutcomeUnknown, find_cause};
 pub use event::{
     AdapterEvent, Disposition, ModelCooldown, SelectionChange, SteerStatus, TerminalStatus,

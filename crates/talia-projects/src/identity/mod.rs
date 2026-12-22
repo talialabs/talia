@@ -165,6 +165,25 @@ impl Identities {
         known
     }
 
+    /// Asks git again, and waits, where "no repository" is older than the git
+    /// config. A page decides on the first list it gets (`/new?pr=`), so the
+    /// answer cannot follow.
+    pub(crate) async fn refresh_outdated(&self, root: &str) {
+        let number = {
+            let mut state = self.state();
+            let outdated = state.entries.get(root).cloned();
+            if !outdated.is_some_and(|entry| entry.outdated(root)) {
+                return;
+            }
+            state.next += 1;
+            let number = state.next;
+            // In place of a lookup under way, which may have read the old config.
+            state.pending.insert(root.to_owned(), number);
+            number
+        };
+        self.look_up(root.to_owned(), number).await;
+    }
+
     /// Git's answer, if it is kept still.
     fn kept(&self, root: &str) -> Option<Entry> {
         let kept = self.state().entries.get(root).cloned();
@@ -319,6 +338,15 @@ mod tests {
         assert_eq!((key(&gone), gone.resolved), (None, true));
 
         // A remote added at once is seen without waiting out the minute.
+        git(&root, &env, &["remote", "add", "origin", url])?;
+        identities.refresh_outdated(&folder).await;
+        let waited = identities.peek(&folder);
+        assert_eq!((key(&waited), waited.resolved), (widgets.clone(), true));
+        assert_eq!(resolved.recv().await?, folder);
+        identities.invalidate(&[&folder]);
+        git(&root, &env, &["remote", "remove", "origin"])?;
+        assert_eq!(identities.resolve(&folder).await, None);
+        assert_eq!(resolved.recv().await?, folder);
         git(&root, &env, &["remote", "add", "origin", url])?;
         let asked = identities.available(&folder);
         assert!(!asked.resolved);
