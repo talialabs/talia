@@ -312,6 +312,9 @@ pub trait ScratchFolders: Send + Sync {
     /// Whether this is the No project project.
     async fn is_scratch_project(&self, project_id: &ProjectId) -> bool;
 
+    /// The No project project, made if it is not there.
+    async fn ensure_scratch(&self) -> Result<ProjectId, Cause>;
+
     /// A new folder for a thread of the No project project, named after `text`;
     /// `None` for any other project.
     async fn folder_for_thread(
@@ -1285,6 +1288,21 @@ pub trait LinkedEnvironments: Send + Sync {
 
     /// Forgets a link. The answer has upstream's fields.
     async fn unlink(&self, environment_id: &str) -> Result<serde_json::Value, AgentToolFailure>;
+
+    /// Sends a file to an address the environment signed
+    /// (`t3_attachment_prepare_upload`): the status and what it answered.
+    async fn upload(
+        &self,
+        _environment_id: &str,
+        _relative_url: &str,
+        _content_type: &str,
+        _bytes: Vec<u8>,
+    ) -> Result<(u16, String), AgentToolFailure> {
+        Err(AgentToolFailure {
+            code: "orchestration_error",
+            message: "No link sends files here.".to_owned(),
+        })
+    }
 
     /// `t3_environment_link`: asks the user to link a machine, in a card of the
     /// calling thread.
