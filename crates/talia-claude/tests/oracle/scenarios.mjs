@@ -66,6 +66,12 @@ const interrupted = {
     },
   ],
 };
+const lifecycle = (state) => ({
+  type: "command_lifecycle",
+  uuid: "00000000-0000-4000-8000-000000000401",
+  command_uuid: "{{prompt}}",
+  state,
+});
 const answer = (n, text) => [init, say(n, text), result(n, text)];
 const tool = [
   init,
@@ -305,6 +311,23 @@ const from = (sessionId, messageUuid) => ({ forkedFrom: { sessionId, messageUuid
 const lines = (entries) => entries.map((it) => `${JSON.stringify(it)}\n`).join("");
 const silent = [init, result(12, "")];
 const thrice = [[answer(10, "Hi."), silent, answer(11, "Hi again.")]];
+/** Claude Code that names the prompts it reads. */
+const capable = { ...init, capabilities: ["msg_lifecycle_v1"], user_message_uuids: ["{{prompt}}"] };
+/** A turn that says "Working.", then gets the steer and answers it. */
+const steered = (name, steer, { turn, ...more } = {}) => ({
+  ...base,
+  name,
+  // `pathsInBudget`: how many paths into the case's folder the budget counts.
+  budgets: true,
+  steps: [{ turn: { text: "Hello", ...turn, during: [{ after: working, steer }] } }],
+  play: [
+    [
+      [init, say(10, "Working.")],
+      [lifecycle("queued"), lifecycle("started"), say(11, "One, two, three."), result(11, "One, two, three.")],
+    ],
+  ],
+  ...more,
+});
 
 export const scenarios = [
   { ...base, name: "text" },
@@ -618,6 +641,115 @@ export const scenarios = [
       { turn: { text: "", resume: true } },
     ],
     play: [[[init, say(10, "Let me"), { exit: 1 }]], [answer(11, "Hi again.")]],
+  },
+  // Claude says "Working." and gets the steer while it goes on.
+  steered("steer", { text: "And count to three" }),
+  steered("steer that waits for its own turn", { text: "/usage" }, {
+    play: [[[init, say(10, "Working.")], [lifecycle("queued"), lifecycle("discarded"), result(11)]]],
+  }),
+  steered("steer with a path", { text: "/etc/hosts\nis the file" }),
+  steered("steer with a slash later", { text: "/usage of a/b" }),
+  steered("steer that thinks more", { text: "Think" }, {
+    selection: { model: "claude-sonnet-4-6", options: [{ id: "effort", value: "ultrathink" }] },
+  }),
+  steered(
+    "steer with files",
+    {
+      text: "Look",
+      attachments: [
+        { type: "image", id: "a-1", name: "one.png", mimeType: "image/png", sizeBytes: 16 },
+      ],
+    },
+    { files: { "attachments/a-1.png": "not a picture" }, pathsInBudget: 1 },
+  ),
+  steered("steer with an unreadable file", {
+    text: "Look",
+    attachments: [{ type: "image", id: "a-9", name: "one.png", mimeType: "image/png", sizeBytes: 16 }],
+  }, {
+    play: [[[init, say(10, "Working."), { sleep: 700 }, result(10, "Working.")]]],
+  }),
+  steered("steer with notes", {
+    text: "Look",
+    appContext: [{ key: "board", text: "Two cards" }, { key: "map", text: "Zoomed" }],
+  }, { turn: { appContext: [{ key: "board", text: "Two cards" }] } }),
+  steered("steer with another effort", {
+    text: "Harder",
+    selection: { ...sonnet, options: [{ id: "effort", value: "high" }] },
+  }, { selection: { ...sonnet, options: [{ id: "effort", value: "low" }] } }),
+  steered("steer with another model", { text: "Harder", selection: { model: "claude-opus-4-6" } }),
+  steered("steer with the same model", { text: "Harder", selection: sonnet }),
+  steered("steer with a refused model", { text: "Harder", selection: { model: "claude-opus-4-6" } }, {
+    play: [
+      [[init, { refuse: "set_model" }, say(10, "Working."), { sleep: 700 }, result(10, "Working.")]],
+    ],
+  }),
+  {
+    ...base,
+    name: "steer of an ended turn",
+    steps: [hello, { steer: { text: "Too late" } }],
+  },
+  {
+    ...base,
+    name: "steer that nobody read before the stop",
+    // Upstream may write the interrupt before the steer.
+    anyOrder: true,
+    steps: [
+      { turn: { text: "Hello", during: [{ after: working, steer: { text: "Read this" } }, { interrupt: {} }] } },
+    ],
+    play: [[[interrupted, capable, say(10, "Working.")], [lifecycle("queued")]]],
+  },
+  {
+    ...base,
+    name: "steer that comes again before the stop",
+    anyOrder: true,
+    steps: [
+      {
+        turn: {
+          text: "Hello",
+          during: [
+            { after: working, steer: { text: "Read this", requeuedIfUnread: true } },
+            { interrupt: {} },
+          ],
+        },
+      },
+    ],
+    play: [[[interrupted, capable, say(10, "Working.")], [lifecycle("queued")]]],
+  },
+  {
+    ...base,
+    name: "steer during a command",
+    // Upstream waits three seconds before it moves the command.
+    takesTime: true,
+    steps: [
+      {
+        turn: {
+          text: "Hello",
+          during: [
+            { after: "turn_item.updated command_execution running", steer: { text: "And then?" } },
+          ],
+        },
+      },
+      again(),
+    ],
+    play: [
+      [
+        [{ moved: [tool[2], lifecycle("started"), ...tool.slice(3)] }, ...tool.slice(0, 2)],
+        [lifecycle("queued")],
+        answer(11, "Hi again."),
+      ],
+    ],
+  },
+  {
+    ...base,
+    name: "steer before a command",
+    takesTime: true,
+    steps: [{ turn: { text: "Hello", during: [{ after: working, steer: { text: "And then?" } }] } }],
+    play: [
+      [
+        [{ moved: tool.slice(2) }, init, say(10, "Working.")],
+        [lifecycle("queued"), ...tool.slice(1, 2)],
+      ],
+    ],
   },
   {
     ...base,
