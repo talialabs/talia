@@ -313,6 +313,7 @@ impl Running {
             env: self.env.clone(),
             stopping: self.sockets_stop.clone(),
             open: self.sockets.clone(),
+            closed: std::mem::take(&mut app.socket_closed),
         };
         let routes = front::routes(&mut app, ws::route(socket));
         self.stage.send_replace(Stage::Starting);

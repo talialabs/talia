@@ -1850,6 +1850,19 @@ pub trait AgentServers: Send + Sync {
     async fn listening(&self, threads: &[ThreadId]) -> bool;
 }
 
+/// Told of an agent command that a person stops from outside its turn
+/// (`AgentCommandStopWatcher` of `preview/PortScanner.ts`), so that its end
+/// asks for no turn. Always `wants`. `talia-codex`, the only agent that names
+/// its commands.
+pub trait CommandStops: Send + Sync {
+    /// The variable the CLI sets on each command it starts, naming that command.
+    fn variable(&self) -> &'static str;
+    /// Before the signal: the CLI can report the exit at once.
+    fn stopping(&self, command: &str);
+    /// The signal never reached it: it still runs, or ended by itself.
+    fn abandoned(&self, command: &str);
+}
+
 /// Runs the settle script of a project (`ProjectSetupScriptRunner.ts`, trigger
 /// `settle`). Always `wants`: without it none runs. `talia-vcs`.
 #[async_trait]

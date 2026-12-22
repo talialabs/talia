@@ -186,11 +186,12 @@ pub(crate) async fn open(
             }
         }
     });
-    let events = Events::new(
+    let mut events = Events::new(
         Arc::clone(&adapter.host.env.uuids),
         adapter.instance.zone(),
         session.clone(),
     );
+    events.stopped_commands = Arc::clone(&adapter.stopped_commands);
     let shared = Arc::new_cyclic(|weak| Shared {
         _program: ready.held,
         client: Client::open(connection, Arc::new(Listener(Weak::clone(weak)))),

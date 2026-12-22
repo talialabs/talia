@@ -40,6 +40,7 @@ use self::messages::ReasoningPart;
 use self::text::Coalescer;
 use self::turn::{Phase, Turn};
 use self::usage::Usage;
+use crate::host::StoppedCommands;
 use crate::limits;
 
 pub(crate) use self::finish::StopTarget;
@@ -194,7 +195,7 @@ pub(crate) struct Events {
     /// Ends of stopped turns, by turn, that wait for their subagents.
     deferred: Vec<(String, AdapterEvent)>,
     /// Commands the user stopped, which ask for no turn.
-    stopped_commands: HashSet<String>,
+    pub stopped_commands: Arc<StoppedCommands>,
     orphans: HashMap<String, Orphan>,
     /// By native thread.
     subagents: IndexMap<String, Subagent>,
@@ -228,7 +229,7 @@ impl Events {
             limited: IndexMap::new(),
             waiting: Vec::new(),
             deferred: Vec::new(),
-            stopped_commands: HashSet::new(),
+            stopped_commands: Arc::default(),
             orphans: HashMap::new(),
             subagents: IndexMap::new(),
             early: HashMap::new(),

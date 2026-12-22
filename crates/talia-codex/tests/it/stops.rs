@@ -1,10 +1,15 @@
 //! A Stop reaches everything below its turn, whatever Codex answers and
 //! whoever waits for it.
 
+use std::sync::Arc;
+
 use serde_json::{Value, json};
+use talia_codex::{Host, StoppedCommands};
+use talia_kernel::CommandStops as _;
 use talia_model::RuntimeMode;
 use talia_provider::{
-    AdapterError, AdapterEvent, RequestResponse, RollbackTarget, RollbackThread, TerminalStatus,
+    AdapterError, AdapterEvent, Continuations, RequestResponse, RollbackTarget, RollbackThread,
+    TerminalStatus,
 };
 
 use crate::codex::from;
@@ -196,4 +201,43 @@ async fn a_subagent_asks_the_person_who_wrote_again_meanwhile() {
     let answer = soon(play.codex.request()).await;
     assert_eq!(answer["id"], 7);
     assert_eq!(answer["result"], json!({ "decision": "accept" }));
+}
+
+/// A command a person stops from outside its turn, as from the list of local
+/// servers, asks for no turn when it ends; one that ends by itself does.
+#[tokio::test]
+async fn a_command_a_person_stopped_asks_for_no_turn() {
+    let continuations = Arc::new(Continuations::default());
+    let mut asked = continuations.requests().expect("nobody else listens");
+    let stopped = Arc::new(StoppedCommands::default());
+    let kept = Arc::clone(&continuations);
+    let change = move |host: &mut Host| host.continuations = kept;
+    let mut play = Play::with(change, Arc::clone(&stopped)).await;
+    play.start("go", "root").await;
+    for process in ["1", "2", "3"] {
+        runs_a_command(&mut play, "native", "root", process).await;
+    }
+    play.ends("native", "root", "completed", Value::Null).await;
+
+    stopped.stopping("command 1");
+    stopped.stopping("command 2");
+    stopped.abandoned("command 2");
+    for process in ["1", "2", "3"] {
+        let item = json!({
+            "type": "commandExecution", "id": format!("command {process}"),
+            "command": format!("serve {process}"), "cwd": "/", "processId": process,
+            "status": "completed",
+            "commandActions": [], "aggregatedOutput": "", "exitCode": 143, "durationMs": 1,
+        });
+        play.item("native", "root", item).await;
+    }
+    let mut woken = Vec::new();
+    while let Ok(request) = asked.try_recv() {
+        woken.push(request.detail.expect("what ended").to_string());
+    }
+    assert_eq!(woken.len(), 2, "{woken:?}");
+    assert!(
+        !woken.iter().any(|detail| detail.contains("serve 1")),
+        "{woken:?}"
+    );
 }
