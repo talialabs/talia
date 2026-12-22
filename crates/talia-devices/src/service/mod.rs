@@ -2,6 +2,7 @@
 //! list their devices, clients open and close them per thread, and every change
 //! is one snapshot to whoever watches.
 
+pub mod agent;
 pub mod operations;
 
 use std::collections::{HashMap, HashSet};
@@ -15,7 +16,9 @@ use tokio::sync::mpsc;
 
 use crate::env::HostEnv;
 use crate::error::{DeviceError, OperationReason, defect};
-use crate::host::{DeviceHost, HostError, Listing, OnPhase, Phase, Ready, node_unavailable};
+use crate::host::{
+    AgentBinding, DeviceHost, HostError, Listing, OnPhase, Phase, Ready, node_unavailable,
+};
 use crate::model::{
     Device, HostKind, HostStatus, HostStatuses, LOCAL_HOST_ID, Platform, Session, State, Status,
 };
@@ -34,6 +37,14 @@ pub struct ReadyHost {
 /// Where the newer agent-device launchers live (`AgentDeviceLaunchers`).
 #[async_trait]
 pub trait Launchers: Send + Sync {
+    /// Writes what `--config` names for a host's daemon, or for the daemon of
+    /// one of its devices, and returns its path.
+    async fn configure(
+        &self,
+        host_id: &str,
+        device_id: Option<&str>,
+        daemon: &AgentBinding,
+    ) -> Result<String, DeviceError>;
     async fn bind(&self, session: &str, target_args: &[String]) -> Result<String, DeviceError>;
     /// Removes every launcher whose session is not in `live`.
     async fn prune(&self, live: &HashSet<String>);

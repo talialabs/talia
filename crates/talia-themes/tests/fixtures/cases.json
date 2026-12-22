@@ -1,0 +1,278 @@
+{
+  "css": [
+    [
+      ".a{color:red}",
+      false
+    ],
+    [
+      "@import 'x.css';",
+      true
+    ],
+    [
+      "@IMPORT url(x.css);",
+      true
+    ],
+    [
+      "/* @import */ .a{}",
+      false
+    ],
+    [
+      ".a::after{content:\"@import url(x)\"}",
+      false
+    ],
+    [
+      ".a{background:url(https://example.com/a.png)}",
+      true
+    ],
+    [
+      ".a{background:url( 'https://example.com/a.png' )}",
+      true
+    ],
+    [
+      ".a{background:url(\"data:image/png;base64,AA==\")}",
+      false
+    ],
+    [
+      ".a{background:url(data:image/png;base64,AA==)}",
+      false
+    ],
+    [
+      ".a{fill:url(#gradient)}",
+      false
+    ],
+    [
+      ".a{fill:URL( \"#g\")}",
+      false
+    ],
+    [
+      ".a{background:url(a.png)}",
+      true
+    ],
+    [
+      ".a{background:url( data:x)}",
+      true
+    ],
+    [
+      ".a{background:image-set('a.png' 1x)}",
+      true
+    ],
+    [
+      ".a{src:SRC('a')}",
+      true
+    ],
+    [
+      ".a{content:'image-set('}",
+      false
+    ],
+    [
+      "@font-face{src:url(//example.com/f.woff)}",
+      true
+    ],
+    [
+      ".a{x:'/*'}.b{background:url(a.png)}/* */",
+      true
+    ],
+    [
+      ".a{x:\\'}.b{background:url(a.png)}",
+      true
+    ],
+    [
+      ".a{background:url(x'y)}.b{background:url(z)}",
+      true
+    ],
+    [
+      "/* url(a.png) */",
+      false
+    ],
+    [
+      "/* unterminated url(a.png)",
+      true
+    ],
+    [
+      ".a{x:\"\\\"url(a.png)\"}",
+      false
+    ],
+    [
+      "",
+      false
+    ]
+  ],
+  "layouts": [
+    [
+      {},
+      null
+    ],
+    [
+      {
+        "top": [
+          "projectIcon",
+          "projectName",
+          "spacer",
+          "time"
+        ],
+        "middle": [
+          "title"
+        ],
+        "bottom": [
+          "environment:wide",
+          "spacer",
+          "terminals",
+          "subagents",
+          "pullRequest",
+          "issues",
+          "agents"
+        ],
+        "hidden": [
+          "branch:wide"
+        ]
+      },
+      null
+    ],
+    [
+      {
+        "top": [
+          "title"
+        ]
+      },
+      "Place every item. Missing: projectIcon, projectName, environment, branch, terminals, pullRequest, issues, agents, subagents, time. Put ones to hide in \"hidden\"."
+    ],
+    [
+      {
+        "side": [
+          "title"
+        ]
+      },
+      "\"side\" is not a line. Use top, middle, bottom, hidden, keep."
+    ],
+    [
+      {
+        "keep": [
+          "middle"
+        ]
+      },
+      "`keep` must be [] or [\"middle\", \"bottom\"]."
+    ],
+    [
+      {
+        "keep": []
+      },
+      "Place every item. Missing: title, projectIcon, projectName, environment, branch, terminals, pullRequest, issues, agents, subagents, time. Put ones to hide in \"hidden\"."
+    ],
+    [
+      {
+        "keep": [
+          "bottom",
+          "middle"
+        ]
+      },
+      "Place every item. Missing: title, projectIcon, projectName, environment, branch, terminals, pullRequest, issues, agents, subagents, time. Put ones to hide in \"hidden\"."
+    ],
+    [
+      {
+        "top": [
+          "titel"
+        ]
+      },
+      "\"titel\" is not an item. Use title, projectIcon, projectName, environment, branch, terminals, pullRequest, issues, agents, subagents, time, spacer."
+    ],
+    [
+      {
+        "top": [
+          "title:wide"
+        ]
+      },
+      "\"title\" takes the forms truncate, wrap, not \"wide\"."
+    ],
+    [
+      {
+        "top": [
+          "branch:small"
+        ]
+      },
+      "\"branch\" takes the forms wide, compact, not \"small\"."
+    ],
+    [
+      {
+        "top": [
+          "time:wide"
+        ]
+      },
+      "\"time\" has no forms."
+    ],
+    [
+      {
+        "top": [
+          "time:a:b"
+        ]
+      },
+      "\"time:a:b\" is not an item. Use title, projectIcon, projectName, environment, branch, terminals, pullRequest, issues, agents, subagents, time, spacer."
+    ],
+    [
+      {
+        "hidden": [
+          "spacer"
+        ]
+      },
+      "A spacer cannot be hidden. Leave it out."
+    ],
+    [
+      {
+        "hidden": [
+          "title"
+        ]
+      },
+      "The title cannot be hidden."
+    ],
+    [
+      {
+        "top": [
+          "title",
+          "title:wrap"
+        ]
+      },
+      "\"title\" appears more than once."
+    ],
+    [
+      {
+        "top": [
+          "spacer",
+          "spacer",
+          "spacer",
+          "spacer",
+          "spacer",
+          "spacer",
+          "spacer"
+        ]
+      },
+      "Use at most 6 spacers."
+    ],
+    [
+      {
+        "top": [
+          "title:wrap",
+          "spacer",
+          "spacer"
+        ],
+        "hidden": [
+          "projectIcon",
+          "projectName",
+          "environment:compact",
+          "branch",
+          "terminals"
+        ],
+        "bottom": [
+          "pullRequest",
+          "issues",
+          "agents",
+          "subagents",
+          "time"
+        ],
+        "keep": [
+          "middle",
+          "bottom"
+        ]
+      },
+      null
+    ]
+  ]
+}

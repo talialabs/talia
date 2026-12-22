@@ -3,6 +3,7 @@
 
 mod cloud;
 mod dictation;
+mod sign_in;
 mod synthesis;
 
 use std::sync::Arc;
@@ -16,15 +17,18 @@ use axum::routing::{MethodFilter, MethodRouter, on};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::json;
-use talia_app::{ClientSession, Need, Registry, ServerOptions, Want};
+use talia_app::{ClientSession, Environment, Need, Registry, ServerOptions, Want};
 use talia_auth::SessionCheck;
 use talia_contracts::AuthEnvironmentScope as Scope;
 use talia_kernel::{Env, SettingsReader, SettingsWriter, TranscriptCleanup};
+use talia_prims::Random;
 
 use crate::cloud::catalog::Catalogs;
 use crate::cloud::net::Net;
+use crate::cloud::sign_in::SignIns;
 use crate::platform;
 use crate::store::Store;
+use crate::streams::Streams;
 
 /// The most a request that is JSON may be.
 const JSON_LIMIT: usize = 1 << 20;
@@ -41,6 +45,12 @@ pub(crate) struct Speech {
     /// Whether an engine here writes speech down. None does yet.
     pub engine: bool,
     pub cleanup: Want<dyn TranscriptCleanup>,
+    pub streams: Streams,
+    pub sign_ins: SignIns,
+    /// What a sign-in's secrets are drawn from.
+    pub random: Arc<dyn Random>,
+    /// Whose name a key made by signing in carries.
+    pub environment: Want<dyn Environment>,
 }
 
 /// Why a request is not answered with what it asked for.
@@ -60,6 +70,8 @@ pub(crate) enum Refusal {
     Internal(String),
     /// A model that could not write, with what it says for the user.
     Generation(String),
+    /// `OpenRouterSignInError`, by its reason.
+    SignIn(&'static str),
 }
 
 impl Refusal {
@@ -235,6 +247,10 @@ impl Speech {
                 });
                 (StatusCode::INTERNAL_SERVER_ERROR, body)
             }
+            Refusal::SignIn(reason) => {
+                let body = json!({ "_tag": "OpenRouterSignInError", "reason": reason });
+                (StatusCode::UNPROCESSABLE_ENTITY, body)
+            }
             Refusal::Internal(error) => {
                 tracing::error!(%error, "a speech request failed");
                 let body = json!({
@@ -283,4 +299,5 @@ pub(crate) fn register(app: &mut Registry, speech: &Arc<Speech>) {
     dictation::register(app, speech);
     cloud::register(app, speech);
     synthesis::register(app, speech);
+    sign_in::register(app, speech);
 }

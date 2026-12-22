@@ -526,6 +526,24 @@ async fn a_merged_pull_request_ships_them() -> Result<()> {
     Ok(())
 }
 
+#[tokio::test]
+async fn a_pull_request_that_cannot_be_read_ships_nothing() -> Result<()> {
+    let server = server().await?;
+    let path = own(&server, "unread");
+    server.sh(&format!(
+        "git init -q --bare origin.git; cd repo; git remote add origin ../origin.git; \
+         git push -q -u origin main; git remote set-head origin main; \
+         git worktree add -q -b unread/one {path}; cd {path}; git commit -q --allow-empty -m two"
+    ))?;
+    let mut request = due(&server, &path);
+    "unread/one".clone_into(&mut request.branch);
+    request.only_if = Some(MERGED);
+    let outcome = server.cleanup.remove(request).await;
+    assert!(matches!(outcome, WorktreeRemoval::Failed(_)), "{outcome:?}");
+    assert!(is_there(&path));
+    Ok(())
+}
+
 fn shipped(outcome: WorktreeRemoval) -> Option<String> {
     match outcome {
         WorktreeRemoval::Removed { shipped, .. } => shipped,

@@ -1,0 +1,530 @@
+[
+ {
+  "name": "a key's scope",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   },
+   {
+    "id": "tools",
+    "title": "tools",
+    "workspaceRoot": "/work/tools",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/tools",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/acme/tools.git"
+     },
+     "provider": "github",
+     "owner": "acme",
+     "name": "tools",
+     "displayName": "acme/tools"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   },
+   {
+    "id": "bare",
+    "title": "bare",
+    "workspaceRoot": "/work/bare",
+    "repositoryIdentity": null,
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "projectScope",
+    "input": [
+     "app",
+     {}
+    ],
+    "answer": {
+     "ok": {
+      "projectId": "app",
+      "tracker": "github",
+      "host": "github.com",
+      "scope": "Acme/App"
+     }
+    }
+   },
+   {
+    "method": "projectScope",
+    "input": [
+     "app",
+     {
+      "key": "7"
+     }
+    ],
+    "answer": {
+     "ok": {
+      "projectId": "app",
+      "tracker": "github",
+      "host": "github.com",
+      "scope": "Acme/App"
+     }
+    }
+   },
+   {
+    "method": "projectScope",
+    "input": [
+     "app",
+     {
+      "key": "ENG-7"
+     }
+    ],
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "scope",
+      "detail": "This project does not track ENG-7. Name the project bound to its team, or pass the issue's URL.",
+      "reason": "not-found"
+     }
+    }
+   },
+   {
+    "method": "projectScope",
+    "input": [
+     "app",
+     {
+      "scope": " ACME/app "
+     }
+    ],
+    "answer": {
+     "ok": {
+      "projectId": "app",
+      "tracker": "github",
+      "host": "github.com",
+      "scope": "Acme/App"
+     }
+    }
+   },
+   {
+    "method": "projectScope",
+    "input": [
+     "app",
+     {
+      "scope": "acme/other"
+     }
+    ],
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "scope",
+      "detail": "This project does not track acme/other. Use one of: Acme/App.",
+      "reason": "not-found"
+     }
+    }
+   },
+   {
+    "method": "projectScope",
+    "input": [
+     "bare",
+     {}
+    ],
+    "answer": {
+     "error": {
+      "_tag": "IssueUnavailableError",
+      "reason": "tracker-unsupported"
+     }
+    }
+   },
+   {
+    "method": "projectScope",
+    "input": [
+     "nowhere",
+     {}
+    ],
+    "answer": {
+     "error": {
+      "_tag": "IssueUnavailableError",
+      "reason": "tracker-unsupported"
+     }
+    }
+   }
+  ],
+  "exchanges": []
+ },
+ {
+  "name": "a fork has its own scope and its parent's",
+  "projects": [
+   {
+    "id": "fork",
+    "title": "fork",
+    "workspaceRoot": "/work/fork",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/someone/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/someone/App.git"
+     },
+     "provider": "github",
+     "owner": "someone",
+     "name": "App",
+     "displayName": "someone/App",
+     "origin": {
+      "canonicalKey": "github.com/acme/app",
+      "remoteUrl": "https://github.com/Acme/App.git",
+      "displayName": "Acme/App"
+     }
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "projectScope",
+    "input": [
+     "fork",
+     {}
+    ],
+    "answer": {
+     "ok": {
+      "projectId": "fork",
+      "tracker": "github",
+      "host": "github.com",
+      "scope": "someone/App"
+     }
+    }
+   },
+   {
+    "method": "projectScope",
+    "input": [
+     "fork",
+     {
+      "scope": "acme/app"
+     }
+    ],
+    "answer": {
+     "ok": {
+      "projectId": "fork",
+      "tracker": "github",
+      "host": "github.com",
+      "scope": "Acme/App"
+     }
+    }
+   },
+   {
+    "method": "projectScope",
+    "input": [
+     "fork",
+     {
+      "scope": "x/y"
+     }
+    ],
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "scope",
+      "detail": "This project does not track x/y. Use one of: someone/App, Acme/App.",
+      "reason": "not-found"
+     }
+    }
+   }
+  ],
+  "exchanges": []
+ },
+ {
+  "name": "a URL's project",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   },
+   {
+    "id": "tools",
+    "title": "tools",
+    "workspaceRoot": "/work/tools",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/tools",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/acme/tools.git"
+     },
+     "provider": "github",
+     "owner": "acme",
+     "name": "tools",
+     "displayName": "acme/tools"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "resolveUrl",
+    "input": [
+     "https://github.com/Acme/App/issues/7",
+     null
+    ],
+    "answer": {
+     "ok": {
+      "projectId": "app",
+      "tracker": "github",
+      "host": "github.com",
+      "scope": "Acme/App",
+      "key": "7",
+      "writable": true
+     }
+    }
+   },
+   {
+    "method": "resolveUrl",
+    "input": [
+     "https://github.com/acme/tools/issues/3",
+     "app"
+    ],
+    "answer": {
+     "ok": {
+      "projectId": "tools",
+      "tracker": "github",
+      "host": "github.com",
+      "scope": "acme/tools",
+      "key": "3",
+      "writable": true
+     }
+    }
+   },
+   {
+    "method": "resolveUrl",
+    "input": [
+     "https://github.com/other/lib/issues/9",
+     null
+    ],
+    "answer": {
+     "ok": {
+      "projectId": "app",
+      "tracker": "github",
+      "host": "github.com",
+      "scope": "other/lib",
+      "key": "9",
+      "writable": false
+     }
+    }
+   },
+   {
+    "method": "resolveUrl",
+    "input": [
+     "https://github.com/other/lib/issues/9",
+     "tools"
+    ],
+    "answer": {
+     "ok": {
+      "projectId": "tools",
+      "tracker": "github",
+      "host": "github.com",
+      "scope": "other/lib",
+      "key": "9",
+      "writable": false
+     }
+    }
+   },
+   {
+    "method": "resolveUrl",
+    "input": [
+     "https://github.com/acme/app/pull/7",
+     null
+    ],
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "resolveUrl",
+      "detail": "This is not a recognised issue URL.",
+      "reason": "not-found"
+     }
+    }
+   },
+   {
+    "method": "resolveUrl",
+    "input": [
+     "https://gitlab.com/acme/app/-/issues/1",
+     null
+    ],
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "resolveUrl",
+      "detail": "No project in T3 Code is on gitlab.com. Add any gitlab.com project to read its issues."
+     }
+    }
+   },
+   {
+    "method": "resolveUrl",
+    "input": [
+     "https://code.acme.test/team/service/issues/2",
+     null
+    ],
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "resolveUrl",
+      "detail": "This is not a recognised issue URL.",
+      "reason": "not-found"
+     }
+    }
+   },
+   {
+    "method": "resolveUrl",
+    "input": [
+     "not a url",
+     null
+    ],
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "resolveUrl",
+      "detail": "This is not a recognised issue URL.",
+      "reason": "not-found"
+     }
+    }
+   }
+  ],
+  "exchanges": []
+ },
+ {
+  "name": "a host its name does not give away",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   },
+   {
+    "id": "company",
+    "title": "company",
+    "workspaceRoot": "/work/company",
+    "repositoryIdentity": {
+     "canonicalKey": "code.acme.test/team/service",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://code.acme.test/team/service.git"
+     },
+     "provider": "github",
+     "owner": "team",
+     "name": "service",
+     "displayName": "team/service"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "resolveUrl",
+    "input": [
+     "https://code.acme.test/team/service/issues/2",
+     null
+    ],
+    "answer": {
+     "ok": {
+      "projectId": "company",
+      "tracker": "github",
+      "host": "code.acme.test",
+      "scope": "team/service",
+      "key": "2",
+      "writable": true
+     }
+    }
+   },
+   {
+    "method": "resolveUrl",
+    "input": [
+     "https://code.acme.test/team/other/issues/5",
+     "app"
+    ],
+    "answer": {
+     "ok": {
+      "projectId": "company",
+      "tracker": "github",
+      "host": "code.acme.test",
+      "scope": "team/other",
+      "key": "5",
+      "writable": false
+     }
+    }
+   },
+   {
+    "method": "resolveUrl",
+    "input": [
+     "https://elsewhere.test/team/service/issues/2",
+     null
+    ],
+    "answer": {
+     "error": {
+      "_tag": "IssueOperationError",
+      "operation": "resolveUrl",
+      "detail": "This is not a recognised issue URL.",
+      "reason": "not-found"
+     }
+    }
+   }
+  ],
+  "exchanges": []
+ }
+]

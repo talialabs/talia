@@ -217,6 +217,11 @@ pub(crate) fn apply(
             thread.model_selection = command.model_selection.clone();
             thread.updated_at = now;
         }
+        ClientCommand::ProviderSwitch(command) => {
+            thread.provider_instance_id = command.model_selection.instance_id.clone();
+            thread.model_selection = command.model_selection.clone();
+            thread.updated_at = now;
+        }
         _ => {}
     }
     thread

@@ -98,8 +98,13 @@ impl Signer {
     /// `payload.signature`, the payload being `claims` in base64url.
     pub(crate) async fn token(&self, claims: &[u8]) -> io::Result<String> {
         let payload = URL_SAFE_NO_PAD.encode(claims);
-        let signature = URL_SAFE_NO_PAD.encode(self.mac(&payload).await?.finalize().into_bytes());
+        let signature = self.sign(&payload).await?;
         Ok(format!("{payload}.{signature}"))
+    }
+
+    /// The signature of `text` alone, in base64url.
+    pub(crate) async fn sign(&self, text: &str) -> io::Result<String> {
+        Ok(URL_SAFE_NO_PAD.encode(self.mac(text).await?.finalize().into_bytes()))
     }
 
     /// The claims of a payload with a good signature.
