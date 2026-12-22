@@ -98,6 +98,14 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   it reads only a `.js` file that, with links resolved, lies under `projects` of
   Claude's configuration directory, and at most 256 KiB of it.
   `parity/scenarios/24-workflow-files.mjs` and `25-workflow.mjs`.
+- **What agents did, from their transcript files.** The threads of a workflow's
+  agents show their calls, thinking and replies, a forked skill its work and
+  report, and a subagent the effort nobody named. `talia-claude-events`
+  (`transcript.rs`) reads them through `Lookup`: every second while something
+  runs and once when it ends. The files are found and read only in
+  `workflow_files.rs`, inside `projects` of Claude's configuration directory,
+  at most 512 KiB at a time. Where upstream holds everything for half a second
+  to let an ended agent's last lines arrive, this looks again after it.
 - `session/fork.rs`: `forkThread`. The transcript is copied up to the turn that is
   forked (`Transcripts::fork_session`) and the copy is resumed like any other
   session; the CLI's own `--fork-session` is not used. A live CLI of the source
@@ -113,27 +121,26 @@ Against upstream's `ClaudeAdapter.ts`, both this crate and `talia-claude-events`
 in the order of how much a person notices it. What each line says about talia
 comes from reading the code; none of it was run.
 
-1. **What agents did, from their transcript files.** A workflow's agent shows its
-   prompt and an excerpt of its answer, not its tool calls; a skill that forks
-   shows no work; a subagent can lack its model and effort, and one resumed after
-   a restart its earlier state.
-2. **Documents.** A `docx`, `xlsx`, `pptx`, OpenDocument, `rtf`, `epub` or
+1. **Documents.** A `docx`, `xlsx`, `pptx`, OpenDocument, `rtf`, `epub` or
    `ipynb` attachment reaches Claude as the file, not as its text.
-3. **New and cloud models.** No downloaded model manifest and no cloud model ids
+2. **New and cloud models.** No downloaded model manifest and no cloud model ids
    (`withClaudeCodeModelRoutes`): a model newer than the build is not offered,
    and Bedrock or Vertex can get an id they do not know.
-4. **Claude in Chrome** is not switched on when the extension is installed.
-5. **Compaction ahead of time** (`prepareCompaction`, `applyPreparedCompaction`,
+3. **Claude in Chrome** is not switched on when the extension is installed.
+4. **Compaction ahead of time** (`prepareCompaction`, `applyPreparedCompaction`,
    "Before the cache expires"): both are beta settings and do nothing. The
    default, "When you return", works.
-6. **MCP apps** are not captured: a tool's widget shows as its text.
-7. **MCP gateway, sign-in to a server, the Stop hook for delegated tasks**
+5. **MCP apps** are not captured: a tool's widget shows as its text.
+6. **MCP gateway, sign-in to a server, the Stop hook for delegated tasks**
    (`talia-mcp.md`).
-8. **Agent feedback:** the setting does nothing for Claude.
-9. **Questions of the server's own tools** (`findApprovalRequest`,
+7. **Agent feedback:** the setting does nothing for Claude.
+8. **Questions of the server's own tools** (`findApprovalRequest`,
    `pushHooks`): upstream's MCP server asks a person through an elicitation
    before a push that runs hooks; `talia-mcp` never asks, so there is nothing to
    recognise.
+9. **A subagent from before a restart** that Claude resumes is not tied to the
+   call that launched it (`recoverResumedClaudeSubagent`), and one whose lines
+   never named a model keeps none (`transcriptModel`).
 10. A CLI program that was updated is not noticed.
 11. After a refusal moved the thread to another model, the next one is compared
     with the thread's selection, not with the model that runs.
