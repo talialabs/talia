@@ -29,6 +29,7 @@ const { values } = parseArgs({
     look: { type: "string", default: "upstream" },
     only: { type: "string", multiple: true },
     out: { type: "string" },
+    package: { type: "string" },
     "real-claude": { type: "boolean", default: false },
     size: { type: "string", default: "1360x860" },
     upstream: { type: "boolean", default: false },
@@ -56,9 +57,10 @@ if (!looks.includes(values.look) || !(width > 0 && height > 0)) {
 const colorScheme = values.dark ? "dark" : "light";
 const isUpstream = values.upstream;
 const binary = resolve(values.binary ?? join(repository, "target/debug/talia"));
-const program = isUpstream
-  ? "node {upstream}/apps/server/src/bin.ts serve"
-  : `'${binary}' serve --static-dir '${app}'`;
+let program = `'${binary}' serve --static-dir '${app}'`;
+if (isUpstream) program = "node {upstream}/apps/server/src/bin.ts serve";
+// A package finds its web app itself, as it does for its user.
+if (values.package) program = `'${join(resolve(values.package), "talia")}' serve`;
 const command = `${program} --port {port} --host 127.0.0.1 --base-dir {base_dir} {project}`;
 const which = [isUpstream ? "upstream" : "talia", real ? "real" : "scripted"].join("-");
 const out = resolve(values.out ?? join(repository, "target/walk", which));
