@@ -2863,6 +2863,7 @@ dependencies = [
  "talia-auth",
  "talia-cmd-delegation",
  "talia-cmd-message",
+ "talia-cmd-thread",
  "talia-contracts",
  "talia-contracts-rpc",
  "talia-engine",

@@ -4872,6 +4872,289 @@
         ],
         "isError": true
       }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "settle another thread",
+      "arguments": {
+        "action": "settle",
+        "threadId": "t-done"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":14}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 14
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "unsettle it",
+      "arguments": {
+        "action": "unsettle",
+        "threadId": "t-done"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":15}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 15
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "snooze",
+      "arguments": {
+        "action": "snooze",
+        "threadId": "t-done"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":16}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 16
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "snooze until a day",
+      "arguments": {
+        "action": "snooze",
+        "threadId": "t-failed",
+        "snoozedUntil": "2030-01-01T00:00:00.000Z"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":17}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 17
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "wake",
+      "arguments": {
+        "action": "unsnooze",
+        "threadId": "t-done"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":18}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 18
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "pin",
+      "arguments": {
+        "action": "pin",
+        "threadId": "t-done"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":19}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 19
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "pin above it",
+      "arguments": {
+        "action": "pin",
+        "threadId": "t-failed"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":20}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 20
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "unpin",
+      "arguments": {
+        "action": "unpin",
+        "threadId": "t-done"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":21}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 21
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "mark unread",
+      "arguments": {
+        "action": "mark_unread",
+        "threadId": "t-done"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":22}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 22
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "archive",
+      "arguments": {
+        "action": "archive",
+        "threadId": "t-done"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":23}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 23
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "unarchive",
+      "arguments": {
+        "action": "unarchive",
+        "threadId": "t-done"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":24}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 24
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "a thread that is not there",
+      "arguments": {
+        "action": "pin",
+        "threadId": "t-none"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"thread_not_found\",\"message\":\"The thread was not found. Thread ids belong to one environment: for a thread on a linked one, find it with `t3_environment_links` and pass its `environmentId` to a tool that takes one.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "a provider's subagent",
+      "arguments": {
+        "action": "archive",
+        "threadId": "t-native"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":25}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 25
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_organize",
+      "label": "settle the calling thread",
+      "arguments": {
+        "action": "settle"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"settlesWhenTurnEnds\":true}"
+          }
+        ],
+        "structuredContent": {
+          "settlesWhenTurnEnds": true
+        },
+        "isError": false
+      }
     }
   ]
 }
