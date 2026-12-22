@@ -8,7 +8,9 @@
 //   {"open": name, "method", "payload"}   a subscription, kept open
 //   {"settle": name}                      its state once it is quiet
 //   {"close": name}
-// `$ROOT` stands for the case's folder everywhere. `settings` is written into
+// `$ROOT` stands for the case's folder everywhere. A call with
+// `"worktree": "$NAME"` gives later steps the path of the worktree it made: the
+// folder's name ends in a hash of temporary paths, which reads `-$HASH` here. `settings` is written into
 // the server's settings before it starts.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -68,13 +70,17 @@ async function record(name) {
     client = await openClient(await signIn(server));
     const open = new Map();
     const answers = [];
-    for (const step of steps) {
+    const worktrees = new Map();
+    for (const written of steps) {
+      let step = written;
+      for (const [name, path] of worktrees) step = replaced(step, name, path);
       if (step.sh) {
         sh(step.sh);
         answers.push(null);
       } else if (step.call) {
         const { exit, clientError } = await client.call(step.call, step.payload);
         if (clientError) throw new Error(`${step.call}: ${clientError}`);
+        if (step.worktree) worktrees.set(step.worktree, exit.value.worktree.path);
         answers.push(exit);
       } else if (step.open) {
         open.set(step.open, await client.subscribe(step.method, step.payload));
@@ -94,7 +100,7 @@ async function record(name) {
     }
     const recorded = replaced(replaced(answers, root, "$ROOT"), sandbox.base, "$BASE");
     const file = join(here, "expected", `${name}.json`);
-    writeFileSync(file, `${JSON.stringify(recorded, null, 1)}\n`);
+    writeFileSync(file, `${JSON.stringify(recorded, null, 1)}\n`.replace(/(\$BASE\/worktrees\/[^"]*)-[0-9a-f]{16}/g, "$1-$$HASH"));
     console.log(`${name}: ${answers.length} steps`);
   } finally {
     await client?.close();

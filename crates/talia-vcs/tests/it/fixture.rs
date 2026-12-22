@@ -17,8 +17,9 @@ use talia_app::{
 use talia_contracts::ServerSettings;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{Env, SettingsReader};
-use talia_prims::{Clock, Sleep, SystemClock};
-use talia_store::{Options, StateDir, Store};
+use talia_prims::clock::Sleep;
+use talia_prims::{Clock, SystemClock};
+use talia_store::{Options, Query, StateDir, Store};
 use talia_vcs::VcsFeature;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
@@ -90,7 +91,8 @@ impl Server {
     pub async fn new(settings: Value) -> Result<Self> {
         let directory = tempfile::tempdir()?;
         let top = directory.path().canonicalize()?;
-        let [root, base, home, state] = ["case", "base", "home", "state"].map(|name| top.join(name));
+        let [root, base, home, state] =
+            ["case", "base", "home", "state"].map(|name| top.join(name));
         for folder in [&root, &base, &home, &state] {
             std::fs::create_dir(folder)?;
         }
@@ -139,6 +141,51 @@ impl Server {
             app: Arc::new(app),
             environment,
         })
+    }
+
+    /// A project in `$ROOT/<folder>`.
+    pub async fn project(&self, id: &'static str, folder: &str) -> Result<()> {
+        let root = format!("{}/{folder}", self.root);
+        let made = self.store.write(move |tx| {
+            tx.run(
+                "INSERT INTO projection_projects
+                   (project_id, title, workspace_root, scripts_json, created_at, updated_at)
+                 VALUES (?1, ?1, ?2, '[]', 'x', 'x')",
+                [id, &root],
+            )
+        });
+        made.await
+            .map_err(|error: talia_store::Error| error.into())
+            .map(drop)
+    }
+
+    /// A thread with one run. Its title is its id.
+    pub async fn thread(
+        &self,
+        id: &'static str,
+        project: &'static str,
+        worktree: Option<String>,
+        run: &'static str,
+    ) -> Result<()> {
+        let payload = json!({ "title": id, "projectId": project, "worktreePath": worktree });
+        let made = self.store.write(move |tx| {
+            tx.run(
+                "INSERT INTO orchestration_v2_projection_threads
+                   (thread_id, project_id, title, default_provider, runtime_mode,
+                    interaction_mode, created_at, updated_at, payload_json)
+                 VALUES (?1, ?2, ?1, 'claudeAgent', 'full-access', 'default', 'x', 'x', ?3)",
+                [id, project, &payload.to_string()],
+            )?;
+            tx.run(
+                "INSERT INTO orchestration_v2_projection_runs
+                   (run_id, thread_id, ordinal, provider, status, requested_at, payload_json)
+                 VALUES (?1 || ':run', ?1, 1, 'claudeAgent', ?2, 'x', '{}')",
+                [id, run],
+            )
+        });
+        made.await
+            .map_err(|error: talia_store::Error| error.into())
+            .map(drop)
     }
 
     /// Something done in a terminal.

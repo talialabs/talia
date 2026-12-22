@@ -6,6 +6,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, ensure};
+use regex::Regex;
 use serde_json::{Value, json};
 
 use crate::fixture::{Server, Subscription};
@@ -30,15 +31,15 @@ fn folded(items: &[Value]) -> Value {
     state
 }
 
-/// Without what differs for good reasons: revisions count reads, digests cover
-/// the temporary paths, and `branchChanges` belongs to the diffs, which are not
+/// Without what differs for good reasons: revisions count reads, digests and
+/// git's messages contain the temporary paths, and `branchChanges` belongs to the diffs, which are not
 /// built.
 fn comparable(value: &mut Value) {
     match value {
         Value::Object(fields) => {
             fields.remove("branchChanges");
             for (name, value) in fields.iter_mut() {
-                if ["refsRevision", "refsDigest"].contains(&name.as_str())
+                if ["refsRevision", "refsDigest", "stderrLength"].contains(&name.as_str())
                     && !value.is_null()
                 {
                     *value = "some".into();
@@ -54,6 +55,9 @@ fn comparable(value: &mut Value) {
 struct Play {
     server: Server,
     open: HashMap<String, Subscription>,
+    /// Worktrees the steps made, by the name later steps use.
+    worktrees: Vec<(String, String)>,
+    any_revision: bool,
 }
 
 impl Play {
@@ -63,8 +67,13 @@ impl Play {
             .to_string()
             .replace(&self.server.root, "$ROOT")
             .replace(&self.server.base, "$BASE");
-        let mut value = serde_json::from_str(&text)?;
+        // Folder names end in a hash of the temporary paths.
+        let hash = Regex::new(r#"(\$BASE/worktrees/[^"]*)-[0-9a-f]{16}"#)?;
+        let mut value = serde_json::from_str(&hash.replace_all(&text, "$1-$$HASH"))?;
         comparable(&mut value);
+        if self.any_revision {
+            without_revision(&mut value);
+        }
         Ok(value)
     }
 
@@ -96,11 +105,20 @@ impl Play {
     }
 
     async fn step(&mut self, step: &Value, expected: &Value) -> Result<Value> {
+        let mut step = step.to_string();
+        for (name, path) in &self.worktrees {
+            step = step.replace(name, path);
+        }
+        let step: Value = serde_json::from_str(&step)?;
         let text = |key: &str| step[key].as_str();
         if let Some(line) = text("sh") {
             self.server.sh(line)?;
         } else if let Some(method) = text("call") {
             let exit = self.server.call(method, step["payload"].clone()).await;
+            let made = exit["value"]["worktree"]["path"].as_str();
+            if let (Some(name), Some(path)) = (text("worktree"), made) {
+                self.worktrees.push((name.to_owned(), path.to_owned()));
+            }
             return self.recorded_form(&exit);
         } else if let (Some(name), Some(method)) = (text("open"), text("method")) {
             let subscription = self.server.subscribe(method, step["payload"].clone());
@@ -114,12 +132,29 @@ impl Play {
     }
 }
 
+/// Whether the revision is there depends on which of two overlapping reads
+/// ends first when a new branch and a switch follow each other at once.
+fn without_revision(value: &mut Value) {
+    match value {
+        Value::Object(fields) => {
+            fields.remove("refsRevision");
+            fields.values_mut().for_each(without_revision);
+        }
+        Value::Array(values) => values.iter_mut().for_each(without_revision),
+        _ => {}
+    }
+}
+
 async fn plays(name: &str) -> Result<()> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/upstream");
     let file = |kind: &str| std::fs::read_to_string(folder.join(kind).join(format!("{name}.json")));
     let case = file("cases")?;
     let mut expected: Value = serde_json::from_str(&file("expected")?)?;
     comparable(&mut expected);
+    let any_revision = name == "refs";
+    if any_revision {
+        without_revision(&mut expected);
+    }
     let settings = &serde_json::from_str::<Value>(&case)?["settings"];
     let settings = if settings.is_null() {
         json!({})
@@ -135,9 +170,14 @@ async fn plays(name: &str) -> Result<()> {
     let mut play = Play {
         server,
         open: HashMap::new(),
+        worktrees: Vec::new(),
+        any_revision,
     };
     let (steps, expected) = (lines(&case["steps"]), lines(&expected));
-    ensure!(!steps.is_empty() && steps.len() == expected.len(), "record it again");
+    ensure!(
+        !steps.is_empty() && steps.len() == expected.len(),
+        "record it again"
+    );
     for (index, (step, expected)) in steps.iter().zip(&expected).enumerate() {
         let got = play.step(step, expected).await?;
         if got != *expected {
@@ -170,4 +210,24 @@ async fn a_branch_with_an_upstream() -> Result<()> {
 #[tokio::test]
 async fn hosts_that_are_known_by_name() -> Result<()> {
     plays("status-provider").await
+}
+
+#[tokio::test]
+async fn branches() -> Result<()> {
+    plays("refs").await
+}
+
+#[tokio::test]
+async fn pulls() -> Result<()> {
+    plays("pull").await
+}
+
+#[tokio::test]
+async fn a_new_repository() -> Result<()> {
+    plays("init").await
+}
+
+#[tokio::test]
+async fn worktrees() -> Result<()> {
+    plays("worktrees").await
 }

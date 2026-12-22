@@ -7,7 +7,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use talia_contracts::{
     BackgroundActivityProfile as Profile, BackgroundActivityProfileSelection as Selection,
-    ServerSettings,
+    ServerSettings, ServerSettingsFullWireProjectSettingsOverridesValue,
 };
 use talia_kernel::SettingsReader;
 use talia_store::Store;
@@ -30,7 +30,7 @@ fn fetch_interval(settings: &ServerSettings) -> Duration {
     let overrides = &activity.overrides;
     let untouched = activity.profile == Selection::Balanced
         && activity.base_profile.is_none()
-        && *overrides == Default::default();
+        && serde_json::to_value(overrides).is_ok_and(|set| set == serde_json::json!({}));
     let millis = match activity.profile {
         // Settings from before the profiles: this value beside its default, or
         // the default itself.
@@ -46,6 +46,29 @@ fn fetch_interval(settings: &ServerSettings) -> Duration {
     Duration::try_from_secs_f64(millis / 1000.0).unwrap_or_default()
 }
 
+type Overrides = ServerSettingsFullWireProjectSettingsOverridesValue;
+
+/// What the settings say about the project in exactly this folder, if anything.
+/// `None` when there is no project.
+pub(crate) async fn for_project_at(
+    store: &Store,
+    settings: &ServerSettings,
+    folder: &str,
+) -> Option<Option<Overrides>> {
+    match records::project_at(store, folder).await {
+        Ok(project) => {
+            let id = project?.project_id;
+            let mut overrides = settings.project_settings_overrides.iter();
+            let own = overrides.find(|(project, _)| project.as_str() == id);
+            Some(own.map(|(_, own)| own.clone()))
+        }
+        Err(error) => {
+            tracing::warn!(%error, "could not read the project of a folder");
+            None
+        }
+    }
+}
+
 pub(crate) struct ServerPolicy {
     pub settings: Arc<dyn SettingsReader>,
     pub store: Store,
@@ -58,20 +81,13 @@ impl Policy for ServerPolicy {
     }
 
     async fn auto_pull(&self, folder: &str) -> bool {
-        let project = match records::project_at(&self.store, folder).await {
-            Ok(Some(project)) => project,
-            Ok(None) => return false,
-            Err(error) => {
-                tracing::warn!(%error, "could not read the project of a folder");
-                return false;
-            }
-        };
         let settings = self.settings.current();
-        let own = settings
-            .project_settings_overrides
-            .iter()
-            .find(|(id, _)| id.as_str() == project.project_id)
-            .and_then(|(_, own)| own.default_auto_pull);
-        own.unwrap_or(settings.default_auto_pull)
+        let own = for_project_at(&self.store, &settings, folder).await;
+        match own {
+            Some(own) => own
+                .and_then(|own| own.default_auto_pull)
+                .unwrap_or(settings.default_auto_pull),
+            None => false,
+        }
     }
 }

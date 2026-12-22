@@ -203,7 +203,6 @@ pub(super) struct HeadWatch {
 }
 
 pub(super) struct Poller {
-    pub id: u64,
     pub count: usize,
     /// The folders as clients named them, which decide about pulling.
     pub demand: HashMap<String, usize>,
@@ -220,6 +219,9 @@ struct Published {
     branch: Branch,
     observation: u64,
 }
+
+/// The subscribers of one stream of a folder, by id.
+pub(super) type Mailboxes<C> = Vec<(u64, Arc<Mailbox<C>>)>;
 
 #[derive(Default)]
 pub(super) struct Folder {
@@ -242,8 +244,8 @@ pub(super) struct Folder {
     pub head_generation: u64,
     /// Counts what was published, so an idle poller can tell nothing moved.
     pub activity: u64,
-    pub status_mail: Vec<(u64, Arc<Mailbox<StatusChange>>)>,
-    pub branch_mail: Vec<(u64, Arc<Mailbox<Branch>>)>,
+    pub status_mail: Mailboxes<StatusChange>,
+    pub branch_mail: Mailboxes<Branch>,
     used: u64,
 }
 

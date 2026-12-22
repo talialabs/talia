@@ -13,22 +13,24 @@
     "refName": "main",
     "newRefName": "talia/topic",
     "path": null
-   }
+   },
+   "worktree": "$TOPIC"
   },
   {
    "call": "vcs.createWorktree",
    "payload": {
     "cwd": "$ROOT/repo",
     "refName": "old",
-    "path": "$ROOT/old"
-   }
+    "path": null
+   },
+   "worktree": "$OLD"
   },
   {
    "call": "vcs.createWorktree",
    "payload": {
     "cwd": "$ROOT/repo",
     "refName": "old",
-    "path": "$ROOT/old2"
+    "path": null
    }
   },
   {
@@ -37,7 +39,7 @@
     "cwd": "$ROOT/repo",
     "refName": "main",
     "newRefName": "old",
-    "path": "$ROOT/old3"
+    "path": null
    }
   },
   {
@@ -46,7 +48,7 @@
     "cwd": "$ROOT/repo",
     "refName": "nope",
     "newRefName": "z",
-    "path": "$ROOT/z"
+    "path": null
    }
   },
   {
@@ -56,14 +58,14 @@
     "refName": "origin/main",
     "newRefName": "from-remote",
     "baseRefName": "main",
-    "path": "$ROOT/r"
+    "path": null
    }
   },
   {
    "open": "old",
    "method": "subscribeVcsStatus",
    "payload": {
-    "cwd": "$ROOT/old"
+    "cwd": "$OLD"
    }
   },
   {
@@ -76,20 +78,20 @@
    }
   },
   {
-   "sh": "echo dirty > old/a"
+   "sh": "echo dirty > $OLD/a"
   },
   {
    "call": "vcs.removeWorktree",
    "payload": {
     "cwd": "$ROOT/repo",
-    "path": "$ROOT/old"
+    "path": "$OLD"
    }
   },
   {
    "call": "vcs.removeWorktree",
    "payload": {
     "cwd": "$ROOT/repo",
-    "path": "$ROOT/old",
+    "path": "$OLD",
     "force": true
    }
   },
@@ -100,14 +102,14 @@
    "call": "vcs.removeWorktree",
    "payload": {
     "cwd": "$ROOT/repo",
-    "path": "$ROOT/r"
+    "path": "$TOPIC"
    }
   },
   {
    "call": "vcs.removeWorktree",
    "payload": {
     "cwd": "$ROOT/repo",
-    "path": "$ROOT/r"
+    "path": "$TOPIC"
    }
   },
   {

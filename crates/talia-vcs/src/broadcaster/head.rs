@@ -50,16 +50,15 @@ async fn reftable_folders(git_dir: &Path) -> Vec<PathBuf> {
 }
 
 /// The next event of whichever watch has one; `None` once `head` ended.
-async fn next_event(
-    head: &mut FolderWatch,
-    reftables: &mut Vec<FolderWatch>,
-) -> Option<bool> {
+async fn next_event(head: &mut FolderWatch, reftables: &mut Vec<FolderWatch>) -> Option<bool> {
     loop {
         let reftable = async {
             if reftables.is_empty() {
                 return std::future::pending().await;
             }
-            let events = reftables.iter_mut().map(|watch| Box::pin(watch.events.recv()));
+            let events = reftables
+                .iter_mut()
+                .map(|watch| Box::pin(watch.events.recv()));
             let (event, at, _) = futures_util::future::select_all(events).await;
             (event, at)
         };

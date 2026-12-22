@@ -1,11 +1,13 @@
 //! What this crate adds to the server.
 
 use std::ffi::OsString;
+use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 
+use async_trait::async_trait;
 use talia_app::{Feature, Need, Registry, ServerOptions};
 use talia_git::{GitDriver, GitSettings};
-use talia_kernel::{Env, SettingsReader};
+use talia_kernel::{Cause, Env, SettingsReader, VcsStatusRefresh};
 use talia_store::Store;
 
 use crate::broadcaster::Broadcaster;
@@ -20,6 +22,10 @@ pub(crate) struct Services {
     pub broadcaster: Broadcaster,
     pub leases: Arc<Leases>,
     pub store: Store,
+    pub settings: Arc<dyn SettingsReader>,
+    /// Where new worktrees go unless the settings say otherwise.
+    pub worktrees: PathBuf,
+    pub home: PathBuf,
 }
 
 /// Made at its first use: features get their services only after all have
@@ -30,6 +36,14 @@ pub(crate) struct Shared(Arc<LazyLock<Services, Box<dyn FnOnce() -> Services + S
 impl Shared {
     pub fn get(&self) -> &Services {
         &self.0
+    }
+}
+
+#[async_trait]
+impl VcsStatusRefresh for Shared {
+    async fn refresh_local_status(&self, cwd: &str) -> Result<(), Cause> {
+        let refreshed = self.get().broadcaster.refresh_local_status(cwd).await;
+        refreshed.map_err(talia_kernel::cause)
     }
 }
 
@@ -45,11 +59,14 @@ impl Needs {
     fn build(self) -> Services {
         let env = self.env.get();
         let store = self.store.get().as_ref().clone();
-        let mut settings = GitSettings::new(self.environment.into_iter().collect());
+        let base = self.options.get().base_dir.clone();
+        let home = self.environment.iter().find(|(name, _)| name == "HOME");
+        let home = home.map(|(_, home)| home.into()).unwrap_or_default();
+        let mut git = GitSettings::new(self.environment.into_iter().collect());
         // A folder under the state directory never belongs to a repository
         // around it, say after `git init ~`.
-        settings.ceiling = Some(self.options.get().base_dir.clone());
-        let git = GitDriver::new(settings, Arc::clone(&env.uuids));
+        git.ceiling = Some(base.clone());
+        let git = GitDriver::new(git, Arc::clone(&env.uuids));
         let workflow = Workflow::new(git.with_clock(Arc::clone(&env.clock)));
         let leases = Arc::new(Leases::default());
         let policy = ServerPolicy {
@@ -67,6 +84,9 @@ impl Needs {
             broadcaster,
             leases,
             store,
+            settings: Arc::clone(self.settings.get()),
+            worktrees: base.join("worktrees"),
+            home,
         }
     }
 }
@@ -105,6 +125,7 @@ impl Feature for VcsFeature {
             settings: app.needs::<dyn SettingsReader>(),
         };
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
+        app.provides::<dyn VcsStatusRefresh>(Arc::new(services.clone()));
         rpc::register(app, &services);
     }
 }

@@ -5,12 +5,11 @@
 use std::path::Path;
 
 use talia_contracts_rpc::{
-    VcsListRefsInput, VcsListRefsResult, VcsPullResult, VcsStatusLocalResult,
+    GitRefName, VcsListRefsInput, VcsListRefsResult, VcsStatusLocalResult,
     VcsStatusLocalResultWorkingTree, VcsStatusRemoteResult,
 };
 use talia_git::{
-    GitDriver, LocalStatusOptions, RemoteStatusDetails, RemoteStatusOptions, Repository,
-    StatusPoll,
+    GitDriver, LocalStatusOptions, RemoteStatusDetails, RemoteStatusOptions, Repository, StatusPoll,
 };
 
 use crate::error::{Result, VcsError};
@@ -107,7 +106,7 @@ impl Workflow {
             source_control_provider: provider.map(Some),
             has_primary_remote: details.has_origin_remote,
             is_default_ref: details.is_default_branch,
-            ref_name: details.branch.map(Into::into),
+            ref_name: details.branch.and_then(|name| GitRefName::new(name).ok()),
             head_sha: details
                 .head_sha
                 .and_then(|sha| sha.try_into().ok())
@@ -152,7 +151,7 @@ impl Workflow {
                     .await?
             }
         };
-        Ok(details.is_repo.then(|| VcsStatusRemoteResult {
+        Ok(details.is_repo.then_some(VcsStatusRemoteResult {
             has_upstream: details.has_upstream,
             ahead_count: details.ahead_count,
             behind_count: details.behind_count,
@@ -215,11 +214,7 @@ impl Workflow {
     /// Fast-forwards `expected` if it is still checked out, the default branch,
     /// clean and behind (`autoPullDefaultBranch`). `None` when it is not. The
     /// caller holds the checkout.
-    pub(crate) async fn auto_pull(
-        &self,
-        cwd: &str,
-        expected: &str,
-    ) -> Result<AutoPull> {
+    pub(crate) async fn auto_pull(&self, cwd: &str, expected: &str) -> Result<AutoPull> {
         let options = LocalStatusOptions {
             include_numstat: false,
             ..LocalStatusOptions::default()
@@ -239,8 +234,8 @@ impl Workflow {
         if !local.is_default_branch || local.has_working_tree_changes {
             return Ok(AutoPull::Refused);
         }
-        let pulled = self.git.pull_current_branch(Path::new(cwd)).await?;
-        Ok(AutoPull::Pulled(pulled))
+        self.git.pull_current_branch(Path::new(cwd)).await?;
+        Ok(AutoPull::Pulled)
     }
 }
 
@@ -249,5 +244,5 @@ pub(crate) enum AutoPull {
     CheckoutChanged,
     /// Not the default branch, or there are changes.
     Refused,
-    Pulled(VcsPullResult),
+    Pulled,
 }

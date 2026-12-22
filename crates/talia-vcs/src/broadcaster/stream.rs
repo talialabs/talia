@@ -11,7 +11,9 @@ use talia_contracts_rpc::{
     VcsStatusStreamEventSnapshot, VcsStatusSubscriptionInput,
 };
 
-use super::state::{Branch, Change, Folder, LocalStatus, Mail, Mailbox, Remote, StatusChange};
+use super::state::{
+    Branch, Change, Folder, LocalStatus, Mail, Mailbox, Mailboxes, Remote, StatusChange,
+};
 use super::{Broadcaster, Inner, StatusParts, real_folder};
 use crate::error::Result;
 
@@ -21,7 +23,7 @@ struct Listening<C: Change> {
     cwd: String,
     id: u64,
     mailbox: Arc<Mailbox<C>>,
-    list: fn(&mut Folder) -> &mut Vec<(u64, Arc<Mailbox<C>>)>,
+    list: fn(&mut Folder) -> &mut Mailboxes<C>,
 }
 
 impl<C: Change> Drop for Listening<C> {
@@ -40,7 +42,7 @@ impl Inner {
     fn listen<C: Change>(
         self: &Arc<Self>,
         cwd: &str,
-        list: fn(&mut Folder) -> &mut Vec<(u64, Arc<Mailbox<C>>)>,
+        list: fn(&mut Folder) -> &mut Mailboxes<C>,
         first: impl FnOnce(&Folder) -> C::Latest,
     ) -> (Listening<C>, C::Latest)
     where
@@ -91,18 +93,18 @@ impl Form {
 
     fn change(&self, change: &StatusChange) -> VcsStatusStreamEvent {
         match change {
-            StatusChange::Local(local) => VcsStatusStreamEvent::LocalUpdated(Box::new(
-                VcsStatusStreamEventLocalUpdated {
+            StatusChange::Local(local) => {
+                VcsStatusStreamEvent::LocalUpdated(Box::new(VcsStatusStreamEventLocalUpdated {
                     tag: lit::LocalUpdated,
                     local: self.local(local),
-                },
-            )),
-            StatusChange::Remote(remote) => VcsStatusStreamEvent::RemoteUpdated(Box::new(
-                VcsStatusStreamEventRemoteUpdated {
+                }))
+            }
+            StatusChange::Remote(remote) => {
+                VcsStatusStreamEvent::RemoteUpdated(Box::new(VcsStatusStreamEventRemoteUpdated {
                     tag: lit::RemoteUpdated,
                     remote: remote_value(remote),
-                },
-            )),
+                }))
+            }
         }
     }
 
@@ -187,11 +189,7 @@ impl Broadcaster {
     }
 
     /// `subscribeVcsBranch`: the branch, then each other one.
-    pub async fn stream_branch(
-        &self,
-        cwd: &str,
-        sink: &mut dyn RpcSink,
-    ) -> Result<(), RpcError> {
+    pub async fn stream_branch(&self, cwd: &str, sink: &mut dyn RpcSink) -> Result<(), RpcError> {
         let inner = &self.0;
         let cwd = &real_folder(cwd).await;
         let _watch = inner.hold_watch(cwd).await;

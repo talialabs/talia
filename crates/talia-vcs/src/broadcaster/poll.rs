@@ -113,7 +113,6 @@ impl Inner {
         first: bool,
     ) -> PollerHold {
         let mut state = self.state();
-        let id = state.next();
         let folder = state.folder(cwd);
         let poller = folder.poller.get_or_insert_with(|| {
             let looping = PollLoop {
@@ -125,7 +124,6 @@ impl Inner {
                 inputs: None,
             };
             Poller {
-                id,
                 count: 0,
                 demand: HashMap::new(),
                 task: tokio::spawn(looping.run()).abort_handle(),

@@ -2,11 +2,11 @@
 
 use std::path::Path;
 
-use talia_contracts_rpc::{VcsPullResult, VcsPullResultStatus};
+use talia_contracts_rpc::{GitRefName, VcsPullResult, VcsPullResultStatus};
 
 use crate::core::{Exec, Ran, classify_git_failure};
 use crate::driver::GitDriver;
-use crate::error::{GitCommandError, Result};
+use crate::error::{Error, GitCommandError, Result};
 use crate::text::ascii_trim;
 use crate::worktrees::{fetch_failure_detail, is_ref_lock_failure};
 
@@ -42,8 +42,10 @@ impl GitDriver {
             argument_count: Some(2),
             ..GitCommandError::new(OPERATION, "git", cwd, detail)
         };
-        let (branch, upstream) =
-            tokio::join!(self.head_branch(cwd), self.upstream_and_origin_default(cwd, None));
+        let (branch, upstream) = tokio::join!(
+            self.head_branch(cwd),
+            self.upstream_and_origin_default(cwd, None)
+        );
         let mut upstream = upstream?.0;
         let Some(branch) = branch? else {
             return Err(refuse("Cannot pull from detached HEAD.").into());
@@ -119,14 +121,24 @@ impl GitDriver {
         let after = self
             .head_commit(cwd, "GitVcsDriver.pullCurrentBranch.afterSha")
             .await?;
+        let name = |name: String| {
+            GitRefName::new(name).map_err(|error| {
+                Error::from(GitCommandError::new(
+                    PULL,
+                    "git pull",
+                    cwd,
+                    error.to_string(),
+                ))
+            })
+        };
         Ok(VcsPullResult {
             status: if !before.is_empty() && before == after {
                 VcsPullResultStatus::SkippedUpToDate
             } else {
                 VcsPullResultStatus::Pulled
             },
-            ref_name: branch.into(),
-            upstream_ref: Some(upstream.into()),
+            ref_name: name(branch)?,
+            upstream_ref: Some(name(upstream)?),
         })
     }
 }

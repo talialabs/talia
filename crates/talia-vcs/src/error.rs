@@ -135,22 +135,67 @@ impl VcsError {
     }
 }
 
+/// The failure of a command that `vcs.*` methods pass on as the driver raised it
+/// (`VcsProcess*Error`).
+pub(crate) fn process_error(error: talia_git::Error) -> RpcError {
+    use talia_git::Error;
+    let tag = error.tag();
+    let at = |at: &talia_git::Invocation, rest: Value| {
+        let mut wire = json!({
+            "_tag": tag,
+            "operation": at.operation,
+            "command": at.command,
+            "cwd": at.cwd.to_string_lossy(),
+            "argumentCount": at.argument_count,
+        });
+        if let (Value::Object(wire), Value::Object(rest)) = (&mut wire, rest) {
+            wire.extend(rest.into_iter().filter(|(_, value)| !value.is_null()));
+        }
+        RpcError::Fail(wire)
+    };
+    match error {
+        Error::Exit(exit) => at(
+            &exit.at,
+            json!({
+                "exitCode": exit.exit_code,
+                "detail": exit.detail,
+                "failureKind": exit.failure_kind.map(|kind| kind.wire_name()),
+                "retryable": exit.retryable.then_some(true),
+                "stderrLength": exit.stderr_length,
+                "stderrTruncated": exit.stderr_truncated,
+            }),
+        ),
+        Error::Spawn {
+            at: process,
+            source,
+        } => at(
+            &process,
+            json!({ "cause": defect("PlatformError", source) }),
+        ),
+        Error::Timeout {
+            at: process,
+            timeout_ms,
+        } => at(&process, json!({ "timeoutMs": timeout_ms })),
+        Error::MissingExitCode { at: process } => at(&process, json!({})),
+        other => VcsError::from(other).into(),
+    }
+}
+
 impl From<talia_git::Error> for VcsError {
     fn from(error: talia_git::Error) -> Self {
         match error {
             talia_git::Error::Cancelled => Self::Cancelled,
             talia_git::Error::Git(error) => {
                 let error = *error;
-                let mut wire =
-                    match Self::command(
-                        error.operation,
-                        error.command,
-                        &error.cwd.to_string_lossy(),
-                        &error.detail,
-                    ) {
-                        Self::Command(wire) => wire,
-                        other => return other,
-                    };
+                let mut wire = match Self::command(
+                    error.operation,
+                    error.command,
+                    &error.cwd.to_string_lossy(),
+                    &error.detail,
+                ) {
+                    Self::Command(wire) => wire,
+                    other => return other,
+                };
                 wire.reason = error.reason.and_then(reason);
                 wire.argument_count = count(error.argument_count);
                 wire.exit_code = error.exit_code.map(|code| Some(number(code.into())));

@@ -374,7 +374,7 @@ impl Inner {
         let pulled = self.auto_pull(cwd, branch).await;
         let failed = match pulled {
             Ok(AutoPull::Refused) => return Ok(None),
-            Ok(AutoPull::Pulled(_) | AutoPull::CheckoutChanged) => {
+            Ok(AutoPull::Pulled | AutoPull::CheckoutChanged) => {
                 match self.after_auto_pull(cwd).await {
                     Ok(()) => return Ok(self.state().folder(cwd).parts()),
                     Err(error) => error,
@@ -401,8 +401,7 @@ impl Inner {
             let _lease = lease;
             workflow.auto_pull(&cwd, &branch).await
         });
-        task.await
-            .unwrap_or(Err(crate::error::VcsError::Cancelled))
+        task.await.unwrap_or(Err(crate::error::VcsError::Cancelled))
     }
 
     async fn after_auto_pull(&self, cwd: &str) -> Result<()> {
@@ -414,11 +413,7 @@ impl Inner {
     }
 
     /// Reads the remote part again, and the local part if it may have moved.
-    async fn refresh_remote(
-        self: &Arc<Self>,
-        cwd: &str,
-        refresh: RemoteRefresh<'_>,
-    ) -> Result<()> {
+    async fn refresh_remote(self: &Arc<Self>, cwd: &str, refresh: RemoteRefresh<'_>) -> Result<()> {
         let _hold = self.hold_remote_read(cwd);
         let _lock = self.remote_locks.lock(cwd).await;
         let RemoteRefresh {
@@ -485,11 +480,12 @@ impl Inner {
         }
         self.state().folder(cwd).set_remote(read.remote);
         let refs = match &refs_before {
-            Some(_) => self
-                .workflow
-                .git
-                .status_refresh_refs(Path::new(cwd))
-                .await?,
+            Some(_) => {
+                self.workflow
+                    .git
+                    .status_refresh_refs(Path::new(cwd))
+                    .await?
+            }
             None => None,
         };
         if refs.is_none() || refs != refs_before {
@@ -599,9 +595,7 @@ impl Inner {
     }
 
     fn publish_branch(&self, cwd: &str, branch: Branch, observation: u64) {
-        self.state()
-            .folder(cwd)
-            .publish_branch(branch, observation);
+        self.state().folder(cwd).publish_branch(branch, observation);
     }
 
     /// Looks at `HEAD` alone where only the branch is followed.
@@ -673,10 +667,10 @@ impl Broadcaster {
 
     /// For the end of a run: the local part, and how far the branch is from its
     /// upstream without a fetch.
-    pub async fn refresh_local_status(&self, cwd: &str) -> Result<Arc<LocalStatus>> {
+    pub async fn refresh_local_status(&self, cwd: &str) -> Result<()> {
         let inner = &self.0;
         let cwd = &real_folder(cwd).await;
-        let local = inner.refresh_local(cwd).await?;
+        inner.refresh_local(cwd).await?;
         let followed = |remote: Option<CachedRemote>| remote.and_then(|remote| remote.value);
         if followed(inner.cached_remote(cwd)).is_some_and(|remote| remote.has_upstream)
             && let Some(now) = inner.workflow.upstream_divergence(cwd).await?
@@ -698,7 +692,7 @@ impl Broadcaster {
                 }));
             }
         }
-        Ok(local)
+        Ok(())
     }
 
     /// For a checkout somebody waits for. Returns once the new branch is

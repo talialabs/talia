@@ -2,6 +2,7 @@
 //! change them (`vcs/` and `git/` of upstream's server).
 
 mod broadcaster;
+mod changes;
 mod error;
 mod feature;
 mod guard;
