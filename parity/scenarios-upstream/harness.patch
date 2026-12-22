@@ -1,0 +1,139 @@
+diff --git a/scripts/scenarios/second-server.ts b/scripts/scenarios/second-server.ts
+index f08cf1fd98..5e590fa5cb 100644
+--- a/scripts/scenarios/second-server.ts
++++ b/scripts/scenarios/second-server.ts
+@@ -12,7 +12,8 @@ import * as Path from "effect/Path";
+ 
+ import { APP_DIR, T3_HOME } from "../e2e.config.ts";
+ import { ScenarioError } from "./shell.ts";
+-import { prepareHome, SCENARIO_MACHINE_ENV, start } from "./start-app.ts";
++import { SCENARIO_MACHINE_ENV, start } from "./start-app.ts";
++import { prepare, serverFromEnvironment } from "../scenarios-talia/server.ts";
+ 
+ export const SECOND_HOME = `${T3_HOME}-second-environment`;
+ 
+@@ -26,13 +27,15 @@ const runSecondServer = Effect.fn("scenario.secondServer")(function* (
+   const node = yield* HostProcess.ExecutablePath;
+   const hostEnvironment = yield* HostProcess.Environment;
+   const port = yield* (yield* NetService.NetService).reserveLoopbackPort();
+-  yield* prepareHome(SECOND_HOME);
++  const under = serverFromEnvironment(hostEnvironment);
++  yield* Effect.promise(() => prepare(SECOND_HOME, APP_DIR));
+   const token = yield* Deferred.make<string>();
+   const server = yield* start({
+     cwd: APP_DIR,
+-    command: node,
++    // The other machine runs the server under test too.
++    command: under.kind === "talia" ? under.binary : node,
+     args: [
+-      "apps/server/src/bin.ts",
++      ...(under.kind === "talia" ? [] : ["apps/server/src/bin.ts"]),
+       "serve",
+       "--host",
+       "127.0.0.1",
+@@ -40,8 +43,7 @@ const runSecondServer = Effect.fn("scenario.secondServer")(function* (
+       String(port),
+       "--base-dir",
+       SECOND_HOME,
+-      "--dev-url",
+-      devUrl,
++      ...(under.kind === "talia" ? [] : ["--dev-url", devUrl]),
+     ],
+     env: {
+       PATH: `${path.join(SECOND_HOME, "bin")}:${hostEnvironment.PATH ?? ""}`,
+diff --git a/scripts/scenarios/t3.ts b/scripts/scenarios/t3.ts
+index 7f8d332586..d43011ca17 100644
+--- a/scripts/scenarios/t3.ts
++++ b/scripts/scenarios/t3.ts
+@@ -36,6 +36,7 @@ import { RpcClient, RpcSerialization } from "effect/rpc";
+ import { Socket } from "effect/socket";
+ 
+ import { APP_DIR, T3_HOME } from "../e2e.config.ts";
++import { freeze, thaw } from "../scenarios-talia/freeze.ts";
+ import { run, ScenarioError } from "./shell.ts";
+ 
+ export interface T3State {
+@@ -230,8 +231,15 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
+     return { threadId } satisfies T3Thread;
+   });
+ 
++  const pairingCredential = Effect.gen(function* () {
++    const { client, headers } = yield* api;
++    return (yield* client.auth.pairingCredential({ headers, payload: {} })).credential;
++  });
++
+   return {
+     cli,
++    pairingCredential: () => runPromise(pairingCredential),
++    runtimeKey: () => runPromise(Effect.map(runtimeState, (state) => state.startedAt)),
+     trackProject: (id: string) => {
+       projects.push(ProjectId.make(id));
+     },
+@@ -262,10 +270,7 @@ const sameSite = { lax: "Lax", strict: "Strict", none: "None" } as const;
+  * Signs in the way the pairing page does and returns the session cookies. Opening the page
+  * instead races its reload after sign-in against the test's next `app.open`.
+  */
+-const signIn = Effect.fn("scenario.signIn")(function* (baseUrl: string) {
+-  const fs = yield* FileSystem.FileSystem;
+-  const path = yield* Path.Path;
+-  const credential = yield* fs.readFileString(path.join(T3_HOME, "browser-dev-token"));
++const signIn = Effect.fn("scenario.signIn")(function* (baseUrl: string, credential: string) {
+   const client = yield* HttpApiClient.make(EnvironmentHttpApi, { baseUrl });
+   // Only the cookies are read: a proof runs this against a base server whose body may differ.
+   const response = yield* client.auth
+@@ -344,9 +349,37 @@ export const rpcClient = Effect.fn("scenario.rpcClient")(function* (home: string
+   return yield* RpcClient.make(WsRpcGroup).pipe(Effect.provideContext(protocol));
+ });
+ 
++/**
++ * Set by the runner when one server serves the built app (talia.e2e.config.ts). Unset, as in
++ * upstream's own run, nothing here changes.
++ */
++const served = process.env.TALIA_SCN_SERVER !== undefined;
++/** One browser session per running server, as one reusable dev token gives upstream. */
++const signedIn = new Map<string, ReadonlyArray<Cookie>>();
++
++const devToken = () =>
++  runPromise(
++    Effect.gen(function* () {
++      const fs = yield* FileSystem.FileSystem;
++      const path = yield* Path.Path;
++      return yield* fs.readFileString(path.join(T3_HOME, "browser-dev-token"));
++    }),
++  );
++
+ export const test = base.extend<{ t3: T3 }>({
+   t3: async ({ app, browser }, use) => {
+-    const { state, cleanup, trackProject } = makeState(T3_HOME);
++    const { state, cleanup, trackProject, pairingCredential, runtimeKey } = makeState(T3_HOME);
++    const screenshot = app.screenshot.bind(app);
++    if (served) {
++      app.screenshot = async (name) => {
++        await freeze(browser);
++        try {
++          return await screenshot(name);
++        } finally {
++          await thaw(browser);
++        }
++      };
++    }
+     await use({
+       ...state,
+       trackProject,
+@@ -358,7 +391,15 @@ export const test = base.extend<{ t3: T3 }>({
+           );
+         }
+         const baseUrl = app.baseUrl ?? "";
+-        await browser.setCookies(await runPromise(signIn(baseUrl)));
++        const key = `${baseUrl}\n${served ? await runtimeKey() : ""}`;
++        const known = served ? signedIn.get(key) : undefined;
++        const cookies =
++          known ??
++          (await runPromise(
++            signIn(baseUrl, served ? await pairingCredential() : await devToken()),
++          ));
++        signedIn.set(key, cookies);
++        await browser.setCookies(cookies);
+         await app.open(
+           typeof target === "string"
+             ? target

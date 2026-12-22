@@ -1,0 +1,41 @@
+# Upstream's scenarios against talia
+
+Upstream has end-to-end scenarios (`scripts/scenarios/*.e2e.ts`): each uses the
+web app as a person does and takes pictures. This runs the web ones with talia
+as the server, and against upstream's server to compare.
+
+```sh
+scripts/heavy parity/scenarios-upstream/setup                      # once, and after moving the pin
+scripts/heavy parity/scenarios-upstream/run --talia <binary> --list parity/scenarios-upstream/ten.txt
+scripts/heavy parity/scenarios-upstream/run --server upstream,talia --talia <binary> replay-turn-streams
+parity/scenarios-upstream/run --talia <binary> --shard 3/20        # what a job of the workflow runs
+```
+
+`--server` is `talia` (default), `upstream`, `upstream-dev` or a list of them.
+`upstream-dev` is upstream's own run, untouched: its dev server and Vite.
+Results go to `~/.cache/talia/scenarios/latest` (`--out`): `results.tsv`, one line
+per scenario and server; `pictures.tsv`; `shots/`; `diff/` with a side by side
+picture (upstream, talia, the difference in red) for each picture above
+`--limit`; `logs/`; and for each failure its trace and the server's log.
+
+A failure on talia that `expected-failures.tsv` does not list makes the run
+exit 1: something that passed no longer does. The list is grouped by cause.
+
+## What differs from upstream's own run
+
+`setup` makes a private copy of the pinned checkout and puts `harness/` and
+`harness.patch` on it. For `upstream` and `talia`:
+
+- one server serves the built web app, instead of the dev server and Vite, so
+  both are drawn by the same bundle and it costs far less;
+- the replay agent is written into the settings (upstream's server writes it
+  itself only beside a dev server);
+- the browser signs in with a pairing code from the server's API, not with the
+  reusable development token;
+- before each picture, times, ids, ports and temporary folders are replaced by a
+  fixed word and animations are stopped;
+- every scenario gets a server and a home of its own.
+
+The environment of a run is built from nothing: a temporary `HOME`, no
+`XDG_RUNTIME_DIR`, no tailscale, no agent CLIs, and a proxy that refuses every
+outgoing request.
