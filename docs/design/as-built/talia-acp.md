@@ -77,8 +77,8 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
   own ways of naming subagents (Claude, Copilot, Devin, Droid, OMP, OpenCode), are
   not read. Talia's ingestion does not unsettle a settled subagent thread whose work
   is resumed.
-- No watch for an agent that has gone silent, no notice of a retry, of a model other
-  than the chosen one, or of an MCP server the agent cannot reach.
+- No watch for an agent that has gone silent (upstream has one for Antigravity) and
+  no row for a retry (upstream's from Mistral Vibe).
 - `terminal/*` is not offered. Prompt suggestions are not asked for. A question that
   opens a web page is declined.
 - MCP over the protocol itself (`mcpCapabilities.acp`): such an agent gets the

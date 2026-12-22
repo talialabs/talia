@@ -1048,3 +1048,52 @@ async fn a_subagent_is_heard_in_its_own_thread() {
         "{items:?}"
     );
 }
+
+#[tokio::test]
+async fn a_server_the_agent_cannot_reach_is_said_to_be_left_out_once() {
+    let mcp = McpSessions::default();
+    let remote = json!({"type": "http", "url": "https://mcp.example.com/mcp"});
+    mcp.set(McpSession {
+        thread_id: serde_json::from_value(json!("thread-1")).unwrap(),
+        instance_id: serde_json::from_value(json!("plain")).unwrap(),
+        credential_id: "credential-1".to_owned(),
+        endpoint: "http://127.0.0.1:4321/mcp".to_owned(),
+        authorization: Secret::new("Bearer for-this-test"),
+        capabilities: Default::default(),
+        subagent: false,
+        tools: McpTools {
+            servers: vec![McpServer {
+                name: "remote".to_owned(),
+                transport: serde_json::from_value(remote).unwrap(),
+            }],
+            ..McpTools::default()
+        },
+        project: None,
+        missing_tools: Default::default(),
+    });
+    let agent = greeting(false);
+    let input = open_input("full-access", None);
+    let mut session = Session::open_with(&agent, Plain::default(), input, Arc::new(mcp))
+        .await
+        .unwrap();
+    let mut said = Vec::new();
+    for text in ["go", "go on"] {
+        let turn = session.next_turn(text);
+        let prompt = session.start(turn).await;
+        agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+        loop {
+            match session.event().await {
+                AdapterEvent::TurnItemUpdated { item, .. } => {
+                    let item = serde_json::to_value(&item).unwrap();
+                    if item["type"] == "system_notice" {
+                        said.push((item["level"].clone(), item["title"].clone()));
+                    }
+                }
+                AdapterEvent::TurnTerminal { .. } => break,
+                _ => {}
+            }
+        }
+    }
+    let title = json!("MCP servers skipped: remote");
+    assert_eq!(said, [(json!("warning"), title)]);
+}
