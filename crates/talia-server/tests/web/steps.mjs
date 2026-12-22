@@ -1,6 +1,7 @@
 // What a person does in the web app, step by step.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
@@ -2845,6 +2846,51 @@ async function loggedWarning(walk) {
   }
 }
 
+/** A collector named in the environment gets all three signals, and the settings say where they go. */
+async function telemetryExport(walk) {
+  const { page, origin, settle, shoot, sandbox } = walk;
+  const got = new Map();
+  const collector = createHttpServer((request, response) => {
+    const chunks = [];
+    request.on("data", (chunk) => chunks.push(chunk));
+    request.on("end", () => {
+      got.set(request.url, (got.get(request.url) ?? "") + Buffer.concat(chunks).toString());
+      response.writeHead(200).end();
+    });
+  });
+  await new Promise((resolve) => collector.listen(0, "127.0.0.1", resolve));
+  const address = `http://127.0.0.1:${collector.address().port}`;
+  const set = {
+    OTEL_EXPORTER_OTLP_ENDPOINT: address,
+    OTEL_EXPORTER_OTLP_PROTOCOL: "http/json",
+    T3CODE_OTLP_EXPORT_INTERVAL_MS: "500",
+  };
+  Object.assign(sandbox.env, set);
+  try {
+    await walk.restart();
+    // The form is for one environment, which the address names.
+    const { environmentId } = await (await fetch(`${origin}/.well-known/t3/environment`)).json();
+    await page.goto(`${origin}/settings/diagnostics?machine=${environmentId}`);
+    const running = page.getByText(`Running: ${address}/v1/traces`);
+    await running.waitFor({ timeout: 30_000 });
+    await running.scrollIntoViewIfNeeded();
+    await settle(500, 1_000);
+    await shoot("telemetry-export");
+    const sent = (signal, text) => got.get(`/v1/${signal}`)?.includes(text);
+    await waitUntil(
+      () => sent("traces", "ws.rpc.") && sent("metrics", "t3_rpc_requests_total") && sent("logs", "ready on"),
+      "the collector has all three signals",
+      30_000,
+    );
+  } finally {
+    for (const name of Object.keys(set)) delete sandbox.env[name];
+    await walk.restart();
+    await page.goto(origin);
+    collector.closeAllConnections();
+    collector.close();
+  }
+}
+
 /** What a phone shows one after the other: a changed file, the threads, the settings. */
 async function smallWindow(walk) {
   const { page, settle, shoot } = walk;
@@ -4625,6 +4671,95 @@ async function linkMachine(walk) {
   await closeSettings(walk);
 }
 
+/**
+ * An agent from outside signs in: it registers and opens the sign-in page, a
+ * person approves it there, and its token calls a tool. The settings list it
+ * and shut it out.
+ */
+async function agentSignIn(walk) {
+  const { page, origin, settle, shoot, sandbox } = walk;
+  // Where the agent waits for the answer. Nothing listens: the page is answered here.
+  const redirect = "http://localhost:3118/callback";
+  let answered;
+  await page.route("http://localhost:3118/**", (route) => {
+    answered = new URL(route.request().url());
+    return route.fulfill({ contentType: "text/plain", body: "Signed in." });
+  });
+  const registered = await fetch(`${origin}/oauth/mcp/register`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ client_name: "Walk agent", redirect_uris: [redirect] }),
+  });
+  assert.equal(registered.status, 201);
+  const { client_id } = await registered.json();
+  const verifier = "walk".repeat(12);
+  const query = new URLSearchParams({
+    response_type: "code",
+    client_id,
+    redirect_uri: redirect,
+    code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+    code_challenge_method: "S256",
+    state: "walk-state",
+    resource: `${origin}/mcp`,
+  });
+  await page.goto(`${origin}/oauth/mcp/authorize?${query}`);
+  await page.getByRole("heading", { name: "Connect Walk agent" }).waitFor();
+  await page.getByRole("radio", { name: /^Auto(?!-)/ }).click();
+  await settle();
+  await shoot("agent-sign-in");
+  await page.getByRole("button", { name: "Approve Auto", exact: true }).click();
+  await page.getByText("Signed in.").waitFor();
+  assert.equal(answered.searchParams.get("state"), "walk-state");
+  const exchanged = await fetch(`${origin}/oauth/mcp/token`, {
+    method: "POST",
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      code: answered.searchParams.get("code"),
+      redirect_uri: redirect,
+      client_id,
+      code_verifier: verifier,
+    }),
+  });
+  const token = await exchanged.json();
+  assert.equal(token.scope, "orchestration:read orchestration:operate", JSON.stringify(token));
+
+  let session;
+  const call = (method, params) =>
+    fetch(`${origin}/mcp`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token.access_token}`,
+        accept: "application/json, text/event-stream",
+        "content-type": "application/json",
+        ...(session && { "mcp-session-id": session }),
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+    });
+  const clientInfo = { name: "walk", version: "1" };
+  const hello = await call("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo });
+  assert.equal(hello.status, 200);
+  session = hello.headers.get("mcp-session-id");
+  await hello.text();
+  const listed = await call("tools/call", { name: "t3_project_list", arguments: {} });
+  const said = await listed.text();
+  assert.ok(said.includes(basename(sandbox.project)) && !said.includes('"isError":true'), said);
+
+  await page.unroute("http://localhost:3118/**");
+  await page.goto(origin);
+  await openSettings(walk, "Sharing & access");
+  await page.getByText("Authorized clients", { exact: true }).click();
+  const row = page.getByRole("heading", { name: "Walk agent", exact: true });
+  await row.waitFor();
+  await row.scrollIntoViewIfNeeded();
+  await settle();
+  await shoot("agent-signed-in");
+  // The row is the nearest block around the name that has a button to end it.
+  await row.locator('xpath=ancestor::div[.//button[normalize-space()="Revoke"]][1]').getByRole("button", { name: "Revoke" }).click();
+  await row.waitFor({ state: "detached" });
+  assert.equal((await call("tools/list", {})).status, 401);
+  await closeSettings(walk);
+}
+
 /** A checkout of one repository in a folder of its own, the same wherever it is made. */
 function sharedCheckout({ dir, env }) {
   const folder = join(dir, "shared");
@@ -4960,6 +5095,7 @@ const IMPORTED = [
   { name: "a new thread in a worktree of the imported home", run: worktree, needs: ["an old long thread"] },
   { name: "undo with files in a worktree of its own", run: undo, needs: ["an old long thread"] },
   { name: "a warning of the server on the diagnostics page", run: loggedWarning, needs: ["add a project"], ours: true },
+  { name: "telemetry sent to a collector", run: telemetryExport, needs: ["add a project"], ours: true },
   { name: "the warning that memory runs short", run: memoryWarning, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["an old long thread"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["an old long thread"] },
@@ -6105,6 +6241,7 @@ const STEPS = [
   { name: "a message found by its words", run: find, needs: ["add a project"] },
   { name: "a server in a terminal, and the diagnostics page", run: diagnostics, needs: ["add a project"], ours: true },
   { name: "a warning of the server on the diagnostics page", run: loggedWarning, needs: ["add a project"], ours: true },
+  { name: "telemetry sent to a collector", run: telemetryExport, needs: ["add a project"], ours: true },
   { name: "the warning that memory runs short", run: memoryWarning, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
@@ -6115,6 +6252,7 @@ const STEPS = [
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "a watched pull request", run: watchedPullRequest, needs: ["add a project"] },
   { name: "a subagent stopped", run: stoppedSubagent, needs: ["add a project"] },
+  { name: "an agent from outside signed in", run: agentSignIn, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
   // Upstream's server runs from its sources, which hold no built web app for a second page.
   { name: "a machine that other devices reach", run: otherDevices, ours: true },
