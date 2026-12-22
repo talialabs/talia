@@ -2,6 +2,7 @@ mod feature;
 mod history;
 mod manager;
 mod metadata;
+mod oracle;
 mod output;
 mod pty;
 mod settle;

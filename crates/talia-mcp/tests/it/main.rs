@@ -3,6 +3,7 @@
 
 mod arguments;
 mod credentials;
+mod html;
 mod listings;
 mod support;
 mod tools;

@@ -2356,6 +2356,7 @@ dependencies = [
  "base64",
  "indexmap",
  "regex",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",
@@ -2522,6 +2523,7 @@ dependencies = [
  "serde",
  "serde_json",
  "talia-app",
+ "talia-cmd-fork",
  "talia-cmd-message",
  "talia-contracts",
  "talia-engine",
@@ -2611,6 +2613,7 @@ dependencies = [
  "talia-log",
  "talia-model",
  "talia-prims",
+ "talia-rules",
  "talia-store",
  "tempfile",
  "thiserror 2.0.21",
@@ -2636,6 +2639,7 @@ dependencies = [
  "talia-git",
  "talia-kernel",
  "talia-prims",
+ "talia-store",
  "tempfile",
  "tokio",
  "tokio-util",
@@ -2803,6 +2807,8 @@ dependencies = [
  "base64",
  "futures-util",
  "indexmap",
+ "regress",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",
@@ -3071,6 +3077,16 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+]
+
+[[package]]
+name = "talia-schedules"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "talia-contracts",
+ "talia-contracts-rpc",
+ "talia-prims",
 ]
 
 [[package]]
