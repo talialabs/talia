@@ -51,7 +51,7 @@ async fn an_existing_database_is_copied_before_it_is_migrated() {
 
     let told = upgrade(&directory, HEAD - 2).await;
     let first = format!("statev2.sqlite.before-{}", HEAD - 2);
-    assert_eq!(copies(&directory), [first.clone()]);
+    assert_eq!(copies(&directory), std::slice::from_ref(&first));
     assert_eq!(latest(&directory, &first), HEAD - 3);
     assert_eq!(latest(&directory, "statev2.sqlite"), HEAD - 2);
     assert!(told[0].contains(&first), "{told:?}");
