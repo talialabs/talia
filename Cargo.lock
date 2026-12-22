@@ -4023,6 +4023,7 @@ dependencies = [
  "rusty_mp3",
  "serde",
  "serde_json",
+ "sha2",
  "talia-app",
  "talia-auth",
  "talia-contracts",

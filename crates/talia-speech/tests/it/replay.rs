@@ -46,15 +46,8 @@ fn here(value: &mut Value) {
     }
 }
 
-/// Upstream's steps that need a provider, which `cloud` has, or a sign-in.
-const LATER: [&str; 6] = [
-    "synthesis openrouter",
-    "dictation catalog",
-    "sign in bad callback",
-    "sign in status unknown",
-    "sign in code unknown",
-    "sign in callback without a sign in",
-];
+/// Upstream's steps that need a provider, which `cloud` has.
+const LATER: [&str; 2] = ["synthesis openrouter", "dictation catalog"];
 
 #[tokio::test]
 async fn answers_as_upstream_where_nothing_is_installed() -> anyhow::Result<()> {

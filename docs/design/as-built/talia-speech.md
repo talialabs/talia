@@ -18,6 +18,10 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
 - Reading aloud through xAI, OpenRouter or ElevenLabs (`cloud/synthesize.rs`, `streams.rs`,
   `words.rs`): the text in pieces, one stream of MP3 that the player can read again from a time,
   and ElevenLabs' word times. PCM is encoded here (`mp3.rs`, `rusty_mp3`).
+- Signing in to OpenRouter (`cloud/sign_in.rs`, `http/sign_in.rs`): OAuth with PKCE, by the
+  callback or a pasted code; the key is saved as a typed one is. The callback has no session: the
+  unguessable `state` of a started sign-in, used once, lets it in. Its page (`sign_in.html`) and
+  the key's label keep upstream's "T3 Code".
 - `tests/upstream/record.sh` records what upstream's server answers (with no network and a fake
   provider) into `expected.json`; `tests/it/replay.rs` sends the same requests here.
 
@@ -31,8 +35,8 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
 - Word times for xAI and OpenRouter: upstream finds them with a local speech model. Those
   readings carry the loudness (PCM) and no words, as upstream's do without that model.
 - A key that names a secret in a vault is not read (`unreadable-key`).
-- `POST /api/voice/synthesis/math`, `POST /api/voice/synthesis/local/models/link`, the OpenRouter
-  sign-in, the local model store's downloads.
+- `POST /api/voice/synthesis/math`, `POST /api/voice/synthesis/local/models/link`, the local
+  model store's downloads.
 
 ## What surprised
 
