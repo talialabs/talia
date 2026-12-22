@@ -502,7 +502,11 @@ impl Main {
     }
 
     /// [`Main::show`] before there is a window.
-    pub fn show_at_once(&mut self, view: View) {
+    pub fn show_at_once(&mut self, mut view: View) {
+        // The catalog is the configuration's, not the client's.
+        if view.catalog.providers.is_empty() {
+            view.catalog = Arc::clone(&self.view.catalog);
+        }
         self.view = view;
         self.forget_started();
         self.launch_again();

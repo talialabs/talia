@@ -1,6 +1,7 @@
 //! Settings, limits, accounts and the servers this app knows: the state, and what changes it.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_native_client::limits::{self, Account, Card, Low, Reading};
@@ -168,6 +169,7 @@ impl Main {
             Ok(settings) => {
                 if main.settings.config.saved(settings) {
                     main.settings.reread();
+                    main.aim_drafts();
                 }
             }
             Err(refusal) => main.settings.problem = Some(refusal.text),
@@ -193,8 +195,16 @@ impl Main {
 
     /// Takes one item of the configuration's stream. Scenes and tests give their own.
     pub fn configured(&mut self, event: &Value) {
+        let settings = self.settings.config.settings().clone();
         if self.settings.config.apply(event) {
             self.settings.reread();
+            // The made-up configurations of scenes may have no providers; a server's always has.
+            if self.settings.config.value()["providers"].is_array() {
+                self.view.catalog = Arc::new(self.settings.config.catalog());
+            }
+            if *self.settings.config.settings() != settings {
+                self.aim_drafts();
+            }
             self.sync_sign_in();
         }
     }

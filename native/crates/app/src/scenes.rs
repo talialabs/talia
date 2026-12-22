@@ -444,7 +444,7 @@ fn new_thread(app: &mut App, dark: bool) {
     main.view.shell = Arc::new(shell);
     main.new_thread();
     let config = serde_json::json!({"settings": {"defaultThreadEnvMode": "worktree"}});
-    answer_call(main, "server.getConfig", config);
+    main.set_config(&config);
     let refs = serde_json::json!({"isRepo": true, "refs": [
         {"name": "feat/fog-signal", "current": true},
         {"name": "main", "isDefault": true},
