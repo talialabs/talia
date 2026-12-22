@@ -2,8 +2,8 @@
 //! agent daemon are started there over `ssh`, and reached through ports `ssh`
 //! forwards to this machine's loopback.
 
-use std::io;
 use std::future::Future;
+use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -791,6 +791,16 @@ mod tests {
         let upstream: Vec<String> =
             serde_json::from_value(expected["connect"]["calls"][3]["args"].clone())?;
         assert_eq!(told, upstream);
+
+        // A caller's output limit and cancel hold over `ssh` too.
+        let short = RunOptions {
+            max_output_bytes: 8,
+            ..RunOptions::default()
+        };
+        assert_ne!(host.0.run("adb", &[], short).await.code, 0);
+        let cancelled = RunOptions::default();
+        cancelled.cancel.cancel();
+        assert_ne!(host.0.run("adb", &[], cancelled).await.code, 0);
         Ok(())
     }
 }

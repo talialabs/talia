@@ -56,6 +56,10 @@ processes and writes tokens on the other machine, below its `~/.t3/device`), `ss
 - A host is this machine when its address can be bound to here, not by listing interfaces
   (an IPv6 link-local address is therefore not recognised).
 - A failed command's output also has `hubToken` cut out.
+- Stopping the server, or dropping a host, gives up the connect or install in progress, and a
+  stop of the helpers is given 30 s in all. Upstream interrupts its reconnect but waits for a
+  call's; here an agent's tool call is not ended by the server stopping (`talia-mcp`), so it
+  could hold the stop for as long as an install.
 - A hub that exited is 503, and one that takes more than 300 s to start an answer is 500.
 - Not changed from upstream: a WebRTC view goes straight from the browser to the hub once its
   offer is answered, so revoking the session does not end a view already set up; and a `dpop`

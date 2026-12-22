@@ -53,8 +53,10 @@ case "$last" in
     case "$script" in
       *'const mode = "probe"'*) mode=probe ;;
       *'const mode = "start"'*) mode=start ;;
+      *'const mode = "stop"'*) mode=stop ;;
       *) mode=other ;;
     esac
+    echo "$mode" >> "$here/modes"
     if [ -f "$here/$mode.hang" ]; then
       printf '%s' "$$" > "$here/$mode.pid"
       exec /bin/sleep 60
@@ -483,16 +485,12 @@ async fn a_stop_does_not_wait_for_a_reconnect() -> anyhow::Result<()> {
     let reconnect = world.program("start.pid").await?;
     world.take_calls();
 
-    talia_kernel::SettingsWriter::update(
-        &*world.settings,
-        json!({ "enableDeviceSupport": false }),
-    )
-    .await
-    .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    talia_kernel::SettingsWriter::update(&*world.settings, json!({ "enableDeviceSupport": false }))
+        .await
+        .map_err(|error| anyhow::anyhow!("{error:?}"))?;
     until(|| gone(reconnect)).await?;
-    // The `stop` command, which is neither a probe nor a start.
-    let log = world.dir.path().join("ssh.log");
-    until(|| fs::read_to_string(&log).is_ok_and(|log| log.contains("exec node'"))).await?;
+    let modes = world.dir.path().join("modes");
+    until(|| fs::read_to_string(&modes).is_ok_and(|modes| modes.ends_with("stop\n"))).await?;
     stop.cancel();
     Ok(())
 }
