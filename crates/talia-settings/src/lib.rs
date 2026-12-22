@@ -11,6 +11,7 @@ mod error;
 mod file;
 mod instances;
 mod keybindings;
+mod mcp;
 mod migrate;
 mod patch;
 mod schema;
