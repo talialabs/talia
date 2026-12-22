@@ -9,7 +9,7 @@ mod replay;
 mod subscribe;
 
 use serde::Serialize;
-use talia_app::{Feature, Registry};
+use talia_app::{ConfigParts, Feature, FixedConfig, Registry};
 use talia_kernel::EventSink;
 use talia_model::Event;
 use talia_store::Store;
@@ -69,5 +69,9 @@ impl Feature for ThreadStreamFeature {
             sink: app.needs::<dyn EventSink>(),
         };
         app.stream("orchestration.subscribeThread", handler);
+        let config = FixedConfig::flags(&["threadResumeCompletionMarker"]);
+        app.slot::<ConfigParts>()
+            .0
+            .push(std::sync::Arc::new(config));
     }
 }

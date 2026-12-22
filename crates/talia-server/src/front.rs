@@ -7,7 +7,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::{Request, State};
 use axum::handler::Handler;
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderValue, StatusCode, Version, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, any_service};
 use serde::Serialize;
@@ -55,7 +55,26 @@ pub fn service(stage: watch::Receiver<Stage>) -> Router {
     Router::new().fallback(answer).with_state(stage)
 }
 
-async fn answer(State(mut stage): State<watch::Receiver<Stage>>, request: Request) -> Response {
+/// As Node's server, which keeps an idle connection for upstream's 95 seconds.
+/// Ours stays open longer, so a client that trusts this never writes into a
+/// closed one.
+async fn answer(stage: State<watch::Receiver<Stage>>, request: Request) -> Response {
+    let closes = request.version() != Version::HTTP_11
+        || request
+            .headers()
+            .get(header::CONNECTION)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.eq_ignore_ascii_case("close"));
+    let mut response = answer_now(stage, request).await;
+    let headers = response.headers_mut();
+    if !closes && !headers.contains_key(header::CONNECTION) {
+        headers.insert(header::CONNECTION, HeaderValue::from_static("keep-alive"));
+        headers.insert("keep-alive", HeaderValue::from_static("timeout=95"));
+    }
+    response
+}
+
+async fn answer_now(State(mut stage): State<watch::Receiver<Stage>>, request: Request) -> Response {
     loop {
         let now = stage.borrow_and_update().clone();
         match now {
@@ -130,11 +149,11 @@ pub fn routes(app: &mut App, socket: MethodRouter) -> MethodRouter {
     for route in std::mem::take(&mut app.http) {
         router = router.route(&route.path, route.handler);
     }
-    // Upstream's router knows no 405. Its CORS answers `OPTIONS` before that;
-    // the fallback, which is the web feature's, does so itself.
+    // Upstream's router knows no 405. Its CORS answers `OPTIONS` before that.
+    // The fallback, the web feature's, has CORS and compression itself.
     router = router
         .method_not_allowed_fallback(|| async { StatusCode::NOT_FOUND })
-        .layer(axum::middleware::from_fn(talia_web::cors));
+        .layer(axum::middleware::from_fn(talia_web::around_routes));
     if let Some(fallback) = app.fallback.take() {
         router = router.fallback_service(fallback);
     }
@@ -161,7 +180,6 @@ pub type StageSender = Arc<watch::Sender<Stage>>;
 #[cfg(test)]
 mod tests {
     use axum::body::{Body, to_bytes};
-    use axum::http::HeaderValue;
 
     use super::*;
 
