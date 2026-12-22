@@ -2,7 +2,7 @@
 //! (`acpRegistryPromptFailure`, `registerMistralVibeAcpExtensions`).
 
 use serde_json::Value;
-use talia_acp::error::AcpError;
+use talia_acp::error::{AcpError, INTERNAL_ERROR};
 use talia_contracts::OrchestrationV2ProviderFailureClass as FailureClass;
 use talia_model::ProviderFailure;
 use talia_provider::failure::{FailureInput, provider_failure};
@@ -27,6 +27,29 @@ pub(crate) fn refused(instance: &Instance, error: &AcpError) -> Option<ProviderF
         }),
         ..FailureInput::default()
     }))
+}
+
+/// Copilot keeps failing every prompt with these until its process is replaced
+/// (`isCopilotLostSessionError`). Older ones give the cause in the data, the
+/// later in the message.
+pub(crate) fn lost_session(error: &AcpError) -> bool {
+    const MARKERS: [&str; 2] = [
+        "session event delivery failed: session not found: ",
+        "session lock unavailable during is_session_generation_current: acquisition timed out",
+    ];
+    let AcpError::Request {
+        code: INTERNAL_ERROR,
+        message,
+        data,
+    } = error
+    else {
+        return false;
+    };
+    let details = data.as_ref().and_then(|data| data["details"].as_str());
+    [Some(message.as_str()), details]
+        .into_iter()
+        .flatten()
+        .any(|text| MARKERS.iter().any(|marker| text.contains(marker)))
 }
 
 /// Mistral Vibe's notice that it waits and asks again: the session, and why.
@@ -81,6 +104,24 @@ mod tests {
         let shown = refused(&other, &limit).unwrap();
         assert_eq!(shown.class, FailureClass::ProviderError);
         assert!(refused(&vibe(), &AcpError::Ended).is_none());
+    }
+
+    #[test]
+    fn a_lost_session_of_copilot_is_known_by_what_it_says() {
+        let lost = "session event delivery failed: session not found: abc";
+        assert!(lost_session(&AcpError::request(INTERNAL_ERROR, lost)));
+        let in_data = AcpError::Request {
+            code: INTERNAL_ERROR,
+            message: "Internal error".to_owned(),
+            data: Some(json!({"details": lost})),
+        };
+        assert!(lost_session(&in_data));
+        assert!(!lost_session(&AcpError::request(-32000, lost)));
+        assert!(!lost_session(&AcpError::request(
+            INTERNAL_ERROR,
+            "Rate limit."
+        )));
+        assert!(!lost_session(&AcpError::Ended));
     }
 
     #[test]

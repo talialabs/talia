@@ -976,6 +976,7 @@ impl Shared {
                 state.with_turn(out, now, |_, turn, emit| {
                     turn.end_tools(emit, "failed", answered)
                 });
+                state.restart |= self.adapter.flavor.restarts_after(error);
             }
             let said = self.adapter.flavor.prompt_failure(error);
             let failure = said.unwrap_or_else(|| self.failure(error));

@@ -617,16 +617,28 @@ impl Runtime {
 
     /// Sets a config option unless it has the value already.
     pub async fn set_config_option(&self, id: &str, value: &Value) -> Result<(), AcpError> {
-        self.set_option(id, value, true).await
+        self.set_option(id, value, true, false).await
+    }
+
+    /// [`Self::set_config_option`] for an agent whose session does not say
+    /// which value it really uses (`resendCurrentValue`).
+    pub async fn resend_config_option(&self, id: &str, value: &Value) -> Result<(), AcpError> {
+        self.set_option(id, value, true, true).await
     }
 
     /// [`Self::set_config_option`] for an agent that takes a value it does not
     /// list, or an option it has not offered yet (`allowUnlistedValue`).
     pub async fn set_unlisted_option(&self, id: &str, value: &Value) -> Result<(), AcpError> {
-        self.set_option(id, value, false).await
+        self.set_option(id, value, false, false).await
     }
 
-    async fn set_option(&self, id: &str, value: &Value, listed: bool) -> Result<(), AcpError> {
+    async fn set_option(
+        &self,
+        id: &str,
+        value: &Value,
+        listed: bool,
+        resend: bool,
+    ) -> Result<(), AcpError> {
         let (session, revision) = {
             let settings = self.settings();
             let option = settings
@@ -634,7 +646,7 @@ impl Runtime {
                 .iter()
                 .find(|option| trimmed(option.get("id")) == Some(id));
             if let Some(option) = option {
-                if option.get("currentValue") == Some(value) {
+                if !resend && option.get("currentValue") == Some(value) {
                     return Ok(());
                 }
                 if let (true, Some(wanted), true) =

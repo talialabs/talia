@@ -15,6 +15,7 @@ mod failures;
 pub mod feature;
 pub mod fetch;
 pub mod flavor;
+pub mod forms;
 pub mod index;
 pub mod installed;
 pub mod launch;

@@ -402,6 +402,11 @@ pub trait Flavor: Send + Sync {
     fn prompt_failure(&self, _error: &AcpError) -> Option<ProviderFailure> {
         None
     }
+    /// Whether a prompt failed so that only a new process can take the next
+    /// one (`restartRuntimeAfterPromptError`).
+    fn restarts_after(&self, _error: &AcpError) -> bool {
+        false
+    }
     /// Names of the MCP servers the agent loads from its own configuration,
     /// which a session is therefore not given.
     async fn loaded_mcp_servers(&self) -> BTreeSet<String> {
