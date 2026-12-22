@@ -18,6 +18,7 @@ export default {
     await t.connect();
     await t.settle(3000);
     const states = await t.subscribe("sign-in states", "provider.auth.subscribe", { instanceId });
+    await states.waitFor(() => true, "the state before");
     const reached = async (phase, count) => {
       const times = () =>
         states.items.filter((state, at) => state.phase === phase && states.items[at - 1]?.phase !== phase).length;
