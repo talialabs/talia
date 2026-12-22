@@ -13,7 +13,8 @@ use serde_json::Value;
 use talia_app::ClientSession;
 pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
 use talia_contracts::{
-    OrchestrationV2CommandMessageDispatch, OrchestrationV2RemoteTaskChild, Project,
+    OrchestrationV2CommandMessageDispatch, OrchestrationV2RemoteTaskChild,
+    OrchestrationV2ThreadHistoryOrigin, Project,
 };
 use talia_model::*;
 use talia_provider::{
@@ -89,6 +90,34 @@ pub struct Dispatched {
     pub replayed: bool,
 }
 
+/// Copies the history of a thread's native session into it
+/// (`importNativeHistory`). The thread is bound to that session already, as a
+/// launch with an imported native thread leaves it. `talia-projects`; asked by
+/// the ACP registry's session import.
+#[async_trait]
+pub trait NativeHistory: Send + Sync {
+    /// How many messages were copied. None once the thread has its history or
+    /// has run a turn ([`native_history_pending`]), so a call after a failed
+    /// read repairs the thread and any later one does nothing. The session is
+    /// opened in the thread's worktree, or else in `workspace_root`.
+    async fn import_native_history(
+        &self,
+        thread_id: &ThreadId,
+        workspace_root: &str,
+    ) -> Result<usize, Cause>;
+}
+
+/// Whether a thread bound to a native session still lacks its history
+/// (`isNativeHistoryPending`): not once a turn has run, the session then
+/// holding that turn too.
+#[must_use]
+pub fn native_history_pending(
+    origin: Option<OrchestrationV2ThreadHistoryOrigin>,
+    has_run: bool,
+) -> bool {
+    origin != Some(OrchestrationV2ThreadHistoryOrigin::V1Import) && !has_run
+}
+
 /// Holds back clients' commands until startup has repaired what the last
 /// process left behind, and refuses them once the server stops
 /// (`makeCommandGate`, `serverRuntimeStartup.ts:107-151`). Server code that
@@ -144,6 +173,23 @@ pub trait SettingsWriter: Send + Sync {
 pub trait HostMachine: Send + Sync {
     /// `None` where it cannot be read.
     async fn machine(&self) -> Option<Value>;
+}
+
+/// Where a sign-in with a code keeps what it was given:
+/// `sourceControlHosts.<kind>.signIns[host]`, a secret, which
+/// [`SettingsReader::current`] gives filled in. `talia-settings`.
+#[async_trait]
+pub trait SignInStore: Send + Sync {
+    /// Saves `session`, or forgets the saved one with `None`. With `replacing`,
+    /// only while that is still the saved one. Answers with what is saved
+    /// afterwards.
+    async fn save_sign_in(
+        &self,
+        kind: &str,
+        host: &str,
+        session: Option<String>,
+        replacing: Option<String>,
+    ) -> Result<Option<String>, Cause>;
 }
 
 /// What this server's data has in common with another server that it was
@@ -633,6 +679,11 @@ pub trait WorktreeLaunches: Send + Sync {
     /// True only when the project's folder is known not to be a git repository
     /// (`isNonGitProject`).
     async fn is_plain_folder(&self, project_id: &ProjectId) -> bool;
+    /// Whether a worktree of the project is a task folder with repositories of
+    /// its own (`taskFolders.plan`), which a plain folder can have too.
+    async fn has_task_folder(&self, _project_id: &ProjectId) -> bool {
+        false
+    }
     /// Refuses a base or a branch that cannot work before the thread exists
     /// (`checkWorktreeBase`).
     async fn check(
@@ -689,8 +740,12 @@ pub struct WantedWorktree {
     /// `None` for a temporary name.
     pub branch: Option<String>,
     pub start_from_origin: bool,
-    /// Further repositories to check out beside the project's.
-    pub repositories: Vec<String>,
+    /// The repositories to check out beside the project's; `None` takes the
+    /// default ones.
+    pub repositories: Option<Vec<String>>,
+    /// The chosen ones were picked for an agent that could not name them, so a
+    /// found one that fails is left out.
+    pub discovered_optional: bool,
     /// When the launch began to look for the base the client did not name.
     pub project_check_started_at: Option<Timestamp>,
     /// The thread of the agent that asked for it, if one did. The project's own
@@ -2220,6 +2275,16 @@ pub trait SourceControlModel: Send + Sync {
     async fn ask(&self, question: ModelQuestion) -> Result<serde_json::Value, String>;
 }
 
+/// Upstream's `textGeneration.generateTranscriptionPostProcessing`, with the
+/// model chosen for cleaning up dictation. `talia-launch`; always `wants`.
+#[async_trait]
+pub trait TranscriptCleanup: Send + Sync {
+    /// The transcript the model makes of `prompt`, asked in the folder `cwd`.
+    /// The error is upstream's `TextGenerationError.detail`. Dropping the
+    /// future stops the model.
+    async fn clean(&self, cwd: String, prompt: String) -> Result<String, String>;
+}
+
 /// Where a branch's commits are published, as a pull request of it names them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PublishedHead {
@@ -2504,6 +2569,30 @@ pub trait RepositoryCloner: Send + Sync {
         progress: tokio::sync::mpsc::UnboundedSender<CloneProgress>,
         cancel: tokio_util::sync::CancellationToken,
     ) -> Result<(), String>;
+
+    /// `sourceControl.cloneRepository` with that call's payload, answered as
+    /// there.
+    async fn clone_repository(
+        &self,
+        _input: &serde_json::Value,
+    ) -> Result<serde_json::Value, serde_json::Value> {
+        Err(serde_json::json!({ "detail": "Repositories cannot be cloned here." }))
+    }
+}
+
+/// Projects as the agents' tools read and change them (`toolkits/project`).
+/// `talia-projects`.
+#[async_trait]
+pub trait ProjectActions: Send + Sync {
+    /// `None` for a project that does not exist or was deleted.
+    async fn read(&self, project_id: &ProjectId) -> Result<Option<Project>, Cause>;
+    /// A command of `projects.mutate`, answered with the project as it is
+    /// then. The error is what the agent is told (`projectFailure`), `None`
+    /// where it hears only that it did not work.
+    async fn mutate(&self, command: serde_json::Value) -> Result<Project, Option<String>>;
+    /// `createNamedProject`: the project, and why its first commit failed. The
+    /// error is what the agent is told.
+    async fn create_named(&self, title: &str) -> Result<(Project, Option<String>), String>;
 }
 
 /// The repositories being cloned (`ProjectCloneTracker.get`).

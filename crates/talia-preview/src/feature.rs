@@ -1,6 +1,7 @@
 //! What this crate adds to the server.
 
 use std::ffi::OsString;
+use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;
@@ -10,12 +11,16 @@ use axum::routing::get;
 use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerOptions};
 use talia_auth::SessionCheck;
 use talia_kernel::{EffectError, EffectHandler, Env, OrchestrationRegistry as _, PendingEffect};
+use talia_mcp::ToolError;
 use talia_prims::{Clock, UuidSource};
+use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 
 use crate::browser::{Config, ServerBrowser};
+use crate::chrome::install::{Archives, Online};
 use crate::sessions::Sessions;
-use crate::{chrome, rpc, stream};
+use crate::tools::broker::Broker;
+use crate::{chrome, rpc, stream, tools};
 
 const STREAM: &str = "/api/preview-stream/ws";
 
@@ -27,6 +32,26 @@ pub(crate) struct Services {
     pub uuids: Arc<dyn UuidSource>,
     /// Cancelled when the server stops.
     pub stopping: CancellationToken,
+    /// Takes agents' calls to the browser.
+    pub broker: Broker,
+    state_dir: PathBuf,
+    environment_id: OnceCell<String>,
+}
+
+impl Services {
+    /// The id of this server's environment, read once.
+    pub async fn environment_id(&self) -> Result<String, ToolError> {
+        let read = self.environment_id.get_or_try_init(|| async {
+            let (folder, uuids) = (self.state_dir.clone(), Arc::clone(&self.uuids));
+            let read = move || talia_auth::environment_id(&folder, uuids.as_ref());
+            let internal = |error: String| ToolError::Internal(error);
+            tokio::task::spawn_blocking(read)
+                .await
+                .map_err(|error| internal(error.to_string()))?
+                .map_err(|error| internal(error.to_string()))
+        });
+        read.await.cloned()
+    }
 }
 
 /// Made at its first use: features get their services only after all have
@@ -42,6 +67,7 @@ impl Shared {
 
 struct Needs {
     environment: Vec<(OsString, OsString)>,
+    archives: Arc<dyn Archives>,
     options: Need<ServerOptions>,
     env: Need<Env>,
     auth: Need<dyn SessionCheck>,
@@ -65,6 +91,12 @@ impl Needs {
             Arc::clone(&sessions),
             Arc::clone(&env.clock),
             Arc::clone(&env.uuids),
+            self.archives,
+        );
+        let broker = Broker::new(
+            Arc::clone(&browser) as _,
+            Arc::clone(&env.clock),
+            env.uuids.v4(),
         );
         Services {
             sessions,
@@ -73,6 +105,9 @@ impl Needs {
             clock: Arc::clone(&env.clock),
             uuids: Arc::clone(&env.uuids),
             stopping: CancellationToken::new(),
+            broker,
+            state_dir: options.state_dir.clone(),
+            environment_id: OnceCell::new(),
         }
     }
 }
@@ -97,12 +132,15 @@ impl EffectHandler for Cleanup {
 pub struct PreviewFeature {
     /// The server's environment, which the browser starts with.
     pub environment: Vec<(OsString, OsString)>,
+    /// Where the browser is downloaded from at its first use.
+    pub archives: Arc<dyn Archives>,
 }
 
 impl Default for PreviewFeature {
     fn default() -> Self {
         Self {
             environment: chrome::environment(),
+            archives: Arc::new(Online::default()),
         }
     }
 }
@@ -115,6 +153,7 @@ impl Feature for PreviewFeature {
     fn register(&self, app: &mut Registry) {
         let needs = Needs {
             environment: self.environment.clone(),
+            archives: Arc::clone(&self.archives),
             options: app.needs(),
             env: app.needs(),
             auth: app.needs(),
@@ -122,6 +161,7 @@ impl Feature for PreviewFeature {
         let build: Box<dyn FnOnce() -> Services + Send> = Box::new(move || needs.build());
         let services = Shared(Arc::new(LazyLock::new(build)));
         rpc::register(app, &services);
+        tools::register(app, &services);
         let watched = services.clone();
         app.http(
             Method::GET,

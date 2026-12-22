@@ -517,6 +517,16 @@ impl Runtime {
 
     /// Sets a config option unless it has the value already.
     pub async fn set_config_option(&self, id: &str, value: &Value) -> Result<(), AcpError> {
+        self.set_option(id, value, true).await
+    }
+
+    /// [`Self::set_config_option`] for an agent that takes a value it does not
+    /// list, or an option it has not offered yet (`allowUnlistedValue`).
+    pub async fn set_unlisted_option(&self, id: &str, value: &Value) -> Result<(), AcpError> {
+        self.set_option(id, value, false).await
+    }
+
+    async fn set_option(&self, id: &str, value: &Value, listed: bool) -> Result<(), AcpError> {
         let (session, revision) = {
             let settings = self.settings();
             let option = settings
@@ -527,7 +537,8 @@ impl Runtime {
                 if option.get("currentValue") == Some(value) {
                     return Ok(());
                 }
-                if let (Some(wanted), true) = (value.as_str(), option["type"] == "select")
+                if let (true, Some(wanted), true) =
+                    (listed, value.as_str(), option["type"] == "select")
                     && !offers(option, wanted)
                 {
                     let listed = choices(option);

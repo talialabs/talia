@@ -254,6 +254,51 @@ async fn refuses_a_program_that_is_a_link_to_outside() {
 }
 
 #[tokio::test]
+async fn writes_nothing_through_a_link_of_the_archive() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let outside = folder.path().join("outside");
+    let (links, files) = (folder.path().join("links"), folder.path().join("files"));
+    for made in [&outside, &links, &files.join("escape")] {
+        std::fs::create_dir_all(made).expect("a folder");
+    }
+    // A link to outside first, then a file below its name.
+    std::os::unix::fs::symlink(&outside, links.join("escape")).expect("a link");
+    std::fs::write(files.join("escape/file"), "written").expect("a file");
+    program(&files, "agent");
+    let archive = folder.path().join("a.tar.gz");
+    let made = Command::new("tar")
+        .arg("-czf")
+        .arg(&archive)
+        .arg("-C")
+        .arg(&links)
+        .arg("./escape")
+        .arg("-C")
+        .arg(&files)
+        .args(["./escape/file", "./agent"])
+        .env("COPYFILE_DISABLE", "1")
+        .status()
+        .expect("tar");
+    assert!(made.success());
+    let machine = Machine::new(Some(std::fs::read(archive).expect("an archive")));
+    let _ = machine.install(&download("a.tar.gz", "agent", None)).await;
+    assert!(!outside.join("file").exists());
+}
+
+#[tokio::test]
+async fn does_not_follow_an_agent_folder_that_is_a_link() {
+    let machine = Machine::new(None);
+    let elsewhere = machine.folder.path().join("elsewhere");
+    let kept = elsewhere.join("1.0.0/linux-x86_64");
+    std::fs::create_dir_all(&kept).expect("a folder");
+    std::fs::create_dir_all(machine.folder.path().join("tools")).expect("a folder");
+    let link = machine.folder.path().join("tools/packed");
+    std::os::unix::fs::symlink(&elsewhere, link).expect("a link");
+    let removed = machine.binaries.uninstall("packed", false).await;
+    assert!(!removed.expect("answered"));
+    assert!(kept.exists());
+}
+
+#[tokio::test]
 async fn removes_only_the_binaries_of_an_agent_nobody_names() {
     let machine = Machine::new(Some(b"#!/bin/sh\n".to_vec()));
     let binary = download("agent", "agent", None);
@@ -268,22 +313,22 @@ async fn removes_only_the_binaries_of_an_agent_nobody_names() {
 
     let uninstall = |referenced| machine.binaries.uninstall("packed", referenced);
     machine.binaries.reserve("packed");
-    assert!(!uninstall(false).expect("just prepared"));
+    assert!(!uninstall(false).await.expect("just prepared"));
     machine.clock.advance(Duration::from_secs(31)).await;
-    assert!(!uninstall(true).expect("an instance names it"));
+    assert!(!uninstall(true).await.expect("an instance names it"));
     assert!(machine.versions().join("linux-x86_64/agent").exists());
 
-    assert!(uninstall(false).expect("removed"));
+    assert!(uninstall(false).await.expect("removed"));
     assert!(!machine.versions().join("linux-x86_64").exists());
     assert!(package.exists(), "a package stays");
     assert!(
         elsewhere.join("linux-x86_64").exists(),
         "links are not followed"
     );
-    assert!(!uninstall(false).expect("nothing left"));
+    assert!(!uninstall(false).await.expect("nothing left"));
 
     for id in ["..", "../elsewhere", "", "A", "a/b"] {
-        let refusal = machine.binaries.uninstall(id, false).expect_err(id);
+        let refusal = machine.binaries.uninstall(id, false).await.expect_err(id);
         assert_eq!(
             refusal.message,
             "ACP Registry managed binary uninstall received an invalid agent ID."

@@ -1,10 +1,8 @@
 //! The folders a project tracks besides its own
 //! (`ProjectService.normalizeTrackedFolders`). Blocks.
 //!
-//! Upstream also lists the repositories it finds inside the project's folder
-//! (`workspace/WorkspaceFolders.ts`); talia does not look for them yet, so a
-//! found one stays only as long as the folder it was found in is the
-//! project's.
+//! The repositories found inside the project's folder are listed by
+//! `discovery.rs`.
 
 use std::collections::HashSet;
 

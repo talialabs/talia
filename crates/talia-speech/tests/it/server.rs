@@ -112,6 +112,15 @@ impl Server {
 
     /// A server with this `speech` feature, on this clock.
     pub fn of(speech: SpeechFeature, env: Env) -> anyhow::Result<Self> {
+        Self::beside(speech, env, &[])
+    }
+
+    /// The same, with `others` in the server too.
+    pub fn beside(
+        speech: SpeechFeature,
+        env: Env,
+        others: &[&dyn Feature],
+    ) -> anyhow::Result<Self> {
         let home = tempfile::tempdir()?;
         let base = home.path().to_path_buf();
         let state = base.join("userdata");
@@ -129,8 +138,9 @@ impl Server {
             }),
             env: Arc::new(env),
         };
-        let app = assemble(&[&host, &Settings, &speech])
-            .map_err(|problems| anyhow::anyhow!("{problems:?}"))?;
+        let mut features: Vec<&dyn Feature> = vec![&host, &Settings, &speech];
+        features.extend_from_slice(others);
+        let app = assemble(&features).map_err(|problems| anyhow::anyhow!("{problems:?}"))?;
         let mut router = Router::new();
         for route in app.http {
             router = router.route(&route.path, route.handler);

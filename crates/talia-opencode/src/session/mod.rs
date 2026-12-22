@@ -1,0 +1,477 @@
+//! One adapter session: `openSession` of `adapter.ts`.
+//!
+//! The state is behind one lock. The task that reads the server's events and
+//! the callers of the session change it through [`Shared::update`], which sends
+//! the events of a change before the next one begins. What waits for the server
+//! does so outside the lock.
+
+mod children;
+mod events;
+mod open;
+mod records;
+mod requests;
+mod threads;
+mod turns;
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use indexmap::IndexMap;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use talia_model::*;
+use talia_provider::{AdapterError, AdapterEvent};
+use tokio::sync::{Notify, mpsc, watch};
+use tokio_util::sync::CancellationToken;
+
+use crate::adapter::Instance;
+use crate::client::{Client, ClientError};
+use crate::usage::Usage;
+
+pub(crate) use open::open;
+
+/// What the events of one change go into.
+pub(crate) struct Out {
+    driver: ProviderDriverKind,
+    pub now: Timestamp,
+    events: Vec<AdapterEvent>,
+}
+
+/// A record of the contract from its JSON. A key left out here is left out when
+/// the record is written, as upstream does.
+pub(crate) fn record<T: DeserializeOwned>(
+    driver: &ProviderDriverKind,
+    value: Value,
+) -> Result<T, AdapterError> {
+    let read = talia_contracts::stored::as_written(|| serde_json::from_value(value));
+    read.map_err(|error| AdapterError::Protocol {
+        driver: driver.clone(),
+        detail: "Failed to build a provider record".to_owned(),
+        reason: None,
+        payload: None,
+        cause: Some(Arc::new(error)),
+    })
+}
+
+/// A record with some of its fields replaced.
+pub(crate) fn patched<T: DeserializeOwned + serde::Serialize>(
+    driver: &ProviderDriverKind,
+    current: &T,
+    patch: Value,
+) -> Option<T> {
+    let mut value = serde_json::to_value(current).ok()?;
+    let fields = value.as_object_mut()?;
+    if let Value::Object(patch) = patch {
+        fields.extend(patch);
+    }
+    record(driver, value)
+        .map_err(|error| {
+            let error: &dyn std::error::Error = &error;
+            tracing::error!(error, cause = error.source(), "could not change a record");
+        })
+        .ok()
+}
+
+impl Out {
+    pub fn native_ref(&self, id: &str, strength: &str) -> Value {
+        json!({"driver": self.driver, "nativeId": id, "strength": strength})
+    }
+
+    pub fn driver(&self) -> &ProviderDriverKind {
+        &self.driver
+    }
+
+    fn read<T: DeserializeOwned>(&self, value: Value) -> Option<Box<T>> {
+        match record(&self.driver, value) {
+            Ok(record) => Some(Box::new(record)),
+            Err(error) => {
+                let error: &dyn std::error::Error = &error;
+                tracing::error!(
+                    error,
+                    cause = error.source(),
+                    "dropped a record of an OpenCode turn"
+                );
+                None
+            }
+        }
+    }
+
+    pub fn push(&mut self, event: AdapterEvent) {
+        self.events.push(event);
+    }
+
+    pub fn node(&mut self, value: Value) {
+        let node = self.read(value).map(AdapterEvent::NodeUpdated);
+        self.events.extend(node);
+    }
+
+    pub fn message(&mut self, value: Value) {
+        let message = self.read(value).map(AdapterEvent::MessageUpdated);
+        self.events.extend(message);
+    }
+
+    pub fn item(&mut self, value: Value) {
+        let item = self.read(value);
+        self.events
+            .extend(item.map(|item| AdapterEvent::TurnItemUpdated {
+                item,
+                rate_limited: None,
+                retry_model: None,
+                session_scoped: false,
+            }));
+    }
+
+    pub fn plan(&mut self, value: Value) {
+        let plan = self.read(value).map(AdapterEvent::PlanUpdated);
+        self.events.extend(plan);
+    }
+}
+
+/// What a replaced or edited server said about a model.
+#[derive(Debug, Clone)]
+pub(crate) struct CatalogModel {
+    pub variants: HashSet<String>,
+    /// The tokens a request may hold.
+    pub window: Option<f64>,
+}
+
+/// Whether OpenCode has taken a prompt, so that the session going idle can end
+/// the turn (`advanceOpenCodePromptAdmission`).
+#[derive(Debug, Default)]
+pub(crate) struct Admission {
+    pub generation: u64,
+    pub pending: bool,
+    pub accepted: bool,
+    pub observed: bool,
+    pub idle_seen: bool,
+    pub status_sequence: u64,
+    /// The generation whose status is being asked for.
+    pub reconciling: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Signal {
+    Accepted,
+    AssistantCompleted,
+    Idle,
+    UserMessage,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Action {
+    Hold,
+    ReconcileIdle,
+    Release,
+}
+
+impl Admission {
+    pub fn advance(&mut self, signal: Signal) -> Action {
+        if !self.pending {
+            return Action::Release;
+        }
+        match signal {
+            Signal::AssistantCompleted => {
+                self.accepted = true;
+                self.observed = true;
+                self.pending = false;
+                return Action::Release;
+            }
+            Signal::Idle => {
+                self.idle_seen = true;
+                return Action::Hold;
+            }
+            Signal::Accepted => self.accepted = true,
+            Signal::UserMessage => self.observed = true,
+        }
+        if !self.accepted || !self.observed {
+            return Action::Hold;
+        }
+        if self.idle_seen {
+            return Action::ReconcileIdle;
+        }
+        self.pending = false;
+        Action::Release
+    }
+}
+
+/// The retry a turn is in.
+#[derive(Debug, Clone)]
+pub(crate) struct Retry {
+    pub retry: ProviderRetry,
+    pub failure: ProviderFailure,
+    pub started_at: Timestamp,
+}
+
+pub(crate) struct Turn {
+    pub thread: ThreadId,
+    pub run: RunId,
+    pub root_node: NodeId,
+    pub provider_thread: ProviderThreadId,
+    pub id: ProviderTurnId,
+    /// The record as it was first sent.
+    pub record: serde_json::Map<String, Value>,
+    pub run_ordinal: i64,
+    pub started_at: Timestamp,
+    pub ordinals: HashMap<String, u64>,
+    pub next_ordinal: u64,
+    pub usage: Usage,
+    /// Its text and reasoning parts, by id.
+    pub parts: IndexMap<String, Value>,
+    pub message_parts: HashMap<String, Vec<String>>,
+    pub tool_names: HashMap<String, String>,
+    pub mcp_servers: Option<Vec<String>>,
+    /// The running text or reasoning node last sent; deltas repeat it.
+    pub running_node: Option<String>,
+    /// The part whose deltas wait to be sent.
+    pub held_text: Option<String>,
+    pub native_user_message: Option<String>,
+    /// The prompt of the user that has not been sent yet.
+    pub unsent_prompt: Option<String>,
+    pub admission_message: Option<String>,
+    pub admission: Admission,
+    pub interrupted: bool,
+    pub context_overflow: Option<ProviderFailure>,
+    pub plan: Option<PlanId>,
+    pub retry: Option<Retry>,
+    /// Cancelled by Stop: the request that submits the prompt is dropped.
+    pub cancel: CancellationToken,
+    /// True when that request is over.
+    pub settled: watch::Sender<bool>,
+    /// A prompt is being submitted.
+    pub submitting: bool,
+    /// An earlier steer may have reached OpenCode.
+    pub uncertain: bool,
+    pub selection: ModelSelection,
+    pub policy: talia_provider::RuntimePolicy,
+    pub feedback: String,
+}
+
+impl Turn {
+    /// The place of an item of the turn among its items.
+    pub fn ordinal(&mut self, native: &str) -> u64 {
+        if let Some(ordinal) = self.ordinals.get(native) {
+            return *ordinal;
+        }
+        let ordinal = self.next_ordinal;
+        self.next_ordinal += 1;
+        self.ordinals.insert(native.to_owned(), ordinal);
+        ordinal
+    }
+}
+
+/// A session of OpenCode that a thread is on.
+pub(crate) struct NativeThread {
+    pub record: ProviderThread,
+    pub turn: Option<Turn>,
+    pub roles: HashMap<String, String>,
+    pub user_messages: Vec<String>,
+    pub permission: Vec<Value>,
+    pub requests: IndexMap<RuntimeRequestId, RuntimeRequest>,
+    pub next_generation: u64,
+}
+
+pub(crate) struct State {
+    /// `None` once the session is closed.
+    out: Option<mpsc::UnboundedSender<Result<AdapterEvent, AdapterError>>>,
+    pub session: ProviderSession,
+    /// The threads of the session, by the id of OpenCode's session.
+    pub threads: IndexMap<String, NativeThread>,
+    /// The questions that wait for an answer, by OpenCode's id.
+    pub requests: IndexMap<String, requests::Pending>,
+    /// Those answered already, which must not be shown again.
+    pub answered: HashSet<String>,
+    /// Why the server's events ended.
+    pub lost: Option<ProviderFailure>,
+    pub closing: bool,
+    pub connected: bool,
+    pub catalog: HashMap<String, Option<CatalogModel>>,
+    /// The commands that wait for their message to show up.
+    pub receipts: HashMap<String, watch::Sender<bool>>,
+    /// The sessions of subagents, and the `task` calls whose subagent has its
+    /// rules.
+    pub children: HashMap<String, children::Child>,
+    pub named: std::collections::HashSet<String>,
+    /// When held text is to be sent.
+    pub text_due: Option<i64>,
+    message_clock: (i64, u32),
+}
+
+impl State {
+    /// `msg_`, the time, and random characters (`makeOpenCodeMessageId`): the
+    /// ids of OpenCode's messages sort by when they were written.
+    pub fn message_id(&mut self, now: i64, random: [u8; 28]) -> String {
+        const ALPHABET: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+        let counter = if self.message_clock.0 == now {
+            self.message_clock.1 + 1
+        } else {
+            1
+        };
+        self.message_clock = (now, counter);
+        let time = u64::try_from(now).unwrap_or(0);
+        let encoded = time.wrapping_mul(0x1000).wrapping_add(counter.into()) & 0xffff_ffff_ffff;
+        let tail = random
+            .iter()
+            .map(|byte| char::from(ALPHABET[usize::from(*byte) % ALPHABET.len()]))
+            .collect::<String>();
+        format!("msg_{encoded:012x}{tail}")
+    }
+
+    /// Changes the session's record: `status`, and `lastError` when given.
+    pub fn session_status(&mut self, status: &str, error: Option<Value>, out: &mut Out) {
+        let mut patch = json!({"status": status, "updatedAt": out.now});
+        if let Some(error) = error {
+            patch["lastError"] = error;
+        }
+        if let Some(changed) = patched(&out.driver, &self.session, patch) {
+            self.session = changed;
+            out.push(AdapterEvent::SessionUpdated(Box::new(self.session.clone())));
+        }
+    }
+
+    pub fn last_error(&self) -> Value {
+        json!(self.session.last_error)
+    }
+
+    pub fn thread_changed(&mut self, native: &str, out: &mut Out, mut patch: Value) {
+        let Some(thread) = self.threads.get_mut(native) else {
+            return;
+        };
+        patch["updatedAt"] = json!(out.now);
+        if let Some(changed) = patched(&out.driver, &thread.record, patch) {
+            thread.record = changed;
+            out.push(AdapterEvent::ThreadUpdated {
+                thread: Box::new(thread.record.clone()),
+                pending_background_work: None,
+                session_scoped: false,
+                retained_native_turn_ids: None,
+            });
+        }
+    }
+}
+
+pub(crate) struct Shared {
+    pub instance: Arc<Instance>,
+    pub thread_id: ThreadId,
+    pub session_id: ProviderSessionId,
+    pub opened: ProviderSession,
+    pub cwd: String,
+    pub client: Client,
+    pub external: bool,
+    /// The server, until the session is closed.
+    server: Mutex<Option<open::Server>>,
+    state: Mutex<State>,
+    /// What the server is told of talia's own tools.
+    pub orchestration: Option<String>,
+    /// Whether talia's MCP server was added.
+    pub own_tools: bool,
+    /// The reader has to look at the time again.
+    pub changed: Notify,
+    pub ended: CancellationToken,
+}
+
+impl Shared {
+    pub fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn update<T>(&self, change: impl FnOnce(&mut State, &mut Out) -> T) -> T {
+        let (result, held) = {
+            let mut state = self.lock();
+            let mut out = Out {
+                driver: self.instance.driver.clone(),
+                now: self.instance.host.env.now(),
+                events: Vec::new(),
+            };
+            let result = change(&mut state, &mut out);
+            if let Some(sender) = &state.out {
+                for event in out.events {
+                    // Nobody listens any more: the session is being dropped.
+                    let _ = sender.send(Ok(event));
+                }
+            }
+            (result, state.text_due.is_some())
+        };
+        if held {
+            self.changed.notify_one();
+        }
+        result
+    }
+
+    pub fn driver(&self) -> &ProviderDriverKind {
+        &self.instance.driver
+    }
+
+    pub fn protocol(&self, detail: impl Into<String>) -> AdapterError {
+        AdapterError::Protocol {
+            driver: self.instance.driver.clone(),
+            detail: detail.into(),
+            reason: None,
+            payload: None,
+            cause: None,
+        }
+    }
+
+    /// The id of OpenCode's session behind a thread.
+    pub fn native_id(&self, thread: &ProviderThread) -> Result<String, AdapterError> {
+        let id = thread
+            .native_thread_ref
+            .as_ref()
+            .and_then(|native| native.native_id.as_ref());
+        id.map(|id| id.as_str().to_owned()).ok_or_else(|| {
+            self.protocol(format!(
+                "Provider thread {} has no OpenCode session id",
+                thread.id
+            ))
+        })
+    }
+
+    /// The catalog's entry for `provider/model`, asked for once
+    /// (`readOpenCodeCatalogModel`).
+    pub async fn catalog_model(&self, model: &str) -> Option<CatalogModel> {
+        let (provider, name) = parse_model(model)?;
+        let key = format!("{provider}/{name}");
+        if let Some(found) = self.lock().catalog.get(&key) {
+            return found.clone();
+        }
+        let asked = self.client.get("/provider");
+        let timeout = std::time::Duration::from_secs(10);
+        let body = talia_prims::timeout(&*self.instance.host.env.clock, timeout, asked)
+            .await?
+            .ok()?;
+        let entry = body["all"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|it| it["id"] == provider)
+            .and_then(|it| it["models"].get(name))
+            .map(|model| CatalogModel {
+                variants: model["variants"]
+                    .as_object()
+                    .into_iter()
+                    .flat_map(|it| it.keys().cloned())
+                    .collect(),
+                window: model["limit"]["input"]
+                    .as_f64()
+                    .or_else(|| model["limit"]["context"].as_f64()),
+            });
+        self.lock().catalog.insert(key, entry.clone());
+        entry
+    }
+
+    /// `GET /session/status`: whether a session of OpenCode is at work.
+    pub async fn busy(&self, native: &str) -> Result<bool, ClientError> {
+        let statuses = self.client.get("/session/status").await?;
+        Ok(statuses
+            .get(native)
+            .is_some_and(|status| status["type"] != "idle"))
+    }
+}
+
+/// `parseOpenCodeModelSlug`.
+pub(crate) fn parse_model(slug: &str) -> Option<(&str, &str)> {
+    let slug = talia_prims::js::trim(slug);
+    let at = slug
+        .find('/')
+        .filter(|at| *at > 0 && *at + 1 < slug.len())?;
+    Some((&slug[..at], &slug[at + 1..]))
+}

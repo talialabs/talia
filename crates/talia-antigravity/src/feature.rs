@@ -15,7 +15,8 @@ use talia_provider::{Continuations, McpSessions, ProviderAdapter};
 use crate::catalog::{Catalog, Catalogs};
 use crate::flavor::{Antigravity, DRIVER};
 use crate::launch::Instance;
-use crate::spawner::Marked;
+use crate::managed::{self, Runtimes};
+use crate::spawner::{Leasing, Marked};
 use crate::status::Status;
 
 /// Adds Antigravity to the [`DriverList`].
@@ -36,7 +37,10 @@ impl Feature for AntigravityFeature {
             continuations: app.wants::<Continuations>(),
             host: OnceLock::new(),
             catalogs: Arc::clone(&catalogs),
+            runtimes: Arc::default(),
         };
+        // `talia-install` asks what of the managed runtime is in use.
+        app.provides::<Runtimes>(Arc::clone(&driver.runtimes));
         app.slot::<DriverList>().0.push(Arc::new(driver));
     }
 }
@@ -48,6 +52,7 @@ struct Driver {
     continuations: Want<Continuations>,
     host: OnceLock<Host>,
     catalogs: Arc<Catalogs>,
+    runtimes: Arc<Runtimes>,
 }
 
 impl Driver {
@@ -55,7 +60,10 @@ impl Driver {
         self.host.get_or_init(|| Host {
             env: (**self.env.get()).clone(),
             random: Arc::new(SystemRandom),
-            spawner: Arc::new(Marked(Arc::clone(&self.env.get().uuids))),
+            spawner: Arc::new(Leasing {
+                inner: Arc::new(Marked(Arc::clone(&self.env.get().uuids))),
+                runtimes: Arc::clone(&self.runtimes),
+            }),
             attachments_dir: self.options.get().state_dir.join("attachments"),
             mcp: self.mcp.get().cloned().unwrap_or_default(),
             continuations: self.continuations.get().cloned().unwrap_or_default(),
@@ -70,7 +78,12 @@ impl Driver {
         let home = std::env::home_dir().unwrap_or_default();
         let state = &self.options.get().state_dir;
         let instance = Instance::read(id.as_str(), config, &process_env(), &home, state)
-            .map_err(talia_kernel::cause)?;
+            .map_err(talia_kernel::cause)?
+            .with_runtime(
+                managed::directory(&self.options.get().base_dir),
+                Arc::clone(&self.runtimes),
+                Arc::clone(&self.host().env.clock),
+            );
         let catalog = self.catalogs.of(id.as_str(), &instance);
         Ok((Arc::new(instance), catalog))
     }
@@ -114,6 +127,7 @@ impl DriverFactory for Driver {
             catalog,
             spawner: Arc::clone(&host.spawner),
             clock: Arc::clone(&host.env.clock),
+            runtimes: Arc::clone(&self.runtimes),
             found: Mutex::default(),
         })))
     }

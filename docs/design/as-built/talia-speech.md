@@ -11,6 +11,10 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
 - `/ws/voice`: every start is refused as upstream refuses one that failed.
 - Dictation through OpenAI, xAI, OpenRouter or ElevenLabs with the user's key (`cloud/`), with the
   user's spellings and without filler words (`text.rs`), and their catalogs for reading aloud.
+- The clean-up of a dictation by a model (`post_process.rs`, `POST /api/voice/post-process`), asked
+  through `talia_kernel::TranscriptCleanup`, which `talia-launch` answers with the model of
+  `speechPostProcessingModelSelection`. Its prompt and answers are compared with upstream's own
+  `SpeechPostProcessing` (`tests/upstream/record-cleanup.mjs`).
 - `tests/upstream/record.sh` records what upstream's server answers (with no network and a fake
   provider) into `expected.json`; `tests/it/replay.rs` sends the same requests here.
 
@@ -23,9 +27,8 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
   with upstream where an engine runs.
 - Reading aloud through a provider: the stream route answers `unavailable`.
 - A key that names a secret in a vault is not read (`unreadable-key`).
-- `POST /api/voice/post-process` (with transcript cleanup on, each dictation reports a cleanup
-  error), `POST /api/voice/synthesis/math`, `POST /api/voice/synthesis/local/models/link`, the
-  OpenRouter sign-in, the local model store's downloads.
+- `POST /api/voice/synthesis/math`, `POST /api/voice/synthesis/local/models/link`, the OpenRouter
+  sign-in, the local model store's downloads.
 
 ## What surprised
 

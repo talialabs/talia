@@ -39,7 +39,51 @@ use self::tasks::{Task, TaskTool};
 use self::worktrees::{Worktree, WorktreeTool};
 use crate::catalogue::DEFINITIONS;
 use crate::secrets::Secrets;
-use crate::tool::{ToolCall, ToolError, ToolOutput, add_open_tool, add_tool};
+use crate::tool::{Tool, ToolCall, ToolError, ToolOutput, add_open_tool, add_tool};
+
+/// What the tools here are made of.
+fn services(app: &mut Registry) -> Arc<Services> {
+    Arc::new(Services {
+        store: app.needs(),
+        env: app.needs(),
+        options: app.needs(),
+        reads: app.wants::<dyn Reads>(),
+        dispatcher: app.wants::<dyn Dispatcher>(),
+        sink: app.wants::<dyn EventSink>(),
+        restore: app.wants::<dyn WorktreeRestore>(),
+        settings: app.wants::<dyn SettingsReader>(),
+        projects: app.wants::<dyn ProjectShells>(),
+        linked: app.wants::<dyn LinkedEnvironments>(),
+        environment_id: OnceCell::new(),
+        history: Semaphore::new(access::HISTORY_READS),
+    })
+}
+
+/// A tool that only an agent whose turn runs may call.
+struct Acting<T> {
+    services: Arc<Services>,
+    tool: T,
+}
+
+#[async_trait::async_trait]
+impl<T: Tool> Tool for Acting<T> {
+    async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError> {
+        self.services.acting_caller(&call.caller).await?;
+        self.tool.call(call).await
+    }
+
+    fn is_available(&self) -> bool {
+        self.tool.is_available()
+    }
+}
+
+/// Like [`add_tool`], for a tool of another feature that changes something
+/// (`McpToolAccess.actsAsCaller`): an agent that no longer owns a run of its
+/// thread is refused before it reaches the tool.
+pub fn add_acting_tool(app: &mut Registry, name: &'static str, tool: impl Tool + 'static) {
+    let services = services(app);
+    add_tool(app, name, Acting { services, tool });
+}
 
 /// The tools that act on this server's threads. Those of a service nobody
 /// brought are not offered.
@@ -51,20 +95,7 @@ impl Feature for AgentToolsFeature {
     }
 
     fn register(&self, app: &mut Registry) {
-        let services = Arc::new(Services {
-            store: app.needs(),
-            env: app.needs(),
-            options: app.needs(),
-            reads: app.wants::<dyn Reads>(),
-            dispatcher: app.wants::<dyn Dispatcher>(),
-            sink: app.wants::<dyn EventSink>(),
-            restore: app.wants::<dyn WorktreeRestore>(),
-            settings: app.wants::<dyn SettingsReader>(),
-            projects: app.wants::<dyn ProjectShells>(),
-            linked: app.wants::<dyn LinkedEnvironments>(),
-            environment_id: OnceCell::new(),
-            history: Semaphore::new(access::HISTORY_READS),
-        });
+        let services = services(app);
 
         threads::register(app, &services);
         schedules::register(app, &services);
