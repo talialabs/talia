@@ -12,6 +12,8 @@ workspace = true
 
 [dependencies]
 async-trait.workspace = true
+futures-util.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 talia-app = { path = "../talia-app" }
 talia-contracts = { path = "../talia-contracts" }
@@ -20,11 +22,14 @@ talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
 talia-rules = { path = "../talia-rules" }
+thiserror.workspace = true
 tokio.workspace = true
+tokio-util.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-futures-util.workspace = true
+axum.workspace = true
+talia-auth = { path = "../talia-auth" }
 talia-cmd-control = { path = "../talia-cmd-control" }
 talia-cmd-message = { path = "../talia-cmd-message" }
 talia-cmd-queue = { path = "../talia-cmd-queue" }
@@ -34,6 +39,7 @@ talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 talia-log = { path = "../talia-log" }
 talia-reads = { path = "../talia-reads" }
+talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
 serde_json.workspace = true
 tempfile.workspace = true

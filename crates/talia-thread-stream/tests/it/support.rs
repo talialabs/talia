@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use serde_json::Value;
+use sha2::{Digest as _, Sha256};
 use talia_store::rusqlite::params_from_iter;
 use talia_store::rusqlite::types::Value as Sql;
 use talia_store::{Options, StateDir, Store};
@@ -116,4 +117,15 @@ pub fn difference(expected: &Value, actual: &Value, path: &str) -> Option<String
 fn short(value: &Value) -> String {
     let text = value.to_string();
     text.chars().take(160).collect()
+}
+
+/// The command output recordings keep a long text as its length and hash.
+pub fn kept(text: &str) -> Value {
+    let units = text.encode_utf16().count();
+    if units <= 500 {
+        return text.into();
+    }
+    let hash = Sha256::digest(text.as_bytes());
+    let hex: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
+    serde_json::json!({ "units": units, "sha256": hex })
 }

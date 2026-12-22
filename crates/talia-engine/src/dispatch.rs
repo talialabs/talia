@@ -71,6 +71,9 @@ impl Dispatcher for Engine {
         // On the caller's task, so that a caller's commands keep their order.
         // Until the locks are there, dropping the call drops the command.
         let reads = inner.services.reads.get();
+        if let Some(handler) = inner.services.commands.get().get(command.kind()) {
+            handler.before_locks(reads.as_ref(), &command).await?;
+        }
         let held = inner.locks.acquire(&command, reads.as_ref()).await?;
         // From here the command runs to its end, also when the client that sent
         // it is gone: a commit is always followed by its publishing and by what
@@ -98,6 +101,16 @@ impl Dispatcher for Engine {
         lock: &ThreadGuard,
         command: Command,
     ) -> Result<Dispatched, DispatchError> {
+        let options = DispatchOptions::default();
+        self.dispatch_held_with(lock, command, options).await
+    }
+
+    async fn dispatch_held_with(
+        &self,
+        lock: &ThreadGuard,
+        command: Command,
+        options: DispatchOptions,
+    ) -> Result<Dispatched, DispatchError> {
         if lock.thread_id() != command.thread_id() {
             let why = format!("the lock of thread {} is held", lock.thread_id());
             return Err(DispatchError::failed(&command, cause(why)));
@@ -106,7 +119,7 @@ impl Dispatcher for Engine {
             thread: lock,
             cascade: &[],
         };
-        let run = self.0.run(held, &command, DispatchOptions::default());
+        let run = self.0.run(held, &command, options);
         DISPATCHING.scope((), run).await
     }
 
@@ -173,11 +186,15 @@ impl Inner {
                 .await
                 .map_err(follow(command))?;
         }
-        let plan = match self.decide(held, command, &options).await {
+        let mut plan = match self.decide(held, command, &options).await {
             Ok(plan) => plan,
             Err(Stopped::Refused(error)) => return Err(self.refuse(command, error).await),
             Err(Stopped::Panicked) => return Err(broke(command)),
         };
+        if let Some(also) = options.also {
+            let id = self.services.env.get().event_id();
+            plan.events.push(also.with_id(id));
+        }
         let committed = self.commit(command, plan).await?;
         self.check_receipt(command, &committed.receipt)?;
         self.after_commit(held, command, &committed).await?;

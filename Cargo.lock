@@ -2278,9 +2278,12 @@ name = "talia-cmd-delegation"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "axum",
  "futures-util",
+ "serde",
  "serde_json",
  "talia-app",
+ "talia-auth",
  "talia-cmd-control",
  "talia-cmd-message",
  "talia-cmd-queue",
@@ -2295,9 +2298,12 @@ dependencies = [
  "talia-provider",
  "talia-reads",
  "talia-rules",
+ "talia-shell",
  "talia-store",
  "tempfile",
+ "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
  "tracing",
 ]
 
@@ -2306,6 +2312,7 @@ name = "talia-cmd-message"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "futures-util",
  "serde",
  "serde_json",
  "talia-app",
@@ -2475,14 +2482,40 @@ dependencies = [
  "base64",
  "icu_normalizer",
  "regex",
+ "ring",
  "rustix",
  "serde",
  "serde_json",
  "sha2",
+ "talia-contracts",
  "talia-contracts-rpc",
+ "talia-json",
  "talia-prims",
  "tempfile",
  "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "talia-git-actions"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-contracts-rpc",
+ "talia-git",
+ "talia-json",
+ "talia-kernel",
+ "talia-prims",
+ "talia-store",
+ "tempfile",
  "tokio",
  "tokio-util",
  "tracing",
@@ -2866,6 +2899,7 @@ dependencies = [
  "talia-engine",
  "talia-files",
  "talia-fold",
+ "talia-git-actions",
  "talia-json",
  "talia-kernel",
  "talia-launch",

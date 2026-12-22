@@ -65,15 +65,12 @@ impl DriverFactory for ClaudeFactory {
         let (settings, variables) = parse_instance(config).map_err(talia_kernel::cause)?;
         let catalog = Catalog::bundled().with_custom_models(&settings.custom_models);
         let places = self.host.places.clone();
+        let home = Instance::new(settings, &variables, &self.host.process_env, places);
         Ok(Arc::new(ClaudeAdapter(Arc::new(Adapter {
             id: instance.clone(),
             driver: driver(),
-            instance: Arc::new(Instance::new(
-                settings,
-                &variables,
-                &self.host.process_env,
-                places,
-            )),
+            continuation_key: home.continuation_key(),
+            instance: Arc::new(home),
             catalog: Arc::new(catalog),
             host: self.host.clone(),
         }))))
@@ -84,6 +81,7 @@ impl DriverFactory for ClaudeFactory {
 pub(crate) struct Adapter {
     pub id: ProviderInstanceId,
     pub driver: ProviderDriverKind,
+    pub continuation_key: String,
     pub instance: Arc<Instance>,
     pub catalog: Arc<Catalog>,
     pub host: Host,
@@ -99,6 +97,10 @@ impl ProviderAdapter for ClaudeAdapter {
 
     fn driver(&self) -> &ProviderDriverKind {
         &self.0.driver
+    }
+
+    fn continuation_key(&self) -> String {
+        self.0.continuation_key.clone()
     }
 
     async fn capabilities(&self) -> Result<ProviderCapabilities, AdapterError> {

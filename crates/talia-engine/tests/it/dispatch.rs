@@ -567,6 +567,7 @@ async fn a_limited_caller_is_refused_with_the_modes_of_now() {
     let dispatch = |id: &str, runtime, interaction| {
         let options = DispatchOptions {
             mode_limit: Some((runtime, interaction)),
+            also: None,
         };
         let (dispatcher, command) = (server.dispatcher(), archive(id, "t"));
         async move { dispatcher.dispatch(command, options).await }
@@ -628,7 +629,10 @@ async fn a_limit_above_the_managed_ceiling_is_lowered_to_it() {
     let dispatch = |id: &str, thread: &str, mode_limit| {
         let (dispatcher, command) = (server.dispatcher(), archive(id, thread));
         async move {
-            let options = DispatchOptions { mode_limit };
+            let options = DispatchOptions {
+                mode_limit,
+                ..DispatchOptions::default()
+            };
             dispatcher.dispatch(command, options).await
         }
     };
@@ -924,4 +928,60 @@ async fn a_command_runs_under_a_lock_its_caller_holds() {
     drop(lock);
     waiting.await.expect("runs").expect("accepted");
     assert_eq!(log.count("decide later"), 1);
+}
+
+/// Waits before the locks for a command of the same thread.
+struct Early(Log, Arc<Semaphore>);
+
+#[async_trait]
+impl CommandHandler for Early {
+    async fn decide(&self, cx: &mut Decide<'_>, command: &Command) -> Result<(), DispatchError> {
+        self.0.add(format!("decide {}", command.command_id()));
+        emit(cx, command);
+        Ok(())
+    }
+    async fn before_locks(
+        &self,
+        _reads: &dyn Reads,
+        command: &Command,
+    ) -> Result<(), DispatchError> {
+        self.0.add(format!("before {}", command.command_id()));
+        match command.command_id().as_str() {
+            "slow" => self.1.acquire().await.expect("open").forget(),
+            "refused" => return Err(DispatchError::rejected(command, "not now")),
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn what_waits_before_the_locks_does_not_hold_the_thread() {
+    let (log, sink) = (Log::default(), FakeSink::default());
+    let permits = Arc::new(Semaphore::new(0));
+    let handler = Arc::new(Early(log.clone(), permits.clone()));
+    let server = Build::sink(sink.clone()).with(move |app| {
+        app.command("thread.archive", handler.clone());
+    });
+    let slow = server.spawn(archive("slow", "t")).await;
+    server
+        .dispatch(archive("other", "t"))
+        .await
+        .expect("accepted");
+    permits.add_permits(1);
+    slow.await.expect("runs").expect("accepted");
+    let refused = server.dispatch(archive("refused", "t")).await;
+    assert_eq!(reason(&refused.expect_err("refused")), "not now");
+    assert_eq!(
+        log.all(),
+        [
+            "before slow",
+            "before other",
+            "decide other",
+            "decide slow",
+            "before refused",
+        ]
+    );
+    let stored = sink.receipt(&"refused".parse_id()).await.expect("reads");
+    assert!(stored.is_none(), "{stored:?}");
 }

@@ -1,0 +1,1376 @@
+[
+ {
+  "name": "a message claims its upload and the context follows",
+  "command": {
+   "type": "message.dispatch",
+   "createdBy": "user",
+   "creationSource": "web",
+   "commandId": "m1",
+   "threadId": "thread:a",
+   "messageId": "message-1",
+   "text": "Look.",
+   "attachments": [
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000001",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 5
+    },
+    {
+     "type": "image",
+     "id": "thread-a-00000000-0000-4000-8000-000000000003",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 5
+    }
+   ],
+   "dispatchMode": {
+    "type": "start_immediately"
+   },
+   "context": {
+    "version": 1,
+    "records": [
+     {
+      "version": 1,
+      "contextId": "c0",
+      "label": "shot.png",
+      "kind": "image",
+      "attachmentId": "pending-00000000-0000-4000-8000-000000000001",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     },
+     {
+      "version": 1,
+      "contextId": "c1",
+      "label": "shot.png",
+      "kind": "image",
+      "attachmentId": "thread-a-00000000-0000-4000-8000-000000000003",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ]
+   }
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other",
+   "thread-a-00000000-0000-4000-8000-000000000003.png": "owned"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {}
+ },
+ {
+  "name": "a message with files of the thread goes as it is",
+  "command": {
+   "type": "message.dispatch",
+   "createdBy": "user",
+   "creationSource": "web",
+   "commandId": "m2",
+   "threadId": "thread:a",
+   "messageId": "message-1",
+   "text": "Look.",
+   "attachments": [
+    {
+     "type": "image",
+     "id": "thread-a-00000000-0000-4000-8000-000000000003",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 5
+    }
+   ],
+   "dispatchMode": {
+    "type": "start_immediately"
+   }
+  },
+  "files": {
+   "thread-a-00000000-0000-4000-8000-000000000003.png": "owned"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {}
+ },
+ {
+  "name": "a refused message releases the copies",
+  "command": {
+   "type": "message.dispatch",
+   "createdBy": "user",
+   "creationSource": "web",
+   "commandId": "m3",
+   "threadId": "thread:a",
+   "messageId": "message-1",
+   "text": "Look.",
+   "attachments": [
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000001",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 5
+    }
+   ],
+   "dispatchMode": {
+    "type": "start_immediately"
+   }
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other"
+  },
+  "outcome": "rejected",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {}
+ },
+ {
+  "name": "an unclear failure keeps the copies",
+  "command": {
+   "type": "message.dispatch",
+   "createdBy": "user",
+   "creationSource": "web",
+   "commandId": "m4",
+   "threadId": "thread:a",
+   "messageId": "message-1",
+   "text": "Look.",
+   "attachments": [
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000001",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 5
+    }
+   ],
+   "dispatchMode": {
+    "type": "start_immediately"
+   }
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other"
+  },
+  "outcome": "failed",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {}
+ },
+ {
+  "name": "a retry releases its new copies",
+  "command": {
+   "type": "message.dispatch",
+   "createdBy": "user",
+   "creationSource": "web",
+   "commandId": "m5",
+   "threadId": "thread:a",
+   "messageId": "message-1",
+   "text": "Look.",
+   "attachments": [
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000001",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 5
+    }
+   ],
+   "dispatchMode": {
+    "type": "start_immediately"
+   }
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other",
+   "thread-a-00000000-0000-4000-8000-000000000004.png": "image"
+  },
+  "outcome": "replay",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {},
+  "earlier": [
+   {
+    "type": "image",
+    "id": "thread-a-00000000-0000-4000-8000-000000000004",
+    "name": "shot.png",
+    "mimeType": "image/png",
+    "sizeBytes": 5
+   }
+  ]
+ },
+ {
+  "name": "a missing upload is refused",
+  "command": {
+   "type": "message.dispatch",
+   "createdBy": "user",
+   "creationSource": "web",
+   "commandId": "m6",
+   "threadId": "thread:a",
+   "messageId": "message-1",
+   "text": "Look.",
+   "attachments": [
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000001",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 5
+    }
+   ],
+   "dispatchMode": {
+    "type": "start_immediately"
+   }
+  },
+  "files": {},
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {}
+ },
+ {
+  "name": "a handled command with a missing upload goes as it was sent",
+  "command": {
+   "type": "message.dispatch",
+   "createdBy": "user",
+   "creationSource": "web",
+   "commandId": "m7",
+   "threadId": "thread:a",
+   "messageId": "message-1",
+   "text": "Look.",
+   "attachments": [
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000001",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 5
+    }
+   ],
+   "dispatchMode": {
+    "type": "start_immediately"
+   }
+  },
+  "files": {},
+  "outcome": "echo",
+  "receipt": true,
+  "managesProviders": true,
+  "records": {}
+ },
+ {
+  "name": "a second missing upload leaves no copy of the first",
+  "command": {
+   "type": "message.dispatch",
+   "createdBy": "user",
+   "creationSource": "web",
+   "commandId": "m8",
+   "threadId": "thread:a",
+   "messageId": "message-1",
+   "text": "Look.",
+   "attachments": [
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000001",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 5
+    },
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000002",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 5
+    }
+   ],
+   "dispatchMode": {
+    "type": "start_immediately"
+   }
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {}
+ },
+ {
+  "name": "the stored size has to match",
+  "command": {
+   "type": "message.dispatch",
+   "createdBy": "user",
+   "creationSource": "web",
+   "commandId": "m9",
+   "threadId": "thread:a",
+   "messageId": "message-1",
+   "text": "Look.",
+   "attachments": [
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000001",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 4
+    }
+   ],
+   "dispatchMode": {
+    "type": "start_immediately"
+   }
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {}
+ },
+ {
+  "name": "one upload twice is refused",
+  "command": {
+   "type": "message.dispatch",
+   "createdBy": "user",
+   "creationSource": "web",
+   "commandId": "m10",
+   "threadId": "thread:a",
+   "messageId": "message-1",
+   "text": "Look.",
+   "attachments": [
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000001",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 5
+    },
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000001",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 5
+    }
+   ],
+   "dispatchMode": {
+    "type": "start_immediately"
+   }
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {}
+ },
+ {
+  "name": "the type has to match the upload",
+  "command": {
+   "type": "message.dispatch",
+   "createdBy": "user",
+   "creationSource": "web",
+   "commandId": "m11",
+   "threadId": "thread:a",
+   "messageId": "message-1",
+   "text": "Look.",
+   "attachments": [
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000001",
+     "name": "shot.jpg",
+     "mimeType": "image/jpeg",
+     "sizeBytes": 5
+    }
+   ],
+   "dispatchMode": {
+    "type": "start_immediately"
+   }
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {}
+ },
+ {
+  "name": "an svg file gets its extension",
+  "command": {
+   "type": "message.dispatch",
+   "createdBy": "user",
+   "creationSource": "web",
+   "commandId": "m12",
+   "threadId": "thread:a",
+   "messageId": "message-1",
+   "text": "Look.",
+   "attachments": [
+    {
+     "type": "file",
+     "id": "pending-00000000-0000-4000-8000-000000000006-svg",
+     "name": "drawing",
+     "mimeType": "IMAGE/SVG+XML",
+     "sizeBytes": 5
+    }
+   ],
+   "dispatchMode": {
+    "type": "start_immediately"
+   }
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000006-svg.svg": "<svg>"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {}
+ },
+ {
+  "name": "images have a total limit",
+  "command": {
+   "type": "message.dispatch",
+   "createdBy": "user",
+   "creationSource": "web",
+   "commandId": "m13",
+   "threadId": "thread:a",
+   "messageId": "message-1",
+   "text": "Look.",
+   "attachments": [
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000010",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 10485760
+    },
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000011",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 10485760
+    },
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000012",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 10485760
+    },
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000013",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 10485760
+    },
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000014",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 10485760
+    },
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000015",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 10485760
+    },
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000016",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 10485760
+    },
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000017",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 10485760
+    },
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000018",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 10485760
+    }
+   ],
+   "dispatchMode": {
+    "type": "start_immediately"
+   }
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {}
+ },
+ {
+  "name": "a guest message takes the guest's files",
+  "command": {
+   "type": "message.dispatch",
+   "createdBy": "user",
+   "creationSource": "web",
+   "commandId": "m14",
+   "threadId": "thread:a",
+   "messageId": "message-1",
+   "text": "Look.",
+   "attachments": [
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000001",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 5
+    }
+   ],
+   "dispatchMode": {
+    "type": "start_immediately"
+   },
+   "guestMessageId": "guest-1"
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other",
+   "thread-a-00000000-0000-4000-8000-000000000003.png": "owned"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {
+   "guest": {
+    "id": "guest-1",
+    "status": "pending",
+    "attachments": [
+     {
+      "type": "image",
+      "id": "thread-a-00000000-0000-4000-8000-000000000003",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ]
+   },
+   "deleted": false
+  }
+ },
+ {
+  "name": "a guest message that no longer waits has none",
+  "command": {
+   "type": "message.dispatch",
+   "createdBy": "user",
+   "creationSource": "web",
+   "commandId": "m15",
+   "threadId": "thread:a",
+   "messageId": "message-1",
+   "text": "Look.",
+   "attachments": [
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000001",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 5
+    }
+   ],
+   "dispatchMode": {
+    "type": "start_immediately"
+   },
+   "guestMessageId": "guest-1"
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {
+   "guest": {
+    "id": "guest-1",
+    "status": "sent",
+    "attachments": [
+     {
+      "type": "image",
+      "id": "thread-a-00000000-0000-4000-8000-000000000003",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ]
+   },
+   "deleted": false
+  }
+ },
+ {
+  "name": "a guest message of a deleted thread is not read",
+  "command": {
+   "type": "message.dispatch",
+   "createdBy": "user",
+   "creationSource": "web",
+   "commandId": "m16",
+   "threadId": "thread:a",
+   "messageId": "message-1",
+   "text": "Look.",
+   "attachments": [],
+   "dispatchMode": {
+    "type": "start_immediately"
+   },
+   "guestMessageId": "guest-1"
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {
+   "guest": {
+    "id": "guest-1",
+    "status": "pending",
+    "attachments": []
+   },
+   "deleted": true
+  }
+ },
+ {
+  "name": "an edit claims its upload",
+  "command": {
+   "type": "queued-run.edit",
+   "commandId": "e1",
+   "threadId": "thread:a",
+   "runId": "run-1",
+   "text": "New words.",
+   "attachments": [
+    {
+     "type": "image",
+     "id": "thread-a-00000000-0000-4000-8000-000000000003",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 5
+    },
+    {
+     "type": "image",
+     "id": "pending-00000000-0000-4000-8000-000000000001",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 5
+    }
+   ],
+   "context": {
+    "version": 1,
+    "records": [
+     {
+      "version": 1,
+      "contextId": "c0",
+      "label": "shot.png",
+      "kind": "image",
+      "attachmentId": "thread-a-00000000-0000-4000-8000-000000000003",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     },
+     {
+      "version": 1,
+      "contextId": "c1",
+      "label": "shot.png",
+      "kind": "image",
+      "attachmentId": "pending-00000000-0000-4000-8000-000000000001",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ]
+   }
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other",
+   "thread-a-00000000-0000-4000-8000-000000000003.png": "owned"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {}
+ },
+ {
+  "name": "an edit needs the files it keeps",
+  "command": {
+   "type": "queued-run.edit",
+   "commandId": "e2",
+   "threadId": "thread:a",
+   "runId": "run-1",
+   "text": "New words.",
+   "attachments": [
+    {
+     "type": "image",
+     "id": "thread-a-00000000-0000-4000-8000-000000000003",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 5
+    }
+   ]
+  },
+  "files": {},
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {}
+ },
+ {
+  "name": "a handled edit is not checked again",
+  "command": {
+   "type": "queued-run.edit",
+   "commandId": "e3",
+   "threadId": "thread:a",
+   "runId": "run-1",
+   "text": "New words.",
+   "attachments": [
+    {
+     "type": "image",
+     "id": "thread-a-00000000-0000-4000-8000-000000000003",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 5
+    }
+   ]
+  },
+  "files": {},
+  "outcome": "echo",
+  "receipt": true,
+  "managesProviders": true,
+  "records": {}
+ },
+ {
+  "name": "an edit without files goes as it is",
+  "command": {
+   "type": "queued-run.edit",
+   "commandId": "e4",
+   "threadId": "thread:a",
+   "runId": "run-1",
+   "text": "New words."
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {}
+ },
+ {
+  "name": "an edit to logout keeps the queued files",
+  "command": {
+   "type": "queued-run.edit",
+   "commandId": "e5",
+   "threadId": "thread:a",
+   "runId": "run-1",
+   "text": " /LogOut "
+  },
+  "files": {
+   "thread-a-00000000-0000-4000-8000-000000000003.png": "owned"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": false,
+  "records": {
+   "runs": [
+    {
+     "id": "run-1",
+     "userMessageId": "message-queued"
+    }
+   ],
+   "messages": [
+    {
+     "id": "message-queued",
+     "attachments": [
+      {
+       "type": "image",
+       "id": "thread-a-00000000-0000-4000-8000-000000000003",
+       "name": "shot.png",
+       "mimeType": "image/png",
+       "sizeBytes": 5
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "an edit to logout without files needs the permission",
+  "command": {
+   "type": "queued-run.edit",
+   "commandId": "e6",
+   "threadId": "thread:a",
+   "runId": "run-1",
+   "text": "/logout"
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": false,
+  "records": {
+   "runs": [
+    {
+     "id": "run-1",
+     "userMessageId": "message-queued"
+    }
+   ],
+   "messages": [
+    {
+     "id": "message-queued",
+     "attachments": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "an edit to logout of a run that left the queue needs the permission",
+  "command": {
+   "type": "queued-run.edit",
+   "commandId": "e7",
+   "threadId": "thread:a",
+   "runId": "run-1",
+   "text": "/logout"
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": false,
+  "records": {}
+ },
+ {
+  "name": "a handled logout edit goes as it is",
+  "command": {
+   "type": "queued-run.edit",
+   "commandId": "e8",
+   "threadId": "thread:a",
+   "runId": "run-1",
+   "text": "/logout"
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other"
+  },
+  "outcome": "echo",
+  "receipt": true,
+  "managesProviders": false,
+  "records": {
+   "runs": [
+    {
+     "id": "run-1",
+     "userMessageId": "message-queued"
+    }
+   ],
+   "messages": [
+    {
+     "id": "message-queued",
+     "attachments": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "a manager's logout edit is not looked at",
+  "command": {
+   "type": "queued-run.edit",
+   "commandId": "e9",
+   "threadId": "thread:a",
+   "runId": "run-1",
+   "text": "/logout"
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {
+   "runs": [
+    {
+     "id": "run-1",
+     "userMessageId": "message-queued"
+    }
+   ],
+   "messages": [
+    {
+     "id": "message-queued",
+     "attachments": [
+      {
+       "type": "image",
+       "id": "thread-a-00000000-0000-4000-8000-000000000003",
+       "name": "shot.png",
+       "mimeType": "image/png",
+       "sizeBytes": 5
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "an answer names its files",
+  "command": {
+   "type": "runtime-request.respond",
+   "commandId": "r1",
+   "threadId": "thread:a",
+   "requestId": "request-1",
+   "attachmentsByQuestionId": {
+    "q1": [
+     {
+      "type": "image",
+      "id": "pending-00000000-0000-4000-8000-000000000001",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     },
+     {
+      "type": "file",
+      "id": "pending-00000000-0000-4000-8000-000000000005-txt",
+      "name": "note.txt",
+      "mimeType": "text/plain",
+      "sizeBytes": 4
+     }
+    ],
+    "q2": [
+     {
+      "type": "image",
+      "id": "pending-00000000-0000-4000-8000-000000000002",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ],
+    "q3": [],
+    "q4": [
+     {
+      "type": "image",
+      "id": "thread-a-00000000-0000-4000-8000-000000000003",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ]
+   },
+   "answers": {
+    "q1": "Here.",
+    "q2": [
+     "a",
+     "b"
+    ],
+    "other": "stays"
+   }
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other",
+   "pending-00000000-0000-4000-8000-000000000005-txt.txt": "note",
+   "thread-a-00000000-0000-4000-8000-000000000003.png": "owned"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {
+   "requests": [
+    {
+     "id": "request-1",
+     "capability": "live"
+    }
+   ]
+  }
+ },
+ {
+  "name": "an answer of files alone",
+  "command": {
+   "type": "runtime-request.respond",
+   "commandId": "r2",
+   "threadId": "thread:a",
+   "requestId": "request-1",
+   "attachmentsByQuestionId": {
+    "q1": [
+     {
+      "type": "image",
+      "id": "pending-00000000-0000-4000-8000-000000000001",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ]
+   }
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {
+   "requests": [
+    {
+     "id": "request-1",
+     "capability": "live"
+    }
+   ]
+  }
+ },
+ {
+  "name": "an answer to an empty text",
+  "command": {
+   "type": "runtime-request.respond",
+   "commandId": "r3",
+   "threadId": "thread:a",
+   "requestId": "request-1",
+   "attachmentsByQuestionId": {
+    "q1": [
+     {
+      "type": "image",
+      "id": "pending-00000000-0000-4000-8000-000000000001",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ]
+   },
+   "answers": {
+    "q1": ""
+   }
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {
+   "requests": [
+    {
+     "id": "request-1",
+     "capability": "live"
+    }
+   ]
+  }
+ },
+ {
+  "name": "an answer sent as a message keeps its words",
+  "command": {
+   "type": "runtime-request.respond",
+   "commandId": "r4",
+   "threadId": "thread:a",
+   "requestId": "request-1",
+   "attachmentsByQuestionId": {
+    "q1": [
+     {
+      "type": "image",
+      "id": "pending-00000000-0000-4000-8000-000000000001",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ]
+   },
+   "answers": {
+    "q1": "Here."
+   }
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {
+   "requests": [
+    {
+     "id": "request-1",
+     "capability": "message"
+    }
+   ]
+  }
+ },
+ {
+  "name": "an answer by message without words",
+  "command": {
+   "type": "runtime-request.respond",
+   "commandId": "r5",
+   "threadId": "thread:a",
+   "requestId": "request-1",
+   "attachmentsByQuestionId": {
+    "q1": [
+     {
+      "type": "image",
+      "id": "pending-00000000-0000-4000-8000-000000000001",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ]
+   }
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {
+   "requests": [
+    {
+     "id": "request-1",
+     "capability": "message"
+    }
+   ]
+  }
+ },
+ {
+  "name": "an answer needs the file to be there",
+  "command": {
+   "type": "runtime-request.respond",
+   "commandId": "r6",
+   "threadId": "thread:a",
+   "requestId": "request-1",
+   "attachmentsByQuestionId": {
+    "q1": [
+     {
+      "type": "image",
+      "id": "thread-a-00000000-0000-4000-8000-000000000003",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ]
+   }
+  },
+  "files": {},
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {
+   "requests": [
+    {
+     "id": "request-1",
+     "capability": "live"
+    }
+   ]
+  }
+ },
+ {
+  "name": "an answer with a missing upload releases the others",
+  "command": {
+   "type": "runtime-request.respond",
+   "commandId": "r7",
+   "threadId": "thread:a",
+   "requestId": "request-1",
+   "attachmentsByQuestionId": {
+    "q1": [
+     {
+      "type": "image",
+      "id": "pending-00000000-0000-4000-8000-000000000001",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ],
+    "q2": [
+     {
+      "type": "image",
+      "id": "pending-00000000-0000-4000-8000-000000000002",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ]
+   }
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image"
+  },
+  "outcome": "echo",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {
+   "requests": [
+    {
+     "id": "request-1",
+     "capability": "live"
+    }
+   ]
+  }
+ },
+ {
+  "name": "a replayed answer releases its new copies",
+  "command": {
+   "type": "runtime-request.respond",
+   "commandId": "r8",
+   "threadId": "thread:a",
+   "requestId": "request-1",
+   "attachmentsByQuestionId": {
+    "q1": [
+     {
+      "type": "image",
+      "id": "pending-00000000-0000-4000-8000-000000000001",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ]
+   }
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other",
+   "thread-a-00000000-0000-4000-8000-000000000004.png": "image"
+  },
+  "outcome": "replay",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {
+   "requests": [
+    {
+     "id": "request-1",
+     "capability": "live"
+    }
+   ]
+  },
+  "earlier": [
+   {
+    "type": "image",
+    "id": "thread-a-00000000-0000-4000-8000-000000000004",
+    "name": "shot.png",
+    "mimeType": "image/png",
+    "sizeBytes": 5
+   }
+  ]
+ },
+ {
+  "name": "a refused answer releases the copies",
+  "command": {
+   "type": "runtime-request.respond",
+   "commandId": "r9",
+   "threadId": "thread:a",
+   "requestId": "request-1",
+   "attachmentsByQuestionId": {
+    "q1": [
+     {
+      "type": "image",
+      "id": "pending-00000000-0000-4000-8000-000000000001",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ]
+   }
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other"
+  },
+  "outcome": "rejected",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {
+   "requests": [
+    {
+     "id": "request-1",
+     "capability": "live"
+    }
+   ]
+  }
+ },
+ {
+  "name": "an unclear answer keeps the copies",
+  "command": {
+   "type": "runtime-request.respond",
+   "commandId": "r10",
+   "threadId": "thread:a",
+   "requestId": "request-1",
+   "attachmentsByQuestionId": {
+    "q1": [
+     {
+      "type": "image",
+      "id": "pending-00000000-0000-4000-8000-000000000001",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ]
+   }
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other"
+  },
+  "outcome": "failed",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {
+   "requests": [
+    {
+     "id": "request-1",
+     "capability": "live"
+    }
+   ]
+  }
+ },
+ {
+  "name": "an answer without its item keeps the copies",
+  "command": {
+   "type": "runtime-request.respond",
+   "commandId": "r11",
+   "threadId": "thread:a",
+   "requestId": "request-1",
+   "attachmentsByQuestionId": {
+    "q1": [
+     {
+      "type": "image",
+      "id": "pending-00000000-0000-4000-8000-000000000001",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ]
+   }
+  },
+  "files": {
+   "pending-00000000-0000-4000-8000-000000000001.png": "image",
+   "pending-00000000-0000-4000-8000-000000000002.png": "other"
+  },
+  "outcome": "unanswered",
+  "receipt": false,
+  "managesProviders": true,
+  "records": {
+   "requests": [
+    {
+     "id": "request-1",
+     "capability": "live"
+    }
+   ]
+  }
+ }
+]

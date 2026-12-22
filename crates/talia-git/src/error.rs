@@ -90,6 +90,8 @@ pub struct GitCommandError {
     /// UTF-16 units, as JavaScript counts.
     pub stdout_length: Option<usize>,
     pub stderr_length: Option<usize>,
+    /// The name and message of the error behind this one, where upstream sends it.
+    pub cause: Option<Box<(&'static str, String)>>,
 }
 
 impl GitCommandError {
@@ -110,6 +112,7 @@ impl GitCommandError {
             exit_code: None,
             stdout_length: None,
             stderr_length: None,
+            cause: None,
         }
     }
 }

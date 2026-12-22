@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use rustix::process::{Pid, Signal, kill_process_group, test_kill_process_group};
@@ -57,6 +58,9 @@ pub struct Spec<'a> {
     pub max_output_bytes: usize,
     pub output_mode: OutputMode,
     pub truncated_marker: &'a str,
+    /// With `Truncate`: end the child once stdout passes the limit, and call
+    /// that a clean exit (upstream's `stopAtOutputLimit`).
+    pub stop_at_limit: bool,
     pub cancel: &'a CancellationToken,
     pub on_stdout: Option<ChunkSink<'a>>,
     pub on_stderr: Option<ChunkSink<'a>>,
@@ -163,6 +167,7 @@ async fn collect(
     mode: OutputMode,
     marker: &str,
     mut sink: Option<ChunkSink<'_>>,
+    stop: Option<&Stop>,
 ) -> Result<Collected, RunError> {
     let mut kept = Vec::new();
     let mut truncated = false;
@@ -193,6 +198,9 @@ async fn collect(
         if !truncated {
             kept.extend_from_slice(&chunk[..read.min(remaining)]);
             truncated = read > remaining;
+            if truncated && let Some(stop) = stop {
+                stop.now();
+            }
         }
     }
     let (mut text, invalid_utf8) = decode(kept, truncated);
@@ -204,6 +212,19 @@ async fn collect(
         truncated,
         invalid_utf8,
     })
+}
+
+/// Ends a child whose output is no longer wanted.
+struct Stop {
+    pid: Pid,
+    done: AtomicBool,
+}
+
+impl Stop {
+    fn now(&self) {
+        self.done.store(true, Ordering::Relaxed);
+        let _ = kill_process_group(self.pid, Signal::TERM);
+    }
 }
 
 pub async fn run(spec: Spec<'_>) -> Result<Output, RunError> {
@@ -241,6 +262,10 @@ pub async fn run(spec: Spec<'_>) -> Result<Output, RunError> {
         return Err(RunError::Spawn(io::Error::other("child has no pipes")));
     };
 
+    let stop = pid.filter(|_| spec.stop_at_limit).map(|pid| Stop {
+        pid,
+        done: AtomicBool::new(false),
+    });
     let finished = {
         let write = async {
             let (Some(mut pipe), Some(input)) = (stdin, spec.stdin) else {
@@ -264,6 +289,7 @@ pub async fn run(spec: Spec<'_>) -> Result<Output, RunError> {
                     spec.output_mode,
                     spec.truncated_marker,
                     spec.on_stdout,
+                    stop.as_ref(),
                 ),
                 collect(
                     stderr,
@@ -272,6 +298,7 @@ pub async fn run(spec: Spec<'_>) -> Result<Output, RunError> {
                     spec.output_mode,
                     spec.truncated_marker,
                     spec.on_stderr,
+                    None,
                 ),
                 write,
             )?;
@@ -279,8 +306,11 @@ pub async fn run(spec: Spec<'_>) -> Result<Output, RunError> {
                 stream: None,
                 source,
             })?;
+            let stopped = stop
+                .as_ref()
+                .is_some_and(|s| s.done.load(Ordering::Relaxed));
             Ok(Output {
-                code: status.code(),
+                code: if stopped { Some(0) } else { status.code() },
                 stdout: stdout.text,
                 stderr: stderr.text,
                 stdout_truncated: stdout.truncated,
