@@ -1,0 +1,102 @@
+[
+ {
+  "command": "gh pr merge 12 --squash",
+  "closes": true
+ },
+ {
+  "command": "cd app && gh pr close 12",
+  "closes": true
+ },
+ {
+  "command": "gh stack merge",
+  "closes": true
+ },
+ {
+  "command": "gh pr view 12",
+  "closes": false
+ },
+ {
+  "command": "gh pr checkout 12",
+  "closes": false
+ },
+ {
+  "command": "ghpr merge",
+  "closes": false
+ },
+ {
+  "command": "enough pr merge",
+  "closes": false
+ },
+ {
+  "command": "gh  pr\tmerge",
+  "closes": true
+ },
+ {
+  "command": "gh pr merged",
+  "closes": false
+ },
+ {
+  "command": "glab mr accept 3",
+  "closes": true
+ },
+ {
+  "command": "glab mr merge",
+  "closes": true
+ },
+ {
+  "command": "glab mr list",
+  "closes": false
+ },
+ {
+  "command": "tea pr m 4",
+  "closes": true
+ },
+ {
+  "command": "tea pulls close 4",
+  "closes": true
+ },
+ {
+  "command": "fj pr merge 4",
+  "closes": true
+ },
+ {
+  "command": "gt pr close 4",
+  "closes": true
+ },
+ {
+  "command": "src pr merge",
+  "closes": true
+ },
+ {
+  "command": "az repos pr update --id 5 --status completed",
+  "closes": true
+ },
+ {
+  "command": "az repos pr update --id 5 --status=\"abandoned\"",
+  "closes": true
+ },
+ {
+  "command": "az repos pr update --id 5 --status active",
+  "closes": false
+ },
+ {
+  "command": "az repos pr update --id 5; echo --status completed",
+  "closes": false
+ },
+ {
+  "command": "origin pr merge 7",
+  "closes": true
+ },
+ {
+  "command": "cafe stack close",
+  "closes": true
+ },
+ {
+  "command": "echo gh pr merge",
+  "closes": true
+ },
+ {
+  "command": "git merge main",
+  "closes": false
+ }
+]

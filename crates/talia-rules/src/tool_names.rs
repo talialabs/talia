@@ -37,7 +37,7 @@ fn captures<'t>(pattern: &LazyLock<Option<Regex>>, text: &'t str) -> Option<rege
 
 /// Whether a provider's tool name means `tool`, which must be one of this
 /// server's tools that no other tool name ends with.
-pub(crate) fn is_server_tool(name: &str, tool: &str) -> bool {
+pub fn is_server_tool(name: &str, tool: &str) -> bool {
     let label = match STATUS_SUFFIX.as_ref() {
         Some(suffix) => suffix.replace(name, ""),
         None => name.into(),

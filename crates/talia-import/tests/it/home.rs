@@ -17,6 +17,8 @@ pub const NOW: i64 = 1_798_000_000_000;
 
 pub struct Home {
     dir: TempDir,
+    from: &'static str,
+    to: &'static str,
 }
 
 pub fn env() -> Env {
@@ -31,7 +33,11 @@ impl Home {
     pub fn bare() -> Self {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(dir.path().join("from/userdata")).unwrap();
-        Self { dir }
+        Self {
+            dir,
+            from: "from",
+            to: "to",
+        }
     }
 
     /// With a database at this migration, and no server on it.
@@ -53,15 +59,15 @@ impl Home {
     }
 
     pub fn from(&self) -> PathBuf {
-        self.path("from")
+        self.path(self.from)
     }
 
     pub fn state(&self) -> PathBuf {
-        self.path("from/userdata")
+        self.from().join("userdata")
     }
 
     pub fn to(&self) -> PathBuf {
-        self.path("to")
+        self.path(self.to)
     }
 
     pub fn database(&self) -> Connection {
@@ -85,6 +91,11 @@ impl Home {
             replace,
         };
         talia_import::import(import, &env(), Box::new(|_| {})).await
+    }
+
+    /// The next import copies what this one made.
+    pub fn imported_becomes_source(&mut self) {
+        (self.from, self.to) = (self.to, "next");
     }
 
     pub fn imported(&self) -> Connection {

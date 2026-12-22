@@ -246,6 +246,7 @@ impl Session {
             mcp: Arc::clone(&mcp),
             continuations,
             imported: setup.imported.clone(),
+            rate_limits: None,
             spawners: spawners.unwrap_or_else(|| {
                 let scripts = scripts.clone();
                 Arc::new(move |_| Arc::new(scripts.clone()))
@@ -584,7 +585,10 @@ impl Session {
 
     pub async fn try_start(&mut self, options: &Value) -> Result<(), AdapterError> {
         let turn = self.turn(options);
-        soon("the start of a turn", self.runtime.start_turn(turn)).await
+        match options["compact"] == true {
+            true => soon("the compaction", self.runtime.compact_thread(turn)).await,
+            false => soon("the start of a turn", self.runtime.start_turn(turn)).await,
+        }
     }
 
     /// The last turn that an event was about.

@@ -26,6 +26,8 @@ pub struct Timeouts {
     pub initialize: Duration,
     /// For the answer to `get_settings`, after that.
     pub settings: Duration,
+    /// For the answer to `get_usage`, after that.
+    pub usage: Duration,
 }
 
 impl Default for Timeouts {
@@ -34,6 +36,7 @@ impl Default for Timeouts {
             version: talia_claude_cli::executable::VERSION_TIMEOUT,
             initialize: Duration::from_secs(25),
             settings: Duration::from_secs(4),
+            usage: Duration::from_secs(4),
         }
     }
 }

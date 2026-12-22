@@ -13,6 +13,7 @@ use talia_kernel::{
 };
 use talia_store::Store;
 
+use crate::actions::GitActionHost;
 use crate::broadcaster::Broadcaster;
 use crate::leases::Leases;
 use crate::rpc;
@@ -157,6 +158,7 @@ impl Feature for VcsFeature {
         app.provides::<dyn VcsStatusRefresh>(Arc::new(services.clone()));
         app.provides::<dyn WorkspaceHolds>(Arc::new(services.clone()));
         app.provides::<dyn WorktreeLaunches>(Arc::new(services.clone()));
+        app.provides::<dyn GitActionHost>(Arc::new(services.clone()));
         rpc::register(app, &services);
     }
 }

@@ -21,6 +21,7 @@ import {
   OrchestratorMcpTaskCancelResult,
   OrchestratorMcpTaskStatusInput,
 } from "@t3tools/contracts";
+import { ProviderAdapterTurnStartError } from "@t3tools/provider-core/server/ProviderAdapter";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import * as Quiescence from "@t3tools/shared/Quiescence";
 import * as Cause from "effect/Cause";
@@ -168,13 +169,26 @@ const capabilitiesOf = (driver, overrides = {}) => {
 const runCase = Effect.fn("runCase")(function* (testCase) {
   const quiescence = Quiescence.makeController();
   const turns = new Map();
-  // Every call to an agent succeeds at once. Those made while `log` is set are
-  // written down for a case that asks for them.
+  // Every call to an agent succeeds at once, but for a turn that a `refuse` step
+  // named. Those made while `log` is set are written down for a case that asks.
   const agentCalls = [];
+  const refused = new Map();
+  let refusals = 0;
   const calls = {
     suspend: (call, view) => {
       if (log !== undefined) agentCalls.push({ call, ...plain(view) });
-      return Effect.succeed(undefined);
+      const why = call === "startTurn" ? refused.get(view.threadId) : undefined;
+      if (why === undefined) return Effect.succeed(undefined);
+      refusals += 1;
+      return Effect.fail(
+        new ProviderAdapterTurnStartError({
+          driver: view.driver,
+          threadId: view.threadId,
+          providerThreadId: view.providerThreadId,
+          runId: view.runId,
+          cause: new Error(why),
+        }),
+      );
     },
   };
   const adapters = Object.entries(testCase.providers ?? { claudeAgent: {} }).map(
@@ -391,17 +405,25 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
           ),
         });
       }),
-    /** Runs the effects that are due, and those they lead to. */
-    work: () =>
+    /** A run is stored again with other fields: `[threadId, runId, changes]`, times as ISO text. */
+    run: ([threadId, runId, changes]) =>
       Effect.gen(function* () {
-        while (yield* claimable) {
+        const { runs } = yield* orchestrator.getThreadProjection(threadId);
+        const run = runs.find(({ id }) => id === runId);
+        if (run === undefined) throw new Error(`${threadId} has no ${runId}`);
+        yield* steps.events([{ type: "run.updated", threadId, runId, payload: { ...plain(run), ...changes } }]);
+      }),
+    /** Runs the effects that are due, and those they lead to, or only the first so many. */
+    work: (most) =>
+      Effect.gen(function* () {
+        for (let done = 0; (most === true || done < most) && (yield* claimable); done += 1) {
           yield* worker
             .runOnce()
             .pipe(Effect.provideService(Quiescence.Quiescence, quiescence.tracker));
           yield* settle;
         }
         const failed = yield* rows(EFFECTS, "last_error IS NOT NULL AND status != 'cancelled'");
-        if (failed.length > 0) {
+        if (failed.length > refusals) {
           throw new Error(
             `effects failed: ${failed.map((row) => `${row.effect_type}: ${row.last_error}`).join("; ")}`,
           );
@@ -435,6 +457,9 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
           yield* TestClock.withLive(Effect.sleep("2 millis"));
         }
       }),
+    /** The agent of a thread takes no turn, for this reason, until `why` is `null`: `[threadId, why]`. */
+    refuse: ([threadId, why]) =>
+      Effect.sync(() => (why === null ? refused.delete(threadId) : refused.set(threadId, why))),
     /** The row of a project whose folder is the threads' folder. */
     project: (projectId) => sql`
       INSERT INTO projection_projects

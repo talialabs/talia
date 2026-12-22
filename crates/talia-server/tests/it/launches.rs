@@ -22,12 +22,12 @@ const PATIENCE: Duration = Duration::from_secs(20);
 fn steady(text: &str) -> String {
     static PATTERNS: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
         let patterns = [
-            (r"(t3[/-])[0-9a-f]{8}\b", "${1}$$HEX"),
             (r"-[0-9a-f]{16}\b", "-$$HASH"),
             (
                 r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b",
                 "$$UUID",
             ),
+            (r"\b[0-9a-f]{8}\b", "$$HEX"),
             (r"\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", "$$TIME"),
         ];
         let compiled = patterns.map(|(pattern, with)| (Regex::new(pattern).expect(pattern), with));
@@ -73,7 +73,8 @@ impl Play {
         String::from_utf8_lossy(&done.stdout).into_owned()
     }
 
-    fn events(&self, prefix: &str) -> Value {
+    /// Command, type and payload of what is stored, in order.
+    fn stored(&self) -> Vec<(Option<String>, String, Value)> {
         let database = Connection::open_with_flags(
             self.home.state_dir().join("statev2.sqlite"),
             OpenFlags::SQLITE_OPEN_READ_ONLY,
@@ -82,22 +83,41 @@ impl Play {
         let mut events = database
             .prepare(
                 "SELECT command_id, event_type, payload_json FROM orchestration_events \
-                 WHERE command_id IS NOT NULL ORDER BY sequence",
+                 ORDER BY sequence",
             )
             .expect("the events");
         let rows = events.query_map([], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-            ))
+            Ok((row.get(0)?, row.get(1)?, row.get::<_, String>(2)?))
         });
         let rows = rows.expect("the events").map(|row| row.expect("an event"));
-        rows.filter(|(command, ..)| command.starts_with(prefix))
+        rows.map(|(command, kind, payload)| {
+            let payload = serde_json::from_str(&payload).expect("JSON");
+            (command, kind, payload)
+        })
+        .collect()
+    }
+
+    fn events(&self, prefix: &str, sorted: bool) -> Value {
+        let ours = |command: &Option<String>| {
+            { command.as_deref() }.is_some_and(|it| it.starts_with(prefix))
+        };
+        let mut events: Vec<_> = self.stored();
+        events.retain(|it| ours(&it.0));
+        if sorted {
+            events.sort_by(|a, b| a.0.cmp(&b.0));
+        }
+        events
+            .into_iter()
             .map(|(command, kind, payload)| {
-                let payload: Value = serde_json::from_str(&payload).expect("JSON");
                 json!({ "command": command, "type": kind, "payload": payload })
             })
+            .collect()
+    }
+
+    fn notices(&self) -> Value {
+        let payloads = self.stored().into_iter().map(|(_, _, payload)| payload);
+        payloads
+            .filter(|payload| payload["type"] == "system_notice")
             .collect()
     }
 
@@ -154,8 +174,23 @@ impl Play {
         } else if let Some(file) = field("await") {
             let made = self.until(&json!(true), || Path::new(file).exists().into());
             assert_eq!(made.await, true, "nobody made {file}");
+        } else if let Some(command) = field("stored") {
+            let is_stored = || {
+                let mut events = self.stored().into_iter();
+                events.any(|it| it.0.as_deref() == Some(command)).into()
+            };
+            let stored = self.until(&json!(true), is_stored).await;
+            assert_eq!(stored, true, "{command} stored nothing");
         } else if let Some(prefix) = field("events") {
-            return self.until(expected, || self.events(prefix)).await;
+            // What runs side by side may be stored in another order.
+            let sorted = step["sorted"] == true;
+            return self.until(expected, || self.events(prefix, sorted)).await;
+        } else if let Some(patch) = step.get("set") {
+            let exit = self.call("server.updateSettings", json!({ "patch": patch }));
+            let exit = exit.await;
+            assert_eq!(exit["_tag"], "Success", "{exit}");
+        } else if step["notices"] == true {
+            return self.until(expected, || self.notices()).await;
         } else if let Some(project) = field("project") {
             let folder = self.root.join(field("folder").expect("a folder"));
             let made = json!({
@@ -290,7 +325,7 @@ async fn plays(name: &str) {
                 as_just_begun(answer);
             }
         }
-        if name == "launch-script" && step["call"].is_string() {
+        if ["launch-script", "launch-names"].contains(&name) && step["call"].is_string() {
             // Counts what the scripted `claude` of each side wrote before.
             for answer in [&mut seen, &mut expected] {
                 without_counts(&mut answer["value"]);
@@ -322,6 +357,11 @@ async fn that_fail() {
 #[tokio::test]
 async fn that_are_cancelled() {
     plays("launch-cancelled").await;
+}
+
+#[tokio::test]
+async fn whose_branch_gets_a_name() {
+    plays("launch-names").await;
 }
 
 #[tokio::test]

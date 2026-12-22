@@ -22,6 +22,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::error::{LaunchError, Underlying};
+use crate::names::BranchNames;
 use crate::prepare::Preparation;
 use crate::projection;
 use crate::strategy::{self, Checked, ServerFields};
@@ -39,6 +40,7 @@ pub struct Services {
     pub policy: Want<dyn PolicyResolver>,
     pub scopes: Want<dyn CheckpointScopes>,
     pub worktrees: Want<dyn WorktreeLaunches>,
+    pub names: Want<dyn BranchNames>,
 }
 
 #[derive(Clone)]
@@ -441,6 +443,8 @@ impl Launcher {
                 asked_by: server
                     .filter(|server| server.created_by == Actor::Agent)
                     .map(|_| thread_id.clone()),
+                message: None,
+                is_reused: false,
                 project_check_started_at,
             };
             let scheduled = self
@@ -514,18 +518,18 @@ impl Launcher {
             preparation.strategy =
                 strategy::of_retry(preparation.strategy, accepted, &current.thread);
         }
-        preparation.asked_by = self.asking_agent(&current.thread, run).await?;
+        let message = self.user_message(&current.thread, run).await?;
+        preparation.asked_by = asking_agent(&current.thread, message.as_ref());
+        preparation.message = message;
         self.schedule(preparation, sequence);
         Ok(())
     }
 
-    /// The thread whose agent sent the message of a run, or `None` for a user's
-    /// (`askedByAgent`). It limits what of the project may run for it.
-    async fn asking_agent(
+    async fn user_message(
         &self,
         thread: &Thread,
         run: &Run,
-    ) -> Result<Option<ThreadId>, Underlying> {
+    ) -> Result<Option<Message>, Underlying> {
         let filter = RecordFilter {
             message_ids: Some(vec![run.user_message_id.clone()]),
             ..RecordFilter::default()
@@ -535,15 +539,7 @@ impl Launcher {
             .thread_records(&thread.id, &[RecordField::Messages], filter)
             .await
             .map_err(|error| projection_error(&thread.id, error))?;
-        let message = { records.messages.into_iter() }.find(|it| it.id == run.user_message_id);
-        let created_by = message
-            .as_ref()
-            .map_or(thread.created_by, |it| it.created_by);
-        if created_by != Actor::Agent {
-            return Ok(None);
-        }
-        let sender = message.and_then(|message| message.sender_thread_id.flatten());
-        Ok(Some(sender.unwrap_or_else(|| thread.id.clone())))
+        Ok({ records.messages.into_iter() }.find(|it| it.id == run.user_message_id))
     }
 
     pub(crate) async fn receipt(
@@ -617,4 +613,15 @@ fn run_created(dispatched: &Dispatched) -> Option<RunId> {
             EventBody::RunCreated(run) => Some(run.id.clone()),
             _ => None,
         })
+}
+
+/// The thread whose agent sent the message of a run, or `None` for a user's
+/// (`askedByAgent`). It limits what of the project may run for it.
+fn asking_agent(thread: &Thread, message: Option<&Message>) -> Option<ThreadId> {
+    let created_by = message.map_or(thread.created_by, |it| it.created_by);
+    if created_by != Actor::Agent {
+        return None;
+    }
+    let sender = message.and_then(|message| message.sender_thread_id.clone().flatten());
+    Some(sender.unwrap_or_else(|| thread.id.clone()))
 }

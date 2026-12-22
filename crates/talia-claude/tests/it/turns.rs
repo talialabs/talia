@@ -162,12 +162,15 @@ fn readable(run: &Value) -> String {
     format!("{text}cwd {}\nenv {:#}\n", run["cwd"], run["env"])
 }
 
-/// What a person is asked, and what became of it.
+/// What a person is asked and what became of it, and how a compaction went.
 fn is_card(event: &Value) -> bool {
     let kind = [&event["turnItem"]["type"], &event["node"]["kind"]];
     let kind = kind.into_iter().find_map(Value::as_str);
     event["type"] == "runtime_request.updated"
-        || matches!(kind, Some("approval_request" | "user_input_request"))
+        || matches!(
+            kind,
+            Some("approval_request" | "user_input_request" | "compaction")
+        )
 }
 
 /// With the keys in order and without the times.

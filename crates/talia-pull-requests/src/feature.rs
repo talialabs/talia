@@ -5,17 +5,25 @@ use std::ffi::OsString;
 use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
-use talia_app::{Feature, Need, Registry, ServerOptions};
+use talia_app::{Feature, Need, Registry, RpcError, RpcRequest, ServerOptions, Want};
+use talia_contracts_rpc::{PullRequestInvalidateInput, PullRequestRef};
 use talia_git::{GitDriver, GitSettings};
-use talia_kernel::{BranchHead, BranchPullRequest, BranchPullRequests, Env, SettingsReader};
+use talia_kernel::{
+    BranchHead, BranchPullRequest, BranchPullRequests, Env, EventSink, OrchestrationRegistry,
+    ProjectFolders, SettingsReader,
+};
 
 use crate::branch::BranchLookup;
 use crate::github::{GhProcess, GitHub, GitHubConfig, HostSettings, api_endpoints};
+use crate::links::{self, PullRequestCommands};
+use crate::summary::Summaries;
 
 /// What the parts work with, once per server.
 struct Services {
     branches: BranchLookup,
+    summaries: Summaries,
 }
 
 /// Made at its first use: features get their services only after all have
@@ -42,6 +50,7 @@ struct Needs {
     options: Need<ServerOptions>,
     env: Need<Env>,
     settings: Need<dyn SettingsReader>,
+    projects: Want<dyn ProjectFolders>,
 }
 
 impl Needs {
@@ -68,8 +77,10 @@ impl Needs {
         // around it.
         git.ceiling = Some(base);
         let git = GitDriver::new(git, Arc::clone(&env.uuids)).with_clock(Arc::clone(&env.clock));
+        let clock = Arc::clone(&env.clock);
         Services {
-            branches: BranchLookup::new(git, github, variables),
+            branches: BranchLookup::new(git.clone(), github.clone(), variables),
+            summaries: Summaries::new(git, github, self.projects, clock),
         }
     }
 }
@@ -113,6 +124,32 @@ impl Default for PullRequestsFeature {
     }
 }
 
+fn decode<T: DeserializeOwned>(payload: Value) -> Result<T, RpcError> {
+    serde_json::from_value(payload).map_err(|error| RpcError::Die(error.to_string()))
+}
+
+fn register_methods(app: &mut Registry, services: &Shared) {
+    let shared = services.clone();
+    app.unary("pullRequests.summary", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let reference: PullRequestRef = decode(request.payload)?;
+            let read = shared.0.summaries.summary(&reference, true).await;
+            read.map_err(|failure| RpcError::Fail(failure.wire()))
+        }
+    });
+    let shared = services.clone();
+    app.unary("pullRequests.invalidate", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input: PullRequestInvalidateInput = decode(request.payload)?;
+            let reference = input.reference.flatten();
+            shared.0.summaries.invalidate(reference.as_ref());
+            Ok(Value::Null)
+        }
+    });
+}
+
 impl Feature for PullRequestsFeature {
     fn name(&self) -> &'static str {
         "pull-requests"
@@ -124,8 +161,18 @@ impl Feature for PullRequestsFeature {
             options: app.needs::<ServerOptions>(),
             env: app.needs::<Env>(),
             settings: app.needs::<dyn SettingsReader>(),
+            projects: app.wants::<dyn ProjectFolders>(),
         };
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
-        app.provides::<dyn BranchPullRequests>(Arc::new(services));
+        app.provides::<dyn BranchPullRequests>(Arc::new(services.clone()));
+        register_methods(app, &services);
+
+        let commands = Arc::new(PullRequestCommands::new(
+            app.wants::<dyn ProjectFolders>(),
+            app.wants::<dyn EventSink>(),
+        ));
+        for kind in links::TYPES {
+            app.command(kind, commands.clone());
+        }
     }
 }

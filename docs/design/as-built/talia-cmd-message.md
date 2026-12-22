@@ -67,7 +67,6 @@ the named one, through `QueueControl`. `queued-run.start` refuses a disabled age
   `outputSchema`, guest messages, compaction before the cache expires.
 - A message to a delegated thread that already gave its result (upstream makes it a new task).
 - Resuming a run while the thread waits for a rewind or a worktree.
-- Restarting a run that carries a delegated task's result.
 
 Different from upstream without a refusal:
 

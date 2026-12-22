@@ -74,8 +74,9 @@ const summary = (event) => {
 const settled = (events) =>
   events.filter((event, at) => !(event.endsWith(" launch") && events[at + 1]?.endsWith(" resume")));
 
-/** What a person is asked, and what became of it. */
+/** What a person is asked and what became of it, and how a compaction went. */
 const isCard = (event) =>
+  event.turnItem?.type === "compaction" ||
   event.type === "runtime_request.updated" ||
   /^(approval|user_input)_request$/.test(event.turnItem?.type ?? event.node?.kind);
 const timeless = (value) =>
@@ -144,6 +145,7 @@ const play = (scenario, dir, steps, outcome, state) =>
     // The harness cannot start a resume turn, steer with attachments, nor open a
     // thread by resuming it.
     let resumesTurn = false;
+    let compacts = false;
     let history;
     let steered;
     let forked;
@@ -170,7 +172,7 @@ const play = (scenario, dir, steps, outcome, state) =>
             ...session,
             events: Stream.fromQueue(state.relay),
             startTurn: (turn) =>
-              session.startTurn({
+              (compacts ? session.compactThread : session.startTurn)({
                 ...turn,
                 ...(resumesTurn && { resume: true }),
                 ...(history !== undefined && { inlineContextLength: history }),
@@ -366,7 +368,7 @@ const play = (scenario, dir, steps, outcome, state) =>
         yield* report(yield* Effect.result(act(step)));
         continue;
       }
-      const { text, during, leave, wakes, ...options } = step.turn;
+      const { text, during, leave, wakes, compact, ...options } = step.turn;
       let offer;
       if (wakes) {
         const { detail, notification } = yield* Queue.take(state.offers).pipe(Effect.timeout("20 seconds"));
@@ -377,6 +379,7 @@ const play = (scenario, dir, steps, outcome, state) =>
       }
       let from = harness.events().length;
       resumesTurn = options.resume === true;
+      compacts = compact === true;
       history = options.inlineContextLength;
       const started = yield* Effect.result(
         thread.startTurn(text, {

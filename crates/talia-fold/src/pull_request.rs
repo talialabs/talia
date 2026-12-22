@@ -18,10 +18,7 @@ const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
 /// that name it go (`applyThreadPullRequestLinkUpdate`). A thread that does not
 /// link it stays without.
 pub(crate) fn apply_link(thread: &mut Thread, updated: &PullRequestLink) {
-    let links = match &thread.pull_requests {
-        Some(Some(links)) => links.clone(),
-        _ => legacy_links(thread),
-    };
+    let links = pull_request_links(thread);
     let target = key_of(updated);
     let mut replaced = false;
     let links = links
@@ -39,13 +36,50 @@ pub(crate) fn apply_link(thread: &mut Thread, updated: &PullRequestLink) {
     thread.pull_requests = Some(Some(links));
 }
 
-/// Older payloads stored one link.
-fn legacy_links(thread: &Thread) -> Vec<PullRequestLink> {
-    let Some(Some(linked)) = &thread.linked_pull_request else {
-        return Vec::new();
-    };
-    let parsed = parse(&linked.url).filter(|parsed| parsed.number == linked.number);
-    let hostname = Url::parse(&linked.url)
+/// The pull request a link names (`ThreadPullRequestKey`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullRequestKey {
+    pub host: String,
+    pub repository: String,
+    pub number: u64,
+}
+
+/// The links of a thread (`threadPullRequestsOf`): a thread written before there
+/// were several has its one link in `linkedPullRequest`.
+pub fn pull_request_links(thread: &Thread) -> Vec<PullRequestLink> {
+    match &thread.pull_requests {
+        Some(Some(links)) => links.clone(),
+        _ => legacy_links(thread),
+    }
+}
+
+/// `normalizeThreadPullRequestKey`: the one spelling keys are compared in. `url`
+/// matters where a server's port is part of its name.
+pub fn pull_request_key(
+    host: &str,
+    repository: &str,
+    number: u64,
+    url: Option<&str>,
+) -> PullRequestKey {
+    let authority = url
+        .and_then(parse)
+        .filter(|parsed| {
+            parsed.number == number && parsed.repository == canonical_path(js_trim(repository))
+        })
+        .and_then(|parsed| parsed.authority);
+    let (host, repository) = normalized(authority.as_deref().unwrap_or(host), repository);
+    PullRequestKey {
+        host,
+        repository,
+        number,
+    }
+}
+
+/// `legacyThreadPullRequestKey`: the key of a link stored the old way, which
+/// names the repository but not the host.
+pub fn legacy_pull_request_key(repository: &str, number: u64, url: &str) -> PullRequestKey {
+    let parsed = parse(url).filter(|parsed| parsed.number == number);
+    let hostname = Url::parse(url)
         .ok()
         .map(|url| url.host_str().unwrap_or_default().to_lowercase());
     // A host whose pages live on another hostname names the repository's.
@@ -72,13 +106,26 @@ fn legacy_links(thread: &Thread) -> Vec<PullRequestLink> {
                 } else {
                     host
                 },
-                js_trim(&linked.repository).to_lowercase(),
+                js_trim(repository).to_lowercase(),
             )
         }
     };
+    PullRequestKey {
+        host,
+        repository,
+        number,
+    }
+}
+
+/// Older payloads stored one link.
+fn legacy_links(thread: &Thread) -> Vec<PullRequestLink> {
+    let Some(Some(linked)) = &thread.linked_pull_request else {
+        return Vec::new();
+    };
+    let key = legacy_pull_request_key(&linked.repository, linked.number, &linked.url);
     let (Ok(host), Ok(repository)) = (
-        TrimmedNonEmptyString::new(host),
-        TrimmedNonEmptyString::new(repository),
+        TrimmedNonEmptyString::new(key.host),
+        TrimmedNonEmptyString::new(key.repository),
     ) else {
         return Vec::new();
     };
@@ -99,17 +146,8 @@ fn legacy_links(thread: &Thread) -> Vec<PullRequestLink> {
 }
 
 /// `threadPullRequestKeyOf`.
-fn key_of(link: &PullRequestLink) -> (String, String, u64) {
-    // A server's port is part of its name; only the URL has it.
-    let authority = parse(&link.url)
-        .filter(|parsed| {
-            parsed.number == link.number
-                && parsed.repository == canonical_path(js_trim(&link.repository))
-        })
-        .and_then(|parsed| parsed.authority);
-    let (host, repository) =
-        normalized(authority.as_deref().unwrap_or(&link.host), &link.repository);
-    (host, repository, link.number)
+fn key_of(link: &PullRequestLink) -> PullRequestKey {
+    pull_request_key(&link.host, &link.repository, link.number, Some(&link.url))
 }
 
 /// The host and repository of a key, each in its one spelling.

@@ -251,6 +251,13 @@ pub trait ProviderSnapshots: Send + Sync {
     async fn refresh(&self, instance: &ProviderInstanceId) -> Vec<ProviderSnapshot>;
 }
 
+/// Where the turns of a Claude instance report what its account has left
+/// (`onUsageLimits` of `ClaudeAdapter`). Always `wants`. `talia-providers`.
+pub trait RateLimitReports: Send + Sync {
+    /// `info` is the `rate_limit_info` of a `rate_limit_event`.
+    fn rate_limit(&self, instance: &ProviderInstanceId, info: &serde_json::Value);
+}
+
 /// Threads as the thread list shows them (`readShellRows`). Always `wants`:
 /// whoever asks must take a thread it gets no answer for as one that may still
 /// work. `talia-shell`.
@@ -431,6 +438,14 @@ pub trait WorktreeLaunches: Send + Sync {
         worktree_path: &str,
         asked_by: Option<ThreadId>,
     ) -> Result<(), Cause>;
+    /// Gives the branch of a worktree another name, with a suffix when that is
+    /// taken, and returns the name it got.
+    async fn rename_branch(
+        &self,
+        worktree_path: &str,
+        branch: &str,
+        wanted: &str,
+    ) -> Result<String, Cause>;
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -477,6 +492,10 @@ impl Drop for WorkspaceHold {
 pub trait WorktreeAttempt: Send + Sync {
     fn cancel(&self);
     fn is_cancelled(&self) -> bool;
+    /// Waits for a cancel.
+    async fn cancelled(&self);
+    /// The branch got this name, which [`WorktreeAttempt::discard`] must know.
+    fn branch_renamed(&self, branch: &str);
     /// Fetches the base and checks out the new branch. Fails soon after a
     /// cancel.
     async fn create(&self) -> Result<MadeWorktree, Cause>;
@@ -539,6 +558,18 @@ pub trait DelegationHooks: Send + Sync {
         _cx: &mut Decide<'_>,
         _command: &Command,
         _message: &OrchestrationV2CommandMessageDispatch,
+    ) -> Result<(), DispatchError> {
+        Ok(())
+    }
+    /// Part of the decision that gives a running turn another input, so that its
+    /// end says nothing of the message it began with. When that was the wake of
+    /// delegated tasks they are delivered, and the next wake is made
+    /// (`acceptDelegatedCompletionDelivery`, `Orchestrator.ts:2573`).
+    async fn wake_landed(
+        &self,
+        _cx: &mut Decide<'_>,
+        _command: &Command,
+        _message_id: &MessageId,
     ) -> Result<(), DispatchError> {
         Ok(())
     }
@@ -926,6 +957,124 @@ pub trait DriverFactory: Send + Sync {
 
 #[derive(Clone, Default)]
 pub struct DriverList(pub Vec<Arc<dyn DriverFactory>>);
+
+/// Whether a program still runs in one of a thread's terminals
+/// (`TerminalManager.hasActiveSubprocess`). Always `wants`: without it none
+/// does. `talia-terminal`.
+#[async_trait]
+pub trait TerminalActivity: Send + Sync {
+    async fn has_active_subprocess(&self, thread_id: &ThreadId) -> bool;
+}
+
+/// What automatic settlement asks about pull requests: the parts of
+/// `PullRequestService`, `GitManager` and `RepositoryIdentityResolver` that
+/// `ThreadSettlementService.ts` calls. Always `wants`: without it every answer
+/// is unknown, as upstream's is without a login. `talia-pull-requests`.
+#[async_trait]
+pub trait SettlementPullRequests: Send + Sync {
+    /// The state of a linked pull request (`PullRequestService.summary`,
+    /// without retrying a transient failure).
+    async fn summary(
+        &self,
+        reference: &PullRequestReference,
+        bypass_cache: bool,
+    ) -> Result<PullRequestSummary, Cause>;
+
+    /// The pull request of a checkout's branch (`GitManager.branchPullRequest`);
+    /// `None` when it has none, and for a folder that is no repository.
+    async fn branch_pull_request(
+        &self,
+        cwd: &str,
+        branch: &str,
+        lookup: BranchLookup,
+    ) -> Result<Option<CheckoutPullRequest>, Cause>;
+
+    /// Forgets what is cached of a checkout's status
+    /// (`GitManager.invalidateStatus`).
+    async fn invalidate_status(&self, _cwd: &str) {}
+
+    /// The canonical key (`host/owner/name`) of the repository the folder is a
+    /// clone of, read fresh (`RepositoryIdentityResolver.resolve`).
+    async fn repository_key(&self, workspace_root: &str) -> Option<String>;
+
+    /// Merges made through the server.
+    fn merges(&self) -> BoxStream<'static, PullRequestMerge> {
+        Box::pin(futures_util::stream::pending())
+    }
+
+    /// Each time somebody refreshed pull requests by hand.
+    fn refreshes(&self) -> BoxStream<'static, ()> {
+        Box::pin(futures_util::stream::pending())
+    }
+}
+
+/// A pull request as a thread names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullRequestReference {
+    pub project_id: ProjectId,
+    /// `owner/name`.
+    pub repository: String,
+    pub number: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PullRequestOutcome {
+    Open,
+    Closed,
+    Merged,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullRequestSummary {
+    pub state: PullRequestOutcome,
+    /// ISO 8601, as the host writes it.
+    pub closed_at: Option<String>,
+    pub merged_at: Option<String>,
+    pub updated_at: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CheckoutPullRequest {
+    pub state: PullRequestOutcome,
+    pub number: u64,
+    pub url: String,
+    /// The canonical key of the repository the pull request is on.
+    pub repository_key: Option<String>,
+    pub closed_at: Option<String>,
+    pub merged_at: Option<String>,
+}
+
+/// The options of one `branchPullRequest` call. By default an answer from the
+/// cache will do, and one that says the pull request is closed or merged is
+/// checked again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BranchLookup {
+    /// Ask the host again.
+    pub refresh: bool,
+    /// Ask again before answering that it is closed or merged
+    /// (`confirmTerminal`).
+    pub confirm_terminal: bool,
+    /// Read the branch and remote from git again (`freshGitState`).
+    pub fresh_git_state: bool,
+}
+
+impl Default for BranchLookup {
+    fn default() -> Self {
+        Self {
+            refresh: false,
+            confirm_terminal: true,
+            fresh_git_state: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullRequestMerge {
+    pub project_id: ProjectId,
+    pub repository: String,
+    pub number: u64,
+    pub merged_at: String,
+}
 
 /// Terminals a project's script is typed into: what upstream's
 /// `ProjectSetupScriptRunner.ts` uses of its terminal manager.

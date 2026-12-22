@@ -4,16 +4,22 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
-use talia_app::{Feature, Need, Registry, RpcError, RpcRequest, Want};
+use talia_app::{
+    ConfigParts, Feature, FixedConfig, Need, Registry, RpcError, RpcRequest, RpcSink, Streaming,
+    Want,
+};
 use talia_contracts::{
     OrchestrationThreadSearchMatch, OrchestrationThreadSearchSource,
-    OrchestrationV2SearchThreadsInput,
+    OrchestrationV2SearchThreadInput, OrchestrationV2SearchThreadsInput,
 };
-use talia_kernel::{Cause, Env, ThreadHit, ThreadHitSource, ThreadSearch, ThreadShells, cause};
+use talia_kernel::{
+    Cause, Env, ProviderSnapshots, ThreadHit, ThreadHitSource, ThreadSearch, ThreadShells, cause,
+};
 use talia_model::{MessageId, ProjectId, ThreadId};
 use talia_store::Store;
-use tokio::sync::Semaphore;
+use tokio::sync::{Semaphore, mpsc};
 
+use crate::find::thread::{self, Kept};
 use crate::messages::{self, MessageHit};
 use crate::read::{self, CancelOnDrop, Cancelled, Reader};
 use crate::subjects::OlderSettled;
@@ -25,6 +31,8 @@ use crate::{SearchError, js};
 const QUERY_LENGTH: std::ops::RangeInclusive<usize> = 2..=200;
 const LIMIT: std::ops::RangeInclusive<u64> = 1..=50;
 const DEFAULT_LIMIT: usize = 50;
+/// The most UTF-16 units find's query may have.
+const FIND_QUERY_LENGTH: usize = 200;
 
 /// The services, which exist once every feature has registered.
 #[derive(Clone)]
@@ -32,7 +40,10 @@ struct Services {
     store: Need<Store>,
     env: Need<Env>,
     shells: Want<dyn ThreadShells>,
+    providers: Want<dyn ProviderSnapshots>,
     turns: Arc<Semaphore>,
+    /// The last thread find rendered.
+    kept: Kept,
 }
 
 impl Services {
@@ -79,7 +90,97 @@ fn failed(error: &SearchError) -> RpcError {
     }))
 }
 
+/// What find can fail with: the orchestrator's error around the store's.
+fn find_failed(thread_id: &ThreadId, error: &SearchError) -> RpcError {
+    tracing::warn!(%error, "find in a thread failed");
+    let missing = matches!(
+        error,
+        SearchError::NoThread | SearchError::Timeline(talia_timeline::Error::NotFound(_))
+    );
+    let store = match missing {
+        true => json!({
+            "name": "ProjectionStoreThreadNotFoundError",
+            "message": format!("No orchestration projection exists for thread {thread_id}."),
+        }),
+        false => json!({
+            "name": "ProjectionStoreReadError",
+            "message": format!("Failed to read orchestration projection for thread {thread_id}."),
+        }),
+    };
+    RpcError::Fail(json!({
+        "_tag": "OrchestrationV2SearchThreadError",
+        "cause": {
+            "name": "OrchestratorProjectionError",
+            "message": format!("Failed to load orchestration projection for thread {thread_id}."),
+            "cause": store,
+        },
+    }))
+}
+
 impl Services {
+    /// `searchThreadStream`: hands over each result as it is known. Dropped
+    /// with the call, which stops the reading and the scan.
+    async fn find(&self, payload: Value, sink: &mut dyn RpcSink) -> Result<(), RpcError> {
+        let input: OrchestrationV2SearchThreadInput =
+            serde_json::from_value(payload).map_err(|error| RpcError::Die(error.to_string()))?;
+        if js::len(input.query.as_str()) > FIND_QUERY_LENGTH {
+            return Err(RpcError::Die(
+                "query must be at most 200 characters".to_owned(),
+            ));
+        }
+        let guard = CancelOnDrop::default();
+        let providers = self
+            .providers
+            .get()
+            .map(|providers| providers.current())
+            .unwrap_or_default();
+        let thread_id = input.thread_id.clone();
+        let input = Arc::new(input);
+        let loaded = {
+            let (input, kept) = (input.clone(), self.kept.clone());
+            self.reader()
+                .read(&guard.token(), move |conn| {
+                    thread::load(conn, &input, &providers, &kept)
+                })
+                .await
+                .map_err(|error| find_failed(&thread_id, &error))?
+        };
+        let (found, mut results) = mpsc::channel(2);
+        let kept = self.kept.clone();
+        // Rendering Markdown is work for the blocking pool.
+        let scan = tokio::task::spawn_blocking(move || {
+            thread::scan(
+                loaded,
+                &input,
+                &kept,
+                || found.is_closed(),
+                |result| {
+                    // Nobody is listening once the send fails.
+                    let _ = found.blocking_send(result);
+                },
+            )
+        });
+        while let Some(result) = results.recv().await {
+            let value = serde_json::to_value(result)
+                .map_err(|error| find_failed(&thread_id, &error.into()))?;
+            sink.send(vec![value])
+                .await
+                .map_err(|_| RpcError::Interrupted)?;
+        }
+        scan.await
+            .map_err(|error| RpcError::Die(error.to_string()))?
+            .map_err(|error| find_failed(&thread_id, &error))
+    }
+
+    /// `searchThread`: the last of what the stream would say.
+    async fn find_rpc(self, request: RpcRequest) -> Result<Value, RpcError> {
+        let mut results: Vec<Value> = Vec::new();
+        self.find(request.payload, &mut results).await?;
+        results
+            .pop()
+            .ok_or_else(|| RpcError::Die("find answered nothing".to_owned()))
+    }
+
     /// `searchThreadsWithOlderSettledRows`: message hits and, when asked, the
     /// rows of the older settled matches a shell may not hold.
     async fn client_search(
@@ -220,6 +321,15 @@ impl ThreadSearch for Services {
     }
 }
 
+struct FindStream(Services);
+
+#[async_trait]
+impl Streaming for FindStream {
+    async fn run(&self, request: RpcRequest, sink: &mut dyn RpcSink) -> Result<(), RpcError> {
+        self.0.find(request.payload, sink).await
+    }
+}
+
 /// Thread search, for clients and for agents.
 pub struct SearchFeature;
 
@@ -233,11 +343,30 @@ impl Feature for SearchFeature {
             store: app.needs::<Store>(),
             env: app.needs::<Env>(),
             shells: app.wants::<dyn ThreadShells>(),
+            providers: app.wants::<dyn ProviderSnapshots>(),
             turns: read::turns(),
+            kept: Kept::default(),
         };
         app.provides::<dyn ThreadSearch>(Arc::new(services.clone()));
+        let found = services.clone();
+        app.unary("orchestration.searchThread", move |request: RpcRequest| {
+            found.clone().find_rpc(request)
+        });
+        app.stream(
+            "orchestration.searchThreadStream",
+            FindStream(services.clone()),
+        );
         app.unary("orchestration.searchThreads", move |request: RpcRequest| {
             services.clone().search_threads_rpc(request)
         });
+        // What makes the web app ask the server for its find.
+        let flags = [
+            "threadFind",
+            "threadFindProgressive",
+            "threadFindServerSkills",
+        ];
+        app.slot::<ConfigParts>()
+            .0
+            .push(Arc::new(FixedConfig::flags(&flags)));
     }
 }

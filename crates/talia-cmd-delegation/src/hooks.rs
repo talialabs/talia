@@ -143,6 +143,15 @@ impl DelegationHooks for Delegation {
         crate::followup::message_sent(self.services(), cx, command, message).await
     }
 
+    async fn wake_landed(
+        &self,
+        cx: &mut Decide<'_>,
+        command: &Command,
+        message_id: &MessageId,
+    ) -> Result<(), DispatchError> {
+        crate::wake::landed(cx, command, message_id).await
+    }
+
     async fn offer_deliveries(&self, lock: &ThreadGuard) -> Result<(), DispatchError> {
         self.offer_all(lock.thread_id()).await
     }

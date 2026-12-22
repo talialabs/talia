@@ -7,6 +7,7 @@ mod credentials;
 mod errors;
 mod limits;
 mod pulls;
+mod summary;
 mod transport;
 
 use std::sync::Arc;

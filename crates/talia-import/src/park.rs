@@ -29,7 +29,7 @@ use talia_rules as rules;
 use talia_store::rusqlite::{Connection, OptionalExtension as _, params};
 use talia_store::{Store, WriteTx};
 
-use crate::error::{Error, Result, park};
+use crate::error::{Error, Result, in_full, park};
 
 const STOPPED: &str = "Stopped by the import: the server it was imported from goes on with it.";
 
@@ -227,7 +227,10 @@ pub(crate) async fn stop_all(store: &Store, env: &Env) -> Result<Stopped> {
         log.clone(),
         Arc::new(nothing_continues()?),
     );
-    stopped.runs = recovery.recover().await.map_err(park)?.terminalized_runs;
+    stopped.runs = match recovery.recover().await {
+        Ok(summary) => summary.terminalized_runs,
+        Err(error) => return Err(unreadable(store, &*reads, park(error)).await),
+    };
 
     let mut threads: BTreeSet<ThreadId> = rollbacks.clone();
     let holding = store.read(|conn| -> Result<Vec<String>, talia_store::Error> {
@@ -253,6 +256,54 @@ pub(crate) async fn stop_all(store: &Store, env: &Env) -> Result<Stopped> {
     }
     Ok(stopped)
 }
+
+/// Some threads cannot be read, by a server neither.
+#[derive(Debug, thiserror::Error)]
+#[error("these threads have records that cannot be read: {0}")]
+struct Unreadable(String);
+
+/// Says which threads `error` is about, if it is about threads.
+async fn unreadable(store: &Store, reads: &dyn Reads, error: Error) -> Error {
+    let ids = store.read(|conn| -> Result<Vec<String>, talia_store::Error> {
+        let sql = "SELECT thread_id FROM orchestration_v2_projection_threads ORDER BY thread_id";
+        let mut statement = conn.prepare(sql)?;
+        let ids = statement.query_map([], |row| row.get(0))?;
+        Ok(ids.collect::<Result<_, _>>()?)
+    });
+    let mut found = Vec::new();
+    for id in ids.await.unwrap_or_default() {
+        let Ok(thread_id) = ThreadId::new(id.as_str()) else {
+            found.push(id);
+            continue;
+        };
+        let read = reads.thread_records(&thread_id, EVERYTHING, RecordFilter::default());
+        if let Err(error) = read.await {
+            found.push(format!("{id} ({})", in_full(&error)));
+        }
+    }
+    if found.is_empty() {
+        return error;
+    }
+    park(Unreadable(found.join(", ")))
+}
+
+const EVERYTHING: &[RecordField] = &[
+    RecordField::Runs,
+    RecordField::Attempts,
+    RecordField::Nodes,
+    RecordField::Subagents,
+    RecordField::ProviderSessions,
+    RecordField::ProviderThreads,
+    RecordField::ProviderTurns,
+    RecordField::RuntimeRequests,
+    RecordField::Messages,
+    RecordField::Plans,
+    RecordField::TurnItems,
+    RecordField::CheckpointScopes,
+    RecordField::Checkpoints,
+    RecordField::ContextHandoffs,
+    RecordField::ContextTransfers,
+];
 
 struct Events<'a> {
     env: &'a Env,
@@ -469,10 +520,11 @@ fn stop_offers(
         stopped.guest_links += 1;
     }
     for link in updated.pull_requests.iter_mut().flatten().flatten() {
-        // The ended watch is what a client shows as one that can go on.
-        if matches!(link.watch, Some(Some(_))) {
-            let watch = link.watch.take().flatten();
-            link.ended_watch = Some(watch);
+        // As after a Stop: the agent is told so with its next turn, and can watch
+        // again from there.
+        if let Some(mut watch) = link.watch.take().flatten() {
+            watch.stopped_at = Some(Some(events.now.to_string()));
+            link.ended_watch = Some(Some(watch));
             stopped.pull_request_watches += 1;
         }
     }

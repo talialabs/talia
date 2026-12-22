@@ -337,7 +337,7 @@ impl GitDriver {
         self.read_config(cwd, &legacy).await
     }
 
-    async fn primary_remote_of_any(&self, cwd: &Path) -> Result<Option<String>> {
+    pub(crate) async fn primary_remote_of_any(&self, cwd: &Path) -> Result<Option<String>> {
         if !self.has_any_remote(cwd).await? {
             return Ok(None);
         }
