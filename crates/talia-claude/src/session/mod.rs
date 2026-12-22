@@ -98,8 +98,6 @@ struct State {
     last_exit: Option<(ProcessId, Exit)>,
     /// Native threads whose transcript exists, so that a new CLI resumes them.
     opened: HashSet<String>,
-    /// Native threads Claude Code said it does not have.
-    missing: HashSet<String>,
     availability: Option<(Option<String>, Availability)>,
     /// Who waits for a person, in the order in which they asked.
     requests: IndexMap<RuntimeRequestId, (permissions::Card, permissions::Pending)>,
@@ -110,8 +108,6 @@ struct State {
     moving: HashSet<String>,
     /// What running commands print, by the node of the call.
     tails: HashMap<NodeId, Arc<tails::Running>>,
-    /// The native threads that moved to a compacted copy.
-    adopted: compaction::Adopted,
 }
 
 struct Shared {
@@ -166,6 +162,7 @@ pub(crate) fn open(
         models: Arc::clone(&offered) as _,
         lookup: Arc::clone(&files) as _,
         random: Arc::clone(&adapter.host.random),
+        memory: adapter.memory.clone(),
     });
     let (out, mut waiting) = mpsc::unbounded_channel();
     // Upstream's queue has no limit; the forwarder gives the consumer its
@@ -190,13 +187,11 @@ pub(crate) fn open(
             live: None,
             last_exit: None,
             opened: HashSet::new(),
-            missing: HashSet::new(),
             availability: None,
             requests: IndexMap::new(),
             allowed_servers: HashSet::new(),
             moving: HashSet::new(),
             tails: HashMap::new(),
-            adopted: compaction::Adopted::new(),
         }),
         turns: tokio::sync::Mutex::new(()),
         changed: Arc::new(Notify::new()),
@@ -291,7 +286,7 @@ impl Shared {
             let (step, value) = change(&mut state, now)?;
             for event in step.events {
                 let process = state.live.as_ref().map(|live| live.process);
-                if let Some(read) = state.note_usage(&event, wanted) {
+                if let Some(read) = state.note_usage(&event, wanted, &self.adapter) {
                     reads.extend(process.map(|process| (process, read)));
                 }
                 if let AdapterEvent::TurnTerminal { turn, .. } = &event {
@@ -588,7 +583,9 @@ impl Shared {
             if let Some(live) = state.live.take_if(|live| live.process == process)
                 && matches!(exit, Some(Exit::ConversationNotFound))
             {
-                state.missing.insert(live.native);
+                let missing = &self.adapter.missing;
+                let mut missing = missing.lock().unwrap_or_else(PoisonError::into_inner);
+                missing.insert(live.native);
             }
             let failure = exit.as_ref().map(Exit::failure);
             if let Some(exit) = exit {
@@ -613,7 +610,7 @@ impl Shared {
                 live.observe(message);
                 live.prompt_suggestions
             });
-            state.note_compaction(message);
+            state.note_compaction(message, &self.adapter);
             match suggested {
                 Some(suggested) if asked && wanted => {
                     state

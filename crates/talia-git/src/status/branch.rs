@@ -2,6 +2,7 @@
 //! base: the `+N −M` in the panel's header (`readBranchChangeTotals`).
 
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::hash::Hash;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
@@ -66,6 +67,8 @@ pub(super) struct Seen<'a> {
     pub head: Option<&'a str>,
     /// Of the work tree against `HEAD`, when status counted the same.
     pub totals: Option<(u64, u64)>,
+    /// Points git-lfs at storage that goes with the read.
+    pub lfs: &'a Env,
 }
 
 impl GitDriver {
@@ -182,11 +185,15 @@ impl GitDriver {
             }
         };
         lock(&self.status.failures.untracked).remove(top);
-        let env = index.as_ref().map_or_else(Env::new, |index| index.env());
-        let mut ran = self.numstat(top, &against.merge_base, &env).await?;
+        let mut env = seen.lfs.clone();
+        env.extend(index.as_ref().map_or_else(Env::new, |index| index.env()));
+        let hardened = WORKSPACE_HARDENED_CONFIG.map(OsString::from);
+        let mut ran = self
+            .numstat(top, &against.merge_base, &env, &hardened)
+            .await?;
         if ran.exit_code != 0 && against.merge_base == "HEAD" && is_unborn_head(&ran.stderr) {
             let empty = self.empty_tree(top).await?;
-            ran = self.numstat(top, &empty, &env).await?;
+            ran = self.numstat(top, &empty, &env, &hardened).await?;
         }
         if ran.exit_code != 0 {
             if let Some(compared) = compared {

@@ -1652,6 +1652,143 @@ export const scenarios = [
     steps: [{ turn: { ...hello.turn, agentFeedback: "auto" } }],
   },
   { ...base, name: "agent feedback without mcp", steps: [{ turn: { ...hello.turn, agentFeedback: "on-request" } }] },
+  // A model or effort change keeps the process, and its command; thinking
+  // needs another process.
+  {
+    ...base,
+    name: "another model and effort beside a command in the background",
+    steps: [
+      hello,
+      again({ selection: { model: "claude-opus-4-6" } }),
+      again({ selection: { model: "claude-opus-4-6", options: [{ id: "effort", value: "low" }] } }),
+    ],
+    play: [[inBackground("Started."), answer(11, "Hi again."), answer(12, "And again.")]],
+  },
+  {
+    ...base,
+    name: "thinking off beside a command in the background",
+    selection: { model: "claude-haiku-4-5" },
+    steps: [
+      hello,
+      again({ selection: { model: "claude-haiku-4-5", options: [{ id: "thinking", value: false }] } }),
+    ],
+    play: [[inBackground("Started.")]],
+  },
+  {
+    ...base,
+    name: "thinking off beside a subagent, and after a stop",
+    selection: { model: "claude-haiku-4-5" },
+    steps: [
+      hello,
+      again({ selection: { model: "claude-haiku-4-5", options: [{ id: "thinking", value: false }] } }),
+      { interrupt: { restart: true } },
+      again({ selection: { model: "claude-haiku-4-5", options: [{ id: "thinking", value: false }] } }),
+    ],
+    play: [
+      [
+        [
+          init,
+          assistant(20, [
+            {
+              type: "tool_use",
+              id: "toolu_1",
+              name: "Agent",
+              input: { description: "Look", prompt: "Look around", run_in_background: true },
+            },
+          ]),
+          system("04", {
+            subtype: "task_started",
+            task_id: "a1",
+            tool_use_id: "toolu_1",
+            description: "Look",
+            task_type: "local_agent",
+            subagent_type: "general-purpose",
+            prompt: "Look around",
+            is_backgrounded: true,
+          }),
+          say(21, "Started."),
+          result(20, "Started."),
+        ],
+      ],
+      [answer(11, "Hi again.")],
+    ],
+  },
+  {
+    ...base,
+    name: "auto mode that claude opened otherwise, and another effort and model",
+    policy: { ...fullAccess, runtimeMode: "auto" },
+    steps: [
+      hello,
+      again({ selection: { ...sonnet, options: [{ id: "effort", value: "low" }] } }),
+      again({ selection: { model: "claude-opus-4-6" } }),
+    ],
+    play: ["default", "default"].map((permissionMode) =>
+      [10, 11, 12].map((n) => [{ ...init, permissionMode }, say(n, "Hi."), result(n, "Hi.")]),
+    ),
+  },
+  // The Read after it waits for the command: moved away, it would read too early.
+  {
+    ...base,
+    name: "steer during a command that a later call waits on",
+    takesTime: true,
+    steps: [
+      {
+        turn: {
+          text: "Hello",
+          during: [
+            { after: "turn_item.updated command_execution running", steer: { text: "And then?" } },
+          ],
+        },
+      },
+    ],
+    play: [
+      [
+        [
+          init,
+          assistant(20, [
+            { type: "tool_use", id: "toolu_1", name: "Bash", input: { command: "make out.txt" } },
+            { type: "tool_use", id: "toolu_2", name: "Read", input: { file_path: "out.txt" } },
+          ]),
+        ],
+        [
+          lifecycle("queued"),
+          { sleep: 5000 },
+          ...["toolu_1", "toolu_2"].map((id, n) => ({
+            type: "user",
+            uuid: `00000000-0000-4000-8000-00000000031${n}`,
+            parent_tool_use_id: null,
+            message: {
+              role: "user",
+              content: [{ type: "tool_result", tool_use_id: id, content: "ok" }],
+            },
+          })),
+          lifecycle("started"),
+          say(21, "Both done."),
+          result(20, "Both done."),
+        ],
+      ],
+    ],
+  },
+  // Folders alone do not end a command in the background.
+  {
+    ...base,
+    name: "the project's repositories change beside a command in the background",
+    steps: [
+      {
+        turn: {
+          text: "Hello",
+          policy: {
+            workspace: {
+              folders: [{ name: "api", path: "/repos/api", isGitRepository: true }],
+              extraRoots: [],
+            },
+          },
+        },
+      },
+      again(),
+    ],
+    play: [[inBackground("Started."), answer(11, "Hi again.")]],
+  },
   // Compaction in the background. The transcript is what Claude Code saved.
   prepares("a copy compacted in the background and taken", [
     hello,

@@ -27,8 +27,8 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | `t3_thread_transfer` | works, here and in linked environments; not compared with upstream's answers |
 | `t3_environment_read`, `t3_environment_preferences_update` | work, here and in linked environments; `talia-settings` writes (`SettingsWriter`), `talia-host` says how loaded the computer is (`HostMachine`, Linux, one reading without a slice for the agents); not compared with upstream's answers |
 | `request_secret` | works: card, one-use `secretRef`, `delivery: "file"`, `fields`, pasted `value` |
-| `html_render` | works; no `heights`, as upstream without a browser |
-| `html_preview` | checks the page, then answers as upstream does where there can be no browser |
+| `html_render` | works; `heights` once talia-preview's browser is installed, as upstream |
+| `html_preview` | works, with talia-preview's browser; without one, upstream's "not available" |
 | `t3_theme_read`, `t3_theme_set` | work; `talia-themes` answers them (`EnvironmentThemes`) |
 | `t3_feedback` | works; `talia-feedback` keeps the report or shows its card, and nothing is sent |
 | `t3_thread_force_stop` | works, for clients from outside; `talia-cmd-control`'s force stop behind the port `ThreadForceStop` |
@@ -59,7 +59,7 @@ The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-
 
 `page/` is upstream's `HtmlRender.ts` and `htmlRender.ts`: the refusal of viewport height units, the script and `<meta>` tags put into the page, local images made into `data:` URIs, and which files may be read (`path` only for a full-access thread; never the server's `secrets/` or database). The page is stored as `attachments/<thread>-<uuid>-html.html`; `talia-web` already serves such ids sandboxed, and `talia-timeline` and `talia-shell` already read the `htmlRender` reference in the result. `data/html_bootstrap.html` and `data/entities.json` are upstream's (`data/LICENSE.upstream`).
 
-`html_preview` says "not available on <platform>: Chrome for Testing has no headless shell for it". That is what upstream says with no browser build, and it is not literally true on linux-x64. A browser needs to be added here.
+The browser is a port, `talia_kernel::PageRenderer`, which talia-preview brings (its notes, "Drawing an agent's page"). `page/theme.rs` makes the theme that goes behind the page's address: upstream's T3 colours with the measuring fonts (`data/render_themes.json`), with the colours of whoever looks at the thread (`subscribeHtmlPreviewTheme`) over them when their mode is the one drawn (`tests/upstream/themes.record.mjs`, compared by `page::theme::tests`).
 
 ## Secrets
 
@@ -109,6 +109,8 @@ A result under a schema: `t3_thread_send` and `t3_thread_launch` refuse a schema
 `t3_thread_configure` to another provider is `provider.switch`; what refuses it (wider modes, a running turn, a waiting rewind, an instance that is off) is compared with upstream (`wire/configure-*.json`). Upstream does not ask whether the instance is signed in.
 
 `t3_thread_launch` asks `talia-launch` through `ServerLaunches::launch_for_agent`, and `talia-cmd-delegation` through `DelegatedTasks::launch_selection` whether a model and options the caller names may be used.
+
+A caller outside a thread that names no model gets the project's default over the server's (`tools/threads/starting.rs`): a project's own default counts only on a provider the project has on and with a model that is not hidden, and while the default's account is used up the fallback model is taken if its account has room (`resolveNewThreadModelSelection`). `it::threads` compares six such launches with upstream's (`wire/thread-starts*.json`). Such a caller that names no workspace starts in a worktree when the project's setting, its row, the server's setting or, when none says, its `t3.json` asks for one. A link's `workflowRun` is kept beside its link origin, and a thread launched in a linked environment joins the caller's group (`threads/grouping.rs`). The other caller of that rule upstream, a workflow's agent step, starts no thread here yet (`talia-workflows.md`).
 
 ## New threads, groups, notices and the queue
 
@@ -228,10 +230,10 @@ talia-server's `first_turn/agent_tools.rs`.
 
 ## Missing
 
-- A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
+- A local image of a page is checked and then opened by name (`page/files.rs`), much as upstream does: one swapped for a pipe in between holds a thread for good. It takes a full-access thread.
 - The rest of preview; the rest of devices (interaction, recording).
-- The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills.
+- The methods for events and skills.
 - MCP apps of Codex sessions.
 - For Codex: ending a turn while a delegated task will still wake the thread (`talia-claude` does it).
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.

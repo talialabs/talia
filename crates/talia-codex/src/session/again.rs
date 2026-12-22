@@ -28,7 +28,9 @@ impl Shared {
         turn: Arc<StartTurn>,
         permit: Permit,
     ) {
-        let sent = self.send(&native, &turn, Vec::new(), Some(&permit)).await;
+        let sent = self
+            .send(&native, &turn, Vec::new(), Some(&permit), false)
+            .await;
         if let Err(error) = &sent {
             if !permit.stop.is_cancelled() {
                 tracing::warn!(%error, "a turn that failed did not start again");
@@ -95,10 +97,10 @@ impl Shared {
             let children = async {
                 match children.is_empty() {
                     true => Ok(true),
-                    false => shared.stop_all(run, children).await,
+                    false => shared.stop_all(run.clone(), children).await,
                 }
             };
-            let (children, next) = tokio::join!(children, shared.interrupt_started(&input));
+            let (children, next) = tokio::join!(children, shared.interrupt_started(&input, &run));
             Ok(children? & next?)
         });
         let clock = &self.adapter.host.env.clock;
@@ -110,17 +112,22 @@ impl Shared {
     }
 
     /// The rest of it: the turn Codex names, if it does.
-    async fn interrupt_started(self: &Arc<Self>, input: &InterruptTurn) -> Result<bool, Failed> {
+    async fn interrupt_started(
+        self: &Arc<Self>,
+        input: &InterruptTurn,
+        run: &[String],
+    ) -> Result<bool, Failed> {
         let turn = &input.provider_turn_id;
         self.while_open(|state| !state.events.is_starting_again(turn))
             .await;
         let (roots, targets) = {
             let events = &mut self.lock().events;
             let thread = &input.provider_thread.id;
-            let mut targets = events.stopping(turn, thread, input.request_runtime_restart);
+            let restart = input.request_runtime_restart;
+            let (roots, mut targets) = events.stopping(turn, thread, restart, run);
             // Its end is the answer that counts, as of one that had to wait.
             targets.iter_mut().for_each(|it| it.queued = true);
-            (events.runs_of(&targets), targets)
+            (roots, targets)
         };
         match targets.is_empty() {
             true => Ok(true),

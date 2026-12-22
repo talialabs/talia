@@ -315,4 +315,6 @@ pub struct Config {
     pub lookup: Arc<dyn Lookup>,
     /// For ids that are not derived (plans).
     pub random: Arc<dyn Random>,
+    /// The adapter's, shared by its sessions.
+    pub memory: crate::Memory,
 }

@@ -30,9 +30,21 @@ impl LoadKey {
         selection: Option<&ModelSelection>,
         policy: Option<&RuntimePolicy>,
     ) -> Self {
+        let mut selection = selection.cloned();
+        // `normalizeCodexThreadLoadModelSelection`: Codex takes the effort with
+        // each turn, so another one does not load the thread again.
+        if thread.driver.as_str() == "codex"
+            && let Some(selection) = &mut selection
+            && let Some(options) = &mut selection.options
+        {
+            options.retain(|option| option.id.as_str() != "reasoningEffort");
+            if options.is_empty() {
+                selection.options = None;
+            }
+        }
         Self {
             thread: Self::native(thread),
-            selection: selection.cloned(),
+            selection,
             policy: policy.cloned(),
         }
     }
@@ -353,6 +365,12 @@ impl SessionRuntime for Exposed {
         input: AwaitTasks,
     ) -> Result<Result<Vec<String>, UnmatchedTasks>, AdapterError> {
         self.runtime().await_background_tasks(input).await
+    }
+    async fn end_restart_load(&self, thread: &ProviderThread, run: &RunId) {
+        self.runtime().end_restart_load(thread, run).await;
+    }
+    fn retry_restart_load(&self, thread: &ProviderThread, run: &RunId, retry: &RunId) {
+        self.runtime().retry_restart_load(thread, run, retry);
     }
     async fn upload_feedback(
         &self,

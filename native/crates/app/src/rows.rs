@@ -3,16 +3,21 @@
 
 use std::rc::Rc;
 
+use std::collections::HashMap;
+
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::Markdown;
 use rune_kit::markdown::CodeFrame;
+use talia_native_client::attached::{self, Attached};
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
 use talia_native_client::timeline::Row;
 use talia_native_client::work::{self, Action as Did, Sign};
 
+use crate::app::conversation::Loaded;
 use crate::app::{App, Aside};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::media;
 use crate::{approval, ask, diff_stat, icons, printed, tables};
 
 /// What a row needs besides itself.
@@ -25,6 +30,8 @@ pub struct Shown<'a> {
     pub root: Option<&'a str>,
     /// The next row is another step, so this one adds no room under itself.
     pub tight: bool,
+    /// Of sent messages, by attachment.
+    pub pictures: &'a HashMap<String, Loaded>,
 }
 
 pub fn view(row: &Row, shown: &Shown) -> El {
@@ -168,7 +175,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
     match &item.kind {
         Kind::User {
             text, attachments, ..
-        } => user(look, text, attachments.len()),
+        } => user(look, text, &attached::attached(attachments), shown.pictures),
         Kind::Assistant { text, streaming } => said(look, &item.id, text, *streaming).pb(10.0),
         Kind::Plan { text, streaming } => col().py(6.0).child(
             col()
@@ -219,20 +226,15 @@ fn item_row(item: &Item, shown: &Shown) -> El {
     }
 }
 
-fn user(look: &Look, words: &str, attachments: usize) -> El {
-    let files = match attachments {
-        0 => None,
-        1 => Some("1 attachment".to_owned()),
-        many => Some(format!("{many} attachments")),
-    };
-    col().pt(24.0).pb(28.0).items_end().child(
+fn user(look: &Look, words: &str, attached: &[Attached], pictures: &HashMap<String, Loaded>) -> El {
+    // What was sent without words shows alone, without a bubble around it.
+    let bubble = (!words.trim().is_empty()).then(|| {
         col()
             .role("article")
             .label("You")
             .max_w_frac(0.8)
             .px(14.0)
             .py(10.0)
-            .gap(6.0)
             .radius(14.0)
             .fill(look.bubble)
             .child(
@@ -242,8 +244,14 @@ fn user(look: &Look, words: &str, attachments: usize) -> El {
                     .wrap_anywhere()
                     .selectable(true),
             )
-            .children(files.map(|files| text(files).font(TINY).color(look.muted))),
-    )
+    });
+    col()
+        .pt(24.0)
+        .pb(28.0)
+        .gap(8.0)
+        .items_end()
+        .children(media::above(look, attached, pictures))
+        .children(bubble)
 }
 
 /// What the agent said, with a button under each table that copies it, as in the web app.
@@ -337,10 +345,12 @@ fn markdown(look: &Look, key: String, words: &str, streaming: bool) -> El {
         .streaming(streaming)
         .selectable(true)
         .on_link_tx(|app: &mut App, url: &str, tx: &mut Tx| {
-            // Files and the like open in the system once this app knows where they are.
-            let opens = url.starts_with("http://") || url.starts_with("https://");
-            let opened = opens && tx.open_url(url).is_ok();
-            if let (false, Some(main)) = (opened, app.main_mut()) {
+            // Pages open in the browser, files of the folder in the panel.
+            let page = url.starts_with("http://") || url.starts_with("https://");
+            let opened = page && tx.open_url(url).is_ok();
+            if let (false, Some(main)) = (opened, app.main_mut())
+                && (page || !main.open_link(url))
+            {
                 main.notice = Some(format!("This link cannot be opened here: {url}"));
             }
         })

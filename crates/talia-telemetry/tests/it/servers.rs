@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result};
 use serde_json::{Value, json};
-use talia_app::{RpcError, RpcRequest};
+use talia_app::{ClientSession, RpcError, RpcRequest};
 use talia_contracts::ThreadId;
 use talia_kernel::RunningShell;
 use talia_prims::ManualClock;
@@ -58,6 +58,15 @@ struct Listener {
 
 /// Starts a listener as its own job, the way a tool shell starts one.
 async fn listener(thread: Option<&str>, ignores_term: bool) -> Result<Listener> {
+    command_listener(thread, ignores_term, None).await
+}
+
+/// A listener that is an agent's command, named as Codex names one.
+async fn command_listener(
+    thread: Option<&str>,
+    ignores_term: bool,
+    command_id: Option<&str>,
+) -> Result<Listener> {
     let program = std::env::current_exe()?;
     let mut command = if ignores_term {
         let mut shell = Command::new("/bin/sh");
@@ -72,6 +81,8 @@ async fn listener(thread: Option<&str>, ignores_term: bool) -> Result<Listener> 
         .env(LISTEN, "1")
         .env_remove("T3CODE_THREAD_ID")
         .env_remove("T3CODE_MCP_SERVER")
+        .env_remove("CODEX_TOOL_CALL_ID")
+        .envs(command_id.map(|id| ("CODEX_TOOL_CALL_ID", id)))
         .envs(thread.map(|thread| ("T3CODE_THREAD_ID", thread)))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -306,6 +317,56 @@ async fn a_signal_that_fails_is_told_and_one_to_nobody_is_done() -> Result<()> {
     assert_eq!(asked(&log), [(dev.pid, GroupSignal::Terminate)]);
     assert!(!dev.ended.is_finished());
     Ok(())
+}
+
+#[tokio::test]
+async fn an_agent_is_told_which_of_its_commands_a_person_stops() -> Result<()> {
+    let server = Server::new(machine(NOBODY, real()))?;
+    let dev = command_listener(Some("thread:a"), false, Some("call-1")).await?;
+    let plain = listener(Some("thread:a"), false).await?;
+    let (stopped, _) = drive(&server.clock, 0, &server, dev.pid, dev.port).await;
+    stopped?;
+    assert_eq!(server.told.take(), ["stopping call-1"]);
+    let (stopped, _) = drive(&server.clock, 0, &server, plain.pid, plain.port).await;
+    stopped?;
+    assert!(server.told.take().is_empty());
+
+    // The signal that never arrives takes it back, whether it failed or the
+    // command had ended by itself.
+    for error in [rustix::io::Errno::PERM, rustix::io::Errno::SRCH] {
+        let (deaf, _) = deaf(Some(error));
+        let server = Server::new(machine(NOBODY, deaf))?;
+        let dev = command_listener(Some("thread:a"), false, Some("call-2")).await?;
+        let _ = stop(&server, dev.pid, dev.port).await;
+        assert_eq!(server.told.take(), ["stopping call-2", "abandoned call-2"]);
+    }
+    Ok(())
+}
+
+/// `removeRpcClient`: presence ends with the socket, not with the report's time.
+#[tokio::test]
+async fn a_client_whose_socket_closed_looks_at_nothing() -> Result<()> {
+    let server = Server::new(machine(NOBODY, real()))?;
+    let mut stream = Subscription::new(&server, LIST, json!({}));
+    stream.next().await?;
+    server.look().await?;
+    let session = ClientSession {
+        session_id: "session".to_owned(),
+        client_id: "socket".to_owned(),
+        ..ClientSession::default()
+    };
+    for closed in &server.app.socket_closed {
+        closed(&session);
+    }
+    let _dev = listener(Some("thread:a"), false).await?;
+    while server.clock.sleepers() == 0 {
+        tokio::task::yield_now().await;
+    }
+    server.clock.advance(Duration::from_secs(3)).await;
+    // Had it looked, it would still be reading rather than asleep again.
+    assert_eq!(server.clock.sleepers(), 1);
+    assert!(stream.items.try_recv().is_err());
+    stream.end().await
 }
 
 #[tokio::test]

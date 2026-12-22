@@ -1,0 +1,1734 @@
+[
+ {
+  "name": "an upload is kept as long as its link",
+  "url": "https://github.com/user-attachments/assets/aaaa",
+  "media": {
+   "fetchUrl": "https://github.com/user-attachments/assets/aaaa",
+   "fileName": "aaaa",
+   "kind": "unknown",
+   "immutable": true,
+   "definition": {
+    "kind": "github",
+    "label": "GitHub",
+    "pickerLabel": "GitHub",
+    "icon": {
+     "viewBox": "0 0 16 16",
+     "paths": [
+      {
+       "d": "M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z",
+       "fill": "currentColor",
+       "fillRule": "evenodd"
+      }
+     ]
+    },
+    "searchKeywords": [
+     "ghes",
+     "enterprise"
+    ],
+    "credentials": {
+     "cliName": "gh",
+     "cliLabel": "GitHub CLI",
+     "loginCommand": "gh auth login",
+     "tokenEnvVar": "GH_TOKEN",
+     "tokenAccess": "read and write access to pull requests and contents",
+     "appSignIn": {
+      "appName": "T3 Code for GitHub",
+      "hosts": [
+       "github.com"
+      ],
+      "installUrl": "https://github.com/apps/t3-code-for-github/installations/new",
+      "revokeUrl": "https://github.com/settings/apps/authorizations"
+     },
+     "accountRules": true
+    },
+    "changeRequest": {
+     "shortLabel": "PR",
+     "shortLabelWithArticle": "a PR",
+     "singular": "pull request",
+     "plural": "pull requests"
+    },
+    "repositoryPathHint": "owner/repo",
+    "publicHost": "github.com",
+    "publishDescription": "github.com",
+    "defaultCloneTransport": "https",
+    "changeRequestActions": {},
+    "changeRequestCloseCommand": {},
+    "changeRequestCreateCommand": {},
+    "changeRequestActionsWhenUnreported": {},
+    "changeRequestListScope": "host",
+    "hardLineBreaks": true
+   }
+  },
+  "lasts": 3600000,
+  "takes": 0,
+  "request": {},
+  "host": {
+   "status": 200,
+   "headers": {
+    "content-type": "image/png",
+    "content-length": "1",
+    "etag": "\"e\"",
+    "last-modified": "Mon, 01 Dec 2025 00:00:00 GMT",
+    "server": "x",
+    "set-cookie": "a=b"
+   }
+  },
+  "forwarded": {},
+  "status": 200,
+  "headers": {
+   "cache-control": "private, max-age=3600",
+   "content-length": "1",
+   "content-type": "image/png",
+   "etag": "\"e\"",
+   "last-modified": "Mon, 01 Dec 2025 00:00:00 GMT",
+   "x-content-type-options": "nosniff"
+  },
+  "body": true
+ },
+ {
+  "name": "a file of a branch as long as GitHub says",
+  "url": "https://github.com/acme/app/blob/main/docs/a.png",
+  "media": {
+   "fetchUrl": "https://raw.githubusercontent.com/acme/app/main/docs/a.png",
+   "fileName": "a.png",
+   "definition": {
+    "kind": "github",
+    "label": "GitHub",
+    "pickerLabel": "GitHub",
+    "icon": {
+     "viewBox": "0 0 16 16",
+     "paths": [
+      {
+       "d": "M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z",
+       "fill": "currentColor",
+       "fillRule": "evenodd"
+      }
+     ]
+    },
+    "searchKeywords": [
+     "ghes",
+     "enterprise"
+    ],
+    "credentials": {
+     "cliName": "gh",
+     "cliLabel": "GitHub CLI",
+     "loginCommand": "gh auth login",
+     "tokenEnvVar": "GH_TOKEN",
+     "tokenAccess": "read and write access to pull requests and contents",
+     "appSignIn": {
+      "appName": "T3 Code for GitHub",
+      "hosts": [
+       "github.com"
+      ],
+      "installUrl": "https://github.com/apps/t3-code-for-github/installations/new",
+      "revokeUrl": "https://github.com/settings/apps/authorizations"
+     },
+     "accountRules": true
+    },
+    "changeRequest": {
+     "shortLabel": "PR",
+     "shortLabelWithArticle": "a PR",
+     "singular": "pull request",
+     "plural": "pull requests"
+    },
+    "repositoryPathHint": "owner/repo",
+    "publicHost": "github.com",
+    "publishDescription": "github.com",
+    "defaultCloneTransport": "https",
+    "changeRequestActions": {},
+    "changeRequestCloseCommand": {},
+    "changeRequestCreateCommand": {},
+    "changeRequestActionsWhenUnreported": {},
+    "changeRequestListScope": "host",
+    "hardLineBreaks": true
+   }
+  },
+  "lasts": 3600000,
+  "takes": 1500,
+  "request": {},
+  "host": {
+   "status": 200,
+   "headers": {
+    "content-type": "image/png",
+    "cache-control": "private, max-age=300",
+    "age": "10"
+   }
+  },
+  "forwarded": {},
+  "status": 200,
+  "headers": {
+   "cache-control": "private, max-age=288",
+   "content-type": "image/png",
+   "x-content-type-options": "nosniff"
+  },
+  "body": true
+ },
+ {
+  "name": "a file of a commit as long as its link",
+  "url": "https://raw.githubusercontent.com/acme/app/0123456789abcdef0123456789abcdef01234567/a.png",
+  "media": {
+   "fetchUrl": "https://raw.githubusercontent.com/acme/app/0123456789abcdef0123456789abcdef01234567/a.png",
+   "fileName": "a.png",
+   "immutable": true,
+   "definition": {
+    "kind": "github",
+    "label": "GitHub",
+    "pickerLabel": "GitHub",
+    "icon": {
+     "viewBox": "0 0 16 16",
+     "paths": [
+      {
+       "d": "M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z",
+       "fill": "currentColor",
+       "fillRule": "evenodd"
+      }
+     ]
+    },
+    "searchKeywords": [
+     "ghes",
+     "enterprise"
+    ],
+    "credentials": {
+     "cliName": "gh",
+     "cliLabel": "GitHub CLI",
+     "loginCommand": "gh auth login",
+     "tokenEnvVar": "GH_TOKEN",
+     "tokenAccess": "read and write access to pull requests and contents",
+     "appSignIn": {
+      "appName": "T3 Code for GitHub",
+      "hosts": [
+       "github.com"
+      ],
+      "installUrl": "https://github.com/apps/t3-code-for-github/installations/new",
+      "revokeUrl": "https://github.com/settings/apps/authorizations"
+     },
+     "accountRules": true
+    },
+    "changeRequest": {
+     "shortLabel": "PR",
+     "shortLabelWithArticle": "a PR",
+     "singular": "pull request",
+     "plural": "pull requests"
+    },
+    "repositoryPathHint": "owner/repo",
+    "publicHost": "github.com",
+    "publishDescription": "github.com",
+    "defaultCloneTransport": "https",
+    "changeRequestActions": {},
+    "changeRequestCloseCommand": {},
+    "changeRequestCreateCommand": {},
+    "changeRequestActionsWhenUnreported": {},
+    "changeRequestListScope": "host",
+    "hardLineBreaks": true
+   }
+  },
+  "lasts": 100000,
+  "takes": 0,
+  "request": {},
+  "host": {
+   "status": 200,
+   "headers": {
+    "content-type": "image/png"
+   }
+  },
+  "forwarded": {},
+  "status": 200,
+  "headers": {
+   "cache-control": "private, max-age=100",
+   "content-type": "image/png",
+   "x-content-type-options": "nosniff"
+  },
+  "body": true
+ },
+ {
+  "name": "a link that has nearly run out",
+  "url": "https://raw.githubusercontent.com/acme/app/0123456789abcdef0123456789abcdef01234567/a.png",
+  "media": {
+   "fetchUrl": "https://raw.githubusercontent.com/acme/app/0123456789abcdef0123456789abcdef01234567/a.png",
+   "fileName": "a.png",
+   "immutable": true,
+   "definition": {
+    "kind": "github",
+    "label": "GitHub",
+    "pickerLabel": "GitHub",
+    "icon": {
+     "viewBox": "0 0 16 16",
+     "paths": [
+      {
+       "d": "M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z",
+       "fill": "currentColor",
+       "fillRule": "evenodd"
+      }
+     ]
+    },
+    "searchKeywords": [
+     "ghes",
+     "enterprise"
+    ],
+    "credentials": {
+     "cliName": "gh",
+     "cliLabel": "GitHub CLI",
+     "loginCommand": "gh auth login",
+     "tokenEnvVar": "GH_TOKEN",
+     "tokenAccess": "read and write access to pull requests and contents",
+     "appSignIn": {
+      "appName": "T3 Code for GitHub",
+      "hosts": [
+       "github.com"
+      ],
+      "installUrl": "https://github.com/apps/t3-code-for-github/installations/new",
+      "revokeUrl": "https://github.com/settings/apps/authorizations"
+     },
+     "accountRules": true
+    },
+    "changeRequest": {
+     "shortLabel": "PR",
+     "shortLabelWithArticle": "a PR",
+     "singular": "pull request",
+     "plural": "pull requests"
+    },
+    "repositoryPathHint": "owner/repo",
+    "publicHost": "github.com",
+    "publishDescription": "github.com",
+    "defaultCloneTransport": "https",
+    "changeRequestActions": {},
+    "changeRequestCloseCommand": {},
+    "changeRequestCreateCommand": {},
+    "changeRequestActionsWhenUnreported": {},
+    "changeRequestListScope": "host",
+    "hardLineBreaks": true
+   }
+  },
+  "lasts": 500,
+  "takes": 0,
+  "request": {},
+  "host": {
+   "status": 200,
+   "headers": {
+    "content-type": "image/png"
+   }
+  },
+  "forwarded": {},
+  "status": 200,
+  "headers": {
+   "cache-control": "private, no-store",
+   "content-type": "image/png",
+   "x-content-type-options": "nosniff"
+  },
+  "body": true
+ },
+ {
+  "name": "a branch without a word on caching",
+  "url": "https://github.com/acme/app/blob/main/docs/a.png",
+  "media": {
+   "fetchUrl": "https://raw.githubusercontent.com/acme/app/main/docs/a.png",
+   "fileName": "a.png",
+   "definition": {
+    "kind": "github",
+    "label": "GitHub",
+    "pickerLabel": "GitHub",
+    "icon": {
+     "viewBox": "0 0 16 16",
+     "paths": [
+      {
+       "d": "M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z",
+       "fill": "currentColor",
+       "fillRule": "evenodd"
+      }
+     ]
+    },
+    "searchKeywords": [
+     "ghes",
+     "enterprise"
+    ],
+    "credentials": {
+     "cliName": "gh",
+     "cliLabel": "GitHub CLI",
+     "loginCommand": "gh auth login",
+     "tokenEnvVar": "GH_TOKEN",
+     "tokenAccess": "read and write access to pull requests and contents",
+     "appSignIn": {
+      "appName": "T3 Code for GitHub",
+      "hosts": [
+       "github.com"
+      ],
+      "installUrl": "https://github.com/apps/t3-code-for-github/installations/new",
+      "revokeUrl": "https://github.com/settings/apps/authorizations"
+     },
+     "accountRules": true
+    },
+    "changeRequest": {
+     "shortLabel": "PR",
+     "shortLabelWithArticle": "a PR",
+     "singular": "pull request",
+     "plural": "pull requests"
+    },
+    "repositoryPathHint": "owner/repo",
+    "publicHost": "github.com",
+    "publishDescription": "github.com",
+    "defaultCloneTransport": "https",
+    "changeRequestActions": {},
+    "changeRequestCloseCommand": {},
+    "changeRequestCreateCommand": {},
+    "changeRequestActionsWhenUnreported": {},
+    "changeRequestListScope": "host",
+    "hardLineBreaks": true
+   }
+  },
+  "lasts": 3600000,
+  "takes": 0,
+  "request": {},
+  "host": {
+   "status": 200,
+   "headers": {
+    "content-type": "image/png"
+   }
+  },
+  "forwarded": {},
+  "status": 200,
+  "headers": {
+   "cache-control": "private, no-store",
+   "content-type": "image/png",
+   "x-content-type-options": "nosniff"
+  },
+  "body": true
+ },
+ {
+  "name": "a word against storing",
+  "url": "https://github.com/user-attachments/assets/aaaa",
+  "media": {
+   "fetchUrl": "https://github.com/user-attachments/assets/aaaa",
+   "fileName": "aaaa",
+   "kind": "unknown",
+   "immutable": true,
+   "definition": {
+    "kind": "github",
+    "label": "GitHub",
+    "pickerLabel": "GitHub",
+    "icon": {
+     "viewBox": "0 0 16 16",
+     "paths": [
+      {
+       "d": "M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z",
+       "fill": "currentColor",
+       "fillRule": "evenodd"
+      }
+     ]
+    },
+    "searchKeywords": [
+     "ghes",
+     "enterprise"
+    ],
+    "credentials": {
+     "cliName": "gh",
+     "cliLabel": "GitHub CLI",
+     "loginCommand": "gh auth login",
+     "tokenEnvVar": "GH_TOKEN",
+     "tokenAccess": "read and write access to pull requests and contents",
+     "appSignIn": {
+      "appName": "T3 Code for GitHub",
+      "hosts": [
+       "github.com"
+      ],
+      "installUrl": "https://github.com/apps/t3-code-for-github/installations/new",
+      "revokeUrl": "https://github.com/settings/apps/authorizations"
+     },
+     "accountRules": true
+    },
+    "changeRequest": {
+     "shortLabel": "PR",
+     "shortLabelWithArticle": "a PR",
+     "singular": "pull request",
+     "plural": "pull requests"
+    },
+    "repositoryPathHint": "owner/repo",
+    "publicHost": "github.com",
+    "publishDescription": "github.com",
+    "defaultCloneTransport": "https",
+    "changeRequestActions": {},
+    "changeRequestCloseCommand": {},
+    "changeRequestCreateCommand": {},
+    "changeRequestActionsWhenUnreported": {},
+    "changeRequestListScope": "host",
+    "hardLineBreaks": true
+   }
+  },
+  "lasts": 3600000,
+  "takes": 0,
+  "request": {},
+  "host": {
+   "status": 200,
+   "headers": {
+    "content-type": "image/png",
+    "cache-control": "no-store, max-age=300"
+   }
+  },
+  "forwarded": {},
+  "status": 200,
+  "headers": {
+   "cache-control": "private, no-store",
+   "content-type": "image/png",
+   "x-content-type-options": "nosniff"
+  },
+  "body": true
+ },
+ {
+  "name": "an unreadable age",
+  "url": "https://github.com/acme/app/blob/main/docs/a.png",
+  "media": {
+   "fetchUrl": "https://raw.githubusercontent.com/acme/app/main/docs/a.png",
+   "fileName": "a.png",
+   "definition": {
+    "kind": "github",
+    "label": "GitHub",
+    "pickerLabel": "GitHub",
+    "icon": {
+     "viewBox": "0 0 16 16",
+     "paths": [
+      {
+       "d": "M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z",
+       "fill": "currentColor",
+       "fillRule": "evenodd"
+      }
+     ]
+    },
+    "searchKeywords": [
+     "ghes",
+     "enterprise"
+    ],
+    "credentials": {
+     "cliName": "gh",
+     "cliLabel": "GitHub CLI",
+     "loginCommand": "gh auth login",
+     "tokenEnvVar": "GH_TOKEN",
+     "tokenAccess": "read and write access to pull requests and contents",
+     "appSignIn": {
+      "appName": "T3 Code for GitHub",
+      "hosts": [
+       "github.com"
+      ],
+      "installUrl": "https://github.com/apps/t3-code-for-github/installations/new",
+      "revokeUrl": "https://github.com/settings/apps/authorizations"
+     },
+     "accountRules": true
+    },
+    "changeRequest": {
+     "shortLabel": "PR",
+     "shortLabelWithArticle": "a PR",
+     "singular": "pull request",
+     "plural": "pull requests"
+    },
+    "repositoryPathHint": "owner/repo",
+    "publicHost": "github.com",
+    "publishDescription": "github.com",
+    "defaultCloneTransport": "https",
+    "changeRequestActions": {},
+    "changeRequestCloseCommand": {},
+    "changeRequestCreateCommand": {},
+    "changeRequestActionsWhenUnreported": {},
+    "changeRequestListScope": "host",
+    "hardLineBreaks": true
+   }
+  },
+  "lasts": 3600000,
+  "takes": 0,
+  "request": {},
+  "host": {
+   "status": 200,
+   "headers": {
+    "content-type": "image/png",
+    "cache-control": "max-age=300",
+    "age": "soon"
+   }
+  },
+  "forwarded": {},
+  "status": 200,
+  "headers": {
+   "cache-control": "private, no-store",
+   "content-type": "image/png",
+   "x-content-type-options": "nosniff"
+  },
+  "body": true
+ },
+ {
+  "name": "an age past the limit",
+  "url": "https://github.com/acme/app/blob/main/docs/a.png",
+  "media": {
+   "fetchUrl": "https://raw.githubusercontent.com/acme/app/main/docs/a.png",
+   "fileName": "a.png",
+   "definition": {
+    "kind": "github",
+    "label": "GitHub",
+    "pickerLabel": "GitHub",
+    "icon": {
+     "viewBox": "0 0 16 16",
+     "paths": [
+      {
+       "d": "M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z",
+       "fill": "currentColor",
+       "fillRule": "evenodd"
+      }
+     ]
+    },
+    "searchKeywords": [
+     "ghes",
+     "enterprise"
+    ],
+    "credentials": {
+     "cliName": "gh",
+     "cliLabel": "GitHub CLI",
+     "loginCommand": "gh auth login",
+     "tokenEnvVar": "GH_TOKEN",
+     "tokenAccess": "read and write access to pull requests and contents",
+     "appSignIn": {
+      "appName": "T3 Code for GitHub",
+      "hosts": [
+       "github.com"
+      ],
+      "installUrl": "https://github.com/apps/t3-code-for-github/installations/new",
+      "revokeUrl": "https://github.com/settings/apps/authorizations"
+     },
+     "accountRules": true
+    },
+    "changeRequest": {
+     "shortLabel": "PR",
+     "shortLabelWithArticle": "a PR",
+     "singular": "pull request",
+     "plural": "pull requests"
+    },
+    "repositoryPathHint": "owner/repo",
+    "publicHost": "github.com",
+    "publishDescription": "github.com",
+    "defaultCloneTransport": "https",
+    "changeRequestActions": {},
+    "changeRequestCloseCommand": {},
+    "changeRequestCreateCommand": {},
+    "changeRequestActionsWhenUnreported": {},
+    "changeRequestListScope": "host",
+    "hardLineBreaks": true
+   }
+  },
+  "lasts": 3600000,
+  "takes": 0,
+  "request": {},
+  "host": {
+   "status": 200,
+   "headers": {
+    "content-type": "image/png",
+    "cache-control": "max-age=30",
+    "age": "40"
+   }
+  },
+  "forwarded": {},
+  "status": 200,
+  "headers": {
+   "cache-control": "private, no-store",
+   "content-type": "image/png",
+   "x-content-type-options": "nosniff"
+  },
+  "body": true
+ },
+ {
+  "name": "not modified",
+  "url": "https://github.com/acme/app/blob/main/docs/a.png",
+  "media": {
+   "fetchUrl": "https://raw.githubusercontent.com/acme/app/main/docs/a.png",
+   "fileName": "a.png",
+   "definition": {
+    "kind": "github",
+    "label": "GitHub",
+    "pickerLabel": "GitHub",
+    "icon": {
+     "viewBox": "0 0 16 16",
+     "paths": [
+      {
+       "d": "M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z",
+       "fill": "currentColor",
+       "fillRule": "evenodd"
+      }
+     ]
+    },
+    "searchKeywords": [
+     "ghes",
+     "enterprise"
+    ],
+    "credentials": {
+     "cliName": "gh",
+     "cliLabel": "GitHub CLI",
+     "loginCommand": "gh auth login",
+     "tokenEnvVar": "GH_TOKEN",
+     "tokenAccess": "read and write access to pull requests and contents",
+     "appSignIn": {
+      "appName": "T3 Code for GitHub",
+      "hosts": [
+       "github.com"
+      ],
+      "installUrl": "https://github.com/apps/t3-code-for-github/installations/new",
+      "revokeUrl": "https://github.com/settings/apps/authorizations"
+     },
+     "accountRules": true
+    },
+    "changeRequest": {
+     "shortLabel": "PR",
+     "shortLabelWithArticle": "a PR",
+     "singular": "pull request",
+     "plural": "pull requests"
+    },
+    "repositoryPathHint": "owner/repo",
+    "publicHost": "github.com",
+    "publishDescription": "github.com",
+    "defaultCloneTransport": "https",
+    "changeRequestActions": {},
+    "changeRequestCloseCommand": {},
+    "changeRequestCreateCommand": {},
+    "changeRequestActionsWhenUnreported": {},
+    "changeRequestListScope": "host",
+    "hardLineBreaks": true
+   }
+  },
+  "lasts": 3600000,
+  "takes": 0,
+  "request": {
+   "if-none-match": "\"e\"",
+   "cookie": "a=b",
+   "authorization": "Bearer x"
+  },
+  "host": {
+   "status": 304,
+   "headers": {
+    "etag": "\"e\"",
+    "last-modified": "Mon, 01 Dec 2025 00:00:00 GMT",
+    "content-type": "image/png",
+    "cache-control": "max-age=60"
+   }
+  },
+  "forwarded": {
+   "if-none-match": "\"e\""
+  },
+  "status": 304,
+  "headers": {
+   "cache-control": "private, max-age=60",
+   "etag": "\"e\"",
+   "last-modified": "Mon, 01 Dec 2025 00:00:00 GMT",
+   "x-content-type-options": "nosniff"
+  },
+  "body": false
+ },
+ {
+  "name": "a part of a video",
+  "url": "https://raw.githubusercontent.com/acme/app/main/a.mp4",
+  "media": {
+   "fetchUrl": "https://raw.githubusercontent.com/acme/app/main/a.mp4",
+   "fileName": "a.mp4",
+   "definition": {
+    "kind": "github",
+    "label": "GitHub",
+    "pickerLabel": "GitHub",
+    "icon": {
+     "viewBox": "0 0 16 16",
+     "paths": [
+      {
+       "d": "M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z",
+       "fill": "currentColor",
+       "fillRule": "evenodd"
+      }
+     ]
+    },
+    "searchKeywords": [
+     "ghes",
+     "enterprise"
+    ],
+    "credentials": {
+     "cliName": "gh",
+     "cliLabel": "GitHub CLI",
+     "loginCommand": "gh auth login",
+     "tokenEnvVar": "GH_TOKEN",
+     "tokenAccess": "read and write access to pull requests and contents",
+     "appSignIn": {
+      "appName": "T3 Code for GitHub",
+      "hosts": [
+       "github.com"
+      ],
+      "installUrl": "https://github.com/apps/t3-code-for-github/installations/new",
+      "revokeUrl": "https://github.com/settings/apps/authorizations"
+     },
+     "accountRules": true
+    },
+    "changeRequest": {
+     "shortLabel": "PR",
+     "shortLabelWithArticle": "a PR",
+     "singular": "pull request",
+     "plural": "pull requests"
+    },
+    "repositoryPathHint": "owner/repo",
+    "publicHost": "github.com",
+    "publishDescription": "github.com",
+    "defaultCloneTransport": "https",
+    "changeRequestActions": {},
+    "changeRequestCloseCommand": {},
+    "changeRequestCreateCommand": {},
+    "changeRequestActionsWhenUnreported": {},
+    "changeRequestListScope": "host",
+    "hardLineBreaks": true
+   }
+  },
+  "lasts": 3600000,
+  "takes": 0,
+  "request": {
+   "range": "bytes=0-0",
+   "if-range": "\"e\"",
+   "if-modified-since": "x"
+  },
+  "host": {
+   "status": 206,
+   "headers": {
+    "content-type": "video/mp4",
+    "content-range": "bytes 0-0/10",
+    "accept-ranges": "bytes",
+    "content-length": "1"
+   }
+  },
+  "forwarded": {
+   "range": "bytes=0-0",
+   "if-range": "\"e\"",
+   "if-modified-since": "x"
+  },
+  "status": 206,
+  "headers": {
+   "accept-ranges": "bytes",
+   "cache-control": "private, no-store",
+   "content-length": "1",
+   "content-range": "bytes 0-0/10",
+   "content-type": "video/mp4",
+   "x-content-type-options": "nosniff"
+  },
+  "body": true
+ },
+ {
+  "name": "no file of that name",
+  "url": "https://github.com/user-attachments/assets/aaaa",
+  "media": {
+   "fetchUrl": "https://github.com/user-attachments/assets/aaaa",
+   "fileName": "aaaa",
+   "kind": "unknown",
+   "immutable": true,
+   "definition": {
+    "kind": "github",
+    "label": "GitHub",
+    "pickerLabel": "GitHub",
+    "icon": {
+     "viewBox": "0 0 16 16",
+     "paths": [
+      {
+       "d": "M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z",
+       "fill": "currentColor",
+       "fillRule": "evenodd"
+      }
+     ]
+    },
+    "searchKeywords": [
+     "ghes",
+     "enterprise"
+    ],
+    "credentials": {
+     "cliName": "gh",
+     "cliLabel": "GitHub CLI",
+     "loginCommand": "gh auth login",
+     "tokenEnvVar": "GH_TOKEN",
+     "tokenAccess": "read and write access to pull requests and contents",
+     "appSignIn": {
+      "appName": "T3 Code for GitHub",
+      "hosts": [
+       "github.com"
+      ],
+      "installUrl": "https://github.com/apps/t3-code-for-github/installations/new",
+      "revokeUrl": "https://github.com/settings/apps/authorizations"
+     },
+     "accountRules": true
+    },
+    "changeRequest": {
+     "shortLabel": "PR",
+     "shortLabelWithArticle": "a PR",
+     "singular": "pull request",
+     "plural": "pull requests"
+    },
+    "repositoryPathHint": "owner/repo",
+    "publicHost": "github.com",
+    "publishDescription": "github.com",
+    "defaultCloneTransport": "https",
+    "changeRequestActions": {},
+    "changeRequestCloseCommand": {},
+    "changeRequestCreateCommand": {},
+    "changeRequestActionsWhenUnreported": {},
+    "changeRequestListScope": "host",
+    "hardLineBreaks": true
+   }
+  },
+  "lasts": 3600000,
+  "takes": 0,
+  "request": {},
+  "host": {
+   "status": 404,
+   "headers": {
+    "content-type": "image/png",
+    "content-length": "9"
+   }
+  },
+  "forwarded": {},
+  "status": 404,
+  "headers": {
+   "cache-control": "private, no-store",
+   "x-content-type-options": "nosniff"
+  },
+  "body": false
+ },
+ {
+  "name": "a host that fails",
+  "url": "https://github.com/user-attachments/assets/aaaa",
+  "media": {
+   "fetchUrl": "https://github.com/user-attachments/assets/aaaa",
+   "fileName": "aaaa",
+   "kind": "unknown",
+   "immutable": true,
+   "definition": {
+    "kind": "github",
+    "label": "GitHub",
+    "pickerLabel": "GitHub",
+    "icon": {
+     "viewBox": "0 0 16 16",
+     "paths": [
+      {
+       "d": "M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z",
+       "fill": "currentColor",
+       "fillRule": "evenodd"
+      }
+     ]
+    },
+    "searchKeywords": [
+     "ghes",
+     "enterprise"
+    ],
+    "credentials": {
+     "cliName": "gh",
+     "cliLabel": "GitHub CLI",
+     "loginCommand": "gh auth login",
+     "tokenEnvVar": "GH_TOKEN",
+     "tokenAccess": "read and write access to pull requests and contents",
+     "appSignIn": {
+      "appName": "T3 Code for GitHub",
+      "hosts": [
+       "github.com"
+      ],
+      "installUrl": "https://github.com/apps/t3-code-for-github/installations/new",
+      "revokeUrl": "https://github.com/settings/apps/authorizations"
+     },
+     "accountRules": true
+    },
+    "changeRequest": {
+     "shortLabel": "PR",
+     "shortLabelWithArticle": "a PR",
+     "singular": "pull request",
+     "plural": "pull requests"
+    },
+    "repositoryPathHint": "owner/repo",
+    "publicHost": "github.com",
+    "publishDescription": "github.com",
+    "defaultCloneTransport": "https",
+    "changeRequestActions": {},
+    "changeRequestCloseCommand": {},
+    "changeRequestCreateCommand": {},
+    "changeRequestActionsWhenUnreported": {},
+    "changeRequestListScope": "host",
+    "hardLineBreaks": true
+   }
+  },
+  "lasts": 3600000,
+  "takes": 0,
+  "request": {},
+  "host": {
+   "status": 503,
+   "headers": {}
+  },
+  "forwarded": {},
+  "status": 502,
+  "headers": {
+   "cache-control": "private, no-store",
+   "x-content-type-options": "nosniff"
+  },
+  "body": false
+ },
+ {
+  "name": "a range past the end",
+  "url": "https://github.com/user-attachments/assets/aaaa",
+  "media": {
+   "fetchUrl": "https://github.com/user-attachments/assets/aaaa",
+   "fileName": "aaaa",
+   "kind": "unknown",
+   "immutable": true,
+   "definition": {
+    "kind": "github",
+    "label": "GitHub",
+    "pickerLabel": "GitHub",
+    "icon": {
+     "viewBox": "0 0 16 16",
+     "paths": [
+      {
+       "d": "M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z",
+       "fill": "currentColor",
+       "fillRule": "evenodd"
+      }
+     ]
+    },
+    "searchKeywords": [
+     "ghes",
+     "enterprise"
+    ],
+    "credentials": {
+     "cliName": "gh",
+     "cliLabel": "GitHub CLI",
+     "loginCommand": "gh auth login",
+     "tokenEnvVar": "GH_TOKEN",
+     "tokenAccess": "read and write access to pull requests and contents",
+     "appSignIn": {
+      "appName": "T3 Code for GitHub",
+      "hosts": [
+       "github.com"
+      ],
+      "installUrl": "https://github.com/apps/t3-code-for-github/installations/new",
+      "revokeUrl": "https://github.com/settings/apps/authorizations"
+     },
+     "accountRules": true
+    },
+    "changeRequest": {
+     "shortLabel": "PR",
+     "shortLabelWithArticle": "a PR",
+     "singular": "pull request",
+     "plural": "pull requests"
+    },
+    "repositoryPathHint": "owner/repo",
+    "publicHost": "github.com",
+    "publishDescription": "github.com",
+    "defaultCloneTransport": "https",
+    "changeRequestActions": {},
+    "changeRequestCloseCommand": {},
+    "changeRequestCreateCommand": {},
+    "changeRequestActionsWhenUnreported": {},
+    "changeRequestListScope": "host",
+    "hardLineBreaks": true
+   }
+  },
+  "lasts": 3600000,
+  "takes": 0,
+  "request": {},
+  "host": {
+   "status": 416,
+   "headers": {
+    "content-range": "bytes */10"
+   }
+  },
+  "forwarded": {},
+  "status": 416,
+  "headers": {
+   "cache-control": "private, no-store",
+   "x-content-type-options": "nosniff"
+  },
+  "body": false
+ },
+ {
+  "name": "bytes named a picture by the file",
+  "url": "https://github.com/acme/app/blob/main/docs/a.png",
+  "media": {
+   "fetchUrl": "https://raw.githubusercontent.com/acme/app/main/docs/a.png",
+   "fileName": "a.png",
+   "definition": {
+    "kind": "github",
+    "label": "GitHub",
+    "pickerLabel": "GitHub",
+    "icon": {
+     "viewBox": "0 0 16 16",
+     "paths": [
+      {
+       "d": "M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z",
+       "fill": "currentColor",
+       "fillRule": "evenodd"
+      }
+     ]
+    },
+    "searchKeywords": [
+     "ghes",
+     "enterprise"
+    ],
+    "credentials": {
+     "cliName": "gh",
+     "cliLabel": "GitHub CLI",
+     "loginCommand": "gh auth login",
+     "tokenEnvVar": "GH_TOKEN",
+     "tokenAccess": "read and write access to pull requests and contents",
+     "appSignIn": {
+      "appName": "T3 Code for GitHub",
+      "hosts": [
+       "github.com"
+      ],
+      "installUrl": "https://github.com/apps/t3-code-for-github/installations/new",
+      "revokeUrl": "https://github.com/settings/apps/authorizations"
+     },
+     "accountRules": true
+    },
+    "changeRequest": {
+     "shortLabel": "PR",
+     "shortLabelWithArticle": "a PR",
+     "singular": "pull request",
+     "plural": "pull requests"
+    },
+    "repositoryPathHint": "owner/repo",
+    "publicHost": "github.com",
+    "publishDescription": "github.com",
+    "defaultCloneTransport": "https",
+    "changeRequestActions": {},
+    "changeRequestCloseCommand": {},
+    "changeRequestCreateCommand": {},
+    "changeRequestActionsWhenUnreported": {},
+    "changeRequestListScope": "host",
+    "hardLineBreaks": true
+   }
+  },
+  "lasts": 3600000,
+  "takes": 0,
+  "request": {},
+  "host": {
+   "status": 200,
+   "headers": {
+    "content-type": "application/octet-stream"
+   }
+  },
+  "forwarded": {},
+  "status": 200,
+  "headers": {
+   "cache-control": "private, no-store",
+   "content-type": "image/png",
+   "x-content-type-options": "nosniff"
+  },
+  "body": true
+ },
+ {
+  "name": "bytes of no picture",
+  "url": "https://github.com/user-attachments/assets/aaaa",
+  "media": {
+   "fetchUrl": "https://github.com/user-attachments/assets/aaaa",
+   "fileName": "aaaa",
+   "kind": "unknown",
+   "immutable": true,
+   "definition": {
+    "kind": "github",
+    "label": "GitHub",
+    "pickerLabel": "GitHub",
+    "icon": {
+     "viewBox": "0 0 16 16",
+     "paths": [
+      {
+       "d": "M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z",
+       "fill": "currentColor",
+       "fillRule": "evenodd"
+      }
+     ]
+    },
+    "searchKeywords": [
+     "ghes",
+     "enterprise"
+    ],
+    "credentials": {
+     "cliName": "gh",
+     "cliLabel": "GitHub CLI",
+     "loginCommand": "gh auth login",
+     "tokenEnvVar": "GH_TOKEN",
+     "tokenAccess": "read and write access to pull requests and contents",
+     "appSignIn": {
+      "appName": "T3 Code for GitHub",
+      "hosts": [
+       "github.com"
+      ],
+      "installUrl": "https://github.com/apps/t3-code-for-github/installations/new",
+      "revokeUrl": "https://github.com/settings/apps/authorizations"
+     },
+     "accountRules": true
+    },
+    "changeRequest": {
+     "shortLabel": "PR",
+     "shortLabelWithArticle": "a PR",
+     "singular": "pull request",
+     "plural": "pull requests"
+    },
+    "repositoryPathHint": "owner/repo",
+    "publicHost": "github.com",
+    "publishDescription": "github.com",
+    "defaultCloneTransport": "https",
+    "changeRequestActions": {},
+    "changeRequestCloseCommand": {},
+    "changeRequestCreateCommand": {},
+    "changeRequestActionsWhenUnreported": {},
+    "changeRequestListScope": "host",
+    "hardLineBreaks": true
+   }
+  },
+  "lasts": 3600000,
+  "takes": 0,
+  "request": {},
+  "host": {
+   "status": 200,
+   "headers": {
+    "content-type": "application/octet-stream"
+   }
+  },
+  "forwarded": {},
+  "status": 415,
+  "headers": {
+   "cache-control": "private, no-store",
+   "x-content-type-options": "nosniff"
+  },
+  "body": false
+ },
+ {
+  "name": "a page is no picture",
+  "url": "https://github.com/user-attachments/assets/aaaa",
+  "media": {
+   "fetchUrl": "https://github.com/user-attachments/assets/aaaa",
+   "fileName": "aaaa",
+   "kind": "unknown",
+   "immutable": true,
+   "definition": {
+    "kind": "github",
+    "label": "GitHub",
+    "pickerLabel": "GitHub",
+    "icon": {
+     "viewBox": "0 0 16 16",
+     "paths": [
+      {
+       "d": "M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z",
+       "fill": "currentColor",
+       "fillRule": "evenodd"
+      }
+     ]
+    },
+    "searchKeywords": [
+     "ghes",
+     "enterprise"
+    ],
+    "credentials": {
+     "cliName": "gh",
+     "cliLabel": "GitHub CLI",
+     "loginCommand": "gh auth login",
+     "tokenEnvVar": "GH_TOKEN",
+     "tokenAccess": "read and write access to pull requests and contents",
+     "appSignIn": {
+      "appName": "T3 Code for GitHub",
+      "hosts": [
+       "github.com"
+      ],
+      "installUrl": "https://github.com/apps/t3-code-for-github/installations/new",
+      "revokeUrl": "https://github.com/settings/apps/authorizations"
+     },
+     "accountRules": true
+    },
+    "changeRequest": {
+     "shortLabel": "PR",
+     "shortLabelWithArticle": "a PR",
+     "singular": "pull request",
+     "plural": "pull requests"
+    },
+    "repositoryPathHint": "owner/repo",
+    "publicHost": "github.com",
+    "publishDescription": "github.com",
+    "defaultCloneTransport": "https",
+    "changeRequestActions": {},
+    "changeRequestCloseCommand": {},
+    "changeRequestCreateCommand": {},
+    "changeRequestActionsWhenUnreported": {},
+    "changeRequestListScope": "host",
+    "hardLineBreaks": true
+   }
+  },
+  "lasts": 3600000,
+  "takes": 0,
+  "request": {},
+  "host": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   }
+  },
+  "forwarded": {},
+  "status": 415,
+  "headers": {
+   "cache-control": "private, no-store",
+   "x-content-type-options": "nosniff"
+  },
+  "body": false
+ },
+ {
+  "name": "a text file is no picture",
+  "url": "https://raw.githubusercontent.com/acme/app/main/a.txt",
+  "media": {
+   "fetchUrl": "https://raw.githubusercontent.com/acme/app/main/a.txt",
+   "fileName": "a.txt",
+   "definition": {
+    "kind": "github",
+    "label": "GitHub",
+    "pickerLabel": "GitHub",
+    "icon": {
+     "viewBox": "0 0 16 16",
+     "paths": [
+      {
+       "d": "M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z",
+       "fill": "currentColor",
+       "fillRule": "evenodd"
+      }
+     ]
+    },
+    "searchKeywords": [
+     "ghes",
+     "enterprise"
+    ],
+    "credentials": {
+     "cliName": "gh",
+     "cliLabel": "GitHub CLI",
+     "loginCommand": "gh auth login",
+     "tokenEnvVar": "GH_TOKEN",
+     "tokenAccess": "read and write access to pull requests and contents",
+     "appSignIn": {
+      "appName": "T3 Code for GitHub",
+      "hosts": [
+       "github.com"
+      ],
+      "installUrl": "https://github.com/apps/t3-code-for-github/installations/new",
+      "revokeUrl": "https://github.com/settings/apps/authorizations"
+     },
+     "accountRules": true
+    },
+    "changeRequest": {
+     "shortLabel": "PR",
+     "shortLabelWithArticle": "a PR",
+     "singular": "pull request",
+     "plural": "pull requests"
+    },
+    "repositoryPathHint": "owner/repo",
+    "publicHost": "github.com",
+    "publishDescription": "github.com",
+    "defaultCloneTransport": "https",
+    "changeRequestActions": {},
+    "changeRequestCloseCommand": {},
+    "changeRequestCreateCommand": {},
+    "changeRequestActionsWhenUnreported": {},
+    "changeRequestListScope": "host",
+    "hardLineBreaks": true
+   }
+  },
+  "lasts": 3600000,
+  "takes": 0,
+  "request": {},
+  "host": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/plain"
+   }
+  },
+  "forwarded": {},
+  "status": 415,
+  "headers": {
+   "cache-control": "private, no-store",
+   "x-content-type-options": "nosniff"
+  },
+  "body": false
+ },
+ {
+  "name": "a type in capitals",
+  "url": "https://github.com/user-attachments/assets/aaaa",
+  "media": {
+   "fetchUrl": "https://github.com/user-attachments/assets/aaaa",
+   "fileName": "aaaa",
+   "kind": "unknown",
+   "immutable": true,
+   "definition": {
+    "kind": "github",
+    "label": "GitHub",
+    "pickerLabel": "GitHub",
+    "icon": {
+     "viewBox": "0 0 16 16",
+     "paths": [
+      {
+       "d": "M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z",
+       "fill": "currentColor",
+       "fillRule": "evenodd"
+      }
+     ]
+    },
+    "searchKeywords": [
+     "ghes",
+     "enterprise"
+    ],
+    "credentials": {
+     "cliName": "gh",
+     "cliLabel": "GitHub CLI",
+     "loginCommand": "gh auth login",
+     "tokenEnvVar": "GH_TOKEN",
+     "tokenAccess": "read and write access to pull requests and contents",
+     "appSignIn": {
+      "appName": "T3 Code for GitHub",
+      "hosts": [
+       "github.com"
+      ],
+      "installUrl": "https://github.com/apps/t3-code-for-github/installations/new",
+      "revokeUrl": "https://github.com/settings/apps/authorizations"
+     },
+     "accountRules": true
+    },
+    "changeRequest": {
+     "shortLabel": "PR",
+     "shortLabelWithArticle": "a PR",
+     "singular": "pull request",
+     "plural": "pull requests"
+    },
+    "repositoryPathHint": "owner/repo",
+    "publicHost": "github.com",
+    "publishDescription": "github.com",
+    "defaultCloneTransport": "https",
+    "changeRequestActions": {},
+    "changeRequestCloseCommand": {},
+    "changeRequestCreateCommand": {},
+    "changeRequestActionsWhenUnreported": {},
+    "changeRequestListScope": "host",
+    "hardLineBreaks": true
+   }
+  },
+  "lasts": 3600000,
+  "takes": 0,
+  "request": {},
+  "host": {
+   "status": 200,
+   "headers": {
+    "content-type": "IMAGE/PNG; charset=x"
+   }
+  },
+  "forwarded": {},
+  "status": 200,
+  "headers": {
+   "cache-control": "private, max-age=3600",
+   "content-type": "image/png",
+   "x-content-type-options": "nosniff"
+  },
+  "body": true
+ },
+ {
+  "name": "an SVG runs nothing",
+  "url": "https://raw.githubusercontent.com/acme/app/main/a.svg",
+  "media": {
+   "fetchUrl": "https://raw.githubusercontent.com/acme/app/main/a.svg",
+   "fileName": "a.svg",
+   "definition": {
+    "kind": "github",
+    "label": "GitHub",
+    "pickerLabel": "GitHub",
+    "icon": {
+     "viewBox": "0 0 16 16",
+     "paths": [
+      {
+       "d": "M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z",
+       "fill": "currentColor",
+       "fillRule": "evenodd"
+      }
+     ]
+    },
+    "searchKeywords": [
+     "ghes",
+     "enterprise"
+    ],
+    "credentials": {
+     "cliName": "gh",
+     "cliLabel": "GitHub CLI",
+     "loginCommand": "gh auth login",
+     "tokenEnvVar": "GH_TOKEN",
+     "tokenAccess": "read and write access to pull requests and contents",
+     "appSignIn": {
+      "appName": "T3 Code for GitHub",
+      "hosts": [
+       "github.com"
+      ],
+      "installUrl": "https://github.com/apps/t3-code-for-github/installations/new",
+      "revokeUrl": "https://github.com/settings/apps/authorizations"
+     },
+     "accountRules": true
+    },
+    "changeRequest": {
+     "shortLabel": "PR",
+     "shortLabelWithArticle": "a PR",
+     "singular": "pull request",
+     "plural": "pull requests"
+    },
+    "repositoryPathHint": "owner/repo",
+    "publicHost": "github.com",
+    "publishDescription": "github.com",
+    "defaultCloneTransport": "https",
+    "changeRequestActions": {},
+    "changeRequestCloseCommand": {},
+    "changeRequestCreateCommand": {},
+    "changeRequestActionsWhenUnreported": {},
+    "changeRequestListScope": "host",
+    "hardLineBreaks": true
+   }
+  },
+  "lasts": 3600000,
+  "takes": 0,
+  "request": {},
+  "host": {
+   "status": 200,
+   "headers": {
+    "content-type": "image/svg+xml"
+   }
+  },
+  "forwarded": {},
+  "status": 200,
+  "headers": {
+   "cache-control": "private, no-store",
+   "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+   "content-type": "image/svg+xml",
+   "x-content-type-options": "nosniff"
+  },
+  "body": true
+ },
+ {
+  "name": "an SVG by its name",
+  "url": "https://raw.githubusercontent.com/acme/app/main/a.svg",
+  "media": {
+   "fetchUrl": "https://raw.githubusercontent.com/acme/app/main/a.svg",
+   "fileName": "a.svg",
+   "definition": {
+    "kind": "github",
+    "label": "GitHub",
+    "pickerLabel": "GitHub",
+    "icon": {
+     "viewBox": "0 0 16 16",
+     "paths": [
+      {
+       "d": "M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z",
+       "fill": "currentColor",
+       "fillRule": "evenodd"
+      }
+     ]
+    },
+    "searchKeywords": [
+     "ghes",
+     "enterprise"
+    ],
+    "credentials": {
+     "cliName": "gh",
+     "cliLabel": "GitHub CLI",
+     "loginCommand": "gh auth login",
+     "tokenEnvVar": "GH_TOKEN",
+     "tokenAccess": "read and write access to pull requests and contents",
+     "appSignIn": {
+      "appName": "T3 Code for GitHub",
+      "hosts": [
+       "github.com"
+      ],
+      "installUrl": "https://github.com/apps/t3-code-for-github/installations/new",
+      "revokeUrl": "https://github.com/settings/apps/authorizations"
+     },
+     "accountRules": true
+    },
+    "changeRequest": {
+     "shortLabel": "PR",
+     "shortLabelWithArticle": "a PR",
+     "singular": "pull request",
+     "plural": "pull requests"
+    },
+    "repositoryPathHint": "owner/repo",
+    "publicHost": "github.com",
+    "publishDescription": "github.com",
+    "defaultCloneTransport": "https",
+    "changeRequestActions": {},
+    "changeRequestCloseCommand": {},
+    "changeRequestCreateCommand": {},
+    "changeRequestActionsWhenUnreported": {},
+    "changeRequestListScope": "host",
+    "hardLineBreaks": true
+   }
+  },
+  "lasts": 3600000,
+  "takes": 0,
+  "request": {},
+  "host": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/plain"
+   }
+  },
+  "forwarded": {},
+  "status": 200,
+  "headers": {
+   "cache-control": "private, no-store",
+   "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+   "content-type": "image/svg+xml",
+   "x-content-type-options": "nosniff"
+  },
+  "body": true
+ },
+ {
+  "name": "no login for it",
+  "url": "https://github.com/user-attachments/assets/aaaa",
+  "media": {
+   "fetchUrl": "https://github.com/user-attachments/assets/aaaa",
+   "fileName": "aaaa",
+   "kind": "unknown",
+   "immutable": true,
+   "definition": {
+    "kind": "github",
+    "label": "GitHub",
+    "pickerLabel": "GitHub",
+    "icon": {
+     "viewBox": "0 0 16 16",
+     "paths": [
+      {
+       "d": "M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z",
+       "fill": "currentColor",
+       "fillRule": "evenodd"
+      }
+     ]
+    },
+    "searchKeywords": [
+     "ghes",
+     "enterprise"
+    ],
+    "credentials": {
+     "cliName": "gh",
+     "cliLabel": "GitHub CLI",
+     "loginCommand": "gh auth login",
+     "tokenEnvVar": "GH_TOKEN",
+     "tokenAccess": "read and write access to pull requests and contents",
+     "appSignIn": {
+      "appName": "T3 Code for GitHub",
+      "hosts": [
+       "github.com"
+      ],
+      "installUrl": "https://github.com/apps/t3-code-for-github/installations/new",
+      "revokeUrl": "https://github.com/settings/apps/authorizations"
+     },
+     "accountRules": true
+    },
+    "changeRequest": {
+     "shortLabel": "PR",
+     "shortLabelWithArticle": "a PR",
+     "singular": "pull request",
+     "plural": "pull requests"
+    },
+    "repositoryPathHint": "owner/repo",
+    "publicHost": "github.com",
+    "publishDescription": "github.com",
+    "defaultCloneTransport": "https",
+    "changeRequestActions": {},
+    "changeRequestCloseCommand": {},
+    "changeRequestCreateCommand": {},
+    "changeRequestActionsWhenUnreported": {},
+    "changeRequestListScope": "host",
+    "hardLineBreaks": true
+   }
+  },
+  "lasts": 3600000,
+  "takes": 0,
+  "request": {},
+  "host": null,
+  "forwarded": {},
+  "status": 302,
+  "headers": {
+   "cache-control": "private, no-store",
+   "location": "https://github.com/user-attachments/assets/aaaa",
+   "x-content-type-options": "nosniff"
+  },
+  "body": false
+ },
+ {
+  "name": "no login for a page address",
+  "url": "https://github.com/acme/app/blob/main/docs/a.png",
+  "media": {
+   "fetchUrl": "https://raw.githubusercontent.com/acme/app/main/docs/a.png",
+   "fileName": "a.png",
+   "definition": {
+    "kind": "github",
+    "label": "GitHub",
+    "pickerLabel": "GitHub",
+    "icon": {
+     "viewBox": "0 0 16 16",
+     "paths": [
+      {
+       "d": "M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z",
+       "fill": "currentColor",
+       "fillRule": "evenodd"
+      }
+     ]
+    },
+    "searchKeywords": [
+     "ghes",
+     "enterprise"
+    ],
+    "credentials": {
+     "cliName": "gh",
+     "cliLabel": "GitHub CLI",
+     "loginCommand": "gh auth login",
+     "tokenEnvVar": "GH_TOKEN",
+     "tokenAccess": "read and write access to pull requests and contents",
+     "appSignIn": {
+      "appName": "T3 Code for GitHub",
+      "hosts": [
+       "github.com"
+      ],
+      "installUrl": "https://github.com/apps/t3-code-for-github/installations/new",
+      "revokeUrl": "https://github.com/settings/apps/authorizations"
+     },
+     "accountRules": true
+    },
+    "changeRequest": {
+     "shortLabel": "PR",
+     "shortLabelWithArticle": "a PR",
+     "singular": "pull request",
+     "plural": "pull requests"
+    },
+    "repositoryPathHint": "owner/repo",
+    "publicHost": "github.com",
+    "publishDescription": "github.com",
+    "defaultCloneTransport": "https",
+    "changeRequestActions": {},
+    "changeRequestCloseCommand": {},
+    "changeRequestCreateCommand": {},
+    "changeRequestActionsWhenUnreported": {},
+    "changeRequestListScope": "host",
+    "hardLineBreaks": true
+   }
+  },
+  "lasts": 3600000,
+  "takes": 0,
+  "request": {},
+  "host": null,
+  "forwarded": {},
+  "status": 302,
+  "headers": {
+   "cache-control": "private, no-store",
+   "location": "https://github.com/acme/app/blob/main/docs/a.png",
+   "x-content-type-options": "nosniff"
+  },
+  "body": false
+ },
+ {
+  "name": "an address GitHub asks no login for",
+  "url": "https://example.com/a.png",
+  "media": null,
+  "lasts": 3600000,
+  "takes": 0,
+  "request": {},
+  "host": null,
+  "forwarded": null,
+  "status": 404,
+  "headers": {
+   "cache-control": "private, no-store",
+   "x-content-type-options": "nosniff"
+  },
+  "body": false
+ }
+]

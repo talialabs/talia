@@ -2,7 +2,6 @@
 //! `prepareCompaction` to `discardPreparedCompaction`): a fork of the session is
 //! compacted by a CLI of its own, and the session later moves to it.
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,7 +20,7 @@ use tokio::task::JoinHandle;
 
 use super::open::blocking;
 use super::{Shared, State, TEN_SECONDS, record, required_native_id};
-use crate::adapter::{driver, protocol};
+use crate::adapter::{Adapter, driver, protocol};
 use crate::compaction::transcript::{self, ReadOptions, TailInput};
 use crate::compaction::{files, retained_budget};
 
@@ -29,10 +28,6 @@ use crate::compaction::{files, retained_budget};
 const PREPARE_TIMEOUT: Duration = Duration::from_secs(20 * 60);
 const SETTINGS_TIMEOUT: Duration = Duration::from_secs(5);
 const THRESHOLD_TIMEOUT: Duration = Duration::from_secs(15);
-
-/// The native threads that moved to a copy, with the context size Claude first
-/// measured there. They are not copied again until they have grown.
-pub(super) type Adopted = HashMap<String, Option<u64>>;
 
 /// What the running CLI adds to this.
 pub(super) struct Source {
@@ -98,7 +93,7 @@ pub(super) struct ThresholdRead {
 
 impl State {
     /// A line of the CLI that says it compacts.
-    pub(super) fn note_compaction(&mut self, message: &Message) {
+    pub(super) fn note_compaction(&mut self, message: &Message, adapter: &Adapter) {
         let text = |key: &str| message.raw.get(key).and_then(Value::as_str);
         let boundary = text("subtype") == Some("compact_boundary");
         let starts = text("subtype") == Some("status") && text("status") == Some("compacting");
@@ -111,7 +106,7 @@ impl State {
         live.copies.compacts();
         // A failed or interrupted attempt leaves the retained context in place.
         if boundary {
-            self.adopted.remove(&live.native);
+            adapter.adopted().remove(&live.native);
         }
     }
 
@@ -121,6 +116,7 @@ impl State {
         &mut self,
         event: &AdapterEvent,
         wanted: bool,
+        adapter: &Adapter,
     ) -> Option<ThresholdRead> {
         let AdapterEvent::TurnUpdated { turn, .. } = event else {
             return None;
@@ -138,11 +134,12 @@ impl State {
             // The adopted summary and its replayed tail can already exceed the
             // trigger. Growth is counted against what is left, from Claude's
             // first measurement.
-            if let Some(baseline) = self.adopted.get_mut(&live.native) {
+            let mut adopted = adapter.adopted();
+            if let Some(baseline) = adopted.get_mut(&live.native) {
                 let baseline = *baseline.get_or_insert(input);
                 let threshold = live.copies.threshold.as_ref().map(|(_, tokens)| *tokens);
                 if should_prepare_background_compaction(Some(usage), threshold, baseline) {
-                    self.adopted.remove(&live.native);
+                    adopted.remove(&live.native);
                 }
             }
         }
@@ -450,7 +447,11 @@ impl Shared {
                 .turn
                 .as_ref()
                 .is_some_and(|(now, _)| *now == turn);
-            if may != Some(true) || state.adopted.contains_key(&native) || !same_turn || refused {
+            if may != Some(true)
+                || self.adapter.adopted().contains_key(&native)
+                || !same_turn
+                || refused
+            {
                 return Ok(None);
             }
             if live.pending_selection.is_some()
@@ -760,7 +761,7 @@ impl Shared {
         let mut state = self.lock();
         let copy = prepared.native_thread_id.clone();
         state.events.app_context_forgotten(&copy);
-        state.adopted.insert(copy.clone(), None);
+        self.adapter.adopted().insert(copy.clone(), None);
         state.opened.insert(copy);
         Ok(Some(thread))
     }

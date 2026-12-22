@@ -14,6 +14,7 @@ mod apps;
 pub mod catalog;
 mod chrome;
 pub mod compaction;
+mod compatibility;
 pub mod elicitation;
 mod exit;
 mod feature;

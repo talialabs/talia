@@ -81,6 +81,16 @@ fn read_file(path: &Path) -> Result<DecodedFile, SettingsError> {
     }
 }
 
+/// Why a server would reject the settings file at `path`, if it would. Reads
+/// only (`talia doctor`).
+///
+/// # Errors
+///
+/// The file cannot be read.
+pub fn file_failure(path: &Path) -> Result<Option<FileFailure>, SettingsError> {
+    Ok(read_file(path)?.failure)
+}
+
 /// Values written into the file beside their field move to the secret store.
 /// Environment variables stay as written.
 fn move_inline_secrets(settings: &mut Value, secrets: &SecretFiles) -> bool {
