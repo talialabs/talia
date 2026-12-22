@@ -11,6 +11,7 @@ use anyhow::{Context as _, Result};
 use serde_json::{Value, json};
 use talia_app::{Feature, Registry};
 use talia_kernel::BackgroundWork;
+use talia_model::ProjectId;
 use talia_store::Query as _;
 
 use crate::fixture::Server;
@@ -262,6 +263,119 @@ async fn a_checkout_that_a_switch_holds_is_pulled_after_it() -> Result<()> {
     ticks.asleep(1).await;
     assert_eq!(head(&server, "repo")?, "two");
     switch.await?.ok().context("the switch")?;
+    Ok(())
+}
+
+/// A turn that starts and an undo hold their folder; a second project, whose
+/// hook takes a second after its pull, shows that the pass has been at all of
+/// them. Once it may go on, the turn's run is there and one project is gone,
+/// so only the folder of the undo moves.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pull_waits_for_a_turn_that_starts_and_for_an_undo() -> Result<()> {
+    let (server, mut ticks) = Server::ticking(settings(json!({})), EVERY, &[]).await?;
+    behind(&server)?;
+    for clone in ["undone", "deleted", "witness"] {
+        server.sh(&format!(
+            "git clone -q origin.git {clone} && git -C {clone} reset -q --hard HEAD~1"
+        ))?;
+    }
+    server.sh(
+        "printf '#!/bin/sh\\nsleep 1\\ntouch ../merged\\n' > witness/.git/hooks/post-merge \
+         && chmod +x witness/.git/hooks/post-merge",
+    )?;
+    let projects = [
+        ("p", "repo"),
+        ("u", "undone"),
+        ("d", "deleted"),
+        ("w", "witness"),
+    ];
+    for (id, folder) in projects {
+        server.project(id, folder, &json!([])).await?;
+    }
+    let turn = server.leases.start_turn(&ProjectId::new("p")?, None).await;
+    let turn = turn.map_err(|cause| anyhow::anyhow!("{cause}"))?;
+    let undone = format!("{}/undone", server.root);
+    let undo = server.leases.undo(&undone, true).await;
+    let deleted = format!("{}/deleted", server.root);
+    let another = server.leases.undo(&deleted, true).await;
+
+    server.start().await?;
+    made(&format!("{}/merged", server.root)).await;
+    assert_eq!(head(&server, "repo")?, "one");
+    assert_eq!(head(&server, "undone")?, "one");
+
+    server.thread("t", "p", None, "running").await?;
+    let done = server.store.write(|tx| {
+        tx.run(
+            "UPDATE projection_projects SET deleted_at = 'x' WHERE project_id = 'd'",
+            [],
+        )
+    });
+    done.await?;
+    drop((turn, undo, another));
+    ticks.asleep(1).await;
+    assert_eq!(head(&server, "repo")?, "one");
+    assert_eq!(head(&server, "deleted")?, "one");
+    assert_eq!(head(&server, "undone")?, "two");
+    Ok(())
+}
+
+/// The pull of a folder somebody has open stays away from a run too.
+#[tokio::test]
+async fn an_open_folder_is_not_pulled_under_a_run() -> Result<()> {
+    let (server, mut ticks) = Server::ticking(settings(json!({})), EVERY, &[]).await?;
+    behind(&server)?;
+    server.project("p", "repo", &json!([])).await?;
+    server.thread("t", "p", None, "running").await?;
+    let cwd = format!("{}/repo", server.root);
+    let _shown = server.subscribe("subscribeVcsStatus", json!({ "cwd": cwd }));
+    // The poll of `repo` alone: its first turn fetches and would pull.
+    ticks.asleep(1).await;
+    let fetched = server.output("git -C repo log -1 --format=%s origin/main")?;
+    assert_eq!(fetched.trim(), "two");
+    assert_eq!(head(&server, "repo")?, "one");
+    Ok(())
+}
+
+/// What a pull would lose or spoil holds it back: a file git ignores that the
+/// commit brings, an unfinished `git am`, and counts from before a fetch that
+/// failed.
+#[tokio::test]
+async fn a_pull_that_could_lose_or_spoil_something_is_left() -> Result<()> {
+    let (server, mut ticks) = Server::ticking(settings(json!({})), EVERY, &[]).await?;
+    behind(&server)?;
+    server.sh("git clone -q --bare origin.git gone.git")?;
+    for (folder, origin) in [
+        ("secret", "origin.git"),
+        ("am", "origin.git"),
+        ("stale", "gone.git"),
+    ] {
+        server.sh(&format!(
+            "git clone -q {origin} {folder} && git -C {folder} reset -q --hard HEAD~1"
+        ))?;
+    }
+    server.sh(
+        "cd seed && echo theirs > .env && git add .env && git commit -qm three \
+         && git push -q origin HEAD:main",
+    )?;
+    server.sh("echo .env >> secret/.git/info/exclude && echo mine > secret/.env")?;
+    server.sh("mkdir am/.git/rebase-apply && mv gone.git moved.git")?;
+    for folder in ["repo", "secret", "am", "stale"] {
+        server.project(folder, folder, &json!([])).await?;
+    }
+    server.start().await?;
+    ticks.asleep(1).await;
+    let heads = ["secret", "am", "stale", "repo"].map(|folder| head(&server, folder));
+    let heads: Vec<String> = heads.into_iter().collect::<Result<_>>()?;
+    let kept = server.output("cat secret/.env")?;
+    // Nothing is in the way in `repo`.
+    assert_eq!(
+        (heads, kept.trim()),
+        (
+            ["one", "one", "one", "three"].map(str::to_owned).to_vec(),
+            "mine"
+        )
+    );
     Ok(())
 }
 

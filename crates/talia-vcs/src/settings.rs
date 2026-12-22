@@ -16,7 +16,9 @@ use talia_kernel::{BackgroundWork, SettingsReader};
 use talia_store::Store;
 
 use crate::broadcaster::Policy;
+use crate::guard::assert_checkout_idle;
 use crate::records;
+use crate::workflow::Workflow;
 
 /// `automaticGitFetchInterval` of a preset, in milliseconds.
 fn preset_interval(profile: Profile) -> f64 {
@@ -127,6 +129,7 @@ pub(crate) fn auto_pull_enabled(settings: &ServerSettings, project: &str) -> boo
 pub(crate) struct ServerPolicy {
     pub settings: Arc<dyn SettingsReader>,
     pub store: Store,
+    pub workflow: Workflow,
     /// Without it everything runs.
     pub background: Want<dyn BackgroundWork>,
 }
@@ -146,6 +149,13 @@ impl Policy for ServerPolicy {
                 false
             }
         }
+    }
+
+    async fn run_works_in(&self, cwd: &str) -> bool {
+        const OPERATION: &str = "GitWorkflowService.autoPullDefaultBranch";
+        assert_checkout_idle(&self.store, &self.workflow, OPERATION, cwd)
+            .await
+            .is_err()
     }
 
     fn may_poll(&self, folder: &str) -> bool {

@@ -9,11 +9,11 @@
  },
  "dirty": {
   "head": "one",
-  "changes": " M a\n"
+  "changes": " M b\n"
  },
  "staged": {
   "head": "one",
-  "changes": "M  a\n"
+  "changes": "M  b\n"
  },
  "untracked": {
   "head": "one",

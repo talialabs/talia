@@ -121,6 +121,7 @@ impl Needs {
         let policy = ServerPolicy {
             settings: Arc::clone(self.settings.get()),
             store: store.clone(),
+            workflow: workflow.clone(),
             background: self.background,
         };
         let broadcaster = Broadcaster::new(

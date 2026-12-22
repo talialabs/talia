@@ -1,8 +1,8 @@
 //! The projects nobody has open (`autoPullProjects`,
 //! `serverRuntimeStartup.ts`): every one with "Pull automatically" is fetched
 //! and fast-forwarded at the start and then at each fetch interval, on the
-//! conditions of the pull of an open folder. It changes checkouts unasked, so
-//! talia adds one condition to upstream's: not while a run works there.
+//! conditions of the pull of an open folder (`Inner::pull_holding`, which has
+//! the ones talia adds to upstream's).
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
@@ -15,7 +15,6 @@ use tokio_util::sync::CancellationToken;
 
 use crate::error::Result;
 use crate::feature::{Services, Shared};
-use crate::guard::assert_checkout_idle;
 use crate::records;
 use crate::settings::auto_pull_enabled;
 use crate::workflow::AutoPull;
@@ -44,13 +43,22 @@ fn or_default(configured: Duration) -> Duration {
     }
 }
 
+/// Whether a project that is still there has `cwd` as its folder and automatic
+/// pull on.
+async fn is_wanted(services: &Services, cwd: &str) -> talia_store::Result<bool> {
+    let projects = records::projects(&services.store).await?;
+    let settings = services.settings.current();
+    Ok(projects.values().any(|project| {
+        project.workspace_root == cwd && auto_pull_enabled(&settings, &project.project_id)
+    }))
+}
+
 /// Why the folder was left as it is; `None` when there was nothing to do.
 async fn pull_one(
     services: &Services,
     cwd: &str,
     stop: &CancellationToken,
 ) -> Result<Option<&'static str>> {
-    const OPERATION: &str = "autoPullProjects";
     let options = RemoteStatusOptions {
         refresh_upstream: !services.broadcaster.fetch_interval().is_zero(),
         include_ahead_of_default: false,
@@ -77,20 +85,26 @@ async fn pull_one(
     if remote.behind_count == 0 {
         return Ok(None);
     }
-    if assert_checkout_idle(&services.store, &services.workflow, OPERATION, cwd)
-        .await
-        .is_err()
-    {
-        return Ok(Some("a run works in the checkout"));
+    let lease = services.broadcaster.hold_checkout(cwd).await?;
+    // The wait can have been long.
+    if stop.is_cancelled() {
+        return Ok(None);
+    }
+    if !is_wanted(services, cwd).await.unwrap_or(false) {
+        return Ok(Some("no project asks for it any more"));
     }
     Ok(
-        match services.broadcaster.pull_behind(cwd, &branch).await? {
+        match services
+            .broadcaster
+            .pull_behind(lease, cwd, &branch)
+            .await?
+        {
             AutoPull::Pulled => {
                 tracing::debug!(cwd, %branch, "pulled a project");
                 None
             }
             AutoPull::CheckoutChanged => Some("the checkout changed"),
-            AutoPull::Refused => Some("changes in the working tree"),
+            AutoPull::Refused(reason) => Some(reason),
         },
     )
 }
@@ -105,6 +119,10 @@ async fn look(
 ) -> Paced {
     let began = services.env.clock.monotonic();
     let pulled = pull_one(services, cwd, stop).await;
+    // What the server's stop ends is no failure.
+    if stop.is_cancelled() {
+        return before;
+    }
     let ended = services.env.clock.monotonic();
     let failures = match &pulled {
         Ok(left) => {
