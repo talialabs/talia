@@ -232,6 +232,7 @@ fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
         loaded: true,
         problem: None,
         queued: Arc::default(),
+        turns: Arc::default(),
     }
 }
 
