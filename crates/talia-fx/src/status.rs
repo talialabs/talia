@@ -29,41 +29,6 @@ const VERSION: Duration = Duration::from_secs(10);
 const ANSWER: Duration = Duration::from_secs(10);
 const MOST_OUTPUT: usize = 8 * 1024 * 1024;
 
-/// The oldest fx the model manifest supports.
-const RECOMMENDED: &str = ">=0.0.13";
-const OLDEST: (u64, u64, u64) = (0, 0, 13);
-
-/// `compatibilityAdvisory`: what the manifest says of this version. A version
-/// that is not three plain numbers is not rated.
-#[must_use]
-pub fn compatibility(version: Option<&str>) -> Value {
-    let numbers = version.and_then(|version| {
-        let version = version.strip_prefix('v').unwrap_or(version);
-        let mut parts = version.split('.').map(|part| {
-            let digits = !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
-            digits.then(|| part.parse::<u64>().unwrap_or(u64::MAX))
-        });
-        let found = (parts.next()??, parts.next()??, parts.next()??);
-        parts.next().is_none().then_some(found)
-    });
-    let (status, message) = match numbers {
-        None => ("unknown", None),
-        Some(found) if found >= OLDEST => ("supported", None),
-        Some(_) => (
-            "unsupported",
-            Some(format!(
-                "This provider version is outside the supported range for this T3 Code release. Use {RECOMMENDED}."
-            )),
-        ),
-    };
-    json!({
-        "status": status,
-        "message": message,
-        "recommendedVersion": null,
-        "recommendedRange": RECOMMENDED,
-    })
-}
-
 /// `resolveProviderProbeTimeoutMs`: the variable can only make it longer.
 fn within(env: &Env, default: Duration) -> Duration {
     let set = var(env, "T3CODE_FX_PROBE_TIMEOUT_MS");
@@ -375,9 +340,6 @@ impl Status {
         });
         if let Some(message) = found.message {
             shown["message"] = json!(message);
-        }
-        if enabled && found.installed {
-            shown["compatibilityAdvisory"] = compatibility(found.version.as_deref());
         }
         if !found.backends.is_empty() {
             // A failed listing does not stop a backend's models from running.

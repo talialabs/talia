@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use serde_json::Value;
 use talia_acp::session::{AcpAdapter, Host, Instance as Adapter};
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
+use talia_claude::ClaudeModels;
 use talia_claude_cli::process_env;
 use talia_kernel::{Cause, DriverFactory, DriverList, Env, ProviderStatus};
 use talia_model::ProviderInstanceId;
@@ -39,6 +40,7 @@ impl Feature for AntigravityFeature {
             host: OnceLock::new(),
             catalogs: Arc::clone(&catalogs),
             runtimes: Arc::default(),
+            manifest: app.wants::<ClaudeModels>(),
         };
         // `talia-install` asks what of the managed runtime is in use.
         app.provides::<Runtimes>(Arc::clone(&driver.runtimes));
@@ -54,6 +56,7 @@ struct Driver {
     host: OnceLock<Host>,
     catalogs: Arc<Catalogs>,
     runtimes: Arc<Runtimes>,
+    manifest: Want<ClaudeModels>,
 }
 
 impl Driver {
@@ -130,6 +133,10 @@ impl DriverFactory for Driver {
             clock: Arc::clone(&host.env.clock),
             runtimes: Arc::clone(&self.runtimes),
             found: Mutex::default(),
+            manifest: self
+                .manifest
+                .get()
+                .map_or_else(|| Arc::new(ClaudeModels::bundled()), Arc::clone),
         })))
     }
 }

@@ -216,6 +216,12 @@ const manifests = {
   compatibilityBadStatus: { value: policy({ ranges: [{ range: ">=1", status: "fine" }] }) },
   compatibilityNoRanges: { value: policy({ ranges: undefined }) },
   compatibilityBadRecommended: { value: policy({ recommendedVersion: "2.1" }) },
+  compatibilityRecommendedUnsupported: { value: policy({ recommendedVersion: "2.1.1" }) },
+  compatibilityRecommendedOutsideRange: {
+    value: policy({ recommendedRange: ">=3", recommendedVersion: "2.1.300" }),
+  },
+  compatibilityBadPattern: { value: policy({ versionPattern: "(" }) },
+  compatibilityPattern: { value: policy({ versionPattern: "^([0-9.]+)-x$" }) },
   list: { value: [small()] },
   number: { value: 5 },
 };

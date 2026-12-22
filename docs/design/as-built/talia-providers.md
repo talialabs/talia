@@ -41,7 +41,15 @@ download when one is due and goes on with what is at hand; what the CLI listed
 is kept there for the ids a cloud backend's turns are sent.
 `server.refreshProviders` with `modelCatalogOnly` downloads a manifest that is
 five minutes old and checks everything again when it is another one;
-`refreshModels` downloads at once.
+`refreshModels` downloads at once. A download that a check started publishes
+the list again, as upstream's `refreshCompatibility`.
+
+Every `compatibilityAdvisory` is written here (`applyProviderCompatibility`);
+the drivers write none. A session of an instance rated broken is not opened
+(`BrokenRuntimes`, asked by `talia-sessions`): the instance is checked again
+first. Upstream rates Codex at its handshake; here the last check does. The
+versions that `talia-pi` and `talia-opencode` refuse themselves are the bundled
+manifest's and do not follow a download.
 
 ## What surprised us
 

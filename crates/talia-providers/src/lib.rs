@@ -28,8 +28,8 @@ use talia_app::{ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, 
 use talia_claude::ClaudeModels;
 use talia_contracts::{DateTimeUtc, ProviderInstanceId};
 use talia_kernel::{
-    DriverList, Env, ProviderSnapshot, ProviderSnapshots, RateLimitReports, Sessions,
-    SettingsReader,
+    BrokenRuntimes, DriverList, Env, ProviderSnapshot, ProviderSnapshots, RateLimitReports,
+    Sessions, SettingsReader,
 };
 use talia_maintenance::Maintenance;
 use talia_provider::{AdapterCatalog, McpSessions};
@@ -98,6 +98,15 @@ impl RateLimitReports for Reports {
     }
 }
 
+struct Refusals(Source);
+
+#[async_trait]
+impl BrokenRuntimes for Refusals {
+    async fn refusal(&self, instance: &ProviderInstanceId) -> Option<String> {
+        (self.0)().refusal(instance.as_str()).await
+    }
+}
+
 /// Registers the adapter catalog, the `providers` config part and
 /// `server.refreshProviders`.
 pub struct ProvidersFeature;
@@ -153,6 +162,7 @@ impl Feature for ProvidersFeature {
         });
         app.provides::<dyn ProviderSnapshots>(Arc::new(Snapshots(Arc::clone(&providers))));
         app.provides::<dyn RateLimitReports>(Arc::new(Reports(Arc::clone(&providers))));
+        app.provides::<dyn BrokenRuntimes>(Arc::new(Refusals(Arc::clone(&providers))));
         app.unary(REFRESH, Refresh(Arc::clone(&providers)));
         let sessions = app.wants::<dyn Sessions>();
         app.unary(

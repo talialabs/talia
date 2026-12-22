@@ -392,6 +392,15 @@ pub trait AttachmentTexts: Send + Sync {
     async fn prepare(&self, attachments: &[ChatAttachment]);
 }
 
+/// Keeps a program that the model manifest rates broken from being run
+/// (`ProviderAdapterRegistry.ts`, `refuseBroken`). Always `wants`.
+/// `talia-providers`; `talia-sessions` asks before it opens a session.
+#[async_trait]
+pub trait BrokenRuntimes: Send + Sync {
+    /// Why no session of the instance is opened, written for the user.
+    async fn refusal(&self, instance: &ProviderInstanceId) -> Option<String>;
+}
+
 /// Keeps sessions from opening while the credentials they would use are being
 /// changed (`ProviderAdapterRegistry.ts`, `withAccess`). Always `wants`.
 /// `talia-sign-ins`; `talia-sessions` asks before it opens one.

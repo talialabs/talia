@@ -391,9 +391,6 @@ impl ProviderStatus for Status {
         let found = self.0.find().await;
         let (installed, version) = (found.installed, found.version.clone());
         let mut snapshot = self.snapshot(found);
-        if installed {
-            snapshot["compatibilityAdvisory"] = version::advisory(version.as_deref());
-        }
         snapshot["versionAdvisory"] = json!({
             "status": "unknown",
             "currentVersion": version,

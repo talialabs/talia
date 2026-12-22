@@ -9,6 +9,7 @@ use std::time::Duration;
 use futures_util::StreamExt;
 use futures_util::future::join_all;
 use serde_json::Value;
+use talia_claude::compatibility;
 use talia_contracts::ServerProvidersItem;
 use talia_kernel::{ProviderStatus, SettingsReader};
 use talia_maintenance::{Maintenance, Program, installed_version};
@@ -170,6 +171,8 @@ pub struct Providers {
     updates: Mutex<HashMap<String, Value>>,
     /// When the manifest of the last check of everything was written.
     probed: Mutex<Option<String>>,
+    /// When the manifest that rated the list last was written.
+    rated: Mutex<Option<String>>,
 }
 
 impl Providers {
@@ -183,6 +186,7 @@ impl Providers {
     ) -> Arc<Self> {
         let probed = host.models.manifest().updated_at.clone();
         Arc::new_cyclic(|me| Self {
+            rated: Mutex::new(probed.clone()),
             probed: Mutex::new(probed),
             host,
             settings,
@@ -381,21 +385,53 @@ impl Providers {
         next
     }
 
-    /// The list as it is now.
+    /// The list as it is now, each version rated by the manifest of the moment
+    /// (`classifyCompatibility`).
     pub fn current(&self) -> Vec<Value> {
         let slots = self.slots();
         let updates = lock(&self.updates).clone();
+        *lock(&self.rated) = self.host.models.manifest().updated_at.clone();
         let shown = |slot: &Arc<Slot>| {
             let mut snapshot = slot.shown();
-            match updates.get(slot.instance.id.as_str()) {
-                Some(state) => {
-                    snapshot["updateState"] = state.clone();
-                    encoded(snapshot)
-                }
-                None => snapshot,
+            if let Some(state) = updates.get(slot.instance.id.as_str()) {
+                snapshot["updateState"] = state.clone();
             }
+            self.host.models.rate(&mut snapshot);
+            encoded(snapshot)
         };
         slots.iter().map(shown).collect()
+    }
+
+    /// `refreshCompatibility`: downloads the manifest beside a check, and
+    /// rates the list again when it is another one.
+    fn rate_again(&self) {
+        let Some(me) = self.me.upgrade() else { return };
+        tokio::spawn(async move {
+            let written = me.host.models.refresh().await.updated_at.clone();
+            if *lock(&me.rated) != written {
+                me.changed();
+            }
+        });
+    }
+
+    /// Why no session of `instance` is opened: the manifest rates its program
+    /// broken (`refuseBroken`).
+    pub async fn refusal(&self, instance: &str) -> Option<String> {
+        self.broken(instance)?;
+        // The last check may predate an update, so look again before refusing.
+        self.refresh(Some(instance)).await;
+        self.broken(instance)
+    }
+
+    fn broken(&self, instance: &str) -> Option<String> {
+        let list = self.current();
+        let snapshot = list.iter().find(|it| it["instanceId"] == instance)?;
+        let name = snapshot["displayName"].as_str();
+        compatibility::broken_detail(
+            name.or_else(|| snapshot["driver"].as_str())?,
+            snapshot["version"].as_str()?,
+            &snapshot["compatibilityAdvisory"],
+        )
     }
 
     /// Tells the revision of the list each time it changes.
@@ -467,6 +503,7 @@ impl Providers {
         slot.checks.fetch_add(1, Ordering::Release);
         self.changed();
         if matches!(slot.answers, Answers::Status(_)) {
+            self.rate_again();
             self.advise(slot);
         }
     }

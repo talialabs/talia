@@ -130,7 +130,14 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   strange answer keeps what is there; the last good one is kept in
   `model-manifest.json` of the state folder. `Host.models` is one
   `ClaudeModels` for the whole server, also in `app.provides` for the checks
-  (`talia-providers`) and the title writer (`talia-launch`).
+  (`talia-providers`), Codex, Antigravity and the title writer
+  (`talia-launch`).
+- **The other drivers** (`compatibility.rs`, `provider_catalog.rs`): the same
+  manifest rates every program's version (`providerCompatibility.ts`, asked for
+  upstream 0.1.17) and says which models of Codex and Antigravity are old, new or
+  the default (`ModelCatalog.ts`). `talia-providers` rates the list whenever it
+  is shown, so a download applies without a new check. `tests/it/ratings.rs`
+  compares both with upstream (`oracle/ratings.mjs`).
 - **Cloud model ids** (`Catalog::with_routes`, `models::Routes`,
   `withClaudeCodeModelRoutes`): the ids an instance's `initialize` lists on
   Bedrock, Vertex and the like are sent for the models they name, in folders
@@ -149,16 +156,12 @@ Against upstream's `ClaudeAdapter.ts`, both this crate and `talia-claude-events`
 in the order of how much a person notices it. What each line says about talia
 comes from reading the code; none of it was run.
 
-1. **Parts of the manifest.** Its compatibility policies are only read for
-   their shape: what is said about a CLI's version still comes from the
-   `claude-policy.json` of this build. Upstream also reads the manifest again
-   after it updated a CLI; talia updates none yet.
-2. **Compaction ahead of time** (`prepareCompaction`, `applyPreparedCompaction`,
+1. **Compaction ahead of time** (`prepareCompaction`, `applyPreparedCompaction`,
    "Before the cache expires"): both are beta settings and do nothing. The
    default, "When you return", works.
-3. **Signing an MCP server in through Claude itself, the Stop hook for
+2. **Signing an MCP server in through Claude itself, the Stop hook for
    delegated tasks** (`talia-mcp.md`).
-4. **Questions of the server's own tools** (`findApprovalRequest`,
+3. **Questions of the server's own tools** (`findApprovalRequest`,
    `pushHooks`): upstream's MCP server asks a person through an elicitation
    before a push that runs hooks; `talia-mcp` never asks, so there is nothing to
    recognise.

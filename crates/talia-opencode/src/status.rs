@@ -465,9 +465,6 @@ impl ProviderStatus for Status {
         if let Some(installed_version) = &installed_version {
             snapshot["installedVersion"] = installed_version.as_str().into();
         }
-        if installed {
-            snapshot["compatibilityAdvisory"] = version::advisory(version.as_deref());
-        }
         snapshot["versionAdvisory"] = json!({
             "status": "unknown",
             "currentVersion": installed_version.or(version),

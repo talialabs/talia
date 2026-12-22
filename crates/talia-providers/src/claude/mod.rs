@@ -4,7 +4,6 @@
 
 mod account;
 mod models;
-mod policy;
 pub mod probe;
 
 use std::path::{Path, PathBuf};
@@ -534,8 +533,5 @@ fn enrich(mut snapshot: Value, now: i64) -> Value {
         "checkedAt": crate::iso(now),
         "message": null,
     });
-    if snapshot["installed"] == true {
-        snapshot["compatibilityAdvisory"] = policy::advisory(version.as_deref());
-    }
     snapshot
 }

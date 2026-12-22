@@ -1,7 +1,5 @@
-//! Which Pi runs, and what is said of it (`parseGenericCliVersion`, and the
-//! `pi` entry of upstream's compatibility policy).
-
-use serde_json::{Value, json};
+//! Which Pi runs (`parseGenericCliVersion`), and the versions that are not run
+//! whatever the manifest says (the `pi` entry of upstream's policy).
 
 const RECOMMENDED: &str = ">=1.0.0";
 
@@ -25,22 +23,5 @@ pub fn refusal(version: &str) -> Option<String> {
         format!(
             "Pi {version} does not work with this T3 Code release. Update Pi to {RECOMMENDED}, then retry."
         )
-    })
-}
-
-/// `compatibilityAdvisory` of a snapshot.
-pub fn advisory(version: Option<&str>) -> Value {
-    let (status, message) = match version {
-        None => ("unknown", None),
-        Some(version) => match refusal(version) {
-            Some(message) => ("broken", Some(message)),
-            None => ("supported", None),
-        },
-    };
-    json!({
-        "status": status,
-        "message": message,
-        "recommendedVersion": null,
-        "recommendedRange": RECOMMENDED,
     })
 }

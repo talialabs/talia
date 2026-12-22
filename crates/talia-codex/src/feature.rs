@@ -6,6 +6,7 @@ use std::sync::{Arc, OnceLock};
 
 use serde_json::Value;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
+use talia_claude::ClaudeModels;
 use talia_kernel::{
     Cause, DriverFactory, DriverList, Env, ImportedWork, ProviderStatus, RateLimitReports, Reads,
     SettingsReader, SettingsWriter, TextGenerator,
@@ -38,6 +39,7 @@ impl Feature for CodexFeature {
             settings: app.wants::<dyn SettingsReader>(),
             reads: app.wants::<dyn Reads>(),
             settings_writer: app.wants::<dyn SettingsWriter>(),
+            manifest: app.wants::<ClaudeModels>(),
             factory: OnceLock::new(),
         };
         app.slot::<DriverList>().0.push(Arc::new(driver));
@@ -56,6 +58,7 @@ struct Driver {
     settings: Want<dyn SettingsReader>,
     reads: Want<dyn Reads>,
     settings_writer: Want<dyn SettingsWriter>,
+    manifest: Want<ClaudeModels>,
     factory: OnceLock<Arc<CodexFactory>>,
 }
 
@@ -82,6 +85,10 @@ impl Driver {
                 reads: self.reads.get().cloned(),
                 settings_writer: self.settings_writer.get().cloned(),
                 spawn: Arc::new(talia_codex_client::spawn),
+                manifest: self
+                    .manifest
+                    .get()
+                    .map_or_else(|| Arc::new(ClaudeModels::bundled()), Arc::clone),
             }))
         })
     }

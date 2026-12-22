@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use talia_claude::ClaudeModels;
 use talia_codex_client::{Command, Connection, Env, Error};
 use talia_kernel::{ImportedWork, RateLimitReports, Reads, SettingsReader, SettingsWriter};
 use talia_provider::{Continuations, McpSessions};
@@ -39,6 +40,8 @@ pub struct Host {
     /// Where a lasting yes to one of this server's own tools is kept.
     pub settings_writer: Option<Arc<dyn SettingsWriter>>,
     pub spawn: Spawn,
+    /// Upstream's model manifest, the bundled one or a newer download.
+    pub manifest: Arc<ClaudeModels>,
 }
 
 impl Host {

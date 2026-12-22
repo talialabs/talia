@@ -215,8 +215,7 @@ Codex".
   branch that lets such a card answer the elicitation is left out. The old `execCommandApproval` and `applyPatchApproval`
   requests are answered with "method not found".
 - Whether there is a newer Codex, installing and updating it (`canInstall` is
-  false), and refusing to run a version that is rated broken. Newer manifests are
-  not fetched. Redeeming a reset credit. A `codex login` in a terminal is noticed
+  false). Redeeming a reset credit. A `codex login` in a terminal is noticed
   at the next check only. A check stops Codex at once, even while it still
   fetches plugins.
 - A second try for a turn refused because Codex is overloaded, or because the

@@ -17,7 +17,7 @@ use talia_claude_cli::Env;
 use talia_fx::flavor::{self, apply_model, default_effort};
 use talia_fx::models::Choice;
 use talia_fx::settings::Instance;
-use talia_fx::status::{Status, compatibility, default_choice};
+use talia_fx::status::{Status, default_choice};
 use talia_fx::{skills, subagents};
 use talia_kernel::ProviderStatus;
 use talia_model::ModelSelection;
@@ -365,13 +365,5 @@ fn cancelled_calls_are_told_from_failed_ones_as_upstream_tells_them() {
             case["cancelled"],
             "{params:?}"
         );
-    }
-}
-
-#[test]
-fn versions_are_rated_as_upstreams_manifest_rates_them() {
-    for case in list(&fixture(), "compatibility") {
-        let version = case["version"].as_str();
-        assert_eq!(compatibility(version), case["advisory"], "{version:?}");
     }
 }
