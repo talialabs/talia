@@ -85,6 +85,16 @@ impl Reads for SqlReads {
             .await
     }
 
+    async fn is_run_shown_by_live_fork(
+        &self,
+        thread_id: &ThreadId,
+        run_id: &RunId,
+    ) -> Result<bool, ReadError> {
+        let (thread_id, run_id) = (thread_id.clone(), run_id.clone());
+        self.read(move |conn| control::is_run_shown_by_live_fork(conn, &thread_id, &run_id))
+            .await
+    }
+
     async fn turn_item(
         &self,
         thread_id: &ThreadId,
