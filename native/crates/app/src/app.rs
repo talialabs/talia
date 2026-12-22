@@ -4,21 +4,35 @@
 
 pub mod alerts;
 mod asked;
+pub mod background;
+pub mod browser;
 mod calls;
 pub mod changes;
+pub mod code_blocks;
 pub mod commits;
 pub mod conversation;
+pub mod devices;
+pub mod dictation;
+pub mod find;
 mod fold;
+pub mod forks;
 mod going;
+pub mod issues;
+pub mod keyboard;
 pub mod machines;
 mod message;
+pub mod pages;
 pub mod places;
+pub mod read_aloud;
+pub mod rewind;
 pub mod right;
 pub mod settings;
 pub mod sign_in;
 pub mod terminal;
 pub mod threads;
 pub mod turns;
+pub mod usage;
+pub mod workflows;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -140,6 +154,20 @@ pub struct Main {
     waiting: calls::Waiting,
     /// One part of the app each, so that several people can work on them.
     pub alerts: alerts::State,
+    pub keyboard: keyboard::State,
+    pub rewind: rewind::State,
+    pub forks: forks::State,
+    pub find: find::State,
+    pub background: background::State,
+    pub code_blocks: code_blocks::State,
+    pub read_aloud: read_aloud::State,
+    pub pages: pages::State,
+    pub usage: usage::State,
+    pub workflows: workflows::State,
+    pub issues: issues::State,
+    pub browser: browser::State,
+    pub devices: devices::State,
+    pub dictation: dictation::State,
     pub changes: changes::State,
     pub commits: commits::State,
     pub conversation: conversation::State,
@@ -451,6 +479,20 @@ impl Main {
             advance_at: None,
             waiting: calls::Waiting::default(),
             alerts: alerts::State::default(),
+            keyboard: keyboard::State::default(),
+            rewind: rewind::State::default(),
+            forks: forks::State::default(),
+            find: find::State::default(),
+            background: background::State::default(),
+            code_blocks: code_blocks::State::default(),
+            read_aloud: read_aloud::State::default(),
+            pages: pages::State::default(),
+            usage: usage::State::default(),
+            workflows: workflows::State::default(),
+            issues: issues::State::default(),
+            browser: browser::State::default(),
+            devices: devices::State::default(),
+            dictation: dictation::State::default(),
             changes: changes::State::default(),
             commits: commits::State::default(),
             conversation: conversation::State::default(),
