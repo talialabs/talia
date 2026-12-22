@@ -873,6 +873,10 @@ impl SessionRuntime for AcpSession {
         &self.opened
     }
 
+    fn shown_session(&self) -> ProviderSession {
+        self.shared.lock().session.clone()
+    }
+
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
             compact: self.shared.adapter.flavor.compacts(),

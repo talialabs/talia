@@ -6,6 +6,8 @@ export default {
   ...antigravity,
   title: "steer and stop antigravity",
   priority: 2,
+  // The session's writer and the turn's: Stop has something for both.
+  racing: { "provider-session.updated": "written beside the events of the turn that Stop ends" },
   async run(t) {
     await t.connect();
     const { threadId, thread } = await openThread(t);

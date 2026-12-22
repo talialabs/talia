@@ -779,12 +779,12 @@ async function addAccount(walk) {
   await settle();
 }
 
-/** Moves the open thread to the account of that name, keeping the model. */
-async function pickAccount({ page }, account) {
+/** Moves the open thread to the account of that name, keeping the model if it can. */
+async function pickAccount({ page }, account, model = /^Claude Opus 5\.5/) {
   await page.getByRole("button", { name: /^Claude Opus/ }).last().click();
   const picker = page.getByRole("dialog", { name: "Choose model" });
   await picker.getByRole("button", { name: account, exact: true }).click();
-  await picker.getByRole("option", { name: /^Claude Opus 5\.5/ }).first().click();
+  await picker.getByRole("option", { name: model }).first().click();
   // The menu stays open for the options of the model.
   await page.keyboard.press("Escape");
   await picker.waitFor({ state: "hidden" });
@@ -815,6 +815,27 @@ async function otherAccount(walk) {
   await say("PARITY RECALL", "In .claude I recall PLUM and FIG.");
   await shoot("first-account-again");
   await remember(walk, "account");
+}
+
+/** A thread on another agent: text and a tool, a question, Stop, and a turn after it. */
+async function antigravity(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await pickAccount(walk, "Antigravity", /^Gemini Parity Pro/);
+  await send(page, "PARITY WRITE a file");
+  await said(page, "The file is written.").waitFor({ timeout: 30_000 });
+  await settle();
+  await page.getByRole("button", { name: /^Worked for/ }).last().click();
+  await shoot("antigravity-tool-call");
+  await send(page, "PARITY HOLD please");
+  await said(page, "Holding until interrupted.").waitFor();
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await said(page, "Run interrupted").waitFor();
+  await settle();
+  await send(page, "PARITY RECALL it");
+  await said(page, "This is prompt 3.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("antigravity-after-stop");
 }
 
 /**
@@ -1524,6 +1545,7 @@ const STEPS = [
   { name: "a task handed to another thread", run: delegate, needs: ["add a project"] },
   { name: "a task in a worktree of its own", run: branchOff, needs: ["add a project"] },
   { name: "another account", run: otherAccount, needs: ["add a project"] },
+  { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
   { name: "a fork", run: fork, needs: ["add a project"] },
   { name: "a side chat", run: sideChat, needs: ["add a project"] },
   { name: "a message found by its words", run: find, needs: ["add a project"] },
