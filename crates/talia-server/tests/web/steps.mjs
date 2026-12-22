@@ -2466,6 +2466,7 @@ async function workflows(walk) {
   const empty = () => page.getByText("No workflows yet. Make the first file here");
   const listed = () => page.getByRole("button", { name: /^release\.ts/ });
 
+  await leaveWorkflows(walk);
   await switchWorkflows(walk);
   await openWorkflows(walk);
   await page.getByText("No workflow runs yet").waitFor();
@@ -2527,6 +2528,8 @@ export default workflow(
 );
 `,
   );
+  // The step before may have left a page that has no way to the settings.
+  await leaveWorkflows(walk);
   await switchWorkflows(walk);
   // The address of the hook is kept with the runs; nothing on the page shows it.
   let token;
