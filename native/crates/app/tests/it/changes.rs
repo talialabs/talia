@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use rune::clipboard::{self, MemoryClipboard};
 use rune::{Env, Key, KeyEvent, Runtime};
 use serde_json::{Value, json};
 use talia_native::app::changes::{Phase, Scope};
@@ -268,6 +269,7 @@ fn a_turn_is_read_as_one_patch() {
     );
 
     press(&mut runtime, "Diff scope: Latest turn");
+    press(&mut runtime, "Turn");
     press(&mut runtime, "Turn 1");
     assert_eq!(
         asked(&runtime, "orchestration.getTurnDiff")["toTurnCount"],
@@ -320,6 +322,7 @@ fn the_diff_of_a_real_checkout_and_of_a_turn() {
     write("signal.txt", "one\ntwo\n");
     git(&["add", "."]);
     git(&["commit", "--quiet", "--message=signal"]);
+    git(&["branch", "half"]);
     write("lamp.txt", "on\n");
     let (server, link) = tokio.block_on(async {
         let server = Server::start(&home, 0).await;
@@ -353,6 +356,47 @@ fn the_diff_of_a_real_checkout_and_of_a_turn() {
         lines(runtime, 0) == Some((1, 1))
     });
 
+    // Against a branch that already has the commit, only what is not committed is left.
+    press(&mut runtime, "Change comparison target. Currently main");
+    until(&mut runtime, "the refs", |runtime| says(runtime, "half"));
+    press(&mut runtime, "half");
+    until_shown(&mut runtime, "the diff against it", |runtime| {
+        paths(runtime) == ["lamp.txt"]
+    });
+    press(&mut runtime, "Change comparison target. Currently half");
+    press(&mut runtime, "Automatic");
+    until_shown(&mut runtime, "the diff against main", |runtime| {
+        paths(runtime) == ["lamp.txt", "signal.txt"]
+    });
+
+    // One commit of the branch, and back.
+    press(&mut runtime, "Diff scope: Branch changes");
+    press(&mut runtime, "Commits");
+    until(&mut runtime, "the commits", |runtime| {
+        says(runtime, "signal")
+    });
+    press(&mut runtime, "signal");
+    until_shown(&mut runtime, "the commit's files", |runtime| {
+        paths(runtime) == ["signal.txt"]
+    });
+    press(&mut runtime, "Expand signal.txt");
+    until(&mut runtime, "the commit's patch", |runtime| {
+        lines(runtime, 0) == Some((2, 0))
+    });
+    press(&mut runtime, "Diff scope: signal");
+    press(&mut runtime, "Commits");
+    press(&mut runtime, "signal");
+    until_shown(&mut runtime, "the branch again", |runtime| {
+        paths(runtime) == ["lamp.txt", "signal.txt"]
+    });
+
+    // The list beside the diff opens a file and reads its patch.
+    press(&mut runtime, "Show file tree");
+    press(&mut runtime, "signal.txt");
+    until(&mut runtime, "the picked file's patch", |runtime| {
+        lines(runtime, 1) == Some((2, 0))
+    });
+
     press(&mut runtime, "Diff scope: Branch changes");
     press(&mut runtime, "Working tree");
     until(&mut runtime, "what is not committed", |runtime| {
@@ -379,4 +423,233 @@ fn the_diff_of_a_real_checkout_and_of_a_turn() {
     });
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// The row of the diff that shows this line, as a path.
+fn line_of(runtime: &Runtime<App>, words: &str) -> String {
+    let elements = runtime.elements();
+    let found = elements.iter().find(|one| {
+        let label = one.label.as_deref();
+        label.is_some_and(|label| label.ends_with(words))
+    });
+    found.unwrap_or_else(|| panic!("{words}")).path.clone()
+}
+
+fn copied(clipboard: &MemoryClipboard) -> Option<String> {
+    clipboard.text().map(|text| text.to_string())
+}
+
+#[test]
+fn selected_lines_are_copied_with_the_keys_and_the_menu() {
+    let mut runtime = scene("diff");
+    let board = clipboard::memory();
+    runtime.use_clipboard(&board);
+    let first = line_of(&runtime, "const LIMIT: u32 = 900;");
+    let last = line_of(&runtime, "const LIMIT: u32 = 900;");
+    let (from_x, from_y) = runtime
+        .find(&format!("{first}/gutter/nn"))
+        .expect("a number");
+    let (_, to_y) = runtime
+        .find(&format!("{last}/gutter/nn"))
+        .expect("a number");
+
+    // Nothing is selected: the other button opens nothing.
+    let (code_x, code_y) = runtime
+        .find(&format!("{first}/gutter/bar"))
+        .expect("a line");
+    runtime.secondary_down(code_x, code_y);
+    runtime.secondary_up(code_x, code_y);
+    settle(&mut runtime);
+    assert!(runtime.popup_menu().is_none());
+
+    runtime.pointer_down(from_x, from_y);
+    runtime.pointer_move(from_x, to_y);
+    runtime.pointer_up(from_x, to_y);
+    settle(&mut runtime);
+    // As a keyboard gives it.
+    let mut keys = KeyEvent::from(Key::Command('c'));
+    keys.mods.cmd = true;
+    runtime.key(keys);
+    settle(&mut runtime);
+    assert_eq!(copied(&board).as_deref(), Some("const LIMIT: u32 = 900;"));
+
+    board.set_text("");
+    runtime.secondary_down(from_x, from_y);
+    runtime.secondary_up(from_x, from_y);
+    settle(&mut runtime);
+    assert!(runtime.popup_menu().is_some());
+    runtime.resolve_popup(Some("copy")).expect("the menu");
+    settle(&mut runtime);
+    assert_eq!(copied(&board).as_deref(), Some("const LIMIT: u32 = 900;"));
+}
+
+#[test]
+fn the_card_opens_the_diff_at_the_last_general_scope() {
+    let mut runtime = scene("panel");
+    press(&mut runtime, "Diff scope: Branch changes");
+    press(&mut runtime, "Working tree");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.choose_scope(Scope::Turn(Some(1)));
+        main.close_surface("diff");
+    });
+    settle(&mut runtime);
+    runtime.click("changes");
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).diff_scope(), Scope::Uncommitted);
+}
+
+#[test]
+fn the_panel_is_dragged_wider_and_narrower() {
+    let mut runtime = scene("panel");
+    let width = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let panel = elements
+            .iter()
+            .find(|one| one.path.ends_with("/right-panel"));
+        panel.expect("the panel").rect[2]
+    };
+    let drag = |runtime: &mut Runtime<App>, by: f32| {
+        let (x, y) = runtime.find("panel-resize").expect("the bar");
+        runtime.pointer_down(x, y);
+        runtime.pointer_move(x + by, y);
+        runtime.pointer_up(x + by, y);
+        settle(runtime);
+    };
+    let before = width(&runtime);
+    drag(&mut runtime, -100.0);
+    assert!((width(&runtime) - before - 100.0).abs() < 1.0);
+    // Neither column gets narrower than can be read.
+    drag(&mut runtime, 900.0);
+    assert!((width(&runtime) - 420.0).abs() < 1.0, "{}", width(&runtime));
+    drag(&mut runtime, -900.0);
+    let widest = width(&runtime);
+    drag(&mut runtime, -100.0);
+    assert!(widest > before && (width(&runtime) - widest).abs() < 1.0);
+}
+
+#[test]
+fn the_list_beside_the_diff_opens_files_and_folders() {
+    let mut runtime = scene("panel");
+    assert!(runtime.find("diff-tree").is_none());
+    press(&mut runtime, "Show file tree");
+
+    press(&mut runtime, "notes.txt");
+    assert!(says(&runtime, "Collapse notes.txt"));
+    assert_eq!(asked(&runtime, PREVIEW)["file"]["path"], "notes.txt");
+    assert_eq!(
+        main_of(&runtime).changes.picked.as_deref(),
+        Some("notes.txt")
+    );
+    // Picking an open file leaves it open.
+    press(&mut runtime, "notes.txt");
+    assert!(says(&runtime, "Collapse notes.txt"));
+
+    press(&mut runtime, "src");
+    assert!(!says(&runtime, "src/signal.rs"));
+    press(&mut runtime, "Expand all folders");
+    assert!(says(&runtime, "src/signal.rs"));
+    press(&mut runtime, "Collapse all folders");
+    assert!(!says(&runtime, "src/signal.rs"));
+
+    let width = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let tree = elements.iter().find(|one| one.path.ends_with("/diff-tree"));
+        tree.expect("the list").rect[2]
+    };
+    let before = width(&runtime);
+    let (x, y) = runtime.find("diff-tree-resize").expect("its bar");
+    runtime.pointer_down(x, y);
+    runtime.pointer_move(x - 30.0, y);
+    runtime.pointer_up(x - 30.0, y);
+    settle(&mut runtime);
+    assert!((width(&runtime) - before - 30.0).abs() < 1.0);
+
+    press(&mut runtime, "Hide file tree");
+    assert!(runtime.find("diff-tree").is_none());
+}
+
+#[test]
+fn the_base_of_the_branch_is_chosen_from_its_refs() {
+    let mut runtime = scene("panel");
+    press(&mut runtime, "Change comparison target. Currently main");
+    assert_eq!(asked(&runtime, "vcs.listRefs")["limit"], 100);
+    runtime.update(|app, _| diff_scenes::answer_refs(app.main_mut().expect("the main screen")));
+    settle(&mut runtime);
+    for name in ["Automatic", "main", "fog-signal", "origin/tide-tables"] {
+        assert!(says(&runtime, name), "{name}");
+    }
+
+    // The branch and its remote one are one line with a switch.
+    assert!(!says(&runtime, "origin/main"));
+    press(&mut runtime, "Use remote version of main");
+    assert_eq!(asked(&runtime, PREVIEW)["baseRef"], "origin/main");
+    assert!(runtime.find("diff-menu").is_some());
+    press(&mut runtime, "fog-signal");
+    assert!(runtime.find("diff-menu").is_none());
+    assert_eq!(asked(&runtime, PREVIEW)["baseRef"], "fog-signal");
+
+    // What is typed is asked for, and what has it stays.
+    press(
+        &mut runtime,
+        "Change comparison target. Currently fog-signal",
+    );
+    runtime.update(|app, _| diff_scenes::answer_refs(app.main_mut().expect("the main screen")));
+    settle(&mut runtime);
+    enter(&mut runtime, "tide");
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "vcs.listRefs")["query"], "tide");
+    assert!(says(&runtime, "origin/tide-tables") && !says(&runtime, "fog-signal"));
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("diff-menu").is_none());
+
+    press(
+        &mut runtime,
+        "Change comparison target. Currently fog-signal",
+    );
+    press(&mut runtime, "Automatic");
+    assert!(asked(&runtime, PREVIEW).get("baseRef").is_none());
+}
+
+#[test]
+fn a_commit_of_the_branch_is_shown_and_left() {
+    let mut runtime = scene("panel");
+    press(&mut runtime, "Diff scope: Branch changes");
+    press(&mut runtime, "Commits");
+    assert!(runtime.find("commits-said").is_some());
+    assert!(
+        asked(&runtime, "review.getBranchCommits")
+            .get("baseRef")
+            .is_none()
+    );
+    runtime.update(|app, _| {
+        diff_scenes::answer_commits(app.main_mut().expect("the main screen"));
+    });
+    settle(&mut runtime);
+    press(&mut runtime, "Sound the signal at once");
+    let preview = asked(&runtime, PREVIEW);
+    assert_eq!(preview["commitSha"], "4f1c2a9b77d0e1");
+    assert!(preview.get("sourceKind").is_none());
+    answer(
+        &mut runtime,
+        PREVIEW,
+        json!({"sources": [{
+            "kind": "commit", "headRef": "4f1c2a9b77d0e1", "baseRef": "9b30e7c1aa52f4",
+            "commitSubject": "Sound the signal at once", "truncated": false,
+            "files": [{"path": "signal.rs", "changeType": "change", "additions": 1, "deletions": 1}],
+        }]}),
+    );
+    assert!(runtime.find("diff-commit").is_some());
+    press(&mut runtime, "Expand signal.rs");
+    let file = asked(&runtime, PREVIEW);
+    assert_eq!(file["commitSha"], "4f1c2a9b77d0e1");
+    assert_eq!(file["file"]["sourceKind"], "commit");
+    assert!(file.get("baseRef").is_none());
+
+    // The same one, chosen again, gives the branch back.
+    press(&mut runtime, "Diff scope: Sound the signal at once");
+    press(&mut runtime, "Commits");
+    press(&mut runtime, "Sound the signal at once");
+    assert_eq!(main_of(&runtime).diff_scope(), Scope::Branch);
 }

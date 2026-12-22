@@ -40,6 +40,23 @@ What `native/` does with a thread. The layout of the workspace is in
   `arboard`. On a Mac, Command-V may go to the Edit menu before the field sees
   it: nobody has tried.
 
+## The terminal
+
+A tab of the panel: "+" → Terminal, or Ctrl/⌘ J. `alacritty_terminal`
+(Apache-2.0) is only the grid and the parser; the server owns the shell.
+`client/src/terminal.rs` and `terminal/vt.rs`, `app/src/app/terminal.rs`,
+`app/src/terminal_view.rs`, tests with a real shell in `app/tests/it/terminal.rs`.
+
+- While it has the keyboard, Ctrl keys go to the shell. ⌘ keys stay the app's,
+  and Ctrl+Shift+C and V copy and paste.
+- Closing a tab asks first: it ends the shell and clears its history
+  (`terminal.close` with `deleteHistory`).
+- `terminal.attach` releases one chunk per Ack, so the client may not batch
+  Acks for it (`client/src/rpc.rs`).
+- `terminal.open` comes before the attach with `resume`: a server that was away
+  starts the shell again, but a closed terminal stays closed.
+- Not tried: a Mac, an input method, a screen reader over the grid.
+
 ## The frame around it
 
 `look.rs` has the web app's colours, taken from its pictures; `sidebar.rs` its

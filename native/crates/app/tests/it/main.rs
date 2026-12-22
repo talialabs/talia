@@ -12,6 +12,7 @@ mod commits;
 mod conversation;
 mod day;
 mod field;
+mod keys;
 mod machines;
 mod places;
 mod requests;
@@ -22,6 +23,7 @@ mod terminal;
 mod text;
 mod threads;
 mod turns;
+mod walk;
 mod window;
 
 const FRAME: f64 = 1.0 / 60.0;
