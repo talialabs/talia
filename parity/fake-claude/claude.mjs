@@ -379,8 +379,18 @@ async function turn(prompt) {
   }
 }
 
-function control(frame) {
+/** What `startClaude` of a scenario wants of the next start. */
+const start = () => {
+  const file = `${process.env.PARITY_CLAUDE_LOG}.start`;
+  return existsSync(file) ? readFileSync(file, "utf8") : null;
+};
+
+async function control(frame) {
   const { subtype } = frame.request;
+  if (subtype === "mcp_set_servers" && start() === "hangs") {
+    log({ hangs: true });
+    while (start() === "hangs") await delay(20);
+  }
   let response = {};
   if (subtype === "initialize") {
     stopHooks = (frame.request.hooks?.Stop ?? []).flatMap((matcher) => matcher.hookCallbackIds ?? []);
@@ -422,11 +432,16 @@ function control(frame) {
   }
 }
 
+const ofThread = process.argv.some((word) => /^--(session-id|resume)\b/.test(word));
+if (ofThread && start() === "dies") {
+  console.error("Something is wrong with this machine");
+  process.exit(3);
+}
 // Turns run one after another; control traffic is answered at any time.
 let turns = Promise.resolve();
 for await (const line of createInterface({ input: process.stdin })) {
   const frame = JSON.parse(line);
-  if (frame.type === "control_request") control(frame);
+  if (frame.type === "control_request") void control(frame);
   else if (frame.type === "control_response") {
     pending.get(frame.response.request_id)?.(frame.response);
     pending.delete(frame.response.request_id);
