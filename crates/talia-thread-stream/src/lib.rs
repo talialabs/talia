@@ -115,9 +115,10 @@ impl Feature for ThreadStreamFeature {
             let item = Arc::clone(&item);
             async move { item.call(request).await }
         });
+        let (store, sink) = (app.needs::<Store>(), app.needs::<dyn EventSink>());
         app.provides(Arc::new(shared::SharedThreads {
-            store: app.needs::<Store>(),
-            sink: app.needs::<dyn EventSink>(),
+            store,
+            sink,
             output: Arc::clone(&hub),
         }));
         http::register(app, hub);

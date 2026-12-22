@@ -141,6 +141,22 @@ pub fn tool_attachment_id(tool_name: Option<&str>, output: Option<&Value>) -> Op
     None
 }
 
+/// The page a tool call shows (`htmlRenderFromToolItem`): the id of its file
+/// and its title.
+pub fn html_page_of_tool(tool_name: Option<&str>, output: &Value) -> Option<(String, String)> {
+    let name = tool_name?;
+    if name != "execute" && !resolves_to(name, "html_render") {
+        return None;
+    }
+    let compact = compact_dynamic_output(output, None)?;
+    if compact.get("isError").is_some() {
+        return None;
+    }
+    let page = compact.get("htmlRender")?;
+    let text = |key: &str| page[key].as_str().map(str::to_owned);
+    Some((text("attachmentId")?, text("title")?))
+}
+
 /// The app a tool call shows (`mcpAppFromToolItem`): its reference, when the
 /// tool's name is that of the server and tool the reference names.
 pub fn mcp_app_of_tool(tool_name: Option<&str>, output: &Value) -> Option<Value> {

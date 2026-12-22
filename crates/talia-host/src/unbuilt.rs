@@ -5,24 +5,6 @@
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{Answer, Placeholder, Registry, RpcError, RpcRequest, RpcSink, Streaming};
-use talia_kernel::SettingsReader;
-
-/// `guestShare.create` of a server without T3 Connect. A guest link lives on
-/// the host Connect serves, so talia has none and nothing of
-/// `apps/server/src/guest` is here.
-fn guest_links(app: &mut Registry) {
-    let settings = app.needs::<dyn SettingsReader>();
-    let refused = Answer::new(move |_| {
-        let reason = match settings.get().current().guest_sharing_enabled {
-            true => "connect_unavailable",
-            false => "disabled",
-        };
-        Err(RpcError::Fail(
-            json!({"_tag": "GuestShareCreateError", "reason": reason}),
-        ))
-    });
-    app.placeholder("guestShare.create", Placeholder::AnswerWith(refused));
-}
 
 /// The release upstream installs (`CLOUDFLARED_VERSION`).
 const RELAY_CLIENT_VERSION: &str = "2026.12.2";
@@ -84,7 +66,6 @@ fn relay_client(app: &mut Registry) {
 }
 
 pub(crate) fn register(app: &mut Registry) {
-    guest_links(app);
     updates(app);
     relay_client(app);
 }

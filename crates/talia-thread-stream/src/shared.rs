@@ -95,19 +95,14 @@ pub fn strip_file_text(item: &mut TurnItem) {
     }
 }
 
-/// The same for items that are JSON already, wherever they are in it.
-fn strip_file_text_json(value: &mut Value) {
-    match value {
-        Value::Array(values) => values.iter_mut().for_each(strip_file_text_json),
-        Value::Object(fields) => {
-            if fields.get("type").is_some_and(|kind| kind == "file_change") {
-                for text in ["diffStr", "oldStr", "newStr"] {
-                    fields.shift_remove(text);
-                }
-            }
-            fields.values_mut().for_each(strip_file_text_json);
+/// The same for a row that is JSON already.
+fn strip_row(row: &mut Value) {
+    if let Some(item) = row.get_mut("item").and_then(Value::as_object_mut)
+        && item.get("type").is_some_and(|kind| kind == "file_change")
+    {
+        for text in ["diffStr", "oldStr", "newStr"] {
+            item.shift_remove(text);
         }
-        _ => {}
     }
 }
 
@@ -200,13 +195,15 @@ impl SharedThreads {
         })
     }
 
-    /// Older turns, as the owner's client pages them.
+    /// Older turns, as the owner's client pages them. `seen` gets each row's
+    /// item before its ids are put into a table.
     pub async fn history(
         &self,
         thread_id: &ThreadId,
         cursor: &str,
         compact_ids: bool,
         compact_item_bodies: bool,
+        seen: &mut (dyn FnMut(&Value) + Send),
     ) -> Result<Value, StreamError> {
         let request = HistoryRequest {
             cursor: Cursor::decode(cursor)?,
@@ -216,19 +213,24 @@ impl SharedThreads {
             detach: false,
         };
         let wire = WireOptions {
-            compact_ids,
             compact_item_bodies,
             ..WireOptions::default()
         };
         let id = thread_id.clone();
-        let page: Map<String, Value> = self
+        let mut page: Map<String, Value> = self
             .store
             .get()
             .read(move |conn| Ok::<_, StreamError>(history_page(conn, &id, &request, wire)?))
             .await?;
-        let mut page = Value::Object(page);
-        strip_file_text_json(&mut page);
-        Ok(page)
+        let rows = page.get_mut("items").and_then(Value::as_array_mut);
+        for row in rows.into_iter().flatten() {
+            strip_row(row);
+            seen(&row["item"]);
+        }
+        if compact_ids {
+            talia_timeline::response::intern_top_ids(&mut page);
+        }
+        Ok(Value::Object(page))
     }
 
     /// An item the thread shows: its own, or for a fork one that stays in the

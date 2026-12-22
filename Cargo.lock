@@ -4568,7 +4568,6 @@ dependencies = [
 name = "talia-tunnel"
 version = "0.0.0"
 dependencies = [
- "async-trait",
  "base64",
  "regex",
  "rustix",
@@ -4581,6 +4580,7 @@ dependencies = [
  "talia-kernel",
  "talia-opencode",
  "talia-prims",
+ "talia-store",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
