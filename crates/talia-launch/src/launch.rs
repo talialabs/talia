@@ -24,7 +24,7 @@ use tokio_util::task::TaskTracker;
 use crate::error::{LaunchError, Underlying};
 use crate::prepare::Preparation;
 use crate::projection;
-use crate::strategy::{self, Checked};
+use crate::strategy::{self, Checked, ServerFields};
 
 /// What a launch calls.
 #[derive(Clone)]
@@ -71,13 +71,22 @@ impl Launcher {
     /// It runs to its end when the caller goes away: the first message commits a
     /// run that only this call schedules.
     pub async fn launch(&self, input: LaunchInput) -> Result<Value, LaunchError> {
+        self.launch_as(input, None).await
+    }
+
+    pub(crate) async fn launch_as(
+        &self,
+        input: LaunchInput,
+        server: Option<ServerFields>,
+    ) -> Result<Value, LaunchError> {
         let this = self.clone();
         match self
             .0
             .tasks
             .spawn(async move {
-                let strategy = this.checked_strategy(&input).await?;
-                this.intake(input, strategy).await
+                let mut checked = this.checked_strategy(&input).await?;
+                checked.server = server;
+                this.intake(input, checked).await
             })
             .await
         {
@@ -188,6 +197,7 @@ impl Launcher {
         Checked {
             strategy,
             project_check_started_at,
+            server,
         }: Checked,
     ) -> Result<Value, LaunchError> {
         let command_id = input.command_id.clone();
@@ -281,6 +291,9 @@ impl Launcher {
             .creation_source
             .flatten()
             .map_or_else(|| json!("web"), |source| json!(source));
+        let created_by = server
+            .as_ref()
+            .map_or_else(|| json!("user"), |server| json!(server.created_by));
         let message = input.initial_message.clone().flatten().map(|message| {
             let message_id = message.message_id.flatten().map_or_else(
                 || {
@@ -298,6 +311,10 @@ impl Launcher {
             }
             if input.generate_title.flatten() == Some(true) {
                 fields.insert("titleSeed".into(), json!(input.title));
+            }
+            if let Some(server) = &server {
+                let task_id = server.scheduled_task_id.clone();
+                fields.insert("scheduledTaskId".into(), task_id.into());
             }
             fields
         });
@@ -321,9 +338,13 @@ impl Launcher {
                 "interactionMode": input.interaction_mode,
                 "branch": branch,
                 "worktreePath": worktree_path,
-                "createdBy": "user",
+                "createdBy": created_by,
                 "creationSource": creation_source,
             });
+            // A task's title is one its owner chose.
+            if server.is_some() {
+                command["titleRenamed"] = json!(true);
+            }
             if let Some(group) = input.group.clone().flatten() {
                 command["group"] = json!(group);
             }
@@ -385,7 +406,7 @@ impl Launcher {
                 command["modelSelection"] = json!(input.model_selection);
                 command["dispatchMode"] =
                     json!({ "type": "defer_start", "workspaceStrategy": strategy_json });
-                command["createdBy"] = json!("user");
+                command["createdBy"] = created_by.clone();
                 command["creationSource"] = creation_source;
                 self.dispatch(command)
                     .await

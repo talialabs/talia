@@ -11,11 +11,14 @@ mod prepare;
 mod prepared_run;
 mod projection;
 mod rpc;
+mod server;
 mod strategy;
 pub mod title;
 
+use std::sync::Arc;
+
 use talia_app::{Feature, Registry};
-use talia_kernel::{CommandGate, OrchestrationRegistry, RunPreparations};
+use talia_kernel::{CommandGate, OrchestrationRegistry, RunPreparations, ServerLaunches};
 
 pub use error::{LaunchError, Underlying};
 pub use launch::{Launcher, Services};
@@ -42,7 +45,8 @@ impl Feature for LaunchFeature {
             worktrees: app.wants(),
         };
         let launcher = Launcher::new(services.clone());
-        app.provides::<dyn RunPreparations>(std::sync::Arc::new(launcher.clone()));
+        app.provides::<dyn ServerLaunches>(Arc::new(launcher.clone()));
+        app.provides::<dyn RunPreparations>(Arc::new(launcher.clone()));
         let gate = app.wants::<dyn CommandGate>();
         let handler = PreparedRuns::handler(services);
         app.command("prepared-run.progress", handler.clone());
