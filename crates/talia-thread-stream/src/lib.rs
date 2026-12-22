@@ -1,9 +1,11 @@
-//! `subscribeThread`: the snapshot of one thread and then its events, so that
-//! the web app can open a thread and watch it live.
+//! One thread for a client: `subscribeThread`, its snapshot and then its
+//! events, so that the web app can open a thread and watch it live, and the
+//! HTTP routes the app reads the same thread from.
 
 mod coalesce;
 mod delta;
 mod encode;
+mod http;
 mod input;
 mod replay;
 mod subscribe;
@@ -69,5 +71,6 @@ impl Feature for ThreadStreamFeature {
             sink: app.needs::<dyn EventSink>(),
         };
         app.stream("orchestration.subscribeThread", handler);
+        http::register(app);
     }
 }
