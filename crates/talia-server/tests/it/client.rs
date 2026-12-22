@@ -146,24 +146,24 @@ impl Client {
         id
     }
 
-    /// The next `Chunk` or `Exit` of a request. Chunks are acknowledged.
+    /// The next `Chunk` or `Exit` of a request. Chunks are acknowledged. Nothing is
+    /// lost when the caller stops waiting.
     pub async fn next(&mut self, id: &str) -> Value {
-        if let Some(message) = self.waiting.get_mut(id).and_then(VecDeque::pop_front) {
-            return message;
-        }
         loop {
+            if let Some(message) = self.waiting.get_mut(id).and_then(VecDeque::pop_front) {
+                return message;
+            }
             let message = self.receive().await.expect("the socket stays open");
             let Some(of) = message.get("requestId").and_then(Value::as_str) else {
                 continue;
             };
             let of = of.to_owned();
-            if message["_tag"] == "Chunk" {
+            let is_chunk = message["_tag"] == "Chunk";
+            let waiting = self.waiting.entry(of.clone()).or_default();
+            waiting.push_back(message);
+            if is_chunk {
                 self.send(&json!({ "_tag": "Ack", "requestId": of })).await;
             }
-            if of == id {
-                return message;
-            }
-            self.waiting.entry(of).or_default().push_back(message);
         }
     }
 

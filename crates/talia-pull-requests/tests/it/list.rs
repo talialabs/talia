@@ -96,7 +96,11 @@ pub async fn against_recording(
                 Some(exchange) => Answer {
                     status: exchange["reply"]["status"].as_u64().unwrap_or(200) as u16,
                     headers: Vec::new(),
-                    body: exchange["reply"]["body"].to_string(),
+                    body: match &exchange["reply"]["body"] {
+                        // A patch is sent as it is.
+                        Value::String(text) => text.clone(),
+                        body => body.to_string(),
+                    },
                 },
                 None => Answer {
                     status: 418,
@@ -112,13 +116,34 @@ pub async fn against_recording(
             Want::ready(shells),
             Arc::new(SystemClock::default()),
         ));
-        let mut answer = match ask(listing, case["input"].clone()).await {
+        let mut input = case["input"].clone();
+        // An action's record names the method beside its input.
+        if let Some(method) = case.get("method") {
+            input["method"] = method.clone();
+        }
+        let mut answer = match ask(listing, input).await {
             Ok(found) => json!({ "ok": found }),
             Err(error) => json!({ "error": error }),
         };
         timeless(&mut answer);
         let mut differences = Vec::new();
         differ("", &answer, &case["answer"], &mut differences);
+        // An action that answers nothing is only right if it sent what upstream sent.
+        let seen = fake.server.seen();
+        for exchange in case["exchanges"].as_array().unwrap() {
+            let request = &exchange["request"];
+            let writes = match request["body"]["query"].as_str() {
+                Some(query) => query.starts_with("mutation"),
+                None => request["method"] != "GET",
+            };
+            if writes
+                && !seen.iter().any(|sent| {
+                    request["path"] == sent.path.as_str() && request["body"] == sent.body
+                })
+            {
+                differences.push(format!("not sent: {request}"));
+            }
+        }
         if !differences.is_empty() {
             let asked: Vec<String> = fake
                 .server

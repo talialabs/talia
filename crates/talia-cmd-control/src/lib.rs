@@ -10,12 +10,13 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use talia_app::{EnvironmentCapabilities, Feature, Registry, Want};
 use talia_kernel::{
-    CommandHandler, Decide, DelegationHooks, DispatchError, EffectRequest, OrchestrationRegistry,
-    Sessions, SettingsReader,
+    CommandHandler, Decide, DelegationHooks, DispatchError, Dispatcher, EffectRequest, Env,
+    OrchestrationRegistry, Reads, Sessions, SettingsReader, ThreadShells,
 };
 use talia_model::{ClientCommand, Command, InternalCommand};
 
 mod background;
+mod force_stop;
 mod hold;
 mod interrupt;
 mod respond;
@@ -24,6 +25,7 @@ mod stopped;
 mod support;
 mod thread_stop;
 
+pub use force_stop::{ForceStop, ForceStopError};
 use respond::Answer;
 use support::value;
 
@@ -162,7 +164,20 @@ impl Feature for CmdControl {
         ] {
             app.command(kind, control.clone());
         }
-        app.slot::<EnvironmentCapabilities>()
-            .announce(&["threadStop", "questionAttachments"]);
+        let force_stop = ForceStop {
+            env: app.needs::<Env>(),
+            reads: app.needs::<dyn Reads>(),
+            dispatcher: app.needs::<dyn Dispatcher>(),
+            sessions: app.wants::<dyn Sessions>(),
+            shells: app.wants::<dyn ThreadShells>(),
+        };
+        app.unary("orchestration.forceStopThread", move |request| {
+            force_stop.clone().answer(request)
+        });
+        app.slot::<EnvironmentCapabilities>().announce(&[
+            "threadStop",
+            "threadForceStop",
+            "questionAttachments",
+        ]);
     }
 }

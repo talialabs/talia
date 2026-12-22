@@ -110,6 +110,15 @@ prompt is never sent (`talia-run.md`). `servers_that_do_not_register` and
 `parity/scenarios/12-slow-start.mjs`, cover it. Upstream kills the CLI that
 hangs with SIGKILL at once; here it is closed, and killed when it stays.
 
+## A CLI that answers nothing
+
+- Stop asks the CLI to interrupt and waits ten seconds. Then it closes the CLI,
+  and the turn ends as interrupted. A CLI that goes away while it is being asked
+  is a Stop that worked, not a failure.
+- Force stop goes through `SessionRuntime::force_close`: SIGKILL to the group at
+  once, then the sweep for marked processes in other groups. A normal close
+  waits for the CLI first, up to about seven seconds.
+
 ## Where talia differs on purpose
 
 - A CLI that cannot be started is an error of `start_turn`, not a failed turn.

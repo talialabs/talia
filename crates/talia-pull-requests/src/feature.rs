@@ -6,10 +6,14 @@ use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;
+use axum::http::Method;
 use futures_util::stream::BoxStream;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use talia_app::{Feature, Need, Registry, RpcError, RpcRequest, ServerOptions, Want};
+use talia_app::{
+    EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest, ServerOptions, Want,
+};
+use talia_auth::SessionCheck;
 use talia_contracts_rpc::{PullRequestInvalidateInput, PullRequestRef};
 use talia_git::{GitDriver, GitSettings};
 use talia_shell::ProjectShells;
@@ -18,8 +22,8 @@ use crate::list::Listing;
 use talia_kernel::{
     BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause,
     CheckoutPullRequest, Env, EventSink, ForgeFailure, OpenPullRequest, OrchestrationRegistry,
-    ProjectFolders, PublishedHead, PullRequestCreation, PullRequestReference, PullRequestSummary,
-    SettingsReader, SettlementPullRequests,
+    ProjectFolders, PublishedHead, PullRequestCreation, PullRequestMerge, PullRequestReference,
+    PullRequestSummary, SettingsReader, SettlementPullRequests,
 };
 
 use crate::branch::BranchLookup;
@@ -44,6 +48,24 @@ struct Services {
 /// registered.
 #[derive(Clone)]
 struct Shared(Arc<LazyLock<Services, Box<dyn FnOnce() -> Services + Send>>>);
+
+impl Shared {
+    /// `runAction`, `comment`, `submitReview` or `update`.
+    async fn act(&self, method: &str, input: Value) -> Result<Value, RpcError> {
+        let done = self.0.listing.act(method, &input).await;
+        // A refusal means readers hold what is no longer so.
+        let reference = serde_json::from_value::<PullRequestRef>(input.clone()).ok();
+        self.0.summaries.invalidate(reference.as_ref());
+        self.0.listing.invalidate();
+        let root = done.map_err(RpcError::Fail)?;
+        self.0.branches.forget(&root);
+        if method == "runAction" && input["action"] == "merge" {
+            self.0.settlement.confirm_merge(&input).await;
+        }
+        // `runAction` may answer with a summary; without one the client reads again.
+        Ok(Value::Null)
+    }
+}
 
 /// The settings as the client reads them: the login Settings choose per host.
 struct Hosts(Arc<dyn SettingsReader>);
@@ -125,7 +147,12 @@ impl Needs {
             self.shells,
             Arc::clone(&env.clock),
         );
-        let settlement = Settlement::new(Arc::clone(&summaries), Arc::clone(&branches), git);
+        let settlement = Settlement::new(
+            Arc::clone(&summaries),
+            Arc::clone(&branches),
+            git,
+            Arc::clone(&env.clock),
+        );
         Services {
             branches,
             summaries,
@@ -175,11 +202,15 @@ impl SettlementPullRequests for Shared {
     }
 
     async fn invalidate_status(&self, cwd: &str) {
-        self.0.branches.forget(cwd);
+        self.0.settlement.invalidate_status(cwd).await;
     }
 
     async fn repository_key(&self, workspace_root: &str) -> Option<String> {
         self.0.settlement.repository_key(workspace_root).await
+    }
+
+    fn merges(&self) -> BoxStream<'static, PullRequestMerge> {
+        self.0.settlement.merges()
     }
 
     fn refreshes(&self) -> BoxStream<'static, ()> {
@@ -308,6 +339,34 @@ fn register_methods(app: &mut Registry, services: &Shared) {
             detail.map_err(RpcError::Fail)
         }
     });
+    for method in ["runAction", "comment", "submitReview", "update"] {
+        let shared = services.clone();
+        app.unary(
+            &format!("pullRequests.{method}"),
+            move |request: RpcRequest| {
+                let shared = shared.clone();
+                async move { shared.act(method, request.payload).await }
+            },
+        );
+    }
+    let shared = services.clone();
+    app.unary("pullRequests.activity", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let activity = shared.0.listing.activity(&request.payload).await;
+            activity.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
+    let route = crate::http::diff_route(
+        app.needs::<dyn SessionCheck>(),
+        app.needs::<Env>(),
+        move |input| {
+            let shared = shared.clone();
+            async move { shared.0.listing.diff(&input).await }
+        },
+    );
+    app.http(Method::POST, "/api/pull-requests/diff", route);
     let shared = services.clone();
     app.unary("pullRequests.summary", move |request: RpcRequest| {
         let shared = shared.clone();
@@ -351,6 +410,10 @@ impl Feature for PullRequestsFeature {
         app.provides::<dyn SettlementPullRequests>(Arc::new(services.clone()));
         app.provides::<dyn PullRequestCreation>(Arc::new(services.clone()));
         register_methods(app, &services);
+        // The list, a pull request, its conversation and diff, and acting on
+        // it are built; what the other names stand for is not.
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["pullRequests"]);
 
         let commands = Arc::new(PullRequestCommands::new(
             app.wants::<dyn ProjectFolders>(),

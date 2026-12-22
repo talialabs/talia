@@ -16,7 +16,9 @@ use crate::Delegation;
 
 mod arguments;
 mod cancel;
+mod capabilities;
 mod delegate;
+mod launch;
 mod modes;
 mod provider;
 mod status;
@@ -89,6 +91,27 @@ fn is_live(shell: &ThreadShell, instance: &ProviderInstanceId) -> bool {
 
 #[async_trait]
 impl DelegatedTasks for Delegation {
+    async fn capabilities(
+        &self,
+        caller: &Thread,
+        runtime_mode: RuntimeMode,
+        interaction_mode: ProviderInteractionMode,
+        arguments: Map<String, Value>,
+    ) -> Result<Value, AgentToolFailure> {
+        self.capabilities_of(caller, runtime_mode, interaction_mode, arguments)
+            .await
+    }
+
+    async fn launch_selection(
+        &self,
+        caller: &Thread,
+        caller_runtime_mode: RuntimeMode,
+        requested: ModelSelection,
+    ) -> Result<ModelSelection, AgentToolFailure> {
+        self.selection_for_launch(caller, caller_runtime_mode, requested)
+            .await
+    }
+
     async fn delegate(
         &self,
         caller: &AgentCaller,

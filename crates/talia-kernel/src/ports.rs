@@ -798,6 +798,17 @@ pub trait RunControls: Send + Sync {
     }
 }
 
+/// Which busy turns a caller of [`Sessions::release_unless_busy`] already ended
+/// itself.
+#[derive(Clone, Debug)]
+pub struct OwnTurns {
+    pub provider_thread_ids: Vec<ProviderThreadId>,
+    pub through_run_ordinal: i64,
+}
+
+/// Asked right before the session is removed; true keeps it.
+pub type KeepIf = Arc<dyn Fn() -> BoxFuture<'static, bool> + Send + Sync>;
+
 /// The live agent processes (`ProviderSessionManager.ts:264-358`).
 /// `talia-sessions`.
 #[async_trait]
@@ -818,6 +829,38 @@ pub trait Sessions: Send + Sync {
         thread_id: &ThreadId,
         detail: Option<String>,
     ) -> Result<(), SessionError>;
+    /// Whether the session is there. Unlike [`Sessions::get`] this is no use of
+    /// it.
+    async fn is_live(&self, _id: &ProviderSessionId) -> bool {
+        false
+    }
+    /// The other threads whose agent is the same process; none when it serves
+    /// one thread at a time.
+    async fn threads_sharing(
+        &self,
+        _id: &ProviderSessionId,
+        _thread_id: &ThreadId,
+    ) -> Vec<ThreadId> {
+        Vec::new()
+    }
+    /// Releases the session of an agent that no longer answers and kills its
+    /// processes, unless another turn than the caller's own is using it or
+    /// `keep_if` says so. True when it was released. The release goes on
+    /// when the caller stops waiting.
+    async fn release_unless_busy(
+        &self,
+        id: &ProviderSessionId,
+        _reason: ReleaseReason,
+        _detail: Option<String>,
+        _own: OwnTurns,
+        _keep_if: Option<KeepIf>,
+    ) -> Result<bool, SessionError> {
+        Err(SessionError::Failed {
+            action: "release",
+            id: id.clone(),
+            cause: None,
+        })
+    }
     /// [`Sessions::detach`] for a thread that another session is about to take
     /// over (`handoffProviderThread`): fails unless this one has let go of the
     /// native thread, because two agents must not write to it.
@@ -968,6 +1011,39 @@ pub trait DelegatedTasks: Send + Sync {
         caller: &AgentCaller,
         arguments: serde_json::Map<String, serde_json::Value>,
     ) -> Result<serde_json::Value, AgentToolFailure>;
+
+    /// `orchestrator_capabilities`: the agents and models the thread
+    /// `caller` may delegate to, under the modes it holds its own threads to.
+    async fn capabilities(
+        &self,
+        caller: &Thread,
+        runtime_mode: RuntimeMode,
+        interaction_mode: ProviderInteractionMode,
+        arguments: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<serde_json::Value, AgentToolFailure> {
+        let _ = (caller, runtime_mode, interaction_mode, arguments);
+        Err(AgentToolFailure {
+            code: "orchestration_error",
+            message: "The operation could not be completed.".to_owned(),
+        })
+    }
+
+    /// The selection a new top-level thread may start with when its caller
+    /// names one (`validateLaunchModelSelection`): the model is advertised,
+    /// the options are the model's, and no agent mode above the caller's is
+    /// picked.
+    async fn launch_selection(
+        &self,
+        caller: &Thread,
+        caller_runtime_mode: RuntimeMode,
+        requested: ModelSelection,
+    ) -> Result<ModelSelection, AgentToolFailure> {
+        let _ = (caller, caller_runtime_mode, requested);
+        Err(AgentToolFailure {
+            code: "orchestration_error",
+            message: "The operation could not be completed.".to_owned(),
+        })
+    }
 }
 
 /// Ends the hold when dropped.
@@ -1408,6 +1484,55 @@ pub trait ServerLaunches: Send + Sync {
     /// run's history keeps. Once called, the launch ends even if the future
     /// is dropped.
     async fn launch_for_server(&self, launch: ServerLaunch) -> Result<ThreadId, String>;
+
+    /// The launch of `t3_thread_launch` (`ThreadMessageIntake.launchThread`
+    /// with `createdBy: agent`). Answers the encoded
+    /// `OrchestrationV2ThreadLaunchResult`.
+    async fn launch_for_agent(
+        &self,
+        launch: AgentLaunch,
+    ) -> Result<serde_json::Value, AgentLaunchError> {
+        let _ = launch;
+        Err(AgentLaunchError::Unavailable)
+    }
+
+    /// The registered git worktree of the repository at `root` that `path`
+    /// is, as git names it.
+    async fn registered_worktree(&self, root: &str, path: &str) -> Option<String> {
+        let _ = (root, path);
+        None
+    }
+
+    /// Where a new worktree of the repository at `root` starts when the launch
+    /// names no base: the primary remote's default branch, else the branch
+    /// checked out, else `HEAD`. `None` when git cannot say.
+    async fn default_worktree_base(&self, root: &str) -> Option<String> {
+        let _ = root;
+        None
+    }
+}
+
+/// See [`ServerLaunches::launch_for_agent`].
+#[derive(Debug, Clone)]
+pub struct AgentLaunch {
+    pub input: talia_contracts::OrchestrationV2ThreadLaunchInput,
+    /// The thread whose agent asks.
+    pub sender_thread_id: ThreadId,
+    /// The caller's tool switches, which the new thread starts with.
+    pub tool_overrides: Option<serde_json::Value>,
+}
+
+/// Why an agent's launch made no thread.
+#[derive(Debug, Clone)]
+pub enum AgentLaunchError {
+    /// The uploads cannot be claimed (`AttachmentClaimError`).
+    Attachment(String),
+    /// The instance is off for the project, or the mode is above the
+    /// organisation's limit.
+    Refused(String),
+    /// The worktree cannot be made (`checkWorktreeBase`); nothing was stored.
+    Worktree(WorktreeRefusal),
+    Unavailable,
 }
 
 /// The scheduled tasks as the agent tools use them: `list`, `upsert`, `delete`

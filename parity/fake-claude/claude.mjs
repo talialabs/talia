@@ -4,6 +4,8 @@
 // prompt, so a scenario says what the model will do:
 //
 //   PARITY HOLD    say something, then wait to be interrupted
+//   PARITY DEAF    say something, start a process outside its own group, then
+//                  answer nothing any more, neither Stop nor a signal
 //   PARITY TOOL    ask permission to run a command, then report the answer
 //   PARITY WRITE   write parity.txt in the working directory; with `PARITY
 //                  HOLD` as well, then wait to be interrupted
@@ -27,6 +29,7 @@
 // server knows a session can be resumed. It reads and writes only the working
 // directory, that transcript and the files beside its log; the one thing it
 // talks to is the server's own MCP server, on this machine.
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -81,6 +84,7 @@ let permissionMode = flag("--permission-mode") ?? "default";
 let stopHooks = [];
 let initialized = false;
 let held;
+let deaf = false;
 /** The server's own MCP server, as `mcp_set_servers` told. */
 let ownTools;
 const pending = new Map(); // our control requests waiting for an answer
@@ -308,7 +312,7 @@ async function turn(prompt) {
   // A result quotes the task, which may hold a word of its own.
   const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(prompt);
   const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(prompt);
-  const word = /PARITY (HOLD|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT)\b/.exec(prompt)?.[1];
+  const word = /PARITY (HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT)\b/.exec(prompt)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
     const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
@@ -340,6 +344,13 @@ async function turn(prompt) {
     // Set first: a server can stop the turn as soon as it sees the text.
     held = true;
     await text("Holding until interrupted.");
+  } else if (word === "DEAF") {
+    const child = spawn("sleep", ["600"], { detached: true, stdio: "ignore" });
+    log({ child: true, pid: child.pid });
+    deaf = true;
+    for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(signal, () => {});
+    setInterval(() => {}, 1000);
+    await text("Not listening any more.");
   } else if (word === "TOOL") {
     const id = nextId("toolu");
     const input = { command: "echo parity", description: "Print a word" };
@@ -410,6 +421,7 @@ const start = () => {
 };
 
 async function control(frame) {
+  if (deaf) return;
   const { subtype } = frame.request;
   if (subtype === "mcp_set_servers" && start() === "hangs") {
     log({ hangs: true });
@@ -461,6 +473,7 @@ async function control(frame) {
 let turns = Promise.resolve();
 for await (const line of createInterface({ input: process.stdin })) {
   const frame = JSON.parse(line);
+  if (deaf) continue;
   if (frame.type === "control_request") void control(frame);
   else if (frame.type === "control_response") {
     pending.get(frame.response.request_id)?.(frame.response);
@@ -475,4 +488,4 @@ for await (const line of createInterface({ input: process.stdin })) {
     turns = turns.then(() => turn(prompt)).catch((error) => log({ error: String(error?.stack ?? error) }));
   }
 }
-process.exit(0);
+if (!deaf) process.exit(0);

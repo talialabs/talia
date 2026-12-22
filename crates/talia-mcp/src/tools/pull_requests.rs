@@ -1,0 +1,732 @@
+//! `link_pull_request`, `link_pull_requests`, `unlink_pull_request`,
+//! `unlink_pull_requests` and `list_thread_pull_requests`
+//! (`toolkits/pullRequests/handlers.ts`, `pullRequest/pullRequestTarget.ts`).
+//!
+//! These tools declare their failures as errors, so the agent reads the
+//! message alone.
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use serde_json::{Map, Value, json};
+use talia_app::Registry;
+use talia_contracts::{
+    OrchestrationProjectShell, OrchestrationV2AppThreadLineageRelationshipToParent as Relationship,
+    PullRequestState, RepositoryIdentity, SourceControlProviderKind,
+};
+use talia_fold::{PullRequestKey, change_request_key, pull_request_key, pull_request_links};
+use talia_model::{PullRequestLink, Thread, ThreadId};
+use talia_prims::js;
+use talia_settlement::{Chain, resolve_chains, visible};
+use url::Url;
+
+use super::access::{Calling, DispatchFailure, Services, id_argument, text, unavailable};
+use super::output;
+use crate::caller::Caller;
+use crate::tool::{Tool, ToolCall, ToolError, ToolOutput, add_tool};
+
+/// How many links one call of the list answers with.
+const PAGE: usize = 50;
+/// What a delegated child is asked to end with, so that its parent learns of
+/// the pull request.
+const CHILD_REPORT: &str =
+    "End your reply with: PR <full URL>, head <SHA>, checks and reviews <state>.";
+
+#[derive(Clone, Copy)]
+enum Which {
+    Link,
+    LinkMany,
+    Unlink,
+    UnlinkMany,
+    List,
+}
+
+struct PullRequestTool {
+    services: Arc<Services>,
+    which: Which,
+}
+
+pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
+    for (name, which) in [
+        ("link_pull_request", Which::Link),
+        ("link_pull_requests", Which::LinkMany),
+        ("unlink_pull_request", Which::Unlink),
+        ("unlink_pull_requests", Which::UnlinkMany),
+        ("list_thread_pull_requests", Which::List),
+    ] {
+        let services = Arc::clone(services);
+        add_tool(app, name, PullRequestTool { services, which });
+    }
+}
+
+/// The agent's own words for a failure that the shared rules write as JSON.
+fn plain(error: ToolError) -> ToolError {
+    match error {
+        ToolError::Failure { tag, text } if tag == "OrchestratorMcpFailure" => {
+            let written = serde_json::from_str::<Value>(&text).ok();
+            let message = written.and_then(|it| it["message"].as_str().map(str::to_owned));
+            ToolError::Failure {
+                tag,
+                text: message.unwrap_or(text),
+            }
+        }
+        other => other,
+    }
+}
+
+fn failure(tag: &str, message: &str) -> ToolError {
+    ToolError::Failure {
+        tag: tag.to_owned(),
+        text: message.to_owned(),
+    }
+}
+
+#[derive(Debug)]
+enum TargetError {
+    UrlInvalid,
+    Incomplete,
+    HostRequired,
+    UrlUnavailable,
+    RepositoryInvalid,
+}
+
+impl From<TargetError> for ToolError {
+    fn from(error: TargetError) -> Self {
+        let (tag, message) = match error {
+            TargetError::UrlInvalid => (
+                "PullRequestUrlInvalidError",
+                "This is not a recognised pull request URL. For other HTTP(S) URLs, also pass repository and number.",
+            ),
+            TargetError::Incomplete => (
+                "PullRequestTargetIncompleteError",
+                "Pass either url, or both repository and number.",
+            ),
+            TargetError::HostRequired => (
+                "PullRequestHostRequiredError",
+                "This thread's project has no recognised remote. Pass host or url.",
+            ),
+            TargetError::UrlUnavailable => (
+                "PullRequestUrlUnavailableError",
+                "This thread's project is on a host with no known pull request URL shape. Pass url.",
+            ),
+            TargetError::RepositoryInvalid => (
+                "PullRequestRepositoryInvalidError",
+                "Pass repository as owner/repo, without the host.",
+            ),
+        };
+        failure(tag, message)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Forge {
+    GitHub,
+    GitLab,
+    Forgejo,
+    Bitbucket,
+    /// A forge whose pull request URLs this does not write.
+    Other,
+}
+
+/// The forge a host's name alone says it is (`recognizeRemote`).
+fn forge_of_host(host: &str) -> Option<Forge> {
+    let labelled = |name: &str| host.split('.').any(|label| label == name);
+    let under = |domain: &str| host.ends_with(domain);
+    if host == "github.com" || under(".ghe.com") || labelled("github") {
+        Some(Forge::GitHub)
+    } else if host == "gitlab.com" || host == "altssh.gitlab.com" || labelled("gitlab") {
+        Some(Forge::GitLab)
+    } else if host == "codeberg.org" || labelled("forgejo") || labelled("gitea") {
+        Some(Forge::Forgejo)
+    } else if host == "bitbucket.org" || under(".bitbucket.org") || labelled("bitbucket") {
+        Some(Forge::Bitbucket)
+    } else if host == "dev.azure.com"
+        || under(".dev.azure.com")
+        || under(".visualstudio.com")
+        || matches!(
+            host,
+            "git.cafe" | "staging.git.cafe" | "origin.cursor.com" | "source.tanstack.com"
+        )
+    {
+        Some(Forge::Other)
+    } else {
+        None
+    }
+}
+
+/// The forge of one of the public hosts (`findByPublicHost`).
+fn forge_of_public_host(host: &str) -> Option<Forge> {
+    match host {
+        "github.com" => Some(Forge::GitHub),
+        "gitlab.com" => Some(Forge::GitLab),
+        "codeberg.org" => Some(Forge::Forgejo),
+        "bitbucket.org" => Some(Forge::Bitbucket),
+        "git.cafe" | "origin.cursor.com" | "source.tanstack.com" => Some(Forge::Other),
+        _ => None,
+    }
+}
+
+/// What the project's remote says of where its pull requests are.
+struct Remote<'a> {
+    identity: &'a RepositoryIdentity,
+    forge: Option<Forge>,
+    host: Option<String>,
+}
+
+fn remote(project: Option<&OrchestrationProjectShell>) -> Option<Remote<'_>> {
+    let identity = project?.repository_identity.as_ref()?.as_ref()?;
+    let forge = identity.provider.as_ref().and_then(|kind| {
+        let kind: &SourceControlProviderKind = kind;
+        match kind.as_str() {
+            "github" => Some(Forge::GitHub),
+            "gitlab" => Some(Forge::GitLab),
+            "forgejo" => Some(Forge::Forgejo),
+            "bitbucket" => Some(Forge::Bitbucket),
+            "unknown" => None,
+            _ => Some(Forge::Other),
+        }
+    });
+    let named = identity.canonical_key.split('/').next();
+    let host = identity.provider.as_ref().and_then(|_| {
+        let host = named.map(js::trim).filter(|host| !host.is_empty());
+        host.map(js::to_lower_case)
+    });
+    Some(Remote {
+        identity,
+        forge,
+        host,
+    })
+}
+
+fn hostname(host: &str) -> Option<String> {
+    let url = Url::parse(&format!("https://{host}")).ok()?;
+    url.host_str().map(str::to_owned)
+}
+
+/// `remoteWebOrigin`: the remote's own scheme and port when it is a web
+/// address on that host.
+fn web_origin(host: &str, remote_url: Option<&str>) -> String {
+    let remote = remote_url.and_then(|url| Url::parse(url).ok());
+    remote
+        .filter(|url| matches!(url.scheme(), "http" | "https"))
+        .filter(|url| url.host_str() == hostname(host).as_deref())
+        .map_or_else(
+            || format!("https://{host}"),
+            |url| url.origin().ascii_serialization(),
+        )
+}
+
+/// Whether a repository path has the forge's shape.
+fn fits(forge: Forge, repository: &str) -> bool {
+    let segments: Vec<&str> = repository.split('/').collect();
+    let named = |segment: &&str| {
+        !matches!(*segment, "" | "." | "..")
+            && segment
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'))
+    };
+    let long_enough = match forge {
+        Forge::GitLab => segments.len() >= 2,
+        _ => segments.len() == 2,
+    };
+    long_enough && segments.iter().all(named)
+}
+
+fn written_url(forge: Forge, origin: &str, repository: &str, number: u64) -> Option<String> {
+    let route = match forge {
+        Forge::GitHub => "pull",
+        Forge::GitLab => "-/merge_requests",
+        Forge::Forgejo => "pulls",
+        Forge::Bitbucket => "pull-requests",
+        Forge::Other => return None,
+    };
+    fits(forge, repository).then(|| format!("{origin}/{repository}/{route}/{number}"))
+}
+
+struct Target {
+    key: PullRequestKey,
+    url: String,
+}
+
+/// `resolveTarget`: which pull request the arguments name.
+fn resolve(
+    input: &Map<String, Value>,
+    project: Option<&OrchestrationProjectShell>,
+) -> Result<Target, TargetError> {
+    let number = input.get("number").and_then(Value::as_u64);
+    let given = id_argument(input, "repository");
+    let remote = remote(project);
+    if let Some(url) = id_argument(input, "url") {
+        if let Some(key) = change_request_key(url) {
+            return Ok(Target {
+                key,
+                url: url.to_owned(),
+            });
+        }
+        // Any other page, if the pull request is named beside it.
+        let parsed = Url::parse(url).map_err(|_| TargetError::UrlInvalid)?;
+        let host = parsed.host_str().ok_or(TargetError::UrlInvalid)?;
+        let authority = match parsed.port() {
+            Some(port) => format!("{host}:{port}"),
+            None => host.to_owned(),
+        };
+        let known = forge_of_host(host).is_some()
+            || remote.as_ref().is_some_and(|remote| {
+                remote.forge.is_some() && remote.host.as_deref() == Some(authority.as_str())
+            });
+        let (Some(repository), Some(number)) = (given, number) else {
+            return Err(TargetError::UrlInvalid);
+        };
+        if known || !matches!(parsed.scheme(), "http" | "https") {
+            return Err(TargetError::UrlInvalid);
+        }
+        return Ok(Target {
+            key: pull_request_key(&authority, repository, number, None),
+            url: url.to_owned(),
+        });
+    }
+    let host = id_argument(input, "host");
+    let project_host = remote.as_ref().and_then(|remote| remote.host.as_deref());
+    let on_project_host = match (host, project_host) {
+        (Some(host), Some(project)) => hostname(host) == hostname(project),
+        _ => true,
+    };
+    // A bare number names a pull request of the project's own repository.
+    let own = remote
+        .as_ref()
+        .filter(|_| on_project_host)
+        .and_then(|remote| {
+            let identity = remote.identity;
+            identity
+                .display_name
+                .as_deref()
+                .map(str::to_owned)
+                .or_else(|| {
+                    let owner = identity.owner.as_deref()?;
+                    let name = identity.name.as_deref()?;
+                    Some(format!("{owner}/{name}"))
+                })
+        });
+    let repository = given.map(str::to_owned).or(own);
+    let (Some(repository), Some(number)) = (repository, number) else {
+        return Err(TargetError::Incomplete);
+    };
+    let host = host.or(project_host).ok_or(TargetError::HostRequired)?;
+    let host = js::to_lower_case(host);
+    let repository = js::to_lower_case(&repository);
+    let forge =
+        forge_of_public_host(&host).or_else(|| remote.as_ref().and_then(|remote| remote.forge));
+    let forge = forge
+        .filter(|forge| *forge != Forge::Other)
+        .ok_or(TargetError::UrlUnavailable)?;
+    let remote_url = remote
+        .as_ref()
+        .map(|remote| remote.identity.locator.remote_url.as_str());
+    let origin = web_origin(&host, remote_url);
+    let url =
+        written_url(forge, &origin, &repository, number).ok_or(TargetError::RepositoryInvalid)?;
+    Ok(Target {
+        key: pull_request_key(&host, &repository, number, Some(&url)),
+        url,
+    })
+}
+
+fn key_of(link: &PullRequestLink) -> PullRequestKey {
+    pull_request_key(&link.host, &link.repository, link.number, Some(&link.url))
+}
+
+/// A link the user sees to this pull request.
+fn is_linked(links: &[PullRequestLink], key: &PullRequestKey) -> bool {
+    visible(links).iter().any(|link| key_of(link) == *key)
+}
+
+fn state_name(state: PullRequestState) -> &'static str {
+    match state {
+        PullRequestState::Open => "open",
+        PullRequestState::Closed => "closed",
+        PullRequestState::Merged => "merged",
+    }
+}
+
+fn asked_states(input: &Map<String, Value>) -> Vec<&str> {
+    let states = input.get("states").and_then(Value::as_array);
+    states
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect()
+}
+
+fn position(link: &PullRequestLink) -> String {
+    format!(
+        "{} {} {} {:010}",
+        link.linked_at,
+        link.host.as_str(),
+        link.repository.as_str(),
+        link.number
+    )
+}
+
+/// As JavaScript's `<` orders strings.
+fn compare(left: &str, right: &str) -> std::cmp::Ordering {
+    left.encode_utf16().cmp(right.encode_utf16())
+}
+
+/// `entryOf`.
+fn entry(link: &PullRequestLink, chains: &[Chain<'_>]) -> Value {
+    let key = key_of(link);
+    let stack = chains
+        .iter()
+        .filter(|chain| chain.layers.len() > 1)
+        .find_map(|chain| {
+            let at = chain.layers.iter().position(|layer| key_of(layer) == key)?;
+            Some(json!({
+                "kind": if chain.native { "native" } else { "derived" },
+                "position": chain.depths[at] + 1,
+                "size": chain.layers.len(),
+            }))
+        });
+    let snapshot = link.snapshot.as_ref();
+    json!({
+        "host": key.host,
+        "repository": link.repository,
+        "number": link.number,
+        "url": link.url,
+        "source": link.source,
+        "watching": link.watch.is_some(),
+        "state": snapshot.map(|it| state_name(it.state)),
+        "title": snapshot.map(|it| &it.title),
+        "headBranch": snapshot.map(|it| &it.head_branch),
+        "baseBranch": snapshot.map(|it| &it.base_branch),
+        "isDraft": snapshot.map(|it| it.is_draft),
+        "stack": stack,
+    })
+}
+
+/// `listThreadPullRequests`: a page after the cursor's place in an order that
+/// unlinking does not shift.
+fn listed(links: &[PullRequestLink], input: &Map<String, Value>) -> Value {
+    let chains = resolve_chains(links);
+    let states = asked_states(input);
+    let cursor = input.get("cursor").and_then(Value::as_str);
+    let mut after: Vec<(String, &PullRequestLink)> = visible(links)
+        .into_iter()
+        .filter(|link| {
+            let state = link
+                .snapshot
+                .as_ref()
+                .map_or("open", |it| state_name(it.state));
+            states.is_empty() || states.contains(&state)
+        })
+        .map(|link| (position(link), link))
+        .filter(|(position, _)| cursor.is_none_or(|cursor| compare(position, cursor).is_gt()))
+        .collect();
+    after.sort_by(|left, right| compare(&left.0, &right.0));
+    let page = &after[..after.len().min(PAGE)];
+    let shown: Vec<PullRequestKey> = page.iter().map(|(_, link)| key_of(link)).collect();
+    let whole: Vec<Value> = chains
+        .iter()
+        .filter(|chain| chain.layers.iter().any(|it| shown.contains(&key_of(it))))
+        .map(|chain| {
+            let numbers: Vec<u64> = chain.layers.iter().map(|it| it.number).collect();
+            json!({ "kind": if chain.native { "native" } else { "derived" }, "numbers": numbers })
+        })
+        .collect();
+    let next = (after.len() > page.len()).then(|| page.last().map(|(position, _)| position));
+    json!({
+        "pullRequests": page.iter().map(|(_, link)| entry(link, &chains)).collect::<Vec<_>>(),
+        "chains": whole,
+        "nextCursor": next.flatten(),
+    })
+}
+
+/// Numbers grouped by what they share, in the order each group first appears.
+fn grouped<K: PartialEq>(rows: Vec<(K, u64)>) -> Vec<(K, Vec<u64>)> {
+    let mut groups: Vec<(K, Vec<u64>)> = Vec::new();
+    for (key, number) in rows {
+        match groups.iter_mut().find(|(known, _)| *known == key) {
+            Some((_, numbers)) => numbers.push(number),
+            None => groups.push((key, vec![number])),
+        }
+    }
+    groups
+}
+
+fn by_repository(targets: &[&Target]) -> Value {
+    let rows = targets.iter().map(|target| {
+        let repository = (target.key.host.clone(), target.key.repository.clone());
+        (repository, target.key.number)
+    });
+    let groups = grouped(rows.collect()).into_iter();
+    groups
+        .map(|((host, repository), numbers)| {
+            json!({ "host": host, "repository": repository, "numbers": numbers })
+        })
+        .collect()
+}
+
+impl PullRequestTool {
+    /// The calling thread and the one the call is about (`writesThread`,
+    /// `requireThread`).
+    async fn thread(
+        &self,
+        caller: &Arc<Caller>,
+        input: &Map<String, Value>,
+        writes: bool,
+    ) -> Result<(Option<Calling>, Thread), ToolError> {
+        let named = id_argument(input, "threadId");
+        let own = caller.grant.thread_id.as_str();
+        let id = named.unwrap_or(own);
+        let calling = if writes {
+            let calling = self.services.writing_caller(caller, Some(id)).await;
+            let calling = calling.map_err(plain)?;
+            self.same_link(&calling, id).await?;
+            Some(calling)
+        } else {
+            None
+        };
+        let found = match ThreadId::try_from(id.to_owned()) {
+            Ok(id) => self.services.reads()?.find_thread(&id).await,
+            Err(_) => Ok(None),
+        };
+        match found.map_err(unavailable)? {
+            Some(thread) if thread.deleted_at.is_none() => Ok((calling, thread)),
+            _ => {
+                let message = format!("Thread {id} was not found.");
+                Err(plain(self.services.not_found(id, &message).await))
+            }
+        }
+    }
+
+    /// `assertSameLink`: work a linked environment started below full access
+    /// changes only threads that link started.
+    async fn same_link(&self, calling: &Calling, id: &str) -> Result<(), ToolError> {
+        let fenced = |origin: &&Value| {
+            origin.is_object()
+                && text(origin, "access") != Some("full-access")
+                && origin["adopted"] != true
+        };
+        let Some(origin) = calling.shell.get("linkOrigin").filter(fenced) else {
+            return Ok(());
+        };
+        if id == calling.caller.grant.thread_id.as_str() {
+            return Ok(());
+        }
+        let Some(target) = self.services.shell(id).await.map_err(unavailable)? else {
+            return Ok(());
+        };
+        if target["linkOrigin"]["sessionId"] == origin["sessionId"] {
+            return Ok(());
+        }
+        let label = text(origin, "label").unwrap_or_default();
+        Err(failure(
+            "OrchestratorMcpFailure",
+            &format!(
+                "This work was started from {label} through a linked environment, so it may change only threads that link started. A link paired with full access is not limited this way."
+            ),
+        ))
+    }
+
+    async fn project_of(
+        &self,
+        thread: &Thread,
+    ) -> Result<Option<OrchestrationProjectShell>, ToolError> {
+        let listed = match self.services.projects.get() {
+            Some(projects) => projects.list().await.map_err(unavailable)?,
+            None => Vec::new(),
+        };
+        let own =
+            |project: &OrchestrationProjectShell| project.id.as_str() == thread.project_id.as_str();
+        Ok(listed.into_iter().find(own))
+    }
+
+    async fn dispatch(
+        &self,
+        calling: &Calling,
+        thread: &Thread,
+        key: &PullRequestKey,
+        url: Option<&str>,
+    ) -> Result<(), DispatchFailure> {
+        let (kind, tag) = match url {
+            Some(_) => ("thread.pull-request.link", "mcp-pr-link"),
+            None => ("thread.pull-request.unlink", "mcp-pr-unlink"),
+        };
+        let uuid = self.services.env.get().uuids.v4();
+        let mut command = json!({
+            "type": kind,
+            "commandId": format!("server:{tag}:{}:{uuid}", thread.id),
+            "threadId": thread.id,
+            "host": key.host,
+            "repository": key.repository,
+            "number": key.number,
+        });
+        if let Some(url) = url {
+            command["url"] = url.into();
+            command["source"] = "agent".into();
+        }
+        self.services.dispatch(calling, command).await.map(|_| ())
+    }
+
+    async fn link_to(
+        &self,
+        calling: &Calling,
+        thread: &Thread,
+        target: &Target,
+    ) -> Result<(), ToolError> {
+        let dispatched = self.dispatch(calling, thread, &target.key, Some(&target.url));
+        dispatched.await.map_err(|_| {
+            failure(
+                "PullRequestLinkFailedError",
+                "Could not link the pull request.",
+            )
+        })
+    }
+
+    async fn unlink_from(
+        &self,
+        calling: &Calling,
+        thread: &Thread,
+        key: &PullRequestKey,
+    ) -> Result<(), ToolError> {
+        let dispatched = self.dispatch(calling, thread, key, None);
+        dispatched.await.map_err(|_| {
+            failure(
+                "PullRequestUnlinkFailedError",
+                "Could not unlink the pull request.",
+            )
+        })
+    }
+
+    async fn run(
+        &self,
+        caller: &Arc<Caller>,
+        input: &Map<String, Value>,
+    ) -> Result<Value, ToolError> {
+        let writes = !matches!(self.which, Which::List);
+        let (calling, thread) = self.thread(caller, input, writes).await?;
+        let links = pull_request_links(&thread);
+        let child = thread.lineage.relationship_to_parent == Some(Relationship::Subagent);
+        let Some(calling) = calling else {
+            return Ok(listed(&links, input));
+        };
+        match self.which {
+            Which::List => Ok(listed(&links, input)),
+            Which::Link => {
+                let project = self.project_of(&thread).await?;
+                let target = resolve(input, project.as_ref())?;
+                let already = is_linked(&links, &target.key);
+                if !already {
+                    self.link_to(&calling, &thread, &target).await?;
+                }
+                let mut result = json!({
+                    "host": target.key.host,
+                    "repository": target.key.repository,
+                    "number": target.key.number,
+                    "url": target.url,
+                    "alreadyLinked": already,
+                });
+                if child {
+                    result["next"] = CHILD_REPORT.into();
+                }
+                Ok(result)
+            }
+            Which::LinkMany => {
+                let urls = input.get("urls").and_then(Value::as_array);
+                let mut targets: Vec<Target> = Vec::new();
+                let mut invalid = Vec::new();
+                for url in urls.into_iter().flatten().filter_map(Value::as_str) {
+                    let url = js::trim(url);
+                    let one = Map::from_iter([("url".to_owned(), url.into())]);
+                    match resolve(&one, None) {
+                        Ok(target) if targets.iter().any(|seen| seen.key == target.key) => {}
+                        Ok(target) => targets.push(target),
+                        Err(_) => invalid.push(url),
+                    }
+                }
+                let (linked, fresh): (Vec<&Target>, Vec<&Target>) = targets
+                    .iter()
+                    .partition(|target| is_linked(&links, &target.key));
+                for target in &fresh {
+                    self.link_to(&calling, &thread, target).await?;
+                }
+                let mut result = json!({
+                    "linked": by_repository(&fresh),
+                    "alreadyLinked": by_repository(&linked),
+                    "linkedCount": targets.len(),
+                });
+                if !invalid.is_empty() {
+                    result["invalidUrls"] = invalid.into();
+                }
+                if child {
+                    result["next"] = CHILD_REPORT.into();
+                }
+                Ok(result)
+            }
+            Which::Unlink => {
+                let project = self.project_of(&thread).await?;
+                let target = resolve(input, project.as_ref())?;
+                let was = is_linked(&links, &target.key);
+                if was {
+                    self.unlink_from(&calling, &thread, &target.key).await?;
+                }
+                Ok(json!({
+                    "host": target.key.host,
+                    "repository": target.key.repository,
+                    "number": target.key.number,
+                    "wasLinked": was,
+                }))
+            }
+            Which::UnlinkMany => {
+                let states = asked_states(input);
+                let seen = visible(&links);
+                let matching: Vec<(PullRequestKey, &str)> = seen
+                    .iter()
+                    .filter_map(|link| {
+                        let state = state_name(link.snapshot.as_ref()?.state);
+                        states.contains(&state).then(|| (key_of(link), state))
+                    })
+                    .collect();
+                for (key, _) in &matching {
+                    self.unlink_from(&calling, &thread, key).await?;
+                }
+                let rows = matching.iter().map(|(key, state)| {
+                    let group = (key.host.clone(), key.repository.clone(), *state);
+                    (group, key.number)
+                });
+                let unlinked: Vec<Value> = grouped(rows.collect())
+                    .into_iter()
+                    .map(|((host, repository, state), numbers)| {
+                        json!({
+                            "host": host, "repository": repository,
+                            "state": state, "numbers": numbers,
+                        })
+                    })
+                    .collect();
+                Ok(json!({
+                    "unlinked": unlinked,
+                    "unlinkedCount": matching.len(),
+                    "remaining": seen.len() - matching.len(),
+                }))
+            }
+        }
+    }
+}
+
+#[async_trait]
+impl Tool for PullRequestTool {
+    async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError> {
+        self.services
+            .only_here(&call.arguments)
+            .await
+            .map_err(plain)?;
+        let name = match self.which {
+            Which::Link => "link_pull_request",
+            Which::LinkMany => "link_pull_requests",
+            Which::Unlink => "unlink_pull_request",
+            Which::UnlinkMany => "unlink_pull_requests",
+            Which::List => "list_thread_pull_requests",
+        };
+        let result = self.run(&call.caller, &call.arguments).await?;
+        Ok(output(name, &result))
+    }
+}

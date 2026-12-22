@@ -11,6 +11,8 @@
 //!   comes meanwhile ends the command too, and is answered in the same turn.
 //! - A prompt with `background` starts a command that goes on after the turn. It
 //!   ends at once, and the process goes on by itself with a turn of its own.
+//! - A prompt with `stop listening` starts a process in a group of its own and then answers
+//!   nothing any more.
 //! - A prompt `delegate TASK` calls `delegate_task` of the server's own MCP
 //!   server and answers when it has the result; `ask TASK` has the call wait for
 //!   the task, `branch off TASK` gives it a worktree of its own. `hand over TASK`
@@ -305,6 +307,15 @@ impl Cli {
                 "utilization": 0.93, "resetsAt": 4_102_444_800_u64,
             }}));
             self.answer("A little is left.");
+        } else if prompt.contains("stop listening") {
+            use std::os::unix::process::CommandExt;
+            let mut left = std::process::Command::new("sleep");
+            let left = left.arg("600").process_group(0).spawn();
+            self.assistant(json!({"type": "text", "text": "Not listening."}));
+            drop(left);
+            loop {
+                std::thread::park();
+            }
         } else if prompt.contains("background") {
             self.background();
         } else if prompt.contains("wait") {
