@@ -58,15 +58,20 @@ Not built, and said so or left out:
 - A repeated send whose steering target is gone is refused: upstream reads the command's receipt first.
 - Another environment (`environmentId`) on any of them.
 
+## Scheduled task tools
+
+`tools/schedules.rs` is `schedule_task`, `list_scheduled_tasks`, `delete_scheduled_task` and `run_scheduled_task_now` over `ScheduledTaskTools`, with upstream's access rules: creating needs a working caller, changing and deleting also a task within the caller's modes, running now a full-access/default caller. `TaliaMcpSchedules.test.ts` records 89 calls with what upstream's tools asked its service (a stand-in) and answered; `it::schedules` compares both, with real git repositories for the branch a new task starts from. The 6 calls of a credential without `Orchestration` are skipped: talia gives every credential that capability. The port's own behaviour is `talia-schedules`' to prove, and webhook triggers are refused there.
+
 ## Missing
 
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
 - The other `t3_thread_*` tools and `create_threads`. Uncompiled drafts are on the local branch `wip/talia-mcp-thread-tools`.
-- Launching threads, scheduled tasks, projects, worktrees, links, themes; preview, devices, issues and pull requests are other tasks.
+- Launching threads, projects, worktrees, themes; preview, devices, issues and pull requests are other tasks.
 - Clients from outside a thread and OAuth; the gateway for other MCP servers (`routeThroughGateway`); the methods for events and skills; variables looked up in a login shell; the report of the user's servers that failed to start.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.
+- `schedule_task` decodes the fields of each schedule kind itself (`decoded_schedule`), since the advertised schema lists them all as optional; it names one problem at a time. A webhook schedule is passed on as it is.
 - 418 of the 2,593 argument sets are refused in other words than upstream's (`KNOWN` in `arguments.rs`): the unions with a tag. They are refused all the same.
 - `tool_call` under `2026-07-28` is not recorded.
 

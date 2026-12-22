@@ -19,7 +19,15 @@ const MAX_REQUEST_ID: usize = 256;
 
 impl Definition {
     /// The arguments the tool sees, or why it is not called.
-    pub fn check(&self, arguments: Map<String, Value>) -> Result<Map<String, Value>, String> {
+    pub fn check(&self, mut arguments: Map<String, Value>) -> Result<Map<String, Value>, String> {
+        // OpenCode writes a nested union as its JSON text
+        // (`OrchestratorMcpSchedule`).
+        if self.name == "schedule_task"
+            && let Some(Value::String(text)) = arguments.get("schedule")
+            && let Ok(schedule @ Value::Object(_)) = serde_json::from_str(text)
+        {
+            arguments.insert("schedule".to_owned(), schedule);
+        }
         let empty = Map::new();
         let properties = self.input_schema["properties"].as_object();
         let properties = properties.unwrap_or(&empty);

@@ -6,6 +6,7 @@ mod background;
 mod credentials;
 mod html;
 mod listings;
+mod schedules;
 mod secrets;
 mod support;
 mod threads;
