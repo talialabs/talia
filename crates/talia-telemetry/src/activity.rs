@@ -1,0 +1,201 @@
+//! What the clients say they are doing (`background/BackgroundPolicy.ts`), as far
+//! as anything here asks: work nobody asked for, such as looking for local
+//! servers again, only runs while somebody looks.
+//!
+//! The server has no power monitor of its own: upstream learns that from the
+//! desktop app, and without one the host never holds work back.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use talia_contracts::{
+    BackgroundActivityProfile as Profile, BackgroundActivityProfileSelection as Selection,
+    ServerSettings,
+};
+use talia_contracts_rpc::{BackgroundBooleanState, ClientActivityReportInput};
+use talia_kernel::{Env, SettingsReader};
+
+const DEFAULT_TTL: f64 = 45_000.0;
+const MIN_TTL: f64 = 1_000.0;
+const MAX_TTL: f64 = 120_000.0;
+const MAX_LEASES_PER_CLIENT: usize = 16;
+
+/// The session, the connection and what the client calls itself.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct Key {
+    session: String,
+    connection: String,
+    client: String,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Lease {
+    /// Seen, and either focused or used just now.
+    foreground: bool,
+    low_power: bool,
+    updated: i64,
+    expires: i64,
+}
+
+#[derive(Debug, Default)]
+pub struct Leases {
+    leases: Mutex<HashMap<Key, Lease>>,
+}
+
+impl Leases {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<Key, Lease>> {
+        self.leases.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// `reportClientActivity`.
+    pub fn report(
+        &self,
+        session: &str,
+        connection: &str,
+        input: &ClientActivityReportInput,
+        now: i64,
+    ) {
+        let ttl = input
+            .ttl_ms
+            .map_or(DEFAULT_TTL, f64::from)
+            .clamp(MIN_TTL, MAX_TTL);
+        let key = Key {
+            session: session.to_owned(),
+            connection: connection.to_owned(),
+            client: input.client_id.as_str().to_owned(),
+        };
+        let lease = Lease {
+            foreground: input.visible && (input.focused || input.recently_interacted),
+            low_power: input.low_power_mode == Some(BackgroundBooleanState::True),
+            updated: now,
+            expires: now.saturating_add(ttl as i64),
+        };
+        let mut leases = self.lock();
+        leases.retain(|_, lease| lease.expires > now);
+        if !leases.contains_key(&key) {
+            let same = |other: &Key| other.session == session && other.connection == connection;
+            let held = leases.keys().filter(|other| same(other)).count();
+            if held >= MAX_LEASES_PER_CLIENT
+                && let Some(oldest) = leases
+                    .iter()
+                    .filter(|(other, _)| same(other))
+                    .min_by_key(|(_, lease)| lease.updated)
+                    .map(|(other, _)| other.clone())
+            {
+                leases.remove(&oldest);
+            }
+        }
+        leases.insert(key, lease);
+    }
+
+    /// `shouldRunOpportunisticWork`: somebody is looking, on a device that does
+    /// not ask for rest.
+    pub fn somebody_looks(&self, now: i64, pause_on_low_power: bool) -> bool {
+        self.lock().values().any(|lease| {
+            lease.expires > now && lease.foreground && !(pause_on_low_power && lease.low_power)
+        })
+    }
+}
+
+/// `pauseWhenClientLowPower` of `resolveServerBackgroundActivitySettings`.
+pub fn pauses_on_low_power(settings: &ServerSettings) -> bool {
+    let activity = &settings.background_activity;
+    let overrides = &activity.overrides;
+    let untouched = activity.profile == Selection::Balanced
+        && activity.base_profile.is_none()
+        && serde_json::to_value(overrides).is_ok_and(|set| set == serde_json::json!({}));
+    let base = match activity.profile {
+        // Settings from before the profiles speak through the older field.
+        _ if untouched => settings.background_activity_profile,
+        Selection::Balanced => Profile::Balanced,
+        Selection::Performance => Profile::Performance,
+        Selection::BatterySaver => Profile::BatterySaver,
+        Selection::Custom => activity.base_profile.unwrap_or(Profile::Balanced),
+    };
+    let own = (activity.profile == Selection::Custom)
+        .then_some(overrides.pause_when_client_low_power)
+        .flatten();
+    own.unwrap_or(base != Profile::Performance)
+}
+
+/// The leases with the settings and the clock that decide about them.
+#[derive(Clone)]
+pub struct Policy {
+    pub leases: Arc<Leases>,
+    pub env: talia_app::Need<Env>,
+    pub settings: talia_app::Need<dyn SettingsReader>,
+}
+
+impl Policy {
+    pub fn somebody_looks(&self) -> bool {
+        let settings = self.settings.get().current();
+        let now = self.env.get().clock.now_millis();
+        self.leases
+            .somebody_looks(now, pauses_on_low_power(&settings))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    fn report(client: &str, over: Value) -> ClientActivityReportInput {
+        let mut input = json!({
+            "clientId": client, "clientKind": "web", "visible": true, "focused": true,
+            "recentlyInteracted": false, "scopes": [], "observedAt": "2026-01-02T03:04:05.000Z",
+        });
+        if let (Value::Object(input), Value::Object(over)) = (&mut input, over) {
+            input.extend(over);
+        }
+        serde_json::from_value(input).expect("a report")
+    }
+
+    #[test]
+    fn a_report_holds_for_its_time_which_is_bounded() {
+        let leases = Leases::default();
+        leases.report("s", "c", &report("a", json!({})), 0);
+        assert!(leases.somebody_looks(44_999, true));
+        assert!(!leases.somebody_looks(45_000, true));
+        leases.report("s", "c", &report("a", json!({ "ttlMs": 10 })), 0);
+        assert!(leases.somebody_looks(999, true));
+        assert!(!leases.somebody_looks(1_000, true));
+        leases.report("s", "c", &report("a", json!({ "ttlMs": 9_000_000 })), 0);
+        assert!(leases.somebody_looks(119_999, true));
+        assert!(!leases.somebody_looks(120_000, true));
+    }
+
+    #[test]
+    fn hidden_idle_or_saving_clients_ask_for_nothing() {
+        for over in [
+            json!({ "visible": false }),
+            json!({ "focused": false }),
+            json!({ "lowPowerMode": "true" }),
+        ] {
+            let leases = Leases::default();
+            leases.report("s", "c", &report("a", over.clone()), 0);
+            assert!(!leases.somebody_looks(1, true), "{over}");
+        }
+        let leases = Leases::default();
+        let used = json!({ "focused": false, "recentlyInteracted": true, "lowPowerMode": "true" });
+        leases.report("s", "c", &report("a", used), 0);
+        assert!(leases.somebody_looks(1, false));
+    }
+
+    #[test]
+    fn one_connection_holds_sixteen_reports() {
+        let leases = Leases::default();
+        for index in 0..16 {
+            let looks = index == 0;
+            let over = json!({ "visible": looks });
+            leases.report("s", "c", &report(&format!("tab-{index}"), over), index);
+        }
+        assert!(leases.somebody_looks(20, true));
+        let hidden = report("tab-16", json!({ "visible": false }));
+        // Another connection pushes nothing out; a seventeenth of this one does.
+        leases.report("s", "other", &hidden, 16);
+        assert!(leases.somebody_looks(20, true));
+        leases.report("s", "c", &hidden, 17);
+        assert!(!leases.somebody_looks(20, true));
+    }
+}

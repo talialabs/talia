@@ -15,17 +15,13 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
   state is on.
 - `server.getDatabaseStorage`, with the `databaseStorage` capability. The app only
   speaks up for a database that cannot shrink by itself, and talia's can.
-- The rest of the diagnostics page as placeholders: what upstream says when its
-  resource monitor is not available and it has no trace files, with talia's own
-  reason in the error fields. `server.signalProcess` refuses and names `kill`.
+- The trace section of the diagnostics page as a placeholder: what upstream says
+  when it has no trace files, with talia's own reason in the error fields. The
+  resource monitor and `server.signalProcess` are `talia-telemetry`'s.
 
 ## Missing
 
-- A resource monitor: no live process tree, no histories, no power state. The page's
-  tree keeps upstream's "Waiting for the native process monitor." under its
-  "Unavailable" badge, as upstream does with no monitor.
 - Trace files, so the trace section is empty.
-- Signalling a process.
 - Linux only: elsewhere process diagnostics say so and host resources fail.
 - Only one disk is named.
 

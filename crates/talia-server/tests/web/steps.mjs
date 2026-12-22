@@ -1269,6 +1269,93 @@ async function terminal(walk) {
   await remember(walk, "terminal");
 }
 
+/**
+ * A server started in a terminal is listed beside the thread and stopped from
+ * there. A program in the terminal shows on the diagnostics page, which reads
+ * the processes while it is open, and is ended from there.
+ */
+async function diagnostics(walk) {
+  const { page, origin, settle, shoot, sandbox } = walk;
+  await newThread(walk);
+  await send(page, "A thread with a server and a long command");
+  await said(page, HELLO).waitFor();
+  await LOOKS[walk.look].openTerminal(page);
+  const input = page.getByRole("textbox", { name: "Terminal input" });
+  const type = async (line) => {
+    await input.focus();
+    await page.keyboard.type(line);
+    await page.keyboard.press("Enter");
+  };
+  await input.waitFor();
+  await page.locator("pre.sr-only").filter({ hasText: /\$\s*$/ }).first().waitFor({ state: "attached" });
+
+  const port = await new Promise((done) => {
+    const probe = createServer().listen(0, "127.0.0.1", () => {
+      const { port } = probe.address();
+      probe.close(() => done(port));
+    });
+  });
+  const script = join(sandbox.dir, "walk-server.js");
+  writeFileSync(
+    script,
+    `require("node:http").createServer((_, answer) => answer.end("<title>walk</title>")).listen(${port}, "127.0.0.1");`,
+  );
+  await type(`'${process.execPath}' '${script}' &`);
+  const reached = () =>
+    fetch(`http://127.0.0.1:${port}/`).then(
+      () => true,
+      () => false,
+    );
+  await waitUntil(reached, "the server answers");
+
+  const stop = page.getByRole("button", { name: `Stop localhost:${port}` });
+  await stop.waitFor({ timeout: 30_000 });
+  await shoot("local-server");
+  // The button shows while the pointer is over the server.
+  await page.getByRole("button", { name: new RegExp(`^localhost:${port} `) }).hover();
+  await stop.click();
+  await waitUntil(async () => !(await reached()), "the server is stopped");
+  await stop.waitFor({ state: "detached" });
+
+  // The page lists each process twice: in the monitor's tree and among the
+  // live processes, which another call reads. A command is ended from each.
+  for (const [seconds, list] of [["4321", "first"], ["4322", "last"]]) {
+    await type(`sleep ${seconds}`);
+    const sleeping = () =>
+      readdirSync("/proc").find((entry) => {
+        if (!/^\d+$/.test(entry)) return false;
+        try {
+          const words = readFileSync(`/proc/${entry}/cmdline`, "utf8");
+          const environment = readFileSync(`/proc/${entry}/environ`, "utf8");
+          return words === `sleep\0${seconds}\0` && environment.includes(sandbox.dir);
+        } catch {
+          return false; // ended meanwhile, or somebody else's
+        }
+      });
+    await waitUntil(sleeping, "the command runs");
+    const pid = sleeping();
+
+    const thread = page.url();
+    await page.goto(`${origin}/settings/diagnostics`);
+    const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: pid, exact: true }) });
+    const interrupt = row.getByRole("button", { name: "Send SIGINT" });
+    await waitUntil(async () => (await interrupt.count()) === 2, "both lists show the command", 30_000);
+    // The monitor sends every second, so the sockets are never quiet.
+    await settle(500, 1_000);
+    await shoot(`diagnostics-${seconds}`);
+    await interrupt[list]().click();
+    await waitUntil(() => sleeping() === undefined, "the command has ended");
+    // The list that was clicked reads again; as upstream's page, the monitor's
+    // tree does not make the other list do so.
+    await waitUntil(async () => (await interrupt.count()) < 2, "the command has left the list", 30_000);
+    await page.goto(thread);
+    await input.waitFor();
+  }
+  const calls = walk.calls.lines().filter((line) => /signalProcess|stopLocalServer|ResourceTelemetry|DiscoveredLocal/.test(line));
+  assert.deepEqual(calls.filter((line) => /^(FAILS|missing)/.test(line)), [], "every one of the calls is answered");
+  assert.ok(calls.some((line) => line.includes("server.signalProcess")), "the page signaled through the server");
+}
+
 /** What a phone shows one after the other: a changed file, the threads, the settings. */
 async function smallWindow(walk) {
   const { page, settle, shoot } = walk;
@@ -1307,16 +1394,10 @@ const UNANSWERED = {
   "workspace.taskFolder": "no task folders, which is right for a plain project",
   "provider.auth.subscribe": "no sign-in from here yet: idle, with no way to sign in",
   "provider.install.subscribe": "nothing is installed from here: idle",
-  "server.getProcessResourceHistory": "its error field says that no history is recorded",
-  "server.getProviderRuntimeModeLimits": "no limits, so every permission level is offered",
-  "server.getResourceTelemetryHistory": "empty, below the monitor's \"Unavailable\"",
   "server.getTraceDiagnostics": "its error field says that no trace files are written",
-  "server.reportClientActivity": "nothing reads it yet",
   "server.searchAcpRegistry": "its error says that the registry is not built",
   subscribeDeviceState: "device tools are not built; the page calls their version unknown",
-  subscribeDiscoveredLocalServers: "no local servers are looked for",
   subscribeProjectClones: "nothing is ever cloning",
-  subscribeResourceTelemetry: "the monitor is \"Unavailable\", and the page says why",
 };
 
 /** A text of loading, and one of an error nobody can do anything with. */
@@ -1324,8 +1405,6 @@ const LOADING =
   /\b(Loading|Checking|Discovering|Collecting|Fetching|Scanning|Connecting|Detecting)\b[^|]{0,60}(…|\.\.\.)|\bWaiting for\b|^(\.\.\.|…)$/;
 const BROKEN =
   /\w+\.\w+ is not available on this server yet|Defect|SchemaError|_tag|\[object |\bundefined\b|\bNaN\b|An error occurred|went wrong|Unknown request|Failed to|Could not/;
-/** Upstream's own words, which are right here: its tree without a monitor. */
-const EXPECTED = ["Waiting for the native process monitor."];
 
 /**
  * Every page of the settings, with a second Claude account and MCP servers of
@@ -1349,7 +1428,7 @@ async function everySettingsPage(walk) {
   const check = async (name) => {
     const body = await page.locator("body").innerText();
     for (const line of body.split("\n").map((line) => line.trim())) {
-      if ((LOADING.test(line) || BROKEN.test(line)) && !EXPECTED.includes(line)) wrong.push(`${name}: ${line.slice(0, 200)}`);
+      if (LOADING.test(line) || BROKEN.test(line)) wrong.push(`${name}: ${line.slice(0, 200)}`);
     }
     const spinning = await page.locator('[role="status"][aria-label="Loading"], [data-slot="skeleton"]').filter({ visible: true }).count();
     if (spinning > 0) wrong.push(`${name}: ${spinning} spinners or placeholders`);
@@ -1357,7 +1436,8 @@ async function everySettingsPage(walk) {
   };
   const visit = async (name) => {
     await page.goto(`${origin}/settings/${name}`);
-    await settle();
+    // The resource monitor sends every second, so that page is never quiet.
+    await settle(2_500, name === "diagnostics" ? 5_000 : 25_000);
   };
   // The redesigned app has one page more.
   for (const name of walk.look === "redesign" ? [...SETTINGS, "layout"] : SETTINGS) {
@@ -2037,6 +2117,7 @@ const STEPS = [
   { name: "a fork", run: fork, needs: ["add a project"] },
   { name: "a side chat", run: sideChat, needs: ["add a project"] },
   { name: "a message found by its words", run: find, needs: ["add a project"] },
+  { name: "a server in a terminal, and the diagnostics page", run: diagnostics, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
   { name: "a pull request from the git menu", run: pullRequest, needs: ["add a project"] },

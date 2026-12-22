@@ -5,6 +5,8 @@ import { eventOf, openThread, sendMessage, SHELL, synchronized, turnEnds, watchT
 export default {
   title: "restart and reload",
   priority: 1,
+  // As in 12 and 18: seen on GitHub, between upstream and talia.
+  racing: { "provider-session.updated": "written by the session that opens again while the run's start stores its own events" },
   async run(t) {
     await t.connect();
     const { threadId, thread } = await openThread(t);
