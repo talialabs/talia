@@ -387,6 +387,15 @@ app runs.
   approval or an action.
 - No test commits, pushes and pulls through a real server and a bare repository.
 
+An open file change in the work log is the web's: the files, the lines added and
+removed, "Open diff", and of a failed one what it would have changed. No patch
+in the row. The button shows the Diff tab's "Tool call" scope, read with
+`orchestration.getTurnItem` of the thread the call is one of (a side chat, or
+where a fork has it from) and built by `client/src/changes/tool.rs` (checked
+against upstream's answers from `tests/upstream/tool-patch.mjs`, the names of
+the row against `file-change.mjs`). The scope is not remembered for other
+threads, and a rolled-back turn's call gives way to the branch's changes.
+
 Comments on lines of the diff: `client/src/review.rs` (the excerpt, its label,
 where the lines are after the patch is read again, and the context records,
 checked against upstream's answers from `tests/upstream/review.mjs`),

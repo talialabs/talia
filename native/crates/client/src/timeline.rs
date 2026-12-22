@@ -565,6 +565,7 @@ mod tests {
             omitted: false,
             description: String::new(),
             declined: false,
+            changes: Vec::new(),
         });
         item(id, run, kind)
     }

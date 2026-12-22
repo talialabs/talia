@@ -360,6 +360,8 @@ pub struct Aside {
     pub agent: Option<subagent::Told>,
     /// Under an answer that can be forked from: whether its fork is under way.
     pub fork: Option<bool>,
+    /// Of an open tool's row: the thread the call is one of, which its diff is asked of.
+    pub call: Option<String>,
 }
 
 impl PartialEq for Aside {
@@ -375,6 +377,7 @@ impl PartialEq for Aside {
             && self.rewind == other.rewind
             && self.agent == other.agent
             && self.fork == other.fork
+            && self.call == other.call
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }

@@ -95,6 +95,10 @@ impl Main {
                 let title = format!("Turn {}", turn.ordinal);
                 section(format!("turn:{}", turn.run), title)
             }
+            Scope::Call => {
+                let (thread, item) = self.diff_call()?;
+                section(format!("tool-call:{thread}:{item}"), "Tool call".to_owned())
+            }
         }
     }
 

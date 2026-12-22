@@ -406,6 +406,8 @@ const FIRST: &[(&str, Scene)] = &[
     ("diff-commits-dark", |app| {
         diff(app, true, diff_scenes::commits)
     }),
+    ("diff-call", |app| diff(app, false, diff_scenes::call)),
+    ("diff-call-dark", |app| diff(app, true, diff_scenes::call)),
     ("diff-more", |app| diff(app, false, diff_scenes::more)),
     ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
     ("subagents", |app| subagent_scenes::rows(app, false)),
@@ -870,6 +872,7 @@ fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
         exit_code: None,
         args: Vec::new(),
         omitted: false,
+        changes: Vec::new(),
     }
 }
 
