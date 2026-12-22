@@ -927,6 +927,124 @@ pub trait DriverFactory: Send + Sync {
 #[derive(Clone, Default)]
 pub struct DriverList(pub Vec<Arc<dyn DriverFactory>>);
 
+/// Whether a program still runs in one of a thread's terminals
+/// (`TerminalManager.hasActiveSubprocess`). Always `wants`: without it none
+/// does. `talia-terminal`.
+#[async_trait]
+pub trait TerminalActivity: Send + Sync {
+    async fn has_active_subprocess(&self, thread_id: &ThreadId) -> bool;
+}
+
+/// What automatic settlement asks about pull requests: the parts of
+/// `PullRequestService`, `GitManager` and `RepositoryIdentityResolver` that
+/// `ThreadSettlementService.ts` calls. Always `wants`: without it every answer
+/// is unknown, as upstream's is without a login. `talia-pull-requests`.
+#[async_trait]
+pub trait SettlementPullRequests: Send + Sync {
+    /// The state of a linked pull request (`PullRequestService.summary`,
+    /// without retrying a transient failure).
+    async fn summary(
+        &self,
+        reference: &PullRequestReference,
+        bypass_cache: bool,
+    ) -> Result<PullRequestSummary, Cause>;
+
+    /// The pull request of a checkout's branch (`GitManager.branchPullRequest`);
+    /// `None` when it has none, and for a folder that is no repository.
+    async fn branch_pull_request(
+        &self,
+        cwd: &str,
+        branch: &str,
+        lookup: BranchLookup,
+    ) -> Result<Option<BranchPullRequest>, Cause>;
+
+    /// Forgets what is cached of a checkout's status
+    /// (`GitManager.invalidateStatus`).
+    async fn invalidate_status(&self, _cwd: &str) {}
+
+    /// The canonical key (`host/owner/name`) of the repository the folder is a
+    /// clone of, read fresh (`RepositoryIdentityResolver.resolve`).
+    async fn repository_key(&self, workspace_root: &str) -> Option<String>;
+
+    /// Merges made through the server.
+    fn merges(&self) -> BoxStream<'static, PullRequestMerge> {
+        Box::pin(futures_util::stream::pending())
+    }
+
+    /// Each time somebody refreshed pull requests by hand.
+    fn refreshes(&self) -> BoxStream<'static, ()> {
+        Box::pin(futures_util::stream::pending())
+    }
+}
+
+/// A pull request as a thread names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullRequestReference {
+    pub project_id: ProjectId,
+    /// `owner/name`.
+    pub repository: String,
+    pub number: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PullRequestOutcome {
+    Open,
+    Closed,
+    Merged,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullRequestSummary {
+    pub state: PullRequestOutcome,
+    /// ISO 8601, as the host writes it.
+    pub closed_at: Option<String>,
+    pub merged_at: Option<String>,
+    pub updated_at: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BranchPullRequest {
+    pub state: PullRequestOutcome,
+    pub number: u64,
+    pub url: String,
+    /// The canonical key of the repository the pull request is on.
+    pub repository_key: Option<String>,
+    pub closed_at: Option<String>,
+    pub merged_at: Option<String>,
+}
+
+/// The options of one `branchPullRequest` call. By default an answer from the
+/// cache will do, and one that says the pull request is closed or merged is
+/// checked again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BranchLookup {
+    /// Ask the host again.
+    pub refresh: bool,
+    /// Ask again before answering that it is closed or merged
+    /// (`confirmTerminal`).
+    pub confirm_terminal: bool,
+    /// Read the branch and remote from git again (`freshGitState`).
+    pub fresh_git_state: bool,
+}
+
+impl Default for BranchLookup {
+    fn default() -> Self {
+        Self {
+            refresh: false,
+            confirm_terminal: true,
+            fresh_git_state: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullRequestMerge {
+    pub project_id: ProjectId,
+    pub repository: String,
+    pub number: u64,
+    pub merged_at: String,
+}
+
 /// Terminals a project's script is typed into: what upstream's
 /// `ProjectSetupScriptRunner.ts` uses of its terminal manager.
 /// `talia-terminal`.
