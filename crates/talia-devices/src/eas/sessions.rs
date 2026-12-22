@@ -431,7 +431,8 @@ impl Sessions {
             .filter(|entry| !owned.contains(&entry.name))
             .collect();
         let (found, listed) = self.stop_recorded(credential, &leftovers).await;
-        let now = self.now() as f64;
+        // Ages are those at the start of the sweep, as upstream's are.
+        let now = now as f64;
         self.state().uncertain.retain(|(entry, until)| {
             !(found.contains(&entry.name) || (now >= *until && listed.contains(&entry.app_id)))
         });
