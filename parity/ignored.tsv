@@ -9,6 +9,8 @@ http:*	headers.content-length	Follows from the body, which is compared, and from
 rpc:assets.createUrl	exit.value.fileRevision	The device, inode, size and times of the file on disk, which no two copies share.
 http:GET /api/assets/*	headers.etag	A weak tag made of the size and the modification time of the file on disk.
 http:GET /api/assets/*	headers.last-modified	The modification time of the file on disk, which no two copies share.
+http:GET /api/guest/*	headers.etag	The same, of a file a guest may load.
+http:GET /api/guest/*	headers.last-modified	The same, of a file a guest may load.
 codex	**.additionalContext	The texts about the server's own tools leave out the tools talia does not have yet.
 *	**.steps.*.durationMs	How long the agent took for one step of its list.
 http:POST /oauth/token	body.expires_in	Seconds left, rounded down: the same millisecond as the issue or the next one decides.

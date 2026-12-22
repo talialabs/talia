@@ -336,9 +336,10 @@ async fn a_guest_reads_one_thread_and_the_owner_answers_for_it() {
         ("pending", "three"),
     ]
     .map(|(status, text)| (status.to_owned(), text.to_owned()));
-    events
+    let answered = events
         .until("answers", |event| messages(event) == expected)
         .await;
+    let third = answered["view"]["messages"][2]["id"].clone();
     // The agent is told whose words they are, and the guest sees its answer.
     let told = |event: &Value| {
         let item = &event["item"]["event"]["payload"];
@@ -357,7 +358,12 @@ async fn a_guest_reads_one_thread_and_the_owner_answers_for_it() {
         .await
         .expect("the dismissed file goes");
 
-    // A new link ends the old one for good.
+    // A new link ends the old one for good, once no message waits.
+    path.dispatch(json!({
+        "type": "thread.guest-message.dismiss", "commandId": "command-dismiss-last",
+        "threadId": THREAD, "guestMessageId": third,
+    }))
+    .await;
     let (second, credential) = share(&mut path.client).await;
     events
         .until("the end", |event| event["type"] == "ended")
