@@ -237,7 +237,11 @@ impl Shared {
         Ok(found)
     }
 
-    async fn file_in_cwd(&self, file: &str, created: Timestamp) -> Result<String, AdapterError> {
+    pub(super) async fn file_in_cwd(
+        &self,
+        file: &str,
+        created: Timestamp,
+    ) -> Result<String, AdapterError> {
         if native::header_names(&self.resolved(file), &self.cwd) {
             return Ok(file.to_owned());
         }

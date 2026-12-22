@@ -437,7 +437,7 @@ impl Flavor for Antigravity {
 
     fn failure(&self, error: &AcpError) -> Option<String> {
         if self.requires_sign_in(error) {
-            self.catalog.signed_out();
+            self.catalog.lost_login();
             return Some(SIGN_IN.to_owned());
         }
         match error {

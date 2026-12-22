@@ -2065,6 +2065,19 @@ async function antigravityLogin(walk) {
   await enter("https://antigravity.google/oauth-callback?state=parity-state&code=4/good");
   await look.signedIn(page);
   await setup.getByText("Signed in.", { exact: true }).waitFor({ timeout: 30_000 });
+
+  // What the account has left, once its usage may be read: `agy usage`.
+  await page.getByRole("switch", { name: "Usage access for Antigravity" }).click();
+  await page.goto(`${origin}/usage`);
+  await page.getByText("Limits", { exact: true }).first().click();
+  // The page first asks about the agents that nobody has answered for.
+  const weekly = page.getByText("Weekly", { exact: true }).first();
+  const deny = page.getByRole("button", { name: "Don't allow", exact: true });
+  await weekly.or(deny).first().waitFor({ timeout: 30_000 });
+  if (await deny.isVisible()) await deny.click();
+  await weekly.waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("antigravity-limits");
   await page.goto(origin);
   await settle();
 }

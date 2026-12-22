@@ -57,10 +57,6 @@ it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 58.
   thread compacts as before. See below.
 - Go usage limits were never tried against opencode.ai itself. A redirect is
   not followed. The usage of a Console workspace is OpenCode 2's.
-- The provider list's interval checks everything (`talia-providers`), so it
-  sends the key every time, also of an account without Go. Upstream reads the
-  limits of a ready OpenCode then only where it has windows or the last read
-  failed.
 
 ## Background compaction, what is left
 
