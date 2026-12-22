@@ -12,6 +12,7 @@ mod recreate;
 mod remote;
 mod remove;
 mod submodules;
+mod unsaved;
 
 pub(crate) use remote::{fetch_failure_detail, is_ref_lock_failure, parse_remote_ref};
 
@@ -34,6 +35,7 @@ use talia_prims::js::trim as js_trim;
 pub use base::WorktreeStart;
 pub use remote::{BaseCommit, RemoteBranch};
 pub use remove::RemoveWorktree;
+pub use unsaved::UnsavedWork;
 
 const PROJECT_FILE_NAME: &str = "t3.json";
 const INDEX_REFRESH_TIMEOUT: Duration = Duration::from_secs(5 * 60);

@@ -624,6 +624,84 @@ async function worktree(walk) {
   await remember(walk, "worktree");
 }
 
+const WORKTREE_TOO = /Delete the worktree too\?/;
+
+/** Deletes the open thread from its menu in the list. */
+async function deleteThread(walk) {
+  const { page, settle } = walk;
+  const threads = page.getByRole("navigation", { name: "Threads" });
+  await threads.locator('[aria-current="page"]').first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: /^Delete/ }).click();
+  const dialog = page.getByRole("alertdialog").filter({ hasText: /(conversation|chat) history/ });
+  await dialog.getByRole("button", { name: /^(Confirm|Delete)/ }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await settle();
+}
+
+async function answerWorktreeToo({ page, settle }, button) {
+  const dialog = page.getByRole("alertdialog").filter({ hasText: WORKTREE_TOO });
+  await dialog.getByRole("button", { name: button }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await settle();
+}
+
+/**
+ * The last thread of a worktree is asked whether the worktree goes with it, the
+ * one before it is not. A yes takes it, but not with changes nobody has seen.
+ */
+async function deleteWithWorktree(walk) {
+  const { page, sandbox, settle, shoot, isUpstream } = walk;
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: sandbox.env, encoding: "utf8" }).trim();
+  const question = page.getByRole("alertdialog").filter({ hasText: WORKTREE_TOO });
+  const folder = await inNewWorktree(walk, "Hello from the first of two in a worktree", HELLO);
+  const first = page.url();
+  const branch = git(folder, "branch", "--show-current");
+  await newThread(walk);
+  await LOOKS[walk.look].openBranches(page);
+  await page.getByPlaceholder(/^Search refs/).fill(branch);
+  await settle();
+  await page.getByRole("option", { name: branch }).first().click();
+  await send(page, "PARITY WRITE a file beside the first");
+  await said(page, "Wrote parity.txt.").waitFor();
+  await settle();
+  assert.ok(existsSync(join(folder, "parity.txt")), "both threads work in the worktree");
+  rmSync(join(folder, "parity.txt"));
+
+  await deleteThread(walk);
+  assert.equal(await question.count(), 0, "no question while another thread uses the worktree");
+  assert.ok(existsSync(join(folder, "README.md")), "the worktree is still there");
+
+  await page.goto(first);
+  await said(page, HELLO).waitFor();
+  await settle();
+  // Pushed nowhere: the branch keeps it.
+  git(folder, "commit", "-q", "--allow-empty", "-m", "Only on the branch");
+  const commit = git(folder, "rev-parse", "HEAD");
+  await deleteThread(walk);
+  await question.waitFor();
+  await shoot("delete-the-worktree-too");
+  await answerWorktreeToo(walk, /^(Confirm|Delete)/);
+  await shoot("worktree-deleted");
+  assert.ok(!existsSync(folder), "the worktree is gone");
+  assert.ok(!git(sandbox.project, "worktree", "list").includes(folder), "for git too");
+  assert.equal(git(sandbox.project, "rev-parse", `refs/heads/${branch}`), commit, "the branch and its commit stay");
+
+  const kept = await inNewWorktree(walk, "Hello from a worktree that stays", HELLO);
+  await deleteThread(walk);
+  await answerWorktreeToo(walk, "Cancel");
+  assert.ok(existsSync(join(kept, "README.md")), "a no keeps the worktree");
+
+  const changed = await inNewWorktree(walk, "PARITY WRITE a file nobody has committed", "Wrote parity.txt.");
+  await deleteThread(walk);
+  await answerWorktreeToo(walk, /^(Confirm|Delete)/);
+  // Upstream removes it with the file.
+  if (isUpstream) return;
+  await page.getByText("Failed to delete worktree", { exact: true }).waitFor();
+  await page.getByText(/it has changes that are not committed/).waitFor();
+  await shoot("worktree-kept-with-its-changes");
+  assert.equal(readFileSync(join(changed, "parity.txt"), "utf8"), "parity\n", "the agent's file is still there");
+}
+
 /** What is not committed after a turn, down to the line. */
 async function review(walk) {
   const { page, sandbox, settle, shoot } = walk;
@@ -1539,6 +1617,7 @@ const STEPS = [
   { name: "a setting kept", run: settings, needs: ["add a project"] },
   { name: "undo, with and without files", run: undo, needs: ["add a project"] },
   { name: "a new worktree", run: worktree, needs: ["add a project"] },
+  { name: "a thread deleted with its worktree", run: deleteWithWorktree, needs: ["add a project"] },
   { name: "a terminal", run: terminal, needs: ["add a project"] },
   { name: "a review of the changes", run: review, needs: ["add a project"] },
   { name: "a commit from the git menu", run: commit, needs: ["add a project"] },

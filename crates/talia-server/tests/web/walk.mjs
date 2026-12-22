@@ -297,7 +297,7 @@ try {
     await delay(1_500);
   };
   const walk = {
-    kept: [], real, look: values.look, sandbox, origin, port, token: server.token,
+    kept: [], real, isUpstream, look: values.look, sandbox, origin, port, token: server.token,
     page: await open(), open, calls, settle, shoot: (...args) => shoot(...args), detail, running, commandRuns,
     restart: async () => {
       await server.stop();

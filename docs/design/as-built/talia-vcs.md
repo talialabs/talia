@@ -4,6 +4,7 @@
 
 - `subscribeVcsStatus`, `subscribeVcsBranch`, `vcs.refreshStatus`, `vcs.refreshBranch`; the kernel's `VcsStatusRefresh` for `talia-checkpoints`.
 - `vcs.listRefs`, `switchRef`, `createRef`, `init`, `pull`, `createWorktree`, `removeWorktree`; `workspace.listFolders`.
+- `orchestration.getWorktreeThreadIds` (`places.rs`): the threads of a worktree, archived ones too, so that the app asks "Delete the worktree too?" with the last one.
 - `launches.rs`: the kernel's `WorktreeLaunches` for `talia-launch`: `checkWorktreeBase`, and one attempt per launch (fetch, fallback base, branch, checkout, submodules, taking it back).
 - `setup.rs`: upstream's `WorktreeSetupTracker` behind `subscribeWorktreeSetup`, `worktreeSetup.cancel` and the kernel's `WorkspaceHolds`. A finished setup is kept for 30 s.
 - `scripts/`: upstream's `ProjectSetupScriptRunner`. The project's script (with the project's settings on top) is typed into a terminal of the thread through T33's `ScriptTerminals`, wrapped for bash, zsh, fish, nushell or PowerShell, and its end is read from a marker line with the exit code. A script that is not `async` fails the launch when it fails; an `async` one runs beside the agent. A cancel closes the terminal.
@@ -14,6 +15,17 @@
 ## Proof
 
 `tests/upstream/record.sh` runs upstream's services on generated repositories; 10 cases. Eight more (`launch-*`) record upstream's whole server: a new worktree, failures, cancels, setup scripts, branch names and worktrees that are gone. `talia-server/tests/it/launches.rs` plays them on talia's server and compares answers, setup snapshots, stored events and files.
+
+## Stricter than upstream
+
+`vcs.removeWorktree` is what the app calls after a yes to that question, always with `force`. The question does not say what is lost, so `at_risk.rs` looks first and `force` is never passed on to git, which checks again as it removes. Refused, with the reason in the app's notice, is a worktree
+
+- that the import lists or that is below the other server's home (`ImportedWork::has_folder`), by whatever link it was named;
+- with changed or new files, or a submodule that is checked out. Ignored files do not count and go with it, as upstream;
+- on a detached `HEAD` with commits that no branch, remote branch or tag has. Commits of a branch are no reason, pushed or not: the branch stays;
+- in which a program runs, whoever started it: agents of the other server, the user's shells, dev servers. It is found by its current folder in `/proc` (Linux only) and has ten seconds to end, since the deleted thread's own agent is just being stopped.
+
+The thread is deleted all the same, and the worktree stays for the user to look at.
 
 ## Missing
 
