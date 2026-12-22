@@ -140,6 +140,8 @@ pub struct Session {
     pub running_subprocess: bool,
     pub running_command: Option<String>,
     pub(super) quiet: Option<super::poll::Quiet>,
+    /// Where the history file stands.
+    pub(super) written: Option<crate::history::Cursor>,
     pub runtime_env: BTreeMap<String, String>,
     pub unset_env: BTreeSet<String>,
     pub stop_on_settle: bool,

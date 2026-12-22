@@ -7,13 +7,13 @@ use talia_contracts::{
     OrchestrationV2CreationSource as Source, OrchestrationV2SubagentOrigin as Origin,
     TrimmedNonEmptyString,
 };
-use talia_kernel::RecordFilter;
+use talia_kernel::{AgentCaller, AgentToolFailure, RecordFilter};
 use talia_model::*;
 use talia_prims::js;
 use tokio_util::sync::CancellationToken;
 
 use super::arguments::{DelegateTask, Isolation, Mode};
-use super::{Failure, ToolCaller, is_live, latest_active_run, modes, told};
+use super::{command_id, internal, is_live, latest_active_run, modes, refusal, told};
 use crate::Delegation;
 
 /// Lists show titles on one line (`firstLineTitle`).
@@ -27,9 +27,9 @@ fn first_line(title: &str) -> Option<&str> {
 impl Delegation {
     pub(super) async fn delegate_task(
         &self,
-        caller: &ToolCaller,
+        caller: &AgentCaller,
         arguments: Map<String, Value>,
-    ) -> Result<Value, Failure> {
+    ) -> Result<Value, AgentToolFailure> {
         let input = DelegateTask::read(arguments)?;
         let title = input.title.as_deref().and_then(first_line);
         let title: Option<TrimmedNonEmptyString> = title.and_then(|title| title.try_into().ok());
@@ -41,14 +41,14 @@ impl Delegation {
             let why = format!(
                 "This environment is not linked to {environment}. t3_environment_links lists the linked ones."
             );
-            return Err(Failure::new("invalid_request", why));
+            return Err(refusal("invalid_request", why));
         }
 
         let parent = self.caller_thread(caller).await?;
         let project = &parent.thread.project_id;
         if sent.is_some_and(|target| target.project_id.as_ref().is_some_and(|id| id != project)) {
             let why = "A local task runs in this thread's project. Omit target.projectId, or pass target.environmentId to run it in that environment's project.";
-            return Err(Failure::new("invalid_request", why));
+            return Err(refusal("invalid_request", why));
         }
         let run = match latest_active_run(&parent.runs) {
             Some(run) => Some(run.clone()),
@@ -57,11 +57,11 @@ impl Delegation {
         let run = run.filter(|run| run.provider_instance_id == caller.instance_id);
         let Some((run_id, node_id)) = run.and_then(|run| Some((run.id, run.root_node_id?))) else {
             let why = "Delegated tasks require an active run owned by this MCP provider session.";
-            return Err(Failure::new("parent_not_active", why));
+            return Err(refusal("parent_not_active", why));
         };
 
         let key = self.request_key(input.client_request_id.as_ref().map(ToString::to_string));
-        let command_id = caller.command_id("delegate-task", &key)?;
+        let command_id = command_id(caller, "delegate-task", &key)?;
         let receipt = self.services().sink.get().receipt(&command_id).await;
         let is_retry = receipt.is_ok_and(|receipt| receipt.is_some());
         let target = self
@@ -78,7 +78,7 @@ impl Delegation {
             modes::interaction_mode(parent.thread.interaction_mode, input.interaction_mode()?)?;
         if input.isolation == Some(Isolation::Worktree) && !is_retry {
             let why = "This server cannot prepare a separate checkout yet. Use isolation \"shared\" to work in the parent's folder.";
-            return Err(Failure::new("invalid_request", why));
+            return Err(refusal("invalid_request", why));
         }
         if !is_retry {
             self.require_enabled(project, instance)?;
@@ -95,7 +95,7 @@ impl Delegation {
             parent_node_id: node_id,
             task: task
                 .try_into()
-                .map_err(|error: talia_contracts::BlankStringError| Failure::internal(error))?,
+                .map_err(|error: talia_contracts::BlankStringError| internal(error))?,
             title: title.map(Some),
             model_selection: target.selection,
             runtime_mode,
@@ -119,7 +119,7 @@ impl Delegation {
         let answer = tokio::spawn(async move {
             let done = this.send_whole(command).await.map_err(|error| {
                 let why = told(&error);
-                Failure::internal(format!("Unable to create delegated task: {why}"))
+                internal(format!("Unable to create delegated task: {why}"))
             })?;
             let task = done
                 .events
@@ -132,7 +132,7 @@ impl Delegation {
                 });
             let Some(task_id) = task else {
                 let why = "Delegated task command did not produce a task projection.";
-                return Err(Failure::internal(why));
+                return Err(internal(why));
             };
             let read = match waits {
                 true => {
@@ -144,14 +144,12 @@ impl Delegation {
             };
             read.map(|read| read.answer)
         });
-        answer
-            .await
-            .unwrap_or_else(|error| Err(Failure::internal(error)))
+        answer.await.unwrap_or_else(|error| Err(internal(error)))
     }
 
     /// The run that a background subagent's tasks join: its thread's latest,
     /// which has ended (`backgroundSubagentRun`).
-    async fn background_run(&self, caller: &ToolCaller) -> Result<Option<Run>, Failure> {
+    async fn background_run(&self, caller: &AgentCaller) -> Result<Option<Run>, AgentToolFailure> {
         let Some(shell) = self.shell(&caller.thread_id).await? else {
             return Ok(None);
         };

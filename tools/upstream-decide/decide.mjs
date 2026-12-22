@@ -328,8 +328,9 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
 
   /** The tables a decision may read, those without rows left out. */
   const stateTables = Effect.gen(function* () {
+    const log = testCase.log === true ? ` OR name IN ('${RECEIPTS}', 'orchestration_events')` : "";
     const found = yield* sql.unsafe(`SELECT name FROM sqlite_master WHERE type = 'table'
-      AND (name GLOB 'orchestration_v2_*' AND name NOT LIKE '%_search%' OR name = 'projection_projects') ORDER BY name`);
+      AND (name GLOB 'orchestration_v2_*' AND name NOT LIKE '%_search%' OR name = 'projection_projects'${log}) ORDER BY name`);
     const filled = [];
     for (const { name } of found) {
       if ((yield* sql.unsafe(`SELECT 1 FROM "${name}" LIMIT 1`)).length > 0) filled.push(name);

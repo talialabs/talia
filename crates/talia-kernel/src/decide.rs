@@ -21,6 +21,18 @@ use crate::tables::CommandTable;
 #[async_trait]
 pub trait CommandHandler: Send + Sync {
     async fn decide(&self, cx: &mut Decide<'_>, command: &Command) -> Result<(), DispatchError>;
+
+    /// Called before the engine takes the locks of a command a caller sent, for
+    /// what must wait for work that needs those locks itself. Not called for
+    /// nested commands or under a lock the caller holds. A refusal here is not
+    /// recorded.
+    async fn before_locks(
+        &self,
+        _reads: &dyn Reads,
+        _command: &Command,
+    ) -> Result<(), DispatchError> {
+        Ok(())
+    }
 }
 
 /// The outcome of a decision (upstream's `events` and `effects` refs).

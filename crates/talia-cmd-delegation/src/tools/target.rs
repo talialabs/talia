@@ -6,13 +6,14 @@ use talia_contracts::{
     ProviderOptionDescriptor as Descriptor, ProviderOptionSelection as Selection,
     ProviderOptionSelections, TrimmedNonEmptyString,
 };
+use talia_kernel::AgentToolFailure;
 use talia_kernel::ProviderSnapshot as Provider;
 use talia_model::*;
 use talia_rules as rules;
 
-use super::Failure;
 use super::arguments::Target;
-use super::{modes, provider};
+
+use super::{missing, modes, provider, refusal};
 use crate::Delegation;
 
 pub(super) struct Resolved {
@@ -32,8 +33,8 @@ struct Asked<'a> {
     settings: Option<&'a ServerSettings>,
 }
 
-fn unavailable(why: String) -> Failure {
-    Failure::new("provider_unavailable", why)
+fn unavailable(why: String) -> AgentToolFailure {
+    refusal("provider_unavailable", why)
 }
 
 fn known(options: Vec<Selection>, descriptors: Option<&[Descriptor]>) -> Vec<Selection> {
@@ -63,7 +64,7 @@ impl Asked<'_> {
 
     /// The instance asked for, the first that works for the driver asked for, or
     /// the parent's.
-    fn instance(&self, providers: &[Provider]) -> Result<ProviderInstanceId, Failure> {
+    fn instance(&self, providers: &[Provider]) -> Result<ProviderInstanceId, AgentToolFailure> {
         let inherited = &self.parent.model_selection.instance_id;
         if let Some(instance) = &self.target.provider_instance_id {
             return Ok(instance.clone());
@@ -98,7 +99,7 @@ impl Asked<'_> {
             })
     }
 
-    fn resolve(&self, providers: &[Provider]) -> Result<Resolved, Failure> {
+    fn resolve(&self, providers: &[Provider]) -> Result<Resolved, AgentToolFailure> {
         let instance = self.instance(providers)?;
         let Some(found) = providers.iter().find(|p| p.instance_id == instance) else {
             let why = format!("Provider instance {instance} is not registered.");
@@ -111,7 +112,7 @@ impl Asked<'_> {
                 "Provider instance {instance} uses driver {}, not {driver}.",
                 found.driver
             );
-            return Err(Failure::new("invalid_request", why));
+            return Err(refusal("invalid_request", why));
         }
         let constraints = provider::constraints(found, self.capable.contains(&instance));
         if !constraints.is_empty() {
@@ -137,7 +138,7 @@ impl Asked<'_> {
         };
         let Some(model) = model else {
             let why = format!("Provider {instance} has no model available for inheritance.");
-            return Err(Failure::new("model_unavailable", why));
+            return Err(refusal("model_unavailable", why));
         };
         let switched = match requested {
             None => None,
@@ -219,10 +220,10 @@ impl Delegation {
         parent: &Thread,
         target: Option<Target>,
         is_retry: bool,
-    ) -> Result<Resolved, Failure> {
+    ) -> Result<Resolved, AgentToolFailure> {
         let services = self.services();
-        let adapters = services.adapters.get().ok_or_else(Failure::unavailable)?;
-        let providers = services.providers.get().ok_or_else(Failure::unavailable)?;
+        let adapters = services.adapters.get().ok_or_else(missing)?;
+        let providers = services.providers.get().ok_or_else(missing)?;
         let settings = services.settings.get().map(|settings| settings.current());
         let target = target.unwrap_or_default();
         let asked = Asked {
@@ -255,7 +256,7 @@ impl Delegation {
         &self,
         project: &ProjectId,
         instance: &ProviderInstanceId,
-    ) -> Result<(), Failure> {
+    ) -> Result<(), AgentToolFailure> {
         let settings = self.services().settings.get();
         let Some(settings) = settings.map(|settings| settings.current()) else {
             return Ok(());
@@ -265,6 +266,6 @@ impl Delegation {
             return Ok(());
         }
         let why = format!("Provider instance \"{instance}\" is disabled for project {project}.");
-        Err(Failure::new("invalid_request", why))
+        Err(refusal("invalid_request", why))
     }
 }

@@ -28,6 +28,11 @@ Services are all `wants`. Without `AdapterCatalog` or `PolicyResolver` every mes
 `Sessions` answers whether a session still has background work, `QueueControl::start_after_rewind`
 which queued run goes first, `WorkspaceHolds` whether a worktree is still being set up.
 
+A message to a thread whose worktree is being made waits for it before the thread's lock is taken
+(`CommandHandler::before_locks`), and is refused when a launch without a message could not make it
+(`src/worktree.rs`). Such a refusal is not recorded, as upstream. The failure is only in memory, so
+after a restart the message is not refused; upstream's is too.
+
 While a turn runs, the message joins it (`deliveryIntent: "auto"`, what the web UI sends, or
 `steer_active`): message and card, then the effect `provider-turn.steer`. An agent that reports what
 it took gets a pending card. Instead of joining, the message waits in the queue for a compaction or a

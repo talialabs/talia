@@ -18,8 +18,8 @@ use talia_kernel::{
     Reads, SettingsReader, cause,
 };
 use talia_model::{
-    ClientCommand, Command, CommandId, EventBody, ProviderInstanceId, RecordField,
-    RunStatus, ThreadId, ThreadRecords, TurnItem,
+    ClientCommand, Command, CommandId, EventBody, ProviderInstanceId, RecordField, RunStatus,
+    ThreadId, ThreadRecords, TurnItem,
 };
 
 use crate::claims;
@@ -87,9 +87,7 @@ impl CommandIntake for Intake {
                 self.answer(*answer).await
             }
             ClientCommand::MessageDispatch(_) => self.claiming(command).await,
-            ClientCommand::QueuedRunEdit(ref edit)
-                if matches!(edit.attachments, Some(Some(_))) =>
-            {
+            ClientCommand::QueuedRunEdit(ref edit) if matches!(edit.attachments, Some(Some(_))) => {
                 self.edit(command).await
             }
             command => self.send(command).await,
@@ -186,8 +184,7 @@ impl Intake {
             };
             if !tokio::fs::try_exists(&path).await.unwrap_or(false) {
                 let name = attachment["name"].as_str().unwrap_or_default();
-                let message =
-                    format!("Attachment '{name}' cannot be sent: attachment not found.");
+                let message = format!("Attachment '{name}' cannot be sent: attachment not found.");
                 return Err(refused(message, None));
             }
         }
@@ -196,7 +193,10 @@ impl Intake {
 
     /// An answer's files are claimed question by question. Unless the answer
     /// goes out as a message, their paths are written into it.
-    async fn answer(&self, mut command: RuntimeRequestRespond) -> Result<Dispatched, DispatchError> {
+    async fn answer(
+        &self,
+        mut command: RuntimeRequestRespond,
+    ) -> Result<Dispatched, DispatchError> {
         let mut paths = Vec::new();
         if let Err(error) = self.prepare_answer(&mut command, &mut paths).await {
             claims::release(&paths).await;
@@ -279,7 +279,10 @@ impl Intake {
             .records(&command.thread_id, &[RecordField::RuntimeRequests], filter)
             .await
             .map_err(|error| {
-                refused("Failed to read the question.".to_owned(), Some(cause(error)))
+                refused(
+                    "Failed to read the question.".to_owned(),
+                    Some(cause(error)),
+                )
             })?;
         let by_message = records
             .runtime_requests
@@ -323,7 +326,8 @@ impl Intake {
         thread_id: &ThreadId,
         guest: &GuestMessageId,
     ) -> Result<Vec<Value>, DispatchError> {
-        let failed = |why: Cause| refused("Failed to read the guest message.".to_owned(), Some(why));
+        let failed =
+            |why: Cause| refused("Failed to read the guest message.".to_owned(), Some(why));
         let records = self
             .records(thread_id, &[], Default::default())
             .await
@@ -334,26 +338,23 @@ impl Intake {
                 cause: None,
             })));
         }
-        let message = records
-            .thread
-            .guest_share
-            .flatten()
-            .and_then(|share| {
-                share.messages.into_iter().find(|message| {
-                    message.id == *guest && message.status == ThreadGuestMessageStatus::Pending
-                })
-            });
+        let message = records.thread.guest_share.flatten().and_then(|share| {
+            share.messages.into_iter().find(|message| {
+                message.id == *guest && message.status == ThreadGuestMessageStatus::Pending
+            })
+        });
         let files = message.and_then(|message| message.attachments.flatten());
-        Ok(files.into_iter().flatten().map(|file| json!(file)).collect())
+        Ok(files
+            .into_iter()
+            .flatten()
+            .map(|file| json!(file))
+            .collect())
     }
 
     /// `withQueuedAttachmentsOnSignOutText`: an edit that says `/logout` and
     /// leaves the files as they are signs the provider out only when the queued
     /// message has none, which needs `providers:manage`.
-    async fn keep_queued_attachments(
-        &self,
-        edit: &mut QueuedRunEdit,
-    ) -> Result<(), DispatchError> {
+    async fn keep_queued_attachments(&self, edit: &mut QueuedRunEdit) -> Result<(), DispatchError> {
         if edit.attachments.is_some()
             || !talia_rules::is_provider_sign_out_prompt(&edit.text, &[])
             // A retry replays its receipt, also after the run left the queue.
@@ -463,7 +464,9 @@ impl Intake {
             &settings.current(),
             Some(project_id.as_str()),
             instance.as_str(),
-        ) || self.handled(Command::from(command.clone()).command_id()).await
+        ) || self
+            .handled(Command::from(command.clone()).command_id())
+            .await
         {
             return Ok(());
         }

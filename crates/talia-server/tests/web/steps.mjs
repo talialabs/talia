@@ -12,6 +12,40 @@ const HELLO = "This is the second paragraph.";
 /** What is in the conversation; the last one, as the message before may say the same. */
 const said = (page, text) => page.getByRole("region", { name: "Conversation" }).getByText(text).last();
 
+/**
+ * Controls that a redesigned app has in another place or under another name
+ * (`--look`). A step asks for what it wants done, the look knows where.
+ */
+const LOOKS = {
+  upstream: {
+    openThreads: (page) => page.getByRole("button", { name: "Toggle main sidebar" }).click(),
+    closePanel: (page) => page.getByRole("button", { name: "Toggle right panel" }).click(),
+  },
+  redesign: {
+    /** The panel is a pane with tabs and goes with the last of them. */
+    openThreads: (page) => page.getByRole("button", { name: "Toggle main sidebar" }).click(),
+    closePanel: async (page) => {
+      const panel = page.getByRole("region", { name: "Workspace panel" });
+      while ((await panel.count()) > 0) {
+        const tabs = panel.getByRole("button", { name: /^Close / });
+        const before = await tabs.count();
+        await tabs.first().click();
+        await waitUntil(async () => (await tabs.count()) < before, "the tab is closed");
+      }
+    },
+  },
+};
+
+export const looks = Object.keys(LOOKS);
+
+async function waitUntil(done, what) {
+  const until = Date.now() + 10_000;
+  while (!(await done())) {
+    if (Date.now() > until) throw new Error(`not in time: ${what}`);
+    await delay(100);
+  }
+}
+
 const composer = (page) => page.getByRole("textbox", { name: /^Message/ });
 
 async function send(page, text) {
@@ -280,7 +314,7 @@ async function changes(walk) {
   await file.click();
   await panel.getByText(/^\s*parity\s*$/).first().waitFor();
   await shoot("changed-file");
-  await page.getByRole("button", { name: "Toggle right panel" }).click();
+  await LOOKS[walk.look].closePanel(page);
 }
 
 async function openSettings({ page }, name) {
@@ -500,28 +534,6 @@ async function worktree(walk) {
   await remember(walk, "worktree");
 }
 
-/** A terminal in the thread's folder runs a command. */
-async function terminal(walk) {
-  const { page, sandbox, settle, shoot } = walk;
-  await newThread(walk);
-  await send(page, "Hello before the terminal");
-  await said(page, HELLO).waitFor();
-  await page.getByRole("button", { name: "Toggle terminal drawer" }).click();
-  const drawer = page.getByRole("region", { name: "Terminal" });
-  await drawer.getByText(/[$#]\s*$/).first().waitFor();
-  await settle(800);
-  // The shell has to work out both, so that its echo of the keys is no answer.
-  await page.keyboard.type("echo talia-$((40+2)); pwd > where.txt\n");
-  await drawer.getByText(/talia-42/).first().waitFor();
-  await settle(800);
-  await shoot("terminal");
-  const where = join(sandbox.project, "where.txt");
-  assert.equal(readFileSync(where, "utf8").trim(), sandbox.project, "the shell is in the project's folder");
-  rmSync(where);
-  await page.getByRole("button", { name: "Toggle terminal drawer" }).click();
-  await remember(walk, "terminal");
-}
-
 /** What is not committed after a turn, down to the line. */
 async function review(walk) {
   const { page, sandbox, settle, shoot } = walk;
@@ -558,15 +570,92 @@ async function restartAgain(walk) {
   }
 }
 
+/** A shell in a thread's drawer: typing, a running command, resizing, a reload, closing. */
+async function terminal(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "A thread for a terminal");
+  await said(page, HELLO).waitFor();
+  await page.getByRole("button", { name: "Toggle terminal drawer" }).click();
+  const input = page.getByRole("textbox", { name: "Terminal input" });
+  // The canvas draws the screen; this element holds its text.
+  const screen = page.locator("pre.sr-only");
+  const shows = (text) => screen.filter({ hasText: text }).first().waitFor({ state: "attached" });
+  const type = async (line) => {
+    // The canvas over the input takes the clicks of a mouse.
+    await input.focus();
+    await page.keyboard.type(line);
+    await page.keyboard.press("Enter");
+  };
+  const columns = async (mark) => {
+    const answer = new RegExp(`${mark}=\\d+ (\\d+)`);
+    await type(`echo ${mark}=$(stty size)`);
+    await shows(answer);
+    return Number(answer.exec(await screen.filter({ hasText: answer }).first().textContent())[1]);
+  };
+  await input.waitFor();
+  // The shell's prompt.
+  await shows(/\$\s*$/);
+  await shoot("terminal");
+  await type("echo talia-$((40+2))");
+  await shows("talia-42");
+  const wide = await columns("wide");
+
+  const busy = page.getByLabel(/terminal process(es)? running/).first();
+  await type("sleep 30");
+  await busy.waitFor();
+  await shoot("terminal-busy");
+  await input.focus();
+  await page.keyboard.press("Control+c");
+  await busy.waitFor({ state: "hidden" });
+
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 1000, height: size.height });
+  await settle(1_000);
+  const narrow = await columns("narrow");
+  assert.ok(narrow < wide, `the shell sees the new width: ${wide} then ${narrow}`);
+  await page.setViewportSize(size);
+
+  await page.reload();
+  await shows("talia-42");
+  await settle();
+  await shoot("terminal-after-reload");
+  await page.getByRole("button", { name: /^Close Terminal/i }).first().click();
+  await input.waitFor({ state: "detached" });
+  const calls = walk.calls.lines().filter((line) => /terminal/i.test(line) && /^(FAILS|missing)/.test(line));
+  assert.deepEqual(calls, [], "every terminal call is answered");
+  await remember(walk, "terminal");
+}
+
+/** What a phone shows one after the other: a changed file, the threads, the settings. */
+async function smallWindow(walk) {
+  const { page, settle, shoot } = walk;
+  await page.getByRole("button", { name: /^Worked for/ }).first().click();
+  await page.getByRole("button", { name: "Changed 1 file" }).first().click();
+  await settle(800);
+  await shoot("small-turn");
+  await page.getByRole("button", { name: "Open diff" }).first().click();
+  await settle();
+  await shoot("small-panel");
+  await LOOKS[walk.look].closePanel(page);
+  await LOOKS[walk.look].openThreads(page);
+  await settle(800);
+  await shoot("small-threads");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await settle();
+  await shoot("small-settings");
+}
+
 /**
  * `needs`: the steps before it that it cannot work without. `real`: whether the
- * real agent takes it too, or only that one.
+ * real agent takes it too, or only that one. `small`: the same for a window as
+ * narrow as a phone's, where the list of threads is not beside the conversation.
  */
 const STEPS = [
-  { name: "sign in", run: signIn, real: true },
-  { name: "add a project", run: addProject, needs: ["sign in"], real: true },
-  { name: "a tool, a stop and an answer", run: converse, needs: ["add a project"], real: true },
-  { name: "the same after a restart", run: restart, needs: ["a tool, a stop and an answer"], real: true },
+  { name: "sign in", run: signIn, real: true, small: true },
+  { name: "add a project", run: addProject, needs: ["sign in"], real: true, small: true },
+  { name: "a tool, a stop and an answer", run: converse, needs: ["add a project"], real: true, small: true },
+  { name: "the same after a restart", run: restart, needs: ["a tool, a stop and an answer"], real: true, small: true },
   { name: "the agent resumes", run: resume, needs: ["the same after a restart"], real: "only" },
   { name: "a long thread", run: longThread, needs: ["a tool, a stop and an answer"] },
   { name: "a permission question", run: permission, needs: ["add a project"] },
@@ -576,6 +665,7 @@ const STEPS = [
   { name: "two threads at once", run: twoThreads, needs: ["add a project"] },
   { name: "a message into a running turn", run: steer, needs: ["add a project"] },
   { name: "a queued message", run: queue, needs: ["add a project"] },
+  { name: "a small window", run: smallWindow, needs: ["a tool, a stop and an answer"], small: "only" },
   { name: "a setting kept", run: settings, needs: ["add a project"] },
   { name: "undo, with and without files", run: undo, needs: ["add a project"] },
   { name: "a new worktree", run: worktree, needs: ["add a project"] },
@@ -585,8 +675,10 @@ const STEPS = [
 ];
 
 /** The steps to take: all, or those whose name has one of the words and what they need. */
-export function stepsFor({ real, only }) {
-  const possible = STEPS.filter((step) => (real ? step.real : step.real !== "only"));
+export function stepsFor({ real, small, only }) {
+  const possible = STEPS.filter((step) => (real ? step.real : step.real !== "only")).filter((step) =>
+    small ? step.small : step.small !== "only",
+  );
   if (!only) return possible;
   const wanted = new Set();
   const want = (step) => {

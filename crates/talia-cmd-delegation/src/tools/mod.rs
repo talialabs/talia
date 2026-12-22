@@ -2,8 +2,12 @@
 //! `task_cancel` (`mcp/OrchestratorMcpService.ts`). They answer and refuse in
 //! upstream's words and know nothing of the protocol that carries the call.
 
+use async_trait::async_trait;
 use serde_json::{Map, Value};
-use talia_kernel::{DispatchError, DispatchOptions, Dispatched, RecordFilter};
+use talia_kernel::{
+    AgentCaller, AgentToolFailure, DelegatedTasks, DispatchError, DispatchOptions, Dispatched,
+    RecordFilter,
+};
 use talia_model::*;
 use talia_prims::ids;
 use talia_rules as rules;
@@ -18,54 +22,37 @@ mod provider;
 mod status;
 mod target;
 
-/// The tools [`Delegation::call_tool`] has.
-pub const TOOLS: [&str; 3] = ["delegate_task", "task_status", "task_cancel"];
-
-/// The agent that calls a tool (`McpInvocationScope`).
-#[derive(Clone, Debug)]
-pub struct ToolCaller {
-    pub thread_id: ThreadId,
-    pub instance_id: ProviderInstanceId,
-    /// Two sessions may use the same request id for different calls. This tells
-    /// them apart (`requestNamespace`).
-    pub namespace: String,
-    /// Its credential allows orchestration.
-    pub may_orchestrate: bool,
-    /// The environment this server is.
-    pub environment_id: String,
+/// The command a call dispatches, the same when the call is repeated with its
+/// request id (`stableCommandId`).
+fn command_id(
+    caller: &AgentCaller,
+    operation: &str,
+    request_key: &str,
+) -> Result<CommandId, AgentToolFailure> {
+    let parts = [&caller.request_namespace, operation, request_key];
+    CommandId::new(ids::join("command:mcp", &parts)).map_err(internal)
 }
 
-impl ToolCaller {
-    /// The command a call dispatches, the same when the call is repeated with
-    /// its request id (`stableCommandId`).
-    fn command_id(&self, operation: &str, request_key: &str) -> Result<CommandId, Failure> {
-        let id = ids::join("command:mcp", &[&self.namespace, operation, request_key]);
-        CommandId::new(id).map_err(Failure::internal)
-    }
+fn refusal(code: &'static str, message: impl Into<String>) -> AgentToolFailure {
+    let message = message.into();
+    AgentToolFailure { code, message }
 }
 
-/// What an agent is told instead of a result (`OrchestratorMcpFailure`).
-#[derive(Clone, Debug, PartialEq, thiserror::Error)]
-#[error("{message}")]
-pub struct Failure {
-    pub code: &'static str,
-    pub message: String,
+fn internal(error: impl std::fmt::Display) -> AgentToolFailure {
+    refusal("orchestration_error", error.to_string())
 }
 
-impl Failure {
-    fn new(code: &'static str, message: impl Into<String>) -> Self {
-        let message = message.into();
-        Self { code, message }
-    }
+/// The operation needs something this server should have and has not.
+fn missing() -> AgentToolFailure {
+    internal("The operation could not be completed.")
+}
 
-    fn internal(error: impl std::fmt::Display) -> Self {
-        Self::new("orchestration_error", error.to_string())
+fn may_orchestrate(caller: &AgentCaller) -> Result<(), AgentToolFailure> {
+    if caller.may_orchestrate {
+        return Ok(());
     }
-
-    /// The operation is missing something this server should have.
-    fn unavailable() -> Self {
-        Self::internal("The operation could not be completed.")
-    }
+    let why = "This MCP credential does not grant orchestration capabilities.";
+    Err(refusal("capability_denied", why))
 }
 
 /// What to tell of an error: the most specific sentence of it and its causes
@@ -100,53 +87,49 @@ fn is_live(shell: &ThreadShell, instance: &ProviderInstanceId) -> bool {
             ))
 }
 
-impl Delegation {
-    /// Runs one of [`TOOLS`]. `arguments` fit the tool's input schema.
-    pub async fn call_tool(
+#[async_trait]
+impl DelegatedTasks for Delegation {
+    async fn delegate(
         &self,
-        caller: &ToolCaller,
-        name: &str,
+        caller: &AgentCaller,
         arguments: Map<String, Value>,
-    ) -> Result<Value, Failure> {
-        let shell = self.shell(&caller.thread_id).await?;
-        let Some(shell) = shell else {
-            let why = "The calling thread was not found.";
-            return Err(Failure::new("thread_not_found", why));
-        };
-        if !is_live(&shell, &caller.instance_id) {
-            let why = "The calling provider no longer owns an active thread run.";
-            return Err(Failure::new("parent_not_active", why));
-        }
-        if !caller.may_orchestrate {
-            let why = "This MCP credential does not grant orchestration capabilities.";
-            return Err(Failure::new("capability_denied", why));
-        }
-        match name {
-            "delegate_task" => self.delegate_task(caller, arguments).await,
-            "task_status" => {
-                let task_id = arguments::task_id(&arguments)?;
-                let read = self.read_task(caller, &task_id, false, true).await?;
-                Ok(read.answer)
-            }
-            "task_cancel" => {
-                // Half a cancel would leave work running that nobody asks about.
-                let (this, caller) = (self.clone(), caller.clone());
-                let done = tokio::spawn(async move { this.cancel_tool(&caller, arguments).await });
-                done.await
-                    .unwrap_or_else(|error| Err(Failure::internal(error)))
-            }
-            _ => Err(Failure::internal(format!("There is no tool {name}."))),
-        }
+    ) -> Result<Value, AgentToolFailure> {
+        may_orchestrate(caller)?;
+        self.delegate_task(caller, arguments).await
     }
 
+    async fn status(
+        &self,
+        caller: &AgentCaller,
+        task_id: &NodeId,
+    ) -> Result<Value, AgentToolFailure> {
+        may_orchestrate(caller)?;
+        let read = self.read_task(caller, task_id, false, true).await?;
+        Ok(read.answer)
+    }
+
+    async fn cancel(
+        &self,
+        caller: &AgentCaller,
+        arguments: Map<String, Value>,
+    ) -> Result<Value, AgentToolFailure> {
+        may_orchestrate(caller)?;
+        // Half a cancel would leave work running that nobody asks about.
+        let (this, caller) = (self.clone(), caller.clone());
+        let done = tokio::spawn(async move { this.cancel_tool(&caller, arguments).await });
+        done.await.unwrap_or_else(|error| Err(internal(error)))
+    }
+}
+
+impl Delegation {
     /// `None` when there is no such thread, or it is deleted.
-    async fn shell(&self, thread_id: &ThreadId) -> Result<Option<ThreadShell>, Failure> {
+    async fn shell(&self, thread_id: &ThreadId) -> Result<Option<ThreadShell>, AgentToolFailure> {
         let shells = self.services().shells.get();
-        let shells = shells.ok_or_else(Failure::unavailable)?;
+        let shells = shells.ok_or_else(missing)?;
         let found = shells.thread_shells(std::slice::from_ref(thread_id)).await;
         let found = found.map_err(|error| {
             tracing::warn!(%thread_id, %error, "could not read the thread of a tool's caller");
-            Failure::unavailable()
+            missing()
         })?;
         Ok(found.into_iter().next())
     }
@@ -156,16 +139,14 @@ impl Delegation {
         thread_id: &ThreadId,
         fields: &[RecordField],
         filter: RecordFilter,
-    ) -> Result<ThreadRecords, Failure> {
+    ) -> Result<ThreadRecords, AgentToolFailure> {
         let records = self.records().of(thread_id, fields, filter).await;
-        records.map_err(|error| {
-            Failure::internal(format!("Unable to read thread {thread_id}: {error}"))
-        })
+        records.map_err(|error| internal(format!("Unable to read thread {thread_id}: {error}")))
     }
 
     /// The caller's thread with only its active runs: long threads hold
     /// thousands (`loadCallerRecords`).
-    async fn caller_thread(&self, caller: &ToolCaller) -> Result<ThreadRecords, Failure> {
+    async fn caller_thread(&self, caller: &AgentCaller) -> Result<ThreadRecords, AgentToolFailure> {
         let filter = RecordFilter {
             run_statuses: Some(vec![
                 RunStatus::Preparing,

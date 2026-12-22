@@ -1,5 +1,5 @@
-// Writes trees/find.json and trees/recent.json, the folders searched and
-// listed. Deterministic: run it again after changing it.
+// Writes the trees of the folders searched and listed. Deterministic: run it
+// again after changing it.
 //
 //   find    a repository with every kind of thing the search treats apart,
 //           and a plain folder. All its files are clean and in one commit too
@@ -8,11 +8,14 @@
 //   ranked  the same without what only makes upstream's engine see more.
 //   recent  a small repository where it does: changed, new and recently
 //           committed files.
+//   grep    what the content search reads.
 import { writeFileSync } from "node:fs";
 
 const OLD = 1_600_000_000;
 const entries = [];
-const file = (path, text = `${path}\n`) => entries.push({ path, text, mtime: OLD });
+const file = (path, text = `${path}\n`, more = {}) =>
+  entries.push({ path, text, ...more, mtime: OLD });
+const bytes = (path, base64) => entries.push({ path, base64, mtime: OLD });
 const dir = (path) => entries.push({ path, dir: true });
 const link = (path, target) => entries.push({ path, link: target });
 const git = (path, ...args) => entries.push({ path, git: args });
@@ -184,3 +187,107 @@ const recent = () => {
 
 recent();
 write("recent");
+
+// The content search: a repository with lines that are hard to range, and a
+// plain folder. All files have the same age and are clean or plainly new, so
+// the order is the path's.
+const grep = () => {
+  const text = (path, ...lines) => file(path, `${lines.join("\n")}\n`);
+  text(
+    "grep/src/words.ts",
+    "const foo = 1;",
+    "const Foo = 2;",
+    "const FOO_BAR = foo_bar + foo-bar;",
+    "foobar barfoo foo.bar foo(bar)",
+    "éfoo fooé αfoo fooß 中foo foo中 🎉foo🎉",
+    "\tfoo \t",
+    "   foo   foo   ",
+    "x = a.b + a_b + axb;",
+    "list[0] = $x + \\d + (y) * z?;",
+    "return foo",
+    "foo",
+    "",
+    "  if (foo) { bar(); }",
+  );
+  text(
+    "grep/src/unicode.ts",
+    "const café = 'CAFÉ Café';",
+    "const naive = 'naïve NAÏVE';",
+    "ΣΊΓΜΑ σίγμα Σίγμας",
+    "İstanbul istanbul ISTANBUL ıstanbul",
+    "straße STRASSE STRAẞE",
+    "Ǆ ǅ ǆ",
+    "Kelvin K k",
+    "e\u0301 é",
+  );
+  file("grep/src/crlf.ts", "const foo = 1;\r\nfoo\r\nbar foo\r\n\r\nfoo\r\r\nlast foo");
+  text("grep/src/lookahead.ts", "price: 100USD", "price: 200EUR", "foobar foobaz");
+  text("grep/docs/notes.md", "# Foo", "The foo of bar.", "needle in docs", "*.ts needle", "src/ needle", "!test needle");
+  text("grep/src/needle.test.ts", "needle in a test");
+  text("grep/src/needle.ts", "needle in source", "another needle, and a Needle");
+
+  // Lines longer than the preview.
+  const pad = (count, unit = "x") => unit.repeat(count);
+  text(
+    "grep/long/lines.txt",
+    `${pad(600)} needle past the preview`,
+    `needle then ${pad(600)} needle`,
+    `${pad(508, "a ")}${pad(0)}needle`,
+    `${pad(253, "a ")}needle straddles`,
+    `${pad(505)} needle`,
+    `${pad(506)}needle`,
+    `${pad(505)} needle${pad(10)}`,
+    `${pad(505)} needleé`,
+    `${pad(170, "中")} needle`,
+    `${pad(128, "🎉")}needle`,
+  );
+  text(
+    "grep/long/words.txt",
+    `${pad(506)} wordwordword`,
+    `${pad(508)} word`,
+    `${pad(507)} wordé`,
+    `${pad(508)} worded`,
+    `${pad(600)} word at the end`,
+    `${pad(600)} sword`,
+    `word ${pad(600)}`,
+  );
+  // More matches in one file than are kept.
+  file("grep/many/lines.txt", "", { repeat: "capped line\n", times: 130 });
+  file("grep/many/accented.txt", "", { repeat: "écapped capped\n", times: 120, suffix: "capped\n" });
+  file("grep/many/rejected.txt", "", { repeat: "écapped\n", times: 120, suffix: "capped\n" });
+  for (let index = 0; index < 30; index++) {
+    text(`grep/spread/file-${String(index).padStart(2, "0")}.txt`, `spread ${index}`, "spread again");
+  }
+
+  // Not UTF-8: "café needle é needle" in Latin-1, then a NUL far enough in
+  // to be text to neither.
+  bytes("grep/odd/latin1.txt", "Y2Fm6SBuZWVkbGUg6SBuZWVkbGUKb2sgbmVlZGxlCg==");
+  bytes("grep/odd/binary.bin", "bmVlZGxlAG5lZWRsZQo=");
+  file("grep/odd/huge.txt", "needle\n", { repeat: `${pad(1023)}\n`, times: 10_300 });
+  text("grep/odd/name with space.txt", "needle");
+  text("grep/odd/naïve-name.txt", "needle");
+  text("grep/odd/colon:and\ttab.txt", "needle");
+
+  text("grep/.gitignore", "ignored/", "*.log");
+  text("grep/.ignore", "hidden/", "!kept.log");
+  text("grep/ignored/secret.txt", "needle ignored");
+  text("grep/hidden/from-search.txt", "needle hidden");
+  text("grep/app.log", "needle log");
+  text("grep/kept.log", "needle kept", "foo kept");
+  link("grep/link-to-src", "src");
+  link("grep/needle-link.ts", "src/needle.ts");
+
+  git("grep", "init", "-q", "-b", "main");
+  git("grep", "add", "-A");
+  git("grep", "commit", "-qm", "all");
+  text("grep/new/untracked.txt", "needle untracked", "foo untracked");
+
+  text("words/one.txt", "needle foo", "Foo FOO", "éfoo foo");
+  text("words/two/three.md", "needle", "café CAFÉ", "a.b axb");
+
+  touch("grep");
+  touch("words");
+};
+
+grep();
+write("grep");

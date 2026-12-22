@@ -65,6 +65,7 @@ const ServerSecretStore = await upstreamModule("src/auth/ServerSecretStore.ts");
 const AuthHttp = await upstreamModule("src/auth/http.ts");
 const ManagedPolicy = await upstreamModule("src/policy/ManagedPolicy.ts");
 const Paging = await upstreamModule("src/orchestration-v2/threadHistoryPaging.ts");
+const Transcript = await upstreamModule("node_modules/@t3tools/shared/src/threadTranscript.ts");
 
 // A key for these recordings only.
 const SIGNING_KEY = "talia-thread-stream recordings";
@@ -131,6 +132,30 @@ const threadService = Layer.effect(
       Effect.mapError((cause) => ({ _tag: "OrchestratorProjectionError", threadId, cause }));
     return {
       getThreadSnapshot: (threadId) => projections.getThreadSnapshot(threadId).pipe(wrap(threadId)),
+      // `ThreadManagementService.getThreadTranscript`, without V1 transcripts and
+      // live command output.
+      getThreadTranscript: (threadId) =>
+        Effect.gen(function* () {
+          const limit = contracts.PROVIDER_SEND_TURN_MAX_FILE_BYTES;
+          const tooLarge = new Threads.ThreadTranscriptTooLargeError({ threadId });
+          if ((yield* projections.getTranscriptByteFloor(threadId, limit).pipe(wrap(threadId))) > limit) {
+            return yield* tooLarge;
+          }
+          const { projection } = yield* projections.getThreadSnapshot(threadId).pipe(wrap(threadId));
+          const transcript = {
+            threadId: projection.thread.id,
+            title: projection.thread.title,
+            updatedAt: projection.updatedAt,
+            items: projection.visibleTurnItems,
+          };
+          const environment = yield* ServerEnvironment.ServerEnvironmentIdentity;
+          let size = Buffer.byteLength(
+            Transcript.threadTranscriptHeader(yield* environment.getEnvironmentId, transcript),
+          );
+          for (const row of transcript.items) size += Paging.projectedRowEncodedBytes(row) + 1;
+          if (size > limit) return yield* tooLarge;
+          return transcript;
+        }),
       getThreadSnapshotWindow: (threadId, options) =>
         projections.getThreadSnapshotWindow(threadId, options).pipe(wrap(threadId)),
       // `ThreadManagementService.getThreadHistoryPage`, without V1 transcripts.
@@ -317,7 +342,19 @@ const dump = (sql) =>
 
 // The bodies of the byte budget are runs of this letter, written as their
 // length so that the recordings stay small.
-const condense = (text) => text.replace(/Z{100,}/g, (run) => `~Z${run.length}~`);
+// Not a regular expression: V8's overflows its stack on tens of megabytes.
+const LONG_RUN = "Z".repeat(100);
+function condense(text) {
+  let written = "";
+  let from = 0;
+  for (let at = text.indexOf(LONG_RUN); at !== -1; at = text.indexOf(LONG_RUN, from)) {
+    let end = at + LONG_RUN.length;
+    while (text.charCodeAt(end) === 90) end += 1;
+    written += `${text.slice(from, at)}~Z${end - at}~`;
+    from = end;
+  }
+  return written + text.slice(from);
+}
 const condenseRows = (rows) =>
   Object.fromEntries(
     Object.entries(rows).map(([name, table]) => [
@@ -409,6 +446,7 @@ const WEB_DEFERRED = `${WEB}&deferWork=1&deferTurns=1`;
 /** Both snapshot routes, in the forms a client asks for. */
 async function snapshots(get, label, threadId) {
   await get(`${label} full`, route(threadId));
+  await get(`${label} transcript`, route(threadId, "/transcript"));
   await get(`${label} bounded`, route(threadId, "/bounded"));
   await get(`${label} web`, route(threadId, `/bounded?${WEB}`));
   await get(`${label} web gap`, route(threadId, `/bounded?${WEB}&historyGap=1`));
@@ -485,6 +523,7 @@ await world(
     for (const [label, rest] of [
       ["full", ""],
       ["bounded", "/bounded"],
+      ["transcript", "/transcript"],
     ]) {
       await get(`unknown thread ${label}`, route("thread:nowhere", rest));
       await get(`deleted thread ${label}`, route(gone, rest));
@@ -526,6 +565,45 @@ await world(
     await get("history blank target", route(talk, "/history?cursor=x&throughEntryId=%20"));
     await get("history no session", route(talk, "/history?cursor=x"), { session: null });
     await get("history no scope", route(talk, "/history?cursor=x"), { session: "none" });
+  },
+);
+
+// ---- transcripts too large to attach ----------------------------------------
+
+const MiB = 1024 * 1024;
+
+/** Tool output alone past the limit, which is found before the rows are read. */
+function printed() {
+  const thread = builder("printed");
+  thread.run("Print a lot");
+  thread.command("yes", "Z".repeat(51 * MiB));
+  return thread;
+}
+
+/** The limit passed by text no estimate of tool output sees. */
+function spoken() {
+  const thread = builder("spoken");
+  thread.run("Say a lot");
+  thread.answer("Z".repeat(50 * MiB));
+  return thread;
+}
+
+/** Just under it: tool output that the estimate lets through. */
+function almost() {
+  const thread = builder("almost");
+  thread.run("Print nearly too much");
+  thread.command("yes", "Z".repeat(49 * MiB));
+  return thread;
+}
+
+const large = [printed(), spoken(), almost()];
+await world(
+  "transcript",
+  large.flatMap((thread) => thread.events),
+  async (get) => {
+    for (const thread of large) {
+      await get(thread.threadId, route(thread.threadId, "/transcript"));
+    }
   },
 );
 

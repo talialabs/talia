@@ -3,6 +3,7 @@
 
 mod error;
 mod feature;
+pub mod files;
 pub mod history;
 mod label;
 mod manager;
