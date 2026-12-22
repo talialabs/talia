@@ -60,6 +60,7 @@ pub(crate) const OPEN: &[&str] = &[
     "/ws/voice",
     "/api/preview-stream/ws",
     "/api/preview-stream/download",
+    "/api/preview-stream/upload",
     "/api/device-hub",
     "/api/device-hub/",
     "/api/device-hub/{*rest}",

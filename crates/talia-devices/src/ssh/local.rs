@@ -6,6 +6,8 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::sync::Arc;
 use std::time::Duration;
 
+use futures_util::stream::{self, StreamExt as _};
+use serde_json::Value;
 use talia_contracts::SshDeviceHostConfig;
 
 use crate::env::HostEnv;
@@ -90,6 +92,31 @@ pub(crate) async fn is_this_machine(
             .all(|address| address.is_loopback() || here(address))
 }
 
+/// `remoteSshDeviceHosts` over hosts as a client sent them: those that are
+/// another machine, in their order. One that cannot be read is kept, for the
+/// settings to refuse.
+pub(crate) async fn other_machines(
+    env: &HostEnv,
+    here: &LocalAddresses,
+    hosts: Vec<Value>,
+) -> Vec<Value> {
+    let checks: Vec<_> = hosts
+        .into_iter()
+        .map(|host| {
+            let (env, here) = (env.clone(), here.clone());
+            async move {
+                let local = match serde_json::from_value(host.clone()) {
+                    Ok(config) => is_this_machine(&env, &here, &config).await,
+                    Err(_) => false,
+                };
+                (!local).then_some(host)
+            }
+        })
+        .collect();
+    let kept = stream::iter(checks).buffered(4);
+    kept.filter_map(std::future::ready).collect().await
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -97,9 +124,9 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::sync::Arc;
 
-    use serde_json::Value;
+    use serde_json::{Value, json};
 
-    use super::{LocalAddresses, assigned_here, is_this_machine};
+    use super::{LocalAddresses, assigned_here, is_this_machine, other_machines};
     use crate::env::{HostEnv, Os};
 
     /// Upstream's answers for the same `ssh -G` output and the same
@@ -142,6 +169,36 @@ mod tests {
                 case["name"]
             );
         }
+        Ok(())
+    }
+
+    /// What is saved: a host that is this machine is dropped, one that cannot
+    /// be reached is kept.
+    #[tokio::test]
+    async fn only_other_machines_are_kept() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        // The last argument is the host.
+        let script = "#!/bin/sh\nfor last; do :; done\n\
+            case $last in\n\
+            me) printf 'hostname 127.0.0.1\\nport 22\\n' ;;\n\
+            broken) exit 255 ;;\n\
+            *) printf 'hostname 192.0.2.7\\nport 22\\n' ;;\n\
+            esac\n";
+        let program = dir.path().join("ssh.tmp");
+        std::fs::write(&program, script)?;
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))?;
+        std::fs::rename(program, dir.path().join("ssh"))?;
+        let env = HostEnv {
+            os: Os::Linux,
+            vars: BTreeMap::from([("PATH".into(), dir.path().into())]),
+            cwd: dir.path().to_owned(),
+        };
+        let here: LocalAddresses = Arc::new(assigned_here);
+        let host = |id: &str| json!({ "kind": "ssh", "id": id, "label": id, "target": id });
+        let unread = json!({ "not": "a host" });
+        let saved = vec![host("me"), host("far"), unread.clone(), host("broken")];
+        let kept = other_machines(&env, &here, saved).await;
+        assert_eq!(kept, [host("far"), unread, host("broken")]);
         Ok(())
     }
 

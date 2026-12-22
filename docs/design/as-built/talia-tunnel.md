@@ -84,7 +84,7 @@ Without a session, and why:
 | `/api/auth/browser-session`, `/oauth/token` | take a pairing code: 60 random bits, once, five minutes |
 | `/oauth/mcp/register`, `decision`, `token`, `revoke`, `/api/peer-link/client-pairing`, `/api/links/thread/*` | linked servers, with a pairing code or the link's token |
 | `/mcp`, `/mcp/up/*` | bearer token of an agent or a link |
-| `/ws`, `/ws/voice`, `/api/preview-stream/ws` and `download`, `/api/device-hub/*` | take a session or a ticket of it: five minutes, as often as wanted, not after the session ends |
+| `/ws`, `/ws/voice`, `/api/preview-stream/ws`, `download` and `upload`, `/api/device-hub/*` | take a session or a ticket of it: five minutes, as often as wanted, not after the session ends |
 | `/api/voice/synthesis/audio` | random token of a text that is being read |
 | `/api/voice/cloud/openrouter/callback` | secret state of a sign-in that was begun with a session |
 | `/api/hooks/{id}/{token}` | webhooks of workflows, token in the address |

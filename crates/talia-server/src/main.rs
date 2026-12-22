@@ -21,13 +21,14 @@ use tracing_subscriber::{EnvFilter, fmt, registry};
 /// The target of a panic in the log: the terminal has Rust's own message.
 const PANIC: &str = "panic";
 
-/// What the program writes to its log: to the terminal at `level`, and to
-/// `file` from info up, whatever the terminal shows. Finer levels would put
-/// whole requests of libraries into it.
+/// What the program writes to its log: to the terminal at `level`, unless
+/// `quiet`, and to `file` from info up, whatever the terminal shows. Finer
+/// levels would put whole requests of libraries into it.
 fn log(
     level: Level,
     file: Option<LogFile>,
     trace: Option<TraceLines>,
+    quiet: bool,
 ) -> impl Subscriber + Send + Sync {
     let filter = EnvFilter::builder()
         .with_default_directive(level.into())
@@ -36,6 +37,7 @@ fn log(
         .with_writer(std::io::stderr)
         .with_ansi(std::io::stderr().is_terminal())
         .with_filter(filter.and(filter_fn(|about| about.target() != PANIC)));
+    let terminal = (!quiet).then_some(terminal);
     let file = file.map(|file| {
         fmt::layer()
             .with_writer(move || file.clone())
@@ -53,14 +55,25 @@ fn start_log(options: &Options, version: &str) {
         Ok(file) => (Some(file), None),
         Err(error) => (None, Some(error)),
     };
-    log(options.log_level, file, Some(options.recorder.layer())).init();
+    // A service's output goes to the system's journal, which others can read and
+    // where no secret is cut out. It gets only what cannot go to the file.
+    let quiet = options.service && file.is_some();
+    log(
+        options.log_level,
+        file,
+        Some(options.recorder.layer()),
+        quiet,
+    )
+    .init();
     if let Some(error) = failed {
         tracing::warn!(%error, "there is no log file, only this terminal");
     }
     let shown = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic| {
         tracing::error!(target: PANIC, "{panic}");
-        shown(panic);
+        if !quiet {
+            shown(panic);
+        }
     }));
     tracing::info!("{}", version.replace('\n', ", "));
     if let Some(folder) = &options.server.static_dir {
@@ -90,7 +103,8 @@ fn main() -> ExitCode {
         return talia_server::commands::run(&words);
     }
     // Before anything else reads the environment.
-    if let Err(error) = tracing::subscriber::with_default(log(Level::INFO, None, None), leave_agent)
+    if let Err(error) =
+        tracing::subscriber::with_default(log(Level::INFO, None, None, false), leave_agent)
     {
         eprintln!(
             "Could not start again outside the T3 Code agent whose shell this is: {error}. \
@@ -118,6 +132,7 @@ fn main() -> ExitCode {
     let options = match command {
         Ok(Command::Run(options)) => *options,
         Ok(Command::Import(import)) => return run_import(import),
+        Ok(Command::Service(command)) => return talia_server::service::run(command),
         Ok(Command::Tunnel(command, state_dir)) => return run_tunnel(command, state_dir),
         Ok(Command::Methods(show)) => {
             let (lines, summary) = talia_server::listing::listing(show);
@@ -134,7 +149,11 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Err(error) => {
-            eprintln!("{error}\n\n{USAGE}");
+            eprintln!("{error}");
+            // Not into the system's journal at each try.
+            if !std::env::args_os().any(|argument| argument == "--service") {
+                eprintln!("\n{USAGE}");
+            }
             return ExitCode::from(1);
         }
     };
@@ -142,8 +161,10 @@ fn main() -> ExitCode {
     talia_memory::give_back_freed();
     // Before anything looks for a program: the program runs again with what the
     // login shell adds to `PATH`.
-    let read =
-        tracing::subscriber::with_default(log(options.log_level, None, None), login_path::take_up);
+    let read = tracing::subscriber::with_default(
+        log(options.log_level, None, None, false),
+        login_path::take_up,
+    );
     start_log(&options, &version);
     if let Err(error) = read {
         tracing::warn!(%error, "the login shell's PATH was not taken up");

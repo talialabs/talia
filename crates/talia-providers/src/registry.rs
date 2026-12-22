@@ -4,6 +4,7 @@
 mod periodic;
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
@@ -11,7 +12,7 @@ use futures_util::StreamExt;
 use futures_util::future::join_all;
 use serde_json::Value;
 use talia_contracts::ServerProvidersItem;
-use talia_kernel::{ProviderStatus, SettingsReader};
+use talia_kernel::{ProviderStatus, SettingsReader, WorktreeRestore};
 use talia_maintenance::{Maintenance, Program, installed_version};
 use talia_prims::{Clock, collate};
 use tokio::sync::watch;
@@ -19,6 +20,7 @@ use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
 use crate::adapters::{Drivers, Settings};
+use crate::cache;
 use crate::claude;
 use crate::config::{self, CLAUDE, Instance};
 use crate::folders::Folders;
@@ -188,6 +190,10 @@ pub struct Providers {
     updates: Mutex<HashMap<String, Value>>,
     /// When the manifest of the last check of everything was written.
     probed: Mutex<Option<String>>,
+    /// Where each instance's last entry is kept, once set.
+    kept: OnceLock<PathBuf>,
+    /// Knows the worktrees that are gone.
+    worktrees: OnceLock<Arc<dyn WorktreeRestore>>,
 }
 
 impl Providers {
@@ -211,13 +217,64 @@ impl Providers {
             me: me.clone(),
             maintenance: OnceLock::new(),
             updates: Mutex::default(),
+            kept: OnceLock::new(),
+            worktrees: OnceLock::new(),
         })
+    }
+
+    /// Scans the project's folder for a worktree that is gone.
+    pub fn know_worktrees(&self, worktrees: Arc<dyn WorktreeRestore>) {
+        let _ = self.worktrees.set(worktrees);
+    }
+
+    /// Keeps each instance's entry in `folder`, and starts from what is there.
+    /// Set before anybody reads the list.
+    pub fn keep_in(&self, folder: PathBuf) {
+        let _ = self.kept.set(folder);
+    }
+
+    /// Writes what the instance shows. The caller holds `slot.checking` or
+    /// `slot.reading`.
+    async fn keep(&self, slot: &Slot) {
+        let Some(folder) = self.kept.get().cloned() else {
+            return;
+        };
+        if !matches!(slot.answers, Answers::Status(_)) {
+            return;
+        }
+        let instance = slot.instance.id.clone();
+        let entry = lock(&slot.snapshot).clone();
+        let write = move || cache::write(&folder, instance.as_str(), &entry);
+        let _ = tokio::task::spawn_blocking(write).await;
+    }
+
+    /// What an instance shows at the start of the server: what it showed last,
+    /// until it has been checked.
+    fn at_start(&self, instance: &Instance, answers: &Answers) -> Value {
+        let fresh = self.unchecked(instance, answers);
+        let cached = self
+            .kept
+            .get()
+            .filter(|_| matches!(answers, Answers::Status(_)));
+        match cached.and_then(|folder| cache::read(folder, instance.id.as_str())) {
+            Some(cached) => encoded(cache::hydrated(&cached, fresh)),
+            None => fresh,
+        }
     }
 
     /// Has checked snapshots say whether a newer release is out, and offer the
     /// update.
     pub fn look_for_releases(&self, maintenance: Arc<Maintenance>) {
         let _ = self.maintenance.set(maintenance);
+    }
+
+    /// The instance's program as `talia-maintenance` takes it.
+    fn updatable(&self, slot: &Slot, version: Option<String>) -> Option<Program> {
+        let running = match &slot.answers {
+            Answers::Status(status) => status.program(),
+            _ => None,
+        };
+        crate::maintain::program(&self.host, &slot.instance, version, running)
     }
 
     pub(crate) fn maintenance(&self) -> Option<Arc<Maintenance>> {
@@ -234,10 +291,16 @@ impl Providers {
             .find(|slot| slot.instance.id.as_str() == instance)
     }
 
+    /// The server's temporary folder, where the servers of a machine tell each
+    /// other about updates.
+    pub(crate) fn temporary(&self) -> std::path::PathBuf {
+        talia_maintenance::temporary(&self.host.env)
+    }
+
     pub(crate) fn program(&self, instance: &str) -> Option<Program> {
         let slot = self.slot(instance)?;
         let version = installed_version(&lock(&slot.snapshot)).map(str::to_owned);
-        crate::maintain::program(&self.host, &slot.instance, version)
+        self.updatable(&slot, version)
     }
 
     pub(crate) fn configured(&self) -> Vec<String> {
@@ -268,6 +331,54 @@ impl Providers {
         self.changed();
     }
 
+    /// What a failed or fruitless update said is old news once the program is
+    /// the latest after all.
+    fn retire_update(&self, instance: &str, advisory: &Value) {
+        if advisory["status"] != "current" {
+            return;
+        }
+        let over = |state: &Value| state["status"] == "unchanged" || state["status"] == "failed";
+        let mut updates = lock(&self.updates);
+        if updates.get(instance).is_some_and(over) {
+            updates.remove(instance);
+        }
+    }
+
+    /// How the model manifest rates `version`.
+    pub(crate) fn compatibility(&self, driver: &str, version: Option<&str>) -> Option<Value> {
+        self.host.models.manifest().compatibility(driver, version)
+    }
+
+    /// Adds how the manifest rates the newest release
+    /// (`applyProviderCompatibility`), which keeps the updates that run by
+    /// themselves from one that does not work. A driver that rates nothing
+    /// gets the whole advisory.
+    fn rate(&self, snapshot: &mut Value) {
+        if snapshot["enabled"] != true || snapshot["installed"] != true {
+            return;
+        }
+        let Some(driver) = snapshot["driver"].as_str() else {
+            return;
+        };
+        let Some(current) = self.compatibility(driver, snapshot["version"].as_str()) else {
+            return;
+        };
+        let latest = snapshot["versionAdvisory"]["latestVersion"]
+            .as_str()
+            .and_then(|latest| self.compatibility(driver, Some(latest)));
+        if snapshot["compatibilityAdvisory"].is_null() {
+            snapshot["compatibilityAdvisory"] = current;
+        }
+        if let Some(advisory) = snapshot["compatibilityAdvisory"].as_object_mut() {
+            match latest {
+                Some(latest) => {
+                    advisory.insert("latestVersionStatus".to_owned(), latest["status"].clone())
+                }
+                None => advisory.remove("latestVersionStatus"),
+            };
+        }
+    }
+
     /// Writes the advisory of the instance's snapshot, without keeping a check
     /// waiting for a registry.
     fn advise(&self, slot: &Arc<Slot>) {
@@ -281,7 +392,7 @@ impl Providers {
                 return;
             }
             let version = installed_version(&snapshot).map(str::to_owned);
-            let program = crate::maintain::program(&self.host, &slot.instance, version);
+            let program = self.updatable(slot, version);
             let installed = snapshot["installed"] == true;
             (
                 program,
@@ -302,9 +413,11 @@ impl Providers {
                     return;
                 }
                 let mut next = snapshot.clone();
-                next["versionAdvisory"] = advisory;
+                next["versionAdvisory"] = advisory.clone();
+                me.rate(&mut next);
                 *snapshot = encoded(next);
             }
+            me.retire_update(slot.instance.id.as_str(), &advisory);
             me.changed();
         });
     }
@@ -376,6 +489,8 @@ impl Providers {
     fn slots(&self) -> Vec<Arc<Slot>> {
         let instances = config::instances(&(self.settings)());
         let mut slots = lock(&self.slots);
+        // Only the start of the server reads what was kept.
+        let starting = slots.is_empty();
         let mut next: Vec<Arc<Slot>> = instances
             .into_iter()
             .map(|instance| {
@@ -383,8 +498,12 @@ impl Providers {
                     return Arc::clone(kept);
                 }
                 let answers = self.answers(&instance);
+                let snapshot = match starting {
+                    true => self.at_start(&instance, &answers),
+                    false => self.unchecked(&instance, &answers),
+                };
                 Arc::new(Slot {
-                    snapshot: Mutex::new(self.unchecked(&instance, &answers)),
+                    snapshot: Mutex::new(snapshot),
                     instance,
                     answers,
                     checking: tokio::sync::Mutex::new(()),
@@ -518,10 +637,12 @@ impl Providers {
             }
             // What happened while the agent was asked counts over its answer.
             restated(&**status, &mut next);
+            self.rate(&mut next);
             *snapshot = next;
         } else {
             *lock(&slot.snapshot) = self.unchecked(instance, &slot.answers);
         }
+        self.keep(slot).await;
         slot.checks.fetch_add(1, Ordering::Release);
         self.changed();
         if matches!(slot.answers, Answers::Status(_)) {
@@ -570,6 +691,40 @@ impl Providers {
     /// for the models anew (`invalidateModelCaches`).
     pub async fn reload_models(&self) {
         self.host.models.force_refresh().await;
+    }
+
+    /// `refreshModels`: an instance that learns its models in a session of its
+    /// own is asked again, then checked. `Ok(true)` when any was asked; `Err`
+    /// names the instance that could not and says why.
+    pub async fn refresh_models(&self, instance: Option<&str>) -> Result<bool, (String, String)> {
+        let mut asked = false;
+        for slot in self.slots() {
+            if instance.is_some_and(|instance| instance != slot.instance.id.as_str()) {
+                continue;
+            }
+            let usable = {
+                let shown = lock(&slot.snapshot);
+                shown["enabled"] == true && shown["installed"] == true
+            };
+            let Answers::Status(status) = &slot.answers else {
+                continue;
+            };
+            if !usable {
+                continue;
+            }
+            let Some(answer) = status.refresh_models().await else {
+                continue;
+            };
+            asked = true;
+            // What a failure found out is shown too. Not a check that runs
+            // already: it may have read what was known before.
+            {
+                let _checking = slot.checking.lock().await;
+                self.check_now(&slot, false).await;
+            }
+            answer.map_err(|why| (slot.instance.id.as_str().to_owned(), why))?;
+        }
+        Ok(asked)
     }
 
     /// For somebody who looks at the model list (`refreshModelCatalog`): the
@@ -632,6 +787,11 @@ impl Providers {
         let Answers::Status(status) = &slot.answers else {
             return;
         };
+        let directory = match self.worktrees.get() {
+            Some(known) => known.scan_directory(cwd).await,
+            None => cwd.to_owned(),
+        };
+        let fallback = Some(directory.as_str()).filter(|directory| *directory != cwd);
         let scan = Arc::clone(lock(&slot.scans).entry(cwd.to_owned()).or_default());
         {
             let mut scans = match scan.try_lock() {
@@ -647,15 +807,15 @@ impl Providers {
                 }
             };
             let now = self.now();
-            if !fresh && lock(&slot.folders).is_current(cwd, now) {
+            if !fresh && lock(&slot.folders).is_current(cwd, fallback, now) {
                 return;
             }
             if fresh {
                 self.check(slot, false).await;
             }
             let machine = lock(&slot.snapshot).clone();
-            if let Some(found) = status.folder(cwd, &machine).await {
-                lock(&slot.folders).insert(cwd, found, now);
+            if let Some(found) = status.folder(&directory, &machine).await {
+                lock(&slot.folders).insert(cwd, fallback, found, now);
             }
             *scans += 1;
         }
@@ -705,6 +865,7 @@ impl Providers {
             }
             *snapshot = next;
         }
+        self.keep(slot).await;
         slot.readings.fetch_add(1, Ordering::Release);
         self.changed();
     }
@@ -828,4 +989,39 @@ fn order(
         })
         .then_with(|| collate::locale_compare(&name(a_snapshot), &name(b_snapshot)))
         .then_with(|| collate::locale_compare(a.id.as_str(), b.id.as_str()))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// `ProviderRegistry.test.ts`: "a $status update result is retired".
+    #[test]
+    fn an_update_that_failed_is_forgotten_once_the_program_is_current() {
+        let providers = Providers::new(
+            crate::Host::current("/nowhere".into()),
+            Arc::new(|| Arc::new(crate::config::default_settings())),
+            Arc::new(|| talia_kernel::DriverList(Vec::new())),
+            || Arc::new(talia_prims::ManualClock::at(0)) as Arc<dyn Clock>,
+        );
+        let shown = || {
+            let list = providers.current();
+            let claude = list.iter().find(|one| one["instanceId"] == "claudeAgent");
+            claude.expect("listed")["updateState"]["status"].clone()
+        };
+        for (status, advisory, kept) in [
+            ("unchanged", "current", false),
+            ("failed", "current", false),
+            ("unchanged", "behind_latest", true),
+            ("running", "current", true),
+        ] {
+            let state = json!({"status": status, "startedAt": null, "finishedAt": null,
+                "message": null, "output": null});
+            providers.show_update(&["claudeAgent".to_owned()], Some(&state));
+            providers.retire_update("claudeAgent", &json!({"status": advisory}));
+            assert_eq!(shown() == status, kept, "{status} {advisory}");
+        }
+    }
 }

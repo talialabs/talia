@@ -19,8 +19,9 @@ does a method the contract does not have, or has as the other kind.
   `{status:"starting", migration}` or a page; during the phases they wait, as in
   upstream, which keeps commands out until Recover is done.
 - A request's body has 300 s to arrive, else 408 and the connection closes
-  (`deadline.rs`, Node's `requestTimeout`). Upstream exempts an upload over
-  50 MB on a direct connection; `talia-web` takes none that large.
+  (`deadline.rs`, Node's `requestTimeout`). As upstream, an upload over 50 MB
+  taken on a direct connection is exempt: `talia-web` lifts the request's
+  `talia_app::BodyDeadline`.
 - A connection is closed when its first request's head is not whole within 60 s
   (Node's `headersTimeout`; Node answers 408 first, talia says nothing), and when
   the next head is not there 100 s after an answer (upstream drops an idle one
