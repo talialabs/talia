@@ -27,6 +27,7 @@ mod settle;
 mod setup;
 mod tasks;
 mod text;
+mod thread_repositories;
 mod tools;
 mod unused;
 mod watch;

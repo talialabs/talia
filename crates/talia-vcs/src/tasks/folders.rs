@@ -22,7 +22,7 @@ fn nothing() -> Workspace {
 }
 
 impl Services {
-    async fn folders_of_thread(
+    pub(crate) async fn folders_of_thread(
         &self,
         project_id: &str,
         worktree: Option<&str>,

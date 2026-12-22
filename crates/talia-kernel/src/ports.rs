@@ -350,6 +350,29 @@ pub trait ThreadFolders: Send + Sync {
     ) -> Result<Workspace, Cause>;
 }
 
+/// A repository a thread reaches besides its own folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ThreadRepository {
+    pub name: String,
+    /// Where the thread has it checked out.
+    pub path: String,
+    /// The checkout of the project that `path` stands in for; `path` itself
+    /// without one. It names the same repository in every worktree.
+    pub repository_path: String,
+}
+
+/// The tracked repositories of a thread and the submodules below them and its
+/// own folder (`WorkspaceFolders.forThread` and `submodules`). Always `wants`:
+/// without it only a thread's own folder has checkpoints. `talia-vcs`.
+#[async_trait]
+pub trait ThreadRepositories: Send + Sync {
+    async fn of_thread(
+        &self,
+        project_id: &ProjectId,
+        worktree_path: Option<&str>,
+    ) -> Result<Vec<ThreadRepository>, Cause>;
+}
+
 /// What the forge of a checkout adds to the environment of its agents
 /// (`AgentSourceControlEnvironment.forCheckout`). Always `wants`: without it
 /// nothing is added.
