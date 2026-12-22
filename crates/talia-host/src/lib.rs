@@ -1,6 +1,7 @@
 //! What the app asks about the machine the server runs on.
 
 mod agent_mcp;
+mod load;
 mod processes;
 mod resources;
 mod storage;
@@ -12,7 +13,7 @@ use std::sync::Arc;
 
 use serde_json::json;
 use talia_app::{EnvironmentCapabilities, Feature, Registry, RpcError, RpcRequest, ServerOptions};
-use talia_kernel::{Env, SettingsReader};
+use talia_kernel::{Env, HostMachine, SettingsReader};
 use talia_store::Store;
 
 /// The environment and home of the server's process, handed in so that tests
@@ -93,6 +94,12 @@ impl Feature for HostFeature {
 
         let options = app.needs::<ServerOptions>();
         let resources = Arc::new(resources::Resources::new());
+        let load = load::Load {
+            resources: Arc::clone(&resources),
+            options: options.clone(),
+            env: app.needs::<Env>(),
+        };
+        app.provides::<dyn HostMachine>(Arc::new(load));
         let server = options.clone();
         app.unary("server.getHostResources", move |_: RpcRequest| {
             let (resources, env) = (Arc::clone(&resources), env.clone());
