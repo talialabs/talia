@@ -1,9 +1,12 @@
 //! Scheduled tasks (`scheduledTasks/` upstream): their storage, their
 //! schedules and the RPC methods of the web app.
 
+mod cleanup;
 mod error;
 mod gate;
 mod outcome;
+mod port;
+mod recovery;
 mod rows;
 mod rpc;
 mod run;
@@ -17,7 +20,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use talia_app::{Feature, Phase, Registry};
-use talia_kernel::{Cause, ThreadTasks};
+use talia_kernel::{Cause, OrchestrationRegistry as _, ScheduledTaskTools, ThreadTasks};
 use talia_model::{ProjectId, ThreadId};
 use talia_prims::Zone;
 
@@ -75,6 +78,19 @@ impl Feature for SchedulesFeature {
         let schedules = Schedules::new(ports, self.zone.clone());
         app.provides::<dyn ThreadTasks>(Arc::new(schedules.clone()));
         rpc::register(app, &schedules);
+        app.provides::<dyn ScheduledTaskTools>(Arc::new(schedules.clone()));
+        app.effect(
+            "scheduled-tasks.cleanup",
+            Arc::new(cleanup::Cleanup(schedules.clone())),
+        );
+        let tasks = schedules.clone();
+        app.on_start(Phase::Recover, move |_| {
+            let tasks = tasks.clone();
+            async move {
+                tasks.recover().await;
+                Ok(())
+            }
+        });
         let tasks = schedules.clone();
         app.on_start(Phase::Background, move |_| {
             let tasks = tasks.clone();

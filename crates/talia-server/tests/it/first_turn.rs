@@ -25,8 +25,13 @@ use crate::server::{Home, PATIENCE, SECRET, Server, command};
 mod accounts;
 mod delegated;
 mod installed;
+mod limits;
+mod scheduled;
 mod scratch;
 mod search;
+mod tool_servers;
+mod tools;
+mod wakes;
 mod worktree;
 
 /// Shorter than the client's patience, to say what is stored instead.

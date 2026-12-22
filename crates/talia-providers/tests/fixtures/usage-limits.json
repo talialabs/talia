@@ -1,0 +1,1449 @@
+[
+ {
+  "name": "a turn moves what a check found",
+  "steps": [
+   {
+    "probe": {
+     "rate_limits_available": true,
+     "rate_limits": {
+      "five_hour": {
+       "utilization": 10,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "seven_day": {
+       "utilization": 20,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "model_scoped": [
+       {
+        "display_name": "Fable",
+        "utilization": 3,
+        "resets_at": "2026-12-29T00:00:00Z"
+       }
+      ]
+     }
+    },
+    "at": "2026-12-22T10:00:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:00:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 10,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 20,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   },
+   {
+    "event": {
+     "status": "allowed",
+     "rateLimitType": "five_hour",
+     "utilization": 0.07,
+     "resetsAt": 1797951600
+    },
+    "at": "2026-12-22T10:01:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:01:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 7.000000000000001,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 20,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   },
+   {
+    "event": {
+     "status": "allowed",
+     "rateLimitType": "five_hour",
+     "utilization": 0.07,
+     "resetsAt": 1797951600
+    },
+    "at": "2026-12-22T10:02:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:01:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 7.000000000000001,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 20,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   },
+   {
+    "event": {
+     "status": "allowed",
+     "rateLimitType": "seven_day_overage_included",
+     "utilization": 0.5,
+     "resetsAt": 0
+    },
+    "at": "2026-12-22T10:03:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:03:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 7.000000000000001,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 20,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 50,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   },
+   {
+    "event": {
+     "status": "allowed",
+     "rateLimitType": "seven_day",
+     "utilization": 1.2,
+     "resetsAt": 1797951600
+    },
+    "at": "2026-12-22T10:04:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:04:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 7.000000000000001,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 100,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 50,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   },
+   {
+    "event": {
+     "status": "allowed",
+     "rateLimitType": "overage",
+     "utilization": 0.5,
+     "resetsAt": 1797951600
+    },
+    "at": "2026-12-22T10:05:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:04:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 7.000000000000001,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 100,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 50,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   },
+   {
+    "event": {
+     "status": "rejected",
+     "rateLimitType": "five_hour",
+     "resetsAt": 1797951600
+    },
+    "at": "2026-12-22T10:06:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:04:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 7.000000000000001,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 100,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 50,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "reports before the first check",
+  "steps": [
+   {
+    "event": {
+     "status": "allowed",
+     "rateLimitType": "seven_day",
+     "utilization": 0.3,
+     "resetsAt": 1797951600
+    },
+    "at": "2026-12-22T10:01:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:01:00.000Z",
+     "windows": [
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 30,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      }
+     ],
+     "unavailable": {
+      "reason": "probeFailed"
+     }
+    }
+   },
+   {
+    "event": {
+     "status": "allowed",
+     "rateLimitType": "seven_day_overage_included",
+     "utilization": 0.4,
+     "resetsAt": 1797951600
+    },
+    "at": "2026-12-22T10:02:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:01:00.000Z",
+     "windows": [
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 30,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      }
+     ],
+     "unavailable": {
+      "reason": "probeFailed"
+     }
+    }
+   },
+   {
+    "probe": {
+     "rate_limits_available": true,
+     "rate_limits": {
+      "five_hour": {
+       "utilization": 10,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "seven_day": {
+       "utilization": 20,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "model_scoped": [
+       {
+        "display_name": "Fable",
+        "utilization": 3,
+        "resets_at": "2026-12-29T00:00:00Z"
+       }
+      ]
+     }
+    },
+    "at": "2026-12-22T10:00:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:01:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 10,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 30,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "reports before a check that was asked later",
+  "steps": [
+   {
+    "event": {
+     "status": "allowed",
+     "rateLimitType": "seven_day",
+     "utilization": 0.3,
+     "resetsAt": 1797951600
+    },
+    "at": "2026-12-22T10:01:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:01:00.000Z",
+     "windows": [
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 30,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      }
+     ],
+     "unavailable": {
+      "reason": "probeFailed"
+     }
+    }
+   },
+   {
+    "probe": {
+     "rate_limits_available": true,
+     "rate_limits": {
+      "five_hour": {
+       "utilization": 10,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "seven_day": {
+       "utilization": 20,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "model_scoped": [
+       {
+        "display_name": "Fable",
+        "utilization": 3,
+        "resets_at": "2026-12-29T00:00:00Z"
+       }
+      ]
+     }
+    },
+    "at": "2026-12-22T10:02:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:02:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 10,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 20,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "a check keeps what was reported after it was asked",
+  "steps": [
+   {
+    "probe": {
+     "rate_limits_available": true,
+     "rate_limits": {
+      "five_hour": {
+       "utilization": 10,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "seven_day": {
+       "utilization": 20,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "model_scoped": [
+       {
+        "display_name": "Fable",
+        "utilization": 3,
+        "resets_at": "2026-12-29T00:00:00Z"
+       }
+      ]
+     }
+    },
+    "at": "2026-12-22T10:00:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:00:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 10,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 20,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   },
+   {
+    "event": {
+     "status": "allowed",
+     "rateLimitType": "five_hour",
+     "utilization": 0.5,
+     "resetsAt": 1797951600
+    },
+    "at": "2026-12-22T10:03:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:03:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 50,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 20,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   },
+   {
+    "event": {
+     "status": "allowed",
+     "rateLimitType": "seven_day",
+     "utilization": 0.6,
+     "resetsAt": 1797951600
+    },
+    "at": "2026-12-22T10:05:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:05:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 50,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 60,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   },
+   {
+    "probe": {
+     "rate_limits_available": true,
+     "rate_limits": {
+      "five_hour": {
+       "utilization": 10,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "seven_day": {
+       "utilization": 20,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "model_scoped": [
+       {
+        "display_name": "Fable",
+        "utilization": 3,
+        "resets_at": "2026-12-29T00:00:00Z"
+       }
+      ]
+     }
+    },
+    "at": "2026-12-22T10:04:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:05:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 10,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 60,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   },
+   {
+    "probe": {
+     "rate_limits_available": true,
+     "rate_limits": {
+      "five_hour": {
+       "utilization": 10,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "seven_day": {
+       "utilization": 20,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "model_scoped": [
+       {
+        "display_name": "Fable",
+        "utilization": 3,
+        "resets_at": "2026-12-29T00:00:00Z"
+       }
+      ]
+     }
+    },
+    "at": "2026-12-22T10:02:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:05:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 10,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 60,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   },
+   {
+    "probe": {
+     "rate_limits_available": true,
+     "rate_limits": {
+      "five_hour": {
+       "utilization": 10,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "seven_day": {
+       "utilization": 20,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "model_scoped": [
+       {
+        "display_name": "Fable",
+        "utilization": 3,
+        "resets_at": "2026-12-29T00:00:00Z"
+       }
+      ]
+     }
+    },
+    "at": "2026-12-22T10:09:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:09:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 10,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 20,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "a check older than the one reported over",
+  "steps": [
+   {
+    "probe": {
+     "rate_limits_available": true,
+     "rate_limits": {
+      "five_hour": {
+       "utilization": 10,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "seven_day": {
+       "utilization": 20,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "model_scoped": [
+       {
+        "display_name": "Fable",
+        "utilization": 3,
+        "resets_at": "2026-12-29T00:00:00Z"
+       }
+      ]
+     }
+    },
+    "at": "2026-12-22T10:05:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:05:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 10,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 20,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   },
+   {
+    "event": {
+     "status": "allowed",
+     "rateLimitType": "five_hour",
+     "utilization": 0.5,
+     "resetsAt": 1797951600
+    },
+    "at": "2026-12-22T10:06:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:06:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 50,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 20,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   },
+   {
+    "probe": {
+     "rate_limits_available": true,
+     "rate_limits": {
+      "five_hour": {
+       "utilization": 10,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "seven_day": {
+       "utilization": 20,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "model_scoped": [
+       {
+        "display_name": "Fable",
+        "utilization": 3,
+        "resets_at": "2026-12-29T00:00:00Z"
+       }
+      ]
+     }
+    },
+    "at": "2026-12-22T10:04:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:06:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 50,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 20,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "a failed check keeps the last reading",
+  "steps": [
+   {
+    "probe": {
+     "rate_limits_available": true,
+     "rate_limits": {
+      "five_hour": {
+       "utilization": 10,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "seven_day": {
+       "utilization": 20,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "model_scoped": [
+       {
+        "display_name": "Fable",
+        "utilization": 3,
+        "resets_at": "2026-12-29T00:00:00Z"
+       }
+      ]
+     }
+    },
+    "at": "2026-12-22T10:00:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:00:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 10,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 20,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   },
+   {
+    "failed": true,
+    "at": "2026-12-22T10:01:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:00:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 10,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 20,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   },
+   {
+    "event": {
+     "status": "allowed",
+     "rateLimitType": "five_hour",
+     "utilization": 0.9,
+     "resetsAt": 1797951600
+    },
+    "at": "2026-12-22T10:02:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:02:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 90,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 20,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   },
+   {
+    "failed": true,
+    "at": "2026-12-22T10:03:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:02:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 90,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 20,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   },
+   {
+    "probe": {
+     "rate_limits_available": true,
+     "rate_limits": {
+      "five_hour": {
+       "utilization": 10,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "extra_usage": {
+       "is_enabled": true,
+       "monthly_limit": 0,
+       "used_credits": 0,
+       "utilization": null
+      }
+     }
+    },
+    "at": "2026-12-22T10:04:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:04:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 10,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      }
+     ],
+     "zeroSpendCap": true
+    }
+   },
+   {
+    "failed": true,
+    "at": "2026-12-22T10:05:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:04:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 10,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      }
+     ],
+     "zeroSpendCap": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "an account without limits takes no reports",
+  "steps": [
+   {
+    "probe": {
+     "rate_limits_available": false,
+     "rate_limits": null
+    },
+    "at": "2026-12-22T10:00:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:00:00.000Z",
+     "windows": [],
+     "unavailable": {
+      "reason": "unsupported"
+     }
+    }
+   },
+   {
+    "event": {
+     "status": "allowed",
+     "rateLimitType": "five_hour",
+     "utilization": 0.5,
+     "resetsAt": 1797951600
+    },
+    "at": "2026-12-22T10:01:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:00:00.000Z",
+     "windows": [],
+     "unavailable": {
+      "reason": "unsupported"
+     }
+    }
+   },
+   {
+    "failed": true,
+    "at": "2026-12-22T10:02:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:02:00.000Z",
+     "windows": [],
+     "unavailable": {
+      "reason": "probeFailed"
+     }
+    }
+   },
+   {
+    "probe": {
+     "rate_limits_available": true,
+     "rate_limits": {
+      "five_hour": {
+       "utilization": 10,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "seven_day": {
+       "utilization": 20,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "model_scoped": [
+       {
+        "display_name": "Fable",
+        "utilization": 3,
+        "resets_at": "2026-12-29T00:00:00Z"
+       }
+      ]
+     }
+    },
+    "at": "2026-12-22T10:03:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:03:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 10,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 20,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "nothing to read and then something",
+  "steps": [
+   {
+    "failed": true,
+    "at": "2026-12-22T10:00:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:00:00.000Z",
+     "windows": [],
+     "unavailable": {
+      "reason": "probeFailed"
+     }
+    }
+   },
+   {
+    "event": {
+     "status": "allowed",
+     "rateLimitType": "five_hour",
+     "utilization": 0.5,
+     "resetsAt": 1797951600
+    },
+    "at": "2026-12-22T10:01:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:01:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 50,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      }
+     ],
+     "unavailable": {
+      "reason": "probeFailed"
+     }
+    }
+   },
+   {
+    "probe": {
+     "rate_limits_available": true,
+     "rate_limits": {
+      "five_hour": {
+       "utilization": 10,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "seven_day": {
+       "utilization": 20,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "model_scoped": [
+       {
+        "display_name": "Fable",
+        "utilization": 3,
+        "resets_at": "2026-12-29T00:00:00Z"
+       }
+      ]
+     }
+    },
+    "at": "2026-12-22T10:02:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:02:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 10,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 20,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "a check after a failed one",
+  "steps": [
+   {
+    "failed": true,
+    "at": "2026-12-22T10:00:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:00:00.000Z",
+     "windows": [],
+     "unavailable": {
+      "reason": "probeFailed"
+     }
+    }
+   },
+   {
+    "probe": {
+     "rate_limits_available": true,
+     "rate_limits": {
+      "five_hour": {
+       "utilization": 10,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "seven_day": {
+       "utilization": 20,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "model_scoped": [
+       {
+        "display_name": "Fable",
+        "utilization": 3,
+        "resets_at": "2026-12-29T00:00:00Z"
+       }
+      ]
+     }
+    },
+    "at": "2026-12-22T10:01:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:01:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 10,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 20,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   },
+   {
+    "probe": {
+     "rate_limits_available": true,
+     "rate_limits": null
+    },
+    "at": "2026-12-22T10:02:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:01:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 10,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day",
+       "kind": "weekly",
+       "label": "Weekly",
+       "windowDurationMins": 10080,
+       "usedPercent": 20,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      },
+      {
+       "id": "seven_day_fable",
+       "kind": "weekly",
+       "label": "Fable",
+       "windowDurationMins": 10080,
+       "usedPercent": 3,
+       "resetsAt": "2026-12-29T00:00:00.000Z"
+      }
+     ]
+    }
+   },
+   {
+    "probe": {
+     "rate_limits_available": true,
+     "rate_limits": {
+      "five_hour": {
+       "utilization": 10,
+       "resets_at": "2026-12-22T15:00:00+00:00"
+      },
+      "extra_usage": {
+       "is_enabled": true,
+       "monthly_limit": 0,
+       "used_credits": 0,
+       "utilization": null
+      }
+     }
+    },
+    "at": "2026-12-22T10:03:00.000Z",
+    "shown": {
+     "checkedAt": "2026-12-22T10:03:00.000Z",
+     "windows": [
+      {
+       "id": "five_hour",
+       "kind": "session",
+       "label": "Session",
+       "windowDurationMins": 300,
+       "usedPercent": 10,
+       "resetsAt": "2026-12-22T15:00:00.000Z"
+      }
+     ],
+     "zeroSpendCap": true
+    }
+   }
+  ]
+ }
+]

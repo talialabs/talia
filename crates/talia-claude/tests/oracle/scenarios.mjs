@@ -169,6 +169,70 @@ const wakes = [
   { ...result(31, "It is built."), origin: { kind: "task-notification" } },
 ];
 
+const system = (n, line) => ({
+  type: "system",
+  uuid: `00000000-0000-4000-8000-0000000006${n}`,
+  ...line,
+});
+const compacting = system("01", { subtype: "status", status: "compacting" });
+const compacted = (outcome) => system("02", { subtype: "status", status: null, ...outcome });
+const boundary = (metadata) =>
+  system("03", {
+    subtype: "compact_boundary",
+    compact_metadata: { pre_tokens: 37296, post_tokens: 4835, duration_ms: 4005, ...metadata },
+  });
+const echo = (n, content, flags) => ({
+  type: "user",
+  uuid: `00000000-0000-4000-8000-0000000007${n}`,
+  parent_tool_use_id: null,
+  message: { role: "user", content },
+  ...flags,
+});
+const summarised = echo("01", "This session is being continued. Summary: a greeting.", {
+  isSynthetic: true,
+  isReplay: false,
+});
+/** `/compact` answers itself: no model speaks. */
+const compactResult = (text) => ({
+  ...result(40, text),
+  num_turns: 0,
+  stop_reason: null,
+  local_command: "compact",
+  usage: { input_tokens: 0, output_tokens: 0 },
+});
+const compactSays = (text) => ({
+  ...assistant(41, [{ type: "text", text }]),
+  message: {
+    ...assistant(41, [{ type: "text", text }]).message,
+    model: "<synthetic>",
+    usage: { input_tokens: 0, output_tokens: 0 },
+  },
+  local_command_source: `<local-command-stderr>${text}</local-command-stderr>`,
+});
+const compactsWell = [
+  init,
+  compacting,
+  compacted({ compact_result: "success" }),
+  boundary({ trigger: "manual" }),
+  summarised,
+  echo("02", "<local-command-stdout>Compacted </local-command-stdout>", { isReplay: true }),
+  compactResult(""),
+];
+const noon = [{ key: "time", text: "It is noon." }];
+/** A turn with notes, then `compact`, then the same notes again. */
+const compacts = (name, turn, play, more) => ({
+  ...base,
+  name,
+  budgets: true,
+  steps: [
+    { turn: { text: "Hello", appContext: noon } },
+    { turn: { text: "/compact", compact: true, ...turn } },
+    again({ appContext: noon }),
+  ],
+  play: [[answer(10, "Hi."), play, answer(11, "Hi again.")]],
+  ...more,
+});
+
 const sonnet = { model: "claude-sonnet-4-6" };
 const fullAccess = { runtimeMode: "full-access", interactionMode: "default" };
 const base = {
@@ -385,6 +449,24 @@ const third = "00000000-0000-4000-8000-0000000c0002";
 // Not in the form of an id, so that the fixture shows which one was taken.
 const copied = "the copy";
 const from = (sessionId, messageUuid) => ({ forkedFrom: { sessionId, messageUuid } });
+/** Two turns as Claude writes them down. */
+const talk = [
+  ["user", "00000000-0000-4000-8000-000000000001", "Hello"],
+  ["assistant", said(10), [{ type: "text", text: "Hi." }]],
+  ["user", "00000000-0000-4000-8000-000000000002", "Again"],
+  ["assistant", said(11), [{ type: "text", text: "Hi again." }]],
+].map(([type, uuid, content], at, all) => ({
+  ...entry(uuid, at === 0 ? null : all[at - 1][1]),
+  type,
+  timestamp: "2026-01-02T03:04:05.000Z",
+  message: { role: type, content },
+}));
+const forks = (name, fork) => ({
+  ...base,
+  name,
+  steps: [hello, again(), { fork }, { turn: { text: "Otherwise", nativeThreadHasTurns: false } }],
+  play: [twice[0], [answer(14, "Fine.")]],
+});
 const lines = (entries) => entries.map((it) => `${JSON.stringify(it)}\n`).join("");
 const silent = [init, result(12, "")];
 const thrice = [[answer(10, "Hi."), silent, answer(11, "Hi again.")]];
@@ -1108,6 +1190,40 @@ export const scenarios = [
   ]),
   dialog("resume dialog turned off", resumeDialog, [], { idleCompaction: "off" }),
   dialog("another dialog", { ...resumeDialog, dialog_kind: "other" }, []),
+  forks("fork of the first turn", { of: 1, transcript: talk }),
+  forks("fork of the last turn", { of: 2, transcript: talk }),
+  forks("fork without a turn", { transcript: talk, budget: { bytesUsed: 5, pagesUsed: 1 } }),
+  forks("fork of a turn without a cursor", { of: 1, unnamed: [1], transcript: talk }),
+  forks("fork of a last turn without a cursor", { of: 2, unnamed: [2], transcript: talk }),
+  forks("fork of a session whose head was moved", {
+    of: 2, unnamed: [2], head: said(10), transcript: talk,
+  }),
+  forks("fork of a compaction", {
+    of: 2,
+    unnamed: [2],
+    transcript: talk,
+    message: { role: "user", text: "/compact", attachments: [] },
+  }),
+  forks("fork of a turn that is not there", { of: 9, transcript: talk }),
+  forks("fork of a turn that the transcript lacks", { of: 2, transcript: talk.slice(0, 2) }),
+  forks("fork without a transcript", { of: 1 }),
+  {
+    ...base,
+    name: "fork during a turn",
+    steps: [
+      hello,
+      {
+        turn: {
+          text: "Again",
+          during: [
+            { after: "provider_turn.updated running", fork: { of: 1, transcript: talk } },
+            { interrupt: {} },
+          ],
+        },
+      },
+    ],
+    play: [[answer(10, "Hi."), [interrupted, init]]],
+  },
   {
     ...base,
     name: "back to a turn",
@@ -1285,5 +1401,87 @@ export const scenarios = [
     name: "stop ends a command in the background",
     steps: [hello, { interrupt: { restart: true } }, again()],
     play: [[inBackground("Started.")], [answer(11, "Hi again.")]],
+  },
+  compacts("a compaction", {}, compactsWell),
+  compacts("a compaction typed otherwise", { text: " /Compact " }, compactsWell),
+  compacts("nothing to compact", {}, [
+    init,
+    compactSays("Error: No messages to compact"),
+    compactResult("Error: No messages to compact"),
+  ]),
+  compacts("a compaction that fails", {}, [
+    init,
+    compacting,
+    compacted({ compact_result: "failed", compact_error: "Not enough messages to compact." }),
+    compactSays("Error: Not enough messages to compact."),
+    compactResult("Error: Not enough messages to compact."),
+  ]),
+  compacts(
+    "a compaction that is stopped",
+    { during: [{ after: "turn_item.updated compaction running", interrupt: {} }] },
+    [],
+    {
+      play: [
+        [
+          answer(10, "Hi."),
+          [
+            init,
+            {
+              interrupted: [
+                compacted({ compact_result: "failed", compact_error: "Compaction canceled." }),
+                ...interrupted.interrupted,
+              ],
+            },
+            compacting,
+          ],
+        ],
+        [answer(11, "Hi again.")],
+      ],
+    },
+  ),
+  compacts("the CLI dies while it compacts", {}, [init, compacting, { exit: 1 }], {
+    play: [
+      [answer(10, "Hi."), [init, compacting, { exit: 1 }]],
+      [answer(11, "Hi again.")],
+    ],
+  }),
+  compacts("Claude compacts by itself", { text: "Go on", compact: false }, [
+    init,
+    compacting,
+    compacted({ compact_result: "success" }),
+    boundary({
+      trigger: "auto",
+      preserved_segment: { head_uuid: "a", anchor_uuid: "b", tail_uuid: "c" },
+      preserved_messages: { anchor_uuid: "b", uuids: ["a", "c"], all_uuids: ["a", "c"] },
+    }),
+    summarised,
+    say(12, "On it."),
+    result(12, "On it."),
+  ]),
+  compacts("Claude compacts during its work", { text: "Go on", compact: false }, [
+    ...tool.slice(0, -2),
+    compacting,
+    compacted({ compact_result: "success" }),
+    boundary({ trigger: "auto" }),
+    summarised,
+    ...tool.slice(-2),
+  ]),
+  compacts("Claude cannot compact by itself", { text: "Go on", compact: false }, [
+    init,
+    compacting,
+    compacted({ compact_result: "failed", compact_error: "too_few_groups" }),
+    say(12, "On it."),
+    result(12, "On it."),
+  ]),
+  {
+    ...base,
+    name: "a compaction after a restart",
+    steps: [
+      hello,
+      { restart: { transcript: saved } },
+      { turn: { text: "/compact", compact: true } },
+      again(),
+    ],
+    play: [[answer(10, "Hi.")], [compactsWell, answer(11, "Hi again.")]],
   },
 ];

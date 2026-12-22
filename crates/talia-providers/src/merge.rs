@@ -19,7 +19,9 @@ fn keep_chosen(model: &mut Value, previous: &Value) {
     let Some(before) = previous["capabilities"]["optionDescriptors"].as_array() else {
         return;
     };
-    let descriptors = model["capabilities"]["optionDescriptors"].as_array_mut();
+    let descriptors = model
+        .pointer_mut("/capabilities/optionDescriptors")
+        .and_then(Value::as_array_mut);
     for descriptor in descriptors.into_iter().flatten() {
         if descriptor["type"] != "select" || descriptor.get("currentValue").is_some() {
             continue;

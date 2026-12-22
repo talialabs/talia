@@ -19,11 +19,6 @@ fn recorded() -> Value {
 /// answer leaves out.
 fn allowed(method: &str, mut theirs: Value) -> Value {
     match method {
-        // The tools installed on the recording machine.
-        "server.discoverSourceControl" => {
-            theirs["versionControlSystems"] = json!([]);
-            theirs["sourceControlProviders"] = json!([]);
-        }
         // Trackers nobody is signed in to.
         "issueTrackers.list" => {
             theirs["trackers"] = json!([]);

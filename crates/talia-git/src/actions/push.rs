@@ -90,14 +90,18 @@ fn same_branch(branch: &str, upstream_branch: &str, upstream_ref: &str) -> bool 
 
 /// Without the destination remote's own prefix; `alice/fix` pushed to `origin`
 /// keeps its whole name.
-fn publish_name(branch: &str, remote: &str) -> String {
+pub(crate) fn publish_name(branch: &str, remote: &str) -> String {
     parse_remote_ref(branch, std::slice::from_ref(&remote.to_owned()))
         .map_or_else(|| branch.to_owned(), |found| found.branch)
 }
 
 impl GitDriver {
     /// The remote git itself would push `branch` to, if one is configured.
-    async fn configured_push_remote(&self, cwd: &Path, branch: &str) -> Result<Option<String>> {
+    pub(crate) async fn configured_push_remote(
+        &self,
+        cwd: &Path,
+        branch: &str,
+    ) -> Result<Option<String>> {
         let own = format!("branch.{branch}.pushRemote");
         if let Some(remote) = self.read_config(cwd, &own).await? {
             return Ok(Some(remote));

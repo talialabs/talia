@@ -8,7 +8,7 @@ use super::*;
 const MODEL: &str = "claude-sonnet-4-6";
 
 /// `work` and `home`, each with its folder and a variable that names it.
-fn use_two_accounts(home: &Home) {
+pub(super) fn use_two_accounts(home: &Home) {
     use_accounts(home, |name| config_folder(home, name));
 }
 
@@ -33,7 +33,7 @@ fn use_accounts(home: &Home, folder: impl Fn(&str) -> PathBuf) {
     std::fs::write(path, talia_json::stringify(&settings)).expect("the settings");
 }
 
-fn config_folder(home: &Home, account: &str) -> PathBuf {
+pub(super) fn config_folder(home: &Home, account: &str) -> PathBuf {
     home.path().join(format!("claude-{account}"))
 }
 
@@ -48,7 +48,7 @@ fn sessions(home: &Home, account: &str) -> Vec<Value> {
 }
 
 impl Steps<'_> {
-    async fn create_on(&mut self, thread: &str, instance: &str) {
+    pub(super) async fn create_on(&mut self, thread: &str, instance: &str) {
         self.dispatch(json!({
             "type": "thread.create", "createdBy": "user", "creationSource": "web",
             "commandId": format!("command-create-{thread}"), "threadId": thread,
@@ -61,7 +61,7 @@ impl Steps<'_> {
     }
 
     /// With `instance` the message is sent with the picker on that instance.
-    async fn say(
+    pub(super) async fn say(
         &mut self,
         thread: &str,
         name: &str,

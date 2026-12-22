@@ -301,6 +301,15 @@ impl FromRow for Written {
     }
 }
 
+/// The one column of a row of one.
+pub(crate) struct Text(pub String);
+
+impl FromRow for Text {
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        row.get(0).map(Self)
+    }
+}
+
 /// Removes a task and what was recorded of its webhook.
 pub(crate) fn delete(conn: &Connection, task_id: &str) -> talia_store::Result<()> {
     conn.run(

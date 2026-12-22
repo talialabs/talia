@@ -6,6 +6,7 @@
 //! are read by a task of their own ([`Shared::pump`]).
 
 mod change;
+mod fork;
 mod history;
 mod open;
 mod permissions;
@@ -350,11 +351,14 @@ impl Shared {
                     live.native = to;
                 }
             }
-            // What talia has no use for yet: MCP servers, the account's usage
-            // limits.
+            Action::UsageLimits(info) => {
+                if let Some(reports) = &self.adapter.host.rate_limits {
+                    reports.rate_limit(&self.adapter.id, &info);
+                }
+            }
+            // What talia has no use for yet: MCP servers.
             Action::McpConnected { .. }
             | Action::CheckMcpStartup { .. }
-            | Action::UsageLimits(_)
             | Action::SteerDropped { .. }
             | Action::Compacted { .. } => {}
         }
