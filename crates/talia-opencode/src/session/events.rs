@@ -12,6 +12,7 @@ use talia_prims::UuidSource;
 use super::open::Server;
 use super::records::{self, Ending};
 use super::requests::Asked;
+use super::wake::Held;
 use super::{Action, CatalogModel, Out, Shared, Signal, State, record};
 use crate::client::{Broken, ClientError, Events};
 use crate::usage::{Ownership, Step};
@@ -70,7 +71,7 @@ async fn read(shared: Arc<Shared>, mut events: Events) {
             next = events.next() => match next {
                 Some(Ok(event)) => {
                     broken = 0;
-                    shared.handle(&event).await;
+                    shared.take(&event).await;
                 }
                 // The connection broke: opened again, as the SDK does.
                 Some(Err(Broken)) => loop {
@@ -94,7 +95,7 @@ async fn read(shared: Arc<Shared>, mut events: Events) {
     }
 }
 
-fn transport(detail: &str) -> ProviderFailure {
+pub(super) fn transport(detail: &str) -> ProviderFailure {
     records::failure(detail, FailureClass::TransportError, None, None, None)
 }
 
@@ -192,9 +193,32 @@ fn flushes(kind: &str, properties: &Value) -> Option<Option<String>> {
 }
 
 impl Shared {
-    async fn handle(self: &Arc<Self>, event: &Value) {
+    /// One event of the server, as it came: held when its session works
+    /// without a turn.
+    async fn take(self: &Arc<Self>, event: &Value) {
+        let _order = self.order.lock().await;
+        self.accept_event(event).await;
+    }
+
+    /// The same for a caller that holds the order.
+    pub(super) async fn accept_event(self: &Arc<Self>, event: &Value) {
+        let held = self.lock().hold(event);
+        match held {
+            Held::No => self.handle(event, false).await,
+            Held::Yes => {}
+            Held::Offer(offer) => self.offer(offer),
+        }
+    }
+
+    /// `routeEvent`. `inherited` marks what OpenCode did for itself in the
+    /// thread's session before a turn with a prompt of its own: its end is not
+    /// that turn's, and its replies do not answer the prompt.
+    pub(super) async fn handle(self: &Arc<Self>, event: &Value, inherited: bool) {
         let kind = event["type"].as_str().unwrap_or_default();
         let properties = &event["properties"];
+        if inherited && matches!(kind, "session.status" | "session.idle" | "session.error") {
+            return;
+        }
         match kind {
             "permission.asked" => {
                 self.ask(Asked::Permission(properties.clone()), event).await;
@@ -211,10 +235,17 @@ impl Shared {
                 }
                 self.learn_servers(part).await;
             }
-            "session.created" => self.child_created(&properties["info"]).await,
+            "session.created" => {
+                self.lock().relate(&properties["info"]);
+                self.child_created(&properties["info"]).await;
+            }
+            "session.updated" => self.lock().relate(&properties["info"]),
             "session.deleted" => {
                 if let Some(id) = properties["info"]["id"].as_str() {
-                    self.lock().children.remove(id);
+                    let mut state = self.lock();
+                    state.children.remove(id);
+                    state.related.remove(id);
+                    state.busy.remove(id);
                 }
             }
             _ => {}
@@ -227,7 +258,8 @@ impl Shared {
             _ => None,
         };
         let uuids = &*self.instance.host.env.uuids;
-        let reconcile = self.update(|state, out| state.route(event, window, uuids, out));
+        let reconcile =
+            self.update(|state, out| state.route(event, inherited, window, uuids, out));
         if let Some(reconcile) = reconcile {
             tokio::spawn(Arc::clone(self).reconcile(reconcile));
         }
@@ -467,6 +499,8 @@ impl State {
         }
         self.lost = Some(transport(detail));
         self.session_status("error", Some(json!(detail)), out);
+        // No run can take what these hold.
+        self.drop_wakes();
         let working: Vec<String> = self.threads.keys().cloned().collect();
         for native in working {
             let ending = Ending {
@@ -501,8 +535,17 @@ impl State {
         }
     }
 
+    /// Whether OpenCode works, as it says it, for the sessions of this one.
+    fn note_busy(&mut self, session: &str, busy: bool) {
+        if !busy {
+            self.busy.remove(session);
+        } else if self.threads.contains_key(session) || self.related.contains_key(session) {
+            self.busy.insert(session.to_owned());
+        }
+    }
+
     /// `message.updated`
-    fn message(&mut self, properties: &Value, out: &mut Out) -> Option<Reconcile> {
+    fn message(&mut self, properties: &Value, admits: bool, out: &mut Out) -> Option<Reconcile> {
         let native = properties["sessionID"].as_str()?.to_owned();
         let message = &properties["info"];
         let id = message["id"].as_str()?.to_owned();
@@ -566,7 +609,10 @@ impl State {
             && !message["time"]["completed"].is_null()
             && let Some(turn) = thread.turn.as_mut()
         {
-            turn.admission.advance(Signal::AssistantCompleted);
+            let parent = message["parentID"].as_str().unwrap_or_default();
+            if admits && !turn.prior_wake_prompts.contains(parent) {
+                turn.admission.advance(Signal::AssistantCompleted);
+            }
             let parts = turn.message_parts.get(&id).cloned().unwrap_or_default();
             for part in parts {
                 records::text_part(turn, out, &part, true);
@@ -733,6 +779,15 @@ impl State {
         let Some(turn) = self.threads.get_mut(native).and_then(|it| it.turn.as_mut()) else {
             return;
         };
+        // What ended is the work from before the prompt, which goes out now.
+        if let Some(prior) = &turn.prior_wake {
+            if turn.context_overflow.is_some() {
+                self.finalize(native, out, Ending::of("completed"), window);
+            } else {
+                prior.send_replace(true);
+            }
+            return;
+        }
         if turn.admission.pending {
             turn.admission.advance(Signal::Idle);
             return;
@@ -800,6 +855,7 @@ impl State {
     fn route(
         &mut self,
         event: &Value,
+        inherited: bool,
         window: Option<CatalogModel>,
         uuids: &dyn UuidSource,
         out: &mut Out,
@@ -823,7 +879,7 @@ impl State {
                 }
                 self.connected = true;
             }
-            "message.updated" => return self.message(properties, out),
+            "message.updated" => return self.message(properties, !inherited, out),
             "session.compacted" => {
                 let native = session?;
                 let thread = self.threads.get_mut(native)?;
@@ -865,6 +921,8 @@ impl State {
             }
             "session.status" => {
                 let native = session?;
+                let status = properties["status"]["type"].as_str();
+                self.note_busy(native, matches!(status, Some("busy" | "retry")));
                 let thread = self.threads.get_mut(native)?;
                 if let Some(turn) = thread.turn.as_mut()
                     && turn.admission.pending
@@ -885,6 +943,7 @@ impl State {
             }
             "session.idle" => {
                 let native = session?;
+                self.note_busy(native, false);
                 if let Some(turn) = self.threads.get_mut(native)?.turn.as_mut()
                     && turn.admission.pending
                 {

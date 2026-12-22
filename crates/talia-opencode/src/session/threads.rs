@@ -44,6 +44,7 @@ impl State {
             permission: permission.unwrap_or_default(),
             requests: Default::default(),
             next_generation: 1,
+            wake: None,
         };
         self.threads.insert(native.to_owned(), state);
     }

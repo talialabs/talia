@@ -26,7 +26,7 @@ use crate::client::ClientError;
 use crate::permissions;
 
 /// How long Stop, an answer and the admission of a command may take.
-const CONFIRM: Duration = Duration::from_secs(10);
+pub(super) const CONFIRM: Duration = Duration::from_secs(10);
 
 /// What went wrong while a prompt was being sent.
 #[derive(Debug, thiserror::Error)]
@@ -61,7 +61,7 @@ fn cause(
 }
 
 /// Aborts the sessions of subagents below `root` (`abortDescendants`).
-async fn abort_descendants(shared: &Shared, root: &str) -> Result<(), ClientError> {
+pub(super) async fn abort_descendants(shared: &Shared, root: &str) -> Result<(), ClientError> {
     let mut visited = HashSet::from([root.to_owned()]);
     let mut waiting = vec![root.to_owned()];
     let mut failure = None;
@@ -102,6 +102,7 @@ pub(super) async fn close(shared: &Shared) {
     let roots: Vec<String> = {
         let mut state = shared.lock();
         state.closing = true;
+        state.drop_wakes();
         state.threads.keys().cloned().collect()
     };
     let clock = &*shared.instance.host.env.clock;
@@ -454,7 +455,12 @@ impl Shared {
         getrandom::fill(&mut random).map_err(|error| self.protocol(error.to_string()))?;
         let cancel = CancellationToken::new();
         let (settled, _) = watch::channel(false);
-        let message_id = self.update(|state, out| {
+        let lifecycle = self.lifecycle.lock().await;
+        if !continuation {
+            self.undecided_wake(&native).await;
+        }
+        let order = self.order.lock().await;
+        let (message_id, wake) = self.update(|state, out| {
             if state.closing || state.lost.is_some() {
                 return Err(self.ended_stream());
             }
@@ -468,6 +474,8 @@ impl Shared {
             }
             let generation = thread.next_generation;
             thread.next_generation += 1;
+            // What OpenCode did by itself since the last turn is this one's now.
+            let wake = thread.wake.take();
             let first = serde_json::to_value(thread.record.first_run_ordinal).unwrap_or_default();
             let mut turn = Turn {
                 thread: input.thread_id.clone(),
@@ -510,7 +518,18 @@ impl Shared {
                     .agent_feedback
                     .clone()
                     .unwrap_or_else(|| "off".to_owned()),
+                prior_wake: None,
+                prior_wake_prompts: Default::default(),
             };
+            if !continuation && let Some(wake) = &wake {
+                turn.prior_wake = Some(wake.settled.clone());
+                let prompts = wake.events.iter().filter_map(|event| {
+                    let info = &event["properties"]["info"];
+                    let asked = event["type"] == "message.updated" && info["role"] == "user";
+                    info["id"].as_str().filter(|_| asked).map(str::to_owned)
+                });
+                turn.prior_wake_prompts = prompts.collect();
+            }
             if let Some(message_id) = &message_id {
                 turn.usage.prompts.insert(message_id.clone());
             }
@@ -531,15 +550,25 @@ impl Shared {
                 }),
             );
             state.session_status("running", Some(Value::Null), out);
-            // A wake of OpenCode's own is not held yet, so nothing is left to run.
-            if continuation {
+            // Stop or a newer turn took the wake first: nothing is left to run.
+            if continuation && wake.is_none() {
                 state.finalize(&native, out, Ending::of("completed"), None);
             }
-            Ok(message_id)
+            Ok((message_id, wake))
         })?;
+        if let Some(wake) = wake {
+            self.replay(&native, &id, wake.events, !continuation).await;
+        }
+        drop(order);
+        drop(lifecycle);
+        // A wake that runs already needs no prompt.
         let Some(message_id) = message_id else {
             return Ok(());
         };
+        if !self.prior_wake_over(&native).await {
+            settled.send_replace(true);
+            return Ok(());
+        }
         if compaction {
             let body = json!({"providerID": provider, "modelID": name, "auto": false});
             let path = format!("/session/{native}/summarize");
@@ -600,6 +629,71 @@ impl Shared {
         }
         self.accept(&native).await;
         Ok(())
+    }
+
+    /// A wake that OpenCode has not been seen to run, as after a message it
+    /// only keeps: it is waited for, then given up.
+    async fn undecided_wake(&self, native: &str) {
+        let asked = {
+            let state = self.lock();
+            let wake = state.threads.get(native).and_then(|it| it.wake.as_ref());
+            wake.filter(|wake| !wake.offered)
+                .map(|wake| (wake.id, wake.admitted.subscribe()))
+        };
+        let Some((id, mut admitted)) = asked else {
+            return;
+        };
+        let clock = &*self.instance.host.env.clock;
+        let known = admitted.wait_for(Option::is_some);
+        if talia_prims::timeout(clock, CONFIRM, known).await.is_none() {
+            self.lock().drop_wake(native, id);
+        }
+    }
+
+    /// Handles what a wake held, as the turn that took it. What follows the
+    /// turn's end is a later result and starts a wake of its own.
+    async fn replay(
+        self: &Arc<Self>,
+        native: &str,
+        turn: &ProviderTurnId,
+        events: Vec<Value>,
+        inherited: bool,
+    ) {
+        for event in events {
+            let live = self.turn_of(native).is_some_and(|(it, _)| it == *turn);
+            if live {
+                let own = super::wake::session_of(&event) == Some(native);
+                self.handle(&event, inherited && own).await;
+            } else {
+                self.accept_event(&event).await;
+            }
+        }
+    }
+
+    /// Waits for what OpenCode was doing of its own. False when the turn was
+    /// stopped or has ended meanwhile: its prompt is not sent.
+    async fn prior_wake_over(&self, native: &str) -> bool {
+        let waits = {
+            let state = self.lock();
+            let turn = state.threads.get(native).and_then(|it| it.turn.as_ref());
+            turn.and_then(|turn| {
+                let prior = turn.prior_wake.as_ref()?;
+                Some((turn.id.clone(), prior.subscribe()))
+            })
+        };
+        let Some((id, mut waits)) = waits else {
+            return true;
+        };
+        let _ = waits.wait_for(|over| *over).await;
+        let mut state = self.lock();
+        let turn = state
+            .threads
+            .get_mut(native)
+            .and_then(|it| it.turn.as_mut());
+        turn.filter(|turn| turn.id == id).is_some_and(|turn| {
+            turn.prior_wake = None;
+            !turn.interrupted
+        })
     }
 
     /// The request that submitted a prompt is over.
@@ -743,6 +837,20 @@ impl Shared {
 
     async fn interrupt_of(&self, input: &InterruptTurn) -> Result<(), AdapterError> {
         let native = self.native_id(&input.provider_thread)?;
+        let _lifecycle = self.lifecycle.lock().await;
+        if input.request_runtime_restart {
+            let idle = {
+                let state = self.lock();
+                let thread = state.threads.get(&native);
+                thread.filter(|it| it.turn.is_none()).and_then(|it| {
+                    it.wake.as_ref().map(|wake| wake.id)
+                })
+            };
+            if let Some(wake) = idle {
+                self.cancel_wake(&native, wake).await;
+                return Ok(());
+            }
+        }
         let waits = {
             let mut state = self.lock();
             if !state.threads.contains_key(&native) {
@@ -762,6 +870,10 @@ impl Shared {
                     Some(turn) if turn.id == input.provider_turn_id => {
                         turn.interrupted = true;
                         turn.cancel.cancel();
+                        // Taken, so that the abort's idle ends the turn.
+                        if let Some(prior) = turn.prior_wake.take() {
+                            prior.send_replace(true);
+                        }
                         let pending = turn.admission.pending;
                         turn.admission.pending = false;
                         turn.admission.generation = thread.next_generation;
@@ -987,6 +1099,12 @@ impl SessionRuntime for Session {
             thread: thread.id.clone(),
             cause: cause(error),
         })
+    }
+
+    async fn has_background_work(&self, _thread: Option<&ProviderThread>) -> bool {
+        let state = self.shared.lock();
+        let mut wakes = state.threads.values().filter_map(|it| it.wake.as_ref());
+        !state.busy.is_empty() || wakes.any(|wake| wake.offered)
     }
 
     async fn rollback_thread(

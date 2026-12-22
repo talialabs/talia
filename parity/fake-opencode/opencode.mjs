@@ -9,13 +9,15 @@
 //   PARITY ASK       asks whether a command may run, and says what the answer was
 //   PARITY QUESTION  asks the user a question, and says what the answer was
 //   PARITY TASK      a subagent in a session of its own
+//   PARITY BACKGROUND  answers, and once `$PARITY_SANDBOX/opencode.wake` is there
+//                    goes on by itself, as when a background task has ended
 //   PARITY FAIL      the turn fails
 //   anything else    one final answer
 //
 // `PARITY WAIT` in any of them holds the turn back until the scenario creates
 // `$PARITY_SANDBOX/opencode.go`. Sessions are kept in HOME so that they can be
 // resumed. Every start and request is written to `$PARITY_SANDBOX/opencode.log`.
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -234,6 +236,27 @@ function idle(sessionID) {
   emit("session.idle", { sessionID });
 }
 
+/**
+ * A background task that ends after its turn, once the file `opencode.wake` is
+ * there: OpenCode tells its own session the result and answers, with no prompt.
+ */
+async function background(sessionID, body) {
+  const wake = join(sandbox, "opencode.wake");
+  while (!existsSync(wake)) await delay(25);
+  rmSync(wake);
+  running.set(sessionID, { aborted: false, more: [], abort() {} });
+  const id = nextId("msg");
+  const asked = { id, sessionID, role: "user", time: { created: time() }, agent: body.agent ?? "build", model: body.model };
+  message(asked);
+  const result = "<task_result>\nCHILD_OK\n</task_result>";
+  part({ id: nextId("prt"), sessionID, messageID: id, type: "text", synthetic: true, text: result });
+  status(sessionID, { type: "busy" });
+  const reply = assistant(sessionID, id, body);
+  await reply.text("The background task returned CHILD_OK.");
+  reply.finish();
+  idle(sessionID);
+}
+
 async function turn(sessionID, body) {
   const text = (body.parts ?? []).filter((input) => input.type === "text").map((input) => input.text).join("\n");
   const current = { aborted: false, more: [] };
@@ -340,6 +363,11 @@ async function turn(sessionID, body) {
     await delay(100);
     task.done("done", { parentSessionId: sessionID, sessionId: child.id });
     await reply.text("The helper is done.");
+  } else if (text.includes("PARITY BACKGROUND")) {
+    await reply.text("The helper works in the background.");
+    reply.finish();
+    idle(sessionID);
+    return background(sessionID, body);
   } else if (text.includes("PARITY QUESTION")) {
     const answer = await ask("question", sessionID, {
       questions: [

@@ -626,6 +626,10 @@ impl State {
         let Some(mut turn) = thread.turn.take() else {
             return;
         };
+        // Whoever waits to send the prompt is let go.
+        if let Some(prior) = turn.prior_wake.take() {
+            prior.send_replace(true);
+        }
         if let Some(lost) = &self.lost {
             ending = Ending {
                 status: "failed",

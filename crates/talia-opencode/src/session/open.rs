@@ -234,22 +234,7 @@ pub(crate) async fn open(
             }
         }
     });
-    let state = State {
-        out: Some(out),
-        session: session.clone(),
-        threads: Default::default(),
-        requests: Default::default(),
-        answered: Default::default(),
-        lost: None,
-        closing: false,
-        connected: false,
-        catalog: Default::default(),
-        receipts: Default::default(),
-        children: Default::default(),
-        named: Default::default(),
-        text_due: None,
-        message_clock: (-1, 0),
-    };
+    let state = State::new(session.clone(), Some(out));
     let shared = Arc::new(Shared {
         thread_id: input.thread_id.clone(),
         session_id: input.provider_session_id.clone(),
@@ -261,6 +246,8 @@ pub(crate) async fn open(
         state: std::sync::Mutex::new(state),
         orchestration,
         own_tools,
+        order: Default::default(),
+        lifecycle: Default::default(),
         changed: Notify::new(),
         ended: CancellationToken::new(),
         instance: Arc::clone(&instance),

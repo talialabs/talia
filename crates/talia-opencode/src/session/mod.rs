@@ -12,6 +12,7 @@ mod records;
 mod requests;
 mod threads;
 mod turns;
+mod wake;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -244,6 +245,13 @@ pub(crate) struct Turn {
     pub selection: ModelSelection,
     pub policy: talia_provider::RuntimePolicy,
     pub feedback: String,
+    /// True once what OpenCode was still doing of its own when the turn came
+    /// is over; the prompt is sent then. `None` once it was, or when there was
+    /// nothing.
+    pub prior_wake: Option<watch::Sender<bool>>,
+    /// The messages of that work: a reply to one does not say the prompt was
+    /// taken.
+    pub prior_wake_prompts: HashSet<String>,
 }
 
 impl Turn {
@@ -268,6 +276,8 @@ pub(crate) struct NativeThread {
     pub permission: Vec<Value>,
     pub requests: IndexMap<RuntimeRequestId, RuntimeRequest>,
     pub next_generation: u64,
+    /// Work OpenCode began by itself, which no run has taken.
+    pub wake: Option<wake::Wake>,
 }
 
 pub(crate) struct State {
@@ -291,12 +301,44 @@ pub(crate) struct State {
     /// rules.
     pub children: HashMap<String, children::Child>,
     pub named: std::collections::HashSet<String>,
+    /// The thread's session each session below one belongs to.
+    pub related: HashMap<String, String>,
+    /// The sessions OpenCode says are at work.
+    pub busy: HashSet<String>,
+    /// How many wakes there were.
+    wakes: u64,
     /// When held text is to be sent.
     pub text_due: Option<i64>,
     message_clock: (i64, u32),
 }
 
 impl State {
+    /// A session with no thread yet. `out` takes its events.
+    fn new(
+        session: ProviderSession,
+        out: Option<mpsc::UnboundedSender<Result<AdapterEvent, AdapterError>>>,
+    ) -> Self {
+        Self {
+            out,
+            session,
+            threads: Default::default(),
+            requests: Default::default(),
+            answered: Default::default(),
+            lost: None,
+            closing: false,
+            connected: false,
+            catalog: Default::default(),
+            receipts: Default::default(),
+            children: Default::default(),
+            named: Default::default(),
+            related: Default::default(),
+            busy: Default::default(),
+            wakes: 0,
+            text_due: None,
+            message_clock: (-1, 0),
+        }
+    }
+
     /// `msg_`, the time, and random characters (`makeOpenCodeMessageId`): the
     /// ids of OpenCode's messages sort by when they were written.
     pub fn message_id(&mut self, now: i64, random: [u8; 28]) -> String {
@@ -364,6 +406,11 @@ pub(crate) struct Shared {
     pub orchestration: Option<String>,
     /// Whether talia's MCP server was added.
     pub own_tools: bool,
+    /// Orders the server's events with a turn taking what a wake holds, so
+    /// that what was held is handled before what comes after.
+    pub order: tokio::sync::Mutex<()>,
+    /// One at a time: a turn being set up, Stop, and a wake being cancelled.
+    pub lifecycle: tokio::sync::Mutex<()>,
     /// The reader has to look at the time again.
     pub changed: Notify,
     pub ended: CancellationToken,
