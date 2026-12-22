@@ -180,6 +180,10 @@ impl Check<'_> {
         at: &str,
         kind: &str,
     ) -> Map<String, Value> {
+        // An object that names no fields is a record: it keeps every key.
+        if !schema["properties"].is_object() && schema.get("additionalProperties").is_none() {
+            return given;
+        }
         let mut accepted = Map::new();
         for (name, property) in schema["properties"].as_object().into_iter().flatten() {
             let at = format!("{at}[{}]", quoted(name));
