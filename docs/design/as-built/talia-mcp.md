@@ -13,6 +13,9 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | --- | --- |
 | `send_to_user` | works |
 | `t3_thread_list`, `t3_thread_read`, `t3_thread_send`, `t3_thread_wait`, `t3_thread_launch`, `t3_thread_organize` | work, on this environment |
+| `create_threads` | works once `DelegatedTasks` is provided (it decides what a new thread runs with) |
+| `t3_thread_group` | works; listed while Labs → Thread groups is on |
+| `t3_queue` | works, on this environment |
 | `t3_thread_configure` | reads, and changes the model and its options; refuses a change of provider |
 | `t3_thread_search`, `t3_thread_update`, `t3_thread_interrupt` | work, on this environment |
 | `t3_background_wait` | works, for a session that can (claude) |
@@ -49,22 +52,20 @@ The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-
 
 ## Proof
 
-`tests/upstream/record.sh` runs upstream's own endpoint in a private worktree and records `tests/fixtures/`: requests and answers on the wire, the lists of six kinds of caller, and 2,593 argument sets with upstream's refusals. For the HTML tools it records what upstream makes of some 130 pages and paths (`html_pages.json`, compared by `page::tests`) and 32 calls (`wire/html-tools.json`, compared by `it::html`). For `request_secret`, `TaliaMcpSecrets.test.ts` runs upstream's real orchestrator, secret store and `SecretRequests` with a fixed salt and records 28 calls with their answers, files and stored events (`wire/secret-tools.json`); `it::secrets` does the same over the real log and engine and compares all of it, and checks that no value is in the database, an answer or the log. `it::tools` runs this crate's tools over rows that upstream wrote (`talia-shell`'s fixture) with a fake task service. The texts of its two refusals were read in `threadAccess.ts`, not recorded.
+`tests/upstream/record.sh` runs upstream's own endpoint in a private worktree and records `tests/fixtures/`: requests and answers on the wire, the lists of six kinds of caller, and 2,639 argument sets with upstream's refusals. For the HTML tools it records what upstream makes of some 130 pages and paths (`html_pages.json`, compared by `page::tests`) and 32 calls (`wire/html-tools.json`, compared by `it::html`). For `request_secret`, `TaliaMcpSecrets.test.ts` runs upstream's real orchestrator, secret store and `SecretRequests` with a fixed salt and records 28 calls with their answers, files and stored events (`wire/secret-tools.json`); `it::secrets` does the same over the real log and engine and compares all of it, and checks that no value is in the database, an answer or the log. `it::tools` runs this crate's tools over rows that upstream wrote (`talia-shell`'s fixture) with a fake task service. The texts of its two refusals were read in `threadAccess.ts`, not recorded.
 
 ## Thread tools
 
-`tools/threads/` is `OrchestratorMcpService`'s `listThreads`, `readThread`, `sendToThread` and `waitForThread`. `TaliaMcpThreads.test.ts` records upstream's answers to 103 calls over a small set of threads; `it::threads` stores the same events and compares every answer, and for a launch also what the launch service is asked for. The read asks for all of a thread's runs and keeps the newest itself, because `talia-reads` has not built the `latestRunLimit` filter.
+`tools/threads/` is `OrchestratorMcpService`'s thread calls and `toolkits/thread`. `TaliaMcpThreads.test.ts` records upstream's answers to 103 calls over a small set of threads, and three more sets with their own threads or settings: groups, `create_threads` and a project's own settings (46), a wait that gives up on the caller's own task (8), and the queue (30). `it::threads` stores the same events and compares every answer, and for a launch also what the launch service is asked for. The read asks for all of a thread's runs and keeps the newest itself, because `talia-reads` has not built the `latestRunLimit` filter.
 
 Not built, and said so or left out:
 
-- A wait does not follow a restart's continuation and gives no `next` or `pendingQuestionRequestIds`.
+- A wait does not follow a restart's continuation. It gives no `pendingQuestionRequestIds`, which upstream sends only to linked peers.
 - `t3_thread_configure` refuses a `modelSelection` of another provider instance: upstream switches the thread to it, and talia's tool does not do that yet.
 - `t3_thread_interrupt` with `stop` leaves the delegated tasks to `thread.stop` itself; upstream stops them beside it, so that a retry repeats only the stops that failed.
-- `t3_thread_group` is not listed: nothing in talia handles `thread.group.set` or the group-snooze rules behind it.
 - A repeated send whose steering target is gone is refused: upstream reads the command's receipt first.
 - Another environment (`environmentId`) on any of them.
 - `t3_thread_organize` settling the calling thread waits in this process: a restart forgets it, and the settle is not guarded against a run that starts between its last look and the command (upstream's `settleThreadIfUnchanged`).
-- A launched thread joins no thread group, and a project's own overrides of `newWorktreesStartFromOrigin` are not read.
 
 `t3_thread_wait` with `untilDelegatedWorkSettled` asks `talia-cmd-delegation` through `DelegatedTasks::work_result` (`delegatedWorkResult`) and names `resultRun`. The reads have no `monitorNotificationsOnly` filter, so it picks the monitor's messages out itself. A restart's continuation is not followed here either. Compared with upstream: finished and failed runs, a thread without a run, one open delegated task and a turn still running; not compared: a named run with later messages, and a task's follow-up wake.
 
@@ -72,7 +73,7 @@ Refused because it is not built, in these words:
 
 | Asked | Answer (`invalid_request`) |
 | --- | --- |
-| `t3_thread_launch` with `outputSchema`, `notifyOnCompletion`, `scratch` or `reviewPullRequest` | `<argument> is not built on this server yet. No thread was created. Call again without <argument>.` and then what to do instead: ask for the form in the message; `t3_thread_wait`/`_read`; your own project with a worktree; the pull request's URL in the message |
+| `t3_thread_launch` with `outputSchema`, `scratch` or `reviewPullRequest` (and `notifyOnCompletion` on a server without delegation) | `<argument> is not built on this server yet. No thread was created. Call again without <argument>.` and then what to do instead: ask for the form in the message; `t3_thread_wait`/`_read`; your own project with a worktree; the pull request's URL in the message |
 | `t3_thread_send` with `outputSchema` | `outputSchema is not built on this server yet. Nothing was sent. Send again without outputSchema and ask in the text for the answer in the form you need.` |
 | `t3_thread_wait` with `untilDelegatedWorkSettled`, on a server without delegation | `untilDelegatedWorkSettled is not built on this server yet. Call again without untilDelegatedWorkSettled.` |
 | `t3_thread_configure` with another provider instance | `Switching a thread's provider is not built on this server yet. Nothing was changed. To use another provider, start a new thread on it with t3_thread_launch.` |
@@ -80,6 +81,16 @@ Refused because it is not built, in these words:
 `orchestrator_capabilities` does not scan the caller's folder for models only its own config adds: no snapshot here has any.
 
 `t3_thread_launch` asks `talia-launch` through `ServerLaunches::launch_for_agent`, and `talia-cmd-delegation` through `DelegatedTasks::launch_selection` whether a model and options the caller names may be used.
+
+## New threads, groups, notices and the queue
+
+`create_threads` asks `DelegatedTasks::created_thread` for each thread's agent, model, options and modes (never more than the caller's), then creates them in the caller's project and folder and sends each its prompt. `t3_thread_group` decodes its tagged `group` argument by hand (`thread_group.rs`) and sends `thread.group.set`. Threads a caller launches or creates join its group, which is made if it has none (`threads/grouping.rs`); only upstream's recorded refusals and the server test cover that, because the recorder's launch service makes no thread.
+
+`notifyOnCompletion` waits in this process, as upstream does: a restart forgets it. The notice is a `message.dispatch` of the server's that `talia-cmd-message` lets through for launches only.
+
+`t3_queue` reads the queued runs and their messages and sends the `queued-run.*` and `queued-message.promote-to-steer` commands. A successful steer is not among the recorded calls (the recorder has no provider turn); the command is `talia-cmd-message`'s to prove.
+
+The path through a running server with the scripted agent is `first_turn/thread_groups.rs` in talia-server.
 
 ## Scheduled task tools
 
@@ -111,13 +122,13 @@ talia-server's `first_turn/agent_tools.rs`.
 
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
-- `t3_thread_group` and `create_threads`. Uncompiled drafts are on the local branch `wip/talia-mcp-thread-tools`.
+- `t3_thread_send_attachments`, `t3_attachment_prepare_upload`/`_discard`, `t3_thread_transfer`, `t3_submit_output` (and so `outputSchema`).
 - Projects, themes; preview, devices, issues and the pull request tools beyond links.
 - Clients from outside a thread and OAuth; the gateway for other MCP servers (`routeThroughGateway`); the methods for events and skills; variables looked up in a login shell; signing in to one of the user's servers (`provider.mcpSignIn.*`), so the web app's button for that fails.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.
 - `schedule_task` decodes the fields of each schedule kind itself (`decoded_schedule`), since the advertised schema lists them all as optional; it names one problem at a time. A webhook schedule is passed on as it is.
-- 418 of the 2,593 argument sets are refused in other words than upstream's (`KNOWN` in `arguments.rs`): the unions with a tag. They are refused all the same.
+- 418 of the 2,639 argument sets are refused in other words than upstream's (`KNOWN` in `arguments.rs`): the unions with a tag. They are refused all the same.
 - `tool_call` under `2026-07-28` is not recorded.
 
 ## What surprised
