@@ -121,7 +121,7 @@ impl Subagent {
         records.item["updatedAt"] = json!(now);
         emit.node(records.run_node.clone());
         emit.node(records.root_node.clone());
-        emit.session_subagent(records.task.clone());
+        emit.subagent(records.task.clone());
         emit.item(records.item.clone());
     }
 }
