@@ -13,6 +13,7 @@ mod project;
 mod server;
 mod spec;
 mod thread;
+mod trace;
 
 use std::io::Write as _;
 use std::path::PathBuf;
@@ -97,6 +98,7 @@ async fn command(line: &Line, around: &Around) -> Result<(), Failure> {
         Some("thread") => thread::run(line, around).await,
         Some("project") => project::run(line, around).await,
         Some("browser") => browser::run(line, around).await,
+        Some("trace") => trace::run(line, around),
         _ => Err(Failure::new("This command is not available yet.")),
     }
 }

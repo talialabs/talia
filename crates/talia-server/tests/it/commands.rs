@@ -1,4 +1,4 @@
-//! `talia thread`, `project` and `browser` against a real server, compared with
+//! `talia thread`, `project`, `browser` and `trace` against a real server, compared with
 //! what upstream's own commands printed against one (`tests/commands/record.mjs`).
 
 use std::collections::HashMap;
@@ -210,7 +210,13 @@ async fn compare(home: &Home, server: Option<&(Server, String)>, scenario: &str,
                 .unwrap_or_default()
         );
         assert_eq!(i64::from(ran.code), expected["code"], "{told}");
-        assert_eq!(normalize(home, &ran.stdout), expected["stdout"], "{told}");
+        // The help above an error is not compared: see `record.mjs`.
+        let stdout = if ran.stdout.starts_with("DESCRIPTION\n") {
+            "<help>\n".to_owned()
+        } else {
+            normalize(home, &ran.stdout)
+        };
+        assert_eq!(stdout, expected["stdout"], "{told}");
         assert_eq!(normalize(home, &ran.stderr), expected["stderr"], "{told}");
 
         for (name, from) in step["save"].as_object().into_iter().flatten() {
@@ -231,7 +237,10 @@ async fn compare(home: &Home, server: Option<&(Server, String)>, scenario: &str,
         }
     }
     assert_eq!(expected.next(), None, "record.mjs was not run");
-    assert_eq!(open_sessions(home), Vec::<String>::new());
+    // Without a server there may be no database, and so no sessions either.
+    if home.state_dir().join("statev2.sqlite").exists() {
+        assert_eq!(open_sessions(home), Vec::<String>::new());
+    }
 }
 
 fn database(home: &Home) -> Connection {
@@ -298,6 +307,21 @@ async fn project_commands_without_a_server_print_what_upstreams_print() {
     folders(&home);
     let expected = "project-offline.expected.json";
     compare(&home, None, "project.json", expected).await;
+}
+
+#[tokio::test]
+async fn trace_summary_prints_what_upstreams_prints() {
+    let home = Home::new();
+    let logs = home.state_dir().join("logs");
+    std::fs::create_dir_all(&logs).expect("a folder");
+    let recorded = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/commands");
+    for (from, to) in [
+        ("trace.ndjson", "server.trace.ndjson"),
+        ("trace.ndjson.1", "server.trace.ndjson.1"),
+    ] {
+        std::fs::copy(recorded.join(from), logs.join(to)).expect("a trace file");
+    }
+    compare(&home, None, "trace.json", "trace.expected.json").await;
 }
 
 #[tokio::test]

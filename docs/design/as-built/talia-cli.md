@@ -10,6 +10,7 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
 - `project add, remove, rename`: the server's `/api/projects`, or with no server the same routes
   in this process while it holds the data's owner lock. No worker or provider starts then; what a
   removal leaves to do, the next server does.
+- `trace summary`: from the server's trace files, with or without a server.
 - `browser open`: `/api/preview/open` of the server, else this machine's `xdg-open` or `open`.
 - Compared with upstream's own commands: `talia-server/tests/commands/record.mjs`.
 

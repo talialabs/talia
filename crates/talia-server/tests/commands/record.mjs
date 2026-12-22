@@ -23,6 +23,8 @@ async function record(steps, into, serve) {
   const base = path.join(top, "base");
   const project = path.join(top, "project");
   folders(project);
+  // A trace file as a server leaves it, for a group that has no server.
+  if (!serve) traces(path.join(base, "userdata", "logs"));
   const bin = path.join(top, "bin");
   for (const dir of [home, bin, path.join(base, "userdata")]) {
     fs.mkdirSync(dir, { recursive: true });
@@ -105,6 +107,8 @@ async function record(steps, into, serve) {
 // Upstream logs beside what it says, and prints an error with where it was
 // thrown. talia prints what was said and the error's message.
 function said(stdout) {
+  // The help above an error names upstream's program and its global flags.
+  if (stdout.startsWith("DESCRIPTION\n")) return "<help>\n";
   if (!/^\[[\d:.]+\] (INFO|WARN|DEBUG) /m.test(stdout)) return stdout;
   const lines = stdout.split("\n").filter((line) => /^(Added|Removed|Renamed|Unarchived|Project) /.test(line));
   return lines.map((line) => `${line}\n`).join("");
@@ -113,6 +117,12 @@ function said(stdout) {
 function failure(stderr) {
   const thrown = stderr.match(/ERROR \(#\d+\): \w+: ([^]*?)\n    at /);
   return thrown ? `${thrown[1]}\n` : stderr;
+}
+
+function traces(logs) {
+  fs.mkdirSync(logs, { recursive: true });
+  fs.copyFileSync(path.join(here, "trace.ndjson"), path.join(logs, "server.trace.ndjson"));
+  fs.copyFileSync(path.join(here, "trace.ndjson.1"), path.join(logs, "server.trace.ndjson.1"));
 }
 
 // What the commands are run on.
@@ -184,3 +194,4 @@ if (!only || only === "project") {
   await record(read("project.json"), "project.expected.json", true);
   await record(read("project.json"), "project-offline.expected.json", false);
 }
+if (!only || only === "trace") await record(read("trace.json"), "trace.expected.json", false);

@@ -8,14 +8,18 @@ pub(crate) enum Kind {
     Text,
     /// An integer of 0 or more.
     Count,
+    /// An integer of 1 or more.
+    Positive,
+    /// `30m` or `15 minutes`.
+    Duration,
     Switch,
 }
 
 impl Kind {
     fn shown(self) -> &'static str {
         match self {
-            Self::Text => " string",
-            Self::Count => " integer",
+            Self::Text | Self::Duration => " string",
+            Self::Count | Self::Positive => " integer",
             Self::Switch => "",
         }
     }
@@ -222,6 +226,20 @@ fn check(flag: &Flag, value: String) -> Result<String, String> {
     };
     match flag.kind {
         Kind::Text => Ok(value),
+        Kind::Duration => match crate::trace::duration(&value) {
+            Some(_) => Ok(value),
+            None => wrong(
+                "Expected: Schema validation failed: Invalid duration. Use values like 5m, 1h, \
+                 30d, or 15 minutes.",
+            ),
+        },
+        Kind::Positive => match value.trim().parse::<i64>() {
+            Ok(number) if number > 0 => Ok(value),
+            Ok(_) => wrong(
+                "Expected: Schema validation failed: Expected a value greater than or equal to 1",
+            ),
+            Err(_) => wrong("Expected a string representing a finite number"),
+        },
         Kind::Switch => match boolean(&value) {
             Some(known) => Ok(known.to_owned()),
             None => wrong(
