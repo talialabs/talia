@@ -967,10 +967,11 @@ impl Listing {
         let path = forge.pull(number);
         let (pull, labels) = join(forge.get(&path), forge.labels()).await;
         let (pull, labels) = (pull.map_err(failed)?, labels.map_err(failed)?);
-        let carried = pull["labels"].as_array().into_iter().flatten();
-        let removed: Vec<u64> = carried
-            .filter(|label| label["name"].as_str().is_some_and(|n| named.contains(&n)))
-            .filter_map(|label| label["id"].as_u64())
+        let removed: Vec<u64> = carried(&pull)
+            .map_err(failed)?
+            .into_iter()
+            .filter(|(_, name)| named.contains(name))
+            .map(|(id, _)| id)
             .collect();
         let (shared, own): (Vec<u64>, Vec<u64>) = removed
             .into_iter()
@@ -985,16 +986,25 @@ impl Listing {
         // Forgejo 17 refuses to delete an organization's label by id, so the
         // set is replaced, read right before to keep another's edit.
         let current = forge.get(&path).await.map_err(failed)?;
-        let kept: Vec<u64> = current["labels"]
-            .as_array()
+        let kept: Vec<u64> = carried(&current)
+            .map_err(failed)?
             .into_iter()
-            .flatten()
-            .filter_map(|label| label["id"].as_u64())
+            .map(|(id, _)| id)
             .filter(|id| !shared.contains(id))
             .collect();
         let body = json!({ "labels": kept });
         forge.write("PUT", &list, Some(&body)).await.map_err(failed)
     }
+}
+
+/// The ids and names of the labels a pull request carries. An answer that does
+/// not say them all is refused: a set written from it would drop the rest.
+fn carried(pull: &Value) -> Result<Vec<(u64, &str)>, ForgejoError> {
+    let labels = pull["labels"].as_array().ok_or_else(invalid)?;
+    let read = labels
+        .iter()
+        .map(|label| Some((label["id"].as_u64()?, label["name"].as_str()?)));
+    read.collect::<Option<_>>().ok_or_else(invalid)
 }
 
 /// `forgejoReactions`: each emoji with who gave it.

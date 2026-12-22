@@ -372,3 +372,63 @@ async fn a_pull_request_is_opened_found_and_checked_out() -> anyhow::Result<()> 
     assert!(calls.lines().any(|line| line == checkout), "{calls}");
     Ok(())
 }
+
+/// A set of labels is only written from an answer that names them all: an
+/// organization's label comes off by replacing the set.
+#[tokio::test]
+async fn labels_are_not_replaced_from_an_answer_that_does_not_name_them() -> anyhow::Result<()> {
+    const GT: &str = r##"#!/bin/sh
+here=$(dirname "$0")
+if [ "$1" = auth ]; then
+  echo '[{"host":"https://forgejo.example.test","user":"octo","active":true}]'
+  exit 0
+fi
+echo "$*" >> "$here/gt-calls"
+ok() { echo "HTTP/1.1 200" >&2; echo "Link: <x>; rel=last" >&2; cat; exit 0; }
+case "$*" in
+  *"--method PUT"* | *"--method DELETE"*) echo '{}' | ok ;;
+  */user) echo '{"login":"octo"}' | ok ;;
+  */repos/acme/app) echo '{"permissions":{"push":true,"admin":true}}' | ok ;;
+  */pulls/4)
+    # The permissions and the first read, then what is asked to be replaced.
+    echo read >> "$here/reads"
+    if [ "$(wc -l < "$here/reads")" -gt "$(cat "$here/whole")" ]; then
+      cat "$here/then" | ok
+    else
+      echo '{"labels":[{"id":1,"name":"bug"},{"id":9,"name":"team/alpha"}]}' | ok
+    fi ;;
+  */orgs/acme/labels*) echo '[{"id":9,"name":"team/alpha"}]' | ok ;;
+  */repos/acme/app/labels*) echo '[{"id":1,"name":"bug"}]' | ok ;;
+  *) echo "HTTP/1.1 404" >&2; echo '{}'; exit 1 ;;
+esac
+"##;
+    let input = json!({
+        "host": HOST, "projectId": "app", "repository": "acme/app", "number": 4,
+        "labels": ["team/alpha"], "applied": false,
+    });
+    // Unreadable from the first read on, and then only once they are replaced.
+    for whole in ["1", "2"] {
+        for then in ["{}", r#"{"labels":null}"#, r#"{"labels":[{"name":"bug"}]}"#] {
+            let fake = Fake::start().await?;
+            let home = fake.dir.path();
+            program(home, GT)?;
+            std::fs::write(home.join("whole"), whole)?;
+            std::fs::write(home.join("then"), then)?;
+            let refused = listing(&fake)?.act("setLabels", &input).await;
+            let refused = refused.expect_err(then);
+            let wanted = "Forgejo returned an invalid response.";
+            assert_eq!(refused["detail"], wanted, "{whole} {then}");
+            let calls = std::fs::read_to_string(home.join("gt-calls"))?;
+            assert!(!calls.contains("--method PUT"), "{whole} {then}: {calls}");
+        }
+    }
+    // And written when the answers are whole.
+    let fake = Fake::start().await?;
+    let home = fake.dir.path();
+    program(home, GT)?;
+    std::fs::write(home.join("whole"), "9")?;
+    listing(&fake)?.act("setLabels", &input).await.unwrap();
+    let calls = std::fs::read_to_string(home.join("gt-calls"))?;
+    assert!(calls.contains("--method PUT"), "{calls}");
+    Ok(())
+}
