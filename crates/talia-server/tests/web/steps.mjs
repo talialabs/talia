@@ -884,13 +884,15 @@ async function remember({ page, kept }, name) {
 }
 
 /** Takes the last message back, and the files of its turn too if `button` says so. */
-async function takeBack(walk, button, picture, prompt = /PARITY WRITE a file to take back/) {
+async function takeBack(walk, button, picture, { prompt = /PARITY WRITE a file to take back/, notice } = {}) {
   const { page, settle, shoot } = walk;
   await page.getByRole("button", { name: "Edit from here" }).last().click();
   const dialog = page.getByRole("alertdialog", { name: "Edit from here?" });
   await dialog.waitFor();
   await shoot(`${picture}-question`);
   await dialog.getByRole("button", { name: button }).click();
+  // It is gone again after a few seconds.
+  if (notice) await page.getByText(notice).first().waitFor();
   await dialog.waitFor({ state: "hidden" });
   await said(page, "Wrote parity.txt.").waitFor({ state: "hidden" });
   await settle();
@@ -5449,9 +5451,10 @@ async function repositoryChanges(walk, folder) {
   await LOOKS[walk.look].closePanel(page);
 
   writeFileSync(join(folder, "api", "api.txt"), "my own words\n");
-  await takeBack(walk, "Revert repositories too", "task-folder-undone", /PARITY WRITE in api a file/);
-  await page.getByText("Some repositories were not rewound").first().waitFor();
-  await page.getByText(/\bapi\b.* had no snapshot from before these turns/).first().waitFor();
+  await takeBack(walk, "Revert repositories too", "task-folder-undone", {
+    prompt: /PARITY WRITE in api a file/,
+    notice: /\bapi\b.* had no snapshot from before these turns/,
+  });
   assert.ok(existsSync(join(folder, "api", "parity.txt")), "the repository keeps the agent's file");
   assert.equal(readFileSync(join(folder, "api", "api.txt"), "utf8"), "my own words\n", "and what was written since");
   assert.equal(readFileSync(join(folder, "web", "mine.txt"), "utf8"), "my own words\n");
