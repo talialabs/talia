@@ -408,6 +408,21 @@ fn png_dimensions(png: &[u8]) -> (u32, u32) {
     }
 }
 
+/// `threadWorkspaceRoot`: the thread's checkout, else its project's folder.
+/// `None` when the thread or its project is gone, or cannot be read.
+pub(crate) async fn thread_workspace_root(
+    shells: Option<&Arc<dyn ThreadShells>>,
+    folders: Option<&Arc<dyn ProjectFolders>>,
+    thread_id: &ThreadId,
+) -> Option<String> {
+    let found = shells?.thread_shells(std::slice::from_ref(thread_id)).await;
+    let shell = found.ok()?.into_iter().next()?;
+    if let Some(path) = &shell.worktree_path {
+        return Some(path.to_string());
+    }
+    folders?.workspace_root(&shell.project_id).await.ok()?
+}
+
 /// The tools on a device service.
 pub struct DeviceTools {
     pub service: Arc<DeviceService>,
@@ -512,12 +527,7 @@ impl DeviceTools {
 
     /// The folder the thread works in, which some hosts need.
     async fn workspace_root(&self, thread_id: &ThreadId) -> Option<String> {
-        let shell = self.shell(thread_id).await.ok()??;
-        if let Some(path) = &shell.worktree_path {
-            return Some(path.to_string());
-        }
-        let folders = self.folders.as_ref()?;
-        folders.workspace_root(&shell.project_id).await.ok()?
+        thread_workspace_root(self.shells.as_ref(), self.folders.as_ref(), thread_id).await
     }
 
     /// `agent-device` refuses a device another session holds, and a thread keeps

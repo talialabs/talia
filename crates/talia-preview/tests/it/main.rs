@@ -8,6 +8,7 @@ mod broker;
 mod calls;
 mod install;
 mod lifetimes;
+mod open_route;
 mod recording;
 mod reported;
 mod sessions;
