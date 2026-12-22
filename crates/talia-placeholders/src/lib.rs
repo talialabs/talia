@@ -133,17 +133,6 @@ fn installation(settings: &Want<dyn SettingsReader>, instance: &str) -> Value {
     })
 }
 
-/// No sign-in running, and no way to start one: talia cannot sign in yet, so the
-/// app says to do it on the machine. The empty list is what tells it that the
-/// question was answered.
-fn sign_in(instance: &str) -> Value {
-    json!({
-        "instanceId": instance, "phase": "idle", "flowId": null,
-        "authorizationUrl": null, "expiresAt": null, "message": null,
-        "methods": [], "interaction": null, "credentialOwner": "provider",
-    })
-}
-
 /// Items for the instance a payload names.
 fn per_instance(item: impl Fn(&str) -> Value + Send + Sync + 'static) -> Placeholder {
     Placeholder::ThenOpenWith(Items::new(move |payload| {
@@ -239,7 +228,6 @@ impl Feature for PlaceholdersFeature {
             "provider.install.subscribe",
             per_instance(move |instance| installation(&settings, instance)),
         );
-        app.placeholder("provider.auth.subscribe", per_instance(sign_in));
         app.placeholder("projectClone.start", refuse(no_cloning));
         app.placeholder("server.searchAcpRegistry", refuse(no_registry));
         app.placeholder("agentSessions.import", refuse(no_history_import));

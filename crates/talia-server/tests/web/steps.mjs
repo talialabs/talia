@@ -1059,6 +1059,67 @@ async function otherAccount(walk) {
   await remember(walk, "account");
 }
 
+/**
+ * Another login for Claude from the settings: given up, with a code from the
+ * page, signed out, and with a browser that comes back by itself. Ends signed
+ * in, as the steps after it need.
+ */
+async function claudeLogin(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const noDisplay = join(sandbox.home, ".claude", ".parity-no-display");
+  mkdirSync(dirname(noDisplay), { recursive: true });
+  writeFileSync(noDisplay, "");
+  await page.goto(`${origin}/settings/providers`);
+  await page.getByRole("button", { name: "Select Claude", exact: true }).click();
+  const setup = page.locator('[data-slot="settings-row"]').filter({ has: page.getByText("Account", { exact: true }) });
+  const button = (name) => setup.getByRole("button", { name, exact: true });
+  const signedInAs = async (email) => {
+    await setup.getByText("Signed in as").waitFor({ timeout: 30_000 });
+    await button("Toggle account email visibility").click();
+    await setup.getByText(email).waitFor();
+  };
+  await signedInAs("parity@localhost");
+
+  await button("Change account").click();
+  await page.getByText("Finish signing in in your browser.").waitFor();
+  await button("Cancel sign-in").click();
+  await button("Change account").waitFor();
+
+  await page.getByRole("combobox", { name: "Sign-in method" }).click();
+  await page.getByRole("option", { name: "Anthropic Console" }).click();
+  await button("Change account").click();
+  await page.getByLabel("Paste the code").fill("two words");
+  await button("Continue").click();
+  await page.getByText("Paste the code that claude.ai shows, then try again.").waitFor();
+  await shoot("claude-login-code");
+  await page.getByLabel("Paste the code").fill("bad-ada");
+  await button("Continue").click();
+  await page.getByText("Claude Code could not finish sign-in. Start sign-in again.").waitFor();
+  await button("Change account").click();
+  await page.getByLabel("Paste the code").fill("good-ada");
+  await button("Continue").click();
+  await signedInAs("ada@localhost");
+  await settle();
+  await shoot("claude-login-changed");
+
+  await button("Sign out").click();
+  await page.getByText("This stops running threads that share this sign-in.").waitFor();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await button("Sign in").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("claude-login-signed-out");
+
+  rmSync(noDisplay);
+  await button("Sign in").click();
+  await button("Open browser").waitFor();
+  assert.equal(await page.getByLabel("Paste the code").count(), 0, "the browser comes back by itself");
+  await shoot("claude-login-browser");
+  writeFileSync(`${sandbox.claudeLog}.go`, "");
+  await signedInAs("browser@localhost");
+  await page.goto(origin);
+  await settle();
+}
+
 /** A thread on another agent: text and a tool, a question, Stop, and a turn after it. */
 async function antigravity(walk) {
   const { page, settle, shoot } = walk;
@@ -1305,7 +1366,6 @@ const UNANSWERED = {
   // The next two come from a thread an earlier step left open behind the settings.
   "orchestration.subscribePromptSuggestion": "nothing suggests a next prompt",
   "workspace.taskFolder": "no task folders, which is right for a plain project",
-  "provider.auth.subscribe": "no sign-in from here yet: idle, with no way to sign in",
   "provider.install.subscribe": "nothing is installed from here: idle",
   "server.getProcessResourceHistory": "its error field says that no history is recorded",
   "server.getProviderRuntimeModeLimits": "no limits, so every permission level is offered",
@@ -2034,6 +2094,7 @@ const STEPS = [
   { name: "a task handed to another thread", run: delegate, needs: ["add a project"] },
   { name: "a task in a worktree of its own", run: branchOff, needs: ["add a project"] },
   { name: "another account", run: otherAccount, needs: ["add a project"] },
+  { name: "another login for Claude", run: claudeLogin, needs: ["add a project"] },
   { name: "a fork", run: fork, needs: ["add a project"] },
   { name: "a side chat", run: sideChat, needs: ["add a project"] },
   { name: "a message found by its words", run: find, needs: ["add a project"] },

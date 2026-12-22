@@ -10,7 +10,8 @@ session (interrupt, steer, respond, detach) and `PolicyResolver` are in `talia-s
   run in reverse, and the runs must stop before their sessions close.
 - `manager.rs`: opens (one at a time per id), attach, detach, release, shutdown. Opens and releases run
   in tasks of their own, so a caller that goes away cannot leave one half done. An open nobody waits
-  for undoes itself; a release always finishes.
+  for undoes itself; a release always finishes. Before it opens one it asks `SignInGate`
+  (`talia-sign-ins`), and gives up what is opening when the account begins to change.
 - `exposed.rs`: the session its users get. It attaches the thread, skips loading a native thread that is
   already loaded with the same settings, counts running turns, and limits a Stop to 15 s.
 - `pump.rs`: reads the adapter's events. Events of a turn go to every `turn_events` stream; the run picks

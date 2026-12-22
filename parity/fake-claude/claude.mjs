@@ -91,7 +91,8 @@ async function authenticate() {
   const page = `${authorize}${encodeURIComponent("https://platform.claude.com/oauth/code/callback")}`;
   console.log("Opening browser to sign in…");
   const browser = process.env.BROWSER;
-  if (browser && browser !== "true") {
+  // Without a display `claude` opens nothing.
+  if (browser && browser !== "true" && !existsSync(join(configDir, ".parity-no-display"))) {
     const back = `${authorize}${encodeURIComponent("http://localhost:40123/callback")}`;
     spawnSync(browser, [back], { stdio: "ignore" });
   }

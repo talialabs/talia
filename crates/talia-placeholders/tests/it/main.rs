@@ -60,8 +60,6 @@ fn allowed(method: &str, mut theirs: Value) -> Value {
         "sourceControl.starred" => theirs = json!(true),
         // The recorder's own session; sign-in replaces the whole answer.
         "subscribeAuthAccess" => theirs[0]["payload"]["clientSessions"] = json!([]),
-        // talia cannot sign in yet, so it names no way to.
-        "provider.auth.subscribe" => theirs[0]["methods"] = json!([]),
         _ => {}
     }
     theirs
@@ -113,7 +111,7 @@ async fn streams_start_as_an_empty_upstream_and_stay_open() {
                 .map(|one| (method, one)),
         );
     }
-    assert_eq!(streams.len(), 13);
+    assert_eq!(streams.len(), 9);
     for (method, stream) in streams {
         let request = RpcRequest::local(method, stream["payload"].clone());
         let stop: CancellationToken = request.cancelled.clone();
@@ -139,15 +137,15 @@ async fn streams_start_as_an_empty_upstream_and_stay_open() {
 #[tokio::test]
 async fn an_instance_the_settings_do_not_name_is_idle() {
     let app = app();
-    for method in ["provider.install.subscribe", "provider.auth.subscribe"] {
-        let request = RpcRequest::local(method, json!({ "instanceId": "somebody_else" }));
-        request.cancelled.cancel();
-        let mut items = Vec::new();
-        let ended = app.rpc.stream(request, &mut items).await;
-        assert!(ended.is_err(), "{method}");
-        assert_eq!(items.len(), 1, "{method}");
-        assert_eq!(items[0]["phase"], "idle", "{method}");
-    }
+    let request = RpcRequest::local(
+        "provider.install.subscribe",
+        json!({ "instanceId": "somebody_else" }),
+    );
+    request.cancelled.cancel();
+    let mut items = Vec::new();
+    assert!(app.rpc.stream(request, &mut items).await.is_err());
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["phase"], "idle");
 }
 
 /// The app shows what these say, so they say it in the form it reads.

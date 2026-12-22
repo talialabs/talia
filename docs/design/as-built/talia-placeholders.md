@@ -25,7 +25,6 @@ previews takes it over.
 | `preview.list` | no task | True: this server opens no previews. |
 | `preview.reportProfiles` | no task | True: accepted and dropped. |
 | `projectClone.start` | no task | Refuses, truly: clone with git, then add the folder. |
-| `provider.auth.subscribe` | T48 (sign-ins) | True for every account: none can be signed in from here. |
 | `provider.install.subscribe` | T48 (sign-ins) | True for every account: nothing is being installed. |
 | `server.getProcessResourceHistory` | no task | Says that no history is recorded. |
 | `server.getProviderRuntimeModeLimits` | no task | Not where a settings file of an account or folder switches Claude's Auto mode off: the app still offers it. |
@@ -49,9 +48,8 @@ rest here. This crate also still registers `orchestration.subscribeShell`,
 `subscribeAuthAccess`, `server.getSettings` and `server.refreshProviders`;
 features answer all of those.
 
-The two provider streams answer for every instance id, whether or not the
-settings name it, and the install state names the instance's driver from the
-settings; upstream fails for an instance it cannot install.
+The install state answers for every instance id, whether or not the settings name
+it, and names the instance's driver from the settings; upstream fails for an instance it cannot install.
 
 ## Refused
 
