@@ -9,6 +9,7 @@ mod fork;
 mod requests;
 mod rollback;
 mod runtime;
+mod sign_in;
 mod stop;
 mod threads;
 mod turns;
@@ -128,7 +129,12 @@ struct Shared {
     revision: watch::Sender<u64>,
     ended: CancellationToken,
     late_compaction: std::sync::OnceLock<bool>,
+    /// The MCP sign-ins Codex is waiting on.
+    sign_ins: Mutex<SignIns>,
 }
+
+/// By the name of the server.
+type SignIns = HashMap<String, Arc<sign_in::Pending>>;
 
 pub(crate) async fn open(
     adapter: Arc<Adapter>,
@@ -207,6 +213,7 @@ pub(crate) async fn open(
         revision: watch::Sender::new(0),
         ended: CancellationToken::new(),
         late_compaction: std::sync::OnceLock::new(),
+        sign_ins: Mutex::default(),
         adapter,
     });
     // From here on the process ends with the session.
@@ -273,6 +280,9 @@ struct Listener(Weak<Shared>);
 impl Handler for Listener {
     async fn notification(&self, method: &str, params: Value) {
         if let Some(shared) = self.0.upgrade() {
+            if method == "mcpServer/oauthLogin/completed" {
+                shared.sign_in_completed(&params);
+            }
             let before = shared.turns_before(method, &params).await;
             shared.update(|state, now| {
                 let step = state.events.notification(method, &params, before, now);

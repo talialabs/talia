@@ -425,7 +425,14 @@ pub async fn site() -> anyhow::Result<String> {
           <option value=one>One</option><optgroup label=more><option value=two>Two</option>\
           </optgroup><option value=three disabled>Three</option>\
           <option value=four hidden>Four</option></select>";
+    // The second selection is replaced by the page's own handler.
+    const COPY: &str = "<!doctype html><title>copy</title><p id=first>copy me</p>\
+        <script>getSelection().selectAllChildren(first);\
+          onkeydown = (event) => { if (event.key === 'r') \
+            document.oncopy = (copy) => { copy.clipboardData.setData('text/plain', 'replaced'); \
+              copy.preventDefault(); }; };</script>";
     let router = Router::new()
+        .route("/copy", get(|| async { Html(COPY) }))
         .route("/select", get(|| async { Html(SELECT) }))
         .route("/opener", get(|| async { Html(OPENER) }))
         .route("/closer", get(|| async { Html(CLOSER) }))
