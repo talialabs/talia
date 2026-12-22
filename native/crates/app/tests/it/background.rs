@@ -23,7 +23,9 @@ fn reads(runtime: &Runtime<App>, words: &str) -> bool {
 
 fn names(runtime: &rune::Runtime<talia_native::app::App>) -> Vec<String> {
     let elements = runtime.elements().into_iter();
-    elements.filter_map(|element| element.accessible_name).collect()
+    elements
+        .filter_map(|element| element.accessible_name)
+        .collect()
 }
 
 fn stops(runtime: &rune::Runtime<talia_native::app::App>) -> Vec<(u64, serde_json::Value)> {
@@ -141,10 +143,14 @@ fn what_an_agent_leaves_running_is_seen_and_stopped() {
     runtime.click("message");
     enter(&mut runtime, "keep running");
 
-    until(&mut runtime, "what runs, once the turn is over", |runtime| {
-        let ended = !runtime.state.main().is_some_and(Main::is_running);
-        ended && title(runtime).as_deref() == Some("Waiting on 1 command and 1 monitor")
-    });
+    until(
+        &mut runtime,
+        "what runs, once the turn is over",
+        |runtime| {
+            let ended = !runtime.state.main().is_some_and(Main::is_running);
+            ended && title(runtime).as_deref() == Some("Waiting on 1 command and 1 monitor")
+        },
+    );
     runtime.click("background-line-details");
     until(&mut runtime, "the two in the details", |runtime| {
         let said = names(runtime);

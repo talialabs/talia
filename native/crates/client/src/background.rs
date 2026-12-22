@@ -278,9 +278,8 @@ impl Work {
         ) {
             return Vec::new();
         }
-        let in_live = |run: &Option<String>| {
-            { run.as_deref() }.is_some_and(|run| live.contains(&run))
-        };
+        let in_live =
+            |run: &Option<String>| { run.as_deref() }.is_some_and(|run| live.contains(&run));
         // The agent's list is not tied to a run: a live run's own work is not behind it.
         let foreground: Vec<&str> = { self.pieces.iter() }
             .filter(|piece| in_live(&piece.run))
@@ -296,9 +295,8 @@ impl Work {
             }
         }
         let rolled_back = |run: &Option<String>| {
-            { self.runs.iter() }.any(|old| {
-                run.as_deref() == Some(&old.id) && old.status == "rolled_back"
-            })
+            { self.runs.iter() }
+                .any(|old| run.as_deref() == Some(&old.id) && old.status == "rolled_back")
         };
         let pieces = { self.pieces.iter() }.filter(|piece| {
             piece.is_active()
@@ -519,14 +517,19 @@ fn woke(source: &str, outcome: &str, summary: &str, detail: Option<&str>) -> Opt
             "reported new output",
         ]
     };
-    let (rest, exit) = match summary.strip_suffix(')').and_then(|s| s.rsplit_once(" (exit ")) {
+    let (rest, exit) = match summary
+        .strip_suffix(')')
+        .and_then(|s| s.rsplit_once(" (exit "))
+    {
         Some((rest, code)) if !delegated => match code.parse::<i64>() {
             Ok(code) => (rest, Some(code)),
             Err(_) => (summary, None),
         },
         _ => (summary, None),
     };
-    let what = verbs.iter().find_map(|verb| rest.strip_suffix(verb)?.strip_suffix(' '))?;
+    let what = verbs
+        .iter()
+        .find_map(|verb| rest.strip_suffix(verb)?.strip_suffix(' '))?;
     // The noun of another kind of work, when the summary's shape is not this source's.
     let nouns = if delegated {
         &[name][..]
@@ -571,7 +574,10 @@ fn pull_request(summary: &str) -> Option<String> {
         return None;
     }
     let facts: Vec<&str> = facts.split(", ").collect();
-    if let Some(end) = facts.iter().find(|fact| matches!(**fact, "merged" | "closed")) {
+    if let Some(end) = facts
+        .iter()
+        .find(|fact| matches!(**fact, "merged" | "closed"))
+    {
         return Some(format!("#{number} {end}"));
     }
     let facts: Vec<&str> = { facts.into_iter() }
@@ -776,7 +782,11 @@ fn unwrapped(command: &str) -> Option<&str> {
     if !matches!(program, "bash" | "zsh" | "sh") {
         return None;
     }
-    let script = { rest.strip_prefix("-lc ").or_else(|| rest.strip_prefix("-c ")) }?.trim();
+    let script = {
+        rest.strip_prefix("-lc ")
+            .or_else(|| rest.strip_prefix("-c "))
+    }?
+    .trim();
     let quote = script.chars().next().filter(|c| matches!(c, '\'' | '"'))?;
     let inner = script.strip_prefix(quote)?.strip_suffix(quote)?;
     let plain = !inner.contains(quote) && (quote == '\'' || !inner.contains('\\'));
@@ -798,8 +808,10 @@ mod tests {
     }
 
     fn command(id: &str, description: &str) -> Task {
-        task(json!({"taskId": id, "kind": "command", "description": description,
-            "command": "sleep 100"}))
+        task(
+            json!({"taskId": id, "kind": "command", "description": description,
+            "command": "sleep 100"}),
+        )
     }
 
     fn title_of(tasks: Vec<Task>) -> String {
@@ -944,7 +956,10 @@ mod tests {
         let read: talia_contracts_rpc::OrchestrationV2Command =
             serde_json::from_value(sent).unwrap();
         assert!(
-            matches!(read, talia_contracts_rpc::OrchestrationV2Command::ThreadStop(_)),
+            matches!(
+                read,
+                talia_contracts_rpc::OrchestrationV2Command::ThreadStop(_)
+            ),
             "{read:?}"
         );
     }

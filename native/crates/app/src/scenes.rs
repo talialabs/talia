@@ -107,7 +107,9 @@ pub const ALL: &[(&str, Scene)] = &[
     ("background", |app| background_scenes::one(app, false)),
     ("background-two", |app| background_scenes::two(app, false)),
     ("background-open", |app| background_scenes::open(app, false)),
-    ("background-open-dark", |app| background_scenes::open(app, true)),
+    ("background-open-dark", |app| {
+        background_scenes::open(app, true)
+    }),
     ("background-stopping", background_scenes::stopping),
     ("plan", |app| turns_scenes::plan(app, false)),
     ("plan-dark", |app| turns_scenes::plan(app, true)),
