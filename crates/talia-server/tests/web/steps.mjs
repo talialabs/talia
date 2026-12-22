@@ -2870,6 +2870,9 @@ async function publishProject(walk) {
   const ssh = `#!/bin/sh\nfor last; do :; done\nexec \${last%% *} '${bare}'\n`;
   writeFileSync(join(sandbox.bin, "ssh"), ssh, { mode: 0o755 });
   for (const remote of git("remote").split("\n").filter(Boolean)) git("remote", "remove", remote);
+  // What a step before wrote and left would still be there to commit at the end.
+  git("reset", "-q", "--hard");
+  git("clean", "-qfd");
   const fake = await servePage(socket, publishing);
   try {
     // Upstream asks `gh` for its socket once, as it starts.
