@@ -1,5 +1,5 @@
 {
- "name": "merge-back-into-fork",
+ "name": "merge-back-queue-idle",
  "now": "1970-01-01T00:00:05.000Z",
  "providers": {
   "claudeAgent": {
@@ -119,7 +119,7 @@
   "deliveryIntent": "auto"
  },
  "before": {
-  "sequence": 83,
+  "sequence": 81,
   "threads": {
    "thread:message": {
     "thread": {
@@ -734,39 +734,7 @@
       "consumedAt": "1970-01-01T00:00:03.000Z"
      },
      {
-      "id": "context-transfer:type:fork:source-thread:thread%3Amessage:target-thread:thread%3Afork%3A2:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
-      "type": "fork",
-      "sourceThreadId": "thread:message",
-      "targetThreadId": "thread:fork:2",
-      "sourcePoint": {
-       "threadId": "thread:message",
-       "runId": "run:thread:thread%3Amessage:ordinal:2",
-       "checkpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253Amessage%3Aname%3Aroot:name:2",
-       "providerThreadRef": {
-        "driver": "claudeAgent",
-        "nativeId": "native:claudeAgent:thread:message",
-        "strength": "strong"
-       },
-       "providerTurnRef": {
-        "driver": "claudeAgent",
-        "nativeId": "native:run-attempt:pARtdiiKoCft98P7rUrMvh:1",
-        "strength": "strong"
-       }
-      },
-      "basePoint": null,
-      "sourceProviderInstanceId": "claudeAgent",
-      "targetProviderInstanceId": null,
-      "targetRunId": null,
-      "status": "pending",
-      "resolution": null,
-      "createdBy": "user",
-      "error": null,
-      "createdAt": "1970-01-01T00:00:03.000Z",
-      "updatedAt": "1970-01-01T00:00:03.000Z",
-      "consumedAt": null
-     },
-     {
-      "id": "context-transfer:type:merge_back:source-thread:thread%3Afork:target-thread:thread%3Amessage:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "id": "context-transfer:type:merge_back:source-thread:thread%3Afork:target-thread:thread%3Amessage:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
       "type": "merge_back",
       "sourceThreadId": "thread:fork",
       "targetThreadId": "thread:message",
@@ -931,7 +899,7 @@
     "subagents": [],
     "providerSessions": [
      {
-      "id": "provider-session:provider-instance:claudeAgent:thread:thread%3Afork:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+      "id": "provider-session:provider-instance:claudeAgent:thread:thread%3Afork:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
       "driver": "claudeAgent",
       "providerInstanceId": "claudeAgent",
       "status": "ready",
@@ -1046,7 +1014,7 @@
       "id": "provider-thread:UIeLm0g1mOpaKPsMQKU2AL",
       "driver": "claudeAgent",
       "providerInstanceId": "claudeAgent",
-      "providerSessionId": "provider-session:provider-instance:claudeAgent:thread:thread%3Afork:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+      "providerSessionId": "provider-session:provider-instance:claudeAgent:thread:thread%3Afork:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
       "appThreadId": "thread:fork",
       "ownerNodeId": null,
       "nativeThreadRef": {
@@ -1272,7 +1240,7 @@
       "consumedAt": "1970-01-01T00:00:03.000Z"
      },
      {
-      "id": "context-transfer:type:merge_back:source-thread:thread%3Afork:target-thread:thread%3Amessage:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "id": "context-transfer:type:merge_back:source-thread:thread%3Afork:target-thread:thread%3Amessage:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
       "type": "merge_back",
       "sourceThreadId": "thread:fork",
       "targetThreadId": "thread:message",
@@ -1315,108 +1283,6 @@
       "error": null,
       "createdAt": "1970-01-01T00:00:04.000Z",
       "updatedAt": "1970-01-01T00:00:04.000Z",
-      "consumedAt": null
-     }
-    ]
-   },
-   "thread:fork:2": {
-    "thread": {
-     "createdBy": "user",
-     "creationSource": "web",
-     "id": "thread:fork:2",
-     "projectId": "project:message",
-     "title": "New thread fork",
-     "providerInstanceId": "claudeAgent",
-     "modelSelection": {
-      "instanceId": "claudeAgent",
-      "model": "claude-opus-5-5"
-     },
-     "runtimeMode": "full-access",
-     "interactionMode": "default",
-     "branch": null,
-     "worktreePath": null,
-     "pullRequests": [],
-     "activeProviderThreadId": null,
-     "lineage": {
-      "parentThreadId": "thread:message",
-      "relationshipToParent": "fork",
-      "rootThreadId": "thread:message"
-     },
-     "forkedFrom": {
-      "type": "run",
-      "threadId": "thread:message",
-      "runId": "run:thread:thread%3Amessage:ordinal:2"
-     },
-     "createdAt": "1970-01-01T00:00:03.000Z",
-     "updatedAt": "1970-01-01T00:00:03.000Z",
-     "archivedAt": null,
-     "settledOverride": null,
-     "settledAt": null,
-     "unsettledAt": null,
-     "snoozedUntil": null,
-     "snoozedAt": null,
-     "lastSnoozeWakeAt": null,
-     "limitRecovery": null,
-     "guestShare": null,
-     "pinnedAt": null,
-     "autoSettleDisabledAt": null,
-     "pinOrderKey": null,
-     "activeOrderKey": null,
-     "activeOrderAt": null,
-     "lastVisitedAt": null,
-     "opens": null,
-     "titleRegeneration": null,
-     "lastTitleRegeneration": null,
-     "titleRenamed": false,
-     "rollbackFailure": null,
-     "rollbackUnrestored": null,
-     "deletedAt": null
-    },
-    "runs": [],
-    "attempts": [],
-    "nodes": [],
-    "subagents": [],
-    "providerSessions": [],
-    "providerThreads": [],
-    "providerTurns": [],
-    "runtimeRequests": [],
-    "messages": [],
-    "plans": [],
-    "turnItems": [],
-    "checkpointScopes": [],
-    "checkpoints": [],
-    "contextHandoffs": [],
-    "contextTransfers": [
-     {
-      "id": "context-transfer:type:fork:source-thread:thread%3Amessage:target-thread:thread%3Afork%3A2:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
-      "type": "fork",
-      "sourceThreadId": "thread:message",
-      "targetThreadId": "thread:fork:2",
-      "sourcePoint": {
-       "threadId": "thread:message",
-       "runId": "run:thread:thread%3Amessage:ordinal:2",
-       "checkpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253Amessage%3Aname%3Aroot:name:2",
-       "providerThreadRef": {
-        "driver": "claudeAgent",
-        "nativeId": "native:claudeAgent:thread:message",
-        "strength": "strong"
-       },
-       "providerTurnRef": {
-        "driver": "claudeAgent",
-        "nativeId": "native:run-attempt:pARtdiiKoCft98P7rUrMvh:1",
-        "strength": "strong"
-       }
-      },
-      "basePoint": null,
-      "sourceProviderInstanceId": "claudeAgent",
-      "targetProviderInstanceId": null,
-      "targetRunId": null,
-      "status": "pending",
-      "resolution": null,
-      "createdBy": "user",
-      "error": null,
-      "createdAt": "1970-01-01T00:00:03.000Z",
-      "updatedAt": "1970-01-01T00:00:03.000Z",
       "consumedAt": null
      }
     ]
@@ -1958,39 +1824,7 @@
     ],
     "contextTransfers": [
      {
-      "id": "context-transfer:type:fork:source-thread:thread%3Amessage:target-thread:thread%3Afork%3A2:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
-      "type": "fork",
-      "sourceThreadId": "thread:message",
-      "targetThreadId": "thread:fork:2",
-      "sourcePoint": {
-       "threadId": "thread:message",
-       "runId": "run:thread:thread%3Amessage:ordinal:2",
-       "checkpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253Amessage%3Aname%3Aroot:name:2",
-       "providerThreadRef": {
-        "driver": "claudeAgent",
-        "nativeId": "native:claudeAgent:thread:message",
-        "strength": "strong"
-       },
-       "providerTurnRef": {
-        "driver": "claudeAgent",
-        "nativeId": "native:run-attempt:pARtdiiKoCft98P7rUrMvh:1",
-        "strength": "strong"
-       }
-      },
-      "basePoint": null,
-      "sourceProviderInstanceId": "claudeAgent",
-      "targetProviderInstanceId": null,
-      "targetRunId": null,
-      "status": "pending",
-      "resolution": null,
-      "createdBy": "user",
-      "error": null,
-      "createdAt": "1970-01-01T00:00:03.000Z",
-      "updatedAt": "1970-01-01T00:00:03.000Z",
-      "consumedAt": null
-     },
-     {
-      "id": "context-transfer:type:merge_back:source-thread:thread%3Afork:target-thread:thread%3Amessage:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "id": "context-transfer:type:merge_back:source-thread:thread%3Afork:target-thread:thread%3Amessage:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
       "type": "merge_back",
       "sourceThreadId": "thread:fork",
       "targetThreadId": "thread:message",
@@ -2492,39 +2326,7 @@
     ],
     "contextTransfers": [
      {
-      "id": "context-transfer:type:fork:source-thread:thread%3Amessage:target-thread:thread%3Afork%3A2:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
-      "type": "fork",
-      "sourceThreadId": "thread:message",
-      "targetThreadId": "thread:fork:2",
-      "sourcePoint": {
-       "threadId": "thread:message",
-       "runId": "run:thread:thread%3Amessage:ordinal:2",
-       "checkpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253Amessage%3Aname%3Aroot:name:2",
-       "providerThreadRef": {
-        "driver": "claudeAgent",
-        "nativeId": "native:claudeAgent:thread:message",
-        "strength": "strong"
-       },
-       "providerTurnRef": {
-        "driver": "claudeAgent",
-        "nativeId": "native:run-attempt:pARtdiiKoCft98P7rUrMvh:1",
-        "strength": "strong"
-       }
-      },
-      "basePoint": null,
-      "sourceProviderInstanceId": "claudeAgent",
-      "targetProviderInstanceId": null,
-      "targetRunId": null,
-      "status": "pending",
-      "resolution": null,
-      "createdBy": "user",
-      "error": null,
-      "createdAt": "1970-01-01T00:00:03.000Z",
-      "updatedAt": "1970-01-01T00:00:03.000Z",
-      "consumedAt": null
-     },
-     {
-      "id": "context-transfer:type:merge_back:source-thread:thread%3Afork:target-thread:thread%3Amessage:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+      "id": "context-transfer:type:merge_back:source-thread:thread%3Afork:target-thread:thread%3Amessage:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
       "type": "merge_back",
       "sourceThreadId": "thread:fork",
       "targetThreadId": "thread:message",
@@ -2684,7 +2486,7 @@
       "id": "provider-thread:UIeLm0g1mOpaKPsMQKU2AL",
       "driver": "claudeAgent",
       "providerInstanceId": "claudeAgent",
-      "providerSessionId": "provider-session:provider-instance:claudeAgent:thread:thread%3Afork:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
+      "providerSessionId": "provider-session:provider-instance:claudeAgent:thread:thread%3Afork:ea50ea93-b0ab-4c77-a9e4-4fcde38dabb3",
       "appThreadId": "thread:fork",
       "ownerNodeId": null,
       "nativeThreadRef": {
@@ -2844,7 +2646,7 @@
  ],
  "result": {
   "ok": {
-   "sequence": 93,
+   "sequence": 91,
    "replayed": false
   }
  },
@@ -2880,7 +2682,7 @@
      "createdAt": "1970-01-01T00:00:01.000Z",
      "updatedAt": "1970-01-01T00:00:05.000Z"
     },
-    "id": "event:00000000-1388-72b9-83ae-a4b04564400a"
+    "id": "event:00000000-1388-7605-88d9-8d146c18c511"
    },
    {
     "type": "context-handoff.updated",
@@ -2889,8 +2691,8 @@
     "providerInstanceId": "claudeAgent",
     "occurredAt": "1970-01-01T00:00:05.000Z",
     "payload": {
-     "id": "context-handoff:thread:thread%3Amessage:from-provider-instance:claudeAgent:to-provider-instance:claudeAgent:8478dfa5-4dc9-4a11-8643-f5bef8200b7d",
-     "transferId": "context-transfer:type:merge_back:source-thread:thread%3Afork:target-thread:thread%3Amessage:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+     "id": "context-handoff:thread:thread%3Amessage:from-provider-instance:claudeAgent:to-provider-instance:claudeAgent:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+     "transferId": "context-transfer:type:merge_back:source-thread:thread%3Afork:target-thread:thread%3Amessage:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
      "threadId": "thread:message",
      "targetRunId": "run:thread:thread%3Amessage:ordinal:3",
      "fromProviderThreadIds": [
@@ -2936,7 +2738,7 @@
      "createdAt": "1970-01-01T00:00:05.000Z",
      "updatedAt": "1970-01-01T00:00:05.000Z"
     },
-    "id": "event:00000000-1388-72b9-83ae-a4b14155b24e"
+    "id": "event:00000000-1388-7605-88d9-8d1572b614ec"
    },
    {
     "type": "context-transfer.updated",
@@ -2945,7 +2747,7 @@
     "providerInstanceId": "claudeAgent",
     "occurredAt": "1970-01-01T00:00:05.000Z",
     "payload": {
-     "id": "context-transfer:type:merge_back:source-thread:thread%3Afork:target-thread:thread%3Amessage:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
+     "id": "context-transfer:type:merge_back:source-thread:thread%3Afork:target-thread:thread%3Amessage:eb0c8710-ce93-4a66-a7a4-438c4bb1eece",
      "type": "merge_back",
      "sourceThreadId": "thread:fork",
      "targetThreadId": "thread:message",
@@ -2985,7 +2787,7 @@
      "status": "consumed",
      "resolution": {
       "strategy": "fork_delta_context",
-      "contextHandoffId": "context-handoff:thread:thread%3Amessage:from-provider-instance:claudeAgent:to-provider-instance:claudeAgent:8478dfa5-4dc9-4a11-8643-f5bef8200b7d"
+      "contextHandoffId": "context-handoff:thread:thread%3Amessage:from-provider-instance:claudeAgent:to-provider-instance:claudeAgent:a209c1b9-9d82-4ff3-ba27-8bd6853514a5"
      },
      "createdBy": "user",
      "error": null,
@@ -2993,7 +2795,7 @@
      "updatedAt": "1970-01-01T00:00:05.000Z",
      "consumedAt": "1970-01-01T00:00:05.000Z"
     },
-    "id": "event:00000000-1388-72b9-83ae-a4b2fdf46355"
+    "id": "event:00000000-1388-7605-88d9-8d164564400a"
    },
    {
     "type": "run.created",
@@ -3021,9 +2823,9 @@
      "startedAt": null,
      "completedAt": null,
      "checkpointId": null,
-     "contextHandoffId": "context-handoff:thread:thread%3Amessage:from-provider-instance:claudeAgent:to-provider-instance:claudeAgent:8478dfa5-4dc9-4a11-8643-f5bef8200b7d"
+     "contextHandoffId": "context-handoff:thread:thread%3Amessage:from-provider-instance:claudeAgent:to-provider-instance:claudeAgent:a209c1b9-9d82-4ff3-ba27-8bd6853514a5"
     },
-    "id": "event:00000000-1388-72b9-83ae-a4b30814bc42"
+    "id": "event:00000000-1388-7605-88d9-8d174155b24e"
    },
    {
     "type": "run-attempt.created",
@@ -3045,7 +2847,7 @@
      "startedAt": null,
      "completedAt": null
     },
-    "id": "event:00000000-1388-72b9-83ae-a4b4c665882f"
+    "id": "event:00000000-1388-7605-88d9-8d18fdf46355"
    },
    {
     "type": "node.updated",
@@ -3071,7 +2873,7 @@
      "startedAt": null,
      "completedAt": null
     },
-    "id": "event:00000000-1388-72b9-83ae-a4b5d4fe2c6a"
+    "id": "event:00000000-1388-7605-88d9-8d190814bc42"
    },
    {
     "type": "checkpoint-scope.created",
@@ -3093,7 +2895,7 @@
      "cwd": "/workspace",
      "createdAt": "1970-01-01T00:00:05.000Z"
     },
-    "id": "event:00000000-1388-72b9-83ae-a4b62d104b2d"
+    "id": "event:00000000-1388-7605-88d9-8d1ac665882f"
    },
    {
     "type": "turn-item.updated",
@@ -3103,7 +2905,7 @@
     "providerInstanceId": "claudeAgent",
     "occurredAt": "1970-01-01T00:00:05.000Z",
     "payload": {
-     "id": "turn-item:run:run%3Athread%3Athread%253Amessage%3Aordinal%3A3:signal:context-handoff%3Acontext-handoff%3Athread%3Athread%253Amessage%3Afrom-provider-instance%3AclaudeAgent%3Ato-provider-instance%3AclaudeAgent%3A8478dfa5-4dc9-4a11-8643-f5bef8200b7d",
+     "id": "turn-item:run:run%3Athread%3Athread%253Amessage%3Aordinal%3A3:signal:context-handoff%3Acontext-handoff%3Athread%3Athread%253Amessage%3Afrom-provider-instance%3AclaudeAgent%3Ato-provider-instance%3AclaudeAgent%3Aa209c1b9-9d82-4ff3-ba27-8bd6853514a5",
      "threadId": "thread:message",
      "runId": "run:thread:thread%3Amessage:ordinal:3",
      "nodeId": "node:run:POgd2zTaaUUsmqt-SLyUxk",
@@ -3118,7 +2920,7 @@
      "completedAt": "1970-01-01T00:00:05.000Z",
      "updatedAt": "1970-01-01T00:00:05.000Z",
      "type": "handoff",
-     "contextHandoffId": "context-handoff:thread:thread%3Amessage:from-provider-instance:claudeAgent:to-provider-instance:claudeAgent:8478dfa5-4dc9-4a11-8643-f5bef8200b7d",
+     "contextHandoffId": "context-handoff:thread:thread%3Amessage:from-provider-instance:claudeAgent:to-provider-instance:claudeAgent:a209c1b9-9d82-4ff3-ba27-8bd6853514a5",
      "fromProviderThreadIds": [
       "provider-thread:UIeLm0g1mOpaKPsMQKU2AL"
      ],
@@ -3137,7 +2939,7 @@
      "strategy": "fork_delta_summary",
      "summary": "Merge-back context from forked conversation.\nSource thread: thread:fork\nTarget thread: thread:message\nCovered fork runs: 1-1\n\nFork delta:\n- User: Message 3\n- Assistant: Done\n- Checkpoint: 0 files"
     },
-    "id": "event:00000000-1388-72b9-83ae-a4b739ea27c1"
+    "id": "event:00000000-1388-7605-88d9-8d1bd4fe2c6a"
    },
    {
     "type": "message.updated",
@@ -3160,7 +2962,7 @@
      "createdAt": "1970-01-01T00:00:05.000Z",
      "updatedAt": "1970-01-01T00:00:05.000Z"
     },
-    "id": "event:00000000-1388-72b9-83ae-a4b8a7d11151"
+    "id": "event:00000000-1388-7605-88d9-8d1c2d104b2d"
    },
    {
     "type": "turn-item.updated",
@@ -3192,7 +2994,7 @@
      "text": "Message 4",
      "attachments": []
     },
-    "id": "event:00000000-1388-72b9-83ae-a4b9c1115546"
+    "id": "event:00000000-1388-7605-88d9-8d1d39ea27c1"
    }
   ],
   "effects": [
@@ -3209,8 +3011,8 @@
  },
  "events": [
   {
-   "sequence": 84,
-   "event_id": "event:00000000-1388-72b9-83ae-a4b04564400a",
+   "sequence": 82,
+   "event_id": "event:00000000-1388-7605-88d9-8d146c18c511",
    "aggregate_kind": "thread",
    "stream_id": "thread:message",
    "stream_version": 51,
@@ -3225,8 +3027,8 @@
    "application_event_version": 2
   },
   {
-   "sequence": 85,
-   "event_id": "event:00000000-1388-72b9-83ae-a4b14155b24e",
+   "sequence": 83,
+   "event_id": "event:00000000-1388-7605-88d9-8d1572b614ec",
    "aggregate_kind": "thread",
    "stream_id": "thread:message",
    "stream_version": 52,
@@ -3236,13 +3038,13 @@
    "causation_event_id": null,
    "correlation_id": "command:message:4",
    "actor_kind": "server",
-   "payload_json": "{\"id\":\"context-handoff:thread:thread%3Amessage:from-provider-instance:claudeAgent:to-provider-instance:claudeAgent:8478dfa5-4dc9-4a11-8643-f5bef8200b7d\",\"transferId\":\"context-transfer:type:merge_back:source-thread:thread%3Afork:target-thread:thread%3Amessage:a209c1b9-9d82-4ff3-ba27-8bd6853514a5\",\"threadId\":\"thread:message\",\"targetRunId\":\"run:thread:thread%3Amessage:ordinal:3\",\"fromProviderThreadIds\":[\"provider-thread:UIeLm0g1mOpaKPsMQKU2AL\"],\"toProviderThreadId\":\"provider-thread:s2nAzhzZjF7Is66chW6DEx\",\"coveredRunOrdinals\":{\"from\":1,\"to\":1},\"strategy\":\"fork_delta_summary\",\"status\":\"ready\",\"summaryMessageId\":null,\"summaryText\":\"Merge-back context from forked conversation.\\nSource thread: thread:fork\\nTarget thread: thread:message\\nCovered fork runs: 1-1\\n\\nFork delta:\\n- User: Message 3\\n- Assistant: Done\\n- Checkpoint: 0 files\",\"history\":{\"messages\":[{\"role\":\"user\",\"text\":\"Message 3\",\"threadId\":\"thread:fork\",\"runId\":\"run:thread:thread%3Afork:ordinal:1\",\"itemId\":\"turn-item:message:message%3A3\",\"providerThreadId\":\"provider-thread:UIeLm0g1mOpaKPsMQKU2AL\",\"status\":\"completed\",\"kind\":\"user_message\"},{\"role\":\"assistant\",\"text\":\"Done\",\"threadId\":\"thread:fork\",\"runId\":\"run:thread:thread%3Afork:ordinal:1\",\"itemId\":\"item:message:given:assistant:3\",\"providerThreadId\":\"provider-thread:UIeLm0g1mOpaKPsMQKU2AL\",\"status\":\"completed\",\"kind\":\"assistant_message\"}],\"coverage\":\"Provider context handoff. Thread: thread:fork. Covered app runs: 1-1.\\nSource item range: turn-item:message:message%3A3 through turn-item:provider:claudeAgent:native-item:checkpoint%3Acheckpoint%3Ascope%3Acheckpoint-scope%253Athread%253Athread%25253Afork%253Aname%253Aroot%3Aname%3A1.\\nRecover an omitted item only when the request needs it, with t3_thread_read({threadId:\\\"thread:fork\\\",view:\\\"activity\\\",itemId:\\\"<omitted item ID>\\\",maxCharsPerItem:4000}); continue long text with textOffset=nextTextOffset until null. Items included below need no read. Run/item IDs identify historical activity; no foreign tool calls are replayed.\",\"omittedItems\":0,\"omittedItemIds\":[]},\"createdByProviderInstanceId\":null,\"createdAt\":\"1970-01-01T00:00:05.000Z\",\"updatedAt\":\"1970-01-01T00:00:05.000Z\"}",
+   "payload_json": "{\"id\":\"context-handoff:thread:thread%3Amessage:from-provider-instance:claudeAgent:to-provider-instance:claudeAgent:a209c1b9-9d82-4ff3-ba27-8bd6853514a5\",\"transferId\":\"context-transfer:type:merge_back:source-thread:thread%3Afork:target-thread:thread%3Amessage:eb0c8710-ce93-4a66-a7a4-438c4bb1eece\",\"threadId\":\"thread:message\",\"targetRunId\":\"run:thread:thread%3Amessage:ordinal:3\",\"fromProviderThreadIds\":[\"provider-thread:UIeLm0g1mOpaKPsMQKU2AL\"],\"toProviderThreadId\":\"provider-thread:s2nAzhzZjF7Is66chW6DEx\",\"coveredRunOrdinals\":{\"from\":1,\"to\":1},\"strategy\":\"fork_delta_summary\",\"status\":\"ready\",\"summaryMessageId\":null,\"summaryText\":\"Merge-back context from forked conversation.\\nSource thread: thread:fork\\nTarget thread: thread:message\\nCovered fork runs: 1-1\\n\\nFork delta:\\n- User: Message 3\\n- Assistant: Done\\n- Checkpoint: 0 files\",\"history\":{\"messages\":[{\"role\":\"user\",\"text\":\"Message 3\",\"threadId\":\"thread:fork\",\"runId\":\"run:thread:thread%3Afork:ordinal:1\",\"itemId\":\"turn-item:message:message%3A3\",\"providerThreadId\":\"provider-thread:UIeLm0g1mOpaKPsMQKU2AL\",\"status\":\"completed\",\"kind\":\"user_message\"},{\"role\":\"assistant\",\"text\":\"Done\",\"threadId\":\"thread:fork\",\"runId\":\"run:thread:thread%3Afork:ordinal:1\",\"itemId\":\"item:message:given:assistant:3\",\"providerThreadId\":\"provider-thread:UIeLm0g1mOpaKPsMQKU2AL\",\"status\":\"completed\",\"kind\":\"assistant_message\"}],\"coverage\":\"Provider context handoff. Thread: thread:fork. Covered app runs: 1-1.\\nSource item range: turn-item:message:message%3A3 through turn-item:provider:claudeAgent:native-item:checkpoint%3Acheckpoint%3Ascope%3Acheckpoint-scope%253Athread%253Athread%25253Afork%253Aname%253Aroot%3Aname%3A1.\\nRecover an omitted item only when the request needs it, with t3_thread_read({threadId:\\\"thread:fork\\\",view:\\\"activity\\\",itemId:\\\"<omitted item ID>\\\",maxCharsPerItem:4000}); continue long text with textOffset=nextTextOffset until null. Items included below need no read. Run/item IDs identify historical activity; no foreign tool calls are replayed.\",\"omittedItems\":0,\"omittedItemIds\":[]},\"createdByProviderInstanceId\":null,\"createdAt\":\"1970-01-01T00:00:05.000Z\",\"updatedAt\":\"1970-01-01T00:00:05.000Z\"}",
    "metadata_json": "{\"runId\":\"run:thread:thread%3Amessage:ordinal:3\",\"providerInstanceId\":\"claudeAgent\"}",
    "application_event_version": 2
   },
   {
-   "sequence": 86,
-   "event_id": "event:00000000-1388-72b9-83ae-a4b2fdf46355",
+   "sequence": 84,
+   "event_id": "event:00000000-1388-7605-88d9-8d164564400a",
    "aggregate_kind": "thread",
    "stream_id": "thread:message",
    "stream_version": 53,
@@ -3252,13 +3054,13 @@
    "causation_event_id": null,
    "correlation_id": "command:message:4",
    "actor_kind": "server",
-   "payload_json": "{\"id\":\"context-transfer:type:merge_back:source-thread:thread%3Afork:target-thread:thread%3Amessage:a209c1b9-9d82-4ff3-ba27-8bd6853514a5\",\"type\":\"merge_back\",\"sourceThreadId\":\"thread:fork\",\"targetThreadId\":\"thread:message\",\"sourcePoint\":{\"threadId\":\"thread:fork\",\"runId\":\"run:thread:thread%3Afork:ordinal:1\",\"checkpointId\":\"checkpoint:scope:checkpoint-scope%3Athread%3Athread%253Afork%3Aname%3Aroot:name:1\",\"providerThreadRef\":{\"driver\":\"claudeAgent\",\"nativeId\":\"native:fork:claudeAgent:thread:fork\",\"strength\":\"strong\"},\"providerTurnRef\":{\"driver\":\"claudeAgent\",\"nativeId\":\"native:run-attempt:4tL7hS8HyIcyBAyu4sfN5n:1\",\"strength\":\"strong\"}},\"basePoint\":{\"threadId\":\"thread:message\",\"runId\":\"run:thread:thread%3Amessage:ordinal:2\",\"checkpointId\":\"checkpoint:scope:checkpoint-scope%3Athread%3Athread%253Amessage%3Aname%3Aroot:name:2\",\"providerThreadRef\":{\"driver\":\"claudeAgent\",\"nativeId\":\"native:claudeAgent:thread:message\",\"strength\":\"strong\"},\"providerTurnRef\":{\"driver\":\"claudeAgent\",\"nativeId\":\"native:run-attempt:pARtdiiKoCft98P7rUrMvh:1\",\"strength\":\"strong\"}},\"sourceProviderInstanceId\":\"claudeAgent\",\"targetProviderInstanceId\":\"claudeAgent\",\"targetRunId\":\"run:thread:thread%3Amessage:ordinal:3\",\"status\":\"consumed\",\"resolution\":{\"strategy\":\"fork_delta_context\",\"contextHandoffId\":\"context-handoff:thread:thread%3Amessage:from-provider-instance:claudeAgent:to-provider-instance:claudeAgent:8478dfa5-4dc9-4a11-8643-f5bef8200b7d\"},\"createdBy\":\"user\",\"error\":null,\"createdAt\":\"1970-01-01T00:00:04.000Z\",\"updatedAt\":\"1970-01-01T00:00:05.000Z\",\"consumedAt\":\"1970-01-01T00:00:05.000Z\"}",
+   "payload_json": "{\"id\":\"context-transfer:type:merge_back:source-thread:thread%3Afork:target-thread:thread%3Amessage:eb0c8710-ce93-4a66-a7a4-438c4bb1eece\",\"type\":\"merge_back\",\"sourceThreadId\":\"thread:fork\",\"targetThreadId\":\"thread:message\",\"sourcePoint\":{\"threadId\":\"thread:fork\",\"runId\":\"run:thread:thread%3Afork:ordinal:1\",\"checkpointId\":\"checkpoint:scope:checkpoint-scope%3Athread%3Athread%253Afork%3Aname%3Aroot:name:1\",\"providerThreadRef\":{\"driver\":\"claudeAgent\",\"nativeId\":\"native:fork:claudeAgent:thread:fork\",\"strength\":\"strong\"},\"providerTurnRef\":{\"driver\":\"claudeAgent\",\"nativeId\":\"native:run-attempt:4tL7hS8HyIcyBAyu4sfN5n:1\",\"strength\":\"strong\"}},\"basePoint\":{\"threadId\":\"thread:message\",\"runId\":\"run:thread:thread%3Amessage:ordinal:2\",\"checkpointId\":\"checkpoint:scope:checkpoint-scope%3Athread%3Athread%253Amessage%3Aname%3Aroot:name:2\",\"providerThreadRef\":{\"driver\":\"claudeAgent\",\"nativeId\":\"native:claudeAgent:thread:message\",\"strength\":\"strong\"},\"providerTurnRef\":{\"driver\":\"claudeAgent\",\"nativeId\":\"native:run-attempt:pARtdiiKoCft98P7rUrMvh:1\",\"strength\":\"strong\"}},\"sourceProviderInstanceId\":\"claudeAgent\",\"targetProviderInstanceId\":\"claudeAgent\",\"targetRunId\":\"run:thread:thread%3Amessage:ordinal:3\",\"status\":\"consumed\",\"resolution\":{\"strategy\":\"fork_delta_context\",\"contextHandoffId\":\"context-handoff:thread:thread%3Amessage:from-provider-instance:claudeAgent:to-provider-instance:claudeAgent:a209c1b9-9d82-4ff3-ba27-8bd6853514a5\"},\"createdBy\":\"user\",\"error\":null,\"createdAt\":\"1970-01-01T00:00:04.000Z\",\"updatedAt\":\"1970-01-01T00:00:05.000Z\",\"consumedAt\":\"1970-01-01T00:00:05.000Z\"}",
    "metadata_json": "{\"runId\":\"run:thread:thread%3Amessage:ordinal:3\",\"providerInstanceId\":\"claudeAgent\"}",
    "application_event_version": 2
   },
   {
-   "sequence": 87,
-   "event_id": "event:00000000-1388-72b9-83ae-a4b30814bc42",
+   "sequence": 85,
+   "event_id": "event:00000000-1388-7605-88d9-8d174155b24e",
    "aggregate_kind": "thread",
    "stream_id": "thread:message",
    "stream_version": 54,
@@ -3268,13 +3070,13 @@
    "causation_event_id": null,
    "correlation_id": "command:message:4",
    "actor_kind": "server",
-   "payload_json": "{\"id\":\"run:thread:thread%3Amessage:ordinal:3\",\"threadId\":\"thread:message\",\"ordinal\":3,\"providerInstanceId\":\"claudeAgent\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-opus-5-5\"},\"providerThreadId\":\"provider-thread:s2nAzhzZjF7Is66chW6DEx\",\"userMessageId\":\"message:4\",\"rootNodeId\":\"node:run:POgd2zTaaUUsmqt-SLyUxk\",\"activeAttemptId\":\"run-attempt:POgd2zTaaUUsmqt-SLyUxk:1\",\"status\":\"starting\",\"queuePosition\":null,\"requestedAt\":\"1970-01-01T00:00:05.000Z\",\"startedAt\":null,\"completedAt\":null,\"checkpointId\":null,\"contextHandoffId\":\"context-handoff:thread:thread%3Amessage:from-provider-instance:claudeAgent:to-provider-instance:claudeAgent:8478dfa5-4dc9-4a11-8643-f5bef8200b7d\"}",
+   "payload_json": "{\"id\":\"run:thread:thread%3Amessage:ordinal:3\",\"threadId\":\"thread:message\",\"ordinal\":3,\"providerInstanceId\":\"claudeAgent\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-opus-5-5\"},\"providerThreadId\":\"provider-thread:s2nAzhzZjF7Is66chW6DEx\",\"userMessageId\":\"message:4\",\"rootNodeId\":\"node:run:POgd2zTaaUUsmqt-SLyUxk\",\"activeAttemptId\":\"run-attempt:POgd2zTaaUUsmqt-SLyUxk:1\",\"status\":\"starting\",\"queuePosition\":null,\"requestedAt\":\"1970-01-01T00:00:05.000Z\",\"startedAt\":null,\"completedAt\":null,\"checkpointId\":null,\"contextHandoffId\":\"context-handoff:thread:thread%3Amessage:from-provider-instance:claudeAgent:to-provider-instance:claudeAgent:a209c1b9-9d82-4ff3-ba27-8bd6853514a5\"}",
    "metadata_json": "{\"runId\":\"run:thread:thread%3Amessage:ordinal:3\",\"nodeId\":\"node:run:POgd2zTaaUUsmqt-SLyUxk\",\"providerInstanceId\":\"claudeAgent\"}",
    "application_event_version": 2
   },
   {
-   "sequence": 88,
-   "event_id": "event:00000000-1388-72b9-83ae-a4b4c665882f",
+   "sequence": 86,
+   "event_id": "event:00000000-1388-7605-88d9-8d18fdf46355",
    "aggregate_kind": "thread",
    "stream_id": "thread:message",
    "stream_version": 55,
@@ -3289,8 +3091,8 @@
    "application_event_version": 2
   },
   {
-   "sequence": 89,
-   "event_id": "event:00000000-1388-72b9-83ae-a4b5d4fe2c6a",
+   "sequence": 87,
+   "event_id": "event:00000000-1388-7605-88d9-8d190814bc42",
    "aggregate_kind": "thread",
    "stream_id": "thread:message",
    "stream_version": 56,
@@ -3305,8 +3107,8 @@
    "application_event_version": 2
   },
   {
-   "sequence": 90,
-   "event_id": "event:00000000-1388-72b9-83ae-a4b62d104b2d",
+   "sequence": 88,
+   "event_id": "event:00000000-1388-7605-88d9-8d1ac665882f",
    "aggregate_kind": "thread",
    "stream_id": "thread:message",
    "stream_version": 57,
@@ -3321,8 +3123,8 @@
    "application_event_version": 2
   },
   {
-   "sequence": 91,
-   "event_id": "event:00000000-1388-72b9-83ae-a4b739ea27c1",
+   "sequence": 89,
+   "event_id": "event:00000000-1388-7605-88d9-8d1bd4fe2c6a",
    "aggregate_kind": "thread",
    "stream_id": "thread:message",
    "stream_version": 58,
@@ -3332,13 +3134,13 @@
    "causation_event_id": null,
    "correlation_id": "command:message:4",
    "actor_kind": "server",
-   "payload_json": "{\"id\":\"turn-item:run:run%3Athread%3Athread%253Amessage%3Aordinal%3A3:signal:context-handoff%3Acontext-handoff%3Athread%3Athread%253Amessage%3Afrom-provider-instance%3AclaudeAgent%3Ato-provider-instance%3AclaudeAgent%3A8478dfa5-4dc9-4a11-8643-f5bef8200b7d\",\"threadId\":\"thread:message\",\"runId\":\"run:thread:thread%3Amessage:ordinal:3\",\"nodeId\":\"node:run:POgd2zTaaUUsmqt-SLyUxk\",\"providerThreadId\":\"provider-thread:s2nAzhzZjF7Is66chW6DEx\",\"providerTurnId\":null,\"nativeItemRef\":null,\"parentItemId\":null,\"ordinal\":3000001,\"status\":\"completed\",\"title\":\"Merge-back context\",\"startedAt\":\"1970-01-01T00:00:05.000Z\",\"completedAt\":\"1970-01-01T00:00:05.000Z\",\"updatedAt\":\"1970-01-01T00:00:05.000Z\",\"type\":\"handoff\",\"contextHandoffId\":\"context-handoff:thread:thread%3Amessage:from-provider-instance:claudeAgent:to-provider-instance:claudeAgent:8478dfa5-4dc9-4a11-8643-f5bef8200b7d\",\"fromProviderThreadIds\":[\"provider-thread:UIeLm0g1mOpaKPsMQKU2AL\"],\"toProviderThreadId\":\"provider-thread:s2nAzhzZjF7Is66chW6DEx\",\"fromProviderInstanceIds\":[\"claudeAgent\"],\"toProviderInstanceId\":\"claudeAgent\",\"fromModelSelections\":[{\"instanceId\":\"claudeAgent\",\"model\":\"claude-opus-5-5\"}],\"toModel\":\"claude-opus-5-5\",\"strategy\":\"fork_delta_summary\",\"summary\":\"Merge-back context from forked conversation.\\nSource thread: thread:fork\\nTarget thread: thread:message\\nCovered fork runs: 1-1\\n\\nFork delta:\\n- User: Message 3\\n- Assistant: Done\\n- Checkpoint: 0 files\"}",
+   "payload_json": "{\"id\":\"turn-item:run:run%3Athread%3Athread%253Amessage%3Aordinal%3A3:signal:context-handoff%3Acontext-handoff%3Athread%3Athread%253Amessage%3Afrom-provider-instance%3AclaudeAgent%3Ato-provider-instance%3AclaudeAgent%3Aa209c1b9-9d82-4ff3-ba27-8bd6853514a5\",\"threadId\":\"thread:message\",\"runId\":\"run:thread:thread%3Amessage:ordinal:3\",\"nodeId\":\"node:run:POgd2zTaaUUsmqt-SLyUxk\",\"providerThreadId\":\"provider-thread:s2nAzhzZjF7Is66chW6DEx\",\"providerTurnId\":null,\"nativeItemRef\":null,\"parentItemId\":null,\"ordinal\":3000001,\"status\":\"completed\",\"title\":\"Merge-back context\",\"startedAt\":\"1970-01-01T00:00:05.000Z\",\"completedAt\":\"1970-01-01T00:00:05.000Z\",\"updatedAt\":\"1970-01-01T00:00:05.000Z\",\"type\":\"handoff\",\"contextHandoffId\":\"context-handoff:thread:thread%3Amessage:from-provider-instance:claudeAgent:to-provider-instance:claudeAgent:a209c1b9-9d82-4ff3-ba27-8bd6853514a5\",\"fromProviderThreadIds\":[\"provider-thread:UIeLm0g1mOpaKPsMQKU2AL\"],\"toProviderThreadId\":\"provider-thread:s2nAzhzZjF7Is66chW6DEx\",\"fromProviderInstanceIds\":[\"claudeAgent\"],\"toProviderInstanceId\":\"claudeAgent\",\"fromModelSelections\":[{\"instanceId\":\"claudeAgent\",\"model\":\"claude-opus-5-5\"}],\"toModel\":\"claude-opus-5-5\",\"strategy\":\"fork_delta_summary\",\"summary\":\"Merge-back context from forked conversation.\\nSource thread: thread:fork\\nTarget thread: thread:message\\nCovered fork runs: 1-1\\n\\nFork delta:\\n- User: Message 3\\n- Assistant: Done\\n- Checkpoint: 0 files\"}",
    "metadata_json": "{\"runId\":\"run:thread:thread%3Amessage:ordinal:3\",\"nodeId\":\"node:run:POgd2zTaaUUsmqt-SLyUxk\",\"providerInstanceId\":\"claudeAgent\"}",
    "application_event_version": 2
   },
   {
-   "sequence": 92,
-   "event_id": "event:00000000-1388-72b9-83ae-a4b8a7d11151",
+   "sequence": 90,
+   "event_id": "event:00000000-1388-7605-88d9-8d1c2d104b2d",
    "aggregate_kind": "thread",
    "stream_id": "thread:message",
    "stream_version": 59,
@@ -3353,8 +3155,8 @@
    "application_event_version": 2
   },
   {
-   "sequence": 93,
-   "event_id": "event:00000000-1388-72b9-83ae-a4b9c1115546",
+   "sequence": 91,
+   "event_id": "event:00000000-1388-7605-88d9-8d1d39ea27c1",
    "aggregate_kind": "thread",
    "stream_id": "thread:message",
    "stream_version": 60,
@@ -3393,7 +3195,7 @@
   "aggregate_kind": "thread",
   "aggregate_id": "thread:message",
   "accepted_at": "1970-01-01T00:00:05.000Z",
-  "result_sequence": 93,
+  "result_sequence": 91,
   "status": "accepted",
   "error": null,
   "command_type": "message.dispatch"
