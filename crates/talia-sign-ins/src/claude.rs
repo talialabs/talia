@@ -292,7 +292,7 @@ impl ClaudeSignIn {
     ) -> Result<(), Refused> {
         // The person's browser runs here, so the page can send it back to the
         // CLI. Others are shown the page with a code.
-        let on_this_machine = attempt.callback_mode == Some(CallbackMode::Server);
+        let on_this_machine = attempt.callback.mode == Some(CallbackMode::Server);
         let watching = on_this_machine.then(|| browser.watch());
         let mut watching = watching.and_then(Result::ok);
         let changes = watching.as_mut().map(|(_, changes)| changes);
