@@ -76,6 +76,10 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   server and no plugin but the CLI's own (`…@builtin`). `init` only comes after a
   message. The driver sees an empty configuration directory with a link to the
   transcripts of the run, which are deleted at the end.
+- `session/fork.rs`: `forkThread`. The transcript is copied up to the turn that is
+  forked (`Transcripts::fork_session`) and the copy is resumed like any other
+  session; the CLI's own `--fork-session` is not used. A live CLI of the source
+  thread is closed first, because the file must be whole.
 - `session/history.rs`: where a cut-off turn is taken up (`claudeResumeSessionAt`)
   and when the CLI must not repeat the last request by itself.
 - `tests/oracle/regenerate.sh` makes all expectations again. `upstream.mjs` can
@@ -83,7 +87,7 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
 
 ## What is missing
 
-- Answered with a plain error: fork, snapshots.
+- Answered with a plain error: snapshots.
   Elicitations are cancelled.
 - The CLI gets this server's MCP server and the user's (`mcp.rs`). The gateway, the
   report of servers that failed to start and the Stop hook for delegated tasks are
@@ -95,12 +99,24 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   model manifest and cloud model ids (`withClaudeCodeModelRoutes`), the check
   for a CLI program that was updated, usage limits.
 
+## A CLI that is slow to start
+
+As upstream: the thread shows `launch`, then `mcp` while the servers connect.
+After 90 s the CLI is started again, and the third time with only this server's
+own MCP server. If that hangs too the turn fails with "Claude timed out while
+registering its MCP tools…". Stop during any of this ends the start, and the
+prompt is never sent (`talia-run.md`). `servers_that_do_not_register` and
+`dies_before_it_is_ready` in `tests/it/turns.rs`, and
+`parity/scenarios/12-slow-start.mjs`, cover it. Upstream kills the CLI that
+hangs with SIGKILL at once; here it is closed, and killed when it stays.
+
 ## Where talia differs on purpose
 
 - A CLI that cannot be started is an error of `start_turn`, not a failed turn.
-- The cause in that error has the sentence upstream shows the user; upstream
-  picks it by the error's tag (`knownProviderFailureMessage`). Whoever shows the
-  error must take the text of the cause.
+  This includes a CLI that dies while its MCP servers connect. A reason meant for
+  the user is wrapped in `talia_provider::failure::UserFacing` (`for_the_user` in
+  `open.rs`), where upstream goes by the error's tag
+  (`knownProviderFailureMessage`).
 - A CLI is only replaced once the old one of the same thread is gone, or ten
   seconds have passed.
 - Going back and closing a session wait for the process too, at most as long.

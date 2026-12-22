@@ -1,0 +1,95 @@
+{
+ "setup": [
+  "touch ~/.hushlogin",
+  "for name in repo; do git init -q -b main $name; echo one > $name/a.txt; git -C $name add -A; git -C $name commit -qm first; done; git init -q -b main empty"
+ ],
+ "steps": [
+  {
+   "project": "repo",
+   "folder": "repo",
+   "scripts": [
+    {
+     "id": "setup",
+     "name": "Set up",
+     "command": "echo \"$T3CODE_PROJECT_ROOT\" >> ran.txt",
+     "icon": "configure",
+     "runOnWorktreeCreate": true,
+     "async": false
+    }
+   ]
+  },
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "main",
+    "newRefName": "five",
+    "path": null
+   },
+   "worktree": "$FIVE"
+  },
+  {
+   "thread": "five",
+   "project": "repo",
+   "branch": "five",
+   "worktree": "$FIVE"
+  },
+  {
+   "sh": "git -C repo worktree remove --force $FIVE; git -C repo switch -q five"
+  },
+  {
+   "say": "five",
+   "text": "hello"
+  },
+  {
+   "out": "test -e $FIVE || echo gone"
+  },
+  {
+   "sh": "git -C repo switch -q main"
+  },
+  {
+   "say": "five",
+   "text": "hello"
+  },
+  {
+   "out": "cd $FIVE; git log --format=%s; git branch --show-current; ls; cat ran.txt"
+  },
+  {
+   "thread": "elsewhere",
+   "project": "repo",
+   "branch": "six",
+   "worktree": "$ROOT/elsewhere"
+  },
+  {
+   "say": "elsewhere",
+   "text": "hello"
+  },
+  {
+   "out": "test -e elsewhere || echo gone"
+  },
+  {
+   "thread": "unnamed",
+   "project": "repo",
+   "branch": null,
+   "worktree": "$BASE/worktrees/repo/unnamed"
+  },
+  {
+   "say": "unnamed",
+   "text": "hello"
+  },
+  {
+   "project": "empty",
+   "folder": "empty"
+  },
+  {
+   "thread": "empty",
+   "project": "empty",
+   "branch": "one",
+   "worktree": "$BASE/worktrees/empty/one"
+  },
+  {
+   "say": "empty",
+   "text": "hello"
+  }
+ ]
+}

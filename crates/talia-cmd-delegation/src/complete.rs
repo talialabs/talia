@@ -97,14 +97,22 @@ pub(crate) struct After {
     pub questions: Vec<RuntimeRequestId>,
 }
 
+/// Why the parent's tasks are looked at.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct News<'a> {
+    /// The run that has news.
+    pub run: Option<&'a RunId>,
+    /// A restart cut this run off, and what to do about it was just done.
+    pub continued: Option<&'a RunId>,
+}
+
 impl Delegation {
     /// Brings the parent's tasks of this child up to date. The caller holds the
     /// parent's lock: a wake policy writes the same rows whole.
-    /// `ended` is the run the news is about.
     pub(crate) async fn finalize(
         &self,
         child_id: &ThreadId,
-        ended: Option<&RunId>,
+        news: News<'_>,
     ) -> Result<After, DispatchError> {
         let records = &self.records();
         let fields = [RecordField::ContextTransfers];
@@ -139,7 +147,7 @@ impl Delegation {
             if task.id == *first_task && waits {
                 continue;
             }
-            self.finalize_task(&controls, &child, task, progress.result_run, ended)
+            self.finalize_task(&controls, &child, task, progress.result_run, news)
                 .await?;
         }
 
@@ -165,7 +173,7 @@ impl Delegation {
             return Ok(After::default());
         }
         let all: Vec<&Run> = controls.runs.iter().collect();
-        if awaits_follow_up(records, &controls, &all, result_run).await? {
+        if awaits_follow_up(records, &controls, &all, result_run, news.continued).await? {
             return Ok(After::default());
         }
         let questions = self.questions_of(&controls, result_run).await?;
@@ -180,7 +188,7 @@ impl Delegation {
         child: &ThreadRecords,
         task: &Subagent,
         result_run: Option<&Run>,
-        ended: Option<&RunId>,
+        news: News<'_>,
     ) -> Result<(), DispatchError> {
         let records = &self.records();
         let child_id = &controls.thread.id;
@@ -198,7 +206,7 @@ impl Delegation {
         };
         let mut outcome = run_outcome(run);
         let Some(mut status) = rules::delegated_task_terminal_status(outcome) else {
-            if value(&run.delegated_task_id).is_some() && ended == Some(&run.id) {
+            if value(&run.delegated_task_id).is_some() && news.run == Some(&run.id) {
                 self.show_progress(parent_id, task, run).await?;
             }
             return Ok(());
@@ -216,7 +224,7 @@ impl Delegation {
             true => controls.runs.iter().collect(),
             false => runs,
         };
-        if awaits_follow_up(records, controls, &own, run).await? {
+        if awaits_follow_up(records, controls, &own, run, news.continued).await? {
             return Ok(());
         }
 
@@ -505,12 +513,14 @@ fn is_result_to(transfer: &ContextTransfer, child_id: &ThreadId, parent_id: &Thr
 }
 
 /// The result's run is not the last word: a steer it did not read becomes a run,
-/// or a restart owes a continuation (`childAwaitsFollowUp`).
+/// or a restart owes a continuation (`childAwaitsFollowUp`). That of `continued`
+/// is being settled.
 pub(crate) async fn awaits_follow_up(
     records: &Records<'_>,
     controls: &ThreadRecords,
     runs: &[&Run],
     result_run: &Run,
+    continued: Option<&RunId>,
 ) -> Result<bool, DispatchError> {
     use rules::TurnItemFields;
     let mut items = controls.turn_items.iter();
@@ -518,7 +528,8 @@ pub(crate) async fn awaits_follow_up(
         return Ok(true);
     }
     for run in runs {
-        let counts = run.id == result_run.id || rules::run_ran_after(run, result_run);
+        let counts = Some(&run.id) != continued
+            && (run.id == result_run.id || rules::run_ran_after(run, result_run));
         if counts && records.awaits_continuation(run).await? {
             return Ok(true);
         }

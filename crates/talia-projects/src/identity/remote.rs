@@ -282,7 +282,7 @@ fn forge_key(written: &str) -> Option<String> {
 }
 
 /// The key that names a repository, `repositoryKeyFromRemote`.
-pub(super) fn key(url: &str) -> String {
+pub(crate) fn key(url: &str) -> String {
     repository(url, true)
         .and_then(|(host, path)| forge_key(&format!("{host}/{path}")))
         .unwrap_or_else(|| normalized(url))
@@ -297,7 +297,7 @@ static DISPLAY_PATH: LazyLock<Regex> = LazyLock::new(|| {
 static HELPER_LIKE: LazyLock<Regex> = LazyLock::new(|| pattern(r"^[^@:/\\\s]{2,}::"));
 
 /// The path of a remote as written (`repositoryPathFromRemoteUrl`).
-fn written_path(url: &str) -> Option<String> {
+pub(crate) fn written_path(url: &str) -> Option<String> {
     let remote = js::trim(url);
     let trimmed = match WITH_SCHEME.is_match(remote) {
         true => QUERY_OR_FRAGMENT.split(remote).next().unwrap_or_default(),

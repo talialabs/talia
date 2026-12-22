@@ -1,0 +1,150 @@
+//! The list against what upstream asked GitHub and answered (`record.sh list`).
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use futures_util::stream::{self, BoxStream, StreamExt};
+use serde_json::{Value, json};
+use talia_app::Want;
+use talia_contracts::OrchestrationProjectShell;
+use talia_kernel::Cause;
+use talia_prims::SystemClock;
+use talia_pull_requests::Listing;
+use talia_shell::{ProjectChange, ProjectShells};
+
+use crate::branch::git_driver;
+use crate::fake::{Answer, Fake};
+
+struct Projects(Vec<OrchestrationProjectShell>);
+
+#[async_trait]
+impl ProjectShells for Projects {
+    async fn list(&self) -> Result<Vec<OrchestrationProjectShell>, Cause> {
+        Ok(self.0.clone())
+    }
+
+    fn changes(&self, _after: i64) -> BoxStream<'static, Result<ProjectChange, Cause>> {
+        stream::empty().boxed()
+    }
+}
+
+fn project(id: &str, repository: &str) -> anyhow::Result<OrchestrationProjectShell> {
+    let (owner, name) = repository.split_once('/').unwrap();
+    Ok(serde_json::from_value(json!({
+        "id": id,
+        "title": id,
+        "workspaceRoot": format!("/work/{id}"),
+        "repositoryIdentity": {
+            "canonicalKey": format!("github.com/{}", repository.to_lowercase()),
+            "locator": {
+                "source": "git-remote",
+                "remoteName": "origin",
+                "remoteUrl": format!("https://github.com/{repository}.git"),
+            },
+            "provider": "github",
+            "owner": owner,
+            "name": name,
+            "displayName": repository,
+        },
+        "defaultModelSelection": null,
+        "scripts": [],
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+    }))?)
+}
+
+fn timeless(mut answer: Value) -> Value {
+    for at in ["/ok/entries", "/error/listResult/entries"] {
+        let entries = answer.pointer_mut(at).and_then(Value::as_array_mut);
+        for entry in entries.into_iter().flatten() {
+            entry["observedAt"] = json!(0);
+        }
+    }
+    answer
+}
+
+#[tokio::test]
+async fn pull_requests_are_listed_as_upstream_does() -> anyhow::Result<()> {
+    let recorded: Vec<Value> =
+        serde_json::from_str(include_str!("../upstream/expected/list.json"))?;
+    let projects = Arc::new(Projects(vec![
+        project("app", "Acme/App")?,
+        project("tools", "acme/tools")?,
+    ]));
+    let mut failed = Vec::new();
+    for case in recorded {
+        let name = case["name"].as_str().unwrap().to_owned();
+        let fake = Fake::start().await?;
+        let exchanges = case["exchanges"].as_array().unwrap().clone();
+        fake.server.handle(move |seen| {
+            let body = seen.body.clone();
+            let found = exchanges.iter().find(|exchange| {
+                let request = &exchange["request"];
+                request["path"] == seen.path.as_str() && request["body"] == body
+            });
+            Some(match found {
+                Some(exchange) => Answer {
+                    status: exchange["reply"]["status"].as_u64().unwrap_or(200) as u16,
+                    headers: Vec::new(),
+                    body: exchange["reply"]["body"].to_string(),
+                },
+                None => Answer {
+                    status: 418,
+                    headers: Vec::new(),
+                    body: json!({ "message": "not recorded" }).to_string(),
+                },
+            })
+        });
+        let shells: Arc<dyn ProjectShells> = projects.clone();
+        let listing = Listing::new(
+            fake.github(),
+            git_driver(fake.dir.path()),
+            Want::ready(shells),
+            Arc::new(SystemClock::default()),
+        );
+        let answer = match listing.list(&case["input"]).await {
+            Ok(listed) => json!({ "ok": listed }),
+            Err(error) => json!({ "error": error }),
+        };
+        let answer = timeless(answer);
+        let mut differences = Vec::new();
+        differ("", &answer, &case["answer"], &mut differences);
+        if !differences.is_empty() {
+            let asked: Vec<String> = fake
+                .server
+                .take_seen()
+                .iter()
+                .map(|seen| seen.body["variables"].to_string())
+                .collect();
+            failed.push(format!("{name}: {differences:#?}\nasked: {asked:#?}"));
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n\n"));
+    Ok(())
+}
+
+/// Where two answers differ, ours first.
+fn differ(at: &str, ours: &Value, theirs: &Value, found: &mut Vec<String>) {
+    match (ours, theirs) {
+        (Value::Object(a), Value::Object(b)) => {
+            for key in a.keys().chain(b.keys().filter(|key| !a.contains_key(*key))) {
+                let none = Value::String("(absent)".to_owned());
+                let (a, b) = (a.get(key).unwrap_or(&none), b.get(key).unwrap_or(&none));
+                differ(&format!("{at}/{key}"), a, b, found);
+            }
+        }
+        (Value::Array(a), Value::Array(b)) if a.len() == b.len() => {
+            for (index, (a, b)) in a.iter().zip(b).enumerate() {
+                differ(&format!("{at}/{index}"), a, b, found);
+            }
+        }
+        (Value::Array(a), Value::Array(b)) => {
+            let short = |v: &Value| format!("{}#{}", v["repository"], v["number"]);
+            let (a, b): (Vec<_>, Vec<_>) =
+                (a.iter().map(short).collect(), b.iter().map(short).collect());
+            found.push(format!("{at}: {a:?} != {b:?}"));
+        }
+        _ if ours != theirs => found.push(format!("{at}: {ours} != {theirs}")),
+        _ => {}
+    }
+}

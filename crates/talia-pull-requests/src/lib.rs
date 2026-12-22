@@ -2,19 +2,23 @@
 //! pull request belongs to a branch or a thread, reading and acting on one.
 
 mod branch;
+mod clone;
 mod discovery;
 mod feature;
 pub mod github;
 mod links;
+mod list;
 mod remote;
 mod repository;
 mod settlement;
 mod summary;
 
 pub use branch::BranchLookup;
+pub use clone::Repositories;
 pub use discovery::Discovery;
 pub use feature::PullRequestsFeature;
 pub use links::PullRequestCommands;
+pub use list::Listing;
 pub use repository::Locator;
 pub use settlement::Settlement;
 pub use summary::{ReadFailure, Summaries};

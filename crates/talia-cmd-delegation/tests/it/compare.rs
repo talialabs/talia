@@ -3,7 +3,8 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use talia_kernel::{DispatchError, EffectHandler, PendingEffect, Reactor};
+use talia_app::Phase;
+use talia_kernel::{DispatchError, EffectHandler, MissedEnd, PendingEffect, Reactor};
 use talia_model::*;
 
 use crate::world::{World, answer};
@@ -388,23 +389,94 @@ pub async fn settled_matches(name: &str) -> World {
     world
 }
 
+/// Does what a start does for delegated tasks, or what is done for one thread, and
+/// checks that this stores what upstream stored, once, however often it is done.
+pub async fn recovery_matches(name: &str) -> World {
+    let answer = answer(name);
+    let world = World::of(&answer).await;
+    let from = world.last_sequence().await;
+    let recover = &answer["watch"][0]["recover"];
+    let theirs = rows(&answer["events"]);
+    for _ in 0..2 {
+        match recover.as_array() {
+            None => world.start(Phase::RecoverDelegatedTasks).await,
+            Some(one) => {
+                let hooks = world.services.delegation.get().unwrap();
+                let thread_id = ThreadId::new(one[0].as_str().unwrap()).unwrap();
+                let run =
+                    |field: &str| { one[1][field].as_str() }.map(|id| RunId::new(id).unwrap());
+                let (completed, source) = (run("completedRunId"), run("sourceRunId"));
+                let missed = match (&completed, &source) {
+                    (Some(run), _) => MissedEnd::Run(run),
+                    (_, Some(run)) => MissedEnd::Continuation(run),
+                    _ => panic!("{one:?}"),
+                };
+                hooks.recover(&thread_id, missed).await.unwrap();
+            }
+        }
+        // Only the first time: what is offered twice waits in the same place.
+        world.send_wakes().await;
+        world.wait_for(from, theirs.len()).await;
+        world.quiet().await;
+    }
+    same_events(&answer, &world.events_after(from).await, theirs);
+    let known = rows(&answer["before"]["tables"]["orchestration_v2_effect_outbox"]).len();
+    let mine = format!(
+        "SELECT * FROM orchestration_v2_effect_outbox ORDER BY rowid LIMIT -1 OFFSET {known}"
+    );
+    same_effects(&answer, &world.rows(&mine).await, rows(&answer["effects"]));
+    world
+}
+
+/// The first effect of one kind that is due.
+pub fn pending(answer: &Value, kind: &str) -> PendingEffect {
+    let outbox = &answer["before"]["tables"]["orchestration_v2_effect_outbox"];
+    let of_kind = |row: &&Value| row["effect_type"] == kind;
+    let due = |row: &&Value| of_kind(row) && row["status"] == "pending";
+    let mut all = rows(outbox).iter();
+    let row = { all.clone().find(due) }.or_else(|| all.find(of_kind));
+    let row = row.expect(kind);
+    let text = |column: &str| row[column].as_str().unwrap();
+    PendingEffect {
+        id: text("effect_id").to_owned(),
+        command_id: CommandId::new(text("command_id")).unwrap(),
+        thread_id: ThreadId::new(text("thread_id")).unwrap(),
+        request: serde_json::from_str(text("payload_json")).unwrap(),
+        available_at: None,
+    }
+}
+
+/// Goes on with a turn that was cut off and checks that this stores what upstream
+/// stored, once, however often it is done.
+pub async fn continuation_matches(name: &str) {
+    let answer = answer(name);
+    let world = World::of(&answer).await;
+    let effect = pending(&answer, "provider-runtime.continue");
+    let from = world.last_sequence().await;
+    for _ in 0..2 {
+        let carry_on = &world.services.carry_on;
+        let done = carry_on.execute(&effect, false, Default::default()).await;
+        done.unwrap();
+        world.send_wakes().await;
+        world.wait_for(from, rows(&answer["events"]).len()).await;
+        world.quiet().await;
+    }
+    let mine = world.events_after(from).await;
+    same_events(&answer, &mine, rows(&answer["events"]));
+    let known = rows(&answer["before"]["tables"]["orchestration_v2_effect_outbox"]).len();
+    let mine = format!(
+        "SELECT * FROM orchestration_v2_effect_outbox ORDER BY rowid LIMIT -1 OFFSET {known}"
+    );
+    same_effects(&answer, &world.rows(&mine).await, rows(&answer["effects"]));
+}
+
 /// Runs the effect of Stop and checks that it stops the children upstream stopped,
 /// once, however often it runs.
 pub async fn stop_matches(name: &str) {
     let answer = answer(name);
     let world = World::of(&answer).await;
     let outbox = &answer["before"]["tables"]["orchestration_v2_effect_outbox"];
-    let stop = { rows(outbox).iter() }
-        .find(|row| row["effect_type"] == "delegated-tasks.stop")
-        .expect("the effect of Stop");
-    let request = serde_json::from_str(stop["payload_json"].as_str().unwrap()).unwrap();
-    let effect = PendingEffect {
-        id: stop["effect_id"].as_str().unwrap().to_owned(),
-        command_id: CommandId::new(stop["command_id"].as_str().unwrap()).unwrap(),
-        thread_id: ThreadId::new(stop["thread_id"].as_str().unwrap()).unwrap(),
-        request,
-        available_at: None,
-    };
+    let effect = pending(&answer, "delegated-tasks.stop");
     let from = world.last_sequence().await;
     let reactor = &world.services.reactor;
     for _ in 0..2 {

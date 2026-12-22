@@ -1,21 +1,26 @@
 //! Projects: their rows and events (`v2/ProjectStore.ts`,
 //! `v2/ProjectCommands.ts`), creating, updating and deleting them
-//! (`project/ProjectService.ts`), `projects.mutate`, and what the rest of the
-//! server asks about them.
+//! (`project/ProjectService.ts`), `projects.mutate`, the folders the server
+//! manages itself (`project/ManagedProjectFolders.ts`), and what the rest of
+//! the server asks about them.
 
 mod delete;
 mod error;
 mod feed;
 mod folders;
+mod history;
 mod http;
 mod identity;
 mod log;
+mod managed;
 mod monogram;
+mod names;
 mod paths;
 mod plan;
 mod rows;
 mod rpc;
 mod service;
+mod workspace;
 
 use std::sync::Arc;
 
@@ -23,17 +28,23 @@ use async_trait::async_trait;
 use axum::http::Method;
 use futures_util::StreamExt as _;
 use futures_util::stream::BoxStream;
-use talia_app::{EnvironmentCapabilities, Feature, HookError, Phase, Registry, ServerOptions};
+use talia_app::{
+    ConfigParts, EnvironmentCapabilities, Feature, HookError, Phase, Registry, ServerOptions,
+};
 use talia_auth::SessionCheck;
 use talia_contracts::OrchestrationProjectShell;
-use talia_kernel::{Cause, ProjectFolders};
+use talia_kernel::{Cause, OrchestrationRegistry, ProjectFolders, ScratchFolders, SettingsReader};
 use talia_model::ProjectId;
 use talia_shell::{ProjectChange, ProjectShells};
 use talia_store::Store;
 use tokio::sync::broadcast::error::RecvError;
 
+use managed::{Managed, ManagedConfig};
+use workspace::{AdoptFolder, Ports, Workspace};
+
 pub use error::{Defect, Operation, ProjectError};
 pub use feed::{Change, FeedError};
+pub use managed::GitEnvironment;
 pub use rows::{ProjectRow, RowError};
 pub use service::{Bootstrapped, Parts, Projects};
 
@@ -47,6 +58,14 @@ impl ProjectFolders for Projects {
         Ok(row
             .filter(|row| row.deleted_at.is_none())
             .map(|row| row.workspace_root))
+    }
+
+    async fn is_archived(&self, project_id: &ProjectId) -> Result<bool, Cause> {
+        let row = self
+            .row(project_id.as_str())
+            .await
+            .map_err(talia_kernel::cause)?;
+        Ok(row.is_some_and(|row| row.archived_at.is_some()))
     }
 }
 
@@ -107,9 +126,58 @@ impl Projects {
     }
 }
 
-/// `projects.mutate`, the same over HTTP with the list of projects,
+/// `projects.mutate`, `agentSessions.scan`, the first over HTTP as well with the
+/// list of projects,
 /// `ProjectFolders`, the sidebar's projects and the bootstrap project.
 pub struct ProjectsFeature;
+
+/// The folders the server manages: No project threads, new projects and the
+/// promotion of a thread's folder.
+fn register_managed(app: &mut Registry, projects: &Arc<Projects>) {
+    let managed = Managed::new(
+        Arc::clone(projects),
+        app.needs::<ServerOptions>(),
+        app.needs(),
+        app.wants(),
+    );
+    app.provides::<dyn ScratchFolders>(Arc::clone(&managed) as Arc<dyn ScratchFolders>);
+    app.slot::<ConfigParts>()
+        .0
+        .push(Arc::new(ManagedConfig(Arc::clone(&managed))));
+    app.command(
+        "thread.project.adopt-folder",
+        Arc::new(AdoptFolder(Arc::clone(projects))),
+    );
+    let service = Arc::clone(&managed);
+    app.unary("projects.ensureScratch", move |_| {
+        rpc::ensure_scratch(Arc::clone(&service))
+    });
+    let service = Arc::clone(&managed);
+    app.unary("projects.createNew", move |request| {
+        rpc::create_new(Arc::clone(&service), request)
+    });
+    let ports = Ports {
+        reads: app.wants(),
+        dispatcher: app.wants(),
+        tasks: app.wants(),
+    };
+    let workspace = Arc::new(Workspace::new(Arc::clone(&managed), ports));
+    let service = Arc::clone(&workspace);
+    app.unary("threads.moveWorkspace", move |request| {
+        rpc::move_workspace(Arc::clone(&service), request)
+    });
+    app.unary("projects.createFromThread", move |request| {
+        rpc::create_from_thread(Arc::clone(&workspace), request)
+    });
+    // The first client's config names the folder.
+    app.on_start(Phase::Configure, move |_stop| {
+        let managed = Arc::clone(&managed);
+        async move {
+            managed.scratch_root().await;
+            Ok(())
+        }
+    });
+}
 
 impl Feature for ProjectsFeature {
     fn name(&self) -> &'static str {
@@ -130,8 +198,9 @@ impl Feature for ProjectsFeature {
         app.provides::<dyn ProjectFolders>(Arc::clone(&projects) as Arc<dyn ProjectFolders>);
         app.provides::<dyn ProjectShells>(Arc::clone(&projects) as Arc<dyn ProjectShells>);
         app.provides::<Projects>(Arc::clone(&projects));
+        register_managed(app, &projects);
         app.slot::<EnvironmentCapabilities>()
-            .announce(&["projectOrganization"]);
+            .announce(&["projectOrganization", "threadWorkspaceMoves"]);
         let services = http::Services {
             auth: app.needs::<dyn SessionCheck>(),
             env: app.needs(),
@@ -150,6 +219,10 @@ impl Feature for ProjectsFeature {
         let service = Arc::clone(&projects);
         app.unary("projects.mutate", move |request| {
             rpc::mutate(Arc::clone(&service), request)
+        });
+        let (service, settings) = (Arc::clone(&projects), app.wants::<dyn SettingsReader>());
+        app.unary("agentSessions.scan", move |_| {
+            history::answer(Arc::clone(&service), settings.clone())
         });
         app.on_start(Phase::Welcome, move |_stop| {
             let (projects, options) = (Arc::clone(&projects), options.clone());

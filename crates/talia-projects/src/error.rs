@@ -32,7 +32,7 @@ impl Defect {
         self.0
     }
 
-    fn message(&self) -> &str {
+    pub(crate) fn message(&self) -> &str {
         match &self.0 {
             Value::String(text) => text,
             error => error["message"].as_str().unwrap_or_default(),

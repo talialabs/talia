@@ -304,15 +304,6 @@ fn as_just_begun(answer: &mut Value) {
     }
 }
 
-/// git lists worktrees by the names of their folders, which are drawn by lot.
-fn in_one_order(output: &mut Value) {
-    if let Some(text) = output.as_str() {
-        let mut blocks: Vec<&str> = text.split("\n\n").collect();
-        blocks.sort_unstable();
-        *output = json!(blocks.join("\n\n"));
-    }
-}
-
 /// The places where two values differ.
 fn differences(at: &str, ours: &Value, theirs: &Value, found: &mut Vec<String>) {
     match (ours, theirs) {
@@ -394,17 +385,12 @@ async fn plays(name: &str) {
                 as_just_begun(answer);
             }
         }
-        if ["launch-script", "launch-names", "launch-restored"].contains(&name)
+        if !["launch-worktree", "launch-fails", "launch-cancelled"].contains(&name)
             && step["call"].is_string()
         {
             // Counts what the scripted `claude` of each side wrote before.
             for answer in [&mut seen, &mut expected] {
                 without_counts(&mut answer["value"]);
-            }
-        }
-        if step["out"].is_string() {
-            for answer in [&mut seen, &mut expected] {
-                in_one_order(answer);
             }
         }
         let before = found.len();
@@ -448,4 +434,14 @@ async fn with_a_setup_script() {
 #[tokio::test]
 async fn whose_worktree_is_gone_later() {
     plays("launch-restored").await;
+}
+
+#[tokio::test]
+async fn whose_worktree_cannot_come_back() {
+    plays("launch-restored-refused").await;
+}
+
+#[tokio::test]
+async fn whose_worktree_is_set_up_again() {
+    plays("launch-restored-setup").await;
 }

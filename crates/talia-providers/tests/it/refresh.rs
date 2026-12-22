@@ -1,6 +1,7 @@
 //! Refreshing, settings changes and the config stream.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use futures_util::StreamExt;
 use serde_json::{Value, json};
@@ -11,6 +12,7 @@ use talia_providers::{Config, Providers, REFRESH, Refresh, Source, Timeouts};
 use crate::machine::Machine;
 
 const NOW: i64 = 1_800_000_000_000;
+const FIVE_MINUTES: Duration = Duration::from_secs(5 * 60);
 
 /// A machine with one Claude, `claudeAgent` on the `PATH`, and the rest off.
 fn one_claude() -> (Machine, Arc<Providers>) {
@@ -26,7 +28,10 @@ fn claude(list: &[Value]) -> &Value {
         .expect("there is a built-in Claude instance")
 }
 
-async fn refresh(providers: &Arc<Providers>, payload: Value) -> Result<Vec<Value>, RpcError> {
+pub(crate) async fn refresh(
+    providers: &Arc<Providers>,
+    payload: Value,
+) -> Result<Vec<Value>, RpcError> {
     let providers = Arc::clone(providers);
     let source: Source = Arc::new(move || Arc::clone(&providers));
     let answer = Refresh(source)
@@ -74,20 +79,64 @@ async fn the_refresh_method_answers_as_upstreams() {
     let omitted = refresh(&providers, json!({"omitProviders": true})).await;
     assert_eq!(omitted.unwrap(), Vec::<Value>::new());
     assert_eq!(machine.version_runs("claudeAgent"), 2);
+}
 
-    // For a folder: nothing is checked, and only the folder's part is sent.
-    let folder = refresh(
-        &providers,
-        json!({"instanceId": "claudeAgent", "cwd": "/work", "workspaceSnapshotsOnDemand": true}),
-    )
-    .await
-    .unwrap();
-    assert_eq!(machine.version_runs("claudeAgent"), 2);
-    assert_eq!(folder.len(), 1);
-    assert_eq!(folder[0]["instanceId"], "claudeAgent");
-    for key in ["models", "slashCommands", "skills", "workspaceSnapshots"] {
-        assert_eq!(folder[0][key], json!([]), "{key}");
-    }
+/// A folder is asked about once in five minutes, however many ask, and the
+/// machine is not checked for it.
+#[tokio::test]
+async fn a_folder_is_scanned_once() {
+    let machine = Machine::new();
+    machine.configure(|instances| instances.retain(|_, entry| entry["driver"] != "claudeAgent"));
+    let clock = Arc::new(ManualClock::at(NOW));
+    let providers = machine.providers(&clock, Timeouts::default());
+    providers.refresh(None).await;
+    let folder = machine.root.join("work");
+    std::fs::create_dir(&folder).unwrap();
+    let runs = || {
+        let runs = machine.root.join("cases/claudeAgent/runs");
+        std::fs::read_to_string(runs).unwrap().lines().count()
+    };
+    let before = runs();
+    let ask = |more: Value| {
+        let mut payload = json!({"instanceId": "claudeAgent", "cwd": folder});
+        payload
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        refresh(&providers, payload)
+    };
+    let (one, two) = tokio::join!(ask(json!({})), ask(json!({})));
+    assert_eq!(one.unwrap(), two.unwrap());
+    ask(json!({})).await.unwrap();
+    assert_eq!(runs(), before + 1, "one scan for all");
+    assert_eq!(machine.version_runs("claudeAgent"), 1);
+
+    clock.advance(FIVE_MINUTES).await;
+    ask(json!({})).await.unwrap();
+    assert_eq!(runs(), before + 2, "scanned again when old");
+
+    let found = |list: &[Value]| claude(list)["workspaceSnapshots"][0].clone();
+    let skill = folder.join(".claude/skills/pack");
+    std::fs::create_dir_all(&skill).unwrap();
+    std::fs::write(skill.join("SKILL.md"), "---\ndescription: Packs\n---\n").unwrap();
+    let list = ask(json!({})).await.unwrap();
+    assert_eq!(found(&list)["skills"], json!([]));
+    let list = ask(json!({"fresh": true})).await.unwrap();
+    assert_eq!(found(&list)["skills"][0]["name"], "pack");
+    assert_eq!(
+        machine.version_runs("claudeAgent"),
+        2,
+        "fresh checks the machine"
+    );
+
+    // The CLI does not answer: its commands stay, and the next one asks again.
+    std::fs::write(machine.root.join("cases/claudeAgent/init-exit"), "1").unwrap();
+    clock.advance(FIVE_MINUTES).await;
+    let list = ask(json!({})).await.unwrap();
+    assert_eq!(found(&list)["slashCommandsPending"], true);
+    let counted = runs();
+    ask(json!({})).await.unwrap();
+    assert_eq!(runs(), counted + 1);
 }
 
 /// A check that fails after one that succeeded keeps what was offered.

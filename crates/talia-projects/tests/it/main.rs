@@ -3,5 +3,7 @@
 
 mod fixture;
 mod http;
+mod managed;
+mod moves;
 mod scenario;
 mod service;

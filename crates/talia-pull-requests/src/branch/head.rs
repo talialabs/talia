@@ -165,7 +165,7 @@ async fn targets_remote(repo: &Repo<'_>, remote: &RemoteRepository) -> bool {
     }
 }
 
-async fn resolve_head(repo: &Repo<'_>, query: Query<'_>) -> HeadContext {
+pub(super) async fn resolve_head(repo: &Repo<'_>, query: Query<'_>) -> HeadContext {
     let branch = query.branch;
     let branch_remote = match query.remote_name {
         Some(name) => Some(name.to_owned()),

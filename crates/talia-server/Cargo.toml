@@ -77,6 +77,7 @@ talia-store = { path = "../talia-store" }
 talia-terminal = { path = "../talia-terminal" }
 talia-thread-stream = { path = "../talia-thread-stream" }
 talia-turn-start = { path = "../talia-turn-start" }
+talia-usage = { path = "../talia-usage" }
 talia-vcs = { path = "../talia-vcs" }
 talia-web = { path = "../talia-web" }
 tempfile.workspace = true
