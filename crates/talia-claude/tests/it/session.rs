@@ -138,7 +138,7 @@ pub struct Session {
     pub thread: ProviderThread,
     pub events: Vec<Value>,
     mcp: Arc<McpSessions>,
-    adapter: Arc<dyn ProviderAdapter>,
+    pub adapter: Arc<dyn ProviderAdapter>,
     incoming: AdapterEvents,
     setup: Setup,
     turns: i64,
@@ -462,7 +462,8 @@ impl Session {
                 sender_thread_id: None,
                 carried_steers: Vec::new(),
             },
-            inline_context_length: None,
+            inline_context_length: { options["inlineContextLength"].as_u64() }
+                .map(|length| usize::try_from(length).unwrap()),
             model_selection: selection,
             runtime_policy: policy,
             app_context: options["appContext"]

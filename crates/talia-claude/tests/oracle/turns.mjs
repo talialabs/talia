@@ -137,6 +137,7 @@ const play = (scenario, dir, steps, outcome, state) =>
     // The harness cannot start a resume turn, steer with attachments, nor open a
     // thread by resuming it.
     let resumesTurn = false;
+    let history;
     let steered;
     let forked;
     let live;
@@ -159,7 +160,12 @@ const play = (scenario, dir, steps, outcome, state) =>
           Effect.map((session) => ({
             ...session,
             events: Stream.fromQueue(state.relay),
-            startTurn: (turn) => session.startTurn(resumesTurn ? { ...turn, resume: true } : turn),
+            startTurn: (turn) =>
+              session.startTurn({
+                ...turn,
+                ...(resumesTurn && { resume: true }),
+                ...(history !== undefined && { inlineContextLength: history }),
+              }),
             steerTurn: (steer) =>
               session.steerTurn(
                 steered === undefined
@@ -300,6 +306,7 @@ const play = (scenario, dir, steps, outcome, state) =>
       const { text, during, leave, ...options } = step.turn;
       let from = harness.events().length;
       resumesTurn = options.resume === true;
+      history = options.inlineContextLength;
       const started = yield* Effect.result(
         thread.startTurn(text, {
           ...options,

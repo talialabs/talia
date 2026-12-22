@@ -15,6 +15,13 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   sends messages into a running turn and moves calls that take long to the
   background for them; `change.rs` changes the model and the title of an open
   session; `rollback.rs` takes a thread back to an earlier turn or to its start.
+- `skills/`: `Instance::skills(cwd)` is `discoverClaudeSkills` (the machine's,
+  the user's, the project's, those of `--add-dir`, plugins and the claude.ai
+  account), and `plan` turns `$name` in a message into the `/name` block that
+  Claude expands. A steer that names a skill is declined, so that it gets a turn
+  of its own. `tests/oracle/skills.mjs` compares both with upstream on made-up
+  homes. `talia-providers` should list the same skills for the web app; it does
+  not call this yet (`"skills": []`).
 - What goes into a CLI: `settings` (instance, environment, Claude's settings
   files), `launch` (the user's arguments), `catalog` (models), `policy`
   (permission mode), `instructions` (system prompt), `prompt` (attachments, app
@@ -42,7 +49,8 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   the installed `claude`: one, or with `--stop` an interrupt during a command, a
   next turn, and a turn left behind and resumed by a new session. `--steer` sends
   a message and a title into a turn whose command runs, `--ask` allows one
-  command and denies another, `--back` takes turns back. All of it works with
+  command and denies another, `--back` takes turns back, `--skill` names a
+  skill of the folder. All of it works with
   2.1.353; it costs money, so it is not a test.
   It needs `CLAUDE_CONFIG_DIR` and uses only the login of it: `guard.rs` starts
   every `claude` with `--strict-mcp-config --setting-sources=project`, and a first
@@ -57,14 +65,12 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
 
 ## What is missing
 
-- A steer that mentions a `$skill` is not declined: upstream sends it as a turn of
-  its own, but talia does not know the skills. No steer is declined now.
 - A command moved to the background for a steer is shown as moved, but talia
   keeps no list of background tasks yet: its end does not wake the thread.
 - Answered with a plain error: compaction, fork, snapshots.
   Elicitations are cancelled.
 - Not there at all: MCP servers for the CLI, agent feedback and the hook for
-  subagents, idle and background compaction, skill discovery, Chrome, turns that
+  subagents, idle and background compaction, Chrome, turns that
   a background task starts, the text taken out of attachments, the downloaded
   model manifest and cloud model ids (`withClaudeCodeModelRoutes`), the check
   for a CLI program that was updated, usage limits.
@@ -119,6 +125,10 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
 - Another model waits for the end of the turn, another effort does not. A failed
   change leaves the model unknown, so the next turn sets it again.
 - An applied title is not an event: the next update of the thread carries it.
+- Claude expands one skill of a message, and only when `/name` starts the last
+  text block. So the whole text goes first, with every `$name` as `/name`, and
+  then the last skill once more with the text after it.
+- Any currency sign names a skill (`€review`), but `$20k` is money.
 - Going back does not touch the transcript: the thread remembers the last message
   to keep, and the next turn starts Claude with `--resume-session-at`. Only going
   back to the start gives a new Claude session, and so another provider thread id.

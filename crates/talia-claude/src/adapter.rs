@@ -1,6 +1,7 @@
 //! The driver as the server sees it: `ClaudeDriver.ts` and `makeClaudeAdapter`.
 
-use std::sync::{Arc, OnceLock};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use async_trait::async_trait;
 use serde_json::Value;
@@ -14,6 +15,7 @@ use crate::catalog::Catalog;
 use crate::host::Host;
 use crate::session;
 use crate::settings::{Instance, parse_instance};
+use crate::skills::{self, Skills};
 
 pub(crate) const DRIVER: &str = "claudeAgent";
 
@@ -76,6 +78,7 @@ impl DriverFactory for ClaudeFactory {
             )),
             catalog: Arc::new(catalog),
             host: self.host.clone(),
+            running_skills: Mutex::default(),
         }))))
     }
 }
@@ -87,6 +90,32 @@ pub(crate) struct Adapter {
     pub instance: Arc<Instance>,
     pub catalog: Arc<Catalog>,
     pub host: Host,
+    /// The skills each running turn began with, so that a queued message can be
+    /// checked without the disk (`runningTurnSkills`).
+    running_skills: Mutex<HashMap<ProviderThreadId, (ProviderTurnId, Arc<Skills>)>>,
+}
+
+impl Adapter {
+    fn running_skills(
+        &self,
+    ) -> MutexGuard<'_, HashMap<ProviderThreadId, (ProviderTurnId, Arc<Skills>)>> {
+        self.running_skills
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn turn_has_skills(
+        &self,
+        thread: ProviderThreadId,
+        turn: ProviderTurnId,
+        skills: Arc<Skills>,
+    ) {
+        self.running_skills().insert(thread, (turn, skills));
+    }
+
+    pub fn turn_ended(&self, turn: &ProviderTurnId) {
+        self.running_skills().retain(|_, (of, _)| of != turn);
+    }
 }
 
 struct ClaudeAdapter(Arc<Adapter>);
@@ -113,6 +142,14 @@ impl ProviderAdapter for ClaudeAdapter {
         _session: &ProviderCapabilities,
     ) -> Result<SelectionTransition, AdapterError> {
         Ok(SelectionTransition::ApplyOnNextTurn)
+    }
+
+    /// A skill only expands in a turn of its own, so a steer that names one
+    /// would wait for the end of the turn unread.
+    async fn needs_own_turn(&self, text: &str, thread: &ProviderThreadId) -> bool {
+        let skills = self.0.running_skills();
+        let skills = skills.get(thread);
+        skills.is_some_and(|(_, skills)| skills::plan(text, skills, 0).is_some())
     }
 
     async fn open_session(&self, input: OpenSession) -> Result<OpenAdapterSession, AdapterError> {
