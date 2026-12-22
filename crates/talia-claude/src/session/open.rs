@@ -5,12 +5,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Map, Value};
-use talia_claude_cli::{Env, HookMatcher, Messages, Options, PermissionMode, Query};
+use talia_claude_cli::{Env, Error, HookMatcher, Messages, Options, PermissionMode, Query};
 use talia_claude_events::{OpenedProcess, ProcessId, Turn, TurnError};
 use talia_contracts::OrchestrationV2AppThreadLineageRelationshipToParent as Relation;
 use talia_kernel::{Cause, cause};
 use talia_prims::js;
-use talia_provider::{AdapterError, RuntimePolicy, StartTurn};
+use talia_provider::failure::UserFacing;
+use talia_provider::{AdapterError, RuntimePolicy, StartTurn, find_cause};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
@@ -18,6 +19,7 @@ use super::permissions::Handler;
 use super::{Live, Shared, TEN_SECONDS, history, required_native_id};
 use crate::adapter::driver;
 use crate::catalog::Selection;
+use crate::exit::Exit;
 use crate::launch::{self, LaunchError};
 use crate::lookup::{adopt_task_list, task_list_id};
 use crate::mcp::Mcp;
@@ -52,6 +54,20 @@ enum RegistrationTimeout {
     Register,
 }
 
+/// Of an error with a reason that was written for the user, only that: whoever
+/// shows the failed turn shows this text and no other's
+/// (`knownProviderFailureMessage`).
+fn for_the_user(error: Cause) -> Cause {
+    let at = &*error;
+    let exit = find_cause::<Exit>(at).filter(|exit| !matches!(exit, Exit::Other(_)));
+    let known = exit
+        .map(ToString::to_string)
+        .or_else(|| Some(find_cause::<LaunchError>(at)?.to_string()))
+        .or_else(|| Some(find_cause::<RegistrationTimeout>(at)?.to_string()))
+        .or_else(|| Some(find_cause::<BackgroundWorkBlocksReplacement>(at)?.to_string()));
+    known.map_or(error, |text| cause(UserFacing(text)))
+}
+
 /// Takes back what the session shows while a CLI starts, when the start fails
 /// or nobody waits for it any more.
 struct Starting<'a>(Option<&'a Arc<Shared>>);
@@ -83,6 +99,13 @@ struct Ready {
     policy: QueryPolicy,
     cwd: Option<String>,
     launch_settings: Option<Map<String, Value>>,
+}
+
+struct Launched {
+    query: Query,
+    messages: Messages,
+    /// It ended before it was ready.
+    ended: bool,
 }
 
 /// `isClaudeProviderContinuationTurn`: Claude woke by itself, and the turn
@@ -136,7 +159,7 @@ impl Shared {
             provider_thread: input.provider_thread.id,
             run: input.run_id,
             refused_before_prompt: false,
-            cause: Some(error),
+            cause: Some(for_the_user(error)),
         })
     }
 
@@ -489,7 +512,11 @@ impl Shared {
         if launched.is_err() && replaced {
             self.update(|state, now| state.events.abandon_background(native, now));
         }
-        let (query, messages) = launched?;
+        let Launched {
+            query,
+            messages,
+            ended,
+        } = launched?;
         let closed = CancellationToken::new();
         let opened = OpenedProcess {
             native_thread_id: native.to_owned(),
@@ -529,7 +556,12 @@ impl Shared {
             // Closed while this started: nobody else will end it.
             query.close();
         }
-        tokio::spawn(Arc::clone(self).pump(ready.process, query, messages, closed));
+        let pump = Arc::clone(self).pump(ready.process, query.clone(), messages, closed.clone());
+        tokio::spawn(pump);
+        if ended {
+            // The turn then fails with its reason, and never seems to run.
+            self.gone(&query, &closed).await;
+        }
         if !resume {
             // The new session was started with the title.
             self.lock().events.title_applied(native, Some(&title));
@@ -630,7 +662,7 @@ impl Shared {
         options: Options,
         mcp: Option<&Mcp>,
         phase: &str,
-    ) -> Result<(Query, Messages), Cause> {
+    ) -> Result<Launched, Cause> {
         let host = &self.adapter.host;
         let mut servers = mcp.map_or(&[][..], |mcp| &mcp.servers);
         let mut attempt = options.clone();
@@ -639,16 +671,22 @@ impl Shared {
             let spawner = (host.spawners)(host.env.uuids.v4());
             let (query, messages) =
                 Query::start(attempt, &*spawner, Arc::clone(&host.ids)).map_err(cause)?;
+            let launched = |query, ended| Launched {
+                query,
+                messages,
+                ended,
+            };
             if servers.is_empty() {
-                return Ok((query, messages));
+                return Ok(launched(query, false));
             }
             let registered = tokio::select! {
                 // The session closed; whoever gets this CLI ends it.
-                () = self.ended.cancelled() => Ok(()),
+                () = self.ended.cancelled() => Ok(false),
                 registered = self.register(&query, servers, phase) => registered,
             };
-            let Err(late) = registered else {
-                return Ok((query, messages));
+            let late = match registered {
+                Ok(ended) => return Ok(launched(query, ended)),
+                Err(late) => late,
             };
             tracing::warn!(error = %late, "starting Claude again");
             query.close();
@@ -670,12 +708,13 @@ impl Shared {
         }
     }
 
+    /// Whether the CLI ended meanwhile.
     async fn register(
         self: &Arc<Self>,
         query: &Query,
         servers: &[(String, Value)],
         phase: &str,
-    ) -> Result<(), RegistrationTimeout> {
+    ) -> Result<bool, RegistrationTimeout> {
         let clock = &*self.adapter.host.env.clock;
         let show =
             |phase: &str| self.update(|state, now| state.events.startup_phase(Some(phase), now));
@@ -687,14 +726,16 @@ impl Shared {
         let answer = talia_prims::clock::timeout(clock, REGISTRATION, request).await;
         show(phase);
         // Errors can repeat the headers, so only names are logged.
-        let failed: Vec<String> = match answer.ok_or(RegistrationTimeout::Register)? {
+        let answer = answer.ok_or(RegistrationTimeout::Register)?;
+        let ended = matches!(&answer, Err(Error::Closed | Error::Exited { .. }));
+        let failed: Vec<String> = match answer {
             Ok(answer) => answer.errors.keys().cloned().collect(),
             Err(_) => servers.iter().map(|(name, _)| name.clone()).collect(),
         };
-        if !failed.is_empty() {
+        if !failed.is_empty() && !ended {
             tracing::warn!(servers = ?failed, "Claude cannot use these MCP servers");
         }
-        Ok(())
+        Ok(ended)
     }
 
     #[allow(clippy::too_many_arguments)]

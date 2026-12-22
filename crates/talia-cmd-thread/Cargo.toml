@@ -23,6 +23,7 @@ talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
 talia-rules = { path = "../talia-rules" }
+tokio = { workspace = true, features = ["fs"] }
 
 [dev-dependencies]
 talia-cmd-fork = { path = "../talia-cmd-fork" }

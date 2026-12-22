@@ -8,8 +8,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use futures_util::StreamExt as _;
+use futures_util::future::BoxFuture;
 use talia_contracts::ProjectScript;
 use talia_kernel::{Cause, Env, MayWrite, ScriptTerminal, ScriptTerminals};
+use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
@@ -45,6 +47,8 @@ pub(crate) struct SetupScript<'a> {
     pub project_root: &'a str,
     pub worktree: &'a str,
     pub script: &'a ProjectScript,
+    /// A terminal of that id is closed first.
+    pub terminal_id: String,
     /// With this the script's lines and its end are followed.
     pub on_line: Option<OnLine>,
     /// Asked when the shell is ready: a question of its start files can wait
@@ -71,7 +75,7 @@ struct Place {
 pub(crate) struct Completion {
     place: Arc<Place>,
     screen: Arc<Screen>,
-    writer: JoinHandle<()>,
+    writer: JoinHandle<bool>,
     followed: CancellationToken,
 }
 
@@ -82,6 +86,39 @@ impl Drop for Completion {
 }
 
 impl Completion {
+    /// Follows a settle script to its end: whether it was typed, and then,
+    /// with the terminal of one that worked closed for good, that it ended.
+    pub fn settling(mut self) -> (BoxFuture<'static, bool>, BoxFuture<'static, ()>) {
+        let (written_to, written) = oneshot::channel();
+        let (ended_to, ended) = oneshot::channel::<()>();
+        tokio::spawn(async move {
+            let _ = written_to.send((&mut self.writer).await.unwrap_or(false));
+            let Place {
+                terminals,
+                env,
+                thread_id,
+                terminal_id,
+                pid,
+            } = &*self.place;
+            let end = self.screen.end(env.clock.as_ref()).await;
+            // Nothing closes a settle shell later, so a prompt hook that still
+            // runs must not leave it holding the worktree.
+            if end.exit_code == Some(0)
+                && pid.is_some()
+                && let Err(error) = terminals.close(thread_id, terminal_id, *pid).await
+            {
+                tracing::warn!(%error, "could not close the terminal of a settle script");
+            }
+            let _ = ended_to.send(());
+        });
+        (
+            Box::pin(async move { written.await.unwrap_or(false) }),
+            Box::pin(async move {
+                let _ = ended.await;
+            }),
+        )
+    }
+
     /// Waits for the script to end and closes the terminal of one that worked.
     pub async fn end(&self) -> End {
         let Place {
@@ -129,7 +166,7 @@ impl Typed {
 }
 
 /// Waits for the shell and types the script.
-async fn write(place: &Place, screen: &Screen, typed: &Typed, may_write: MayWrite) {
+async fn write(place: &Place, screen: &Screen, typed: &Typed, may_write: MayWrite) -> bool {
     let shell = match typed.dialect {
         // They do not tell when they read.
         Some(Dialect::PowerShell) | None => Shell::Reads,
@@ -142,7 +179,7 @@ async fn write(place: &Place, screen: &Screen, typed: &Typed, may_write: MayWrit
         }
     };
     if shell == Shell::Exited || place.pid.is_none() {
-        return;
+        return false;
     }
     let written = place.terminals.write(
         &place.thread_id,
@@ -153,7 +190,7 @@ async fn write(place: &Place, screen: &Screen, typed: &Typed, may_write: MayWrit
         Some(may_write),
     );
     match written.await {
-        Ok(true) => {}
+        Ok(true) => return true,
         Ok(false) => screen.abandon(true),
         Err(error) => {
             let (thread, terminal) = (&place.thread_id, &place.terminal_id);
@@ -161,6 +198,7 @@ async fn write(place: &Place, screen: &Screen, typed: &Typed, may_write: MayWrit
             screen.abandon(false);
         }
     }
+    false
 }
 
 /// Opens a terminal for the script. It is typed as soon as the shell reads, so
@@ -177,6 +215,7 @@ pub(crate) async fn start(
         project_root,
         worktree,
         script,
+        terminal_id,
         on_line,
         may_write,
     } = input;
@@ -186,7 +225,6 @@ pub(crate) async fn start(
         worktree: worktree.to_owned(),
         source,
     };
-    let terminal_id = terminal_id(script);
     // A shell of an earlier setup may still be in a folder that is gone.
     let closed = terminals.close(thread_id, &terminal_id, None).await;
     closed.map_err(failed)?;
@@ -260,10 +298,12 @@ pub(crate) async fn start(
         // Without a completion nobody else ends the reading of the terminal.
         let guard = (!is_followed).then(|| followed.clone().drop_guard());
         async move {
-            if let Some(typed) = typed {
-                write(&place, &screen, &typed, may_write).await;
-            }
+            let written = match typed {
+                Some(typed) => write(&place, &screen, &typed, may_write).await,
+                None => false,
+            };
             drop(guard);
+            written
         }
     });
     guard.disarm();
@@ -280,6 +320,13 @@ pub(crate) async fn forget(terminals: &dyn ScriptTerminals, thread_id: &str, ter
     if let Err(error) = terminals.delete(thread_id, terminal_id).await {
         tracing::debug!(%error, "could not close the terminal of a cancelled setup");
     }
+}
+
+/// `settleProjectScript`
+pub(crate) fn of_settle(scripts: &[ProjectScript]) -> Option<&ProjectScript> {
+    scripts
+        .iter()
+        .find(|script| script.run_on_settle.flatten() == Some(true))
 }
 
 /// `setupProjectScript`

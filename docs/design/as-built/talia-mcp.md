@@ -12,13 +12,14 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | Tools | State |
 | --- | --- |
 | `send_to_user` | works |
+| `t3_thread_list`, `t3_thread_read`, `t3_thread_send`, `t3_thread_wait` | work, on this environment |
 | `t3_background_wait` | works, for a session that can (claude) |
 | `request_secret` | works: card, one-use `secretRef`, `delivery: "file"`, `fields`, pasted `value` |
 | `html_render` | works; no `heights`, as upstream without a browser |
 | `html_preview` | checks the page, then answers as upstream does where there can be no browser |
 | `delegate_task`, `task_status`, `task_cancel` | work once something provides `talia_kernel::DelegatedTasks` (`talia-cmd-delegation`); until then not listed |
 | `tool_search`, `tool_call` | work, for agents that defer tools |
-| the other 92 | not built, not listed |
+| the other 88 | not built, not listed |
 
 ## The instructions
 
@@ -47,11 +48,21 @@ The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-
 
 `tests/upstream/record.sh` runs upstream's own endpoint in a private worktree and records `tests/fixtures/`: requests and answers on the wire, the lists of six kinds of caller, and 2,593 argument sets with upstream's refusals. For the HTML tools it records what upstream makes of some 130 pages and paths (`html_pages.json`, compared by `page::tests`) and 32 calls (`wire/html-tools.json`, compared by `it::html`). For `request_secret`, `TaliaMcpSecrets.test.ts` runs upstream's real orchestrator, secret store and `SecretRequests` with a fixed salt and records 28 calls with their answers, files and stored events (`wire/secret-tools.json`); `it::secrets` does the same over the real log and engine and compares all of it, and checks that no value is in the database, an answer or the log. `it::tools` runs this crate's tools over rows that upstream wrote (`talia-shell`'s fixture) with a fake task service. The texts of its two refusals were read in `threadAccess.ts`, not recorded.
 
+## Thread tools
+
+`tools/threads/` is `OrchestratorMcpService`'s `listThreads`, `readThread`, `sendToThread` and `waitForThread`. `TaliaMcpThreads.test.ts` records upstream's answers to 46 calls over a small set of threads; `it::threads` stores the same events and compares every answer. The read asks for all of a thread's runs and keeps the newest itself, because `talia-reads` has not built the `latestRunLimit` filter.
+
+Not built, and said so or left out:
+
+- `t3_thread_send` refuses `outputSchema`, and `t3_thread_wait` refuses `untilDelegatedWorkSettled`; a wait does not follow a restart's continuation and gives no `next`, `resultRun` or `pendingQuestionRequestIds`.
+- A repeated send whose steering target is gone is refused: upstream reads the command's receipt first.
+- Another environment (`environmentId`) on any of them.
+
 ## Missing
 
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
-- The `t3_thread_*` tools. Uncompiled drafts of `t3_thread_list` and `t3_thread_read` are on the local branch `wip/talia-mcp-thread-tools`.
+- The other `t3_thread_*` tools and `create_threads`. Uncompiled drafts are on the local branch `wip/talia-mcp-thread-tools`.
 - Launching threads, scheduled tasks, projects, worktrees, links, themes; preview, devices, issues and pull requests are other tasks.
 - Clients from outside a thread and OAuth; the gateway for other MCP servers (`routeThroughGateway`); the methods for events and skills; variables looked up in a login shell; the report of the user's servers that failed to start.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.

@@ -2851,6 +2851,7 @@ dependencies = [
  "futures-util",
  "hmac",
  "indexmap",
+ "regex",
  "regress",
  "rustix",
  "serde",
@@ -2858,6 +2859,7 @@ dependencies = [
  "sha2",
  "talia-app",
  "talia-auth",
+ "talia-cmd-message",
  "talia-contracts",
  "talia-contracts-rpc",
  "talia-engine",
@@ -2873,12 +2875,14 @@ dependencies = [
  "talia-settings",
  "talia-shell",
  "talia-store",
+ "talia-timeline",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
  "tracing",
  "tracing-subscriber",
+ "unicode-normalization",
  "url",
 ]
 
@@ -2903,6 +2907,7 @@ dependencies = [
  "talia-config",
  "talia-contracts",
  "talia-json",
+ "talia-kernel",
  "tokio",
  "tokio-util",
 ]
@@ -3026,6 +3031,7 @@ dependencies = [
  "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-shell",
  "talia-vcs",
  "tempfile",
  "thiserror 2.0.21",
@@ -3052,6 +3058,7 @@ dependencies = [
  "talia-prims",
  "talia-rules",
  "talia-store",
+ "talia-timeline",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3270,6 +3277,7 @@ dependencies = [
  "talia-terminal",
  "talia-thread-stream",
  "talia-turn-start",
+ "talia-usage",
  "talia-vcs",
  "talia-web",
  "tempfile",
@@ -3536,6 +3544,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-usage"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "base64",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "indexmap",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-app",
+ "talia-claude",
+ "talia-contracts",
+ "talia-contracts-rpc",
+ "talia-json",
+ "talia-kernel",
+ "talia-prims",
+ "talia-rules",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "zstd",
+]
+
+[[package]]
 name = "talia-vcs"
 version = "0.0.0"
 dependencies = [
@@ -3594,6 +3632,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
  "tracing",
  "url",
  "zstd",

@@ -9,6 +9,31 @@ use talia_json::utf16::to_well_formed;
 
 use crate::js::encode_uri_component;
 
+/// The thread's part of an attachment id and of its file name
+/// (`toSafeThreadAttachmentSegment`). `None` when nothing of the id is usable.
+#[must_use]
+pub fn attachment_thread_segment(thread_id: &str) -> Option<String> {
+    let mut out = String::new();
+    for c in crate::js::trim(thread_id).to_lowercase().chars() {
+        let c = if c.is_ascii_alphanumeric() || c == '_' {
+            c
+        } else {
+            '-'
+        };
+        if !(c == '-' && out.ends_with('-')) {
+            out.push(c);
+        }
+    }
+    let edge = |c| c == '-' || c == '_';
+    let mut out: String = out.trim_matches(edge).chars().take(80).collect();
+    out.truncate(out.trim_end_matches(edge).len());
+    match out.as_str() {
+        "" => None,
+        "pending" => Some("_pending".to_owned()),
+        _ => Some(out),
+    }
+}
+
 /// `joinId`: `prefix` as it is, then each part encoded.
 ///
 /// A part with a lone surrogate, on which upstream throws, has it replaced by

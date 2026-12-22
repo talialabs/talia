@@ -5,12 +5,12 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
 use sha2::{Digest as _, Sha256};
+pub(crate) use talia_prims::ids::attachment_thread_segment as thread_segment;
 
 use crate::mime;
 use crate::static_files::normalize;
 
 pub(crate) const PENDING: &str = "pending";
-const SEGMENT_MAX: usize = 80;
 const PENDING_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 const PARTIAL_MAX_AGE: Duration = Duration::from_secs(60 * 60);
 
@@ -24,29 +24,6 @@ fn is_extension(text: &str) -> bool {
         && text
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-}
-
-/// `toSafeThreadAttachmentSegment`.
-pub(crate) fn thread_segment(thread_id: &str) -> Option<String> {
-    let mut out = String::new();
-    for c in talia_prims::js::trim(thread_id).to_lowercase().chars() {
-        let c = if c.is_ascii_alphanumeric() || c == '_' {
-            c
-        } else {
-            '-'
-        };
-        if !(c == '-' && out.ends_with('-')) {
-            out.push(c);
-        }
-    }
-    let edge = |c| c == '-' || c == '_';
-    let mut out: String = out.trim_matches(edge).chars().take(SEGMENT_MAX).collect();
-    out.truncate(out.trim_end_matches(edge).len());
-    match out.as_str() {
-        "" => None,
-        PENDING => Some("_pending".to_owned()),
-        _ => Some(out),
-    }
 }
 
 /// `path.extname`: from the last dot of the last segment, unless it leads it.
@@ -172,8 +149,16 @@ pub(crate) async fn path_by_id(dir: &Path, id: &str) -> Option<PathBuf> {
     None
 }
 
-/// Removes a file and the extracted-text files upstream keeps beside it.
+/// [`remove_all`], for where a file that stays is only worth a line in the log.
 pub(crate) async fn remove(path: &Path) {
+    if let Err(error) = remove_all(path).await {
+        tracing::warn!(%error, path = %path.display(), "could not remove an attachment");
+    }
+}
+
+/// Removes a file and the extracted-text files upstream keeps beside it. A
+/// link is removed, never what it points to. Every one is tried.
+pub(crate) async fn remove_all(path: &Path) -> std::io::Result<()> {
     let mut paths = vec![path.to_owned()];
     let beside = |suffix: &str| {
         let mut name = path.as_os_str().to_owned();
@@ -191,13 +176,15 @@ pub(crate) async fn remove(path: &Path) {
     {
         paths.extend((2..=33).map(|version| beside(&format!("-v{version}.txt"))));
     }
+    let mut refused = Ok(());
     for path in paths {
         if let Err(error) = tokio::fs::remove_file(&path).await
             && error.kind() != std::io::ErrorKind::NotFound
         {
-            tracing::warn!(%error, path = %path.display(), "could not remove an attachment");
+            refused = Err(error);
         }
     }
+    refused
 }
 
 /// `createDeterministicAttachmentId`, keyed by message, place and content.

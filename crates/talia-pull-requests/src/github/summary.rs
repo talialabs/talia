@@ -70,12 +70,12 @@ impl GitHub {
     }
 }
 
-fn trimmed(value: Option<&Value>) -> Option<&str> {
+pub(super) fn trimmed(value: Option<&Value>) -> Option<&str> {
     let text = talia_prims::js::trim(value?.as_str()?);
     (!text.is_empty()).then_some(text)
 }
 
-fn upper(value: Option<&Value>) -> String {
+pub(super) fn upper(value: Option<&Value>) -> String {
     trimmed(value).unwrap_or_default().to_uppercase()
 }
 
@@ -131,7 +131,7 @@ fn summary(node: &Value, host: &str) -> Option<Value> {
 }
 
 /// The author, with the avatar of the login where GitHub named none.
-fn actor(raw: Option<&Value>, host: &str) -> Value {
+pub(crate) fn actor(raw: Option<&Value>, host: &str) -> Value {
     let Some(login) = raw.and_then(|raw| trimmed(raw.get("login"))) else {
         return Value::Null;
     };
@@ -158,7 +158,7 @@ fn is_login(login: &str) -> bool {
 }
 
 /// GitHub's summary of the reviews, or what the latest ones add up to.
-fn review_decision(node: &Value) -> Option<&'static str> {
+pub(crate) fn review_decision(node: &Value) -> Option<&'static str> {
     let summarized = match upper(node.get("reviewDecision")).as_str() {
         "APPROVED" => Some("approved"),
         "CHANGES_REQUESTED" => Some("changes-requested"),
@@ -187,7 +187,7 @@ fn review_decision(node: &Value) -> Option<&'static str> {
 }
 
 /// What the rollup of the head's checks comes to.
-fn checks_state(node: &Value) -> Option<&'static str> {
+pub(super) fn checks_state(node: &Value) -> Option<&'static str> {
     let commits = node.pointer("/commits/nodes").and_then(Value::as_array);
     let states: Vec<String> = commits
         .into_iter()

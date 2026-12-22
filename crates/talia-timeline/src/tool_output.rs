@@ -95,10 +95,83 @@ pub fn command_output_indicates_failure(output: &str) -> bool {
         || (utf16_len(output) > 32_768 && output_indicates_failure(&slice(output, -32_768, None)))
 }
 
-/// Whether a tool name is this server's `t3_thread_read` under any of the
-/// spellings providers give it (`resolveT3McpToolId`).
+/// Whether a tool name is this server's `t3_thread_read`.
 fn is_thread_read(name: &str) -> bool {
-    const TOOL: &str = "t3_thread_read";
+    resolves_to(name, "t3_thread_read")
+}
+
+/// The file of the thread that a tool call of this server stored, which lives
+/// as long as the thread: a page shown with `html_render`, an MCP app, or a
+/// preview recording (`threadHtmlRenderAttachmentIds`).
+pub fn tool_attachment_id(tool_name: Option<&str>, output: Option<&Value>) -> Option<String> {
+    let (name, output) = (tool_name?, output?);
+    let compact = || compact_dynamic_output(output, None);
+    // OpenCode 2 reports a script's nested tool calls as one item.
+    if name == "execute" || resolves_to(name, "html_render") {
+        let compact = compact().filter(|compact| compact.get("isError").is_none());
+        let page = compact
+            .as_ref()
+            .and_then(|compact| compact["htmlRender"]["attachmentId"].as_str());
+        if let Some(id) = page {
+            return Some(id.to_owned());
+        }
+    }
+    if name.contains('.') || name.starts_with("mcp__") {
+        let compact = compact();
+        let app = compact.as_ref().map(|compact| &compact[MCP_APP_OUTPUT_KEY]);
+        if let Some(app) = app
+            && let Some(id) = app["attachmentId"].as_str()
+            && let (Some(server), Some(tool)) = (app["server"].as_str(), app["tool"].as_str())
+            && (name == format!("{server}.{tool}") || name == claude_tool_name(server, tool))
+        {
+            return Some(id.to_owned());
+        }
+    }
+    if resolves_to(name, "preview_recording_stop") {
+        let mut budget = Budget {
+            bytes: MAX_PARSED_BYTES,
+            nodes: MAX_ENVELOPE_NODES,
+            exceeded: false,
+        };
+        let result = read_result(output, &mut budget, 0);
+        if !result.failed && !budget.exceeded {
+            return bounded_id(result.data.as_ref()?.get("id")).map(str::to_owned);
+        }
+    }
+    None
+}
+
+/// How Claude Code names an MCP tool (`claudeMcpToolName`).
+fn claude_tool_name(server: &str, tool: &str) -> String {
+    // One `_` per UTF-16 unit, as JavaScript replaces them.
+    let part = |name: &str| -> String {
+        let mut out = String::new();
+        for c in name.chars() {
+            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+                out.push(c);
+            } else {
+                out.extend(std::iter::repeat_n('_', c.len_utf16()));
+            }
+        }
+        out
+    };
+    let mut prefix = part(server);
+    if server.starts_with("claude.ai ") {
+        let mut collapsed = String::new();
+        for c in prefix.chars() {
+            if !(c == '_' && collapsed.ends_with('_')) {
+                collapsed.push(c);
+            }
+        }
+        prefix = collapsed.strip_prefix('_').unwrap_or(&collapsed).to_owned();
+        prefix = prefix.strip_suffix('_').unwrap_or(&prefix).to_owned();
+    }
+    format!("mcp__{prefix}__{}", part(tool))
+}
+
+/// Whether a tool name is this server's `tool` under any of the spellings
+/// providers give it (`resolveT3McpToolId`).
+fn resolves_to(name: &str, tool_name: &str) -> bool {
     static SUFFIX: LazyLock<Option<Regex>> =
         LazyLock::new(|| pattern(&format!("{SPACE}+(?:complete|completed){SPACE}*$")));
     static MCP: LazyLock<Option<Regex>> = LazyLock::new(|| pattern("^mcp__((?u:.+?))__((?u:.+))$"));
@@ -110,7 +183,7 @@ fn is_thread_read(name: &str) -> bool {
     static PREFIXED: LazyLock<Option<Regex>> =
         LazyLock::new(|| pattern("^(?:mcp[-_]{1,2})?t3[-_ ]?code(?:__|[-_.:/ ])((?u:.+))$"));
     // Nothing else can resolve to it.
-    if !name.to_ascii_lowercase().contains(TOOL) {
+    if !name.to_ascii_lowercase().contains(tool_name) {
         return false;
     }
     let label = match SUFFIX.as_ref() {
@@ -139,15 +212,15 @@ fn is_thread_read(name: &str) -> bool {
         ]
         .iter()
         .any(|alias| server.eq_ignore_ascii_case(alias));
-        return alias && tool == TOOL;
+        return alias && tool == tool_name;
     }
     if let Some(tool) = group(&NAMESPACE, 1) {
-        return tool == TOOL;
+        return tool == tool_name;
     }
     let candidate = group(&PREFIXED, 1).unwrap_or(label);
-    candidate == TOOL
+    candidate == tool_name
         || (label.to_ascii_lowercase().starts_with("t3-code-")
-            && label.ends_with("_t3_thread_read"))
+            && label.ends_with(&format!("_{tool_name}")))
 }
 
 /// The budget a result is read within.

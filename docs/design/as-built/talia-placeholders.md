@@ -6,6 +6,10 @@ it loads and no feature answers yet, and takes the app's browser traces
 these methods replaces the answer without touching this crate. Streams that are
 not listed stay open and silent through `talia-app`.
 
+It also handles the effect `preview.cleanup` (a deleted thread's browser
+previews): there are none, so it succeeds and does nothing. Whoever builds
+previews takes it over.
+
 ## To be replaced
 
 - `orchestration.*`: shell stream, archive, older settled, thread search, titles.
