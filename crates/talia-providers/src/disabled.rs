@@ -1,5 +1,6 @@
 //! Instances talia does not run: every driver but Claude, listed as upstream
-//! lists it while it is off, and the ones nobody can run.
+//! lists it while it is off or, when the settings have it on, as one that does
+//! not work, and the ones nobody can run.
 
 use std::sync::OnceLock;
 
@@ -44,6 +45,15 @@ pub fn snapshot(host: &Host, instance: &Instance, now: i64) -> Value {
     });
     for (key, value) in template {
         out[key.as_str()] = value.clone();
+    }
+    // The web app reads the settings to see what is on, and gives a new thread
+    // the first such agent whose status is not "error".
+    if instance.enabled() {
+        let name = template["displayName"].as_str();
+        let name = name.unwrap_or(instance.driver());
+        out["enabled"] = true.into();
+        out["status"] = "error".into();
+        out["message"] = format!("{name} is not available on this server yet.").into();
     }
     if let Some(name) = instance.display_name() {
         out["displayName"] = name.into();
@@ -102,4 +112,30 @@ pub fn unavailable(instance: &Instance, reason: &str, now: i64) -> Value {
         out["accentColor"] = color.into();
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config;
+
+    #[test]
+    fn an_agent_that_is_on_but_cannot_run_is_an_error() {
+        let host = Host::current("/nowhere".into());
+        let listed = |driver: &str| {
+            let instances = config::instances(&config::default_settings());
+            let instance = instances.iter().find(|one| one.driver() == driver);
+            snapshot(&host, instance.expect("a built-in instance"), 0)
+        };
+        let codex = listed("codex");
+        assert_eq!(codex["enabled"], true);
+        assert_eq!(codex["status"], "error");
+        assert_eq!(
+            codex["message"],
+            "Codex is not available on this server yet."
+        );
+        let cursor = listed("cursor");
+        assert_eq!(cursor["enabled"], false);
+        assert_eq!(cursor["status"], "disabled");
+    }
 }

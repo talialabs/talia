@@ -11,6 +11,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+async-trait.workspace = true
 base64.workspace = true
 futures-util.workspace = true
 serde_json.workspace = true
@@ -23,8 +24,11 @@ talia-store = { path = "../talia-store" }
 tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+tokio-util.workspace = true
 tracing.workspace = true
+url.workspace = true
 
 [dev-dependencies]
+serde.workspace = true
 tempfile.workspace = true
-tokio-util.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

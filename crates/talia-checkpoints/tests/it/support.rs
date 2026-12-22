@@ -10,8 +10,8 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use talia_app::{Need, Want};
-use talia_checkpoints::{CaptureEffect, Checkpoints, Services, SharedCheckpoints};
+use talia_app::{Need, RpcError, RpcRequest, Want};
+use talia_checkpoints::{CaptureEffect, Checkpoints, Diffs, Services, SharedCheckpoints};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::testing::{CountingUuids, FakeReads, FakeSink, id};
 use talia_kernel::{
@@ -263,6 +263,19 @@ impl Server {
             delegation: Want::absent(),
             meanwhile: None,
             cancel: CancellationToken::new(),
+        }
+    }
+
+    /// `getTurnDiff`, or `getFullThreadDiff` without a `fromTurnCount`.
+    pub async fn diff(&self, input: Value) -> Result<Value, RpcError> {
+        let shared = Arc::new(SharedCheckpoints::from(self.checkpoints.clone()));
+        let diffs = Diffs::new(Need::ready(Arc::new(self.stored.clone()) as _), shared);
+        if input.get("fromTurnCount").is_some() {
+            let method = "orchestration.getTurnDiff";
+            diffs.turns(RpcRequest::local(method, input)).await
+        } else {
+            let method = "orchestration.getFullThreadDiff";
+            diffs.thread(RpcRequest::local(method, input)).await
         }
     }
 

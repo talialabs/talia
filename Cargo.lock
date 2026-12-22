@@ -1482,6 +1482,7 @@ dependencies = [
  "async-trait",
  "serde",
  "serde_json",
+ "sha2",
  "talia-app",
  "talia-contracts",
  "talia-git",
@@ -1620,6 +1621,7 @@ dependencies = [
  "talia-provider",
  "talia-rules",
  "tokio",
+ "tokio-util",
  "tracing",
 ]
 
@@ -1780,6 +1782,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "regex",
  "serde",
  "serde_json",
  "talia-app",
@@ -2077,6 +2080,7 @@ dependencies = [
  "talia-fold",
  "talia-json",
  "talia-kernel",
+ "talia-launch",
  "talia-log",
  "talia-placeholders",
  "talia-prims",
@@ -2163,8 +2167,10 @@ dependencies = [
 name = "talia-settings"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "base64",
  "futures-util",
+ "serde",
  "serde_json",
  "talia-app",
  "talia-contracts",
@@ -2177,6 +2183,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "url",
 ]
 
 [[package]]
@@ -2230,10 +2237,15 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "axum",
+ "brotli",
+ "flate2",
  "futures-util",
  "serde",
  "serde_json",
+ "sha2",
  "talia-app",
+ "talia-auth",
  "talia-contracts",
  "talia-json",
  "talia-kernel",
@@ -2241,9 +2253,14 @@ dependencies = [
  "talia-prims",
  "talia-store",
  "talia-timeline",
+ "talia-web",
  "tempfile",
  "thiserror",
  "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
+ "zstd",
 ]
 
 [[package]]

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use axum::body::{Body as AxumBody, Bytes};
+use axum::body::{Body as AxumBody, Bytes, HttpBody as _};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
 use axum::response::Response;
 use tokio::io::{AsyncReadExt as _, AsyncSeekExt as _};
@@ -186,6 +186,33 @@ impl Reply {
         *response.headers_mut() = self.headers;
         response
     }
+}
+
+/// [`Reply::send`] for an answer already made.
+pub(crate) async fn around(response: Response, method: &Method, request: &HeaderMap) -> Response {
+    let (parts, body) = response.into_parts();
+    let streamed = body.size_hint().exact().is_none();
+    let bytes = match axum::body::to_bytes(body, usize::MAX).await {
+        Ok(bytes) => bytes,
+        Err(error) => return read_failed(&std::io::Error::other(error)),
+    };
+    let reply = Reply {
+        status: parts.status,
+        headers: parts.headers,
+        body: if bytes.is_empty() {
+            Body::Empty
+        } else {
+            Body::Bytes(bytes)
+        },
+        keep_compressed: None,
+    };
+    let response = reply.send(method, request, &Kept::default()).await;
+    if !streamed {
+        return response;
+    }
+    let (mut parts, body) = response.into_parts();
+    parts.headers.remove(header::CONTENT_LENGTH);
+    Response::from_parts(parts, AxumBody::from_stream(body.into_data_stream()))
 }
 
 fn read_failed(error: &std::io::Error) -> Response {

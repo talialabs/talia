@@ -23,6 +23,9 @@ pub fn read<T: DeserializeOwned>(value: Value) -> T {
     serde_json::from_value(value.clone()).unwrap_or_else(|error| panic!("{error}: {value}"))
 }
 
+/// The gate that opens when a question is shown.
+pub const SHOWN: &str = "shown";
+
 /// Gives each process its script once its session id is known, which every line
 /// of it carries.
 #[derive(Clone, Default)]
@@ -55,7 +58,7 @@ impl Spawner for Scripts {
         let session = session_id(command);
         for step in &mut script.steps {
             if let Step::Send(line) = step
-                && line["type"] != "control_request"
+                && !line["type"].as_str().unwrap().starts_with("control_")
             {
                 line["session_id"] = json!(session);
             }
@@ -112,7 +115,7 @@ fn policy(dir: &Path, base: &Value, part: &Value) -> RuntimePolicy {
         runtime_mode: read(field("runtimeMode")),
         interaction_mode: read(field("interactionMode")),
         cwd: Some(dir.join("work").display().to_string()),
-        approval_policy: None,
+        approval_policy: Some(field("approvalPolicy")).filter(|it| !it.is_null()),
         sandbox_policy: None,
         max_runtime_mode: None,
         workspace: workspace.as_object().map(|workspace| Workspace {
@@ -373,6 +376,22 @@ impl Session {
         soon("the interrupt", self.runtime.interrupt_turn(input)).await
     }
 
+    /// Answers the last question.
+    pub async fn respond(&mut self, answer: &Value) -> Result<(), AdapterError> {
+        let mut requests = self.events.iter().rev();
+        let id = requests
+            .find_map(|event| event["runtimeRequest"]["id"].as_str())
+            .unwrap();
+        let part = |key: &str| answer.get(key).cloned();
+        let input = RequestResponse {
+            request_id: read(json!(id)),
+            decision: part("decision").map(read),
+            feedback: part("feedback").map(read),
+            answers: part("answers"),
+        };
+        soon("the answer", self.runtime.respond_to_request(input)).await
+    }
+
     /// Reads events until `wanted` is one of them, and returns it.
     pub async fn until(&mut self, wanted: impl Fn(&Value) -> bool) -> Value {
         loop {
@@ -393,15 +412,22 @@ impl Session {
             self.thread = (**thread).clone();
         }
         let event = encode::event(&event);
+        if summary(&event) == "runtime_request.updated pending" {
+            self.scripts.played.gates.open(SHOWN);
+        }
         self.events.push(event.clone());
         event
     }
 
-    /// Reads on until there are `count` events after the first `from`.
+    /// Reads on until there are `count` events after the first `from`, or
+    /// enough time has passed for the test to say what is missing.
     pub async fn settle(&mut self, from: usize, count: usize) {
-        while summaries(&self.events[from..]).len() < count {
-            self.next().await;
-        }
+        let all = async {
+            while summaries(&self.events[from..]).len() < count {
+                self.next().await;
+            }
+        };
+        let _ = tokio::time::timeout(Duration::from_secs(5), all).await;
     }
 
     pub async fn terminal(&mut self) -> Value {
