@@ -24,6 +24,8 @@ const escape = (text) => text.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export function createNormalizer({ dir, port, startMs, endMs, literals = new Set() }) {
   const secrets = new Set();
   const slug = dir.replaceAll(/[^a-zA-Z0-9]/g, "-");
+  // An id made of a path carries it percent-encoded, once for each id it went through.
+  const encodedDir = dir.split("/").map(escape).join("%(?:25)*2F");
   let pattern;
   const combined = () => {
     if (pattern) return pattern;
@@ -31,6 +33,7 @@ export function createNormalizer({ dir, port, startMs, endMs, literals = new Set
     const parts = [
       ...(known.length > 0 ? [`(?<secret>${known.join("|")})`] : []),
       `(?<dir>${escape(dir)})`,
+      `(?<encodeddir>${encodedDir})`,
       `(?<slug>${escape(slug)})`,
       `(?<origin>(?:127\\.0\\.0\\.1|localhost)(?::|%3A)${port}(?!\\d))`,
       `(?<signed>${SIGNED})`,
@@ -70,6 +73,7 @@ export function createNormalizer({ dir, port, startMs, endMs, literals = new Set
       const groups = rest.at(-1);
       if (groups.secret !== undefined) return hole("secret", match);
       if (groups.dir !== undefined) return "<sandbox>";
+      if (groups.encodeddir !== undefined) return `<sandbox ${/%(?:25)*2F/.exec(match)[0]}>`;
       if (groups.slug !== undefined) return "<sandbox-slug>";
       if (groups.origin !== undefined) return match.slice(0, -String(port).length) + "<port>";
       if (groups.signed !== undefined) return hole("signed", match);

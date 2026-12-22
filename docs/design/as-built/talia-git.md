@@ -32,15 +32,16 @@ former removes the half-made worktree and branch.
 commits, index, files and leftovers. Folder-name hashes depend on the temporary
 root, so both sides replace the hash they expect with `<hash>`.
 
+`status/branch.rs` is `readBranchChangeTotals`: the branch's `+N −M` against its
+base, untracked files included, with upstream's pause after a failed read. Not
+ported: upstream's private LFS storage for these reads.
+
 ## Left of the git panel
 
 In this order. Line numbers are in `GitVcsDriverCore.ts` at the pin.
 
 1. Review diffs: `getReviewDiffPreview` (~7863), `getReviewDiffFileContents`
-   (~9361), `getReviewBranchCommits` (~7750), and `readBranchChangeTotals`
-   (~7520). Until the last is here `StatusDetails::branch_changes` is always
-   `None`, whatever `include_branch_changes` says. `status/parse.rs` already
-   reads the numstat records and untracked roots it needs.
+   (~9361), `getReviewBranchCommits` (~7750).
 2. Stage and commit: `prepareCommitContext`, `commit`, hook progress.
 3. Push and pull: `pushCurrentBranch`, `pullCurrentBranch`, the push hook
    limits, `autoPullDefaultBranch`.

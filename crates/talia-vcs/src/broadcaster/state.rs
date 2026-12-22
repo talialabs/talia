@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use sha2::{Digest as _, Sha256};
 use talia_contracts_rpc::{VcsStatusLocalResult, VcsStatusRemoteResult};
-use tokio::sync::{Notify, watch};
+use tokio::sync::{Notify, mpsc, watch};
 use tokio::task::AbortHandle;
 
 /// Folders whose status is kept although nobody follows them.
@@ -84,6 +84,21 @@ pub(super) struct CachedRemote {
 pub(crate) struct Branch {
     pub ref_name: Option<String>,
     pub is_repo: bool,
+}
+
+/// A folder was found on another branch than it was before, or looked at for
+/// the first time (`streamBranchChanges`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct BranchChange {
+    /// The real path of the folder.
+    pub cwd: String,
+    pub ref_name: Option<String>,
+}
+
+/// Where one folder's branch changes go.
+struct Followed {
+    cwd: String,
+    changes: mpsc::UnboundedSender<BranchChange>,
 }
 
 #[derive(Clone)]
@@ -229,6 +244,7 @@ pub(super) struct Folder {
     pub remote: Option<CachedRemote>,
     pub refreshed: Option<LocalRefresh>,
     branch: Option<Published>,
+    followed: Option<Followed>,
     /// Subscribers of the full status.
     pub detailed: usize,
     /// Who shows the totals of the whole branch, which cost more to read.
@@ -279,6 +295,13 @@ impl Folder {
         self.activity += 1;
         for (_, mailbox) in &self.branch_mail {
             mailbox.push(branch.clone());
+        }
+        if let Some(followed) = &self.followed {
+            // Nobody listens in a server that dispatches no commands.
+            let _ = followed.changes.send(BranchChange {
+                cwd: followed.cwd.clone(),
+                ref_name: branch.ref_name.clone(),
+            });
         }
         self.branch = Some(Published {
             branch,
@@ -342,9 +365,18 @@ impl Folder {
 pub(super) struct State {
     pub folders: HashMap<String, Folder>,
     counter: u64,
+    /// Every folder's branch changes, whether somebody subscribes or not.
+    changes: Option<mpsc::UnboundedSender<BranchChange>>,
 }
 
 impl State {
+    pub fn followed_by(changes: mpsc::UnboundedSender<BranchChange>) -> Self {
+        Self {
+            changes: Some(changes),
+            ..Self::default()
+        }
+    }
+
     /// Grows with every call. Also what requests and reads are ordered by.
     pub fn next(&mut self) -> u64 {
         self.counter += 1;
@@ -360,7 +392,17 @@ impl State {
         if !self.folders.contains_key(cwd) {
             self.trim();
         }
-        let folder = self.folders.entry(cwd.to_owned()).or_default();
+        let changes = &self.changes;
+        let folder = self
+            .folders
+            .entry(cwd.to_owned())
+            .or_insert_with(|| Folder {
+                followed: changes.clone().map(|changes| Followed {
+                    cwd: cwd.to_owned(),
+                    changes,
+                }),
+                ..Folder::default()
+            });
         folder.used = used;
         folder
     }

@@ -1,6 +1,6 @@
 //! The environment of a terminal opened for a provider instance, as
 //! `resolveProviderInstanceTerminalEnvironment` in upstream's `Manager.ts`
-//! makes it. The folders vendors install their tools into are not added here.
+//! makes it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
@@ -23,11 +23,42 @@ const BUILT_IN: [&str; 9] = [
     "muse",
 ];
 
+/// What the server's own environment has, which the terminal's starts from.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Host<'a> {
+    pub home: &'a Path,
+    pub path: Option<&'a str>,
+}
+
+/// Where the vendors' install scripts put a CLI (`withVendorCliInstallPath`),
+/// which the server's `PATH` does not have yet: a sign-in terminal must find
+/// one that was set up just now.
+fn add_install_path(env: &mut BTreeMap<String, String>, unset: &BTreeSet<String>, host: Host<'_>) {
+    let path = match env.get("PATH") {
+        Some(path) => path.clone(),
+        None => match host.path.filter(|_| !unset.contains("PATH")) {
+            Some(path) => path.to_owned(),
+            None => return,
+        },
+    };
+    let home = env.get("HOME").map(|home| talia_prims::js::trim(home));
+    let home = home
+        .filter(|home| !home.is_empty())
+        .map_or_else(|| host.home.display().to_string(), str::to_owned);
+    let install = format!("{home}/.local/bin");
+    let same = |entry: &str| entry.trim_end_matches('/') == install.trim_end_matches('/');
+    let path = match path.split(':').any(same) {
+        true => path,
+        false => format!("{path}:{install}"),
+    };
+    env.insert("PATH".to_owned(), path);
+}
+
 /// Adds the instance's variables to what the client asked for.
 pub(crate) fn apply(
     settings: &ServerSettings,
     id: &ProviderInstanceId,
-    home: &Path,
+    host: Host<'_>,
     env: &mut BTreeMap<String, String>,
     unset: &mut BTreeSet<String>,
 ) -> Result<(), TerminalError> {
@@ -39,6 +70,7 @@ pub(crate) fn apply(
             .find(|driver| *driver == id.as_str())
             .ok_or_else(|| TerminalError::ProviderInstanceNotFound { id: id.clone() })?,
     };
+    let home = host.home;
     let expanded = |name: &str, value: &str| {
         let value = expand_home(name, value, home);
         value.to_string_lossy().into_owned()
@@ -54,16 +86,25 @@ pub(crate) fn apply(
             env.insert(name.to_owned(), expanded(name, &variable.value));
         }
     }
-    let variable = match driver {
-        "claudeAgent" => "CLAUDE_CONFIG_DIR",
-        "codex" => "CODEX_HOME",
-        _ => return Ok(()),
-    };
     let configured = |key: &str| {
         entry
             .and_then(|entry| entry.config.as_ref()?.get(key)?.as_str())
             .map(talia_prims::js::trim)
             .filter(|path| !path.is_empty())
+    };
+    // A Codex that the server installs itself has no vendor's script.
+    let vendors = match driver {
+        "claudeAgent" | "antigravity" => true,
+        "codex" => configured("setupMode") != Some("managed"),
+        _ => false,
+    };
+    if vendors {
+        add_install_path(env, unset, host);
+    }
+    let variable = match driver {
+        "claudeAgent" => "CLAUDE_CONFIG_DIR",
+        "codex" => "CODEX_HOME",
+        _ => return Ok(()),
     };
     // A terminal starts in the project, so a relative path would name another
     // folder there than for the server.
@@ -122,8 +163,34 @@ mod tests {
         let mut env = BTreeMap::new();
         // Whatever the machine of the test has set.
         let mut unset = BTreeSet::from(["CODEX_SQLITE_HOME".to_owned()]);
-        apply(&settings, &id, Path::new("/home/u"), &mut env, &mut unset).unwrap();
+        let host = Host {
+            home: Path::new("/home/u"),
+            path: Some("/usr/bin"),
+        };
+        apply(&settings, &id, host, &mut env, &mut unset).unwrap();
         env
+    }
+
+    #[test]
+    fn a_sign_in_terminal_finds_a_cli_that_was_just_set_up() {
+        for driver in ["claudeAgent", "codex", "antigravity"] {
+            let env = environment(serde_json::json!({ "driver": driver }));
+            assert_eq!(env["PATH"], "/usr/bin:/home/u/.local/bin", "{driver}");
+        }
+        let own = serde_json::json!({
+            "driver": "claudeAgent",
+            "environment": [
+                { "name": "HOME", "value": "/other", "sensitive": false },
+                { "name": "PATH", "value": "/opt/bin:/other/.local/bin/", "sensitive": false },
+            ],
+        });
+        assert_eq!(environment(own)["PATH"], "/opt/bin:/other/.local/bin/");
+        for none in [
+            serde_json::json!({ "driver": "codex", "config": { "setupMode": "managed" } }),
+            serde_json::json!({ "driver": "cursor" }),
+        ] {
+            assert!(!environment(none).contains_key("PATH"));
+        }
     }
 
     #[test]

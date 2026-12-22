@@ -39,6 +39,8 @@ checkout's pull requests and pages that read and change labels.
   pasted URL names another host or port.
 - The pull request pages of a GitLab project (`gitlab_page.rs`), to read only: the list, a
   merge request, its conversation and its changes. Held against `record.sh gitlab`.
+  Another repository of a GitLab is read through any checkout on that host; with none on
+  gitlab.com the answer is that a project is missing.
 - The pull request pages of a Forgejo or Gitea project, over `gt` (`forgejo.rs`,
   `forgejo_page.rs`, `forgejo_checks.rs`): the list (carried on from page to page), a pull
   request with its statuses and the ones the branch requires, its conversation with reactions,
@@ -47,6 +49,10 @@ checkout's pull requests and pages that read and change labels.
   draft by its `WIP:` title) and finds the open one, a branch's status names it, and one is
   opened as a thread (`gt pr checkout`, or its `refs/pull/<n>/head`). An address of another
   repository is refused; upstream reads that number in the checkout's own.
+- A server `fj` is signed in to is asked over HTTP with `fj`'s stored token (`forgejo_fj.rs`,
+  held for that server and the SSH names its key file gives, never sent outside `/api/v1/`);
+  every other server over `gt`. `fj` is run first to renew the token, and its checkout is git's
+  own fetch of `refs/pull/<n>/head` into `pulls/<n>`, which leaves an existing branch alone.
 - One open page costs GitHub what upstream's does, request for request (counted in the walk on
   the same fake): 8 to open (core, file counts, two run lists, conversation, review threads,
   commit counts, stack), 2 more for the Code tab (diff, viewed files), then 3 about every 38 s
@@ -76,10 +82,11 @@ it asked GitHub and answered; `cargo test` replays that against a fake GitHub. T
 - GitLab pages act on nothing (no comment, review, merge, label or reviewer), show no
   pipeline jobs, review threads or reactions, list one page of each project without line
   counts, and read neither a file GitLab withholds nor instances too old for `/diffs`.
-- Forgejo pages change nothing but labels. `fj`'s logins are not read, so a server only `fj`
-  is signed in to says that it has no login. There is no hover preview or line counts, and `gt`
+- Forgejo pages change nothing but labels. There is no hover preview or line counts, and `gt`
   is asked who is signed in before each read. A branch's pull request is looked for in ten pages
   of fifty; publishing to Forgejo is not built, nor is its pull request template read.
+- `fj`: a server mounted under a path is not found, and a plain-HTTP one is reached from the git
+  menu only (the pages know a server by its host and ask it over HTTPS).
 - Bitbucket and Azure DevOps have nothing.
 - `publishHost` names no host, so GitLab's publish goes to `glab`'s default one and a client
   that names another is refused.

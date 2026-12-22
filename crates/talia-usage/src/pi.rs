@@ -124,6 +124,7 @@ pub(crate) fn parse(
         totals,
         cost,
         fast: false,
+        calls: 0,
     });
 }
 
