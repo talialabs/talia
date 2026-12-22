@@ -1,0 +1,1307 @@
+[
+ {
+  "items": [
+   {
+    "actionId": "a29",
+    "cwd": "$ROOT/repo",
+    "action": "push",
+    "kind": "action_started",
+    "phases": [
+     "push"
+    ]
+   },
+   {
+    "actionId": "a29",
+    "cwd": "$ROOT/repo",
+    "action": "push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a29",
+    "cwd": "$ROOT/repo",
+    "action": "push",
+    "kind": "action_finished",
+    "result": {
+     "action": "push",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "skipped_not_requested"
+     },
+     "push": {
+      "status": "pushed",
+      "branch": "topic",
+      "upstreamBranch": "origin/topic",
+      "setUpstream": true
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Pushed to origin/topic",
+      "cta": {
+       "kind": "run_action",
+       "label": "Create change request",
+       "action": {
+        "kind": "create_pr"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/topic\n3f57bf1ecc1a10df081453f98b4c71f197a8d550 Topic (HEAD -> topic, origin/topic)\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (origin/main, origin/HEAD, main)\n\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.topic.merge=refs/heads/topic\nbranch.topic.remote=origin\n",
+ "3f57bf1ecc1a10df081453f98b4c71f197a8d550 Topic (topic)\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (HEAD -> main)\n",
+ {
+  "items": [
+   {
+    "actionId": "a30",
+    "cwd": "$ROOT/repo",
+    "action": "push",
+    "kind": "action_started",
+    "phases": [
+     "push"
+    ]
+   },
+   {
+    "actionId": "a30",
+    "cwd": "$ROOT/repo",
+    "action": "push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a30",
+    "cwd": "$ROOT/repo",
+    "action": "push",
+    "kind": "action_finished",
+    "result": {
+     "action": "push",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "skipped_not_requested"
+     },
+     "push": {
+      "status": "skipped_up_to_date",
+      "branch": "topic",
+      "upstreamBranch": "origin/topic"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Done",
+      "cta": {
+       "kind": "none"
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a31",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "action_started",
+    "phases": [
+     "commit",
+     "push"
+    ]
+   },
+   {
+    "actionId": "a31",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a31",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a31",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit_push",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "skipped_no_changes"
+     },
+     "push": {
+      "status": "skipped_up_to_date",
+      "branch": "topic",
+      "upstreamBranch": "origin/topic"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Done",
+      "cta": {
+       "kind": "none"
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a32",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "action_started",
+    "phases": [
+     "commit",
+     "push"
+    ]
+   },
+   {
+    "actionId": "a32",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a32",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[topic c89a066] More topic"
+   },
+   {
+    "actionId": "a32",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "a32",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a32",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit_push",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "c89a066f1c0c4fc534dfed41973347813d5a85c4",
+      "subject": "More topic"
+     },
+     "push": {
+      "status": "pushed",
+      "branch": "topic",
+      "upstreamBranch": "origin/topic",
+      "setUpstream": false
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Pushed c89a066 to origin/topic",
+      "description": "More topic",
+      "cta": {
+       "kind": "run_action",
+       "label": "Create change request",
+       "action": {
+        "kind": "create_pr"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "c89a066f1c0c4fc534dfed41973347813d5a85c4 More topic (topic)\n3f57bf1ecc1a10df081453f98b4c71f197a8d550 Topic\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (HEAD -> main)\n",
+ {
+  "items": [
+   {
+    "actionId": "a33",
+    "cwd": "$ROOT/repo",
+    "action": "push",
+    "kind": "action_started",
+    "phases": [
+     "push"
+    ]
+   },
+   {
+    "actionId": "a33",
+    "cwd": "$ROOT/repo",
+    "action": "push",
+    "kind": "action_failed",
+    "phase": null,
+    "message": "Git manager failed in runStackedAction: main is no longer checked out at $ROOT/repo. Nothing was changed."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitManagerError",
+      "operation": "runStackedAction",
+      "cwd": "$ROOT/repo",
+      "detail": "main is no longer checked out at $ROOT/repo. Nothing was changed."
+     }
+    }
+   ]
+  }
+ },
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a34",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "action_started",
+    "phases": [
+     "commit",
+     "push"
+    ]
+   },
+   {
+    "actionId": "a34",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a34",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main d7f7b6eb7d74a6d52ebc7d2e12568b8a6f777a0a] On the default branch"
+   },
+   {
+    "actionId": "a34",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "a34",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 m.txt"
+   },
+   {
+    "actionId": "a34",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a34",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit_push",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "d7f7b6eb7d74a6d52ebc7d2e12568b8a6f777a0a",
+      "subject": "On the default branch"
+     },
+     "push": {
+      "status": "pushed",
+      "branch": "main",
+      "upstreamBranch": "origin/main",
+      "setUpstream": false
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Pushed d7f7b6e to origin/main",
+      "description": "On the default branch",
+      "cta": {
+       "kind": "none"
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "d7f7b6eb7d74a6d52ebc7d2e12568b8a6f777a0a On the default branch (HEAD -> main)\nc89a066f1c0c4fc534dfed41973347813d5a85c4 More topic (topic)\n3f57bf1ecc1a10df081453f98b4c71f197a8d550 Topic\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start\n",
+ {
+  "items": [
+   {
+    "actionId": "a35",
+    "cwd": "$ROOT/behind",
+    "action": "push",
+    "kind": "action_started",
+    "phases": [
+     "push"
+    ]
+   },
+   {
+    "actionId": "a35",
+    "cwd": "$ROOT/behind",
+    "action": "push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a35",
+    "cwd": "$ROOT/behind",
+    "action": "push",
+    "kind": "action_failed",
+    "phase": "push",
+    "message": "Git command failed in GitVcsDriver.pushCurrentBranch.pushUpstream ($ROOT/behind): The remote has commits this branch doesn't have. Pull or rebase, then push again. (push_rejected_non_fast_forward)"
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitCommandError",
+      "operation": "GitVcsDriver.pushCurrentBranch.pushUpstream",
+      "command": "git",
+      "cwd": "$ROOT/behind",
+      "argumentCount": 4,
+      "exitCode": 1,
+      "stdoutLength": 0,
+      "stderrLength": 467,
+      "reason": "push_rejected_non_fast_forward",
+      "detail": "The remote has commits this branch doesn't have. Pull or rebase, then push again."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a36",
+    "cwd": "$ROOT/diverged",
+    "action": "push",
+    "kind": "action_started",
+    "phases": [
+     "push"
+    ]
+   },
+   {
+    "actionId": "a36",
+    "cwd": "$ROOT/diverged",
+    "action": "push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a36",
+    "cwd": "$ROOT/diverged",
+    "action": "push",
+    "kind": "action_failed",
+    "phase": "push",
+    "message": "Git command failed in GitVcsDriver.pushCurrentBranch.pushUpstream ($ROOT/diverged): The remote has commits this branch doesn't have. Pull or rebase, then push again. (push_rejected_non_fast_forward)"
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitCommandError",
+      "operation": "GitVcsDriver.pushCurrentBranch.pushUpstream",
+      "command": "git",
+      "cwd": "$ROOT/diverged",
+      "argumentCount": 4,
+      "exitCode": 1,
+      "stdoutLength": 0,
+      "stderrLength": 475,
+      "reason": "push_rejected_non_fast_forward",
+      "detail": "The remote has commits this branch doesn't have. Pull or rebase, then push again."
+     }
+    }
+   ]
+  }
+ },
+ "refs/heads/main\n0bdc020180e44cf3110ff89a2c078de89836bd43 Mine (HEAD -> main)\n\n91a0fd889cc5bbf67a8d24f9a760fd8ddf8b8d80 Theirs (origin/main, origin/HEAD)\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start\n\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n",
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a37",
+    "cwd": "$ROOT/alone",
+    "action": "commit_push",
+    "kind": "action_started",
+    "phases": [
+     "commit",
+     "push"
+    ]
+   },
+   {
+    "actionId": "a37",
+    "cwd": "$ROOT/alone",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a37",
+    "cwd": "$ROOT/alone",
+    "action": "commit_push",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main d3f48b8] Kept here"
+   },
+   {
+    "actionId": "a37",
+    "cwd": "$ROOT/alone",
+    "action": "commit_push",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "a37",
+    "cwd": "$ROOT/alone",
+    "action": "commit_push",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 w.txt"
+   },
+   {
+    "actionId": "a37",
+    "cwd": "$ROOT/alone",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a37",
+    "cwd": "$ROOT/alone",
+    "action": "commit_push",
+    "kind": "action_failed",
+    "phase": "push",
+    "message": "Git command failed in GitVcsDriver.pushCurrentBranch ($ROOT/alone): Cannot push because no git remote is configured for this repository."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitCommandError",
+      "operation": "GitVcsDriver.pushCurrentBranch",
+      "command": "git",
+      "cwd": "$ROOT/alone",
+      "argumentCount": 1,
+      "detail": "Cannot push because no git remote is configured for this repository."
+     }
+    }
+   ]
+  }
+ },
+ "refs/heads/main\nd3f48b8884bc286e215edc197ac1b25d00bd71ec Kept here (HEAD -> main)\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start\n\n",
+ {
+  "items": [
+   {
+    "actionId": "a38",
+    "cwd": "$ROOT/alone",
+    "action": "push",
+    "kind": "action_started",
+    "phases": [
+     "push"
+    ]
+   },
+   {
+    "actionId": "a38",
+    "cwd": "$ROOT/alone",
+    "action": "push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a38",
+    "cwd": "$ROOT/alone",
+    "action": "push",
+    "kind": "action_failed",
+    "phase": "push",
+    "message": "Git command failed in GitVcsDriver.pushCurrentBranch ($ROOT/alone): Cannot push because no git remote is configured for this repository."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitCommandError",
+      "operation": "GitVcsDriver.pushCurrentBranch",
+      "command": "git",
+      "cwd": "$ROOT/alone",
+      "argumentCount": 1,
+      "detail": "Cannot push because no git remote is configured for this repository."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a39",
+    "cwd": "$ROOT/base",
+    "action": "push",
+    "kind": "action_started",
+    "phases": [
+     "push"
+    ]
+   },
+   {
+    "actionId": "a39",
+    "cwd": "$ROOT/base",
+    "action": "push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a39",
+    "cwd": "$ROOT/base",
+    "action": "push",
+    "kind": "action_finished",
+    "result": {
+     "action": "push",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "skipped_not_requested"
+     },
+     "push": {
+      "status": "pushed",
+      "branch": "topic",
+      "upstreamBranch": "origin/topic",
+      "setUpstream": true
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Pushed to origin/topic",
+      "cta": {
+       "kind": "run_action",
+       "label": "Create change request",
+       "action": {
+        "kind": "create_pr"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/topic\n3f57bf1ecc1a10df081453f98b4c71f197a8d550 Topic (HEAD -> topic, origin/topic)\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (origin/main, origin/HEAD, main)\n\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.topic.remote=origin\nbranch.topic.merge=refs/heads/topic\nbranch.topic.t3-merge-base=main\nbranch.topic.t3-merge-base-ref=refs/remotes/origin/main\n",
+ "3f57bf1ecc1a10df081453f98b4c71f197a8d550 Topic (topic)\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (HEAD -> main)\n",
+ {
+  "items": [
+   {
+    "actionId": "a40",
+    "cwd": "$ROOT/empty",
+    "action": "push",
+    "kind": "action_started",
+    "phases": [
+     "push"
+    ]
+   },
+   {
+    "actionId": "a40",
+    "cwd": "$ROOT/empty",
+    "action": "push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a40",
+    "cwd": "$ROOT/empty",
+    "action": "push",
+    "kind": "action_finished",
+    "result": {
+     "action": "push",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "skipped_not_requested"
+     },
+     "push": {
+      "status": "skipped_up_to_date",
+      "branch": "topic",
+      "upstreamBranch": "origin/main"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Done",
+      "cta": {
+       "kind": "none"
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/topic\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (HEAD -> topic, origin/main, origin/HEAD, main)\n\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.topic.remote=origin\nbranch.topic.merge=refs/heads/main\n",
+ {
+  "items": [
+   {
+    "actionId": "a41",
+    "cwd": "$ROOT/fork",
+    "action": "push",
+    "kind": "action_started",
+    "phases": [
+     "push"
+    ]
+   },
+   {
+    "actionId": "a41",
+    "cwd": "$ROOT/fork",
+    "action": "push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a41",
+    "cwd": "$ROOT/fork",
+    "action": "push",
+    "kind": "action_finished",
+    "result": {
+     "action": "push",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "skipped_not_requested"
+     },
+     "push": {
+      "status": "pushed",
+      "branch": "main",
+      "upstreamBranch": "mine/main",
+      "setUpstream": false
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Pushed to mine/main",
+      "cta": {
+       "kind": "none"
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/main\n84e9f6a0c5a0d55ab55dca48ee06850f358fe592 Forked (HEAD -> main, mine/main)\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (origin/main, origin/HEAD)\n\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n",
+ "84e9f6a0c5a0d55ab55dca48ee06850f358fe592 Forked (HEAD -> main)\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start\n",
+ {
+  "items": [
+   {
+    "actionId": "a42",
+    "cwd": "$ROOT/fork",
+    "action": "push",
+    "kind": "action_started",
+    "phases": [
+     "push"
+    ]
+   },
+   {
+    "actionId": "a42",
+    "cwd": "$ROOT/fork",
+    "action": "push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a42",
+    "cwd": "$ROOT/fork",
+    "action": "push",
+    "kind": "action_finished",
+    "result": {
+     "action": "push",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "skipped_not_requested"
+     },
+     "push": {
+      "status": "pushed",
+      "branch": "main",
+      "upstreamBranch": "mine/main",
+      "setUpstream": false
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Pushed to mine/main",
+      "cta": {
+       "kind": "none"
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a43",
+    "cwd": "$ROOT/locally",
+    "action": "push",
+    "kind": "action_started",
+    "phases": [
+     "push"
+    ]
+   },
+   {
+    "actionId": "a43",
+    "cwd": "$ROOT/locally",
+    "action": "push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a43",
+    "cwd": "$ROOT/locally",
+    "action": "push",
+    "kind": "action_finished",
+    "result": {
+     "action": "push",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "skipped_not_requested"
+     },
+     "push": {
+      "status": "pushed",
+      "branch": "top",
+      "upstreamBranch": "origin/top",
+      "setUpstream": true
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Pushed to origin/top",
+      "cta": {
+       "kind": "run_action",
+       "label": "Create change request",
+       "action": {
+        "kind": "create_pr"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/top\n444ea5ca20b633d883ee4f58e2b68bd0498c99e1 Top (HEAD -> top, origin/top)\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (origin/main, origin/HEAD, main)\n\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.top.remote=origin\nbranch.top.merge=refs/heads/top\nbranch.top.t3-merge-base=main\nbranch.top.t3-merge-base-ref=refs/heads/main\n",
+ "444ea5ca20b633d883ee4f58e2b68bd0498c99e1 Top (top)\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (HEAD -> main)\n",
+ {
+  "items": [
+   {
+    "actionId": "a44",
+    "cwd": "$ROOT/gone",
+    "action": "push",
+    "kind": "action_started",
+    "phases": [
+     "push"
+    ]
+   },
+   {
+    "actionId": "a44",
+    "cwd": "$ROOT/gone",
+    "action": "push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a44",
+    "cwd": "$ROOT/gone",
+    "action": "push",
+    "kind": "action_finished",
+    "result": {
+     "action": "push",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "skipped_not_requested"
+     },
+     "push": {
+      "status": "pushed",
+      "branch": "topic",
+      "upstreamBranch": "origin/topic",
+      "setUpstream": true
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Pushed to origin/topic",
+      "cta": {
+       "kind": "run_action",
+       "label": "Create change request",
+       "action": {
+        "kind": "create_pr"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/topic\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (HEAD -> topic, origin/topic, origin/main, origin/HEAD, main)\n\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.topic.remote=origin\nbranch.topic.merge=refs/heads/topic\n",
+ "09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (HEAD -> main, topic)\n",
+ {
+  "items": [
+   {
+    "actionId": "a45",
+    "cwd": "$ROOT/vanished",
+    "action": "push",
+    "kind": "action_started",
+    "phases": [
+     "push"
+    ]
+   },
+   {
+    "actionId": "a45",
+    "cwd": "$ROOT/vanished",
+    "action": "push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a45",
+    "cwd": "$ROOT/vanished",
+    "action": "push",
+    "kind": "action_finished",
+    "result": {
+     "action": "push",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "skipped_not_requested"
+     },
+     "push": {
+      "status": "pushed",
+      "branch": "topic",
+      "upstreamBranch": "origin/topic",
+      "setUpstream": false
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Pushed to origin/topic",
+      "cta": {
+       "kind": "run_action",
+       "label": "Create change request",
+       "action": {
+        "kind": "create_pr"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (HEAD -> main, topic)\n",
+ {
+  "items": [
+   {
+    "actionId": "a46",
+    "cwd": "$ROOT/slash",
+    "action": "push",
+    "kind": "action_started",
+    "phases": [
+     "push"
+    ]
+   },
+   {
+    "actionId": "a46",
+    "cwd": "$ROOT/slash",
+    "action": "push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a46",
+    "cwd": "$ROOT/slash",
+    "action": "push",
+    "kind": "action_finished",
+    "result": {
+     "action": "push",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "skipped_not_requested"
+     },
+     "push": {
+      "status": "pushed",
+      "branch": "origin/odd",
+      "upstreamBranch": "origin/odd",
+      "setUpstream": true
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Pushed to origin/odd",
+      "cta": {
+       "kind": "run_action",
+       "label": "Create change request",
+       "action": {
+        "kind": "create_pr"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/origin/odd\n69b9b84c5d4dd0b8b0b12ccf6cae698654e35718 Odd (HEAD -> origin/odd, origin/odd)\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (origin/main, origin/HEAD, main)\n\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.origin/odd.merge=refs/heads/odd\nbranch.origin/odd.remote=origin\n",
+ {
+  "items": [
+   {
+    "actionId": "a47",
+    "cwd": "$ROOT/unreachable",
+    "action": "push",
+    "kind": "action_started",
+    "phases": [
+     "push"
+    ]
+   },
+   {
+    "actionId": "a47",
+    "cwd": "$ROOT/unreachable",
+    "action": "push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a47",
+    "cwd": "$ROOT/unreachable",
+    "action": "push",
+    "kind": "action_failed",
+    "phase": "push",
+    "message": "Git command failed in GitVcsDriver.pushCurrentBranch.pushUpstream ($ROOT/unreachable): Git command exited with a non-zero status. (remote_unreachable)"
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitCommandError",
+      "operation": "GitVcsDriver.pushCurrentBranch.pushUpstream",
+      "command": "git",
+      "cwd": "$ROOT/unreachable",
+      "argumentCount": 4,
+      "exitCode": 128,
+      "stdoutLength": 0,
+      "stderrLength": 231,
+      "reason": "remote_unreachable",
+      "detail": "Git command exited with a non-zero status."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a48",
+    "cwd": "$ROOT/refused",
+    "action": "push",
+    "kind": "action_started",
+    "phases": [
+     "push"
+    ]
+   },
+   {
+    "actionId": "a48",
+    "cwd": "$ROOT/refused",
+    "action": "push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a48",
+    "cwd": "$ROOT/refused",
+    "action": "push",
+    "kind": "action_failed",
+    "phase": "push",
+    "message": "Git command failed in GitVcsDriver.pushCurrentBranch.pushUpstream ($ROOT/refused): The remote rejected the push. Push this branch from a terminal to see the server's message. (push_rejected_by_remote)"
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitCommandError",
+      "operation": "GitVcsDriver.pushCurrentBranch.pushUpstream",
+      "command": "git",
+      "cwd": "$ROOT/refused",
+      "argumentCount": 4,
+      "exitCode": 1,
+      "stdoutLength": 0,
+      "stderrLength": 236,
+      "reason": "push_rejected_by_remote",
+      "detail": "The remote rejected the push. Push this branch from a terminal to see the server's message."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a49",
+    "cwd": "$ROOT/guarded",
+    "action": "push",
+    "kind": "action_started",
+    "phases": [
+     "push"
+    ]
+   },
+   {
+    "actionId": "a49",
+    "cwd": "$ROOT/guarded",
+    "action": "push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a49",
+    "cwd": "$ROOT/guarded",
+    "action": "push",
+    "kind": "action_failed",
+    "phase": "push",
+    "message": "Git command failed in GitVcsDriver.pushCurrentBranch.pushUpstream ($ROOT/guarded): The pre-push hook exited with status 3. Push this branch from a terminal to see its output. (push_hook_failed)"
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitCommandError",
+      "operation": "GitVcsDriver.pushCurrentBranch.pushUpstream",
+      "command": "git",
+      "cwd": "$ROOT/guarded",
+      "argumentCount": 4,
+      "exitCode": 1,
+      "stdoutLength": 9,
+      "stderrLength": 99,
+      "reason": "push_hook_failed",
+      "detail": "The pre-push hook exited with status 3. Push this branch from a terminal to see its output."
+     }
+    }
+   ]
+  }
+ },
+ "09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (HEAD -> main)\n",
+ {
+  "items": [
+   {
+    "actionId": "a50",
+    "cwd": "$ROOT/second",
+    "action": "push",
+    "kind": "action_started",
+    "phases": [
+     "push"
+    ]
+   },
+   {
+    "actionId": "a50",
+    "cwd": "$ROOT/second",
+    "action": "push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a50",
+    "cwd": "$ROOT/second",
+    "action": "push",
+    "kind": "action_finished",
+    "result": {
+     "action": "push",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "skipped_not_requested"
+     },
+     "push": {
+      "status": "pushed",
+      "branch": "topic",
+      "upstreamBranch": "up/topic",
+      "setUpstream": true
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Pushed to up/topic",
+      "cta": {
+       "kind": "run_action",
+       "label": "Create change request",
+       "action": {
+        "kind": "create_pr"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/topic\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (HEAD -> topic, up/topic, main)\n\nbranch.topic.merge=refs/heads/topic\nbranch.topic.remote=up\n"
+]

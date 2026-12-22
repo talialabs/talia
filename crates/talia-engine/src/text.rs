@@ -9,7 +9,7 @@ use std::error::Error;
 
 use serde_json::{Map, Value, json};
 use talia_contracts::CommandId;
-use talia_kernel::DispatchError;
+use talia_kernel::{Cause, DispatchError, ReadError};
 use talia_model::Command;
 use talia_prims::js;
 
@@ -39,9 +39,8 @@ pub fn user_facing(error: &(dyn Error + 'static)) -> Option<String> {
     told.pop()
 }
 
-/// The error upstream has where ours is more exact: `Rejected` says for every
-/// command that the refusal is recorded, upstream's class for it exists only
-/// for commands with files.
+/// What a handler refused, as upstream's decision fails: its `Rejected` exists
+/// there only for commands with files. A refusal before the locks keeps it.
 pub fn as_upstream(command: &Command, error: DispatchError) -> DispatchError {
     match error {
         DispatchError::Rejected {
@@ -92,8 +91,15 @@ fn defect(error: &(dyn Error + 'static)) -> Value {
 
 /// Upstream's class, for the errors that have one here.
 fn name(error: &(dyn Error + 'static)) -> &'static str {
+    // A shared cause is an error of its own around the one it shares.
+    if let Some(shared) = error.downcast_ref::<Cause>() {
+        return name(shared.as_ref());
+    }
     if error.is::<NotAccepting>() {
         return "ServerRuntimeStartupError";
+    }
+    if let Some(ReadError::NotFound(_)) = error.downcast_ref() {
+        return "ProjectionStoreThreadNotFoundError";
     }
     let Some(error) = error.downcast_ref::<DispatchError>() else {
         return "Error";

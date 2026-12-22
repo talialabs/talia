@@ -5,13 +5,23 @@ use futures_util::StreamExt as _;
 use futures_util::stream::BoxStream;
 use talia_contracts::NonBlankString;
 use talia_kernel::{
-    Cause, MayWrite, ScriptShell, ScriptTerminal, ScriptTerminals, ShellEvent, cause,
+    Cause, MayWrite, ScriptShell, ScriptTerminal, ScriptTerminals, ShellEvent, TerminalActivity,
+    cause,
 };
+use talia_model::ThreadId;
 
 use crate::feature::Shared;
 use crate::manager::{CloseRequest, OpenRequest, Terminals, WriteRequest};
 
 pub(crate) struct Port(pub Shared);
+
+#[async_trait]
+impl TerminalActivity for Port {
+    async fn has_active_subprocess(&self, thread_id: &ThreadId) -> bool {
+        let terminals = &self.0.get().terminals;
+        terminals.has_active_subprocess(thread_id.as_str()).await
+    }
+}
 
 #[async_trait]
 impl ScriptTerminals for Port {
@@ -53,6 +63,17 @@ impl ScriptTerminals for Port {
             terminal_id: Some(terminal_id.into()),
             expected_pid: pid,
             delete_history: false,
+        };
+        let closed = self.0.get().terminals.close(request).await;
+        closed.map_err(cause)
+    }
+
+    async fn delete(&self, thread_id: &str, terminal_id: &str) -> Result<(), Cause> {
+        let request = CloseRequest {
+            thread_id: thread_id.into(),
+            terminal_id: Some(terminal_id.into()),
+            expected_pid: None,
+            delete_history: true,
         };
         let closed = self.0.get().terminals.close(request).await;
         closed.map_err(cause)

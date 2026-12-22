@@ -54,6 +54,7 @@ pub(crate) fn wanted(worktree: &Worktree) -> WantedWorktree {
         start_from_origin: worktree.start_from_origin == Some(Some(true)),
         repositories: repositories.map(|it| it.path.to_string()).collect(),
         project_check_started_at: None,
+        asked_by: None,
     }
 }
 

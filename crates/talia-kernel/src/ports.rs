@@ -3,6 +3,7 @@
 //! without it.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -123,6 +124,23 @@ pub trait SettingsReader: Send + Sync {
     fn changes(&self) -> BoxStream<'static, ()> {
         Box::pin(futures_util::stream::pending())
     }
+}
+
+/// What this server's data has in common with another server that it was
+/// imported from (`talia import`) and that may still run on this machine: the
+/// same threads go on there, with the same worktrees and the same sessions of
+/// the agents' programs. Whoever would write to one of these, remove it or run
+/// a script that does (such as a project's settle script) asks first. Always
+/// `wants`: without it nothing is shared. `talia-import`.
+pub trait ImportedWork: Send + Sync {
+    /// The thread was imported; the other server has it too.
+    fn has_thread(&self, thread_id: &ThreadId) -> bool;
+    /// The other server resumes this session of an agent's program, so nothing
+    /// may be added to it.
+    fn has_native_session(&self, native_id: &str) -> bool;
+    /// Removing or moving this folder would take one along that the other
+    /// server uses.
+    fn has_folder(&self, folder: &std::path::Path) -> bool;
 }
 
 /// Project folders. `talia-projects`.
@@ -403,6 +421,16 @@ pub trait WorktreeLaunches: Send + Sync {
         project_id: &ProjectId,
         wanted: WantedWorktree,
     ) -> Arc<dyn WorktreeAttempt>;
+    /// Starts the project's setup script for a launch into a worktree that is
+    /// there already, and waits for nothing. `asked_by` as in
+    /// [`WantedWorktree`].
+    async fn run_setup_script(
+        &self,
+        thread_id: &ThreadId,
+        project_id: &ProjectId,
+        worktree_path: &str,
+        asked_by: Option<ThreadId>,
+    ) -> Result<(), Cause>;
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -415,6 +443,9 @@ pub struct WantedWorktree {
     pub repositories: Vec<String>,
     /// When the launch began to look for the base the client did not name.
     pub project_check_started_at: Option<Timestamp>,
+    /// The thread of the agent that asked for it, if one did. The project's own
+    /// commands run for it only in full access.
+    pub asked_by: Option<ThreadId>,
 }
 
 /// A launch that cannot get its worktree. The message is shown to the user.
@@ -449,11 +480,18 @@ pub trait WorktreeAttempt: Send + Sync {
     /// Fetches the base and checks out the new branch. Fails soon after a
     /// cancel.
     async fn create(&self) -> Result<MadeWorktree, Cause>;
-    fn setup_script(&self, state: SetupScriptState);
+    /// Types the project's setup script into a terminal and waits for it, unless
+    /// it is one that runs beside the agent. Fails when it does, and soon after a
+    /// cancel, which ends the script.
+    async fn run_setup_script(&self) -> Result<(), Cause>;
     /// The turn is about to start; a client can no longer cancel
     /// (`markUncancellable`).
     fn starting_agent(&self);
-    fn finish(&self, end: WorktreeEnd<'_>);
+    fn agent_started(&self);
+    /// Waits for a script that runs beside the agent. How it ended is shown to
+    /// clients and changes nothing else.
+    async fn setup_script_ended(&self);
+    async fn finish(&self, end: WorktreeEnd<'_>);
     /// Removes the worktree and its branch, unless another thread works there.
     /// True when they are gone.
     async fn discard(&self) -> bool;
@@ -463,13 +501,6 @@ pub trait WorktreeAttempt: Send + Sync {
 pub struct MadeWorktree {
     pub path: String,
     pub branch: String,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SetupScriptState {
-    Running,
-    /// The project has none.
-    Skipped,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -508,6 +539,18 @@ pub trait DelegationHooks: Send + Sync {
         _cx: &mut Decide<'_>,
         _command: &Command,
         _message: &OrchestrationV2CommandMessageDispatch,
+    ) -> Result<(), DispatchError> {
+        Ok(())
+    }
+    /// Part of the decision that gives a running turn another input, so that its
+    /// end says nothing of the message it began with. When that was the wake of
+    /// delegated tasks they are delivered, and the next wake is made
+    /// (`acceptDelegatedCompletionDelivery`, `Orchestrator.ts:2573`).
+    async fn wake_landed(
+        &self,
+        _cx: &mut Decide<'_>,
+        _command: &Command,
+        _message_id: &MessageId,
     ) -> Result<(), DispatchError> {
         Ok(())
     }
@@ -896,6 +939,124 @@ pub trait DriverFactory: Send + Sync {
 #[derive(Clone, Default)]
 pub struct DriverList(pub Vec<Arc<dyn DriverFactory>>);
 
+/// Whether a program still runs in one of a thread's terminals
+/// (`TerminalManager.hasActiveSubprocess`). Always `wants`: without it none
+/// does. `talia-terminal`.
+#[async_trait]
+pub trait TerminalActivity: Send + Sync {
+    async fn has_active_subprocess(&self, thread_id: &ThreadId) -> bool;
+}
+
+/// What automatic settlement asks about pull requests: the parts of
+/// `PullRequestService`, `GitManager` and `RepositoryIdentityResolver` that
+/// `ThreadSettlementService.ts` calls. Always `wants`: without it every answer
+/// is unknown, as upstream's is without a login. `talia-pull-requests`.
+#[async_trait]
+pub trait SettlementPullRequests: Send + Sync {
+    /// The state of a linked pull request (`PullRequestService.summary`,
+    /// without retrying a transient failure).
+    async fn summary(
+        &self,
+        reference: &PullRequestReference,
+        bypass_cache: bool,
+    ) -> Result<PullRequestSummary, Cause>;
+
+    /// The pull request of a checkout's branch (`GitManager.branchPullRequest`);
+    /// `None` when it has none, and for a folder that is no repository.
+    async fn branch_pull_request(
+        &self,
+        cwd: &str,
+        branch: &str,
+        lookup: BranchLookup,
+    ) -> Result<Option<CheckoutPullRequest>, Cause>;
+
+    /// Forgets what is cached of a checkout's status
+    /// (`GitManager.invalidateStatus`).
+    async fn invalidate_status(&self, _cwd: &str) {}
+
+    /// The canonical key (`host/owner/name`) of the repository the folder is a
+    /// clone of, read fresh (`RepositoryIdentityResolver.resolve`).
+    async fn repository_key(&self, workspace_root: &str) -> Option<String>;
+
+    /// Merges made through the server.
+    fn merges(&self) -> BoxStream<'static, PullRequestMerge> {
+        Box::pin(futures_util::stream::pending())
+    }
+
+    /// Each time somebody refreshed pull requests by hand.
+    fn refreshes(&self) -> BoxStream<'static, ()> {
+        Box::pin(futures_util::stream::pending())
+    }
+}
+
+/// A pull request as a thread names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullRequestReference {
+    pub project_id: ProjectId,
+    /// `owner/name`.
+    pub repository: String,
+    pub number: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PullRequestOutcome {
+    Open,
+    Closed,
+    Merged,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullRequestSummary {
+    pub state: PullRequestOutcome,
+    /// ISO 8601, as the host writes it.
+    pub closed_at: Option<String>,
+    pub merged_at: Option<String>,
+    pub updated_at: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CheckoutPullRequest {
+    pub state: PullRequestOutcome,
+    pub number: u64,
+    pub url: String,
+    /// The canonical key of the repository the pull request is on.
+    pub repository_key: Option<String>,
+    pub closed_at: Option<String>,
+    pub merged_at: Option<String>,
+}
+
+/// The options of one `branchPullRequest` call. By default an answer from the
+/// cache will do, and one that says the pull request is closed or merged is
+/// checked again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BranchLookup {
+    /// Ask the host again.
+    pub refresh: bool,
+    /// Ask again before answering that it is closed or merged
+    /// (`confirmTerminal`).
+    pub confirm_terminal: bool,
+    /// Read the branch and remote from git again (`freshGitState`).
+    pub fresh_git_state: bool,
+}
+
+impl Default for BranchLookup {
+    fn default() -> Self {
+        Self {
+            refresh: false,
+            confirm_terminal: true,
+            fresh_git_state: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullRequestMerge {
+    pub project_id: ProjectId,
+    pub repository: String,
+    pub number: u64,
+    pub merged_at: String,
+}
+
 /// Terminals a project's script is typed into: what upstream's
 /// `ProjectSetupScriptRunner.ts` uses of its terminal manager.
 /// `talia-terminal`.
@@ -931,8 +1092,11 @@ pub trait ScriptTerminals: Send + Sync {
         pid: Option<i32>,
     ) -> Result<(), Cause>;
 
-    /// The same, but only if the shell runs no command and prints nothing
-    /// while it is looked at.
+    /// Closes the terminal and forgets what it showed.
+    async fn delete(&self, thread_id: &str, terminal_id: &str) -> Result<(), Cause>;
+
+    /// Closes it only if the shell runs no command and prints nothing while it
+    /// is looked at.
     async fn close_idle(&self, thread_id: &str, terminal_id: &str, pid: Option<i32>);
 }
 
@@ -1011,6 +1175,38 @@ pub struct BranchPullRequest {
     /// The checked-out commit is what that pull request merged into the default
     /// branch, so nothing of it is left to ship.
     pub shipped: bool,
+}
+
+/// Where a project's icon is, as a signed asset URL names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FaviconSource {
+    /// Below a project's folder; no path when it has no icon.
+    Workspace {
+        root: String,
+        relative: Option<String>,
+    },
+    /// A file outside it, which the project names.
+    External { path: String },
+}
+
+/// What `assets.createUrl` signs for a project's icon.
+#[derive(Clone, Debug)]
+pub struct Favicon {
+    pub source: FaviconSource,
+    /// The last part of the URL.
+    pub name: String,
+    /// Where the icon comes from, as the app shows it.
+    pub source_path: Option<String>,
+}
+
+/// Projects' icons. `talia-files`; `talia-web` signs and serves them.
+#[async_trait]
+pub trait ProjectFavicons: Send + Sync {
+    /// The icon for a `project-favicon` resource. The error is the wire one.
+    async fn locate(&self, resource: &serde_json::Value) -> Result<Favicon, serde_json::Value>;
+    /// The file to serve for a signed source, checked again: a link can be
+    /// repointed after the URL was issued.
+    async fn file(&self, source: &FaviconSource) -> Option<PathBuf>;
 }
 
 /// A new thread and its first message, started by the server itself for a

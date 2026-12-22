@@ -44,7 +44,7 @@ still has rows for 50 or 66 gets it.
 ## Proof
 
 `cargo test` compares with what upstream recorded: schema, ledger, every row and
-the search index words, for a fresh database and for databases stopped at eleven
+the search index words, for a fresh database and for databases stopped at thirteen
 earlier migrations with rows in them (`upstream/make-fixtures.mjs`), and the text
 ports on about 3,500 inputs (`upstream/make-text-fixtures.mjs`).
 `upstream/check-interop.mjs` needs Node: each side opens the other's files, and

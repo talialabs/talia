@@ -139,6 +139,11 @@ impl EntriesError {
         }
     }
 
+    /// Upstream's error as the `cause` of another.
+    pub(crate) fn defect(&self) -> Value {
+        self.context().cause
+    }
+
     /// The error on the wire: `_tag`, the fields naming the request, then
     /// what went wrong.
     fn wire(&self, tag: &str, request: Vec<(&str, Value)>, message: String) -> Value {

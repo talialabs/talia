@@ -1,0 +1,832 @@
+[
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a51",
+    "cwd": "$ROOT/noisy",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a51",
+    "cwd": "$ROOT/noisy",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a51",
+    "cwd": "$ROOT/noisy",
+    "action": "commit",
+    "kind": "hook_started",
+    "hookName": "pre-commit"
+   },
+   {
+    "actionId": "a51",
+    "cwd": "$ROOT/noisy",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": "pre-commit",
+    "stream": "stderr",
+    "text": "checking pre-commit"
+   },
+   {
+    "actionId": "a51",
+    "cwd": "$ROOT/noisy",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": "pre-commit",
+    "stream": "stderr",
+    "text": "a warning"
+   },
+   {
+    "actionId": "a51",
+    "cwd": "$ROOT/noisy",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": "pre-commit",
+    "stream": "stderr",
+    "text": "red"
+   },
+   {
+    "actionId": "a51",
+    "cwd": "$ROOT/noisy",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": "pre-commit",
+    "stream": "stderr",
+    "text": "10%"
+   },
+   {
+    "actionId": "a51",
+    "cwd": "$ROOT/noisy",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": "pre-commit",
+    "stream": "stderr",
+    "text": "50%"
+   },
+   {
+    "actionId": "a51",
+    "cwd": "$ROOT/noisy",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": "pre-commit",
+    "stream": "stderr",
+    "text": "100%"
+   },
+   {
+    "actionId": "a51",
+    "cwd": "$ROOT/noisy",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": "pre-commit",
+    "stream": "stderr",
+    "text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+   },
+   {
+    "actionId": "a51",
+    "cwd": "$ROOT/noisy",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": "pre-commit",
+    "stream": "stderr",
+    "text": "no newlinemessage: Noisy"
+   },
+   {
+    "actionId": "a51",
+    "cwd": "$ROOT/noisy",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": "pre-commit",
+    "stream": "stderr",
+    "text": "done"
+   },
+   {
+    "actionId": "a51",
+    "cwd": "$ROOT/noisy",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": "pre-commit",
+    "stream": "stdout",
+    "text": "[main 96d18b2] Noisy"
+   },
+   {
+    "actionId": "a51",
+    "cwd": "$ROOT/noisy",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": "pre-commit",
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "a51",
+    "cwd": "$ROOT/noisy",
+    "action": "commit",
+    "kind": "hook_finished",
+    "hookName": "pre-commit",
+    "exitCode": 0,
+    "durationMs": "some"
+   },
+   {
+    "actionId": "a51",
+    "cwd": "$ROOT/noisy",
+    "action": "commit",
+    "kind": "hook_started",
+    "hookName": "commit-msg"
+   },
+   {
+    "actionId": "a51",
+    "cwd": "$ROOT/noisy",
+    "action": "commit",
+    "kind": "hook_finished",
+    "hookName": "commit-msg",
+    "exitCode": 0,
+    "durationMs": "some"
+   },
+   {
+    "actionId": "a51",
+    "cwd": "$ROOT/noisy",
+    "action": "commit",
+    "kind": "hook_started",
+    "hookName": "post-commit"
+   },
+   {
+    "actionId": "a51",
+    "cwd": "$ROOT/noisy",
+    "action": "commit",
+    "kind": "hook_finished",
+    "hookName": "post-commit",
+    "exitCode": 0,
+    "durationMs": "some"
+   },
+   {
+    "actionId": "a51",
+    "cwd": "$ROOT/noisy",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "96d18b29d385989e15bfef12bf44535c3f51b56a",
+      "subject": "Noisy"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 96d18b2",
+      "description": "Noisy",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/main\n96d18b29d385989e15bfef12bf44535c3f51b56a Noisy (HEAD -> main)\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start\n\n",
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a52",
+    "cwd": "$ROOT/refusing",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a52",
+    "cwd": "$ROOT/refusing",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a52",
+    "cwd": "$ROOT/refusing",
+    "action": "commit",
+    "kind": "hook_started",
+    "hookName": "pre-commit"
+   },
+   {
+    "actionId": "a52",
+    "cwd": "$ROOT/refusing",
+    "action": "commit",
+    "kind": "hook_finished",
+    "hookName": "pre-commit",
+    "exitCode": 1,
+    "durationMs": "some"
+   },
+   {
+    "actionId": "a52",
+    "cwd": "$ROOT/refusing",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stderr",
+    "text": "lint failed: a.txt"
+   },
+   {
+    "actionId": "a52",
+    "cwd": "$ROOT/refusing",
+    "action": "commit",
+    "kind": "action_failed",
+    "phase": "commit",
+    "message": "Git command failed in GitVcsDriver.commit.commit ($ROOT/refusing): Git command exited with a non-zero status."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitCommandError",
+      "operation": "GitVcsDriver.commit.commit",
+      "command": "git",
+      "cwd": "$ROOT/refusing",
+      "argumentCount": 5,
+      "exitCode": 1,
+      "stdoutLength": 0,
+      "stderrLength": 19,
+      "detail": "Git command exited with a non-zero status."
+     }
+    }
+   ]
+  }
+ },
+ "100644 78981922613b2afb6025042ff6bd878ac1994e85 0\ta.txt\n100644 b4785957bc986dc39c629de9fac9df46972c00fc 0\ts.txt\n M a.txt\nA  s.txt\n?? w.txt\n",
+ {
+  "items": [
+   {
+    "actionId": "a53",
+    "cwd": "$ROOT/refusing",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a53",
+    "cwd": "$ROOT/refusing",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a53",
+    "cwd": "$ROOT/refusing",
+    "action": "commit",
+    "kind": "hook_started",
+    "hookName": "pre-commit"
+   },
+   {
+    "actionId": "a53",
+    "cwd": "$ROOT/refusing",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": "pre-commit",
+    "stream": "stderr",
+    "text": "lint failed: a.txt"
+   },
+   {
+    "actionId": "a53",
+    "cwd": "$ROOT/refusing",
+    "action": "commit",
+    "kind": "hook_finished",
+    "hookName": "pre-commit",
+    "exitCode": 1,
+    "durationMs": "some"
+   },
+   {
+    "actionId": "a53",
+    "cwd": "$ROOT/refusing",
+    "action": "commit",
+    "kind": "action_failed",
+    "phase": "commit",
+    "message": "Git command failed in GitVcsDriver.commit.commit ($ROOT/refusing): Git command exited with a non-zero status."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitCommandError",
+      "operation": "GitVcsDriver.commit.commit",
+      "command": "git",
+      "cwd": "$ROOT/refusing",
+      "argumentCount": 10,
+      "exitCode": 1,
+      "stdoutLength": 0,
+      "stderrLength": 19,
+      "detail": "Git command exited with a non-zero status."
+     }
+    }
+   ]
+  }
+ },
+ "100644 78981922613b2afb6025042ff6bd878ac1994e85 0\ta.txt\n100644 b4785957bc986dc39c629de9fac9df46972c00fc 0\ts.txt\n M a.txt\nA  s.txt\n?? w.txt\n",
+ {
+  "items": [
+   {
+    "actionId": "a54",
+    "cwd": "$ROOT/refusing",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "branch",
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a54",
+    "cwd": "$ROOT/refusing",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "branch",
+    "label": "Preparing feature branch..."
+   },
+   {
+    "actionId": "a54",
+    "cwd": "$ROOT/refusing",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing...",
+    "createdBranch": "feature/refused-on-a-branch"
+   },
+   {
+    "actionId": "a54",
+    "cwd": "$ROOT/refusing",
+    "action": "commit",
+    "kind": "hook_started",
+    "hookName": "pre-commit"
+   },
+   {
+    "actionId": "a54",
+    "cwd": "$ROOT/refusing",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": "pre-commit",
+    "stream": "stderr",
+    "text": "lint failed: a.txt"
+   },
+   {
+    "actionId": "a54",
+    "cwd": "$ROOT/refusing",
+    "action": "commit",
+    "kind": "hook_finished",
+    "hookName": "pre-commit",
+    "exitCode": 1,
+    "durationMs": "some"
+   },
+   {
+    "actionId": "a54",
+    "cwd": "$ROOT/refusing",
+    "action": "commit",
+    "kind": "action_failed",
+    "phase": "commit",
+    "message": "Git command failed in GitVcsDriver.commit.commit ($ROOT/refusing): Git command exited with a non-zero status.",
+    "createdBranch": "feature/refused-on-a-branch"
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitCommandError",
+      "operation": "GitVcsDriver.commit.commit",
+      "command": "git",
+      "cwd": "$ROOT/refusing",
+      "argumentCount": 5,
+      "exitCode": 1,
+      "stdoutLength": 0,
+      "stderrLength": 19,
+      "detail": "Git command exited with a non-zero status."
+     }
+    }
+   ]
+  }
+ },
+ "refs/heads/feature/refused-on-a-branch\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (HEAD -> feature/refused-on-a-branch, main)\n\n M a.txt\nA  s.txt\n?? w.txt\n",
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a55",
+    "cwd": "$ROOT/message",
+    "action": "commit_push",
+    "kind": "action_started",
+    "phases": [
+     "commit",
+     "push"
+    ]
+   },
+   {
+    "actionId": "a55",
+    "cwd": "$ROOT/message",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a55",
+    "cwd": "$ROOT/message",
+    "action": "commit_push",
+    "kind": "hook_started",
+    "hookName": "commit-msg"
+   },
+   {
+    "actionId": "a55",
+    "cwd": "$ROOT/message",
+    "action": "commit_push",
+    "kind": "hook_output",
+    "hookName": "commit-msg",
+    "stream": "stderr",
+    "text": "bad message"
+   },
+   {
+    "actionId": "a55",
+    "cwd": "$ROOT/message",
+    "action": "commit_push",
+    "kind": "hook_finished",
+    "hookName": "commit-msg",
+    "exitCode": 2,
+    "durationMs": "some"
+   },
+   {
+    "actionId": "a55",
+    "cwd": "$ROOT/message",
+    "action": "commit_push",
+    "kind": "action_failed",
+    "phase": "commit",
+    "message": "Git command failed in GitVcsDriver.commit.commit ($ROOT/message): Git command exited with a non-zero status."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitCommandError",
+      "operation": "GitVcsDriver.commit.commit",
+      "command": "git",
+      "cwd": "$ROOT/message",
+      "argumentCount": 5,
+      "exitCode": 1,
+      "stdoutLength": 0,
+      "stderrLength": 12,
+      "detail": "Git command exited with a non-zero status."
+     }
+    }
+   ]
+  }
+ },
+ "100644 78981922613b2afb6025042ff6bd878ac1994e85 0\ta.txt\n M a.txt\n",
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a56",
+    "cwd": "$ROOT/fixing",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a56",
+    "cwd": "$ROOT/fixing",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a56",
+    "cwd": "$ROOT/fixing",
+    "action": "commit",
+    "kind": "hook_started",
+    "hookName": "pre-commit"
+   },
+   {
+    "actionId": "a56",
+    "cwd": "$ROOT/fixing",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": "pre-commit",
+    "stream": "stdout",
+    "text": "[main cbd43acd64c63aed8700fd8b79d2a5cfe9fdea47] Formatted"
+   },
+   {
+    "actionId": "a56",
+    "cwd": "$ROOT/fixing",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": "pre-commit",
+    "stream": "stdout",
+    "text": "1 file changed, 2 insertions(+)"
+   },
+   {
+    "actionId": "a56",
+    "cwd": "$ROOT/fixing",
+    "action": "commit",
+    "kind": "hook_finished",
+    "hookName": "pre-commit",
+    "exitCode": 0,
+    "durationMs": "some"
+   },
+   {
+    "actionId": "a56",
+    "cwd": "$ROOT/fixing",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "cbd43acd64c63aed8700fd8b79d2a5cfe9fdea47",
+      "subject": "Formatted"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed cbd43ac",
+      "description": "Formatted",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/main\ncbd43acd64c63aed8700fd8b79d2a5cfe9fdea47 Formatted (HEAD -> main)\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start\n\n?? w.txt\n",
+ "a\nb\nformatted\n",
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a57",
+    "cwd": "$ROOT/configured",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a57",
+    "cwd": "$ROOT/configured",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a57",
+    "cwd": "$ROOT/configured",
+    "action": "commit",
+    "kind": "hook_started",
+    "hookName": "pre-commit"
+   },
+   {
+    "actionId": "a57",
+    "cwd": "$ROOT/configured",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": "pre-commit",
+    "stream": "stderr",
+    "text": "from tools"
+   },
+   {
+    "actionId": "a57",
+    "cwd": "$ROOT/configured",
+    "action": "commit",
+    "kind": "hook_finished",
+    "hookName": "pre-commit",
+    "exitCode": 0,
+    "durationMs": "some"
+   },
+   {
+    "actionId": "a57",
+    "cwd": "$ROOT/configured",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main bc01e77] Configured"
+   },
+   {
+    "actionId": "a57",
+    "cwd": "$ROOT/configured",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "2 files changed, 3 insertions(+)"
+   },
+   {
+    "actionId": "a57",
+    "cwd": "$ROOT/configured",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100755 tools/hooks/pre-commit"
+   },
+   {
+    "actionId": "a57",
+    "cwd": "$ROOT/configured",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "bc01e773b50429073fea6946b9ed3ae410ae4048",
+      "subject": "Configured"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed bc01e77",
+      "description": "Configured",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a58",
+    "cwd": "$ROOT/after",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a58",
+    "cwd": "$ROOT/after",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a58",
+    "cwd": "$ROOT/after",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stderr",
+    "text": "late failure"
+   },
+   {
+    "actionId": "a58",
+    "cwd": "$ROOT/after",
+    "action": "commit",
+    "kind": "hook_started",
+    "hookName": "post-commit"
+   },
+   {
+    "actionId": "a58",
+    "cwd": "$ROOT/after",
+    "action": "commit",
+    "kind": "hook_finished",
+    "hookName": "post-commit",
+    "exitCode": 1,
+    "durationMs": "some"
+   },
+   {
+    "actionId": "a58",
+    "cwd": "$ROOT/after",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main e3a2967] After"
+   },
+   {
+    "actionId": "a58",
+    "cwd": "$ROOT/after",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "a58",
+    "cwd": "$ROOT/after",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "e3a29672dad6663a88ecccd77031846c6b34ada5",
+      "subject": "After"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed e3a2967",
+      "description": "After",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/main\ne3a29672dad6663a88ecccd77031846c6b34ada5 After (HEAD -> main)\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start\n\n"
+]

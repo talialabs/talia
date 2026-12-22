@@ -8,11 +8,12 @@ use async_trait::async_trait;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
-    BranchPullRequests, Cause, Env, SettingsReader, VcsStatusRefresh, WorkspaceHolds,
-    WorktreeLaunches,
+    BranchPullRequests, Cause, Env, ImportedWork, ManagedCeiling, Reads, ScriptTerminals,
+    SettingsReader, VcsStatusRefresh, WorkspaceHolds, WorktreeLaunches,
 };
 use talia_store::Store;
 
+use crate::actions::GitActionHost;
 use crate::broadcaster::Broadcaster;
 use crate::leases::Leases;
 use crate::rpc;
@@ -29,9 +30,15 @@ pub(crate) struct Services {
     pub setups: Setups,
     pub env: Env,
     pub settings: Arc<dyn SettingsReader>,
+    /// Without them no setup script runs.
+    pub terminals: Want<dyn ScriptTerminals>,
+    pub reads: Want<dyn Reads>,
+    pub ceiling: Want<dyn ManagedCeiling>,
     /// Where new worktrees go unless the settings say otherwise.
     pub worktrees: PathBuf,
     pub home: PathBuf,
+    /// Worktrees that another server uses too.
+    pub imported: Option<Arc<dyn ImportedWork>>,
 }
 
 /// Made at its first use: features get their services only after all have
@@ -60,6 +67,10 @@ struct Needs {
     store: Need<Store>,
     settings: Need<dyn SettingsReader>,
     pull_requests: Want<dyn BranchPullRequests>,
+    terminals: Want<dyn ScriptTerminals>,
+    reads: Want<dyn Reads>,
+    ceiling: Want<dyn ManagedCeiling>,
+    imported: Want<dyn ImportedWork>,
 }
 
 impl Needs {
@@ -95,8 +106,12 @@ impl Needs {
             setups: Setups::new(env.as_ref().clone()),
             env: env.as_ref().clone(),
             settings: Arc::clone(self.settings.get()),
+            terminals: self.terminals,
+            reads: self.reads,
+            ceiling: self.ceiling,
             worktrees: base.join("worktrees"),
             home,
+            imported: self.imported.get().cloned(),
         }
     }
 }
@@ -134,11 +149,16 @@ impl Feature for VcsFeature {
             store: app.needs::<Store>(),
             settings: app.needs::<dyn SettingsReader>(),
             pull_requests: app.wants::<dyn BranchPullRequests>(),
+            terminals: app.wants::<dyn ScriptTerminals>(),
+            reads: app.wants::<dyn Reads>(),
+            ceiling: app.wants::<dyn ManagedCeiling>(),
+            imported: app.wants::<dyn ImportedWork>(),
         };
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
         app.provides::<dyn VcsStatusRefresh>(Arc::new(services.clone()));
         app.provides::<dyn WorkspaceHolds>(Arc::new(services.clone()));
         app.provides::<dyn WorktreeLaunches>(Arc::new(services.clone()));
+        app.provides::<dyn GitActionHost>(Arc::new(services.clone()));
         rpc::register(app, &services);
     }
 }

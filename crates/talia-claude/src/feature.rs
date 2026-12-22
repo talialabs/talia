@@ -7,10 +7,10 @@ use std::sync::{Arc, OnceLock};
 
 use serde_json::Value;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
-use talia_kernel::{Cause, DriverFactory, DriverList, Env};
+use talia_kernel::{Cause, DriverFactory, DriverList, Env, ImportedWork};
 use talia_model::ProviderInstanceId;
 use talia_prims::SystemRandom;
-use talia_provider::{McpSessions, ProviderAdapter};
+use talia_provider::{Continuations, McpSessions, ProviderAdapter};
 
 use crate::adapter::{ClaudeFactory, DRIVER};
 use crate::host::Host;
@@ -29,6 +29,8 @@ impl Feature for ClaudeFeature {
             env: app.needs::<Env>(),
             options: app.needs::<ServerOptions>(),
             mcp: app.wants::<McpSessions>(),
+            continuations: app.wants::<Continuations>(),
+            imported: app.wants::<dyn ImportedWork>(),
             factory: OnceLock::new(),
         };
         app.slot::<DriverList>().0.push(Arc::new(driver));
@@ -39,6 +41,8 @@ struct Driver {
     env: Need<Env>,
     options: Need<ServerOptions>,
     mcp: Want<McpSessions>,
+    continuations: Want<Continuations>,
+    imported: Want<dyn ImportedWork>,
     factory: OnceLock<ClaudeFactory>,
 }
 
@@ -49,13 +53,18 @@ impl Driver {
                 home: std::env::home_dir().unwrap_or_default(),
                 managed: PathBuf::from("/etc/claude-code"),
             };
-            ClaudeFactory::new(Host::new(
+            let host = Host::new(
                 (**self.env.get()).clone(),
                 Arc::new(SystemRandom),
                 places,
                 self.options.get().state_dir.join("attachments"),
                 self.mcp.get().cloned().unwrap_or_default(),
-            ))
+                self.continuations.get().cloned().unwrap_or_default(),
+            );
+            ClaudeFactory::new(Host {
+                imported: self.imported.get().cloned(),
+                ..host
+            })
         })
     }
 }

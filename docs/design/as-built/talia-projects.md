@@ -11,7 +11,8 @@ server asks about them.
   (`project/http.ts`). `upstream/http.mjs` records upstream's server answering
   them, `tests/it/http.rs` compares status, headers' framing and body.
 - Repository identity (`src/identity/`): upstream's resolver (`git`, `ssh -G`
-  for an SSH alias) behind its cache, asked in the background by every read.
+  for an SSH alias) behind its cache, asked in the background by every read,
+  and once for every project when the server starts, as upstream's startup does.
   `upstream/identity.mjs` records upstream's answer for 28 made-up
   repositories.
 - It provides `dyn ProjectFolders`, `dyn ProjectShells` (the sidebar) and

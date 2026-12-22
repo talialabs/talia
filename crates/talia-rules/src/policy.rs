@@ -15,8 +15,8 @@ use talia_contracts::{
     OrchestrationV2TurnCapabilities as TurnCapabilities,
 };
 use talia_model::{
-    ChatAttachment, CommandId, ModelSelection, ProviderCapabilities, ProviderInstanceId, RunId,
-    RunStatus, ThreadId, ThreadRecords,
+    ChatAttachment, CommandId, ModelSelection, ProviderCapabilities, ProviderInstanceId,
+    ProviderInteractionMode, RunId, RunStatus, RuntimeMode, ThreadId, ThreadRecords,
 };
 
 use crate::messages::{GoalCommand, is_native_maintenance_command, is_slash_command};
@@ -483,5 +483,28 @@ impl CapabilityCheck<'_> {
         }
         self.ensure_context_handoff(HandoffStrategy::FullThreadSummary)?;
         Ok(ForkExecution::PortableContext)
+    }
+}
+
+/// Which of the modes is above the limit (`exceededDispatchModeLimit`).
+#[must_use]
+pub fn exceeded_mode(
+    limit: (RuntimeMode, ProviderInteractionMode),
+    modes: (RuntimeMode, ProviderInteractionMode),
+) -> Option<&'static str> {
+    let rank = |mode| match mode {
+        RuntimeMode::ApprovalRequired => 0,
+        RuntimeMode::AutoAcceptEdits => 1,
+        RuntimeMode::Auto => 2,
+        RuntimeMode::FullAccess => 3,
+    };
+    if rank(modes.0) > rank(limit.0) {
+        Some("runtime")
+    } else if modes.1 == ProviderInteractionMode::Default
+        && limit.1 == ProviderInteractionMode::Plan
+    {
+        Some("interaction")
+    } else {
+        None
     }
 }

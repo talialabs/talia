@@ -1,0 +1,170 @@
+//! What the git panel's actions need of the refs (`runFeatureBranchStep`,
+//! `shareBranchBase` and `resolvePrBase` of `GitManager.ts`).
+
+use std::path::Path;
+use std::time::Duration;
+
+use crate::core::Exec;
+use crate::driver::GitDriver;
+use crate::error::{Error, Result};
+use crate::status::or_default;
+use crate::text::ascii_trim;
+use crate::worktrees::parse_remote_ref;
+
+impl GitDriver {
+    /// The commit `HEAD` names; `None` when it names none, or cannot be read.
+    pub async fn commit_of_head(&self, cwd: &Path) -> Result<Option<String>> {
+        let args = ["rev-parse", "--verify", "HEAD^{commit}"];
+        let exec = Exec::new("GitVcsDriver.resolveCommit", cwd, args);
+        match self.stdout(exec).await {
+            Ok(printed) => Ok(Some(ascii_trim(&printed).to_owned())),
+            Err(Error::Cancelled) => Err(Error::Cancelled),
+            Err(_) => Ok(None),
+        }
+    }
+
+    /// The branch `HEAD` points at, also one without a commit
+    /// (`readCurrentBranch`).
+    pub async fn head_ref_branch(&self, cwd: &Path) -> Result<Option<String>> {
+        let args = ["symbolic-ref", "--quiet", "HEAD"];
+        let exec = Exec::new("GitVcsDriver.readCurrentBranch", cwd, args)
+            .timeout(Duration::from_secs(5))
+            .allow_failure();
+        let ran = self.run_git(exec).await?;
+        let name = (ran.exit_code == 0)
+            .then(|| ascii_trim(&ran.stdout).strip_prefix("refs/heads/"))
+            .flatten();
+        Ok(name.map(str::to_owned))
+    }
+
+    /// `git branch <name> <start>`, without checking it out.
+    pub async fn branch_at(&self, cwd: &Path, name: &str, start: &str) -> Result<()> {
+        let args = ["branch", "--", name, start];
+        let exec = Exec::new("GitVcsDriver.createRef", cwd, args)
+            .timeout(Duration::from_secs(10))
+            .fallback("git branch create failed")
+            // `branch.autoSetupMerge=always` records an upstream.
+            .writes_shared_config();
+        let made = self.run_git(exec).await;
+        self.invalidate_refs(cwd).await;
+        made.map(drop)
+    }
+
+    /// Checks out a new branch in a repository without a commit.
+    pub async fn checkout_unborn(&self, cwd: &Path, name: &str) -> Result<()> {
+        let args = ["checkout", "-b", name, "--"];
+        let operation = "GitManager.runFeatureBranchStep.unbornCheckout";
+        let exec = Exec::new(operation, cwd, args).no_timeout();
+        let made = self.run_git(exec).await;
+        self.invalidate_refs(cwd).await;
+        made.map(drop)
+    }
+
+    /// Records the base of `branch` where `gh pr create` looks for it, when one
+    /// is known. A failure to do so is not the push's.
+    pub async fn share_branch_base_with_gh(&self, cwd: &Path, branch: &str) {
+        let Ok(Some(base)) = self.branch_base_record(cwd, branch).await else {
+            return;
+        };
+        let key = format!("branch.{branch}.gh-merge-base");
+        if let Err(error) = self.write_config(cwd, &key, &base).await {
+            tracing::warn!(%error, "could not record the branch base for gh");
+        }
+    }
+
+    /// The branch `name` stands for, local or on a remote
+    /// (`resolveBranchName`).
+    async fn branch_named(&self, cwd: &Path, name: &str) -> Result<Option<String>> {
+        let qualified = if !name.starts_with("refs/") && self.branch_exists(cwd, name).await? {
+            format!("refs/heads/{name}")
+        } else {
+            name.to_owned()
+        };
+        let args = [
+            "rev-parse",
+            "--symbolic-full-name",
+            "--verify",
+            "--end-of-options",
+            &qualified,
+        ];
+        let operation = "GitVcsDriver.resolveBranchName.resolveRef";
+        let exec = Exec::new(operation, cwd, args).stable().allow_failure();
+        let ran = self.run_git(exec).await?;
+        if ran.exit_code != 0 {
+            if name == "HEAD" || name == "@" || name.starts_with("refs/") {
+                return Ok(None);
+            }
+            let Some(remote) = or_default(self.primary_remote_of_any(cwd).await)? else {
+                return Ok(None);
+            };
+            let there = self.remote_branch_exists(cwd, &remote, name).await?;
+            return Ok(there.then(|| name.to_owned()));
+        }
+        let full = ascii_trim(&ran.stdout);
+        if let Some(local) = full.strip_prefix("refs/heads/") {
+            return Ok(Some(local.to_owned()));
+        }
+        let Some(tracking) = full.strip_prefix("refs/remotes/") else {
+            return Ok(None);
+        };
+        let remotes = self.remotes_longest_first(cwd).await?;
+        Ok(parse_remote_ref(tracking, &remotes).map(|found| found.branch))
+    }
+
+    /// The branch a change request of `branch` would be merged into, as far as
+    /// the repository itself tells. `remote` is where `branch` is pushed.
+    pub async fn change_request_base(
+        &self,
+        cwd: &Path,
+        branch: &str,
+        upstream_ref: Option<&str>,
+        remote: &str,
+    ) -> Result<String> {
+        let key = format!("branch.{branch}.t3-merge-base-ref");
+        if let Some(recorded) = self.read_config(cwd, &key).await?
+            && (recorded.starts_with("refs/heads/") || recorded.starts_with("refs/remotes/"))
+            && let Some(base) = self.branch_named(cwd, &recorded).await?
+        {
+            return Ok(base);
+        }
+        if let Some(configured) = self.branch_base_record(cwd, branch).await? {
+            let full = configured.starts_with("refs/");
+            let local = if full {
+                configured.clone()
+            } else {
+                format!("refs/heads/{configured}")
+            };
+            if let Some(base) = self.branch_named(cwd, &local).await? {
+                return Ok(base);
+            }
+            if configured.contains('/') && !full {
+                let tracking = format!("refs/remotes/{configured}");
+                if let Some(base) = self.branch_named(cwd, &tracking).await? {
+                    return Ok(base);
+                }
+            }
+            if let Some(base) = self.branch_named(cwd, &configured).await? {
+                return Ok(base);
+            }
+        }
+        if let Some(upstream) = upstream_ref {
+            let upstream = ascii_trim(upstream);
+            let upstream = upstream.strip_prefix("refs/remotes/").unwrap_or(upstream);
+            let name = parse_remote_ref(upstream, std::slice::from_ref(&remote.to_owned()))
+                .map(|found| found.branch)
+                .unwrap_or_else(|| {
+                    let after = upstream.split_once('/').map(|(_, after)| after);
+                    after.unwrap_or(upstream).to_owned()
+                });
+            if !name.is_empty() && name != branch {
+                return Ok(name);
+            }
+        }
+        if let Some(primary) = or_default(self.primary_remote_of_any(cwd).await)?
+            && let Some(default) = or_default(self.default_branch_of(cwd, &primary, None).await)?
+        {
+            return Ok(default);
+        }
+        Ok("main".to_owned())
+    }
+}

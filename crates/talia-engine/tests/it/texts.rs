@@ -5,7 +5,7 @@ use std::error::Error;
 use serde_json::Value;
 use talia_engine::text::{user_facing, wire};
 use talia_kernel::testing::id;
-use talia_kernel::{Cause, DispatchError, cause};
+use talia_kernel::{Cause, DispatchError, ReadError, cause};
 
 #[derive(Debug)]
 struct Because(String, Option<Cause>);
@@ -26,6 +26,10 @@ fn read_cause(json: &Value) -> Option<Cause> {
     match json {
         Value::Null => None,
         Value::String(text) => Some(cause(text.as_str())),
+        json if json["missing"].is_string() => {
+            let thread = json["missing"].as_str().expect("a thread");
+            Some(cause(ReadError::NotFound(id(thread))))
+        }
         json => {
             let message = json["message"].as_str().expect("a message").to_owned();
             Some(cause(Because(message, read_cause(&json["cause"]))))

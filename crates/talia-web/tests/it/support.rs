@@ -66,6 +66,11 @@ pub fn facts() -> HostFacts {
 
 impl Server {
     pub async fn start(static_dir: Option<PathBuf>) -> Self {
+        Self::start_with(static_dir, &[]).await
+    }
+
+    /// With `others` beside the web feature.
+    pub async fn start_with(static_dir: Option<PathBuf>, others: &[&dyn Feature]) -> Self {
         let home = tempfile::tempdir().expect("a temporary folder");
         let state_dir = home.path().join("userdata");
         let clock = ManualClock::at(NOW);
@@ -83,7 +88,9 @@ impl Server {
             clock: clock.clone(),
         };
         let web = WebFeature::with(Arc::new(SeededRandom::from_text("key")), facts());
-        let app = talia_app::assemble(&[&base, &web]).expect("the features fit");
+        let mut features: Vec<&dyn Feature> = vec![&base, &web];
+        features.extend(others);
+        let app = talia_app::assemble(&features).expect("the features fit");
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
         let address = listener.local_addr().expect("an address");
         let router =

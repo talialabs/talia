@@ -225,7 +225,7 @@ impl GitDriver {
         Ok(Some(ascii_trim(&value).to_owned()).filter(|v| !v.is_empty()))
     }
 
-    async fn write_config(&self, cwd: &Path, key: &str, value: &str) -> Result<()> {
+    pub(crate) async fn write_config(&self, cwd: &Path, key: &str, value: &str) -> Result<()> {
         self.retry_config_locked(|| {
             Exec::new("GitVcsDriver.writeConfigValue", cwd, ["config", key, value])
                 .stable()

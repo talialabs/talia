@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use serde::Deserialize;
-use talia_contracts::ProjectTrackedFolder;
+use talia_contracts::{ProjectScript, ProjectTrackedFolder};
 use talia_store::rusqlite::{self, Row};
 use talia_store::{FromRow, Json, Query, Store};
 
@@ -33,6 +33,7 @@ pub(crate) struct ProjectPlace {
     pub title: String,
     pub workspace_root: String,
     pub tracked_folders: Vec<String>,
+    pub scripts: Vec<ProjectScript>,
 }
 
 #[derive(Deserialize)]
@@ -43,6 +44,7 @@ struct TrackedFolder {
 impl FromRow for ProjectPlace {
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         let tracked: Option<Json<Vec<TrackedFolder>>> = row.get(2)?;
+        let scripts: Option<Json<_>> = row.get(4)?;
         Ok(Self {
             project_id: row.get(0)?,
             workspace_root: row.get(1)?,
@@ -50,6 +52,7 @@ impl FromRow for ProjectPlace {
             tracked_folders: tracked
                 .map(|Json(folders)| folders.into_iter().map(|folder| folder.path).collect())
                 .unwrap_or_default(),
+            scripts: scripts.map(|Json(scripts)| scripts).unwrap_or_default(),
         })
     }
 }
@@ -99,7 +102,7 @@ pub(crate) async fn projects(store: &Store) -> talia_store::Result<HashMap<Strin
     let projects: Vec<ProjectPlace> = store
         .read(|conn| {
             conn.all(
-                "SELECT project_id, workspace_root, tracked_folders_json, title \
+                "SELECT project_id, workspace_root, tracked_folders_json, title, scripts_json \
                  FROM projection_projects WHERE deleted_at IS NULL",
                 [],
             )
@@ -117,7 +120,7 @@ pub(crate) async fn project(store: &Store, id: &str) -> talia_store::Result<Opti
     store
         .read(move |conn| {
             conn.first(
-                "SELECT project_id, workspace_root, tracked_folders_json, title \
+                "SELECT project_id, workspace_root, tracked_folders_json, title, scripts_json \
                  FROM projection_projects WHERE deleted_at IS NULL AND project_id = ?1",
                 [id],
             )
@@ -134,7 +137,7 @@ pub(crate) async fn project_at(
     store
         .read(move |conn| {
             conn.first(
-                "SELECT project_id, workspace_root, tracked_folders_json, title \
+                "SELECT project_id, workspace_root, tracked_folders_json, title, scripts_json \
                  FROM projection_projects WHERE deleted_at IS NULL AND workspace_root = ?1 \
                  ORDER BY created_at ASC, project_id ASC LIMIT 1",
                 [root],

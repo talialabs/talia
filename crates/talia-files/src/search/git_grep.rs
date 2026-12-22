@@ -254,10 +254,13 @@ impl Index {
             args.extend(pass.pathspecs.iter().map(String::as_str));
         }
         let args: Vec<OsString> = args.into_iter().map(OsString::from).collect();
-        let invoke = Invoke::new("WorkspaceSearchIndex.gitGrep", self.cwd.as_ref(), args)
+        let mut invoke = Invoke::new("WorkspaceSearchIndex.gitGrep", self.cwd.as_ref(), args)
             .allow_failure()
             .timeout(TIMEOUT)
             .max_output(MAX_OUTPUT);
+        if let Some(locale) = self.git.utf8_locale() {
+            invoke = invoke.var("LC_ALL", locale);
+        }
         let _permit = RUNNING.acquire().await.ok()?;
         self.git.attempt(invoke).await
     }

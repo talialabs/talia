@@ -92,4 +92,7 @@ which refusals are not stored, and when the queue starts.
 - A failure to read storage during a decision is stored as a refusal, and the
   same id then gets it for ever. `plan.md` says such errors are not stored.
 - A refusal is `OrchestratorDispatchError` on the wire. The class
-  `…CommandRejectedError` is only for commands that may have claimed files.
+  `…CommandRejectedError` is only for commands that may have claimed files, and
+  for a refusal before the locks (`before_locks`).
+- A `Cause` is an `Arc` around the error, and is itself the source. To name a
+  cause on the wire it has to be unwrapped, or it is told as `Error`.

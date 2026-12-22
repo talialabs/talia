@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use serde_json::{Map, Value, json};
 use talia_app::{Need, ServerOptions, Want};
 use talia_contracts::{
-    OrchestrationV2ThreadLaunchInput as LaunchInput,
+    OrchestrationV2Actor as Actor, OrchestrationV2ThreadLaunchInput as LaunchInput,
     OrchestrationV2ThreadLaunchWorkspaceStrategy as WorkspaceStrategy,
 };
 use talia_git::{GitDriver, GitSettings};
@@ -438,6 +438,9 @@ impl Launcher {
                 thread_id: thread_id.clone(),
                 run_id,
                 strategy,
+                asked_by: server
+                    .filter(|server| server.created_by == Actor::Agent)
+                    .map(|_| thread_id.clone()),
                 project_check_started_at,
             };
             let scheduled = self
@@ -511,8 +514,36 @@ impl Launcher {
             preparation.strategy =
                 strategy::of_retry(preparation.strategy, accepted, &current.thread);
         }
+        preparation.asked_by = self.asking_agent(&current.thread, run).await?;
         self.schedule(preparation, sequence);
         Ok(())
+    }
+
+    /// The thread whose agent sent the message of a run, or `None` for a user's
+    /// (`askedByAgent`). It limits what of the project may run for it.
+    async fn asking_agent(
+        &self,
+        thread: &Thread,
+        run: &Run,
+    ) -> Result<Option<ThreadId>, Underlying> {
+        let filter = RecordFilter {
+            message_ids: Some(vec![run.user_message_id.clone()]),
+            ..RecordFilter::default()
+        };
+        let reads = self.0.services.reads.get();
+        let records = reads
+            .thread_records(&thread.id, &[RecordField::Messages], filter)
+            .await
+            .map_err(|error| projection_error(&thread.id, error))?;
+        let message = { records.messages.into_iter() }.find(|it| it.id == run.user_message_id);
+        let created_by = message
+            .as_ref()
+            .map_or(thread.created_by, |it| it.created_by);
+        if created_by != Actor::Agent {
+            return Ok(None);
+        }
+        let sender = message.and_then(|message| message.sender_thread_id.flatten());
+        Ok(Some(sender.unwrap_or_else(|| thread.id.clone())))
     }
 
     pub(crate) async fn receipt(

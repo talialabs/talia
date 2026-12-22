@@ -1,0 +1,1256 @@
+[
+ null,
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "threadId": "t1",
+   "projection": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "t1",
+     "projectId": "p",
+     "title": "t1",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-4-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": "first",
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "t1"
+     },
+     "forkedFrom": null,
+     "createdAt": "$TIME",
+     "updatedAt": "$TIME",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    "runs": [],
+    "attempts": [],
+    "nodes": [],
+    "subagents": [],
+    "providerSessions": [],
+    "providerThreads": [],
+    "providerTurns": [],
+    "runtimeRequests": [],
+    "messages": [],
+    "plans": [],
+    "turnItems": [],
+    "checkpointScopes": [],
+    "checkpoints": [],
+    "contextHandoffs": [],
+    "contextTransfers": [],
+    "visibleTurnItems": [],
+    "updatedAt": "$TIME"
+   },
+   "resumed": false
+  }
+ },
+ null,
+ {
+  "first": {
+   "threadId": "t1",
+   "phase": "running",
+   "startedAt": "$TIME",
+   "endedAt": null,
+   "branch": "first",
+   "baseRef": "main",
+   "worktreePath": null,
+   "setupScript": null,
+   "stages": [
+    {
+     "id": "fetch",
+     "status": "skipped",
+     "startedAt": "$TIME",
+     "endedAt": "$TIME",
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "checkout",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "submodules",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "setup-script",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "agent",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    }
+   ],
+   "error": null,
+   "sequence": 1,
+   "attemptId": "$UUID"
+  },
+  "state": {
+   "threadId": "t1",
+   "phase": "failed",
+   "startedAt": "$TIME",
+   "endedAt": "$TIME",
+   "branch": "first",
+   "baseRef": "main",
+   "worktreePath": null,
+   "setupScript": null,
+   "stages": [
+    {
+     "id": "fetch",
+     "status": "skipped",
+     "startedAt": "$TIME",
+     "endedAt": "$TIME",
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "checkout",
+     "status": "failed",
+     "startedAt": "$TIME",
+     "endedAt": "$TIME",
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "submodules",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "setup-script",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "agent",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    }
+   ],
+   "error": "Workspace preparation failed during provision worktree: Git command failed in GitVcsDriver.createWorktree ($ROOT/repo): git worktree add failed",
+   "sequence": 3,
+   "attemptId": "$UUID"
+  }
+ },
+ [
+  {
+   "command": "one:",
+   "type": "thread.created",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "t1",
+    "projectId": "p",
+    "title": "t1",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": "first",
+    "worktreePath": null,
+    "pullRequests": [],
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "t1"
+    },
+    "forkedFrom": null,
+    "createdAt": "$TIME",
+    "updatedAt": "$TIME",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "snoozedUntil": null,
+    "snoozedAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  }
+ ],
+ "worktree $ROOT/repo\nbranch refs/heads/main\n\nmain \nother \n",
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "OrchestrationV2DispatchCommandError",
+     "commandId": "next",
+     "commandType": "message.dispatch",
+     "message": "This thread's worktree could not be created, so it will not run in the project's own checkout. Launch a new thread to try again. Workspace preparation failed during provision worktree: Git command failed in GitVcsDriver.createWorktree ($ROOT/repo): git worktree add failed",
+     "detail": "This thread's worktree could not be created, so it will not run in the project's own checkout. Launch a new thread to try again. Workspace preparation failed during provision worktree: Git command failed in GitVcsDriver.createWorktree ($ROOT/repo): git worktree add failed",
+     "cause": {
+      "name": "OrchestratorCommandRejectedError",
+      "message": "Orchestration command message.dispatch (next) was rejected before commit.",
+      "cause": "This thread's worktree could not be created, so it will not run in the project's own checkout. Launch a new thread to try again. Workspace preparation failed during provision worktree: Git command failed in GitVcsDriver.createWorktree ($ROOT/repo): git worktree add failed"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "threadId": "t2",
+   "projection": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "t2",
+     "projectId": "p",
+     "title": "t2",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-4-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": "second",
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:4W9VZwXGJW-iieg9-U1aW4",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "t2"
+     },
+     "forkedFrom": null,
+     "createdAt": "$TIME",
+     "updatedAt": "$TIME",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": "$TIME",
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:thread:t2:ordinal:1",
+      "threadId": "t2",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-4-5"
+      },
+      "providerThreadId": "provider-thread:4W9VZwXGJW-iieg9-U1aW4",
+      "userMessageId": "message-two",
+      "rootNodeId": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+      "activeAttemptId": "run-attempt:BzX_fbcjZAGn51AFQ8NrkG:1",
+      "status": "preparing",
+      "queuePosition": null,
+      "requestedAt": "$TIME",
+      "startedAt": null,
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null,
+      "workspacePreparation": {
+       "type": "worktree",
+       "baseRef": "main",
+       "branch": "second"
+      }
+     }
+    ],
+    "attempts": [
+     {
+      "id": "run-attempt:BzX_fbcjZAGn51AFQ8NrkG:1",
+      "runId": "run:thread:t2:ordinal:1",
+      "attemptOrdinal": 1,
+      "rootNodeId": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+      "providerInstanceId": "claudeAgent",
+      "providerThreadId": "provider-thread:4W9VZwXGJW-iieg9-U1aW4",
+      "providerTurnId": null,
+      "reason": "initial",
+      "status": "pending",
+      "startedAt": null,
+      "completedAt": null
+     }
+    ],
+    "nodes": [
+     {
+      "id": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+      "threadId": "t2",
+      "runId": "run:thread:t2:ordinal:1",
+      "parentNodeId": null,
+      "rootNodeId": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+      "kind": "root_turn",
+      "status": "pending",
+      "countsForRun": true,
+      "providerThreadId": "provider-thread:4W9VZwXGJW-iieg9-U1aW4",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "runtimeRequestId": null,
+      "checkpointScopeId": null,
+      "startedAt": null,
+      "completedAt": null
+     }
+    ],
+    "subagents": [],
+    "providerSessions": [],
+    "providerThreads": [
+     {
+      "id": "provider-thread:4W9VZwXGJW-iieg9-U1aW4",
+      "driver": "claudeAgent",
+      "providerInstanceId": "claudeAgent",
+      "providerSessionId": "provider-session:provider-instance:claudeAgent:thread:t2:$UUID",
+      "appThreadId": "t2",
+      "ownerNodeId": null,
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "not_loaded",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "contextUsage": null,
+      "nativeMetadata": null,
+      "goal": null,
+      "createdAt": "$TIME",
+      "updatedAt": "$TIME"
+     }
+    ],
+    "providerTurns": [],
+    "runtimeRequests": [],
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "message-two",
+      "threadId": "t2",
+      "runId": "run:thread:t2:ordinal:1",
+      "nodeId": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+      "role": "user",
+      "text": "Hello",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "$TIME",
+      "updatedAt": "$TIME"
+     }
+    ],
+    "plans": [],
+    "turnItems": [
+     {
+      "id": "turn-item:message:message-two",
+      "threadId": "t2",
+      "runId": "run:thread:t2:ordinal:1",
+      "nodeId": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+      "providerThreadId": "provider-thread:4W9VZwXGJW-iieg9-U1aW4",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000001,
+      "status": "completed",
+      "title": null,
+      "startedAt": "$TIME",
+      "completedAt": "$TIME",
+      "updatedAt": "$TIME",
+      "createdBy": "user",
+      "creationSource": "web",
+      "type": "user_message",
+      "messageId": "message-two",
+      "inputIntent": "turn_start",
+      "text": "Hello",
+      "attachments": []
+     },
+     {
+      "id": "turn-item:provider:claudeAgent:native-item:workspace-preparation%3Arun%3Athread%3At2%3Aordinal%3A1",
+      "threadId": "t2",
+      "runId": "run:thread:t2:ordinal:1",
+      "nodeId": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+      "providerThreadId": "provider-thread:4W9VZwXGJW-iieg9-U1aW4",
+      "providerTurnId": null,
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000002,
+      "status": "running",
+      "title": "Preparing workspace",
+      "startedAt": "$TIME",
+      "completedAt": null,
+      "updatedAt": "$TIME",
+      "type": "command_execution",
+      "input": "Preparing workspace"
+     }
+    ],
+    "checkpointScopes": [],
+    "checkpoints": [],
+    "contextHandoffs": [],
+    "contextTransfers": [],
+    "visibleTurnItems": [
+     {
+      "position": 0,
+      "visibility": "local",
+      "sourceThreadId": "t2",
+      "sourceItemId": "turn-item:message:message-two",
+      "item": {
+       "id": "turn-item:message:message-two",
+       "threadId": "t2",
+       "runId": "run:thread:t2:ordinal:1",
+       "nodeId": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+       "providerThreadId": "provider-thread:4W9VZwXGJW-iieg9-U1aW4",
+       "providerTurnId": null,
+       "nativeItemRef": null,
+       "parentItemId": null,
+       "ordinal": 1000001,
+       "status": "completed",
+       "title": null,
+       "startedAt": "$TIME",
+       "completedAt": "$TIME",
+       "updatedAt": "$TIME",
+       "createdBy": "user",
+       "creationSource": "web",
+       "type": "user_message",
+       "messageId": "message-two",
+       "inputIntent": "turn_start",
+       "text": "Hello",
+       "attachments": []
+      }
+     },
+     {
+      "position": 1,
+      "visibility": "local",
+      "sourceThreadId": "t2",
+      "sourceItemId": "turn-item:provider:claudeAgent:native-item:workspace-preparation%3Arun%3Athread%3At2%3Aordinal%3A1",
+      "item": {
+       "id": "turn-item:provider:claudeAgent:native-item:workspace-preparation%3Arun%3Athread%3At2%3Aordinal%3A1",
+       "threadId": "t2",
+       "runId": "run:thread:t2:ordinal:1",
+       "nodeId": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+       "providerThreadId": "provider-thread:4W9VZwXGJW-iieg9-U1aW4",
+       "providerTurnId": null,
+       "nativeItemRef": null,
+       "parentItemId": null,
+       "ordinal": 1000002,
+       "status": "running",
+       "title": "Preparing workspace",
+       "startedAt": "$TIME",
+       "completedAt": null,
+       "updatedAt": "$TIME",
+       "type": "command_execution",
+       "input": "Preparing workspace"
+      }
+     }
+    ],
+    "updatedAt": "$TIME"
+   },
+   "resumed": false,
+   "sequence": 11
+  }
+ },
+ null,
+ {
+  "first": {
+   "threadId": "t2",
+   "phase": "running",
+   "startedAt": "$TIME",
+   "endedAt": null,
+   "branch": "second",
+   "baseRef": "main",
+   "worktreePath": null,
+   "setupScript": null,
+   "stages": [
+    {
+     "id": "fetch",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "checkout",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "submodules",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "setup-script",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "agent",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    }
+   ],
+   "error": null,
+   "sequence": 0,
+   "attemptId": "$UUID"
+  },
+  "state": {
+   "threadId": "t2",
+   "phase": "failed",
+   "startedAt": "$TIME",
+   "endedAt": "$TIME",
+   "branch": "second",
+   "baseRef": "main",
+   "worktreePath": null,
+   "setupScript": null,
+   "stages": [
+    {
+     "id": "fetch",
+     "status": "skipped",
+     "startedAt": "$TIME",
+     "endedAt": "$TIME",
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "checkout",
+     "status": "failed",
+     "startedAt": "$TIME",
+     "endedAt": "$TIME",
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "submodules",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "setup-script",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "agent",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    }
+   ],
+   "error": "Workspace preparation failed during provision worktree: Git command failed in GitVcsDriver.createWorktree ($ROOT/repo): git worktree add failed",
+   "sequence": 3,
+   "attemptId": "$UUID"
+  }
+ },
+ [
+  {
+   "command": "two:",
+   "type": "thread.created",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "t2",
+    "projectId": "p",
+    "title": "t2",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": "second",
+    "worktreePath": null,
+    "pullRequests": [],
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "t2"
+    },
+    "forkedFrom": null,
+    "createdAt": "$TIME",
+    "updatedAt": "$TIME",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "snoozedUntil": null,
+    "snoozedAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "command": "two:",
+   "type": "thread.metadata-updated",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "t2",
+    "projectId": "p",
+    "title": "t2",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": "second",
+    "worktreePath": null,
+    "pullRequests": [],
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "t2"
+    },
+    "forkedFrom": null,
+    "createdAt": "$TIME",
+    "updatedAt": "$TIME",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "snoozedUntil": null,
+    "snoozedAt": null,
+    "lastVisitedAt": "$TIME",
+    "deletedAt": null
+   }
+  },
+  {
+   "command": "two:",
+   "type": "provider-thread.updated",
+   "payload": {
+    "id": "provider-thread:4W9VZwXGJW-iieg9-U1aW4",
+    "driver": "claudeAgent",
+    "providerInstanceId": "claudeAgent",
+    "providerSessionId": "provider-session:provider-instance:claudeAgent:thread:t2:$UUID",
+    "appThreadId": "t2",
+    "ownerNodeId": null,
+    "nativeThreadRef": null,
+    "nativeConversationHeadRef": null,
+    "status": "not_loaded",
+    "firstRunOrdinal": 1,
+    "lastRunOrdinal": 1,
+    "handoffIds": [],
+    "forkedFrom": null,
+    "createdAt": "$TIME",
+    "updatedAt": "$TIME"
+   }
+  },
+  {
+   "command": "two:",
+   "type": "run.created",
+   "payload": {
+    "id": "run:thread:t2:ordinal:1",
+    "threadId": "t2",
+    "ordinal": 1,
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "providerThreadId": "provider-thread:4W9VZwXGJW-iieg9-U1aW4",
+    "userMessageId": "message-two",
+    "rootNodeId": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+    "activeAttemptId": "run-attempt:BzX_fbcjZAGn51AFQ8NrkG:1",
+    "status": "preparing",
+    "queuePosition": null,
+    "requestedAt": "$TIME",
+    "startedAt": null,
+    "completedAt": null,
+    "checkpointId": null,
+    "contextHandoffId": null,
+    "workspacePreparation": {
+     "type": "worktree",
+     "baseRef": "main",
+     "branch": "second"
+    }
+   }
+  },
+  {
+   "command": "two:",
+   "type": "run-attempt.created",
+   "payload": {
+    "id": "run-attempt:BzX_fbcjZAGn51AFQ8NrkG:1",
+    "runId": "run:thread:t2:ordinal:1",
+    "attemptOrdinal": 1,
+    "rootNodeId": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+    "providerInstanceId": "claudeAgent",
+    "providerThreadId": "provider-thread:4W9VZwXGJW-iieg9-U1aW4",
+    "providerTurnId": null,
+    "reason": "initial",
+    "status": "pending",
+    "startedAt": null,
+    "completedAt": null
+   }
+  },
+  {
+   "command": "two:",
+   "type": "node.updated",
+   "payload": {
+    "id": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+    "threadId": "t2",
+    "runId": "run:thread:t2:ordinal:1",
+    "parentNodeId": null,
+    "rootNodeId": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+    "kind": "root_turn",
+    "status": "pending",
+    "countsForRun": true,
+    "providerThreadId": "provider-thread:4W9VZwXGJW-iieg9-U1aW4",
+    "providerTurnId": null,
+    "nativeItemRef": null,
+    "runtimeRequestId": null,
+    "checkpointScopeId": null,
+    "startedAt": null,
+    "completedAt": null
+   }
+  },
+  {
+   "command": "two:",
+   "type": "message.updated",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "message-two",
+    "threadId": "t2",
+    "runId": "run:thread:t2:ordinal:1",
+    "nodeId": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+    "role": "user",
+    "text": "Hello",
+    "attachments": [],
+    "streaming": false,
+    "createdAt": "$TIME",
+    "updatedAt": "$TIME"
+   }
+  },
+  {
+   "command": "two:",
+   "type": "turn-item.updated",
+   "payload": {
+    "id": "turn-item:message:message-two",
+    "threadId": "t2",
+    "runId": "run:thread:t2:ordinal:1",
+    "nodeId": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+    "providerThreadId": "provider-thread:4W9VZwXGJW-iieg9-U1aW4",
+    "providerTurnId": null,
+    "nativeItemRef": null,
+    "parentItemId": null,
+    "ordinal": 1000001,
+    "status": "completed",
+    "title": null,
+    "startedAt": "$TIME",
+    "completedAt": "$TIME",
+    "updatedAt": "$TIME",
+    "createdBy": "user",
+    "creationSource": "web",
+    "type": "user_message",
+    "messageId": "message-two",
+    "inputIntent": "turn_start",
+    "text": "Hello",
+    "attachments": []
+   }
+  },
+  {
+   "command": "two:",
+   "type": "turn-item.updated",
+   "payload": {
+    "id": "turn-item:provider:claudeAgent:native-item:workspace-preparation%3Arun%3Athread%3At2%3Aordinal%3A1",
+    "threadId": "t2",
+    "runId": "run:thread:t2:ordinal:1",
+    "nodeId": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+    "providerThreadId": "provider-thread:4W9VZwXGJW-iieg9-U1aW4",
+    "providerTurnId": null,
+    "nativeItemRef": null,
+    "parentItemId": null,
+    "ordinal": 1000002,
+    "status": "running",
+    "title": "Preparing workspace",
+    "startedAt": "$TIME",
+    "completedAt": null,
+    "updatedAt": "$TIME",
+    "type": "command_execution",
+    "input": "Preparing workspace"
+   }
+  },
+  {
+   "command": "two::progress:worktree",
+   "type": "turn-item.updated",
+   "payload": {
+    "id": "turn-item:provider:claudeAgent:native-item:workspace-preparation%3Arun%3Athread%3At2%3Aordinal%3A1",
+    "threadId": "t2",
+    "runId": "run:thread:t2:ordinal:1",
+    "nodeId": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+    "providerThreadId": "provider-thread:4W9VZwXGJW-iieg9-U1aW4",
+    "providerTurnId": null,
+    "nativeItemRef": null,
+    "parentItemId": null,
+    "ordinal": 1000002,
+    "status": "running",
+    "title": "Preparing worktree",
+    "startedAt": "$TIME",
+    "completedAt": null,
+    "updatedAt": "$TIME",
+    "type": "command_execution",
+    "input": "Preparing workspace"
+   }
+  },
+  {
+   "command": "two::fail",
+   "type": "run-attempt.updated",
+   "payload": {
+    "id": "run-attempt:BzX_fbcjZAGn51AFQ8NrkG:1",
+    "runId": "run:thread:t2:ordinal:1",
+    "attemptOrdinal": 1,
+    "rootNodeId": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+    "providerInstanceId": "claudeAgent",
+    "providerThreadId": "provider-thread:4W9VZwXGJW-iieg9-U1aW4",
+    "providerTurnId": null,
+    "reason": "initial",
+    "status": "failed",
+    "startedAt": null,
+    "completedAt": "$TIME"
+   }
+  },
+  {
+   "command": "two::fail",
+   "type": "node.updated",
+   "payload": {
+    "id": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+    "threadId": "t2",
+    "runId": "run:thread:t2:ordinal:1",
+    "parentNodeId": null,
+    "rootNodeId": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+    "kind": "root_turn",
+    "status": "failed",
+    "countsForRun": true,
+    "providerThreadId": "provider-thread:4W9VZwXGJW-iieg9-U1aW4",
+    "providerTurnId": null,
+    "nativeItemRef": null,
+    "runtimeRequestId": null,
+    "checkpointScopeId": null,
+    "startedAt": null,
+    "completedAt": "$TIME"
+   }
+  },
+  {
+   "command": "two::fail",
+   "type": "turn-item.updated",
+   "payload": {
+    "id": "turn-item:provider:claudeAgent:native-item:workspace-preparation%3Arun%3Athread%3At2%3Aordinal%3A1",
+    "threadId": "t2",
+    "runId": "run:thread:t2:ordinal:1",
+    "nodeId": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+    "providerThreadId": "provider-thread:4W9VZwXGJW-iieg9-U1aW4",
+    "providerTurnId": null,
+    "nativeItemRef": null,
+    "parentItemId": null,
+    "ordinal": 1000002,
+    "status": "failed",
+    "title": "Workspace preparation failed",
+    "startedAt": "$TIME",
+    "completedAt": "$TIME",
+    "updatedAt": "$TIME",
+    "type": "command_execution",
+    "input": "Preparing workspace",
+    "output": "Workspace preparation failed during provision worktree: Git command failed in GitVcsDriver.createWorktree ($ROOT/repo): git worktree add failed",
+    "exitCode": 1
+   }
+  },
+  {
+   "command": "two::fail",
+   "type": "turn-item.updated",
+   "payload": {
+    "id": "turn-item:provider:claudeAgent:native-item:workspace-preparation-failure%3Arun%3Athread%3At2%3Aordinal%3A1",
+    "threadId": "t2",
+    "runId": "run:thread:t2:ordinal:1",
+    "nodeId": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+    "providerThreadId": "provider-thread:4W9VZwXGJW-iieg9-U1aW4",
+    "providerTurnId": null,
+    "nativeItemRef": null,
+    "parentItemId": null,
+    "ordinal": 1000003,
+    "status": "failed",
+    "title": "Workspace preparation failed",
+    "startedAt": "$TIME",
+    "completedAt": "$TIME",
+    "updatedAt": "$TIME",
+    "type": "error",
+    "failure": {
+     "class": "validation_error",
+     "message": "Workspace preparation failed during provision worktree: Git command failed in GitVcsDriver.createWorktree ($ROOT/repo): git worktree add failed",
+     "code": "workspace_preparation_failed",
+     "retryable": false
+    }
+   }
+  },
+  {
+   "command": "two::fail",
+   "type": "run.updated",
+   "payload": {
+    "id": "run:thread:t2:ordinal:1",
+    "threadId": "t2",
+    "ordinal": 1,
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "providerThreadId": "provider-thread:4W9VZwXGJW-iieg9-U1aW4",
+    "userMessageId": "message-two",
+    "rootNodeId": "node:run:BzX_fbcjZAGn51AFQ8NrkG",
+    "activeAttemptId": "run-attempt:BzX_fbcjZAGn51AFQ8NrkG:1",
+    "status": "failed",
+    "queuePosition": null,
+    "requestedAt": "$TIME",
+    "startedAt": null,
+    "completedAt": "$TIME",
+    "checkpointId": null,
+    "contextHandoffId": null,
+    "workspacePreparation": {
+     "type": "worktree",
+     "baseRef": "main",
+     "branch": "second"
+    }
+   }
+  }
+ ],
+ "worktree $ROOT/repo\nbranch refs/heads/main\n\nmain \nother \n",
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "threadId": "t1",
+   "projection": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "t1",
+     "projectId": "p",
+     "title": "t1",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-4-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": "first",
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "t1"
+     },
+     "forkedFrom": null,
+     "createdAt": "$TIME",
+     "updatedAt": "$TIME",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    "runs": [],
+    "attempts": [],
+    "nodes": [],
+    "subagents": [],
+    "providerSessions": [],
+    "providerThreads": [],
+    "providerTurns": [],
+    "runtimeRequests": [],
+    "messages": [],
+    "plans": [],
+    "turnItems": [],
+    "checkpointScopes": [],
+    "checkpoints": [],
+    "contextHandoffs": [],
+    "contextTransfers": [],
+    "visibleTurnItems": [],
+    "updatedAt": "$TIME"
+   },
+   "resumed": true
+  }
+ },
+ null,
+ null,
+ {
+  "first": {
+   "threadId": "t1",
+   "phase": "running",
+   "startedAt": "$TIME",
+   "endedAt": null,
+   "branch": "first",
+   "baseRef": "main",
+   "worktreePath": null,
+   "setupScript": null,
+   "stages": [
+    {
+     "id": "fetch",
+     "status": "skipped",
+     "startedAt": "$TIME",
+     "endedAt": "$TIME",
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "checkout",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "submodules",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "setup-script",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "agent",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    }
+   ],
+   "error": null,
+   "sequence": 5,
+   "attemptId": "$UUID"
+  },
+  "state": {
+   "threadId": "t1",
+   "phase": "done",
+   "startedAt": "$TIME",
+   "endedAt": "$TIME",
+   "branch": "first",
+   "baseRef": "main",
+   "worktreePath": "$BASE/worktrees/repo/first-$HASH",
+   "setupScript": null,
+   "stages": [
+    {
+     "id": "fetch",
+     "status": "skipped",
+     "startedAt": "$TIME",
+     "endedAt": "$TIME",
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "checkout",
+     "status": "done",
+     "startedAt": "$TIME",
+     "endedAt": "$TIME",
+     "percent": 100,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "submodules",
+     "status": "skipped",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": "none",
+     "tail": []
+    },
+    {
+     "id": "setup-script",
+     "status": "skipped",
+     "startedAt": "$TIME",
+     "endedAt": "$TIME",
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "agent",
+     "status": "done",
+     "startedAt": "$TIME",
+     "endedAt": "$TIME",
+     "percent": null,
+     "detail": null,
+     "tail": []
+    }
+   ],
+   "error": null,
+   "sequence": 17,
+   "attemptId": "$UUID"
+  }
+ },
+ [
+  {
+   "command": "one:",
+   "type": "thread.created",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "t1",
+    "projectId": "p",
+    "title": "t1",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": "first",
+    "worktreePath": null,
+    "pullRequests": [],
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "t1"
+    },
+    "forkedFrom": null,
+    "createdAt": "$TIME",
+    "updatedAt": "$TIME",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "snoozedUntil": null,
+    "snoozedAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "command": "one::resume:$UUID:workspace",
+   "type": "thread.metadata-updated",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "t1",
+    "projectId": "p",
+    "title": "t1",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": "first",
+    "worktreePath": "$BASE/worktrees/repo/first-$HASH",
+    "pullRequests": [],
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "t1"
+    },
+    "forkedFrom": null,
+    "createdAt": "$TIME",
+    "updatedAt": "$TIME",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "snoozedUntil": null,
+    "snoozedAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  }
+ ],
+ "worktree $ROOT/repo\nbranch refs/heads/main\n\nworktree $BASE/worktrees/repo/first-$HASH\nbranch refs/heads/first\n\nfirst \nmain \nother \n"
+]

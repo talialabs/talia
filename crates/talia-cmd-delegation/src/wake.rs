@@ -302,16 +302,43 @@ pub(crate) async fn accept(
     let found = { cx.records(thread_id, &[RecordField::Messages], filter) }.await?;
     let now = cx.now();
     let accepted = match found.messages.first() {
-        Some(message) if value(&message.delegated_completion).is_some() => {
-            // A wake whose run ended before the agent read it stays undelivered.
-            !ended_unread(cx, message).await?
-                && accept_wake(cx, &found.thread, message, now).await?
+        // A wake whose run ended before the agent read it stays undelivered.
+        Some(message) if is_wake(message) && !ended_unread(cx, message).await? => {
+            accept_wake(cx, &found.thread, message, now).await?
         }
-        _ => false,
+        _ => None,
     };
-    if !accepted {
-        let scope = Scope::new(thread_id, now);
-        cx.emit(scope.draft(EventBody::ThreadMetadataUpdated(Box::new(found.thread))));
+    match accepted {
+        Some(run_id) => cx.plan.delegated_completion_only_run = Some(run_id),
+        None => {
+            let scope = Scope::new(thread_id, now);
+            cx.emit(scope.draft(EventBody::ThreadMetadataUpdated(Box::new(found.thread))));
+        }
+    }
+    Ok(())
+}
+
+fn is_wake(message: &Message) -> bool {
+    value(&message.delegated_completion).is_some()
+}
+
+/// The turn this message started goes on with another input. If the message was a
+/// wake, the agent has it (`Orchestrator.ts:8409`).
+pub(crate) async fn landed(
+    cx: &mut Decide<'_>,
+    command: &Command,
+    message_id: &MessageId,
+) -> Result<(), DispatchError> {
+    let filter = RecordFilter {
+        message_ids: Some(vec![message_id.clone()]),
+        message_roles: Some(vec!["user"]),
+        ..Default::default()
+    };
+    let read = cx.records(command.thread_id(), &[RecordField::Messages], filter);
+    let found = read.await?;
+    let now = cx.now();
+    if let Some(message) = found.messages.first().filter(|message| is_wake(message)) {
+        accept_wake(cx, &found.thread, message, now).await?;
     }
     Ok(())
 }
@@ -332,20 +359,20 @@ async fn ended_unread(cx: &Decide<'_>, message: &Message) -> Result<bool, Dispat
     Ok(items.turn_items.iter().any(|item| *item.id() == own))
 }
 
-/// `acceptDelegatedCompletionDelivery`. False when this wake is not the one that
-/// is out.
+/// `acceptDelegatedCompletionDelivery`: the run whose tasks the wake named. `None`
+/// when this wake is not the one that is out.
 async fn accept_wake(
     cx: &mut Decide<'_>,
     thread: &Thread,
     message: &Message,
     now: Timestamp,
-) -> Result<bool, DispatchError> {
+) -> Result<Option<RunId>, DispatchError> {
     let Some(ownership) = value(&message.delegated_completion) else {
-        return Ok(false);
+        return Ok(None);
     };
     let parent_run = run(cx, &thread.id, Some(&ownership.parent_run_id)).await?;
     let Some(parent_run) = parent_run.filter(is_open) else {
-        return Ok(false);
+        return Ok(None);
     };
     let owed = cohort(&parent_run).cloned();
     let Some((owed, delivery)) = owed.and_then(|owed| {
@@ -354,7 +381,7 @@ async fn accept_wake(
             delivery.message_id == message.id && delivery.generation == ownership.generation;
         is_out.then_some((owed, delivery))
     }) else {
-        return Ok(false);
+        return Ok(None);
     };
     let filter = RecordFilter {
         subagent_run_ids: Some(vec![parent_run.id.clone()]),
@@ -409,7 +436,7 @@ async fn accept_wake(
         })),
         ..parent_run
     };
-    cx.plan.delegated_completion_only_run = Some(run.id.clone());
+    let run_id = run.id.clone();
     cx.emit(scope.draft(EventBody::RunUpdated(Box::new(run))));
-    Ok(true)
+    Ok(Some(run_id))
 }

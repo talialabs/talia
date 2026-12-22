@@ -25,6 +25,7 @@ use crate::server::{Home, PATIENCE, SECRET, Server, command};
 mod accounts;
 mod delegated;
 mod installed;
+mod search;
 mod worktree;
 
 /// Shorter than the client's patience, to say what is stored instead.
@@ -40,7 +41,7 @@ const THREAD: &str = "thread-first-turn";
 const PROJECT: &str = "project-first-turn";
 
 /// The settings that make the server run the scripted `claude`.
-fn use_fake_claude(home: &Home) {
+pub fn use_fake_claude(home: &Home) {
     use_claude(home, Path::new(env!("CARGO_BIN_EXE_fake-claude")));
 }
 

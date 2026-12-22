@@ -23,7 +23,7 @@ use tokio::sync::watch;
 
 pub(crate) use contents::ContentResult;
 pub(crate) use grep_query::ContentQuery;
-pub(crate) use index::{Index, IndexError, blocking};
+pub(crate) use index::{Index, IndexError, blocking, is_icon_path};
 pub(crate) use results::{Entry, Kind, Listing};
 
 use crate::git::Git;
