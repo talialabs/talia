@@ -21,15 +21,32 @@ pub(crate) fn projects_only(sequence: i64, projects: Vec<Value>) -> Map<String, 
     body
 }
 
+fn is_thread_list(key: &str) -> bool {
+    matches!(key, "threads" | "archivedThreads")
+}
+
 /// `snapshot` with the projects of `roots` only, and no threads.
-pub(crate) fn frame(mut snapshot: Map<String, Value>, roots: &[String]) -> Map<String, Value> {
-    if let Some(Value::Array(projects)) = snapshot.get_mut("projects") {
-        projects.retain(|project| roots.iter().any(|wanted| wanted == root(project)));
-    }
+pub(crate) fn frame(snapshot: &Map<String, Value>, roots: &[String]) -> Map<String, Value> {
+    let of_roots = |project: &&Value| roots.iter().any(|wanted| wanted == root(project));
+    let mut framed: Map<String, Value> = snapshot
+        .iter()
+        .map(|(key, value)| {
+            let value = match value {
+                _ if is_thread_list(key) => Value::Array(Vec::new()),
+                Value::Array(projects) if key == "projects" => {
+                    projects.iter().filter(of_roots).cloned().collect()
+                }
+                value => value.clone(),
+            };
+            (key.clone(), value)
+        })
+        .collect();
     for threads in ["threads", "archivedThreads"] {
-        snapshot.insert(threads.to_owned(), Value::Array(Vec::new()));
+        framed
+            .entry(threads)
+            .or_insert_with(|| Value::Array(Vec::new()));
     }
-    snapshot
+    framed
 }
 
 /// Of the roots looked up, those a snapshot does not settle: a client keeps a
