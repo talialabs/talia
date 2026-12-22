@@ -13,7 +13,13 @@ update (`server.updateProvider`), for Claude, Codex and OpenCode.
   `pnpm`, `bun`, `brew`, Claude's release channel), kept for an hour.
 - `run.rs`: one update at a time for an installation, not while one of its
   agents works, with upstream's messages in the snapshot's `updateState`. The
-  installer goes on when the client leaves.
+  installer goes on when the client leaves. From the check for running work to
+  the end no session of the installation's instances opens, and their idle
+  agents are ended first (`talia-sessions/src/holds.rs`).
+- `machine_lock.rs`: upstream's lock under `$TMPDIR/t3code-provider-updates`,
+  so that talia and T3 Code never replace one installation at once.
+- An OpenCode 2 release is neither offered nor installed: talia cannot run it,
+  and it converts the shared database for good.
 - `talia-providers` asks for the advisory after each check, without holding the
   check up, and serves the call. `talia-sessions` says whether an instance is at
   work (`Sessions::at_work`).
@@ -27,12 +33,16 @@ update (`server.updateProvider`), for Claude, Codex and OpenCode.
 - Installing a chosen version (`targetVersion`): talia has no list of
   compatible versions. `canInstallVersion` is false.
 - Automatic updates (`autoUpdateProviders`).
-- New sessions are not held back while an installer runs, and a second talia or
-  T3 Code server's agents on the same CLI are not seen.
+- Another server's agents on the same CLI are not seen; only its updates are,
+  through the lock.
 - `brew update` is not run before asking Homebrew for its newest release.
 
 ## What surprised us
 
+- `codex update` follows OpenAI's release channel, which lags npm: asking npm
+  offers the same update again and again.
+- A probe that times out must take its process group with it: a package
+  manager's children keep its output open.
 - npm refuses to run a package's install scripts unless named, so upstream's
   command has `--allow-scripts`; pnpm learned `--allow-build` in 10.4 and needs
   an exact version to take a young release.

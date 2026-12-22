@@ -4,6 +4,7 @@
 
 mod install;
 mod latest;
+mod machine_lock;
 mod run;
 pub mod semver;
 
@@ -38,6 +39,16 @@ fn update_to(install: &Install, latest: Option<&str>) -> Update {
     update
 }
 
+/// Whether talia can run that release of `package`: not OpenCode 2
+/// (`talia-opencode`), whose first start converts the shared database for good.
+fn runs(package: &str, version: &str) -> bool {
+    let major = version
+        .split('.')
+        .next()
+        .and_then(|major| major.parse::<u64>().ok());
+    !matches!(package, "opencode-ai" | "@opencode/cli") || major.is_some_and(|major| major < 2)
+}
+
 /// A snapshot's `versionAdvisory`.
 #[must_use]
 pub fn advisory(
@@ -46,6 +57,13 @@ pub fn advisory(
     latest: Option<&str>,
     checked_at: &str,
 ) -> Value {
+    // A release talia cannot run is not offered, neither to be clicked nor to
+    // be copied.
+    let unusable = install
+        .zip(latest)
+        .is_some_and(|(install, latest)| !runs(install.package, latest));
+    let latest = latest.filter(|_| !unusable);
+    let install = install.filter(|_| !unusable);
     let behind = current
         .zip(latest)
         .map(|(current, latest)| semver::compare(current, latest).is_lt());

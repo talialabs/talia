@@ -1,21 +1,41 @@
-//! The one-click update of a made-up npm installation: a scripted `npm` stands
-//! in for the registry and the installer.
+//! The one-click update of made-up installations: a scripted `npm` or `brew`
+//! stands in for the registry and the installer.
 
+use std::any::Any;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
 use async_trait::async_trait;
+use futures_util::FutureExt as _;
 use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
+use talia_acp_registry::fetch::{Body, Fetch, FetchError};
 use talia_maintenance::{Instances, Maintenance, Program, Runner};
 use talia_prims::ManualClock;
+use tokio::sync::Notify;
 
 use crate::installs::{NoNetwork, executable};
+
+const AT: &str = "1970-01-01T00:00:00.000Z";
+const CHANGED: &str = "Provider installation changed. Refresh and try again.";
+const UNVERIFIED: &str =
+    "Could not verify the latest provider version. Check the network connection and try again.";
+const INCOMPATIBLE: &str = "The latest provider version is incompatible with this T3 Code release. Review provider settings.";
+const QUEUED: &str = "Waiting for another provider update to finish.";
 
 const NPM: &str = r#"#!/bin/sh
 case "$1" in
 view) echo '"2.0.0"' ;;
-outdated) echo '{"@openai/codex":{"latest":"2.0.0"}}'; exit 1 ;;
+outdated)
+    if [ -e "$ROOT/outdated" ]; then
+        cat "$ROOT/outdated"
+    else
+        echo '{"@openai/codex":{"latest":"2.0.0"}}'
+    fi
+    exit 1 ;;
 install)
     if [ -e "$ROOT/broken" ]; then
         echo 'npm error code EACCES' >&2
@@ -29,10 +49,55 @@ install)
 esac
 "#;
 
+/// It leaves behind what it was run with.
+const BREW: &str = r#"#!/bin/sh
+case "$1" in
+--prefix) echo "$ROOT/brew" ;;
+info)
+    pwd > "$ROOT/asked"
+    echo '{"casks":[],"formulae":[{"versions":{"stable":"2.0.0"}}]}' ;;
+upgrade)
+    cat "$HOMEBREW_CURLRC" > "$ROOT/limits"
+    ls "$TMPDIR/t3code-provider-updates" > "$ROOT/locks"
+    pwd > "$ROOT/folder"
+    : > "$ROOT/updated" ;;
+esac
+"#;
+
+#[derive(Default)]
 struct Machine {
     root: PathBuf,
+    /// The driver, which is the id of its instance too.
+    driver: &'static str,
+    /// The folder of its programs, under `root`.
+    bin: &'static str,
+    /// The version before an update.
+    before: &'static str,
+    /// Instances that are on beside the driver's own.
+    also: Vec<&'static str>,
+    /// Instances that are off.
+    off: Vec<&'static str>,
     working: bool,
+    /// A turn takes an agent while the idle ones are ended.
+    slips: bool,
+    /// Another installation answers to the name once running work was asked
+    /// after.
+    moves: bool,
+    /// The next check fails as a fault in the server would.
+    fault: AtomicBool,
     states: Mutex<Vec<Value>>,
+    told: Notify,
+    /// What the update asked of the instances, in order.
+    asked: Arc<Mutex<Vec<String>>>,
+}
+
+/// Says when the hold ends.
+struct Released(Arc<Mutex<Vec<String>>>);
+
+impl Drop for Released {
+    fn drop(&mut self) {
+        self.0.lock().unwrap().push("released".to_owned());
+    }
 }
 
 impl Machine {
@@ -40,73 +105,165 @@ impl Machine {
         if self.root.join("updated").exists() {
             "2.0.0"
         } else {
-            "1.0.0"
+            self.before
         }
     }
 
-    fn env(&self) -> talia_claude_cli::options::Env {
-        let path = format!("{}:/bin:/usr/bin", self.root.join("node/bin").display());
+    fn env(&self, bin: &str) -> talia_claude_cli::options::Env {
+        let path = format!("{}:/bin:/usr/bin", self.root.join(bin).display());
         [
             ("PATH".into(), path.into()),
             ("ROOT".into(), self.root.clone().into()),
+            ("HOME".into(), self.root.join("home").into()),
+            ("TMPDIR".into(), self.root.join("tmp").into()),
         ]
         .into_iter()
         .collect()
+    }
+
+    fn note(&self, what: String) {
+        self.asked.lock().unwrap().push(what);
+    }
+
+    fn said(&self) -> Vec<(String, String)> {
+        let text = |value: &Value| value.as_str().unwrap().to_owned();
+        let states = self.states.lock().unwrap();
+        states
+            .iter()
+            .map(|state| (text(&state["status"]), text(&state["message"])))
+            .collect()
+    }
+
+    /// Returns when a state says that the update is over.
+    async fn ended(&self) {
+        while !self
+            .said()
+            .last()
+            .is_some_and(|(status, _)| !matches!(&**status, "queued" | "running"))
+        {
+            self.told.notified().await;
+        }
     }
 }
 
 #[async_trait]
 impl Instances for Machine {
-    fn program(&self, _instance: &str) -> Option<Program> {
+    fn program(&self, instance: &str) -> Option<Program> {
+        // `slow` is one that Homebrew owns, which has to be asked.
+        let bin = if instance == "slow" {
+            "brew/bin"
+        } else {
+            self.bin
+        };
         Some(Program {
-            driver: "codex".to_owned(),
-            binary: "codex".to_owned(),
-            env: self.env(),
-            server: self.env(),
+            driver: self.driver.to_owned(),
+            binary: self.driver.to_owned(),
+            env: self.env(bin),
+            server: self.env(bin),
             home: self.root.join("home"),
             version: Some(self.version().to_owned()),
         })
     }
 
     fn enabled(&self) -> Vec<String> {
-        vec!["codex".to_owned()]
+        let on = [self.driver].into_iter().chain(self.also.iter().copied());
+        on.map(str::to_owned).collect()
+    }
+
+    fn configured(&self) -> Vec<String> {
+        let off = self.off.iter().map(|&id| id.to_owned());
+        self.enabled().into_iter().chain(off).collect()
+    }
+
+    fn hold(&self, instances: &[String]) -> Box<dyn Any + Send + Sync> {
+        self.note(format!("hold {}", instances.join(",")));
+        Box::new(Released(Arc::clone(&self.asked)))
+    }
+
+    async fn close_idle(&self, instances: &[String]) {
+        let when = if self.root.join("updated").exists() {
+            "after"
+        } else {
+            "before"
+        };
+        self.note(format!("close {} {when} the install", instances.join(",")));
     }
 
     fn list(&self) -> Vec<Value> {
-        vec![
-            self.states
-                .lock()
-                .unwrap()
-                .last()
-                .cloned()
-                .unwrap_or_default(),
-        ]
+        let last = self.states.lock().unwrap().last().cloned();
+        vec![last.unwrap_or_default()]
     }
 
     fn show(&self, instances: &[String], state: Option<Value>) {
-        assert_eq!(instances, ["codex"]);
+        assert_eq!(instances, [self.driver]);
         self.states.lock().unwrap().push(state.unwrap_or_default());
+        self.told.notify_one();
     }
 
     async fn check(&self, _instance: &str) -> Option<Value> {
+        assert!(
+            !self.fault.swap(false, Ordering::Relaxed),
+            "a made-up fault"
+        );
         Some(json!({"installed": true, "status": "ready", "version": self.version()}))
     }
 
-    async fn working(&self, _instances: &[String]) -> bool {
-        self.working
+    async fn working(&self, instances: &[String]) -> bool {
+        self.note(format!("working {}", instances.join(",")));
+        if self.moves {
+            let other = "other/lib/node_modules/@openai/codex/bin/codex.js";
+            let other = self.root.join(other);
+            executable(&other, "#!/bin/sh\n");
+            let name = self.root.join("node/bin/codex");
+            std::fs::remove_file(&name).unwrap();
+            std::os::unix::fs::symlink(other, name).unwrap();
+        }
+        let ended = || {
+            let asked = self.asked.lock().unwrap();
+            asked.iter().any(|what| what.starts_with("close"))
+        };
+        self.working || self.slips && ended()
     }
 }
 
-fn machine(root: &Path, working: bool) -> Arc<Machine> {
-    let package = root.join("node/lib/node_modules/@openai/codex/bin/codex.js");
-    executable(&package, "#!/bin/sh\n");
+fn link(root: &Path, target: &str, name: &str) {
+    executable(&root.join(target), "#!/bin/sh\n");
+    std::fs::create_dir_all(root.join(name).parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(root.join(target), root.join(name)).unwrap();
+}
+
+fn folders(root: &Path) {
+    std::fs::create_dir_all(root.join("home")).unwrap();
+    std::fs::create_dir_all(root.join("tmp")).unwrap();
+}
+
+/// Codex, installed by npm.
+fn machine(root: &Path) -> Machine {
+    folders(root);
+    let package = "node/lib/node_modules/@openai/codex/bin/codex.js";
+    link(root, package, "node/bin/codex");
     executable(&root.join("node/bin/npm"), NPM);
-    std::os::unix::fs::symlink(&package, root.join("node/bin/codex")).unwrap();
-    Arc::new(Machine {
+    Machine {
         root: root.to_owned(),
-        working,
-        states: Mutex::default(),
-    })
+        driver: "codex",
+        bin: "node/bin",
+        before: "1.0.0",
+        ..Machine::default()
+    }
+}
+
+/// Codex, installed by Homebrew.
+fn homebrew(root: &Path) {
+    folders(root);
+    link(root, "brew/Cellar/codex/1.0.0/bin/codex", "brew/bin/codex");
+    executable(&root.join("brew/bin/brew"), BREW);
+}
+
+/// A temporary folder by its real name.
+fn folder() -> (tempfile::TempDir, PathBuf) {
+    let folder = tempfile::tempdir().unwrap();
+    let root = std::fs::canonicalize(folder.path()).unwrap();
+    (folder, root)
 }
 
 fn maintenance() -> Arc<Maintenance> {
@@ -114,18 +271,17 @@ fn maintenance() -> Arc<Maintenance> {
     Arc::new(Maintenance::new(Arc::new(NoNetwork), clock))
 }
 
+fn runner(machine: &Arc<Machine>, clock: &ManualClock) -> Arc<Runner> {
+    let instances: Arc<dyn Instances> = machine.clone();
+    let clock = Arc::new(clock.clone());
+    Runner::with_drain(maintenance(), instances, clock, Duration::ZERO)
+}
+
 /// What each state said, after an update of `machine`.
 async fn update(machine: &Arc<Machine>) -> Vec<(String, String)> {
-    let clock = Arc::new(ManualClock::at(0));
-    let instances: Arc<dyn Instances> = machine.clone();
-    let runner = Runner::with_drain(maintenance(), instances, clock, Duration::ZERO);
-    runner.update("codex", None).await.unwrap();
-    let states = machine.states.lock().unwrap();
-    let text = |value: &Value| value.as_str().unwrap().to_owned();
-    states
-        .iter()
-        .map(|state| (text(&state["status"]), text(&state["message"])))
-        .collect()
+    let runner = runner(machine, &ManualClock::at(0));
+    runner.update(machine.driver, None).await.unwrap();
+    machine.said()
 }
 
 fn last(states: &[(String, String)]) -> (&str, &str) {
@@ -135,8 +291,8 @@ fn last(states: &[(String, String)]) -> (&str, &str) {
 
 #[tokio::test]
 async fn an_update_runs_the_installer_and_checks_what_it_left() {
-    let folder = tempfile::tempdir().unwrap();
-    let machine = machine(&std::fs::canonicalize(folder.path()).unwrap(), false);
+    let (_folder, root) = folder();
+    let machine = Arc::new(machine(&root));
     let states = update(&machine).await;
     let messages: Vec<&str> = states.iter().map(|(_, message)| &**message).collect();
     assert_eq!(messages[0], "Checking for the latest version");
@@ -145,7 +301,7 @@ async fn an_update_runs_the_installer_and_checks_what_it_left() {
     assert_eq!(last(&states), ("succeeded", "Provider updated."));
     let done = machine.states.lock().unwrap().last().cloned().unwrap();
     assert_eq!(done["output"], "changed 1 package");
-    assert_eq!(done["finishedAt"], "1970-01-01T00:00:00.000Z");
+    assert_eq!(done["finishedAt"], AT);
     assert_eq!(
         last(&update(&machine).await),
         ("succeeded", "Already up to date.")
@@ -154,10 +310,9 @@ async fn an_update_runs_the_installer_and_checks_what_it_left() {
 
 #[tokio::test]
 async fn a_failed_installer_is_quoted() {
-    let folder = tempfile::tempdir().unwrap();
-    let root = std::fs::canonicalize(folder.path()).unwrap();
+    let (_folder, root) = folder();
     std::fs::write(root.join("broken"), "").unwrap();
-    let states = update(&machine(&root, false)).await;
+    let states = update(&Arc::new(machine(&root))).await;
     assert_eq!(
         last(&states),
         (
@@ -169,9 +324,12 @@ async fn a_failed_installer_is_quoted() {
 
 #[tokio::test]
 async fn nothing_is_installed_under_a_working_agent() {
-    let folder = tempfile::tempdir().unwrap();
-    let root = std::fs::canonicalize(folder.path()).unwrap();
-    let states = update(&machine(&root, true)).await;
+    let (_folder, root) = folder();
+    let working = Machine {
+        working: true,
+        ..machine(&root)
+    };
+    let states = update(&Arc::new(working)).await;
     assert_eq!(last(&states).0, "failed");
     assert!(
         last(&states)
@@ -181,13 +339,293 @@ async fn nothing_is_installed_under_a_working_agent() {
     assert!(!root.join("updated").exists());
 }
 
+/// Agents that are off count too, none starts from the check to the end, and
+/// the idle ones stop before their files change.
+#[tokio::test]
+async fn idle_agents_stop_and_none_starts_while_the_program_is_replaced() {
+    let (_folder, root) = folder();
+    let machine = Arc::new(Machine {
+        off: vec!["codex_off"],
+        ..machine(&root)
+    });
+    assert_eq!(last(&update(&machine).await).0, "succeeded");
+    assert_eq!(
+        *machine.asked.lock().unwrap(),
+        [
+            "hold codex,codex_off",
+            "working codex,codex_off",
+            "close codex,codex_off before the install",
+            "working codex,codex_off",
+            "released",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_agent_that_a_turn_took_keeps_the_program_as_it_is() {
+    let (_folder, root) = folder();
+    let slipping = Machine {
+        slips: true,
+        ..machine(&root)
+    };
+    let states = update(&Arc::new(slipping)).await;
+    assert_eq!(last(&states).0, "failed");
+    assert!(!root.join("updated").exists());
+}
+
+#[tokio::test]
+async fn an_installation_that_changed_during_the_wait_is_left_alone() {
+    let (_folder, root) = folder();
+    let moving = Machine {
+        moves: true,
+        ..machine(&root)
+    };
+    let states = update(&Arc::new(moving)).await;
+    assert_eq!(last(&states), ("failed", CHANGED));
+    assert!(!root.join("updated").exists());
+}
+
+/// OpenCode 2 converts its database for good and talia cannot run it.
+#[tokio::test]
+async fn a_release_that_talia_cannot_run_is_neither_offered_nor_installed() {
+    let (_folder, root) = folder();
+    folders(&root);
+    let package = "node/lib/node_modules/opencode-ai/bin/opencode";
+    link(&root, package, "node/bin/opencode");
+    executable(&root.join("node/bin/npm"), NPM);
+    let machine = Arc::new(Machine {
+        root: root.clone(),
+        driver: "opencode",
+        bin: "node/bin",
+        before: "1.14.20",
+        ..Machine::default()
+    });
+    let says = |text: &str| std::fs::write(root.join("outdated"), text).unwrap();
+    let program = machine.program("opencode").unwrap();
+
+    says(r#"{"opencode-ai":{"latest":"2.0.20"}}"#);
+    let advisory = maintenance().advise(&program, true, AT).await;
+    assert_eq!(advisory["status"], "unknown");
+    assert_eq!(advisory["latestVersion"], Value::Null);
+    assert_eq!(advisory["canUpdate"], false);
+    assert_eq!(advisory["updateCommand"], Value::Null);
+    assert_eq!(last(&update(&machine).await), ("failed", INCOMPATIBLE));
+
+    // What the registry does not say could be a 2.x as well.
+    says(r#"{"error":{}}"#);
+    assert_eq!(last(&update(&machine).await), ("failed", UNVERIFIED));
+    assert!(!root.join("updated").exists());
+
+    says(r#"{"opencode-ai":{"latest":"1.15.0"}}"#);
+    let advisory = maintenance().advise(&program, true, AT).await;
+    assert_eq!(advisory["status"], "behind_latest");
+    assert_eq!(advisory["canUpdate"], true);
+}
+
+#[tokio::test]
+async fn a_fault_does_not_block_the_next_update() {
+    let (_folder, root) = folder();
+    let machine = Arc::new(Machine {
+        fault: AtomicBool::new(true),
+        ..machine(&root)
+    });
+    let runner = runner(&machine, &ManualClock::at(0));
+    runner.update("codex", None).await.unwrap();
+    runner.update("codex", None).await.unwrap();
+    assert_eq!(last(&machine.said()), ("succeeded", "Provider updated."));
+}
+
+/// The caller leaves while the other instances are still looked at.
+#[tokio::test]
+async fn an_update_goes_on_when_its_caller_leaves() {
+    let (_folder, root) = folder();
+    homebrew(&root);
+    let machine = Arc::new(Machine {
+        also: vec!["slow"],
+        ..machine(&root)
+    });
+    let runner = runner(&machine, &ManualClock::at(0));
+    assert!(runner.update("codex", None).now_or_never().is_none());
+    let ended = tokio::time::timeout(Duration::from_secs(60), machine.ended());
+    ended.await.expect("the update goes on");
+    runner.update("codex", None).await.unwrap();
+    assert_eq!(last(&machine.said()), ("succeeded", "Already up to date."));
+}
+
+/// The folder T3 Code would lock for the same installation.
+fn lock_of(root: &Path, key: &str) -> PathBuf {
+    let digest = Sha256::digest(key.as_bytes());
+    let name: String = digest
+        .iter()
+        .take(16)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    root.join("tmp/t3code-provider-updates")
+        .join(format!("{name}.lock"))
+}
+
+fn made_at(folder: &Path, seconds: u64) {
+    std::fs::create_dir_all(folder).unwrap();
+    let at = UNIX_EPOCH + Duration::from_secs(seconds);
+    std::fs::File::open(folder)
+        .unwrap()
+        .set_modified(at)
+        .unwrap();
+}
+
+#[tokio::test]
+async fn an_update_waits_while_another_server_holds_the_installation() {
+    let (_folder, root) = folder();
+    let machine = Arc::new(machine(&root));
+    let prefix = root.join("node").display().to_string().to_lowercase();
+    let theirs = lock_of(&root, &format!("npm-global:{prefix}"));
+    made_at(&theirs, 1_000);
+    let clock = ManualClock::at(1_000_000);
+    let runner = runner(&machine, &clock);
+    let update = tokio::spawn(async move { runner.update("codex", None).await });
+    while clock.sleepers() == 0 && !update.is_finished() {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(last(&machine.said()), ("queued", QUEUED));
+    assert!(!root.join("updated").exists());
+
+    std::fs::remove_dir(&theirs).unwrap();
+    clock.advance(Duration::from_secs(1)).await;
+    update.await.unwrap().unwrap();
+    assert_eq!(last(&machine.said()), ("succeeded", "Provider updated."));
+    assert!(!theirs.exists());
+}
+
+/// A server that died left its lock.
+#[tokio::test]
+async fn a_lock_that_nobody_renews_is_taken_over() {
+    let (_folder, root) = folder();
+    let machine = Arc::new(machine(&root));
+    let prefix = root.join("node").display().to_string().to_lowercase();
+    let left = lock_of(&root, &format!("npm-global:{prefix}"));
+    made_at(&left, 900);
+    let runner = runner(&machine, &ManualClock::at(1_000_000));
+    runner.update("codex", None).await.unwrap();
+    let said = machine.said();
+    assert!(said.iter().all(|(status, _)| status != "queued"));
+    assert_eq!(last(&said), ("succeeded", "Provider updated."));
+    assert!(!left.exists());
+}
+
+#[tokio::test]
+async fn homebrew_runs_at_home_with_download_limits_under_the_shared_lock() {
+    let (_folder, root) = folder();
+    homebrew(&root);
+    let machine = Arc::new(Machine {
+        root: root.clone(),
+        driver: "codex",
+        bin: "brew/bin",
+        before: "1.0.0",
+        ..Machine::default()
+    });
+    assert_eq!(
+        last(&update(&machine).await),
+        ("succeeded", "Provider updated.")
+    );
+    let left = |file: &str| std::fs::read_to_string(root.join(file)).unwrap();
+    assert_eq!(
+        left("limits"),
+        "connect-timeout = 30\nspeed-limit = 1\nspeed-time = 120\n"
+    );
+    // The name upstream's Node gives the lock of `homebrew`.
+    assert_eq!(left("locks"), "12c87370d1b5472793e67682596b60ef.lock\n");
+    let home = format!("{}\n", root.join("home").display());
+    assert_eq!(left("asked"), home);
+    assert_eq!(left("folder"), home);
+    // Neither the lock nor the file of the limits is left behind.
+    let temporary: Vec<_> = std::fs::read_dir(root.join("tmp"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(temporary, ["t3code-provider-updates"]);
+}
+
+/// A package manager that hangs has children, which go with it.
+#[tokio::test]
+async fn a_question_that_is_given_up_leaves_no_process() {
+    let (_folder, root) = folder();
+    homebrew(&root);
+    let alive = root.join("alive");
+    let made = std::process::Command::new("mkfifo").arg(&alive).status();
+    assert!(made.unwrap().success());
+    // The child holds the pipe open for as long as it lives.
+    let hangs = "#!/bin/sh\nsleep 60 > \"$ROOT/alive\" &\nwait\n";
+    executable(&root.join("brew/bin/brew"), hangs);
+    let machine = Machine {
+        root: root.clone(),
+        driver: "codex",
+        bin: "brew/bin",
+        before: "1.0.0",
+        ..Machine::default()
+    };
+    let program = machine.program("codex").unwrap();
+    let maintenance = maintenance();
+    let mut asking = Box::pin(maintenance.advise(&program, true, AT));
+    let opened = tokio::task::spawn_blocking(move || std::fs::File::open(alive));
+    let mut pipe = tokio::select! {
+        _ = &mut asking => panic!("it answered"),
+        pipe = opened => pipe.unwrap().unwrap(),
+    };
+    drop(asking);
+    let read = tokio::task::spawn_blocking(move || pipe.read_to_end(&mut Vec::new()));
+    let ended = tokio::time::timeout(Duration::from_secs(30), read).await;
+    ended.expect("the child is gone").unwrap().unwrap();
+}
+
+/// Answers one address.
+struct Answers(&'static str, &'static str);
+
+struct Text(Option<Vec<u8>>);
+
+#[async_trait]
+impl Body for Text {
+    async fn chunk(&mut self) -> Result<Option<Vec<u8>>, FetchError> {
+        Ok(self.0.take())
+    }
+}
+
+#[async_trait]
+impl Fetch for Answers {
+    async fn get(&self, url: &str) -> Result<Box<dyn Body>, FetchError> {
+        if url == self.0 {
+            return Ok(Box::new(Text(Some(self.1.into()))));
+        }
+        Err(FetchError::Network("no network in tests".to_owned()))
+    }
+}
+
+/// `codex update` installs what its own channel names, which can lag npm.
+#[tokio::test]
+async fn codex_s_own_installer_is_behind_its_channel() {
+    let (_folder, root) = folder();
+    let release = "home/.codex/packages/standalone/releases/1.0.0/codex";
+    link(&root, release, "home/.local/bin/codex");
+    let machine = Machine {
+        root: root.clone(),
+        driver: "codex",
+        bin: "home/.local/bin",
+        before: "1.0.0",
+        ..Machine::default()
+    };
+    let channel = "https://releases.openai.com/codex/channels/latest";
+    let fetch = Arc::new(Answers(channel, r#"{"tag_name":"rust-v1.0.1"}"#));
+    let maintenance = Maintenance::new(fetch, Arc::new(ManualClock::at(0)));
+    let program = machine.program("codex").unwrap();
+    let advisory = maintenance.advise(&program, true, AT).await;
+    assert_eq!(advisory["latestVersion"], "1.0.1");
+    assert_eq!(advisory["status"], "behind_latest");
+}
+
 #[tokio::test]
 async fn the_advisory_says_that_a_newer_release_is_out() {
-    let folder = tempfile::tempdir().unwrap();
-    let machine = machine(&std::fs::canonicalize(folder.path()).unwrap(), false);
-    let program = machine.program("codex").unwrap();
-    let at = "1970-01-01T00:00:00.000Z";
-    let advisory = maintenance().advise(&program, true, at).await;
+    let (_folder, root) = folder();
+    let program = machine(&root).program("codex").unwrap();
+    let advisory = maintenance().advise(&program, true, AT).await;
     assert_eq!(advisory["status"], "behind_latest");
     assert_eq!(advisory["latestVersion"], "2.0.0");
     assert_eq!(advisory["canUpdate"], true);
@@ -195,7 +633,7 @@ async fn the_advisory_says_that_a_newer_release_is_out() {
         advisory["message"],
         "Install the update now or review provider settings."
     );
-    let unasked = maintenance().advise(&program, false, at).await;
+    let unasked = maintenance().advise(&program, false, AT).await;
     assert_eq!(unasked["status"], "unknown");
     assert_eq!(unasked["latestVersion"], Value::Null);
     assert_eq!(unasked["canUpdate"], true);

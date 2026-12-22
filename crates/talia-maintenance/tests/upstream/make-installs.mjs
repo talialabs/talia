@@ -75,6 +75,9 @@ for (const layout of cases) {
   const env = {
     PATH: layout.path.map((folder) => NodePath.join(root, folder)).join(":"),
     HOME: NodePath.join(root, "home"),
+    ...Object.fromEntries(
+      Object.entries(layout.env ?? {}).map(([name, value]) => [name, value.replaceAll("ROOT", root)]),
+    ),
   };
   process.env.HOME = env.HOME;
   const options = {

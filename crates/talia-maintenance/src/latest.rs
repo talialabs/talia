@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use futures_util::FutureExt as _;
 use futures_util::future::BoxFuture;
+use rustix::process::{Pid, Signal, kill_process_group};
 use serde_json::Value;
 use talia_acp_registry::fetch::Fetch;
 use talia_claude_cli::executable::find_on_path;
@@ -27,6 +28,26 @@ const REGISTRY_TIMEOUT: Duration = Duration::from_secs(120);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(4);
 const MOST_OUTPUT: u64 = 256 * 1024;
 
+/// The processes of a command, killed unless it was waited for.
+struct Group(Option<Pid>);
+
+impl Drop for Group {
+    fn drop(&mut self) {
+        if let Some(group) = self.0 {
+            // Gone already when the command ended by itself.
+            let _ = kill_process_group(group, Signal::KILL);
+        }
+    }
+}
+
+/// Runs a command in the home folder, not wherever the server was started.
+pub(crate) fn in_home(command: &mut Command, env: &Env) {
+    let home = env.get(std::ffi::OsStr::new("HOME")).map(PathBuf::from);
+    if let Some(home) = home.filter(|home| home.is_dir()) {
+        command.current_dir(home);
+    }
+}
+
 /// A command's answer. `None` when it failed or said too much.
 pub(crate) async fn probe(
     program: PathBuf,
@@ -36,6 +57,7 @@ pub(crate) async fn probe(
     limit: Duration,
 ) -> Option<String> {
     let mut command = Command::new(&program);
+    in_home(&mut command, &env);
     command
         .args(&args)
         .env_clear()
@@ -45,8 +67,14 @@ pub(crate) async fn probe(
         .stderr(Stdio::null())
         .process_group(0)
         .kill_on_drop(true);
+    let mut child = command.spawn().ok()?;
+    // A script's children hold its output and outlive it.
+    let mut group = Group(
+        child
+            .id()
+            .and_then(|id| Pid::from_raw(i32::try_from(id).ok()?)),
+    );
     let answer = async {
-        let mut child = command.spawn().ok()?;
         let mut said = Vec::new();
         let stdout = child.stdout.take()?;
         stdout
@@ -58,6 +86,7 @@ pub(crate) async fn probe(
             return None;
         }
         let status = child.wait().await.ok()?;
+        group.0 = None;
         exit_codes
             .contains(&status.code()?)
             .then(|| String::from_utf8_lossy(&said).into_owned())
@@ -175,6 +204,12 @@ async fn brew_info(brew: &Path, name: &str, cask: bool, env: &Env) -> Option<Str
     version(&Value::String(raw)).filter(|version| version != "latest")
 }
 
+/// `1.2.3` and nothing else.
+fn three_numbers(text: &str) -> bool {
+    let number = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    text.split('.').count() == 3 && text.split('.').all(number)
+}
+
 #[derive(Default)]
 struct Kept {
     entries: HashMap<String, (i64, Option<String>)>,
@@ -194,7 +229,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn installer_key(install: &Install) -> String {
     match &install.source {
-        Source::Releases { url } => url.clone(),
+        Source::Releases { url } | Source::CodexChannel { url } => url.clone(),
         _ => {
             let update = &install.update;
             let mut key = vec![update.lock_key.as_str(), update.executable.as_str()];
@@ -254,13 +289,15 @@ impl Latest {
             Source::Pnpm { pnpm } => pnpm_global(pnpm, package, env).await,
             Source::Bun { bun } => bun_global(bun, package, env).await,
             Source::Brew { brew, name, cask } => brew_info(brew, name, *cask, env).await,
+            Source::CodexChannel { url } => {
+                let release = json(&self.text(url).await?)?;
+                let number = release["tag_name"].as_str()?.strip_prefix("rust-v")?;
+                three_numbers(number).then(|| number.to_owned())
+            }
             Source::Releases { url } => {
                 let said = self.text(url).await?;
                 let said = said.trim();
-                let number =
-                    |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
-                let fits = said.split('.').count() == 3 && said.split('.').all(number);
-                fits.then(|| said.to_owned())
+                three_numbers(said).then(|| said.to_owned())
             }
         }
     }

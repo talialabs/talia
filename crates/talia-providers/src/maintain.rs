@@ -1,12 +1,14 @@
 //! What `talia-maintenance` needs of the instances: the newest release for a
 //! checked snapshot, and `server.updateProvider`.
 
+use std::any::Any;
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{RpcError, RpcRequest, Unary, Want};
 use talia_claude::settings::{Variable, agent_env};
+use talia_contracts::ProviderInstanceId;
 use talia_kernel::Sessions;
 use talia_maintenance::{Instances, Maintenance, Program, Runner};
 
@@ -51,6 +53,12 @@ pub(crate) fn program(
     })
 }
 
+fn ids(instances: &[String]) -> Vec<ProviderInstanceId> {
+    let ids = instances.iter();
+    ids.filter_map(|id| ProviderInstanceId::new(id.as_str()).ok())
+        .collect()
+}
+
 struct Shown {
     providers: Arc<Providers>,
     sessions: Want<dyn Sessions>,
@@ -64,6 +72,23 @@ impl Instances for Shown {
 
     fn enabled(&self) -> Vec<String> {
         self.providers.enabled()
+    }
+
+    fn configured(&self) -> Vec<String> {
+        self.providers.configured()
+    }
+
+    fn hold(&self, instances: &[String]) -> Box<dyn Any + Send + Sync> {
+        match self.sessions.get() {
+            Some(sessions) => sessions.hold_instances(&ids(instances)),
+            None => Box::new(()),
+        }
+    }
+
+    async fn close_idle(&self, instances: &[String]) {
+        if let Some(sessions) = self.sessions.get() {
+            sessions.release_idle(&ids(instances)).await;
+        }
     }
 
     fn list(&self) -> Vec<Value> {
@@ -86,11 +111,7 @@ impl Instances for Shown {
         let Some(sessions) = self.sessions.get() else {
             return false;
         };
-        let ids: Vec<_> = instances
-            .iter()
-            .filter_map(|id| talia_contracts::ProviderInstanceId::new(id.as_str()).ok())
-            .collect();
-        sessions.at_work(&ids).await
+        sessions.at_work(&ids(instances)).await
     }
 }
 

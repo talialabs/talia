@@ -104,5 +104,19 @@
   "a copy somewhere": null,
   "a project's dependency": null,
   "claude from mise, without mise": null,
-  "nothing on the path": null
+  "nothing on the path": null,
+  "codex under a mise data folder of another name": null,
+  "the same folder, which mise does not name": {
+    "command": "npm install -g --prefix ROOT/tools/installs/codex/1.0.0 --allow-scripts=@openai/codex @openai/codex@latest",
+    "executable": "npm",
+    "args": [
+      "install",
+      "-g",
+      "--prefix",
+      "ROOT/tools/installs/codex/1.0.0",
+      "--allow-scripts=@openai/codex",
+      "@openai/codex@latest"
+    ],
+    "lockKey": "npm-global:ROOT/tools/installs/codex/1.0.0"
+  }
 }

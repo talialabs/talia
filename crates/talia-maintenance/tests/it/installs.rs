@@ -54,12 +54,16 @@ async fn each_installation_is_updated_as_upstream_updates_it() {
             .map(|folder| root.join(folder.as_str().unwrap()).display().to_string())
             .collect();
         let home = root.join("home");
-        let env: talia_claude_cli::options::Env = [
+        let mut env: talia_claude_cli::options::Env = [
             ("PATH".into(), path.join(":").into()),
             ("HOME".into(), home.clone().into()),
         ]
         .into_iter()
         .collect();
+        for (name, value) in layout["env"].as_object().into_iter().flatten() {
+            let value = value.as_str().unwrap().replace("ROOT", root_text);
+            env.insert(name.into(), value.into());
+        }
         let driver = layout["driver"].as_str().unwrap();
         let program = Program {
             driver: driver.to_owned(),

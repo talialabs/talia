@@ -102,5 +102,26 @@
     "driver": "codex",
     "files": {},
     "path": []
+  },
+  {
+    "name": "codex under a mise data folder of another name",
+    "driver": "codex",
+    "env": { "MISE_DATA_DIR": "ROOT/tools" },
+    "files": {
+      "tools/installs/codex/1.0.0/lib/node_modules/@openai/codex/bin/codex.js": "#!/bin/sh\n",
+      "tools/installs/codex/1.0.0/bin/npm": "#!/bin/sh\n"
+    },
+    "links": { "tools/installs/codex/1.0.0/bin/codex": "tools/installs/codex/1.0.0/lib/node_modules/@openai/codex/bin/codex.js" },
+    "path": ["tools/installs/codex/1.0.0/bin"]
+  },
+  {
+    "name": "the same folder, which mise does not name",
+    "driver": "codex",
+    "files": {
+      "tools/installs/codex/1.0.0/lib/node_modules/@openai/codex/bin/codex.js": "#!/bin/sh\n",
+      "tools/installs/codex/1.0.0/bin/npm": "#!/bin/sh\n"
+    },
+    "links": { "tools/installs/codex/1.0.0/bin/codex": "tools/installs/codex/1.0.0/lib/node_modules/@openai/codex/bin/codex.js" },
+    "path": ["tools/installs/codex/1.0.0/bin"]
   }
 ]

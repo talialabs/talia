@@ -16,6 +16,8 @@ const OPENCODE: &str = "opencode";
 /// Every Homebrew installation shares one lock.
 const HOMEBREW_LOCK: &str = "homebrew";
 const CLAUDE_RELEASES: &str = "https://downloads.claude.ai/claude-code-releases";
+/// `codex update` installs this channel's release, which can lag npm's.
+const CODEX_CHANNEL: &str = "https://releases.openai.com/codex/channels/latest";
 
 /// The command that updates an installation.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,6 +54,10 @@ pub enum Source {
     },
     /// Anthropic's release channel, for Claude's own installer.
     Releases {
+        url: String,
+    },
+    /// `OpenAI`'s release channel, for Codex's own installer.
+    CodexChannel {
         url: String,
     },
 }
@@ -236,6 +242,31 @@ async fn brew_of(prefix: &str, env: &Env, probe: Probe<'_>) -> Option<PathBuf> {
     None
 }
 
+/// Whether a lowercased path lies where the variables say mise keeps its tools
+/// (`isMiseCommandPath`). npm globals under mise's own Node are npm's.
+fn under_mise(path: &str, env: &Env) -> bool {
+    let folder = |variable: &str, below: &str| {
+        let root = env.get(OsStr::new(variable))?.to_str()?;
+        (!root.is_empty()).then(|| format!("{}{below}/", lower(root).trim_end_matches('/')))
+    };
+    let installs = [
+        folder("MISE_DATA_DIR", "/installs"),
+        folder("MISE_DATA_DIR", "/i"),
+        folder("MISE_SYSTEM_DATA_DIR", "/installs"),
+        folder("MISE_INSTALLS_DIR", ""),
+        folder("MISE_INSTALL_STORE_DIR", ""),
+        folder("MISE_SYSTEM_INSTALLS_DIR", ""),
+    ];
+    let others = [
+        folder("MISE_DATA_DIR", "/shims"),
+        folder("MISE_DATA_DIR", "/command-wrappers"),
+        folder("MISE_SYSTEM_DATA_DIR", "/shims"),
+    ];
+    let under = |root: &String| path.starts_with(root.as_str());
+    let tool = |root: &String| under(root) && !path.starts_with(&format!("{root}node/"));
+    installs.iter().flatten().any(tool) || others.iter().flatten().any(under)
+}
+
 /// The installation of `program`, when talia knows how to update it.
 pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Install> {
     let package = package(&program.driver, program.version.as_deref())?;
@@ -259,6 +290,10 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
         path.starts_with("/nix/store/")
             || path.starts_with("/opt/local/")
             || path.contains("/mise/") && !path.contains("/mise/installs/node/")
+            || under_mise(path, env)
+            // A shim or wrapper is a link to mise itself.
+            || path == "mise"
+            || path.ends_with("/mise")
             || path.contains("/.vite-plus/bin/")
             || path.contains("/.local/share/vite-plus/bin/")
     }) {
@@ -284,6 +319,10 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
             let channel = claude_channel(&program.server, &program.home);
             Source::Releases {
                 url: format!("{CLAUDE_RELEASES}/{channel}"),
+            }
+        } else if program.driver == CODEX {
+            Source::CodexChannel {
+                url: CODEX_CHANNEL.to_owned(),
             }
         } else {
             Source::Registry

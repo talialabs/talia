@@ -207,6 +207,14 @@ impl Providers {
         crate::maintain::program(&self.host, &slot.instance, version)
     }
 
+    pub(crate) fn configured(&self) -> Vec<String> {
+        let slots = self.slots();
+        let ids = slots
+            .iter()
+            .map(|slot| slot.instance.id.as_str().to_owned());
+        ids.collect()
+    }
+
     pub(crate) fn enabled(&self) -> Vec<String> {
         let slots = self.slots();
         let on = slots.iter().filter(|slot| slot.instance.enabled());

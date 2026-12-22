@@ -2,7 +2,9 @@
 //! installation, never while its agents work, and with what it says shown on
 //! the instances that run it.
 
+use std::any::Any;
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -14,7 +16,7 @@ use tokio::io::{AsyncRead, AsyncReadExt as _};
 use tokio::process::Command;
 use tokio::sync::mpsc;
 
-use crate::{Install, Maintenance, Program, Update, semver, update_to};
+use crate::{Install, Maintenance, Program, Update, latest, machine_lock, runs, semver, update_to};
 
 const MOST_OUTPUT: usize = 10_000;
 const PROGRESS_EVERY: Duration = Duration::from_secs(1);
@@ -26,6 +28,11 @@ const BUSY: &str = "Active turns or a running server are using this provider. Fi
 const UNSUPPORTED: &str = "This provider does not support one-click updates.";
 const RUNNING: &str = "An update is already running for this provider.";
 const CHANGED: &str = "Provider installation changed. Refresh and try again.";
+const UNVERIFIED: &str =
+    "Could not verify the latest provider version. Check the network connection and try again.";
+const INCOMPATIBLE: &str = "The latest provider version is incompatible with this T3 Code release. Review provider settings.";
+/// curl then gives up a stalled download while Homebrew still holds its locks.
+const BREW_CURL_LIMITS: &str = "connect-timeout = 30\nspeed-limit = 1\nspeed-time = 120\n";
 
 /// The instances, as the update sees and marks them.
 #[async_trait]
@@ -34,6 +41,12 @@ pub trait Instances: Send + Sync {
     fn program(&self, instance: &str) -> Option<Program>;
     /// Every instance that is on.
     fn enabled(&self) -> Vec<String>;
+    /// Every instance there is, on or off.
+    fn configured(&self) -> Vec<String>;
+    /// Until the guard drops, no agent of these instances starts.
+    fn hold(&self, instances: &[String]) -> Box<dyn Any + Send + Sync>;
+    /// Ends the agents of these instances that no turn runs on.
+    async fn close_idle(&self, instances: &[String]);
     /// The list as clients are shown it.
     fn list(&self) -> Vec<Value>;
     /// Puts `state` on the instances as their `updateState`.
@@ -63,6 +76,18 @@ fn key(driver: &str, update: &Update) -> String {
     let mut key = vec![driver, &update.lock_key, &update.executable];
     key.extend(update.args.iter().map(String::as_str));
     key.join("\0")
+}
+
+/// The mark of an asked update, taken back however the update ends.
+struct Asked {
+    runner: Arc<Runner>,
+    key: String,
+}
+
+impl Drop for Asked {
+    fn drop(&mut self) {
+        lock(&self.runner.asked).remove(&self.key);
+    }
 }
 
 struct Run {
@@ -124,10 +149,16 @@ impl Runner {
         Some((program, install))
     }
 
-    /// The other instances that are on and run an installation `same` accepts.
-    async fn sharing(&self, run: &Run, same: impl Fn(&Program, &Install) -> bool) -> Vec<String> {
+    /// This instance and those of `others` that run an installation `same`
+    /// accepts.
+    async fn sharing(
+        &self,
+        run: &Run,
+        others: Vec<String>,
+        same: impl Fn(&Program, &Install) -> bool,
+    ) -> Vec<String> {
         let mut all = vec![run.instance.clone()];
-        for other in self.instances.enabled() {
+        for other in others {
             if other == run.instance {
                 continue;
             }
@@ -158,6 +189,10 @@ impl Runner {
         if !lock(&self.asked).insert(target.clone()) {
             return Err(RUNNING);
         }
+        let asked = Asked {
+            runner: Arc::clone(self),
+            key: target.clone(),
+        };
         let mut run = Run {
             instance: instance.to_owned(),
             driver: program.driver.clone(),
@@ -165,28 +200,37 @@ impl Runner {
             shown_on: Vec::new(),
             started: None,
         };
-        run.shown_on = self
-            .sharing(&run, |other, its| key(&other.driver, &its.update) == target)
-            .await;
+        // Node's `os.tmpdir()`, so that T3 Code looks where talia does.
+        let temporary = program.server.get(std::ffi::OsStr::new("TMPDIR"));
+        let temporary = temporary.filter(|folder| !folder.is_empty());
+        let temporary = temporary.map_or_else(|| PathBuf::from("/tmp"), PathBuf::from);
         let runner = Arc::clone(self);
         let targeted = target_version.is_some();
+        // Nothing is awaited between the mark and the task: a caller that stops
+        // waiting must not leave the mark behind.
         let task = tokio::spawn(async move {
+            let _asked = asked;
+            let others = runner.instances.enabled();
+            run.shown_on = runner
+                .sharing(&run, others, |other, its| {
+                    key(&other.driver, &its.update) == target
+                })
+                .await;
             let shared = Arc::clone(lock(&runner.locks).entry(run.lock_key.clone()).or_default());
-            let held = match shared.try_lock() {
+            let queued = |run: &Run| {
+                let message = "Waiting for another provider update to finish.";
+                runner.state(run, "queued", message, None);
+            };
+            let _held = match shared.try_lock() {
                 Ok(held) => held,
                 Err(_) => {
-                    runner.state(
-                        &run,
-                        "queued",
-                        "Waiting for another provider update to finish.",
-                        None,
-                    );
+                    queued(&run);
                     shared.lock().await
                 }
             };
-            runner.run(&mut run, targeted).await;
-            drop(held);
-            lock(&runner.asked).remove(&target);
+            let folder = machine_lock::folder(&temporary, &run.lock_key);
+            let _machine = machine_lock::acquire(folder, &runner.clock, || queued(&run)).await;
+            runner.run(&mut run, &temporary, targeted).await;
         });
         if let Err(error) = task.await {
             tracing::error!(%error, "a provider update ended badly");
@@ -194,7 +238,17 @@ impl Runner {
         Ok(self.instances.list())
     }
 
-    async fn run(&self, run: &mut Run, targeted: bool) {
+    /// Why `latest` is not installed, for a provider that talia runs only up to
+    /// some release.
+    fn refused(install: &Install, latest: Option<&str>) -> Option<&'static str> {
+        match latest {
+            _ if !limited(install) => None,
+            None => Some(UNVERIFIED),
+            Some(latest) => (!runs(install.package, latest)).then_some(INCOMPATIBLE),
+        }
+    }
+
+    async fn run(&self, run: &mut Run, temporary: &std::path::Path, targeted: bool) {
         run.started = Some(self.now());
         self.state(run, "running", "Checking for the latest version", None);
         // The program may have changed while another update ran.
@@ -207,6 +261,9 @@ impl Runner {
             return self.state(run, "failed", why, None);
         }
         let latest = self.maintenance.latest.of(&install, true).await;
+        if let Some(why) = Self::refused(&install, latest.as_deref()) {
+            return self.state(run, "failed", why, None);
+        }
         let before = self.instances.check(&run.instance).await;
         if let (Some(snapshot), Some(latest)) = (&before, &latest)
             && snapshot["installed"] == true
@@ -223,10 +280,14 @@ impl Runner {
             "Waiting for running provider work to finish.",
             None,
         );
-        let same_program = install.update.clone();
+        let lock_key = install.update.lock_key.clone();
+        // Those that are off too: they may still have an agent running.
+        let others = self.instances.configured();
         let users = self
-            .sharing(run, |_, its| its.update.lock_key == same_program.lock_key)
+            .sharing(run, others, |_, its| its.update.lock_key == lock_key)
             .await;
+        // Before the wait, so that no turn starts from here to the end.
+        let _held = self.instances.hold(&users);
         let mut waited = Duration::ZERO;
         while self.instances.working(&users).await {
             if waited >= self.drain {
@@ -236,8 +297,28 @@ impl Runner {
             tokio::time::sleep(step).await;
             waited += step;
         }
-        let update = update_to(&install, latest.as_deref());
-        let said = match self.command(run, &update).await {
+        // The wait can be long: whose installation is it now?
+        let now = self.install(&run.instance).await;
+        let same = |it: &Install| key(&run.driver, &it.update) == key(&run.driver, &install.update);
+        if !now.is_some_and(|(_, it)| same(&it)) {
+            return self.state(run, "failed", CHANGED, None);
+        }
+        // An idle agent reads files of the program that is replaced.
+        self.instances.close_idle(&users).await;
+        // One that a turn took meanwhile was not ended.
+        if self.instances.working(&users).await {
+            return self.state(run, "failed", BUSY, None);
+        }
+        let mut update = update_to(&install, latest.as_deref());
+        // OpenCode's installer takes the newest release of any major unless one
+        // is named.
+        if update.lock_key == "opencode-native"
+            && let Some(latest) = &latest
+            && let Some(at) = update.args.iter().position(|arg| arg == "upgrade")
+        {
+            update.args.insert(at + 1, latest.clone());
+        }
+        let said = match self.command(run, temporary, &update).await {
             Ok(said) => said,
             Err(why) => return self.state(run, "failed", &why, None),
         };
@@ -295,7 +376,12 @@ impl Runner {
     }
 
     /// Runs the update with nothing on its input, showing its last line.
-    async fn command(&self, run: &Run, update: &Update) -> Result<Said, String> {
+    async fn command(
+        &self,
+        run: &Run,
+        temporary: &std::path::Path,
+        update: &Update,
+    ) -> Result<Said, String> {
         self.state(
             run,
             "running",
@@ -305,11 +391,23 @@ impl Runner {
         // By the whole environment's `PATH`, not this process's.
         let program = talia_claude_cli::executable::find_on_path(&update.executable, &update.env)
             .unwrap_or_else(|| update.executable.clone().into());
+        let mut env = update.env.clone();
+        let brew_limits = std::ffi::OsString::from("HOMEBREW_CURLRC");
+        // Removed when the command has ended.
+        let _limits = if update.lock_key == "homebrew" && !env.contains_key(&brew_limits) {
+            let limits = brew_curl_limits(temporary)
+                .map_err(|_| "Could not configure Homebrew download timeouts.".to_owned())?;
+            env.insert(brew_limits, limits.path().into());
+            Some(limits)
+        } else {
+            None
+        };
         let mut command = Command::new(program);
+        latest::in_home(&mut command, &env);
         command
             .args(&update.args)
             .env_clear()
-            .envs(&update.env)
+            .envs(&env)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -356,6 +454,19 @@ impl Runner {
         said.code = status.code();
         Ok(said)
     }
+}
+
+fn brew_curl_limits(temporary: &std::path::Path) -> std::io::Result<tempfile::NamedTempFile> {
+    let mut limits = tempfile::Builder::new()
+        .prefix("t3-homebrew-curl-")
+        .tempfile_in(temporary)?;
+    std::io::Write::write_all(&mut limits, BREW_CURL_LIMITS.as_bytes())?;
+    Ok(limits)
+}
+
+/// Whether talia runs this provider's releases only up to some one.
+fn limited(install: &Install) -> bool {
+    !runs(install.package, "2.0.0")
 }
 
 async fn pipe(mut from: impl AsyncRead + Unpin, error: bool, to: mpsc::Sender<(bool, Vec<u8>)>) {
