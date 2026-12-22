@@ -93,8 +93,6 @@ of one agent.
 - Sign-in in a terminal; a web page a test session or a thread asks to open
   (`acceptAcpRegistryUrlAuth` and `auth.action`; a sign-in's own page is asked
   about); providers the agent lets a person set.
-- The history of an imported session until something provides `NativeHistory`:
-  the import then makes the thread and says that the history did not come.
 - The stdio bridge to the MCP server (`acp-mcp-bridge`): an agent that takes no
   MCP over HTTP gets no talia tools.
 - Reading the options of every model, not only of the current one.
