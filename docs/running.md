@@ -214,9 +214,10 @@ installs of the development tools.)
 
 ## What does not work yet
 
-- **Codex accounts added with "add account"**, in T3 Code or here, are refused with a sentence,
-  because talia cannot run Codex yet with a login that a server keeps. The form for a new account
-  says so too. Accounts that `codex` itself holds work, also several with homes of their own.
+- **Codex accounts added with "add account"**, in T3 Code or here: talia keeps no login for
+  Codex that it could run with yet. The form for a new account says so, and so does a thread
+  that is set to one. Accounts that `codex` itself holds work, also several with homes of their
+  own.
 - **Cursor, OpenCode, Pi and the other built-in agents** do not run: their threads can be read,
   and go on with Claude or Codex.
 - **Claude's sessions from the terminal** are not taken over by "Find my projects", which adds
