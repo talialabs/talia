@@ -241,9 +241,9 @@ impl Feature for TunnelFeature {
                 options,
                 env: (**env.get()).clone(),
                 variables: Arc::new(variable),
-                public,
+                public: Arc::clone(&public),
             };
-            let run = tokio::spawn(keeper.keep(token));
+            let run = tokio::spawn(keeper.keep(token.clone()));
             *task.lock().unwrap_or_else(PoisonError::into_inner) = Some(run);
             async { Ok(()) }
         });
