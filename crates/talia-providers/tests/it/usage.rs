@@ -40,6 +40,20 @@ fn checks_and_reports_come_to_what_upstream_shows() {
     }
 }
 
+/// An account whose limits cannot be read says where else to see them.
+#[test]
+fn the_link_to_the_usage_elsewhere_stays() {
+    let read = json!({
+        "checkedAt": "2026-12-22T00:00:00.000Z",
+        "windows": [],
+        "unavailable": {"reason": "unsupported", "message": "Not here."},
+        "externalUsage": {"label": "ChatGPT usage", "url": "https://chatgpt.com/#settings/Usage"},
+    });
+    let mut published = Published::default();
+    published.checked(serde_json::from_value(read.clone()).unwrap());
+    assert_eq!(json!(published.limits()), read);
+}
+
 #[test]
 fn the_command_is_offered_where_a_driver_has_limits() {
     let provider = |id: &str, driver: &str, limits: bool| {

@@ -17,6 +17,7 @@ mod transcripts;
 mod turn;
 mod turns;
 mod updates;
+mod words;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -174,6 +175,8 @@ struct State {
     history: history::History,
     /// What each native session was told beside the user's messages.
     told: HashMap<String, Told>,
+    /// The MCP servers each native session was last said to do without.
+    skipped_servers: HashMap<String, String>,
     requests: IndexMap<RuntimeRequestId, requests::Request>,
     grants: requests::Grants,
     elicitations: u64,

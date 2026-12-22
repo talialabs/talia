@@ -11,6 +11,12 @@ const KNOWN: &[&str] = &[
     // talia-claude: Claude's own are in talia-providers and talia-launch.
     "DriverFactory::status",
     "DriverFactory::text_generator",
+    // Only a driver that upstream gives a rule of the periodic check of its
+    // own overrides these (talia-opencode, talia-codex), and only one that
+    // records what a check found the last (talia-codex, talia-kiro).
+    "ProviderStatus::check_deferring",
+    "ProviderStatus::checks_on_interval",
+    "ProviderStatus::rereads_limits",
     // talia-codex and talia-antigravity: not built yet, see their notes in
     // docs/design/as-built/.
     "ProviderStatus::folder",

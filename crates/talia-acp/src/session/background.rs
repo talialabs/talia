@@ -665,6 +665,40 @@ impl State {
         Some(ask_about(&turn.session, here.chain(slept))).filter(|(all, _)| !all.is_empty())
     }
 
+    /// Whether the subagent is still as it was when it was asked about.
+    fn stands(&self, id: &ProviderTurnId, candidate: &Candidate) -> bool {
+        self.open_turn(id).is_some_and(|turn| {
+            let found = turn.subagents.get(&candidate.task).or_else(|| {
+                self.background
+                    .idle
+                    .get(&turn.session)?
+                    .get(&candidate.task)
+            });
+            found.is_some_and(|it| it.status() == candidate.status && it.epoch == candidate.epoch)
+        })
+    }
+
+    /// The candidates that the report ends, by native session and task.
+    fn going_idle(
+        &self,
+        id: &ProviderTurnId,
+        candidates: &[Candidate],
+        reported: &ChildrenAtWork,
+        allow_idle: bool,
+    ) -> Vec<(String, String)> {
+        let Some(turn) = self.open_turn(id) else {
+            return Vec::new();
+        };
+        candidates
+            .iter()
+            .filter(|candidate| {
+                turn.can_idle(&candidate.task, candidate.status, allow_idle)
+                    && !reported.at_work.contains(&candidate.task)
+            })
+            .map(|candidate| (turn.session.clone(), candidate.task.clone()))
+            .collect()
+    }
+
     /// `applyOutlivingSubagentsReport`
     fn apply(
         &mut self,
@@ -872,8 +906,6 @@ impl Shared {
         let Some((id, session)) = open else {
             return;
         };
-        // What a subagent has said is written before the news that it is over.
-        self.read_working_transcripts().await;
         let outliving = flavor.outliving_subagents(&session).await;
         self.update(|state, out, now| {
             let held = state.holds(flavor);
@@ -887,9 +919,25 @@ impl Shared {
             return;
         };
         let reported = flavor.children_at_work(query).await;
+        // What a subagent has said is written before the news that it is over.
+        let _draining = self.draining.lock().await;
+        let over = self
+            .lock()
+            .going_idle(&id, &candidates, &reported, allow_idle);
+        let mut said = self.last_transcripts(over).await;
+        let searched = self.searched();
         self.update(|state, out, now| {
             let held = state.holds(flavor);
-            state.apply(&id, &candidates, &reported, allow_idle, out, now);
+            for candidate in &candidates {
+                let key = (session.clone(), candidate.task.clone());
+                if let Some(read) = said.shift_remove(&key)
+                    && state.stands(&id, candidate)
+                {
+                    state.write_transcript(&key, true, read, &searched, out, now);
+                }
+                let one = std::slice::from_ref(candidate);
+                state.apply(&id, one, &reported, allow_idle, out, now);
+            }
             if held != state.holds(flavor) {
                 state.rearm(flavor, now.epoch_millis());
             }

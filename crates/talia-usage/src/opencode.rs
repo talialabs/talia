@@ -16,7 +16,7 @@ use talia_claude::launch;
 use talia_prims::collate::locale_compare;
 use talia_prims::js;
 
-use crate::records::{Names, Provider, Record, Totals};
+use crate::records::{Names, Provider, Record, Speed, Totals};
 use crate::scan::{Folder, Transcript};
 
 const UNREAD: &str = "Some OpenCode history could not be read.";
@@ -227,7 +227,7 @@ fn parse(source: &str, given: &Given<'_>, names: &mut Names) -> Option<Record> {
         session: names.of(session),
         totals,
         cost: cost.filter(|cost| paid || (free && *cost == 0.0)),
-        fast: false,
+        speed: Speed::Standard,
         calls: 0,
         key: (!id.is_empty()).then(|| format!("opencode:{id}").into()),
     })

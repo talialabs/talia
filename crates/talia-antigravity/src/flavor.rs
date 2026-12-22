@@ -188,6 +188,10 @@ fn child_selection(
 
 #[async_trait]
 impl Flavor for Antigravity {
+    fn background_tasks_end_with_process(&self) -> bool {
+        true
+    }
+
     fn driver(&self) -> &'static str {
         DRIVER
     }
@@ -264,6 +268,9 @@ impl Flavor for Antigravity {
             .then(|| AcpError::request(INVALID_PARAMS, text))
     }
 
+    fn mcp_over_http(&self) -> bool {
+        true
+    }
     fn accepts_http_mcp(&self) -> bool {
         true
     }
@@ -341,7 +348,7 @@ impl Flavor for Antigravity {
         Some(Box::new(ReplyBoundary::default()))
     }
 
-    fn compacts(&self) -> bool {
+    fn compacts_by_command(&self) -> bool {
         true
     }
 

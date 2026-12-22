@@ -14,6 +14,7 @@ use talia_provider::failure::{FailureInput, provider_failure};
 
 use super::emit::Emit;
 use super::subagents::Subagent;
+use super::words::Own;
 use super::{Shared, State};
 use crate::flavor::{
     EntryContent, SiblingLaunch, SubagentStatus, SubagentTranscript, TranscriptEntry,
@@ -54,7 +55,6 @@ struct Follower {
     epoch: u32,
     fingerprints: HashMap<String, String>,
     started: HashMap<String, Timestamp>,
-    ordinals: HashMap<String, i64>,
     /// The entries whose work goes on.
     open: IndexMap<String, TranscriptEntry>,
     /// What was said since it was last taken up.
@@ -77,7 +77,6 @@ impl Follower {
             epoch: subagent.epoch,
             fingerprints: HashMap::new(),
             started: HashMap::new(),
-            ordinals: HashMap::new(),
             open: IndexMap::new(),
             heard: HashSet::new(),
             replies: HashMap::new(),
@@ -154,21 +153,13 @@ impl State {
         self.transcripts = followers;
     }
 
-    /// The records that are to be read now: those that are due, or with
-    /// `working` those of all that work.
-    fn transcripts_due(
-        &mut self,
-        now: i64,
-        working: bool,
-    ) -> Vec<((String, String), TranscriptQuery)> {
+    /// The records that are to be read now.
+    fn transcripts_due(&mut self, now: i64) -> Vec<((String, String), TranscriptQuery)> {
         let due: Vec<(String, String)> = self
             .transcripts
             .0
             .iter()
-            .filter(|(_, follower)| match working {
-                true => matches!(follower.phase, Phase::Working { .. }),
-                false => follower.due.is_some_and(|due| due <= now),
-            })
+            .filter(|(_, follower)| follower.due.is_some_and(|due| due <= now))
             .map(|(key, _)| key.clone())
             .collect();
         let known = self.known_subagents();
@@ -179,32 +170,14 @@ impl State {
                 gone.push(key);
                 continue;
             };
-            let (session, task) = (&key.0, &key.1);
             let follower = &self.transcripts.0[&key];
             let over = matches!(follower.phase, Phase::Trailing { .. });
             if over && !subagent.may_reply_late() {
                 gone.push(key);
                 continue;
             }
-            let siblings = known
-                .iter()
-                .filter(|(other, _)| &other.0 == session && &other.1 != task)
-                .map(|((_, task), sibling)| SiblingLaunch {
-                    task: task.clone(),
-                    title: sibling.title().map(str::to_owned),
-                    prompt: sibling.prompt().to_owned(),
-                })
-                .collect();
-            let query = TranscriptQuery {
-                session: session.clone(),
-                task: task.clone(),
-                child_session: subagent.session().map(str::to_owned),
-                title: subagent.title().map(str::to_owned),
-                prompt: subagent.prompt().to_owned(),
-                instance: self.names.instance.clone(),
-                siblings,
-                finalize: !matches!(follower.phase, Phase::Working { .. }),
-            };
+            let finalize = !matches!(follower.phase, Phase::Working { .. });
+            let query = self.transcript_query(&known, &key, subagent, finalize);
             asked.push((key, query));
         }
         for key in gone {
@@ -216,8 +189,54 @@ impl State {
         asked
     }
 
+    /// What the record of one subagent is asked for.
+    fn transcript_query(
+        &self,
+        known: &IndexMap<(String, String), &Subagent>,
+        key: &(String, String),
+        subagent: &Subagent,
+        finalize: bool,
+    ) -> TranscriptQuery {
+        let (session, task) = (&key.0, &key.1);
+        let siblings = known
+            .iter()
+            .filter(|(other, _)| &other.0 == session && &other.1 != task)
+            .map(|((_, task), sibling)| SiblingLaunch {
+                task: task.clone(),
+                title: sibling.title().map(str::to_owned),
+                prompt: sibling.prompt().to_owned(),
+            })
+            .collect();
+        TranscriptQuery {
+            session: session.clone(),
+            task: task.clone(),
+            child_session: subagent.session().map(str::to_owned),
+            title: subagent.title().map(str::to_owned),
+            prompt: subagent.prompt().to_owned(),
+            instance: self.names.instance.clone(),
+            siblings,
+            finalize,
+        }
+    }
+
+    /// The last read of the records of `keys`, whose subagents are about to be
+    /// over.
+    fn last_queries(
+        &self,
+        keys: Vec<(String, String)>,
+    ) -> Vec<((String, String), TranscriptQuery)> {
+        let known = self.known_subagents();
+        keys.into_iter()
+            .filter_map(|key| {
+                let subagent = known.get(&key)?;
+                let query = self.transcript_query(&known, &key, subagent, true);
+                Some((key, query))
+            })
+            .collect()
+    }
+
     /// Writes what a read of a record brought. Says whether that is new.
-    fn write_transcript(
+    pub(super) fn write_transcript(
         &mut self,
         key: &(String, String),
         finalize: bool,
@@ -244,7 +263,8 @@ impl State {
             subagent: &subagent,
             key,
             searched,
-            next: subagent.next_ordinal,
+            own: subagent.own.clone(),
+            natives: Vec::new(),
         };
         let mut changed = false;
         let mut seen = HashSet::new();
@@ -282,7 +302,7 @@ impl State {
             }
         }
 
-        let next_ordinal = writer.next;
+        let natives = writer.natives;
         let now = now.epoch_millis();
         match follower.phase {
             Phase::Working { quiet } => {
@@ -309,7 +329,7 @@ impl State {
         }
         let learned = Learned {
             said: (!follower.reply.is_empty()).then(|| follower.reply.clone()),
-            next_ordinal,
+            natives,
             model: read.model,
             selection: read.model_selection,
             reply: (!subagent.is_working() && !follower.reply.is_empty())
@@ -347,8 +367,8 @@ pub(super) struct Learned {
     pub reply: Option<String>,
     /// The last reply that the record has given its thread.
     pub said: Option<String>,
-    /// The place of the thread's next item.
-    pub next_ordinal: i64,
+    /// The record's items, which take places among the thread's.
+    pub natives: Vec<String>,
 }
 
 struct Writer<'a> {
@@ -356,8 +376,9 @@ struct Writer<'a> {
     subagent: &'a Subagent,
     key: &'a (String, String),
     searched: &'a dyn Fn(&str) -> bool,
-    /// The place of the next new item of the thread.
-    next: i64,
+    /// Says where each item of the thread stands.
+    own: Own,
+    natives: Vec<String>,
 }
 
 impl Writer<'_> {
@@ -378,12 +399,8 @@ impl Writer<'_> {
             .started
             .entry(entry.id.clone())
             .or_insert_with(|| entry.created_at.unwrap_or(now));
-        let next = &mut self.next;
-        let ordinal = self.follower.ordinals.entry(native.clone());
-        let ordinal = *ordinal.or_insert_with(|| {
-            *next += 1;
-            *next - 1
-        });
+        let ordinal = self.own.ordinal(&native);
+        self.natives.push(native.clone());
         let root = emit.names.node(&format!("{task}:child-root"));
         let thread = self.subagent.thread();
         let id = emit.names.item(&native);
@@ -551,36 +568,52 @@ impl Shared {
     /// Reads the records that are due and writes what is new in them.
     pub(super) async fn read_transcripts(self: &Arc<Self>) {
         // What was just read may show that a subagent is done.
-        if self.drain_transcripts(false).await {
+        if self.drain_transcripts().await {
             self.reconcile(true).await;
         }
     }
 
-    /// Reads the records of all that work, whether due or not.
-    pub(super) async fn read_working_transcripts(&self) {
-        self.drain_transcripts(true).await;
-    }
-
-    /// Whether anything was new.
-    async fn drain_transcripts(&self, working: bool) -> bool {
+    /// Reads the records that are due. Whether anything was new.
+    async fn drain_transcripts(&self) -> bool {
         let flavor = &self.adapter.flavor;
         if !flavor.follows_subagents() {
             return false;
         }
         let _one = self.draining.lock().await;
         let now = self.adapter.host.env.clock.now_millis();
-        let asked = self.lock().transcripts_due(now, working);
+        let asked = self.lock().transcripts_due(now);
         let mut changed = false;
         for (key, query) in asked {
             let finalize = query.finalize;
             let read = flavor.subagent_transcript(query).await;
-            let cwd = self.cwd.clone();
-            let searched = move |path: &str| std::path::Path::new(&cwd).join(path).is_file();
+            let searched = self.searched();
             changed |= self.update(|state, out, now| {
                 state.write_transcript(&key, finalize, read, &searched, out, now)
             });
         }
         changed
+    }
+
+    /// Reads to the end the records of `keys`, due or not.
+    pub(super) async fn last_transcripts(
+        &self,
+        keys: Vec<(String, String)>,
+    ) -> IndexMap<(String, String), SubagentTranscript> {
+        let flavor = &self.adapter.flavor;
+        let mut read = IndexMap::new();
+        if flavor.follows_subagents() {
+            let asked = self.lock().last_queries(keys);
+            for (key, query) in asked {
+                read.insert(key, flavor.subagent_transcript(query).await);
+            }
+        }
+        read
+    }
+
+    /// Whether a file that a record names was there to be searched.
+    pub(super) fn searched(&self) -> impl Fn(&str) -> bool + use<> {
+        let cwd = self.cwd.clone();
+        move |path: &str| std::path::Path::new(&cwd).join(path).is_file()
     }
 }
 

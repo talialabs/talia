@@ -169,7 +169,12 @@ impl Inner {
     fn watch(self: &Arc<Self>, live: &Arc<Live>, stopped: CancellationToken, what: Watched) {
         let (inner, live) = (Arc::clone(self), Arc::clone(live));
         let timeout = timeout_of(&*live.runtime);
-        let mut sleep = self.env().clock.sleep(timeout);
+        // A process with a settings change to take up does not wait.
+        let first = match &what {
+            Watched::Process(_) if live.launch.superseded() => Duration::ZERO,
+            _ => timeout,
+        };
+        let mut sleep = self.env().clock.sleep(first);
         let tasks = live.tasks.clone();
         tasks.spawn(async move {
             let look = async {
