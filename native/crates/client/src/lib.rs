@@ -23,6 +23,7 @@ pub mod output;
 pub mod pairing;
 pub mod places;
 pub mod requests;
+pub mod retry;
 pub mod rpc;
 pub mod send;
 pub mod settings;
