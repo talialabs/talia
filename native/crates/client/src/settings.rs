@@ -1,0 +1,400 @@
+//! The server's settings and what its providers are, as the web app's settings read and change them:
+//! the configuration of `subscribeServerConfig`, and the payloads of `server.updateSettings`.
+
+use serde_json::{Map, Value, json};
+
+use crate::catalog::{self, Catalog};
+use crate::wire::{ModelSelection, OptionValue};
+
+/// The call that brings the configuration and its changes, and what it asks for.
+pub const SUBSCRIBE: &str = "subscribeServerConfig";
+/// The call that changes a setting. It answers with all settings.
+pub const UPDATE: &str = "server.updateSettings";
+
+#[must_use]
+pub fn subscribe() -> Value {
+    json!({ "usageLimitSources": true })
+}
+
+/// The server's configuration as last heard.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Config {
+    value: Value,
+}
+
+impl Config {
+    /// Takes one item of the stream. True when it changed something.
+    pub fn apply(&mut self, event: &Value) -> bool {
+        let (part, new) = match event["type"].as_str() {
+            Some("snapshot") => {
+                let new = event["config"].clone();
+                let changed = self.value != new;
+                self.value = new;
+                return changed;
+            }
+            Some("providerStatuses") => ("providers", &event["payload"]["providers"]),
+            Some("settingsUpdated") => ("settings", &event["payload"]["settings"]),
+            Some("usageLimitSourcesUpdated") => ("usageLimitSources", &event["payload"]["sources"]),
+            _ => return false,
+        };
+        self.set(part, new.clone())
+    }
+
+    /// The settings of the answer of [`UPDATE`].
+    pub fn saved(&mut self, settings: Value) -> bool {
+        self.set("settings", settings)
+    }
+
+    fn set(&mut self, part: &str, new: Value) -> bool {
+        let Some(config) = self.value.as_object_mut() else {
+            return false;
+        };
+        if new.is_null() || config.get(part) == Some(&new) {
+            return false;
+        }
+        config.insert(part.to_owned(), new);
+        true
+    }
+
+    #[must_use]
+    pub fn loaded(&self) -> bool {
+        self.value.is_object()
+    }
+
+    #[must_use]
+    pub fn value(&self) -> &Value {
+        &self.value
+    }
+
+    #[must_use]
+    pub fn settings(&self) -> &Value {
+        &self.value["settings"]
+    }
+
+    #[must_use]
+    pub fn catalog(&self) -> Catalog {
+        Catalog::read(&self.value)
+    }
+}
+
+fn text(value: &Value, key: &str) -> String {
+    value[key].as_str().unwrap_or_default().to_owned()
+}
+
+fn list<'a>(value: &'a Value, key: &str) -> &'a [Value] {
+    value[key].as_array().map_or(&[], Vec::as_slice)
+}
+
+/// A model and its options as the settings keep them.
+#[must_use]
+pub fn selection(value: &Value) -> Option<ModelSelection> {
+    Some(ModelSelection {
+        instance_id: value["instanceId"].as_str()?.to_owned(),
+        model: value["model"].as_str()?.to_owned(),
+        options: list(value, "options")
+            .iter()
+            .filter_map(|option| {
+                Some(OptionValue {
+                    id: option["id"].as_str()?.to_owned(),
+                    value: option["value"].clone(),
+                })
+            })
+            .collect(),
+    })
+}
+
+/// What a new thread starts with.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Defaults {
+    /// The model the user chose, or none when it is chosen automatically.
+    pub model: Option<ModelSelection>,
+    /// The model a new thread gets now.
+    pub effective: Option<ModelSelection>,
+    pub fallback: Option<ModelSelection>,
+    /// The access mode.
+    pub access: String,
+    /// `local` or `worktree`; none lets the project or `t3.json` say.
+    pub workspace: Option<String>,
+}
+
+/// The access mode of a server that was never told one.
+pub const DEFAULT_ACCESS: &str = "full-access";
+
+/// What the server picks by itself: the default model of the first healthy provider of the first
+/// kind, else of the first that is on (`resolveProjectDefaultProviderModelSelection`).
+fn automatic(config: &Value) -> Option<ModelSelection> {
+    let on = |one: &&Value| {
+        one["enabled"] == json!(true) && one["availability"] != "unavailable"
+    };
+    let providers = list(config, "providers");
+    let healthy = |one: &&Value| on(one) && one["status"] == "ready";
+    let first = providers.first().map(|one| one["driver"].clone());
+    let of_first = |one: &&Value| Some(&one["driver"]) == first.as_ref();
+    let pick = |among: &dyn Fn(&&Value) -> bool| {
+        providers
+            .iter()
+            .filter(|one| among(one))
+            .find(healthy)
+            .or_else(|| {
+                providers
+                    .iter()
+                    .filter(|one| among(one))
+                    .find(|one| on(one) && one["status"] != "error")
+            })
+    };
+    let provider = pick(&of_first).or_else(|| pick(&|_| true))?;
+    let models = list(provider, "models");
+    let custom = |model: &&Value| model["isCustom"] == json!(true);
+    let model = models
+        .iter()
+        .find(|model| model["isDefault"] == json!(true) && !custom(model))
+        .or_else(|| models.iter().find(|model| !custom(model)))
+        .or_else(|| models.first())?;
+    Some(ModelSelection {
+        instance_id: text(provider, "instanceId"),
+        model: text(model, "slug"),
+        options: Vec::new(),
+    })
+}
+
+#[must_use]
+pub fn defaults(config: &Config) -> Defaults {
+    let settings = config.settings();
+    let model = selection(&settings["defaultModelSelection"]);
+    Defaults {
+        effective: model.clone().or_else(|| automatic(config.value())),
+        model,
+        fallback: selection(&settings["fallbackModelSelection"]),
+        access: settings["defaultRuntimeMode"]
+            .as_str()
+            .unwrap_or(DEFAULT_ACCESS)
+            .to_owned(),
+        workspace: settings["defaultThreadEnvMode"]
+            .as_str()
+            .map(str::to_owned),
+    }
+}
+
+/// The payload that changes `key` of the settings; `null` resets it.
+#[must_use]
+pub fn patch(key: &str, value: Value) -> Value {
+    let mut patch = Map::new();
+    patch.insert(key.to_owned(), value);
+    json!({ "patch": patch })
+}
+
+/// The payload that sets the default or the fallback model.
+#[must_use]
+pub fn patch_model(key: &str, model: Option<&ModelSelection>) -> Value {
+    patch(key, model.map_or(Value::Null, catalog::selection))
+}
+
+/// A provider as the settings list it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Provider {
+    pub instance: String,
+    pub driver: String,
+    pub name: String,
+    pub enabled: bool,
+    pub tone: Tone,
+    /// `Authenticated`, `Not found`, …
+    pub headline: String,
+    /// What the server says about it, and for one signed in, the plan.
+    pub detail: Option<String>,
+    pub email: Option<String>,
+    pub version: Option<String>,
+    pub signed_out: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tone {
+    Plain,
+    Warning,
+    Error,
+}
+
+/// The web app's order of the drivers (`PROVIDER_SETTINGS`); others follow as they came.
+const ORDER: [&str; 2] = ["codex", "claudeAgent"];
+
+/// The providers of the settings page.
+#[must_use]
+pub fn providers(config: &Config) -> Vec<Provider> {
+    let mut rows: Vec<Provider> = list(config.value(), "providers")
+        .iter()
+        .map(provider)
+        .collect();
+    rows.sort_by_key(|one| {
+        ORDER
+            .iter()
+            .position(|driver| *driver == one.driver)
+            .unwrap_or(ORDER.len())
+    });
+    rows
+}
+
+/// As the web app's `getProviderSummary`.
+fn provider(value: &Value) -> Provider {
+    let driver = text(value, "driver");
+    let auth = &value["auth"];
+    let enabled = value["enabled"] == json!(true);
+    let message = value["message"].as_str().map(str::to_owned);
+    let status = value["status"].as_str().unwrap_or("warning");
+    let label = if auth["type"] == "customEndpoint" {
+        Some("Custom API endpoint".to_owned())
+    } else {
+        auth["label"]
+            .as_str()
+            .or_else(|| auth["type"].as_str())
+            .map(str::to_owned)
+    };
+    let (headline, detail, tone) = if !enabled || status == "disabled" {
+        let detail = message.clone().unwrap_or_else(|| {
+            "This provider is installed but disabled for new sessions in T3 Code.".to_owned()
+        });
+        ("Disabled", Some(detail), Tone::Plain)
+    } else if value["installed"] != json!(true) {
+        let detail = message
+            .clone()
+            .unwrap_or_else(|| "CLI not detected on PATH.".to_owned());
+        ("Not found", Some(detail), Tone::Error)
+    } else if auth["status"] == "unauthenticated" {
+        let tone = if status == "error" {
+            Tone::Error
+        } else {
+            Tone::Warning
+        };
+        ("Not authenticated", message.clone(), tone)
+    } else if status == "warning" {
+        let detail = message.clone().unwrap_or_else(|| {
+            "The provider is installed, but the server could not fully verify it.".to_owned()
+        });
+        ("Needs attention", Some(detail), Tone::Warning)
+    } else if status == "error" {
+        let detail = message
+            .clone()
+            .unwrap_or_else(|| "The provider failed its startup checks.".to_owned());
+        ("Unavailable", Some(detail), Tone::Error)
+    } else if auth["status"] == "authenticated" {
+        ("Authenticated", message.clone(), Tone::Plain)
+    } else {
+        ("Available", message.clone(), Tone::Plain)
+    };
+    let authenticated = headline == "Authenticated";
+    let detail = if authenticated {
+        label.into_iter().chain(detail).reduce(|a, b| format!("{a}. {b}"))
+    } else {
+        detail
+    };
+    let instance = text(value, "instanceId");
+    let name = match text(value, "displayName").trim() {
+        "" => crate::limits::driver_name(&driver).to_owned(),
+        name => name.to_owned(),
+    };
+    Provider {
+        instance,
+        name,
+        enabled,
+        tone,
+        headline: headline.to_owned(),
+        detail,
+        email: auth["email"].as_str().map(str::to_owned),
+        version: value["version"].as_str().map(|version| {
+            if version.starts_with(|c: char| c.is_ascii_digit()) {
+                format!("v{version}")
+            } else {
+                version.to_owned()
+            }
+        }),
+        signed_out: auth["status"] == "unauthenticated",
+        driver,
+    }
+}
+
+/// The payload that switches a provider on or off: its whole entry, changed. When the provider
+/// that writes titles and the like goes off, that choice goes back to its default.
+#[must_use]
+pub fn enable(config: &Config, instance: &str, driver: &str, on: bool) -> Value {
+    let settings = config.settings();
+    let mut entry = match &settings["providerInstances"][instance] {
+        Value::Object(entry) => entry.clone(),
+        _ => Map::from_iter([("driver".to_owned(), driver.into())]),
+    };
+    entry.insert("enabled".to_owned(), on.into());
+    let mut patch = Map::new();
+    if !on && settings["textGenerationModelSelection"]["instanceId"] == instance {
+        // The schema's default.
+        patch.insert(
+            "textGenerationModelSelection".to_owned(),
+            json!({"instanceId": "codex", "model": "gpt-6-luna",
+                "options": [{"id": "reasoningEffort", "value": "low"}]}),
+        );
+    }
+    json!({
+        "patch": patch,
+        "providerInstanceMutation": {"operation": "upsert", "instanceId": instance, "instance": entry},
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn config() -> Config {
+        let mut config = Config::default();
+        config.apply(&json!({"version": 1, "type": "snapshot", "config": {
+            "providers": [
+                {"instanceId": "claudeAgent", "driver": "claudeAgent", "enabled": true,
+                 "installed": true, "status": "ready", "version": "2.1.0",
+                 "auth": {"status": "authenticated", "label": "Max", "email": "a@example.com"},
+                 "models": [{"slug": "haiku", "name": "H"},
+                            {"slug": "opus", "name": "O", "isDefault": true}]},
+                {"instanceId": "codex", "driver": "codex", "enabled": true, "installed": false,
+                 "status": "error", "auth": {"status": "unknown"}, "models": []}
+            ],
+            "settings": {"textGenerationModelSelection": {"instanceId": "codex", "model": "m"},
+                "defaultRuntimeMode": "auto"}
+        }}));
+        config
+    }
+
+    #[test]
+    fn events_change_their_part_only() {
+        let mut config = config();
+        assert!(config.apply(&json!({"type": "settingsUpdated",
+            "payload": {"settings": {"defaultThreadEnvMode": "worktree"}}})));
+        assert_eq!(defaults(&config).workspace.as_deref(), Some("worktree"));
+        assert_eq!(providers(&config).len(), 2);
+        assert!(!config.apply(&json!({"type": "keybindingsUpdated", "payload": {}})));
+        assert!(!config.saved(config.settings().clone()));
+    }
+
+    #[test]
+    fn the_automatic_model_is_of_a_healthy_provider() {
+        let defaults = defaults(&config());
+        assert_eq!(defaults.model, None);
+        let picked = defaults.effective.expect("a model");
+        assert_eq!((picked.instance_id.as_str(), picked.model.as_str()), ("claudeAgent", "opus"));
+        assert_eq!(defaults.access, "auto");
+    }
+
+    #[test]
+    fn providers_say_what_is_wrong() {
+        let rows = providers(&config());
+        assert_eq!(rows[0].driver, "codex");
+        assert_eq!(rows[0].headline, "Not found");
+        assert_eq!(rows[0].detail.as_deref(), Some("CLI not detected on PATH."));
+        assert_eq!(rows[1].headline, "Authenticated");
+        assert_eq!(rows[1].detail.as_deref(), Some("Max"));
+        assert_eq!(rows[1].version.as_deref(), Some("v2.1.0"));
+    }
+
+    #[test]
+    fn switching_off_sends_the_entry_and_frees_the_title_writer() {
+        let payload = enable(&config(), "codex", "codex", false);
+        assert_eq!(payload["providerInstanceMutation"]["operation"], "upsert");
+        assert_eq!(payload["providerInstanceMutation"]["instance"]["enabled"], false);
+        assert_eq!(payload["patch"]["textGenerationModelSelection"]["model"], "gpt-6-luna");
+        let payload = enable(&config(), "claudeAgent", "claudeAgent", true);
+        assert_eq!(payload["patch"], json!({}));
+    }
+}

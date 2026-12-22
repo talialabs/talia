@@ -20,6 +20,7 @@ pub mod pairing;
 pub mod requests;
 pub mod rpc;
 pub mod send;
+pub mod settings;
 pub mod shell;
 pub mod store;
 mod term;
