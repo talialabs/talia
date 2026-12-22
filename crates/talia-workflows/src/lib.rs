@@ -1,6 +1,7 @@
 //! Upstream's workflows: definition files that a Node process runs, with their
 //! runs, waits and threads kept here. `docs/design/as-built/talia-workflows.md`.
 
+mod agent;
 mod definitions;
 mod engine;
 mod error;
@@ -21,7 +22,7 @@ use std::sync::Arc;
 
 use futures_util::StreamExt as _;
 use talia_app::{Feature, Phase, Registry, ServerOptions};
-use talia_kernel::{Env, SettingsReader};
+use talia_kernel::{Env, SettingsReader, WorkflowRuns};
 use talia_store::Store;
 
 use crate::service::{Ports, Service};
@@ -43,6 +44,7 @@ impl Feature for WorkflowsFeature {
             settings: app.wants::<dyn SettingsReader>(),
         }));
         rpc::register(app, &service);
+        app.provides::<dyn WorkflowRuns>(Arc::new(agent::AgentRuns(service.clone())));
         let started = service.clone();
         app.on_start(Phase::Background, move |_| {
             let service = started.clone();
