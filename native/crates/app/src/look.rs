@@ -52,6 +52,8 @@ pub const SMALL: TextStyle = TextStyle::new(13.0, 400.0);
 pub const SMALL_MEDIUM: TextStyle = TextStyle::new(13.0, 500.0);
 pub const TINY: TextStyle = TextStyle::new(12.0, 400.0);
 pub const TINY_MEDIUM: TextStyle = TextStyle::new(12.0, 500.0);
+/// Above and under a paragraph, a list, a code block or a table (`0.65rem`).
+pub const PARAGRAPH: f32 = 10.4;
 pub const HEADING: TextStyle = TextStyle::new(18.0, 600.0);
 pub const BADGE: TextStyle = TextStyle::new(8.0, 700.0);
 
@@ -121,16 +123,18 @@ impl Look {
         kit.dark = dark;
         let code_head = c("#efefef", "#171717");
         let markdown = MarkdownStyle::from_kit(&kit)
-            .body_font(BODY.lh(24.0))
+            .body_font(BODY.lh(22.75))
             .link(link)
             // Text in a list starts 20 in, as in the web app.
-            .list(20.0, 2.0)
+            .list(20.0, 4.0)
             // The bar and the outline are drawn around it, in `rows.rs`.
             .code_block(panel, edge.alpha(0.0))
             .code_block_radius(0.0)
-            .code_block_padding(14.0, 14.0)
-            .code_block_font(SMALL.mono().lh(17.55))
-            .code_margin(12.0, 12.0)
+            .code_block_padding(14.0, 12.5)
+            .code_block_font(SMALL.mono().lh(18.0))
+            .code_margin(PARAGRAPH, PARAGRAPH)
+            .paragraph_margin(PARAGRAPH, PARAGRAPH)
+            .list_margin(PARAGRAPH, PARAGRAPH)
             .inline_code_bg(c("#0000000a", "#ffffff10"))
             .inline_code_pad(6.0)
             .table_full_width(true)
@@ -140,8 +144,8 @@ impl Look {
             .table_header_weight(500.0)
             .table_rules(c("#dbdbdb", "#2b2b2b"))
             .table_column_rules(Some(c("#eaeaea", "#212121")))
-            .table_cell_padding(12.0, 6.0)
-            .table_margin(12.0, 12.0);
+            .table_cell_padding(12.0, 6.5)
+            .table_margin(PARAGRAPH, PARAGRAPH);
         let markdown = SYNTAX.iter().fold(markdown, |style, (kind, light, night)| {
             style.syntax(*kind, c(light, night))
         });

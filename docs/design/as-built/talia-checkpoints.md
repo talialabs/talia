@@ -29,6 +29,9 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
   conversation, then the files (`restore.rs`), then, under the thread's lock and
   from records read again (`rewind.rs`), the events; the refs of discarded
   checkpoints go last. Only the last attempt tells the client.
+  With files it first reserves the folder (`FolderLeases::undo` of the kernel,
+  `talia-vcs`) until everything is recorded: no turn starts in it, above it or
+  below it, so nobody comes to it after `Isolation` looked.
 - `Isolation` (`isolation.rs`): files go back only in a worktree where no other
   thread works. Side chats that only answered and tasks that ended do not count.
 
@@ -63,10 +66,6 @@ with the scripted `claude`.
   - **A removed worktree is not made again** (`restoreMissingWorktree`, shared with
     turn start). The rollback then fails before the agent goes back: no session
     opens in a folder that is gone.
-  - **No lease on the folder** while files are put back
-    (`withCheckpointRestoreReservation`, `withWorkspaceLease`). Other threads were
-    checked just before, but one that starts a turn in an overlapping folder in
-    that moment is not held back. It needs a port that `talia-turn-start` asks too.
   - Task folders and tracked repositories, with `rollbackUnrestored`.
 - Of what upstream refreshes after a capture (`RunFinalizationService`): the
   file search's index, the pull request, the repository's identity after a first

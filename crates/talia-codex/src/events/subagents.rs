@@ -545,6 +545,7 @@ impl Events {
             label: label(task).map(str::to_owned),
             outcome,
             thread: task.child_thread_id.clone(),
+            exit_code: None,
         }]);
         step.actions.push(Action::Wake {
             thread: owner.thread.clone(),
@@ -565,10 +566,12 @@ impl Events {
         }
     }
 
-    /// Whether a subagent may still ask on behalf of this turn.
+    /// Whether a subagent, or one below it, may still ask on behalf of this
+    /// turn.
     pub(super) fn owns_subagents(&self, turn: &str) -> bool {
-        self.subagents
-            .values()
-            .any(|it| it.owner.native == turn && it.task.status.is_work_active())
+        self.subagents.iter().any(|(id, it)| {
+            let mut above = self.lineage(Some(id));
+            it.task.status.is_work_active() && above.any(|it| it.owner.native == turn)
+        })
     }
 }
