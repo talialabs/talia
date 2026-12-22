@@ -241,6 +241,15 @@ impl SessionRuntime for Exposed {
     async fn has_background_work(&self, thread: Option<&ProviderThread>) -> bool {
         self.runtime().has_background_work(thread).await
     }
+    async fn native_turn_kept(
+        &self,
+        thread: &ProviderThread,
+        native_turn_id: &str,
+    ) -> Result<bool, AdapterError> {
+        self.runtime()
+            .native_turn_kept(thread, native_turn_id)
+            .await
+    }
     async fn inject_history(
         &self,
         thread: &ProviderThread,
