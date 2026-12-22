@@ -28,6 +28,7 @@ mod forks;
 mod installed;
 mod limits;
 mod restarts;
+mod resumes;
 mod scheduled;
 mod scratch;
 mod search;
