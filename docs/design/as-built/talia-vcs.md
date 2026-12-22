@@ -25,7 +25,7 @@ What deletes is in `tasks/remove.rs`. It never removes a folder recursively, and
 - Every wait is followed by a new look: who uses the folder after programs ended and after a command ran, the record after the folder's lock, and the command, its approval, who asks for it, the branches and the work when the command's turn comes.
 - A launch that is taken back holds the folder's lock, reads the record again and stays if another thread works anywhere in the folder.
 - `vcs.createWorktree` and `removeWorktree` run a project command only for a session with `orchestration:operate` or `terminal:operate`.
-- A creation that fails after the project's create command was started, and a launch that is taken back, run the project's remove command first, for whoever asked, if it may still run and no other thread is in the folder.
+- A creation that fails after the project's create command was started, and a launch that is taken back, run the project's remove command first, for whoever asked, if it may still run and no other thread is in the folder. Checkouts the command deleted as files are unregistered one by one: `git worktree prune` would also drop worktrees of the user's own that are only out of reach for now.
 - A task's branch is renamed in one repository at a time, so two launches that picked one name get `x` and `x-2`.
 - A scheduled run takes every repository, and a delegated child takes its parent's, or all when the default would take none (`childWorktreeRepositories`).
 
