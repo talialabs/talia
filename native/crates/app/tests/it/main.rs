@@ -8,6 +8,7 @@ use talia_native_client::Store;
 mod alerts;
 mod background;
 mod browser;
+mod browser_extras;
 mod calls;
 mod changes;
 mod code_blocks;

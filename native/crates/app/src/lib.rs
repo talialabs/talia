@@ -20,6 +20,8 @@ pub mod approval;
 pub mod ask;
 pub mod attachments;
 pub mod browser_scenes;
+mod browser_extras;
+pub mod browser_extras_scenes;
 mod browser_view;
 pub mod choose;
 pub mod clipboard;

@@ -621,12 +621,33 @@ impl Main {
         }
     }
 
-    /// When a size that was held back is to go.
+    /// The watched socket, its thread and its tab.
+    pub(super) fn browser_watched(&self) -> Option<(u64, &str, &str)> {
+        let live = self.browser.live.as_ref()?;
+        Some((live.number, &live.thread, &live.tab))
+    }
+
+    /// Sends a message of another part of the browser. `false` when the page is not yours.
+    pub(super) fn tell_browser_raw(&mut self, message: String) -> bool {
+        let Some(live) = &self.browser.live else {
+            return false;
+        };
+        if !live.connected || !live.control.as_ref().is_some_and(Control::yours) {
+            return false;
+        }
+        let number = live.number;
+        self.act(Action::Tell { number, message });
+        true
+    }
+
+    /// When a size that was held back is to go, or the agent's pointer is to fade.
     pub(super) fn browser_due(&self) -> Option<Millis> {
-        self.browser.due
+        let due = [self.browser.due, self.browser_extras_due()];
+        due.into_iter().flatten().min()
     }
 
     pub(super) fn send_due_size(&mut self, now: Millis) {
+        self.fade_browser_pointer(now);
         if self.browser.due.is_some_and(|due| due <= now) {
             self.size_page(now);
         }
@@ -656,14 +677,17 @@ impl Main {
                 live.control = None;
                 live.select = None;
                 live.held = 0;
+                self.browser_extras_lost();
             }
             Seen::Size(width, height) => live.size = Some((width, height)),
             Seen::Over { code, reason } => {
                 live.connected = false;
                 live.control = None;
                 live.over = Some((code, reason));
+                self.browser_extras_lost();
             }
             Seen::Said(value) => {
+                self.browser_extras_said(&value);
                 if let Some(said) = browser::said(&value) {
                     self.browser_said(said);
                 }

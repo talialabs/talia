@@ -25,6 +25,7 @@ use crate::app::places::Step;
 use crate::app::right::Surface;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Pairing, Screen, Server};
+use crate::browser_extras_scenes;
 use crate::browser_scenes;
 use crate::diff_scenes;
 use crate::field::Menu;
@@ -118,6 +119,12 @@ pub const ALL: &[(&str, Scene)] = &[
     ("browser", |app| browser_scenes::page(app, false)),
     ("browser-dark", |app| browser_scenes::page(app, true)),
     ("browser-empty", |app| browser_scenes::empty(app, false)),
+    ("browser-files", |app| browser_extras_scenes::files(app, false)),
+    ("browser-files-dark", |app| browser_extras_scenes::files(app, true)),
+    ("browser-sign-in", |app| browser_extras_scenes::sign_in(app, false)),
+    ("browser-sign-in-dark", |app| {
+        browser_extras_scenes::sign_in(app, true)
+    }),
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),

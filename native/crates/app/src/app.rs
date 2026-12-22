@@ -6,6 +6,7 @@ pub mod alerts;
 mod asked;
 pub mod background;
 pub mod browser;
+pub mod browser_extras;
 mod calls;
 pub mod changes;
 pub mod code_blocks;
@@ -169,6 +170,7 @@ pub struct Main {
     pub workflows: workflows::State,
     pub issues: issues::State,
     pub browser: browser::State,
+    pub browser_extras: browser_extras::State,
     pub devices: devices::State,
     pub dictation: dictation::State,
     pub changes: changes::State,
@@ -509,6 +511,7 @@ impl Main {
             workflows: workflows::State::default(),
             issues: issues::State::default(),
             browser: browser::State::default(),
+            browser_extras: browser_extras::State::default(),
             devices: devices::State::default(),
             dictation: dictation::State::default(),
             changes: changes::State::default(),

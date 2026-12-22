@@ -10,6 +10,7 @@ use talia_native_client::browser::{Act, Button as Mouse, Controller, Input, Tab,
 
 use crate::app::browser::{ADDRESS, Area, Live, PAGE, Pressed};
 use crate::app::{App, Main, Screen};
+use crate::browser_extras;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 
@@ -18,7 +19,8 @@ const UNAVAILABLE: u16 = 4500;
 /// The server's close code for a tab that is gone.
 const GONE: u16 = 4404;
 
-pub fn view(look: &Look, main: &Main, tab: &str) -> El {
+/// `can_save`: there is a folder that a download can be saved into.
+pub fn view(look: &Look, main: &Main, tab: &str, can_save: bool) -> El {
     let Some(tab) = main.browser_tab(tab) else {
         return col()
             .grow(1.0)
@@ -31,7 +33,7 @@ pub fn view(look: &Look, main: &Main, tab: &str) -> El {
         .min_h(0.0)
         .child(chrome(look, main, tab, live))
         .children(live.and_then(|live| strip(look, live, tab)))
-        .child(page(look, main, tab, live))
+        .child(page(look, main, tab, live, can_save))
 }
 
 /// Somebody else moves the page, or this session may only look.
@@ -173,7 +175,7 @@ fn strip(look: &Look, live: &Live, tab: &Tab) -> Option<El> {
 }
 
 /// The room for the page.
-fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
+fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>, can_save: bool) -> El {
     let blank = tab.url.is_empty();
     let mut room = el()
         .key(PAGE)
@@ -209,9 +211,17 @@ fn page(look: &Look, main: &Main, tab: &Tab, live: Option<&Live>) -> El {
                 .h_full()
                 .pixels_fit(&live.picture, SurfaceFit::Fit),
         );
-        room = room.children(pointer(look, main, live));
+        let control = live.control.as_ref();
+        let yours = control.is_some_and(|control| control.yours());
+        let agent = control.is_some_and(|control| control.controller == Controller::Agent);
+        room = room.children(browser_extras::pointer(look, main, agent));
         room = room.children(choices(look, main, live));
-        room = room.children(dialog(look, live));
+        room = room.children(
+            browser_extras::sign_in(look, main, yours).or_else(|| dialog(look, live)),
+        );
+        room = room.children(browser_extras::overlays(
+            look, main, &tab.id, yours, can_save,
+        ));
     }
     room.children(notice(look, tab, live))
 }
@@ -473,25 +483,6 @@ fn empty(look: &Look, main: &Main) -> El {
                 .child(url)
                 .children(found),
         )
-}
-
-/// Where the agent's pointer is.
-fn pointer(look: &Look, main: &Main, live: &Live) -> Option<El> {
-    let (x, y, click) = live.pointer?;
-    let (x, y) = main.browser_place(x, y)?;
-    let size = if click { 18.0 } else { 14.0 };
-    let agent =
-        (live.control.as_ref()).is_some_and(|control| control.controller == Controller::Agent);
-    Some(
-        el().key("browser-agent-pointer")
-            .role("image")
-            .label("Agent pointer")
-            .absolute(x - size / 2.0, y - size / 2.0)
-            .size(size, size)
-            .radius(size / 2.0)
-            .fill(look.claude.alpha(if agent { 0.8 } else { 0.35 }))
-            .border(1.5, Color::WHITE),
-    )
 }
 
 /// The list of a `<select>`, which the server's browser does not draw itself.

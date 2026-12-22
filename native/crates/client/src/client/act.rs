@@ -164,7 +164,10 @@ impl Worker {
                 self.put(number, path, mime, bytes);
                 Ok(())
             }
-            action @ (Action::Watch { .. } | Action::Tell { .. } | Action::Unwatch { .. }) => {
+            action @ (Action::Watch { .. }
+            | Action::Tell { .. }
+            | Action::Unwatch { .. }
+            | Action::BrowserFile { .. }) => {
                 self.watching(action);
                 Ok(())
             }

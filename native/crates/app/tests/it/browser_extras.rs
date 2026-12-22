@@ -1,0 +1,372 @@
+//! What a browser tab asks of the person: what its cards send, and a picker, a download and a
+//! sign-in with the real server's browser.
+
+use std::io::{Read as _, Write as _};
+use std::net::TcpListener;
+use std::path::PathBuf;
+
+use rune::{Env, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::browser_extras::Saving;
+use talia_native::app::{App, Server};
+use talia_native::{SIZE, host_with};
+use talia_native_client::browser::stream::Seen;
+use talia_native_client::browser_files::Job;
+use talia_native_client::{Action, Event, Store};
+use talia_native_testing::{Home, Server as Talia};
+
+use crate::server::{now, until};
+use crate::{FRAME, enter, scene, settle};
+
+fn actions(runtime: &Runtime<App>) -> &[Action] {
+    let main = runtime.state.main().expect("the main screen");
+    let Server::Scripted(actions) = &main.server else {
+        panic!("a scripted server");
+    };
+    actions
+}
+
+fn say(runtime: &mut Runtime<App>, message: Value) {
+    let watched = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Watch { number, .. } => Some(*number),
+            _ => None,
+        });
+    let number = watched.expect("a watched tab");
+    runtime.update(|app, _| {
+        let seen = Seen::Said(message);
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Seen { number, seen });
+    });
+    settle(runtime);
+}
+
+/// The last file that was asked for, with its number.
+fn job(runtime: &Runtime<App>) -> Option<(u64, Job)> {
+    actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::BrowserFile { number, job } => Some((*number, job.clone())),
+            _ => None,
+        })
+}
+
+fn answer(runtime: &mut Runtime<App>, number: u64, answer: Value) {
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(answer),
+        });
+    });
+    settle(runtime);
+}
+
+#[test]
+fn a_picker_is_cancelled_and_one_that_closes_goes() {
+    let mut runtime = scene("browser-files");
+    assert!(runtime.find("browser-files:choose").is_some());
+    runtime.click("browser-files:cancel");
+    let (number, asked) = job(&runtime).expect("an upload");
+    let Job::Upload { path, files } = asked else {
+        panic!("{asked:?}");
+    };
+    assert!(path.ends_with("tabId=tab-1&chooser=pick"), "{path}");
+    assert!(files.is_empty());
+    // Once is enough while it is on its way.
+    runtime.click("browser-files:cancel");
+    assert_eq!(job(&runtime).expect("the same").0, number);
+    answer(&mut runtime, number, Value::Null);
+    assert!(runtime.find("browser-files").is_none());
+
+    say(
+        &mut runtime,
+        json!({"type": "fileChooser", "id": "more", "multiple": true, "accept": ""}),
+    );
+    assert!(runtime.find("browser-files").is_some());
+    say(
+        &mut runtime,
+        json!({"type": "fileChooserClosed", "id": "more"}),
+    );
+    assert!(runtime.find("browser-files").is_none());
+
+    // Somebody else's page asks: it is not ours to answer.
+    say(
+        &mut runtime,
+        json!({"type": "fileChooser", "id": "theirs", "multiple": false, "accept": ""}),
+    );
+    say(
+        &mut runtime,
+        json!({"type": "control", "controller": "agent", "canOperate": true}),
+    );
+    assert!(runtime.find("browser-files").is_none());
+}
+
+#[test]
+fn a_download_is_saved_where_downloads_go() {
+    let mut runtime = scene("browser-files");
+    runtime.click("browser-download:save:d1");
+    let (number, asked) = job(&runtime).expect("a download");
+    let Job::Download { path, folder, name } = asked else {
+        panic!("{asked:?}");
+    };
+    assert!(path.ends_with("tabId=tab-1&id=d1"), "{path}");
+    assert_eq!(folder, PathBuf::from("/home/keeper/Downloads"));
+    assert_eq!(name, "lamp-hours.csv");
+    assert!(runtime.find("browser-download:save:d1").is_none());
+
+    answer(
+        &mut runtime,
+        number,
+        json!({"path": "/home/keeper/Downloads/lamp-hours (1).csv"}),
+    );
+    let main = runtime.state.main().expect("the main screen");
+    let saved = Saving::Saved("/home/keeper/Downloads/lamp-hours (1).csv".into());
+    assert_eq!(main.browser_extras.offered[0].state, saved);
+    runtime.click("browser-download:dismiss:d1");
+    assert!(runtime.find("browser-download:d1").is_none());
+}
+
+#[test]
+fn a_sign_in_takes_a_name_and_a_password() {
+    let mut runtime = scene("browser-sign-in");
+    assert!(
+        runtime.find("browser-dialog").is_none(),
+        "one dialog, not two"
+    );
+    runtime.click("browser-username");
+    for letter in "ann".chars() {
+        runtime.key(rune::Key::Text(letter.to_string()).into());
+    }
+    runtime.click("browser-password");
+    enter(&mut runtime, "tide");
+    settle(&mut runtime);
+    let told = actions(&runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Tell { message, .. } => serde_json::from_str::<Value>(message).ok(),
+            _ => None,
+        });
+    assert_eq!(
+        told,
+        Some(
+            json!({"type": "dialog", "accept": true, "authChallengeId": "who",
+            "username": "ann", "password": "tide"})
+        )
+    );
+    let main = runtime.state.main().expect("the main screen");
+    let asked = main.browser_sign_in().expect("until the server takes it away");
+    assert!(asked.password.text.is_empty());
+
+    say(
+        &mut runtime,
+        json!({"type": "control", "controller": "you", "canOperate": true, "dialog": null}),
+    );
+    assert!(runtime.find("browser-sign-in").is_none());
+}
+
+#[test]
+fn the_agents_pointer_is_shown_over_the_page() {
+    let mut runtime = scene("browser-files");
+    assert!(runtime.find("browser-agent-pointer").is_some());
+    // Once the page is ours and we take it, the agent's pointer goes.
+    say(
+        &mut runtime,
+        json!({"type": "control", "controller": "you", "canOperate": true}),
+    );
+    assert!(runtime.find("browser-agent-pointer").is_none());
+}
+
+fn named(runtime: &Runtime<App>, name: &str) -> bool {
+    let elements = runtime.elements();
+    { elements.iter() }.any(|element| element.accessible_name.as_deref() == Some(name))
+}
+
+/// The pages of a small site: a button that opens a file picker, one that downloads, and one that
+/// wants a password.
+fn answer_request(request: &str) -> String {
+    let path = request.split_whitespace().nth(1).unwrap_or("/");
+    let button = |title: &str, script: &str| {
+        format!(
+            "<!doctype html><title>{title}</title><body style=\"margin:0\">\
+             <button style=\"width:100vw;height:100vh;background:#e8702a\">Press</button>\
+             <script>{script}</script>"
+        )
+    };
+    let ok = |kind: &str, extra: &str, body: String| {
+        format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\n{extra}Content-Length: {}\r\n\
+             Connection: close\r\n\r\n{body}",
+            body.len()
+        )
+    };
+    match path {
+        "/pick" => ok(
+            "text/html",
+            "",
+            button(
+                "Pick",
+                "const file = document.createElement('input'); file.type = 'file';\
+                 document.body.append(file); file.style.display = 'none';\
+                 document.querySelector('button').onclick = () => file.click();\
+                 file.onchange = async () => {\
+                   document.title = file.files[0].name + ':' + await file.files[0].text(); };",
+            ),
+        ),
+        "/get" => ok(
+            "text/html",
+            "",
+            button(
+                "Get",
+                "document.querySelector('button').onclick = () => {\
+                   const link = document.createElement('a'); link.href = '/report';\
+                   link.download = 'report.csv'; link.click(); };",
+            ),
+        ),
+        "/report" => ok(
+            "text/csv",
+            "Content-Disposition: attachment; filename=\"report.csv\"\r\n",
+            "lamp,hours\n1,9\n".to_owned(),
+        ),
+        "/secret" => {
+            // ann:tide
+            if request.contains("Basic YW5uOnRpZGU=") {
+                ok("text/html", "", "<!doctype html><title>Inside</title>".into())
+            } else {
+                "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"Lamp room\"\r\n\
+                 Content-Length: 0\r\nConnection: close\r\n\r\n"
+                    .to_owned()
+            }
+        }
+        _ => "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_owned(),
+    }
+}
+
+fn site() -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+    let port = listener.local_addr().expect("an address").port();
+    std::thread::spawn(move || {
+        for socket in listener.incoming() {
+            let Ok(mut socket) = socket else { continue };
+            std::thread::spawn(move || {
+                let mut request = [0; 4096];
+                let read = socket.read(&mut request).unwrap_or(0);
+                let request = String::from_utf8_lossy(&request[..read]).into_owned();
+                let _ = socket.write_all(answer_request(&request).as_bytes());
+            });
+        }
+    });
+    port
+}
+
+fn go(runtime: &mut Runtime<App>, address: &str, title: &str) {
+    runtime.click("browser-address");
+    enter(runtime, address);
+    until(runtime, "the page", |runtime| {
+        let main = runtime.state.main();
+        let seen = main.is_some_and(|main| {
+            (main.browser.live.as_ref()).is_some_and(|live| live.size.is_some())
+        });
+        seen && named(runtime, title)
+    });
+}
+
+#[test]
+fn a_file_is_given_one_is_saved_and_a_password_lets_in() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    // Without a browser here the server would download one.
+    if !home.browser() {
+        eprintln!("no chrome-headless-shell here: skipped");
+        return;
+    }
+    let port = site();
+    let (server, link) = tokio.block_on(async {
+        let server = Talia::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let folder = home.path().join("downloads");
+    let given = home.path().join("note.txt");
+    std::fs::write(&given, "hello").expect("a file");
+    let host = host_with(Store::in_home(&home.path().join("home")), now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "a server with a browser", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some() && main.browser_supported())
+    });
+    runtime.update(|app, _| {
+        app.downloads = Some(folder.clone());
+        let main = app.main_mut().expect("the main screen");
+        main.toggle_panel();
+    });
+    runtime.frame(FRAME);
+    runtime.click("open:browser:");
+    until(&mut runtime, "a new tab", |runtime| {
+        runtime.find("browser-address").is_some()
+    });
+
+    go(&mut runtime, &format!("localhost:{port}/pick"), "Pick");
+    runtime.click("browser-page");
+    until(&mut runtime, "the picker", |runtime| {
+        runtime.find("browser-files:choose").is_some()
+    });
+    // As the file dialog answers.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.browser_answer_chooser(vec![given.clone()]);
+    });
+    until(&mut runtime, "the file in the page", |runtime| {
+        named(runtime, "note.txt:hello")
+    });
+
+    go(&mut runtime, &format!("localhost:{port}/get"), "Get");
+    runtime.click("browser-page");
+    until(&mut runtime, "the download", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| !main.browser_extras.offered.is_empty())
+    });
+    let id = runtime.state.main().expect("the main screen").browser_extras.offered[0]
+        .download
+        .id
+        .clone();
+    runtime.click(&format!("browser-download:save:{id}"));
+    let saved = folder.join("report.csv");
+    until(&mut runtime, "the saved file", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| {
+            main.browser_extras.offered[0].state == Saving::Saved(saved.clone())
+        })
+    });
+    assert_eq!(
+        std::fs::read_to_string(&saved).expect("the download"),
+        "lamp,hours\n1,9\n"
+    );
+
+    runtime.click("browser-address");
+    enter(&mut runtime, &format!("localhost:{port}/secret"));
+    until(&mut runtime, "the question", |runtime| {
+        runtime.find("browser-username").is_some()
+    });
+    runtime.click("browser-username");
+    for letter in "ann".chars() {
+        runtime.key(rune::Key::Text(letter.to_string()).into());
+    }
+    runtime.click("browser-password");
+    enter(&mut runtime, "tide");
+    until(&mut runtime, "the page behind it", |runtime| {
+        named(runtime, "Inside")
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}

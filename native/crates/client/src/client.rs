@@ -133,6 +133,11 @@ pub enum Action {
     Unfollow {
         number: u64,
     },
+    /// A file of a preview tab. Answered by an [`Event::Answered`].
+    BrowserFile {
+        number: u64,
+        job: crate::browser_files::Job,
+    },
     /// Gets a file and makes its pixels. Answered by an [`Event::Fetched`].
     Fetch {
         number: u64,
@@ -529,7 +534,8 @@ impl Worker {
                     Action::Details { item, open } => self.want(item, open),
                     action @ (Action::Watch { .. }
                     | Action::Tell { .. }
-                    | Action::Unwatch { .. }) => self.watching(action),
+                    | Action::Unwatch { .. }
+                    | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
                     | Action::Dismiss { .. }) => self.refuse(action),
@@ -587,7 +593,8 @@ impl Worker {
                     Action::Details { item, open } => self.want(item, open),
                     action @ (Action::Watch { .. }
                     | Action::Tell { .. }
-                    | Action::Unwatch { .. }) => self.watching(action),
+                    | Action::Unwatch { .. }
+                    | Action::BrowserFile { .. }) => self.watching(action),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
                     | Action::Dismiss { .. }) => self.refuse(action),
@@ -827,6 +834,16 @@ impl Worker {
             }
             Action::Tell { number, message } => self.watches.send(number, message),
             Action::Unwatch { number } => self.watches.stop(number),
+            Action::BrowserFile { number, job } => {
+                let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+                let (session, trust) = (self.session.clone(), self.trust.clone());
+                tokio::spawn(async move {
+                    let answer = crate::browser_files::run(session, trust, job).await;
+                    // Nobody listens when the app is closing.
+                    let _ = events.send(Event::Answered { number, answer });
+                    wake();
+                });
+            }
             _ => {}
         }
     }

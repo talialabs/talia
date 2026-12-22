@@ -39,6 +39,8 @@ icons! {
     TERMINAL r#"<rect x="2" y="3" width="12" height="10" rx="1.75"/><path d="M4.75 6.25L6.75 8l-2 1.75M8.5 10h2.5"/>"#
     PENCIL r#"<path d="M10.75 2.75l2.5 2.5-7.5 7.5-3.25.75.75-3.25zM9.25 4.25l2.5 2.5"/>"#
     SEARCH r#"<circle cx="7" cy="7" r="4.25"/><path d="M10.25 10.25L13.5 13.5"/>"#
+    POINTER r#"<path d="M2.5 2.5l4.25 11 1.6-4.65 4.65-1.6z"/>"#
+    POINTER_FILL r#"<path fill="currentColor" stroke="none" d="M2.5 2.5l4.25 11 1.6-4.65 4.65-1.6z"/>"#
     GLOBE r#"<circle cx="8" cy="8" r="5.75"/><path d="M2.25 8h11.5M8 2.25c3.25 3.5 3.25 8 0 11.5M8 2.25c-3.25 3.5-3.25 8 0 11.5"/>"#
     AGENT r#"<rect x="2.75" y="5" width="10.5" height="8" rx="2"/><path d="M8 5V2.75M6 8.5v1M10 8.5v1"/>"#
     TOOL r#"<path d="M9.75 5.25l3-3a3.75 3.75 0 0 1-4.9 4.9l-4.1 4.1a1.4 1.4 0 0 1-2-2l4.1-4.1a3.75 3.75 0 0 1 4.9-4.9z" transform="translate(.75 1)"/>"#
