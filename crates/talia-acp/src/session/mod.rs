@@ -28,7 +28,7 @@ use std::time::Duration;
 
 use indexmap::IndexMap;
 use serde_json::Value;
-use talia_claude_cli::Spawner;
+use talia_claude_cli::{Command, Spawner};
 use talia_model::*;
 use talia_prims::Random;
 use talia_provider::{
@@ -252,6 +252,11 @@ impl Listener for Ear {
                 .sign_in_method(configured, initialized),
             None => configured.to_owned(),
         }
+    }
+
+    fn refusal(&self, initialized: &Value, command: &Command) -> Option<String> {
+        let shared = self.0.upgrade()?;
+        shared.adapter.flavor.refusal(initialized, command)
     }
 
     fn update(&self, runtime: &Arc<Runtime>, mut params: Object) -> Option<Later> {

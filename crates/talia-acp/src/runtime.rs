@@ -45,6 +45,10 @@ pub trait Listener: Send + Sync {
     fn sign_in_method(&self, configured: &str, _initialized: &Value) -> String {
         configured.to_owned()
     }
+    /// Why the release that greeted is not to be used, where it is not.
+    fn refusal(&self, _initialized: &Value, _command: &Command) -> Option<String> {
+        None
+    }
 }
 
 /// What the agent is told when it starts.
@@ -302,13 +306,17 @@ impl Runtime {
             "clientInfo": client_info,
         });
         let answer = self.wire.request("initialize", params).await?;
-        {
+        let initialized = {
             let mut settings = self.settings();
             settings.v2 = v2::greeted(&answer);
             settings.initialized = match settings.v2 {
                 true => v2::initialized(&answer),
                 false => answer,
             };
+            settings.initialized.clone()
+        };
+        if let Some(why) = self.listener.refusal(&initialized, &self.launch.command) {
+            return Err(AcpError::request(INTERNAL_ERROR, why));
         }
         if self.launch.authenticate_eagerly {
             self.authenticate().await?;

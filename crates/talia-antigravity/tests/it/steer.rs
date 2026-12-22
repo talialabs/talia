@@ -78,16 +78,21 @@ pub fn input(mode: &str) -> OpenSession {
     input
 }
 
-/// `agy` of a release that reads a message while it works.
-pub fn steering() -> impl Fn(&str, &Value) -> Reply + Send + Sync {
+/// `agy` that says which release it is.
+pub fn release(version: &'static str) -> impl Fn(&str, &Value) -> Reply + Send + Sync {
     let agy = agy();
     move |method, params| match agy(method, params) {
         Reply::Result(mut result) if method == "initialize" => {
-            result["agentInfo"] = json!({"name": "agy", "version": "1.5.29"});
+            result["agentInfo"] = json!({"name": "agy", "version": version});
             Reply::Result(result)
         }
         other => other,
     }
+}
+
+/// `agy` of a release that reads a message while it works.
+pub fn steering() -> impl Fn(&str, &Value) -> Reply + Send + Sync {
+    release("1.5.29")
 }
 
 fn read_the_message(events: &[AdapterEvent]) -> bool {

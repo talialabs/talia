@@ -14,7 +14,7 @@ use tokio::net::TcpListener;
 use tokio::sync::mpsc;
 
 use crate::session::{flavor, turn};
-use crate::steer::{input, steering};
+use crate::steer::{input, release, steering};
 
 const SEED: u32 = 7;
 
@@ -200,4 +200,16 @@ async fn a_stop_while_the_servers_start_sends_neither_message() {
     );
     settle().await;
     assert_eq!(starting.prompts(), 0);
+}
+
+#[tokio::test]
+async fn an_agy_that_serves_only_other_editors_is_refused() {
+    let folder = tempfile::tempdir().unwrap();
+    let agent = Agent::new(release("1.5.0"));
+    let opened = Session::open(&agent, flavor(folder.path()), input("full-access")).await;
+    let refused = format!("{:?}", opened.err().expect("refused"));
+    let said = "Antigravity 1.5.0 only serves allowlisted editors, not T3 Code. Update the Antigravity executable at ";
+    assert!(refused.contains(said), "{refused}");
+    assert_eq!(agent.count("authenticate"), 0);
+    assert_eq!(agent.count("session/new"), 0);
 }

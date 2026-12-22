@@ -413,6 +413,10 @@ pub trait Flavor: Send + Sync {
     fn startup(&self, _command: &Command) -> Option<Arc<dyn Startup>> {
         None
     }
+    /// Why the release that greeted is not to be used, where it is not.
+    fn refusal(&self, _initialized: &Value, _command: &Command) -> Option<String> {
+        None
+    }
     /// The agent changed what its session offers: a config option, its mode or
     /// its commands. `update` is the `update` of its notification.
     fn reconfigured(&self, _runtime: &Runtime, _update: &Value) {}

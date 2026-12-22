@@ -299,6 +299,25 @@ impl Flavor for Antigravity {
         (!own.is_empty()).then(|| json!({"antigravity": own}))
     }
 
+    /// A release before 1.5.1 only serves allowlisted editors. One that does
+    /// not say what it is, is used.
+    fn refusal(&self, initialized: &Value, command: &Command) -> Option<String> {
+        let old = version::of_agent(initialized)?;
+        if old >= version::OPEN_MODEL_ACCESS {
+            return None;
+        }
+        let version = initialized["agentInfo"]["version"].as_str()?;
+        let program = &command.program;
+        let action = if self.instance.is_download(Path::new(program)) {
+            "Update it in Antigravity setup".to_owned()
+        } else {
+            format!("Update the Antigravity executable at {program}")
+        };
+        Some(format!(
+            "Antigravity {version} only serves allowlisted editors, not T3 Code. {action} to 1.5.1 or newer, then retry."
+        ))
+    }
+
     fn startup(&self, command: &Command) -> Option<Arc<dyn Startup>> {
         let mut args = command.args.iter();
         args.find(|arg| *arg == "--log-file")?;
