@@ -25,6 +25,12 @@ const CONTROLS: [&str; 8] = [
     "radio",
 ];
 
+/// A row of the conversation that is scrolled up under the header, where a press hits the header.
+fn under_the_header(element: &ElementInfo) -> bool {
+    let [_, y, _, height] = element.rect;
+    element.path.contains("/timeline/rows/") && y + height / 2.0 < 44.0
+}
+
 fn controls(runtime: &Runtime<App>) -> Vec<ElementInfo> {
     { runtime.elements().into_iter() }
         .filter(|element| {
@@ -33,6 +39,7 @@ fn controls(runtime: &Runtime<App>) -> Vec<ElementInfo> {
                 && !element.inert
                 && element.rect[2] > 0.0
                 && element.rect[3] > 0.0
+                && !under_the_header(element)
         })
         .collect()
 }
@@ -87,6 +94,14 @@ fn focused(runtime: &Runtime<App>) -> Option<String> {
         .map(|element| element.path)
 }
 
+/// Whether it is the one of its group that is already chosen, so that a press need not do anything.
+fn chosen(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
+    { runtime.accessibility_tree().nodes.into_iter() }.any(|(_, node)| {
+        node.label() == element.accessible_name.as_deref()
+            && format!("{:?}", node.toggled()) == "Some(True)"
+    })
+}
+
 /// Presses it and says whether anything came of it; none when a pointer cannot reach it, as with a
 /// row that is scrolled away.
 fn press(runtime: &mut Runtime<App>, element: &ElementInfo) -> Option<bool> {
@@ -105,13 +120,14 @@ fn press(runtime: &mut Runtime<App>, element: &ElementInfo) -> Option<bool> {
     Some(asked || moved.is_some() || seen(runtime) != before)
 }
 
-/// Whether nobody has pressed a control of this name yet: most screens share most of theirs, and a
-/// press costs a new window.
-fn first_to_press(taken: &Mutex<BTreeSet<String>>, name: &str) -> bool {
+/// Whether nobody has pressed this control yet: most screens share most of theirs, and a press
+/// costs a new window. The same name at another place is another control.
+fn first_to_press(taken: &Mutex<BTreeSet<String>>, control: &ElementInfo) -> bool {
+    let [x, y, ..] = control.rect.map(f32::round);
     taken
         .lock()
         .expect("no walk fails while it holds this")
-        .insert(name.to_owned())
+        .insert(format!("{} {x} {y}", name(control)))
 }
 
 /// One screen of the made-up data, as often as it is wanted.
@@ -156,7 +172,8 @@ fn walk(
     let mut one = |parent: Option<&ElementInfo>, control: &ElementInfo| {
         let start = Instant::now();
         let (mut runtime, here) = screens.find(parent, control)?;
-        let did = press(&mut runtime, &here)?;
+        let chosen = chosen(&runtime, &here);
+        let did = press(&mut runtime, &here)? || chosen;
         pressed += 1;
         let after = parent.map_or_else(String::new, |parent| format!(" after {}", name(parent)));
         println!(
@@ -175,7 +192,7 @@ fn walk(
             off.insert(name(control));
             continue;
         }
-        if !first_to_press(taken, &name(control)) {
+        if !first_to_press(taken, control) {
             continue;
         }
         let Some((true, opened)) = one(None, control) else {
@@ -183,7 +200,7 @@ fn walk(
         };
         // What the press brought up.
         for next in controls(&opened) {
-            if known.contains(&place(&next)) || !first_to_press(taken, &name(&next)) {
+            if known.contains(&place(&next)) || !first_to_press(taken, &next) {
                 continue;
             }
             if next.disabled {

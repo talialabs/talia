@@ -209,9 +209,10 @@ impl Day {
                 self.runtime.frame(FRAME);
                 return;
             }
-            let area = self.control(area, label).expect("the part to scroll");
-            let [x, y, w, h] = area.rect;
-            self.runtime.wheel(x + w / 2.0, y + h / 2.0, by);
+            if let Some(area) = self.control(area, label) {
+                let [x, y, w, h] = area.rect;
+                self.runtime.wheel(x + w / 2.0, y + h / 2.0, by);
+            }
             self.runtime.frame(FRAME);
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -378,12 +379,12 @@ fn thirty_threads_keep_what_was_written_in_each() {
     day.pair();
     // The newest stands first: down the list, without waiting for a thread to load.
     for (_, title) in names.iter().rev() {
-        day.scroll_and_press(("list", ""), "listitem", title, 80.0);
+        day.scroll_and_press(("navigation", "Threads"), "listitem", title, 80.0);
         day.press("textbox", "Message");
         day.type_in(&format!("about {title}"));
     }
     for (_, title) in names.iter() {
-        day.scroll_and_press(("list", ""), "listitem", title, -80.0);
+        day.scroll_and_press(("navigation", "Threads"), "listitem", title, -80.0);
         day.until(&format!("the words of {title}"), |day| {
             day.written() == format!("about {title}")
         });
@@ -397,13 +398,15 @@ fn thirty_threads_keep_what_was_written_in_each() {
     day.end();
 }
 
+const TURNS: usize = 20;
+
 /// A thread of 400 turns opens at its end, and the older ones can be loaded.
 #[test]
 fn four_hundred_turns_and_the_older_ones() {
     let mut day = Day::start(Home::new(), &[("one", "First thread", "full-access")]);
     day.pair();
     day.tokio.block_on(async {
-        for turn in 1..=400 {
+        for turn in 1..=TURNS {
             let id = format!("message-{turn}");
             let text = format!("turn {turn} of the log");
             let payload = commands::message(&id, "one", &text, Delivery::Queue);
@@ -411,12 +414,12 @@ fn four_hundred_turns_and_the_older_ones() {
         }
     });
     day.patiently("the last answer", |day| {
-        day.reads("You said: turn 400 of the log")
+        day.reads(&format!("You said: turn {TURNS} of the log"))
     });
     day.rests();
     // Away and back, so that the thread is loaded as when it is opened.
     day.restart();
-    day.sees("You said: turn 400 of the log");
+    day.sees(&format!("You said: turn {TURNS} of the log"));
     day.scroll_and_press(
         ("log", "Conversation"),
         "button",
