@@ -4,6 +4,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use anyhow::Result;
 use async_trait::async_trait;
@@ -72,8 +73,7 @@ impl Tools for Recorded {
     }
 }
 
-#[tokio::test]
-async fn each_step_on_azure_devops_answers_and_runs_az_as_upstream() -> Result<()> {
+fn recorded() -> (Value, Arc<Recorded>) {
     let recorded: Value =
         serde_json::from_str(include_str!("../upstream/expected/azure.json")).unwrap();
     let tools = Arc::new(Recorded {
@@ -81,6 +81,33 @@ async fn each_step_on_azure_devops_answers_and_runs_az_as_upstream() -> Result<(
         missing: AtomicBool::new(false),
         calls: Mutex::default(),
     });
+    (recorded, tools)
+}
+
+#[tokio::test]
+async fn a_project_s_finished_states_are_kept_for_ten_minutes() {
+    let (recorded, tools) = recorded();
+    let clock = Arc::new(ManualClock::at(1_800_000_000_000));
+    let tracker = azure_issues(tools.clone(), clock.clone());
+    let service = IssueService::new(Arc::new(projects(&recorded)), vec![tracker], clock.clone());
+    // How often the types were read by a listing made `after` seconds more.
+    let types_read = async |after| {
+        clock.advance(Duration::from_secs(after)).await;
+        let listing = json!({ "projectId": "p1", "state": "open", "query": "none" });
+        let listed = answer(&service, "list", listing).await;
+        assert_eq!(listed["ok"]["errors"], json!([]), "{listed}");
+        let calls = std::mem::take(&mut *tools.calls.lock().unwrap());
+        let of_types = calls.iter().filter(|call| call.contains("\"workitemtypes\""));
+        of_types.count()
+    };
+    assert_eq!(types_read(0).await, 1);
+    assert_eq!(types_read(9 * 60).await, 0);
+    assert_eq!(types_read(61).await, 1);
+}
+
+#[tokio::test]
+async fn each_step_on_azure_devops_answers_and_runs_az_as_upstream() -> Result<()> {
+    let (recorded, tools) = recorded();
     let clock = Arc::new(ManualClock::at(1_800_000_000_000));
     let tracker = azure_issues(tools.clone(), clock.clone());
     let service = IssueService::new(Arc::new(projects(&recorded)), vec![tracker], clock);
