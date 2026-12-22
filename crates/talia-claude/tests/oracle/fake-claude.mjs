@@ -5,7 +5,8 @@
 // in them is the uuid of the prompt. `{"exit": n}` or `{"kill": signal}` ends the
 // process. `{"ask": request}` asks the client and waits for its answer, unless
 // it has `"wait": false`: then only until the question is shown. `{"withdraw": n}`
-// takes the nth question back.
+// takes the nth question back. `{"interrupted": messages}` is what it says after it
+// answered an interrupt.
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { createInterface } from "node:readline";
@@ -41,6 +42,7 @@ const session = () => {
 };
 let asked = 0;
 const answers = new Map();
+let afterInterrupt = [];
 const answered = (id) =>
   new Promise((resolve) => {
     answers.set(id, resolve);
@@ -49,6 +51,10 @@ const pause = () => new Promise((resolve) => setTimeout(resolve, 100));
 const perform = async (steps, prompt) => {
   for (const step of steps) {
     if ("exit" in step) process.exit(step.exit);
+    if ("interrupted" in step) {
+      afterInterrupt = step.interrupted;
+      continue;
+    }
     if ("kill" in step) process.kill(process.pid, step.kill);
     if ("stderr" in step) fs.writeSync(2, step.stderr);
     else if ("ask" in step) {
@@ -76,6 +82,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       type: "control_response",
       response: { subtype: "success", request_id: message.request_id, response: {} },
     });
+    if (message.request.subtype === "interrupt") perform(afterInterrupt, "");
   }
   if (message.type === "control_response") answers.get(message.response.request_id)?.();
   if (message.type === "user") void perform(play[prompts++] ?? [], message.uuid);

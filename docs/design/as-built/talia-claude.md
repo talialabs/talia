@@ -84,6 +84,9 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   denies without asking.
 - Upstream handles a question that arrives together with the message of its tool
   before that message. The fake `claude` therefore waits a moment before it asks.
+- What an interrupted turn used is in the `result` that Claude writes after it
+  answered the interrupt. Upstream only hears it because `close` lists the
+  processes first; talia waits for it, at most half a second.
 - Every turn publishes the thread once more after its prompt, even if the prompt
   used nothing (`reserveClaudePdfBudget`).
 - While a CLI is replaced, upstream shows `launch` before `resume` only if the old

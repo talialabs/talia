@@ -14,6 +14,7 @@ fn script(run: &Value, play: &Value) -> Script {
     let mut prompts = play.as_array().into_iter().flatten();
     let mut script = Script::new();
     let mut asked = 0;
+    let mut after_interrupt: Option<&Value> = None;
     for (index, line) in run["lines"].as_array().unwrap().iter().enumerate() {
         if line["type"] == "control_request" {
             let name = format!("request {index}");
@@ -21,6 +22,12 @@ fn script(run: &Value, play: &Value) -> Script {
             script = script
                 .expect_request(subtype, &name)
                 .reply(&name, json!({}));
+            if subtype == "interrupt" {
+                let said = after_interrupt.take().and_then(Value::as_array);
+                for message in said.into_iter().flatten() {
+                    script = script.send(message.clone());
+                }
+            }
             continue;
         }
         if line["type"] == "control_response" {
@@ -42,6 +49,10 @@ fn script(run: &Value, play: &Value) -> Script {
                 } else {
                     script.expect_answer(&id)
                 };
+                continue;
+            }
+            if let Some(messages) = step.get("interrupted") {
+                after_interrupt = Some(messages);
                 continue;
             }
             if let Some(number) = step.get("withdraw") {
@@ -142,6 +153,9 @@ fn events_of(outcome: &Value) -> String {
         for card in step["cards"].as_array().into_iter().flatten() {
             text += &format!("step {at} card {}\n", timeless(card));
         }
+        for usage in step["usage"].as_array().into_iter().flatten() {
+            text += &format!("step {at} usage {}\n", timeless(usage));
+        }
         text += &format!("step {at} error {}\n", step["error"]);
     }
     text
@@ -199,7 +213,12 @@ async fn play(case: &Value) -> Result<(), String> {
             .filter(|it| is_card(it))
             .map(timeless)
             .collect();
-        let mut done = json!({"events": summaries(events), "cards": cards});
+        let usage: Vec<&Value> = events
+            .iter()
+            .map(|event| &event["providerTurn"]["turnTokenUsage"])
+            .filter(|usage| !usage.is_null())
+            .collect();
+        let mut done = json!({"events": summaries(events), "cards": cards, "usage": usage});
         if let Err(error) = result {
             done["error"] = json!(reason(&error));
         }
@@ -223,7 +242,22 @@ async fn act(session: &mut Session, step: &Value) -> Result<(), AdapterError> {
         return session.respond(answer).await;
     }
     let interrupt = step.get("interrupt").unwrap();
-    session.interrupt(interrupt["restart"] == true).await
+    let restart = interrupt["restart"] == true;
+    if interrupt["silent"] != true {
+        return session.interrupt(restart).await;
+    }
+    // Claude never says what the turn used, so time has to pass.
+    let clock = session.clock.clone();
+    let time = async {
+        loop {
+            tokio::task::yield_now().await;
+            clock.advance(std::time::Duration::from_millis(1)).await;
+        }
+    };
+    tokio::select! {
+        done = session.interrupt(restart) => done,
+        () = time => unreachable!(),
+    }
 }
 
 async fn turn_of(session: &mut Session, turn: &Value, mut from: usize) -> Result<(), AdapterError> {

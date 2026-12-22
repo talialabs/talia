@@ -160,6 +160,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -379,6 +391,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -615,6 +639,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    },
    {
@@ -628,6 +664,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -792,6 +840,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -956,6 +1016,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -1120,6 +1192,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -1299,6 +1383,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -1465,6 +1561,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -1636,6 +1744,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -1814,6 +1934,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -1992,6 +2124,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -2190,6 +2334,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -2460,6 +2616,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    },
    {
@@ -2473,6 +2641,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -2638,6 +2818,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -2897,6 +3089,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    },
    {
@@ -2910,6 +3114,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -3173,6 +3389,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    },
    {
@@ -3186,6 +3414,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -3486,6 +3726,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    },
    {
@@ -3501,6 +3753,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -3800,6 +4064,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    },
    {
@@ -3815,6 +4091,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -3849,6 +4137,39 @@
   "play": [
    [
     [
+     {
+      "interrupted": [
+       {
+        "type": "result",
+        "subtype": "error_during_execution",
+        "uuid": "00000000-0000-4000-8000-000000000230",
+        "is_error": true,
+        "duration_ms": 10,
+        "duration_api_ms": 8,
+        "num_turns": 1,
+        "stop_reason": null,
+        "total_cost_usd": 0.01,
+        "usage": {
+         "input_tokens": 10,
+         "output_tokens": 5
+        },
+        "modelUsage": {
+         "claude-sonnet-4-6": {
+          "inputTokens": 10,
+          "outputTokens": 7,
+          "cacheReadInputTokens": 0,
+          "cacheCreationInputTokens": 0,
+          "webSearchRequests": 0,
+          "costUSD": 0.01,
+          "contextWindow": 200000,
+          "maxOutputTokens": 32000
+         }
+        },
+        "permission_denials": [],
+        "errors": []
+       }
+      ]
+     },
      {
       "type": "system",
       "subtype": "init",
@@ -4104,10 +4425,27 @@
      "node.updated completed",
      "message.updated",
      "turn_item.updated assistant_message completed",
+     "provider_turn.updated running",
      "provider_turn.updated interrupted",
      "provider_thread.updated idle",
      "turn.terminal interrupted",
      "provider_session.updated ready launch"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "otherUsage": {
+       "inputTokens": 0,
+       "outputTokens": 2
+      },
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "partial",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    },
    {
@@ -4123,6 +4461,350 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "title": "A thread",
+  "selection": {
+   "model": "claude-sonnet-4-6"
+  },
+  "policy": {
+   "runtimeMode": "full-access",
+   "interactionMode": "default"
+  },
+  "steps": [
+   {
+    "turn": {
+     "text": "Hello",
+     "during": [
+      {
+       "after": "turn_item.updated assistant_message completed",
+       "interrupt": {
+        "silent": true
+       }
+      }
+     ]
+    }
+   },
+   {
+    "turn": {
+     "text": "Again"
+    }
+   }
+  ],
+  "play": [
+   [
+    [
+     {
+      "type": "system",
+      "subtype": "init",
+      "cwd": "/work",
+      "model": "claude-sonnet-4-6",
+      "tools": [
+       "Bash",
+       "Read"
+      ],
+      "mcp_servers": [],
+      "permissionMode": "bypassPermissions",
+      "slash_commands": [],
+      "claude_code_version": "2.1.353",
+      "uuid": "00000000-0000-4000-8000-000000000001"
+     },
+     {
+      "type": "assistant",
+      "uuid": "00000000-0000-4000-8000-000000000110",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_10",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-sonnet-4-6",
+       "content": [
+        {
+         "type": "text",
+         "text": "Let me"
+        }
+       ],
+       "stop_reason": null,
+       "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+       }
+      }
+     }
+    ]
+   ],
+   [
+    [
+     {
+      "type": "system",
+      "subtype": "init",
+      "cwd": "/work",
+      "model": "claude-sonnet-4-6",
+      "tools": [
+       "Bash",
+       "Read"
+      ],
+      "mcp_servers": [],
+      "permissionMode": "bypassPermissions",
+      "slash_commands": [],
+      "claude_code_version": "2.1.353",
+      "uuid": "00000000-0000-4000-8000-000000000001"
+     },
+     {
+      "type": "assistant",
+      "uuid": "00000000-0000-4000-8000-000000000111",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_11",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-sonnet-4-6",
+       "content": [
+        {
+         "type": "text",
+         "text": "Hi again."
+        }
+       ],
+       "stop_reason": null,
+       "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+       }
+      }
+     },
+     {
+      "type": "result",
+      "subtype": "success",
+      "uuid": "00000000-0000-4000-8000-000000000211",
+      "is_error": false,
+      "duration_ms": 10,
+      "duration_api_ms": 8,
+      "num_turns": 1,
+      "result": "Hi again.",
+      "stop_reason": "end_turn",
+      "total_cost_usd": 0.01,
+      "usage": {
+       "input_tokens": 10,
+       "output_tokens": 5
+      },
+      "modelUsage": {},
+      "permission_denials": []
+     }
+    ]
+   ]
+  ],
+  "name": "interrupt without a result",
+  "runs": [
+   {
+    "argv": [
+     "--output-format",
+     "stream-json",
+     "--verbose",
+     "--input-format",
+     "stream-json",
+     "--thinking=adaptive",
+     "--thinking-display=summarized",
+     "--effort=high",
+     "--model=claude-sonnet-4-6",
+     "--permission-prompt-tool=stdio",
+     "--tools=default",
+     "--permission-mode=bypassPermissions",
+     "--allow-dangerously-skip-permissions",
+     "--include-partial-messages",
+     "--add-dir=<dir>/work",
+     "--add-dir=<dir>/attachments",
+     "--session-id=<id 0>",
+     "--thinking-display",
+     "summarized",
+     "--settings",
+     "{\"showThinkingSummaries\":true}"
+    ],
+    "cwd": "<dir>/work",
+    "lines": [
+     {
+      "request_id": "",
+      "type": "control_request",
+      "request": {
+       "subtype": "initialize",
+       "hooks": {
+        "Stop": [
+         {
+          "hookCallbackIds": [
+           "hook_0"
+          ]
+         }
+        ]
+       },
+       "appendSystemPrompt": "<runtime_info>In case you're asked: you are running in T3 Code through the Claude Code harness. No need to mention this otherwise. You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in T3 Code's files viewer.</runtime_info>\n\n<pull_request_linking>\nLink each PR you create, take over, or push to: link_pull_request, or link_pull_requests for several, full URL, every stack layer, as your next call. Host tools don't link for you. If linking fails, say so. Skip PRs you only read or review and PRs named only as background. Call watch_pull_request when asked to monitor or babysit, or when work you were asked to do, such as a merge, still waits on checks or reviews, even after an earlier unwatch. Finish any needed branch update and push first, then watch and end your turn. Otherwise act now or hand back. Delegated children never watch, even if the brief says babysit. After PR work, a child's last line is: PR <full URL>, head <SHA>, checks and reviews <state>. Links and watches persist across pushes. For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup. Before handback, call unwatch_pull_request on any PR you watch. When pull_request_* tools are listed, use them, ci_logs and ci_rerun for PRs and checks, not forge CLIs, unless the user asks. pull_request_create links for you.\nIf available, call link_issue for each issue you take on or file, even via CLI; skip issues you only read.\n</pull_request_linking>",
+       "title": "A thread",
+       "promptSuggestions": false,
+       "supportedDialogKinds": [
+        "resume_return"
+       ]
+      }
+     },
+     {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Hello"
+      },
+      "parent_tool_use_id": null,
+      "uuid": "<id 1>"
+     },
+     {
+      "request_id": "",
+      "type": "control_request",
+      "request": {
+       "subtype": "interrupt"
+      }
+     }
+    ],
+    "env": {
+     "CLAUDE_AGENT_SDK_VERSION": "0.3.321",
+     "CLAUDE_CODE_ENTRYPOINT": "t3-code",
+     "CLAUDE_CODE_SDK_READS_SESSION_STATE": "1",
+     "CLAUDE_CODE_TASK_LIST_ID": "thread-1",
+     "HOME": "<dir>/home",
+     "T3CODE_THREAD_ID": "thread-1"
+    }
+   },
+   {
+    "argv": [
+     "--output-format",
+     "stream-json",
+     "--verbose",
+     "--input-format",
+     "stream-json",
+     "--thinking=adaptive",
+     "--thinking-display=summarized",
+     "--effort=high",
+     "--model=claude-sonnet-4-6",
+     "--permission-prompt-tool=stdio",
+     "--resume=<id 0>",
+     "--tools=default",
+     "--permission-mode=bypassPermissions",
+     "--allow-dangerously-skip-permissions",
+     "--include-partial-messages",
+     "--add-dir=<dir>/work",
+     "--add-dir=<dir>/attachments",
+     "--thinking-display",
+     "summarized",
+     "--settings",
+     "{\"showThinkingSummaries\":true}"
+    ],
+    "cwd": "<dir>/work",
+    "lines": [
+     {
+      "request_id": "",
+      "type": "control_request",
+      "request": {
+       "subtype": "initialize",
+       "hooks": {
+        "Stop": [
+         {
+          "hookCallbackIds": [
+           "hook_0"
+          ]
+         }
+        ]
+       },
+       "appendSystemPrompt": "<runtime_info>In case you're asked: you are running in T3 Code through the Claude Code harness. No need to mention this otherwise. You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in T3 Code's files viewer.</runtime_info>\n\n<pull_request_linking>\nLink each PR you create, take over, or push to: link_pull_request, or link_pull_requests for several, full URL, every stack layer, as your next call. Host tools don't link for you. If linking fails, say so. Skip PRs you only read or review and PRs named only as background. Call watch_pull_request when asked to monitor or babysit, or when work you were asked to do, such as a merge, still waits on checks or reviews, even after an earlier unwatch. Finish any needed branch update and push first, then watch and end your turn. Otherwise act now or hand back. Delegated children never watch, even if the brief says babysit. After PR work, a child's last line is: PR <full URL>, head <SHA>, checks and reviews <state>. Links and watches persist across pushes. For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup. Before handback, call unwatch_pull_request on any PR you watch. When pull_request_* tools are listed, use them, ci_logs and ci_rerun for PRs and checks, not forge CLIs, unless the user asks. pull_request_create links for you.\nIf available, call link_issue for each issue you take on or file, even via CLI; skip issues you only read.\n</pull_request_linking>",
+       "title": "A thread",
+       "promptSuggestions": false,
+       "supportedDialogKinds": [
+        "resume_return"
+       ]
+      }
+     },
+     {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Again"
+      },
+      "parent_tool_use_id": null,
+      "uuid": "<id 2>"
+     }
+    ],
+    "env": {
+     "CLAUDE_AGENT_SDK_VERSION": "0.3.321",
+     "CLAUDE_CODE_ENTRYPOINT": "t3-code",
+     "CLAUDE_CODE_SDK_READS_SESSION_STATE": "1",
+     "CLAUDE_CODE_TASK_LIST_ID": "thread-1",
+     "HOME": "<dir>/home",
+     "MCP_CONNECTION_NONBLOCKING": "0",
+     "T3CODE_THREAD_ID": "thread-1"
+    }
+   }
+  ],
+  "outcome": [
+   {
+    "events": [
+     "provider_session.updated ready launch",
+     "provider_turn.updated running",
+     "provider_thread.updated active",
+     "provider_session.updated ready",
+     "provider_turn.updated running",
+     "node.updated completed",
+     "message.updated",
+     "turn_item.updated assistant_message completed",
+     "provider_turn.updated interrupted",
+     "provider_thread.updated idle",
+     "turn.terminal interrupted",
+     "provider_session.updated ready launch"
+    ],
+    "usage": [
+     {
+      "usageStatus": "unavailable",
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "models": [
+       "claude-sonnet-4-6"
+      ]
+     }
+    ]
+   },
+   {
+    "events": [
+     "provider_session.updated ready resume",
+     "provider_turn.updated running",
+     "provider_thread.updated active",
+     "provider_session.updated ready",
+     "provider_turn.updated running",
+     "node.updated completed",
+     "message.updated",
+     "turn_item.updated assistant_message completed",
+     "provider_turn.updated completed",
+     "provider_thread.updated active",
+     "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -4143,7 +4825,9 @@
      "during": [
       {
        "after": "provider_turn.updated running",
-       "interrupt": {}
+       "interrupt": {
+        "silent": true
+       }
       }
      ]
     }
@@ -4375,6 +5059,13 @@
      "provider_thread.updated idle",
      "turn.terminal interrupted",
      "provider_session.updated ready launch"
+    ],
+    "usage": [
+     {
+      "usageStatus": "unavailable",
+      "usageScope": "main_agent",
+      "hasSubagents": false
+     }
     ]
    },
    {
@@ -4390,6 +5081,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -4424,6 +5127,39 @@
   "play": [
    [
     [
+     {
+      "interrupted": [
+       {
+        "type": "result",
+        "subtype": "error_during_execution",
+        "uuid": "00000000-0000-4000-8000-000000000230",
+        "is_error": true,
+        "duration_ms": 10,
+        "duration_api_ms": 8,
+        "num_turns": 1,
+        "stop_reason": null,
+        "total_cost_usd": 0.01,
+        "usage": {
+         "input_tokens": 10,
+         "output_tokens": 5
+        },
+        "modelUsage": {
+         "claude-sonnet-4-6": {
+          "inputTokens": 10,
+          "outputTokens": 7,
+          "cacheReadInputTokens": 0,
+          "cacheCreationInputTokens": 0,
+          "webSearchRequests": 0,
+          "costUSD": 0.01,
+          "contextWindow": 200000,
+          "maxOutputTokens": 32000
+         }
+        },
+        "permission_denials": [],
+        "errors": []
+       }
+      ]
+     },
      {
       "type": "system",
       "subtype": "init",
@@ -4683,12 +5419,29 @@
      "provider_turn.updated running",
      "node.updated running",
      "turn_item.updated command_execution running",
+     "provider_turn.updated running",
      "node.updated interrupted",
      "turn_item.updated command_execution interrupted",
      "provider_turn.updated interrupted",
      "provider_thread.updated idle",
      "turn.terminal interrupted",
      "provider_session.updated ready launch"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "otherUsage": {
+       "inputTokens": 0,
+       "outputTokens": 2
+      },
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "partial",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    },
    {
@@ -4704,6 +5457,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -5009,6 +5774,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    },
    {
@@ -5033,6 +5810,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -5316,6 +6105,16 @@
      "provider_thread.updated idle",
      "turn.terminal failed (transport_error) Claude Code process exited with code 1.",
      "provider_session.updated ready launch"
+    ],
+    "usage": [
+     {
+      "usageStatus": "unavailable",
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "models": [
+       "claude-sonnet-4-6"
+      ]
+     }
     ]
    },
    {
@@ -5331,6 +6130,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -5576,6 +6387,13 @@
      "provider_thread.updated idle",
      "turn.terminal failed (transport_error) Claude Code process exited with code 3 before it started. Check the server logs for the provider's output, then retry the turn.",
      "provider_session.updated ready launch"
+    ],
+    "usage": [
+     {
+      "usageStatus": "unavailable",
+      "usageScope": "main_agent",
+      "hasSubagents": false
+     }
     ]
    },
    {
@@ -5591,6 +6409,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -5704,6 +6534,13 @@
      "provider_thread.updated idle",
      "turn.terminal failed (transport_error) Claude Code exited before it started: --dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons",
      "provider_session.updated ready launch"
+    ],
+    "usage": [
+     {
+      "usageStatus": "unavailable",
+      "usageScope": "main_agent",
+      "hasSubagents": false
+     }
     ]
    }
   ]
@@ -5987,6 +6824,16 @@
      "provider_thread.updated idle",
      "turn.terminal failed (transport_error) Provider turn failed.",
      "provider_session.updated ready launch"
+    ],
+    "usage": [
+     {
+      "usageStatus": "unavailable",
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "models": [
+       "claude-sonnet-4-6"
+      ]
+     }
     ]
    },
    {
@@ -6002,6 +6849,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -6291,6 +7150,16 @@
      "provider_thread.updated idle",
      "turn.terminal failed (transport_error) Claude Code process terminated by signal SIGKILL.",
      "provider_session.updated ready launch"
+    ],
+    "usage": [
+     {
+      "usageStatus": "unavailable",
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "models": [
+       "claude-sonnet-4-6"
+      ]
+     }
     ]
    },
    {
@@ -6306,6 +7175,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -6607,6 +7488,18 @@
      "provider_thread.updated active",
      "turn.terminal completed",
      "provider_session.updated ready launch"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    },
    {
@@ -6622,6 +7515,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -6955,6 +7860,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    },
    {
@@ -6970,6 +7887,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -7202,6 +8131,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    },
    {
@@ -7440,6 +8381,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    },
    {
@@ -7878,6 +8831,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    },
    {
@@ -7890,6 +8855,15 @@
      "provider_thread.updated idle",
      "turn.terminal failed (provider_error) No conversation found with session ID: x",
      "provider_session.updated ready launch"
+    ],
+    "usage": [
+     {
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "partial",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    },
    {
@@ -7905,6 +8879,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -8246,6 +9232,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    },
    {
@@ -8261,6 +9259,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -8620,6 +9630,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    },
    {
@@ -8635,6 +9657,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -9035,6 +10069,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    },
    {
@@ -9050,6 +10096,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -9407,6 +10465,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    },
    {
@@ -9422,6 +10492,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -9713,6 +10795,16 @@
      "provider_thread.updated idle",
      "turn.terminal failed (transport_error) Claude Code process exited with code 1.",
      "provider_session.updated ready launch"
+    ],
+    "usage": [
+     {
+      "usageStatus": "unavailable",
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "models": [
+       "claude-sonnet-4-6"
+      ]
+     }
     ]
    },
    {
@@ -9728,6 +10820,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -10056,6 +11160,18 @@
        "requestKind": "command",
        "prompt": "rm -r build"
       }
+     }
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
      }
     ]
    }
@@ -10422,6 +11538,18 @@
        "prompt": "rm -r build"
       }
      }
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -10761,6 +11889,18 @@
        "requestKind": "file-change",
        "prompt": "Write: a.txt"
       }
+     }
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
      }
     ]
    }
@@ -11102,6 +12242,18 @@
        ]
       }
      }
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -11426,6 +12578,18 @@
        "prompt": "Read: /etc/hosts"
       }
      }
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -11749,6 +12913,18 @@
        "requestKind": "command",
        "prompt": "mcp__files__list: {\"path\":\"\"}"
       }
+     }
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
      }
     ]
    }
@@ -12086,6 +13262,18 @@
        "requestKind": "command",
        "prompt": "rm -r build"
       }
+     }
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
      }
     ]
    },
@@ -12494,6 +13682,18 @@
        "prompt": "rm -r build"
       }
      }
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -12523,6 +13723,39 @@
   "play": [
    [
     [
+     {
+      "interrupted": [
+       {
+        "type": "result",
+        "subtype": "error_during_execution",
+        "uuid": "00000000-0000-4000-8000-000000000230",
+        "is_error": true,
+        "duration_ms": 10,
+        "duration_api_ms": 8,
+        "num_turns": 1,
+        "stop_reason": null,
+        "total_cost_usd": 0.01,
+        "usage": {
+         "input_tokens": 10,
+         "output_tokens": 5
+        },
+        "modelUsage": {
+         "claude-sonnet-4-6": {
+          "inputTokens": 10,
+          "outputTokens": 7,
+          "cacheReadInputTokens": 0,
+          "cacheCreationInputTokens": 0,
+          "webSearchRequests": 0,
+          "costUSD": 0.01,
+          "contextWindow": 200000,
+          "maxOutputTokens": 32000
+         }
+        },
+        "permission_denials": [],
+        "errors": []
+       }
+      ]
+     },
      {
       "type": "system",
       "subtype": "init",
@@ -12673,6 +13906,7 @@
      "runtime_request.updated cancelled",
      "node.updated cancelled",
      "turn_item.updated approval_request cancelled",
+     "provider_turn.updated running",
      "node.updated interrupted",
      "turn_item.updated command_execution interrupted",
      "provider_turn.updated interrupted",
@@ -12832,6 +14066,22 @@
        "requestKind": "command",
        "prompt": "rm -r build"
       }
+     }
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "otherUsage": {
+       "inputTokens": 0,
+       "outputTokens": 2
+      },
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "partial",
+      "inputTokens": 10,
+      "outputTokens": 5
      }
     ]
    }
@@ -13163,6 +14413,16 @@
        "prompt": "rm -r build"
       }
      }
+    ],
+    "usage": [
+     {
+      "usageStatus": "unavailable",
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "models": [
+       "claude-sonnet-4-6"
+      ]
+     }
     ]
    }
   ]
@@ -13492,6 +14752,18 @@
        "prompt": "rm -r build",
        "fullAccessOverride": "provider_check"
       }
+     }
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
      }
     ]
    }
@@ -13827,6 +15099,18 @@
        "fullAccessOverride": "ask_rule"
       }
      }
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -14065,6 +15349,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -14392,6 +15688,18 @@
        "requestKind": "command",
        "prompt": "rm -r build"
       }
+     }
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
      }
     ]
    }
@@ -14721,6 +16029,18 @@
        "prompt": "rm -r build"
       }
      }
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -14958,6 +16278,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -15286,6 +16618,18 @@
        "prompt": "rm -r build"
       }
      }
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -15523,6 +16867,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -15959,6 +17315,18 @@
        ]
       }
      }
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -16382,6 +17750,18 @@
         }
        ]
       }
+     }
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
      }
     ]
    }
@@ -16880,6 +18260,18 @@
        ]
       }
      }
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -17177,6 +18569,18 @@
        ]
       }
      }
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -17469,6 +18873,18 @@
        ]
       }
      }
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -17659,6 +19075,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]
@@ -17846,6 +19274,18 @@
      "provider_turn.updated completed",
      "provider_thread.updated active",
      "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
     ]
    }
   ]

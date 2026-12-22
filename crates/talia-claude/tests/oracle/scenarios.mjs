@@ -42,6 +42,30 @@ const result = (n, text) => ({
   modelUsage: {},
   permission_denials: [],
 });
+/** What Claude says after it answered an interrupt. */
+const interrupted = {
+  interrupted: [
+    {
+      ...result(30),
+      subtype: "error_during_execution",
+      is_error: true,
+      stop_reason: null,
+      modelUsage: {
+        "claude-sonnet-4-6": {
+          inputTokens: 10,
+          outputTokens: 7,
+          cacheReadInputTokens: 0,
+          cacheCreationInputTokens: 0,
+          webSearchRequests: 0,
+          costUSD: 0.01,
+          contextWindow: 200000,
+          maxOutputTokens: 32000,
+        },
+      },
+      errors: [],
+    },
+  ],
+};
 const answer = (n, text) => [init, say(n, text), result(n, text)];
 const tool = [
   init,
@@ -305,6 +329,25 @@ export const scenarios = [
       },
       again(),
     ],
+    play: [[[interrupted, init, say(10, "Let me")]], [answer(11, "Hi again.")]],
+  },
+  {
+    ...base,
+    name: "interrupt without a result",
+    steps: [
+      {
+        turn: {
+          text: "Hello",
+          during: [
+            {
+              after: "turn_item.updated assistant_message completed",
+              interrupt: { silent: true },
+            },
+          ],
+        },
+      },
+      again(),
+    ],
     play: [[[init, say(10, "Let me")]], [answer(11, "Hi again.")]],
   },
   {
@@ -313,7 +356,7 @@ export const scenarios = [
     // Upstream may send the interrupt before the prompt.
     anyOrder: true,
     steps: [
-      { turn: { text: "Hello", during: [{ after: "provider_turn.updated running", interrupt: {} }] } },
+      { turn: { text: "Hello", during: [{ after: "provider_turn.updated running", interrupt: { silent: true } }] } },
       again(),
     ],
     play: [[[]], [answer(11, "Hi again.")]],
@@ -330,7 +373,7 @@ export const scenarios = [
       },
       again(),
     ],
-    play: [[tool.slice(0, 2)], [answer(11, "Hi again.")]],
+    play: [[[interrupted, ...tool.slice(0, 2)]], [answer(11, "Hi again.")]],
   },
   {
     ...base,
@@ -508,7 +551,9 @@ export const scenarios = [
     ]),
     // Whether the denial is still written depends on how fast the CLI ends.
     anyOrder: true,
-    play: [[[...uses("Bash", bash), { ask: wants("Bash", bash), wait: false }]]],
+    play: [
+      [[interrupted, ...uses("Bash", bash), { ask: wants("Bash", bash), wait: false }]],
+    ],
   },
   {
     ...asks("dies while a person is asked", wants("Bash", bash), []),

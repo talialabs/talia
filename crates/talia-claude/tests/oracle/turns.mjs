@@ -166,10 +166,12 @@ const play = (scenario, dir, steps, outcome, state) =>
         seen += events.length;
         const error = result && Result.isFailure(result) ? { error: reason(result.failure) } : {};
         const cards = timeless(events.filter(isCard));
+        const usage = events.flatMap((event) => event.providerTurn?.turnTokenUsage ?? []);
         outcome.push({
           events: settled(events.map(summary)),
           ...error,
           ...(cards.length > 0 && { cards }),
+          ...(usage.length > 0 && { usage }),
         });
         state.thread = thread.currentProviderThread();
       });
