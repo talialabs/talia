@@ -7,23 +7,27 @@ use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;
 use axum::http::Method;
+use futures_util::StreamExt;
 use futures_util::stream::BoxStream;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_app::{
-    EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest, ServerOptions, Want,
+    EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest, RpcSink, ServerOptions,
+    Streaming, Want,
 };
 use talia_auth::SessionCheck;
 use talia_contracts_rpc::{
-    PullRequestCommentUpdateInput, PullRequestInvalidateInput, PullRequestLabelChangeInput,
-    PullRequestReactionInput, PullRequestRef, PullRequestReviewerCandidatesInput,
-    PullRequestReviewerRequestInput, PullRequestSetFilesViewedInput, PullRequestThreadReplyInput,
-    PullRequestThreadResolutionInput,
+    PullRequestArtifactsInput, PullRequestCommentUpdateInput, PullRequestInvalidateInput,
+    PullRequestLabelChangeInput, PullRequestReactionInput, PullRequestRef,
+    PullRequestReviewerCandidatesInput, PullRequestReviewerRequestInput,
+    PullRequestSetFilesViewedInput, PullRequestThreadReplyInput, PullRequestThreadResolutionInput,
 };
 use talia_git::{GitDriver, GitSettings};
 use talia_shell::ProjectShells;
+use talia_store::Store;
 
+use crate::linked::linked_threads;
 use crate::list::Listing;
 use talia_kernel::{
     BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause,
@@ -63,6 +67,7 @@ impl Shared {
         let reference = serde_json::from_value::<PullRequestRef>(input.clone()).ok();
         self.0.summaries.invalidate(reference.as_ref());
         self.0.listing.invalidate();
+        self.0.settlement.refreshed();
         let root = done.map_err(RpcError::Fail)?;
         self.0.branches.forget(&root);
         if method == "runAction" && input["action"] == "merge" {
@@ -365,6 +370,8 @@ fn register_methods(app: &mut Registry, services: &Shared) {
     }
     register_talk(app, services);
     register_viewed(app, services);
+    register_page(app, services);
+    register_around(app, services);
     let shared = services.clone();
     app.unary("pullRequests.activity", move |request: RpcRequest| {
         let shared = shared.clone();
@@ -442,6 +449,106 @@ where
             }
         },
     );
+}
+
+fn register_around(app: &mut Registry, services: &Shared) {
+    let shared = services.clone();
+    app.unary("pullRequests.stack", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestRef>(request.payload)?;
+            let stack = shared.0.listing.stack(&input).await;
+            stack.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
+    app.unary("pullRequests.artifacts", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestArtifactsInput>(request.payload)?;
+            let page = shared.0.listing.artifacts(&input).await;
+            page.map_err(RpcError::Fail)
+        }
+    });
+}
+
+/// What the page asks on opening that needs no GitHub, or none yet.
+fn register_page(app: &mut Registry, services: &Shared) {
+    let shared = services.clone();
+    let store = app.needs::<Store>();
+    app.unary("pullRequests.linkedThreads", move |request: RpcRequest| {
+        let (shared, store) = (shared.clone(), store.clone());
+        async move {
+            let input = request.payload;
+            let number = input["number"].as_u64().unwrap_or_default();
+            let named = input["repository"].as_str().unwrap_or_default();
+            let host = match input["host"].as_str() {
+                Some(host) if named.contains('/') => Some(host.to_owned()),
+                _ => shared.0.listing.host_of(&input).await,
+            };
+            let Some(host) = host else {
+                return Ok(json!({ "threads": [] }));
+            };
+            let linked = linked_threads(store.get(), &host, named, number).await;
+            linked.map_err(RpcError::Fail)
+        }
+    });
+    // Nothing writes guides yet, so there is none to show and no run.
+    let shared = services.clone();
+    app.unary("pullRequests.reviewGuide", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let detail = shared.0.listing.detail(&request.payload).await;
+            let detail = detail.map_err(RpcError::Fail)?;
+            let head = detail.get("headSha").cloned().unwrap_or_default();
+            Ok(json!({ "guide": null, "run": null, "currentHeadSha": head }))
+        }
+    });
+    app.unary("pullRequests.generateReviewGuide", |_: RpcRequest| async {
+        Err(RpcError::Fail(json!({
+            "_tag": "PullRequestOperationError",
+            "operation": "generateReviewGuide",
+            "detail": "Review guides cannot be written by this server yet.",
+        })))
+    });
+    // No split of the line counts: the answer for a host without per-file ones.
+    app.unary("pullRequests.changeBreakdown", |_: RpcRequest| async {
+        Ok(Value::Null)
+    });
+    app.stream(
+        "pullRequests.subscribeRefreshes",
+        Refreshes(services.clone()),
+    );
+}
+
+/// A number for every change a reader of pull requests should read again for.
+struct Refreshes(Shared);
+
+#[async_trait]
+impl Streaming for Refreshes {
+    async fn run(&self, request: RpcRequest, sink: &mut dyn RpcSink) -> Result<(), RpcError> {
+        // A scoped reader takes events; an older one takes the bare number.
+        let scoped = request.payload["scoped"] == true;
+        let mut changed = self.0.0.settlement.refreshes();
+        let mut revision = 0_u64;
+        loop {
+            tokio::select! {
+                () = request.cancelled.cancelled() => return Ok(()),
+                next = changed.next() => {
+                    if next.is_none() {
+                        return Ok(());
+                    }
+                }
+            }
+            revision += 1;
+            let event = if scoped {
+                json!({ "revision": revision })
+            } else {
+                json!(revision)
+            };
+            sink.send(vec![event]).await?;
+        }
+    }
 }
 
 fn register_viewed(app: &mut Registry, services: &Shared) {

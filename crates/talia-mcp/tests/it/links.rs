@@ -62,7 +62,7 @@ impl Feature for Stack {
 }
 
 /// What the agent reads, and how a failure is filed.
-fn said(answer: &Value) -> Value {
+pub(crate) fn said(answer: &Value) -> Value {
     if !answer["error"].is_null() {
         return answer["error"].clone();
     }

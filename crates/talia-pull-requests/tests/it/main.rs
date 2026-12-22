@@ -5,6 +5,7 @@
 
 mod act;
 mod activity;
+mod around;
 mod branch;
 mod clone;
 mod detail;
@@ -12,6 +13,7 @@ mod diff;
 mod discovery;
 mod fake;
 mod github;
+mod linked;
 mod links;
 mod list;
 mod settlement;

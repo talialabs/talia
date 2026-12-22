@@ -38,7 +38,7 @@ use talia_rules::GoalCommand;
 use crate::records::sent_message;
 use crate::refuse::{failed, projection, unbuilt, value};
 use crate::steer::Steer;
-use crate::{Services, ask, goals, guards, queue, start, steer};
+use crate::{Services, ask, goals, guards, limit, queue, start, steer};
 
 /// Queued agent messages older than this keep other agents from steering past
 /// them (`QUEUED_TURN_STEER_WINDOW_MS`).
@@ -146,8 +146,6 @@ fn refuse_what_is_not_built(
         && rules::question_wake_tasks(value(&message.notification)).is_none()
     {
         "Waking a thread with a result"
-    } else if value(&message.usage_limit_continuation_of_run_id).is_some() {
-        "Continuing an interrupted run by itself"
     } else if value(&message.source_plan_ref).is_some() {
         "Implementing a plan"
     } else if value(&message.output_schema).is_some() {
@@ -175,6 +173,7 @@ async fn load(
     let keep = [
         value(&message.manual_continuation_of_run_id),
         value(&message.restart_continuation_of_run_id),
+        value(&message.usage_limit_continuation_of_run_id),
         value(&message.steer_follow_up_of_run_id),
         value(&message.delegated_completion).map(|wake| &wake.parent_run_id),
         target,
@@ -334,6 +333,16 @@ impl Send<'_, '_> {
         self.reload_for_another_model().await?;
         if let Some(run_id) = value(&self.message.manual_continuation_of_run_id) {
             self.can_resume(run_id)?;
+        }
+        if let Some(run_id) = value(&self.message.usage_limit_continuation_of_run_id)
+            && let Some(thread) =
+                limit::refused_continuation(&self.records, self.message, run_id, self.cx.now())
+        {
+            let now = self.cx.now();
+            let thread_id = self.message.thread_id.clone();
+            let body = EventBody::ThreadMetadataUpdated(Box::new(thread));
+            self.cx.emit(EventDraft::new(thread_id, now, body));
+            return Ok(());
         }
         let (thread, id) = (&self.records.thread, &self.message.thread_id);
         if thread.deleted_at.is_some() {

@@ -10,7 +10,7 @@ use std::sync::{Arc, OnceLock};
 use serde::{Deserialize, Serialize};
 use talia_app::{Feature, Need, Registry, ServerOptions};
 use talia_kernel::ImportedWork;
-use talia_model::ThreadId;
+use talia_model::{ThreadId, Timestamp};
 use talia_store::Store;
 
 use crate::error::{Result, file};
@@ -143,6 +143,16 @@ fn holds(folder: &Path, shared: &Shared) -> bool {
 }
 
 impl ImportedWork for Imported {
+    fn imported_at(&self) -> Option<Timestamp> {
+        match self.known() {
+            Known::These(shared) => {
+                let at = talia_prims::DateTimeUtc::parse(&shared.imported_at)?;
+                Timestamp::from_epoch_millis(at.millis())
+            }
+            Known::Nothing | Known::Everything => None,
+        }
+    }
+
     fn has_thread(&self, thread_id: &ThreadId) -> bool {
         self.known()
             .has(|shared| shared.threads.contains(thread_id.as_str()))

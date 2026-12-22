@@ -20,7 +20,10 @@ pub use event::{
     TurnFailure,
 };
 pub use input::*;
-pub use mcp::{MCP_SERVER, McpCapability, McpServer, McpSession, McpSessions, McpTools};
+pub use mcp::{
+    MCP_SERVER, McpCapability, McpProject, McpServer, McpSession, McpSessions, McpTools,
+    StartupFailure,
+};
 pub use session::{
     AdapterCatalog, AdapterEvents, AwaitTasks, InstanceMetadata, OpenAdapterSession,
     ProviderAdapter, SessionFeatures, SessionRuntime, UnmatchedTasks,

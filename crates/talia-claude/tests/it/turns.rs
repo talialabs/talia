@@ -814,6 +814,37 @@ async fn servers_that_do_not_register() {
     assert!(seen.ends_with(&last.map(str::to_owned)), "{seen:?}");
 }
 
+/// Which one held it up is unknown, so all it was started without are shown.
+#[tokio::test]
+async fn servers_it_was_started_without_are_shown() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let asks = || {
+        Script::new()
+            .initialize()
+            .expect_request("mcp_set_servers", "servers")
+    };
+    scripts.push(asks());
+    scripts.push(asks());
+    let answer = json!({"added": ["t3-code"], "removed": [], "errors": {}});
+    scripts.push(asks().reply("servers", answer).expect_user());
+    let users = json!([
+        { "name": "slow", "transport": { "type": "stdio", "command": "slow" } },
+        { "name": "other", "transport": { "type": "stdio", "command": "other" } },
+    ]);
+    let mut session = Session::open(temp.path(), with_mcp(&users), scripts).await;
+    start_while_time_passes(&mut session, 30).await.unwrap();
+    let failures = session.mcp.startup_failures().borrow().clone();
+    let names = failures.iter().map(|failed| failed.failure.name.as_str());
+    assert_eq!(names.collect::<Vec<_>>(), ["slow", "other"]);
+    assert!(
+        failures
+            .iter()
+            .all(|failed| failed.failure.sign_in.is_none())
+    );
+    session.runtime.close().await;
+}
+
 /// The turn never starts, whoever notices the end first.
 #[tokio::test]
 async fn dies_before_it_is_ready() {

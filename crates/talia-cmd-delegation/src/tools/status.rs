@@ -406,7 +406,7 @@ impl Delegation {
 
     /// The child ended a run that is not its last word
     /// (`delegatedTaskResultPending`).
-    async fn result_pending(
+    pub(super) async fn result_pending(
         &self,
         child_id: &ThreadId,
         follow_up: Option<&NodeId>,

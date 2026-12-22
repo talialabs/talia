@@ -37,8 +37,6 @@ async fn not_built(name: &str, change: Value, what: &str) {
     assert_eq!(error["cause"], sentence);
 }
 
-const RUN_1: &str = "run:thread:thread%3Amessage:ordinal:1";
-
 /// A server that cannot tell another agent about a conversation.
 fn no_handoffs(answer: &Value) -> Services {
     Services {
@@ -98,10 +96,6 @@ async fn messages_of_other_features_are_refused() {
         (
             json!({ "notification": notification }),
             "Waking a thread with a result",
-        ),
-        (
-            json!({ "usageLimitContinuationOfRunId": RUN_1 }),
-            "Continuing an interrupted run by itself",
         ),
         (json!({ "sourcePlanRef": plan }), "Implementing a plan"),
         (

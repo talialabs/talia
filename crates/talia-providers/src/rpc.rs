@@ -8,7 +8,10 @@ use futures_util::StreamExt;
 use futures_util::stream::{self, BoxStream};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
-use talia_app::{ClientSession, ConfigPart, RpcError, RpcRequest, Unary};
+use talia_app::{ClientSession, ConfigPart, RpcError, RpcRequest, Unary, Want};
+use talia_contracts::AuthEnvironmentScope;
+use talia_provider::{McpSessions, StartupFailure};
+use tokio::sync::watch;
 
 use crate::config::CLAUDE;
 use crate::registry::Providers;
@@ -133,8 +136,36 @@ fn only_folder(provider: &mut Value, cwd: &str, catalog: bool, names: bool) {
     provider["workspaceSnapshots"] = folders.into();
 }
 
+/// Adds to each instance the MCP servers its agents could not use
+/// (`withMcpFailures`).
+fn with_failures(providers: &mut [Value], failures: &[StartupFailure]) {
+    for provider in providers {
+        let own = failures
+            .iter()
+            .filter(|failure| provider["instanceId"] == failure.instance_id.as_str());
+        let own: Vec<Value> = own
+            .map(|StartupFailure { failure, .. }| {
+                let mut shown = json!({
+                    "name": failure.name,
+                    "definedBy": failure.defined_by.as_str(),
+                    "projectId": failure.project_id,
+                    "canDisable": failure.can_disable,
+                });
+                if let Some(sign_in) = &failure.sign_in {
+                    shown["signIn"] = json!(sign_in);
+                }
+                shown
+            })
+            .collect();
+        if !own.is_empty() {
+            provider["mcpStartupFailures"] = own.into();
+        }
+    }
+}
+
 /// The list as a subscriber with these options is told it.
-fn listed(mut providers: Vec<Value>, input: &Value) -> Vec<Value> {
+fn listed(mut providers: Vec<Value>, failures: &[StartupFailure], input: &Value) -> Vec<Value> {
+    with_failures(&mut providers, failures);
     if input[ON_DEMAND] == true {
         without_folders(&mut providers);
     }
@@ -144,32 +175,68 @@ fn listed(mut providers: Vec<Value>, input: &Value) -> Vec<Value> {
     providers
 }
 
-pub struct Config(pub Source);
+type News = (watch::Receiver<u64>, watch::Receiver<Vec<StartupFailure>>);
+
+/// Waits for the next change to the list. `None` when there will be none.
+async fn changed((providers, failures): &mut News) -> Option<()> {
+    let failure = async {
+        // A client that may not see them has nobody who tells of any.
+        if failures.changed().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    };
+    tokio::select! {
+        changed = providers.changed() => changed.ok(),
+        () = failure => Some(()),
+    }
+}
+
+pub struct Config(pub Source, pub Want<McpSessions>);
+
+impl Config {
+    /// Which MCP servers did not start, for a client that may do something
+    /// about it. Others get a list that stays empty.
+    fn failures(&self, session: &ClientSession) -> watch::Receiver<Vec<StartupFailure>> {
+        let may_see = session.has_scope(AuthEnvironmentScope::ProvidersManage.as_str());
+        let sessions = self.1.get().filter(|_| may_see);
+        sessions.map_or_else(
+            || watch::Sender::default().subscribe(),
+            |sessions| sessions.startup_failures(),
+        )
+    }
+}
 
 impl ConfigPart for Config {
-    fn current(&self, _session: &ClientSession, input: &Value) -> Map<String, Value> {
+    fn current(&self, session: &ClientSession, input: &Value) -> Map<String, Value> {
         let mut part = Map::new();
-        let providers = listed((self.0)().current(), input);
+        let providers = listed(
+            (self.0)().current(),
+            &self.failures(session).borrow(),
+            input,
+        );
         part.insert("providers".to_owned(), providers.into());
         part
     }
 
     /// `providerStatuses`, when the list differs from what was last sent. The
     /// stream never ends.
-    fn events(&self, _session: &ClientSession, input: &Value) -> BoxStream<'static, Value> {
+    fn events(&self, session: &ClientSession, input: &Value) -> BoxStream<'static, Value> {
         let input = input.clone();
         let providers = (self.0)();
         let changes = providers.changes();
-        let sent = listed(providers.current(), &input);
+        let mut failures = self.failures(session);
+        let sent = listed(providers.current(), &failures.borrow_and_update(), &input);
         stream::unfold(
-            (providers, changes, sent, input),
-            |(providers, mut changes, mut sent, input)| async move {
+            (providers, (changes, failures), sent, input),
+            |(providers, mut news, mut sent, input)| async move {
                 loop {
-                    changes.changed().await.ok()?;
-                    while let Ok(Ok(())) = tokio::time::timeout(DEBOUNCE, changes.changed()).await {
+                    changed(&mut news).await?;
+                    while let Ok(Some(())) =
+                        tokio::time::timeout(DEBOUNCE, changed(&mut news)).await
+                    {
                     }
                     // Folders alone are no news to a client that fetches them.
-                    let next = listed(providers.current(), &input);
+                    let next = listed(providers.current(), &news.1.borrow(), &input);
                     if next == sent {
                         continue;
                     }
@@ -179,7 +246,7 @@ impl ConfigPart for Config {
                         "type": "providerStatuses",
                         "payload": {"providers": next},
                     });
-                    return Some((event, (providers, changes, sent, input)));
+                    return Some((event, (providers, news, sent, input)));
                 }
             },
         )

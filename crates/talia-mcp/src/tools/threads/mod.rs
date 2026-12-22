@@ -1,6 +1,7 @@
 //! The thread tools (`OrchestratorMcpService`).
 
 mod configure;
+mod interrupt;
 mod item;
 mod launch;
 pub(super) mod links;
@@ -8,13 +9,16 @@ mod list;
 mod organize;
 mod read;
 mod rows;
+mod search;
 mod send;
+mod update;
 mod wait;
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use talia_app::Registry;
+use talia_app::{Registry, Want};
+use talia_kernel::DelegatedTasks;
 
 use super::access::{self, Services};
 pub(super) use super::output;
@@ -35,6 +39,8 @@ enum Kind {
 struct ThreadTool {
     services: Arc<Services>,
     kind: Kind,
+    /// What a wait for delegated work asks.
+    delegated: Want<dyn DelegatedTasks>,
 }
 
 #[async_trait]
@@ -52,7 +58,11 @@ impl Tool for ThreadTool {
             Kind::List => services.list_threads(&call.caller, arguments).await,
             Kind::Read => services.read_thread(&call.caller, arguments).await,
             Kind::Send => services.send_to_thread(&call.caller, arguments).await,
-            Kind::Wait => services.wait_for_thread(&call.caller, arguments).await,
+            Kind::Wait => {
+                let delegated = self.delegated.get();
+                let caller = &call.caller;
+                services.wait_for_thread(caller, arguments, delegated).await
+            }
             Kind::Organize => services.organize_thread(&call.caller, arguments).await,
         }
     }
@@ -67,7 +77,13 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         ("t3_thread_organize", Kind::Organize),
     ] {
         let services = Arc::clone(services);
-        add_tool(app, name, ThreadTool { services, kind });
+        let delegated = app.wants();
+        let tool = ThreadTool {
+            services,
+            kind,
+            delegated,
+        };
+        add_tool(app, name, tool);
     }
     let launch = launch::Launch {
         services: Arc::clone(services),
@@ -81,4 +97,17 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         providers: app.wants(),
     };
     add_tool(app, "t3_thread_configure", configure);
+    let search = search::Search {
+        services: Arc::clone(services),
+        search: app.wants(),
+    };
+    add_tool(app, "t3_thread_search", search);
+    let update = update::Update {
+        services: Arc::clone(services),
+    };
+    add_tool(app, "t3_thread_update", update);
+    let interrupt = interrupt::Interrupt {
+        services: Arc::clone(services),
+    };
+    add_tool(app, "t3_thread_interrupt", interrupt);
 }
