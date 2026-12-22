@@ -42,8 +42,11 @@ Which token goes to which gateway is decided in `accounts.rs` (`token_for`): a s
 machine's token only to the address with its own origin, and a saved secret that cannot be read
 never replaced by another. Neither error carries anything the other side said, except a role.
 `simlock/host.rs` sends a gateway only the token `token_for` picks for it, and writes it in an
-`agent-device` config that only the user reads, below `<state>/device/simlock/`, removed with the
-lease.
+`agent-device` config that only the user reads, below `<state>/device/simlock/`. That config and
+the one the agents' launchers write for the lease (`<state>/device/hosts/<hash>.json`, also the
+user's alone) go with the lease. Copies stay after a crash, and after a stop that runs out of its
+30 s while `agent-device close` hangs (the lease then ends at the gateway's limit, and the
+`DELETE` fallback may not have run).
 
 Who can reach a port or another machine is decided in `ssh/` (what is run where, and which
 ports are forwarded: nothing is sent to a forwarded port before `ssh` says it holds it, or
@@ -97,7 +100,6 @@ real `node`, and checks nothing without one).
 - A walk step with a host over SSH or a Simlock gateway: nothing has run against a real `ssh`,
   a second machine or a gateway.
 - No launcher for Windows.
-- A project folder handed to `device.open` (only EAS hosts use it).
 - A close that fails when a thread is deleted or archived is not tried again (upstream's effect
   worker retries it); the other sessions of the thread still close.
 
