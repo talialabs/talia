@@ -1942,6 +1942,9 @@ async function linkMachine(walk) {
   const made = await post("/api/auth/pairing-token", { access: "approval-required", purpose: "peer-link" }, { cookie });
   const { credential } = await made.json();
 
+  // The step before may leave a page that has no way to the settings.
+  await page.goto(walk.origin);
+  await newThread(walk);
   await openSettings(walk, "Environments");
   // The page opens as a map; the list says of each link how it is.
   const view = (name) => page.getByRole("button", { name, exact: true }).click();
