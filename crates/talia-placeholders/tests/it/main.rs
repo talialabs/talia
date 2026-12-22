@@ -29,6 +29,8 @@ fn allowed(method: &str, mut theirs: Value) -> Value {
         "subscribeDiscoveredLocalServers" => {
             theirs[0]["scannedAt"] = json!("1970-01-01T00:00:00.000Z");
         }
+        // On purpose: true, so that the app does not ask to star upstream.
+        "sourceControl.starred" => theirs = json!(true),
         // The recorder's own session; sign-in replaces the whole answer.
         "subscribeAuthAccess" => theirs[0]["payload"]["clientSessions"] = json!([]),
         _ => {}
