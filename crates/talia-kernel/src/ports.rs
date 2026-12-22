@@ -251,6 +251,13 @@ pub trait ProviderSnapshots: Send + Sync {
     async fn refresh(&self, instance: &ProviderInstanceId) -> Vec<ProviderSnapshot>;
 }
 
+/// Where the turns of a Claude instance report what its account has left
+/// (`onUsageLimits` of `ClaudeAdapter`). Always `wants`. `talia-providers`.
+pub trait RateLimitReports: Send + Sync {
+    /// `info` is the `rate_limit_info` of a `rate_limit_event`.
+    fn rate_limit(&self, instance: &ProviderInstanceId, info: &serde_json::Value);
+}
+
 /// Threads as the thread list shows them (`readShellRows`). Always `wants`:
 /// whoever asks must take a thread it gets no answer for as one that may still
 /// work. `talia-shell`.

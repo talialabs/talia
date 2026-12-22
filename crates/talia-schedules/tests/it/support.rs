@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
@@ -15,8 +16,9 @@ use talia_kernel::{
 use talia_model::{
     ClientCommand, Command, RecordField, Thread, ThreadId, ThreadRecords, TurnItem, TurnItemId,
 };
-use talia_prims::{ManualClock, Zone};
+use talia_prims::{DateTimeUtc, ManualClock, Zone};
 use talia_schedules::{Ports, Schedules};
+use talia_store::rusqlite::params_from_iter;
 use talia_store::rusqlite::types::Value as Column;
 use talia_store::{Options, StateDir, Store};
 use tempfile::TempDir;
@@ -61,6 +63,13 @@ impl Reads for TestReads {
             found.cloned()
         }))
     }
+}
+
+/// The instant an ISO time names.
+pub fn millis(at: &Value) -> i64 {
+    let text = at.as_str().expect("a time");
+    let zone = Zone::named("UTC").expect("UTC");
+    DateTimeUtc::parse_in(text, &zone).expect("a time").millis()
 }
 
 /// A thread of upstream's `makeThread`, as the recordings seed them.
@@ -297,6 +306,33 @@ impl Bench {
         threads.insert(thread.id.clone(), ThreadRecords::of(thread));
     }
 
+    /// Writes rows as they were recorded, column by column.
+    pub async fn insert(&self, table: &'static str, rows: &[Value]) {
+        let rows = rows.to_vec();
+        self.store
+            .write(move |tx| {
+                for row in &rows {
+                    let row = row.as_object().expect("a row");
+                    let names: Vec<&str> = row.keys().map(String::as_str).collect();
+                    let marks = vec!["?"; names.len()].join(", ");
+                    let values = row.values().map(|value| match value {
+                        Value::Null => Column::Null,
+                        Value::Number(number) => Column::Integer(number.as_i64().expect("a count")),
+                        Value::String(text) => Column::Text(text.clone()),
+                        other => panic!("no column holds {other}"),
+                    });
+                    let names = names.join(", ");
+                    tx.execute(
+                        &format!("INSERT INTO {table} ({names}) VALUES ({marks})"),
+                        params_from_iter(values),
+                    )?;
+                }
+                Ok::<_, talia_store::Error>(())
+            })
+            .await
+            .expect("the inserts");
+    }
+
     /// The whole of `scheduled_tasks`, by task id.
     pub async fn rows(&self) -> Vec<Map<String, Value>> {
         self.store
@@ -330,6 +366,25 @@ pub fn payload<T: serde::de::DeserializeOwned>(method: &str, input: &Value) -> T
     let schema = talia_schema::schema(&format!("rpc:{method}:payload")).expect("a schema");
     let decoded = schema.decode(input).expect("a valid payload");
     serde_json::from_value(decoded).expect("the generated type")
+}
+
+/// Waits for the rows to become what upstream's are: what follows a run writes
+/// them beside the test.
+pub async fn settled(
+    bench: &Bench,
+    changes: &mut tokio::sync::watch::Receiver<()>,
+    recorded: &Value,
+) -> Result<(), String> {
+    loop {
+        let rows: Value = bench.rows().await.into();
+        let Some(differs) = difference(&rows, recorded) else {
+            return Ok(());
+        };
+        tokio::select! {
+            changed = changes.changed() => changed.expect("the tasks"),
+            () = tokio::time::sleep(Duration::from_secs(5)) => return Err(differs),
+        }
+    }
 }
 
 /// The first place where two answers differ, for a message one can read.
