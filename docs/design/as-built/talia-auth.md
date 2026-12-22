@@ -97,3 +97,10 @@ refuses its token (`talia-peers/tests/it/accepting.rs`): it is no session of the
 API, of `/ws` or of a cookie. A code made for a link signs in no browser, is
 not shown among the pairing links, and only links with the access it was made for.
 "Revoke all others" also ends a sign-in that is under way.
+
+`authenticate_mcp` is for `/mcp` alone and also takes an `mcp-client` session
+that is no link (no `plk` claim), such as the one `t3 thread` writes into the
+database. It ends when it was made to; use does not extend it. `authenticate`,
+and with it `/api/links/`, still takes links only, and every other way in refuses
+both. Upstream's `authenticateMcpClient` answered the same requests
+(`tests/upstream/expected/mcp-clients.json`).
