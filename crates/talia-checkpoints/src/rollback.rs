@@ -28,7 +28,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::isolation::Isolation;
 use crate::request::{SHARED_WORKSPACE, can_go_back_to, is_linked};
-use crate::restore::{RestoreError, RestoreFailure};
+use crate::restore::{KeptSnapshot, RestoreError, RestoreFailure, names, repository_name};
 use crate::rewind::{
     Rewind, Target, is_baseline_between_runs, is_current, is_inline, ordinal_of, plan_fields,
     superseded,
@@ -121,20 +121,27 @@ impl RollbackError {
                 ..
             }) if exit.detail == GIT_INDEX_LOCKED_DETAIL => GIT_INDEX_LOCKED_DETAIL.to_owned(),
             Self::Restore(RestoreError {
-                source: RestoreFailure::NotPutBack { before, source },
+                source: RestoreFailure::NotPutBack { kept, source },
+                repository,
                 ..
             }) => format!(
-                "{} The files are only partly as they were before it. Git keeps them as they were under {before}, here and in each submodule. Get them from there before you roll back again: a rollback that works deletes it.",
-                in_submodule(source).unwrap_or("The rollback failed.".to_owned())
+                "{} The files are only partly as they were before it. Git keeps them as they were under {}, there and in each submodule. Get them from there before you roll back again: a rollback that works deletes it.",
+                in_submodule(source, repository.as_deref())
+                    .unwrap_or("The rollback failed.".to_owned()),
+                names(kept)
             ),
             Self::Restore(RestoreError {
                 source: RestoreFailure::NotSaved(error),
+                repository,
                 ..
             }) => format!(
-                "The files were not rolled back, because git cannot save them as they are now{}. Nothing in the folder has changed.",
+                "The files were not rolled back, because git cannot save them as they are now{}{}. Nothing in the folder has changed.",
+                in_repository(repository.as_deref()),
                 reason(error)
             ),
-            Self::Restore(RestoreError { source, .. }) => match in_submodule(source) {
+            Self::Restore(RestoreError {
+                source, repository, ..
+            }) => match in_submodule(source, repository.as_deref()) {
                 Some(why) => format!("{why} The files are as they were before it."),
                 None => ROLLBACK_FAILED.to_owned(),
             },
@@ -143,13 +150,20 @@ impl RollbackError {
     }
 }
 
-fn in_submodule(failure: &RestoreFailure) -> Option<String> {
+fn in_repository(name: Option<&str>) -> String {
+    name.map(|name| format!(" in {name}")).unwrap_or_default()
+}
+
+fn in_submodule(failure: &RestoreFailure, repository: Option<&str>) -> Option<String> {
     let RestoreFailure::Submodule { name, source } = failure else {
         return None;
     };
     let reason = reason(source);
     Some(format!(
-        "The rollback failed in the submodule {name}{reason}."
+        "The rollback failed in the submodule {name}{}{reason}.",
+        repository
+            .map(|name| format!(" of {name}"))
+            .unwrap_or_default()
     ))
 }
 
@@ -451,14 +465,24 @@ impl RollbackEffect {
     /// Whether an earlier attempt did everything but [`Self::clean_up`]: then the
     /// files are not put back again, nor the agent asked again.
     async fn is_recorded(&self, request_id: &CommandId, rewind: &Rewind) -> bool {
-        let Some(scope) = &rewind.scope else {
+        if rewind.checkpoint.is_none() || !rewind.runs.is_empty() || !rewind.stale.is_empty() {
             return false;
-        };
-        let checkpoints = self.checkpoints.get();
-        rewind.checkpoint.is_some() && rewind.runs.is_empty() && rewind.stale.is_empty() && {
-            checkpoints.unfinished(request_id.as_str(), scope).await
         }
-        .is_ok_and(|(is_done, _)| is_done)
+        // The thread's own folder can be one without a repository.
+        let reads = self.services.reads.get();
+        let fields = [RecordField::CheckpointScopes];
+        let found = reads.thread_records(&rewind.thread.id, &fields, RecordFilter::default());
+        let scopes = found.await.map(|it| it.checkpoint_scopes);
+        let scopes = scopes.unwrap_or_default();
+        let others = scopes.iter().filter(|it| it.repository_path.is_some());
+        let checkpoints = self.checkpoints.get();
+        for scope in rewind.scope.iter().chain(others) {
+            let unfinished = checkpoints.unfinished(request_id.as_str(), scope).await;
+            if unfinished.is_ok_and(|(is_done, _)| is_done) {
+                return true;
+            }
+        }
+        false
     }
 
     /// Drops the snapshots of what is gone.
@@ -539,17 +563,29 @@ impl RollbackEffect {
         let fields = [RecordField::CheckpointScopes];
         let found = reads.thread_records(&effect.thread_id, &fields, RecordFilter::default());
         let scopes = found.await.ok()?.checkpoint_scopes;
-        let scope = scopes.iter().find(|it| it.id == *scope)?;
+        let own = { scopes.iter() }.filter(|it| it.id == *scope || it.repository_path.is_some());
         let checkpoints = self.checkpoints.get();
-        let unfinished = checkpoints.unfinished(effect.command_id.as_str(), scope);
-        match unfinished.await.ok()? {
-            (true, _) => Some("The files are already back as they were then.".to_owned()),
-            (false, refs) if refs.is_empty() => None,
-            (false, refs) => Some(format!(
-                "An earlier attempt was interrupted, so the files can be only partly put back. Git keeps them as they were before it under {}, here and in each submodule.",
-                refs.join(" and ")
-            )),
+        let mut kept = Vec::new();
+        for scope in own {
+            let unfinished = checkpoints.unfinished(effect.command_id.as_str(), scope);
+            // A repository can be gone.
+            let Ok((is_done, refs)) = unfinished.await else {
+                continue;
+            };
+            if is_done {
+                return Some("The files are already back as they were then.".to_owned());
+            }
+            kept.extend(refs.into_iter().map(|before| KeptSnapshot {
+                before,
+                repository: repository_name(scope),
+            }));
         }
+        (!kept.is_empty()).then(|| {
+            format!(
+                "An earlier attempt was interrupted, so the files can be only partly put back. Git keeps them as they were before it under {}, there and in each submodule.",
+                names(&kept)
+            )
+        })
     }
 
     /// Tells the client that the last attempt failed.

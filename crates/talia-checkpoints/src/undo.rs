@@ -14,7 +14,7 @@ use talia_model::*;
 
 use crate::repositories::Whereabouts;
 use crate::request::is_linked;
-use crate::restore::{RestoreError, RestoreFailure};
+use crate::restore::{RestoreError, RestoreFailure, RestoreTarget};
 use crate::rollback::RollbackError;
 use crate::service::Checkpoints;
 
@@ -91,15 +91,15 @@ fn changes_after<'a>(
     })
 }
 
-/// What a rewind with files does to the folders of its thread. Only the thread's
-/// own goes back, with its submodules: nobody keeps the others free meanwhile, so
-/// another thread can work there. Each of them that a discarded run changed is
-/// named to the person.
+/// What a rewind with files does to the folders of its thread. Its own goes back,
+/// with its submodules, and so do the repositories of its task folder: all or
+/// none. Elsewhere nobody keeps the others free meanwhile, so another thread can
+/// work there. Each repository that a discarded run changed and that does not go
+/// back is named to the person.
 #[derive(Clone)]
 pub struct Folders {
-    own: Option<(CheckpointScope, Checkpoint)>,
-    /// Those in the thread's own folder that stay as they are.
-    exclude_paths: Vec<String>,
+    /// With the folders in each that have checkpoints of their own.
+    targets: Vec<(CheckpointScope, Checkpoint, Vec<String>)>,
     /// The repositories that discarded runs changed.
     changed: Vec<CheckpointScope>,
     /// Those with a record of a later run, also of one that an earlier undo
@@ -158,17 +158,34 @@ impl Folders {
         let later = later.collect();
         let all = std::iter::once(root).chain(&reached);
         let mut nested = checkpoints.nested_scope_paths(all).await;
+        let mut targets = Vec::new();
+        if is_ready {
+            targets.push((root, checkpoint));
+        }
+        if task.is_some() {
+            targets.extend(reached.iter().filter_map(|scope| {
+                let recorded = recorded(scope);
+                // Upstream takes back one that only the runs before changed too:
+                // then what somebody did there by hand since is lost.
+                let is_changed = changed_after(&recorded, ordinal);
+                let target = rewind_checkpoint(&recorded, ordinal).filter(|_| is_changed);
+                target.map(|checkpoint| (scope, checkpoint))
+            }));
+        }
+        let targets = targets.into_iter().map(|(scope, checkpoint)| {
+            let exclude_paths = nested.remove(&scope.id).unwrap_or_default();
+            (scope.clone(), checkpoint.clone(), exclude_paths)
+        });
         Ok(Self {
-            own: is_ready.then(|| (root.clone(), checkpoint.clone())),
-            exclude_paths: nested.remove(&root.id).unwrap_or_default(),
+            targets: targets.collect(),
             changed,
             later,
             ordinal,
         })
     }
 
-    /// Puts the thread's own folder back. Gives what the client is told of the
-    /// repositories that stay as they are.
+    /// Puts the folders back. Gives what the client is told of the repositories
+    /// that stay as they are.
     pub async fn restore(
         &self,
         checkpoints: &Checkpoints,
@@ -176,28 +193,34 @@ impl Folders {
     ) -> Result<Option<Unrestored>, RestoreError> {
         for (scope, first_change) in &self.later {
             let kept = checkpoints.keep_state(scope, self.ordinal, *first_change);
-            kept.await.map_err(|error| RestoreError {
-                scope_id: scope.id.clone(),
-                checkpoint_id: derive::checkpoint(&scope.id, &self.ordinal.to_string()),
-                source: RestoreFailure::NotSaved(Box::new(error)),
+            kept.await.map_err(|error| {
+                let source = RestoreFailure::NotSaved(Box::new(error));
+                RestoreError::new(scope, self.ordinal, source)
             })?;
         }
+        let targets: Vec<_> = { self.targets.iter() }
+            .map(|(scope, checkpoint, exclude_paths)| RestoreTarget {
+                scope,
+                checkpoint,
+                exclude_paths,
+            })
+            .collect();
+        let restored = checkpoints.restore_all(request_id.as_str(), &targets);
+        let restored = restored.await?;
+        // The thread's own, which takes its submodules along.
+        let own = { targets.iter() }.find(|it| it.scope.repository_path.is_none());
         let mut left = Vec::new();
-        match &self.own {
-            None => left.extend(&self.changed),
-            Some((scope, checkpoint)) => {
-                let restored = { checkpoints }.restore(
-                    request_id.as_str(),
-                    scope,
-                    checkpoint,
-                    &self.exclude_paths,
-                );
-                let restored = restored.await?;
-                for changed in &self.changed {
-                    if !went_along(checkpoints, checkpoint, restored.as_deref(), changed).await {
-                        left.push(changed);
+        for changed in &self.changed {
+            let is_target = targets.iter().any(|it| it.scope.id == changed.id);
+            let went_back = is_target
+                || match own {
+                    Some(own) => {
+                        went_along(checkpoints, own.checkpoint, restored.as_deref(), changed).await
                     }
-                }
+                    None => false,
+                };
+            if !went_back {
+                left.push(changed);
             }
         }
         for scope in &left {
@@ -233,7 +256,7 @@ async fn went_along(
     restored.iter().any(|submodule| real(submodule) == cwd)
 }
 
-fn name_of(scope: &CheckpointScope) -> Option<TrimmedNonEmptyString> {
+pub(crate) fn name_of(scope: &CheckpointScope) -> Option<TrimmedNonEmptyString> {
     scope.label.clone().or_else(|| {
         let name = Path::new(scope.cwd.as_str()).file_name()?;
         TrimmedNonEmptyString::new(name.to_string_lossy()).ok()

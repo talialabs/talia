@@ -230,10 +230,10 @@ async fn a_submodule_that_fails_is_told_and_loses_nothing() {
     // Every time: the snapshot stays.
     std::fs::write(&broken, ":").unwrap();
     let done = checkpoints.restore(UNDO, &scope, &checkpoint, &[]).await;
-    let RestoreFailure::NotPutBack { before, .. } = done.unwrap_err().source else {
+    let RestoreFailure::NotPutBack { kept, .. } = done.unwrap_err().source else {
         panic!("it is only half put back")
     };
-    assert_eq!(before, snapshot);
+    assert_eq!(kept[0].before, snapshot);
     let kept = format!(
         "git rev-parse -q --verify {snapshot}
          test \"$(git -C sub show {snapshot}:mine.txt)\" = mine"

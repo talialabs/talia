@@ -44,7 +44,7 @@ pub use capture::{CaptureEffect, CaptureError};
 pub use diff::{DiffError, Diffs};
 pub use refresh::{RefreshPorts, Refreshes};
 pub use request::RollbackCommands;
-pub use restore::{RestoreError, RestoreFailure};
+pub use restore::{KeptSnapshot, RestoreError, RestoreFailure, RestoreTarget};
 pub use rollback::{RollbackEffect, RollbackError, RollbackServices};
 pub use service::{CheckpointError, Checkpoints, SnapshotError};
 pub use undo::Folders;
