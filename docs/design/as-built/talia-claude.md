@@ -106,6 +106,9 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   `workflow_files.rs`, inside `projects` of Claude's configuration directory,
   at most 512 KiB at a time. Where upstream holds everything for half a second
   to let an ended agent's last lines arrive, this looks again after it.
+- **Claude in Chrome.** A session with the server's browser tools sets
+  `CLAUDE_CODE_ENABLE_CFC` when a browser of the server's user has the
+  extension and nothing says otherwise (`chrome.rs`, which only looks).
 - `session/fork.rs`: `forkThread`. The transcript is copied up to the turn that is
   forked (`Transcripts::fork_session`) and the copy is resumed like any other
   session; the CLI's own `--fork-session` is not used. A live CLI of the source
@@ -126,23 +129,22 @@ comes from reading the code; none of it was run.
 2. **New and cloud models.** No downloaded model manifest and no cloud model ids
    (`withClaudeCodeModelRoutes`): a model newer than the build is not offered,
    and Bedrock or Vertex can get an id they do not know.
-3. **Claude in Chrome** is not switched on when the extension is installed.
-4. **Compaction ahead of time** (`prepareCompaction`, `applyPreparedCompaction`,
+3. **Compaction ahead of time** (`prepareCompaction`, `applyPreparedCompaction`,
    "Before the cache expires"): both are beta settings and do nothing. The
    default, "When you return", works.
-5. **MCP apps** are not captured: a tool's widget shows as its text.
-6. **MCP gateway, sign-in to a server, the Stop hook for delegated tasks**
+4. **MCP apps** are not captured: a tool's widget shows as its text.
+5. **MCP gateway, sign-in to a server, the Stop hook for delegated tasks**
    (`talia-mcp.md`).
-7. **Agent feedback:** the setting does nothing for Claude.
-8. **Questions of the server's own tools** (`findApprovalRequest`,
+6. **Agent feedback:** the setting does nothing for Claude.
+7. **Questions of the server's own tools** (`findApprovalRequest`,
    `pushHooks`): upstream's MCP server asks a person through an elicitation
    before a push that runs hooks; `talia-mcp` never asks, so there is nothing to
    recognise.
-9. **A subagent from before a restart** that Claude resumes is not tied to the
+8. **A subagent from before a restart** that Claude resumes is not tied to the
    call that launched it (`recoverResumedClaudeSubagent`), and one whose lines
    never named a model keeps none (`transcriptModel`).
-10. A CLI program that was updated is not noticed.
-11. After a refusal moved the thread to another model, the next one is compared
+9. A CLI program that was updated is not noticed.
+10. After a refusal moved the thread to another model, the next one is compared
     with the thread's selection, not with the model that runs.
 
 ## A CLI that is slow to start
