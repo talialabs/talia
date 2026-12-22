@@ -1620,6 +1620,20 @@ async function smallWindow(walk) {
   await shoot("small-settings");
 }
 
+/** Voice settings with nothing installed: the models that could be, and no error. */
+async function voiceSettings(walk) {
+  const { page, origin, settle, shoot } = walk;
+  await page.goto(`${origin}/settings/voice`);
+  await settle();
+  await page.getByRole("combobox", { name: "Transcribe with", exact: true }).click();
+  // Off comes first; this machine is the only environment.
+  await page.getByRole("option").nth(1).click();
+  const models = page.getByRole("region", { name: "Transcription models" });
+  await models.getByText("Parakeet Unified English 0.6B").first().waitFor();
+  await settle();
+  await shoot("voice-models");
+}
+
 const SETTINGS = [
   "general", "appearance", "keybindings", "chat", "threads", "diffs", "projects", "providers",
   "tools", "secrets", "source-control", "worktrees", "storage", "scheduled-tasks", "browser",
@@ -2892,6 +2906,7 @@ const STEPS = [
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
   // Late: it leaves the app in a project of its own.
   { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
+  { name: "the voice settings", run: voiceSettings, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
 ];

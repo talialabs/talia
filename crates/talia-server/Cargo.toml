@@ -83,6 +83,7 @@ talia-sessions = { path = "../talia-sessions" }
 talia-settlement = { path = "../talia-settlement" }
 talia-storage = { path = "../talia-storage" }
 talia-settings = { path = "../talia-settings" }
+talia-speech = { path = "../talia-speech" }
 talia-shell = { path = "../talia-shell" }
 talia-sign-ins = { path = "../talia-sign-ins" }
 talia-store = { path = "../talia-store" }
