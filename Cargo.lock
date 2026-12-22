@@ -1378,6 +1378,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-checkpoints"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-git",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-rules",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "talia-claude"
 version = "0.1.0"
 dependencies = [
@@ -1484,6 +1505,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-cmd-queue"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "talia-rules",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "talia-cmd-thread"
 version = "0.0.0"
 dependencies = [
@@ -1554,8 +1593,11 @@ dependencies = [
  "talia-contracts",
  "talia-json",
  "talia-kernel",
+ "talia-log",
  "talia-model",
  "talia-prims",
+ "talia-store",
+ "tempfile",
  "thiserror",
  "tokio",
  "tokio-util",
@@ -1628,6 +1670,28 @@ dependencies = [
  "thiserror",
  "tokio",
  "tokio-util",
+]
+
+[[package]]
+name = "talia-launch"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-git",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-rules",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]
@@ -1897,10 +1961,12 @@ dependencies = [
  "subtle",
  "talia-app",
  "talia-auth",
+ "talia-checkpoints",
  "talia-claude",
  "talia-claude-cli",
  "talia-cmd-control",
  "talia-cmd-message",
+ "talia-cmd-queue",
  "talia-cmd-thread",
  "talia-config",
  "talia-contracts",
@@ -1949,6 +2015,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-provider",
+ "talia-rules",
  "thiserror",
  "tokio",
  "tokio-util",
@@ -1965,16 +2032,27 @@ dependencies = [
  "serde",
  "serde_json",
  "talia-app",
+ "talia-cmd-control",
+ "talia-cmd-message",
  "talia-contracts",
+ "talia-engine",
+ "talia-fold",
  "talia-kernel",
+ "talia-log",
  "talia-model",
  "talia-prims",
  "talia-provider",
+ "talia-reads",
+ "talia-run",
+ "talia-session-effects",
+ "talia-store",
+ "talia-turn-start",
  "tempfile",
  "thiserror",
  "tokio",
  "tokio-util",
  "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -1982,12 +2060,14 @@ name = "talia-settings"
 version = "0.0.0"
 dependencies = [
  "base64",
+ "futures-util",
  "serde_json",
  "talia-app",
  "talia-contracts",
  "talia-json",
  "talia-kernel",
  "talia-schema",
+ "talia-store",
  "tempfile",
  "thiserror",
  "tokio",

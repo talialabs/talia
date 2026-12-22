@@ -1,0 +1,512 @@
+//! `ThreadLaunchService.launch` (`ThreadLaunchService.ts:1567-1918`).
+
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+
+use serde_json::{Map, Value, json};
+use talia_app::{Need, ServerOptions, Want};
+use talia_contracts::{
+    OrchestrationV2ThreadLaunchInput as LaunchInput,
+    OrchestrationV2ThreadLaunchInputWorkspaceStrategy as WireStrategy,
+};
+use talia_git::{GitDriver, GitSettings};
+use talia_kernel::{
+    CheckpointScopes, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, EventSink,
+    PolicyResolver, ProjectFolders, ReadError, Reads, ReceiptStatus, RecordFilter, SettingsReader,
+    cause,
+};
+use talia_model::*;
+use talia_prims::ids;
+use talia_rules::resolve_project_provider_instance_enabled;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
+
+use crate::error::{LaunchError, Underlying};
+use crate::prepare::Preparation;
+use crate::projection;
+
+/// What a launch calls.
+#[derive(Clone)]
+pub struct Services {
+    pub dispatcher: Need<dyn Dispatcher>,
+    pub sink: Need<dyn EventSink>,
+    pub reads: Need<dyn Reads>,
+    pub env: Need<Env>,
+    pub options: Need<ServerOptions>,
+    pub projects: Want<dyn ProjectFolders>,
+    pub settings: Want<dyn SettingsReader>,
+    pub policy: Want<dyn PolicyResolver>,
+    pub scopes: Want<dyn CheckpointScopes>,
+}
+
+/// The folder a thread works in. Only the project's own folder so far; T29 adds
+/// the worktrees.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Strategy {
+    Root {
+        branch: Option<String>,
+    },
+    /// The thread was bound to a worktree since its launch was accepted.
+    Bound,
+}
+
+pub(crate) const NO_WORKTREE: &str =
+    "New worktrees are not available on this server yet. Choose the project folder.";
+const NO_EXISTING_WORKTREE: &str =
+    "Launching in a worktree is not available on this server yet. Choose the project folder.";
+
+#[derive(Clone)]
+pub struct Launcher(Arc<Inner>);
+
+struct Inner {
+    services: Services,
+    git: OnceLock<GitDriver>,
+    /// Launches whose folder is being prepared.
+    scheduled: Mutex<HashSet<CommandId>>,
+    tasks: TaskTracker,
+    stop: CancellationToken,
+}
+
+impl Launcher {
+    pub fn new(services: Services) -> Self {
+        Self(Arc::new(Inner {
+            services,
+            git: OnceLock::new(),
+            scheduled: Mutex::default(),
+            tasks: TaskTracker::new(),
+            stop: CancellationToken::new(),
+        }))
+    }
+
+    /// Creates or takes over the thread, sends its first message and prepares
+    /// its folder in the background. Answers with the encoded
+    /// `OrchestrationV2ThreadLaunchResult`.
+    ///
+    /// It runs to its end when the caller goes away: the first message commits a
+    /// run that only this call schedules.
+    pub async fn launch(&self, input: LaunchInput) -> Result<Value, LaunchError> {
+        let this = self.clone();
+        match self
+            .0
+            .tasks
+            .spawn(async move { this.run(input).await })
+            .await
+        {
+            Ok(result) => result,
+            Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+            Err(_) => Err(LaunchError::Unbuilt("The server is stopping.")),
+        }
+    }
+
+    /// Waits until every launch and preparation has ended.
+    pub async fn settled(&self) {
+        self.0.tasks.close();
+        self.0.tasks.wait().await;
+        self.0.tasks.reopen();
+    }
+
+    /// Stops retrying what cannot be written and waits for the rest.
+    pub async fn shutdown(&self) {
+        self.0.stop.cancel();
+        self.settled().await;
+    }
+
+    pub(crate) fn tasks(&self) -> &TaskTracker {
+        &self.0.tasks
+    }
+
+    pub(crate) fn stopping(&self) -> &CancellationToken {
+        &self.0.stop
+    }
+
+    fn scheduled(&self) -> std::sync::MutexGuard<'_, HashSet<CommandId>> {
+        self.0
+            .scheduled
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn release_preparation(&self, command_id: &CommandId) {
+        self.scheduled().remove(command_id);
+    }
+
+    /// The folder of a project, or `None` when there is no such project.
+    pub(crate) async fn project_folder(
+        &self,
+        project_id: &ProjectId,
+    ) -> Result<Option<String>, Underlying> {
+        let Some(projects) = self.0.services.projects.get() else {
+            return Err(Underlying::Text(
+                "Projects are not available on this server yet.",
+            ));
+        };
+        projects
+            .workspace_root(project_id)
+            .await
+            .map_err(Underlying::Port)
+    }
+
+    /// The branch the thread records: the one asked for, or the folder's.
+    pub(crate) async fn launch_branch(&self, branch: Option<&str>, folder: &str) -> Option<String> {
+        if let Some(branch) = branch {
+            return Some(branch.to_owned());
+        }
+        let git = self.0.git.get_or_init(|| {
+            let services = &self.0.services;
+            let mut settings = GitSettings::new(std::env::vars_os().collect());
+            settings.ceiling = Some(services.options.get().base_dir.clone());
+            GitDriver::new(settings, Arc::clone(&services.env.get().uuids))
+        });
+        git.current_branch(folder.as_ref()).await.unwrap_or(None)
+    }
+
+    pub(crate) async fn dispatch(&self, command: Value) -> Result<Dispatched, Underlying> {
+        let command: ClientCommand =
+            serde_json::from_value(command).map_err(|error| Underlying::Port(cause(error)))?;
+        self.0
+            .services
+            .dispatcher
+            .get()
+            .dispatch(command.into(), DispatchOptions::default())
+            .await
+            .map_err(Underlying::from)
+    }
+
+    /// The runs and the thread itself, as `getThreadRecords` reads them.
+    pub(crate) async fn records(
+        &self,
+        thread_id: &ThreadId,
+        fields: &[RecordField],
+    ) -> Result<ThreadRecords, Underlying> {
+        self.0
+            .services
+            .reads
+            .get()
+            .thread_records(thread_id, fields, RecordFilter::default())
+            .await
+            .map_err(|error| projection_error(thread_id, error))
+    }
+
+    async fn run(&self, input: LaunchInput) -> Result<Value, LaunchError> {
+        let strategy = match &input.workspace_strategy {
+            WireStrategy::OrchestrationV2ThreadLaunchWorkspaceStrategyRoot(root) => {
+                root.branch.clone().flatten().map(String::from)
+            }
+            WireStrategy::OrchestrationV2ThreadLaunchWorkspaceStrategyExistingWorktree(_) => {
+                return Err(LaunchError::Unbuilt(NO_EXISTING_WORKTREE));
+            }
+            WireStrategy::Worktree(_) => return Err(LaunchError::Unbuilt(NO_WORKTREE)),
+        };
+        let command_id = input.command_id.clone();
+        let project_id = input.project_id.clone();
+        let failed = |operation: &'static str| {
+            let command_id = command_id.clone();
+            move |cause: Underlying| LaunchError::Operation {
+                command_id,
+                operation,
+                cause,
+            }
+        };
+        let services = &self.0.services;
+        let reuse = input.reuse_existing_thread.flatten() == Some(true);
+        let given = input.thread_id.clone().flatten();
+
+        let folder = self
+            .project_folder(&project_id)
+            .await
+            .map_err(failed("resolve-project"))?
+            .ok_or_else(|| failed("resolve-project")(Underlying::Text("Project not found.")))?;
+        if reuse && given.is_none() {
+            return Err(failed("update-thread")(Underlying::Text(
+                "Reusing an existing thread requires a thread id.",
+            )));
+        }
+        let receipt = self
+            .receipt(&command_id)
+            .await
+            .map_err(failed("read-receipt"))?;
+        let instance_id = &input.model_selection.instance_id;
+        if receipt.is_none()
+            && services.settings.get().is_some_and(|settings| {
+                !resolve_project_provider_instance_enabled(
+                    &settings.current(),
+                    Some(project_id.as_str()),
+                    instance_id.as_str(),
+                )
+            })
+        {
+            return Err(LaunchError::ProviderDisabled {
+                instance_id: instance_id.clone(),
+                project_id,
+            });
+        }
+        // A retry brings no thread id, and a new one would clash with its receipt.
+        let reusable = receipt.as_ref().filter(|receipt| {
+            given.is_none()
+                && receipt.status == ReceiptStatus::Accepted
+                && receipt.command_type == "thread.create"
+        });
+        let candidate = match (given.clone(), reusable) {
+            (Some(thread_id), _) => thread_id,
+            (None, Some(receipt)) => receipt.thread_id.clone(),
+            (None, None) => {
+                let uuid = services.env.get().uuids.v4();
+                ThreadId::new(ids::thread(None, Some(project_id.as_str()), &uuid))
+                    .map_err(|error| failed("create-thread")(Underlying::Port(cause(error))))?
+            }
+        };
+        if reusable.is_some() {
+            let thread = self
+                .thread(&candidate)
+                .await
+                .map_err(failed("create-thread"))?
+                .ok_or_else(|| failed("create-thread")(Underlying::Text("Thread not found.")))?;
+            if thread.project_id != project_id {
+                return Err(failed("resolve-project")(Underlying::Text(
+                    "Project identity changed.",
+                )));
+            }
+        }
+        if reuse && receipt.is_none() {
+            self.check_reusable(&candidate, &project_id)
+                .await
+                .map_err(failed("update-thread"))?;
+        }
+
+        let branch = self.launch_branch(strategy.as_deref(), &folder).await;
+        let strategy_json = json!(input.workspace_strategy);
+        let creation_source = input
+            .creation_source
+            .flatten()
+            .map_or_else(|| json!("web"), |source| json!(source));
+        let message = input.initial_message.clone().flatten().map(|message| {
+            let message_id = message.message_id.flatten().map_or_else(
+                || {
+                    let uuid = services.env.get().uuids.v4();
+                    ids::message(candidate.as_str(), 1, &uuid)
+                },
+                String::from,
+            );
+            let mut fields = Map::new();
+            fields.insert("messageId".into(), message_id.into());
+            fields.insert("text".into(), message.text.into());
+            fields.insert("attachments".into(), json!(message.attachments));
+            if let Some(context) = message.context.flatten() {
+                fields.insert("context".into(), json!(context));
+            }
+            if input.generate_title.flatten() == Some(true) {
+                fields.insert("titleSeed".into(), json!(input.title));
+            }
+            fields
+        });
+
+        let claim = if reuse {
+            json!({
+                "type": "thread.metadata.update",
+                "commandId": command_id,
+                "threadId": candidate,
+                "expectedEmpty": true,
+            })
+        } else {
+            let mut command = json!({
+                "type": "thread.create",
+                "commandId": command_id,
+                "threadId": candidate,
+                "projectId": project_id,
+                "title": input.title,
+                "modelSelection": input.model_selection,
+                "runtimeMode": input.runtime_mode,
+                "interactionMode": input.interaction_mode,
+                "branch": branch,
+                "worktreePath": null,
+                "createdBy": "user",
+                "creationSource": creation_source,
+            });
+            if let Some(group) = input.group.clone().flatten() {
+                command["group"] = json!(group);
+            }
+            if let Some(message) = &message {
+                let mut initial = message.clone();
+                initial.insert("workspaceStrategy".into(), strategy_json.clone());
+                command["initialMessage"] = initial.into();
+            }
+            command
+        };
+        let claim_step = if reuse {
+            "update-thread"
+        } else {
+            "create-thread"
+        };
+        let claimed = self.dispatch(claim).await.map_err(failed(claim_step))?;
+        let thread_id = claimed
+            .events
+            .iter()
+            .find(|stored| stored.event.body.kind().starts_with("thread."))
+            .map_or_else(
+                || candidate.clone(),
+                |stored| stored.event.thread_id.clone(),
+            );
+        let includes_message = run_created(&claimed).is_some();
+        // Only a fresh claim carrying the message owns this attempt's copies.
+        let verify_step = if includes_message && !claimed.replayed {
+            "verify-thread"
+        } else {
+            "resolve-project"
+        };
+        let committed = self.thread(&thread_id).await.map_err(failed(verify_step))?;
+        let Some(committed) = committed.filter(|thread| thread.project_id == project_id) else {
+            return Err(failed(verify_step)(Underlying::Text(
+                "Project identity changed.",
+            )));
+        };
+
+        let mut run_id = None;
+        let mut sequence = None;
+        let mut already_accepted = false;
+        if let Some(message) = message {
+            // A new thread's claim carries its first message. A reused thread, or
+            // a replayed claim that carried none, takes it in a command of its own.
+            let accepted = if includes_message {
+                claimed.clone()
+            } else {
+                let message_command = CommandId::new(format!("{command_id}:initial-message"))
+                    .map_err(|error| failed("dispatch-message")(Underlying::Port(cause(error))))?;
+                already_accepted = self
+                    .receipt(&message_command)
+                    .await
+                    .map_err(failed("read-receipt"))?
+                    .is_some();
+                let mut command = Value::Object(message);
+                command["type"] = json!("message.dispatch");
+                command["commandId"] = json!(message_command);
+                command["threadId"] = json!(thread_id);
+                command["modelSelection"] = json!(input.model_selection);
+                command["dispatchMode"] =
+                    json!({ "type": "defer_start", "workspaceStrategy": strategy_json });
+                command["createdBy"] = json!("user");
+                command["creationSource"] = creation_source;
+                self.dispatch(command)
+                    .await
+                    .map_err(failed("dispatch-message"))?
+            };
+            already_accepted |= accepted.replayed;
+            sequence = Some(accepted.sequence);
+            run_id = run_created(&accepted);
+            if run_id.is_none() {
+                return Err(failed("dispatch-message")(Underlying::Text(
+                    "Initial message was accepted without a durable run.",
+                )));
+            }
+        }
+
+        if (run_id.is_some() || receipt.is_none()) && self.scheduled().insert(command_id.clone()) {
+            let preparation = Preparation {
+                command_id: command_id.clone(),
+                project_id: project_id.clone(),
+                thread_id: thread_id.clone(),
+                run_id,
+                // A retry must not unbind a worktree the thread has since taken.
+                strategy: if receipt.is_some() && committed.worktree_path.is_some() {
+                    Strategy::Bound
+                } else {
+                    Strategy::Root { branch: strategy }
+                },
+            };
+            if let Err(error) = self.schedule(preparation).await {
+                self.release_preparation(&command_id);
+                return Err(failed("update-thread")(error));
+            }
+        }
+        let projection = projection::read(services.reads.get().as_ref(), &thread_id)
+            .await
+            .map_err(|error| failed("create-thread")(projection_error(&thread_id, error)))?;
+
+        let mut result = json!({
+            "threadId": thread_id,
+            "projection": projection,
+            // An attempt that failed after claiming the thread recorded nothing,
+            // so only a repeat of the final write counts as resumed.
+            "resumed": if input.initial_message.flatten().is_none() {
+                receipt.is_some() || claimed.replayed
+            } else {
+                already_accepted
+            },
+        });
+        if let Some(sequence) = sequence {
+            result["sequence"] = json!(sequence);
+        }
+        Ok(result)
+    }
+
+    async fn receipt(
+        &self,
+        command_id: &CommandId,
+    ) -> Result<Option<talia_kernel::CommandReceipt>, Underlying> {
+        self.0
+            .services
+            .sink
+            .get()
+            .receipt(command_id)
+            .await
+            .map_err(|error| Underlying::Port(cause(error)))
+    }
+
+    /// `getThreadShell`: a deleted thread has none.
+    async fn thread(&self, thread_id: &ThreadId) -> Result<Option<Thread>, Underlying> {
+        let thread = self
+            .0
+            .services
+            .reads
+            .get()
+            .find_thread(thread_id)
+            .await
+            .map_err(|error| projection_error(thread_id, error))?;
+        Ok(thread.filter(|thread| thread.deleted_at.is_none()))
+    }
+
+    async fn check_reusable(
+        &self,
+        thread_id: &ThreadId,
+        project_id: &ProjectId,
+    ) -> Result<(), Underlying> {
+        let records = self.records(thread_id, &[RecordField::Runs]).await?;
+        let thread = &records.thread;
+        if thread.project_id != *project_id
+            || thread.archived_at.is_some()
+            || thread.deleted_at.is_some()
+            || self
+                .0
+                .services
+                .reads
+                .get()
+                .message_count(thread_id)
+                .await
+                .map_err(|error| projection_error(thread_id, error))?
+                > 0
+            || !records.runs.is_empty()
+        {
+            return Err(Underlying::Text(
+                "Only an empty active thread in the target project can change workspace during launch.",
+            ));
+        }
+        Ok(())
+    }
+}
+
+fn projection_error(thread_id: &ThreadId, error: ReadError) -> Underlying {
+    DispatchError::Projection {
+        thread_id: thread_id.clone(),
+        cause: Some(cause(error)),
+    }
+    .into()
+}
+
+fn run_created(dispatched: &Dispatched) -> Option<RunId> {
+    dispatched
+        .events
+        .iter()
+        .find_map(|stored| match &stored.event.body {
+            EventBody::RunCreated(run) => Some(run.id.clone()),
+            _ => None,
+        })
+}

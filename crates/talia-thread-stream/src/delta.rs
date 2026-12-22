@@ -7,9 +7,7 @@ use serde_json::Value;
 use talia_contracts::OrchestrationV2PlanArtifactProposedPlanStatus as PlanStatus;
 use talia_contracts::OrchestrationV2TurnItemStatus as ItemStatus;
 use talia_contracts::lit;
-use talia_model::{
-    EventBody, Message, MessageId, Plan, PlanId, Timestamp, TurnItem, TurnItemId,
-};
+use talia_model::{EventBody, Message, MessageId, Plan, PlanId, Timestamp, TurnItem, TurnItemId};
 use talia_prims::js::utf16_len;
 use talia_timeline::Projection;
 use talia_timeline::projection::Visibility;
@@ -197,8 +195,7 @@ pub(crate) struct Deltas {
 impl Deltas {
     fn record_message(&mut self, message: &Message) {
         if message.streaming {
-            self.messages
-                .remember(message.id.clone(), message.clone());
+            self.messages.remember(message.id.clone(), message.clone());
         } else {
             self.messages.remove(&message.id);
         }
@@ -232,7 +229,11 @@ impl Deltas {
         for message in records.messages.iter().filter(|message| message.streaming) {
             self.record_message(message);
         }
-        for plan in records.plans.iter().filter(|plan| streamable(plan).is_some()) {
+        for plan in records
+            .plans
+            .iter()
+            .filter(|plan| streamable(plan).is_some())
+        {
             self.record_plan(plan);
         }
         let local = records.visible_turn_items.iter().filter(|row| {
@@ -373,7 +374,8 @@ impl Deltas {
                                 false,
                             );
                             self.record_plan(plan);
-                            let mut delta = delta(live.sequence, "plan", facts.id.to_string(), found);
+                            let mut delta =
+                                delta(live.sequence, "plan", facts.id.to_string(), found);
                             delta.updated_at = None;
                             delta.done = None;
                             if let Some(mirror) = mirror
@@ -396,9 +398,7 @@ impl Deltas {
                     let id = talia_timeline::item::id(item);
                     let found = match_item(self.turn_items.get(id), item);
                     self.record_item(item);
-                    found.map(|found| {
-                        delta(live.sequence, "turn-item", id.to_string(), found)
-                    })
+                    found.map(|found| delta(live.sequence, "turn-item", id.to_string(), found))
                 }
                 _ => None,
             };

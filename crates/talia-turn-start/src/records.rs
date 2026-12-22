@@ -350,15 +350,24 @@ pub(crate) fn native_thread_has_turns(
         && accepted().all(|attempt| attempt.native_thread_id.is_none()))
 }
 
+/// See [`known_usage`].
+pub(crate) struct KnownUsage {
+    pub usage: Option<ContextUsage>,
+    /// The window that was reported for the model.
+    pub window: Option<u64>,
+    /// The loaded native session is the stored one.
+    pub same_native: bool,
+}
+
 /// How full the native session is as far as anybody knows, or `None` when that
 /// says nothing about the loaded one (`latestNativeContextUsage` and
 /// `contextUsageForHandoff`, `handoffBudget.ts:23-92`).
-pub(crate) fn context_usage(
+pub(crate) fn known_usage(
     records: &ThreadRecords,
     run: &Run,
     stored: &ProviderThread,
     loaded: &ProviderThread,
-) -> Option<ContextUsage> {
+) -> KnownUsage {
     let measured = measured_usage(records, stored);
     let previous_selection = match &measured {
         Some((_, _, selection)) => Some(*selection),
@@ -377,28 +386,36 @@ pub(crate) fn context_usage(
     let of_thread = |thread: &ProviderThread| (*thread.context_usage).clone();
     let thread_usage = of_thread(loaded).or_else(|| of_thread(stored));
     let previous = match measured {
-        None => thread_usage?,
+        None => thread_usage,
         Some((used, max, _)) => {
             let mut usage = thread_usage.unwrap_or_else(|| tokens(used));
             usage.used_tokens = used;
             if max.is_some() {
                 usage.max_tokens = Some(max);
             }
-            usage
+            Some(usage)
         }
     };
     let both_native = loaded.native_thread_ref.is_some() == stored.native_thread_ref.is_some();
-    if native_id(loaded) != native_id(stored) || !both_native {
-        return None;
+    let same_native = native_id(loaded) == native_id(stored) && both_native;
+    let window = previous
+        .as_ref()
+        .and_then(|usage| usage.max_tokens.flatten());
+    let usage = previous.filter(|_| same_native).map(|previous| {
+        if same_selection {
+            return previous;
+        }
+        // The window of the model that ran before; the compaction threshold and
+        // the rest belong to that model.
+        let mut usage = tokens(previous.used_tokens);
+        usage.max_tokens = previous.max_tokens.filter(Option::is_some);
+        usage
+    });
+    KnownUsage {
+        window: window.filter(|_| usage.is_some() || same_selection),
+        usage,
+        same_native,
     }
-    if same_selection {
-        return Some(previous);
-    }
-    // The window of the model that ran before; the compaction threshold and the
-    // rest belong to that model.
-    let mut usage = tokens(previous.used_tokens);
-    usage.max_tokens = previous.max_tokens.filter(Option::is_some);
-    Some(usage)
 }
 
 fn tokens(used_tokens: u64) -> ContextUsage {
