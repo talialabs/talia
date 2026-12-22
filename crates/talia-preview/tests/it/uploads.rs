@@ -258,13 +258,17 @@ async fn an_agent_answers_the_picker_its_click_opened() -> anyhow::Result<()> {
     done(act(Operation::Upload, json!({ "paths": [second] })).await)?;
     let status = done(agents.status().await)?;
     assert_eq!(status["fileChooser"], Value::Null);
-    let title = done(agents.value("document.title").await)?;
-    assert!(
-        title
-            .to_string()
-            .contains("one second.txt:text/plain:second"),
-        "{title}"
-    );
+    // The page reads the file in its own time.
+    tokio::time::timeout(crate::support::PATIENCE, async {
+        loop {
+            let title = done(agents.value("document.title").await)?.to_string();
+            if title.contains("one second.txt:text/plain:second") {
+                return anyhow::Ok(());
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await??;
     world.server.shutdown().await;
     Ok(())
 }
