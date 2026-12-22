@@ -12,13 +12,12 @@ use async_trait::async_trait;
 use hyper::Method;
 use serde_json::{Value, json};
 use talia_contracts::{ServerSettings, SimlockDeviceHostConfig};
-use talia_prims::UuidSource;
+use talia_prims::{Clock, UuidSource};
 use tokio::sync::Notify;
-use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::accounts::{GatewayFailure, gateway_request, token_for};
-use crate::agent_target::write_config;
+use crate::agent_target::{config_path, write_config};
 use crate::env::{HostEnv, Ran, RunOptions};
 use crate::error::{BootReason, DeviceError, OperationReason, defect};
 use crate::host::{
@@ -53,6 +52,7 @@ pub(crate) struct SimlockContext {
     pub(crate) base_dir: PathBuf,
     pub(crate) http: Http,
     pub(crate) uuids: Arc<dyn UuidSource>,
+    pub(crate) clock: Arc<dyn Clock>,
     /// The settings as they are now.
     pub(crate) settings: Arc<dyn Fn() -> Arc<ServerSettings> + Send + Sync>,
     pub(crate) renew_every: Duration,
@@ -95,7 +95,8 @@ struct State {
     /// Bumped by every stop, so that an open that finishes after one returns
     /// its lease instead of keeping it.
     stops: u64,
-    catalog: Option<(Instant, Vec<HostDevice>)>,
+    /// With when it was read, on the server's clock.
+    catalog: Option<(Duration, Vec<HostDevice>)>,
     /// The last answer from the gateway; empty until it gives one.
     platforms: Vec<Availability>,
     cli: Option<Cli>,
@@ -123,14 +124,18 @@ pub(crate) struct SimlockHost(Arc<Inner>);
 struct Ops(Arc<Inner>);
 
 /// A place among the leases, held while a device is being opened.
-struct Slot(Arc<Inner>);
+struct Slot {
+    inner: Arc<Inner>,
+    /// How many stops there had been when it was taken.
+    stops: u64,
+}
 
 impl Drop for Slot {
     fn drop(&mut self) {
-        let mut state = self.0.state();
+        let mut state = self.inner.state();
         state.starting = state.starting.saturating_sub(1);
         drop(state);
-        self.0.settled.notify_waiters();
+        self.inner.settled.notify_waiters();
     }
 }
 
@@ -246,6 +251,7 @@ impl Inner {
         args: &[&str],
         cwd: Option<&str>,
         timeout: Duration,
+        cancel: CancellationToken,
     ) -> Result<String, String> {
         let cli = self.state().cli.clone();
         let cli = cli.ok_or_else(|| format!("{} is not ready.", self.label))?;
@@ -280,6 +286,7 @@ impl Inner {
         argv.extend(["--session", session, "--config", &config, "--json"]);
         let options = RunOptions {
             timeout: Some(timeout),
+            cancel,
             ..RunOptions::default()
         };
         let output = env
@@ -318,7 +325,7 @@ impl Inner {
 
     async fn fetch_catalog(&self) -> Result<Vec<HostDevice>, DeviceError> {
         if let Some((at, devices)) = &self.state().catalog
-            && at.elapsed() < CATALOG_TTL
+            && self.context.clock.monotonic().saturating_sub(*at) < CATALOG_TTL
         {
             return Ok(devices.clone());
         }
@@ -339,8 +346,8 @@ impl Inner {
         let whole = phones.is_some() && models.complete;
         let mut devices = models.devices;
         devices.extend(phones.unwrap_or_default());
-        self.state().catalog =
-            (whole && !devices.is_empty()).then(|| (Instant::now(), devices.clone()));
+        self.state().catalog = (whole && !devices.is_empty())
+            .then(|| (self.context.clock.monotonic(), devices.clone()));
         Ok(devices)
     }
 
@@ -367,9 +374,12 @@ impl Inner {
         loaded
     }
 
+    /// With the lease go both files that hold its token.
     fn forget(&self, lease: &Arc<Lease>) {
         self.state().leases.retain(|one| !Arc::ptr_eq(one, lease));
         let _ = std::fs::remove_dir_all(&lease.dir);
+        let agents = config_path(&self.context.state_dir, &self.id, Some(&lease.lease_id));
+        let _ = std::fs::remove_file(agents);
     }
 
     /// Ends the lease through its session, or over HTTP when the session is
@@ -382,6 +392,7 @@ impl Inner {
                 &["close"],
                 None,
                 COMMAND_TIMEOUT,
+                CancellationToken::new(),
             )
             .await;
         if closed.is_err() {
@@ -396,12 +407,13 @@ impl Inner {
     /// Renews until the lease ends on its own or reaches its maximum age, then
     /// releases it.
     async fn renew(self: Arc<Self>, lease: Arc<Lease>) {
-        let deadline =
-            Instant::now() + Duration::from_secs(self.config.max_lease_minutes.saturating_mul(60));
+        let clock = self.context.clock.clone();
+        let deadline = clock.monotonic()
+            + Duration::from_secs(self.config.max_lease_minutes.saturating_mul(60));
         loop {
-            let left = deadline.saturating_duration_since(Instant::now());
-            tokio::time::sleep(left.min(self.context.renew_every)).await;
-            if Instant::now() >= deadline {
+            let left = deadline.saturating_sub(clock.monotonic());
+            clock.sleep(left.min(self.context.renew_every)).await;
+            if clock.monotonic() >= deadline {
                 break;
             }
             let url = lease.url(&self.gateway, "/renew");
@@ -435,7 +447,10 @@ impl Inner {
             )));
         }
         state.starting += 1;
-        Ok(Slot(self.clone()))
+        Ok(Slot {
+            inner: self.clone(),
+            stops: state.stops,
+        })
     }
 
     fn boot_failed(&self, device_id: &str, reason: &str) -> DeviceError {
@@ -455,12 +470,15 @@ impl Inner {
         session: &str,
         dir: &Path,
         cwd: &str,
+        abandoned: &CancellationToken,
     ) -> Result<String, String> {
         let config = dir.join("agent-device.json");
         let url = self.agent_device_url();
         let connect = ["connect", "proxy", "--daemon-base-url", &url];
-        self.agent_device(session, &config, &connect, None, COMMAND_TIMEOUT)
-            .await?;
+        let run = |args, cwd, timeout| {
+            self.agent_device(session, &config, args, cwd, timeout, abandoned.clone())
+        };
+        run(&connect, None, COMMAND_TIMEOUT).await?;
         let platform = match wanted.platform {
             Platform::Ios => "ios",
             Platform::Android => "android",
@@ -469,8 +487,10 @@ impl Inner {
         if let Some(os) = &wanted.os_version {
             open.extend(["--physical", "--os", os]);
         }
-        self.agent_device(session, &config, &open, Some(cwd), OPEN_TIMEOUT)
-            .await?;
+        if abandoned.is_cancelled() {
+            return Err("The device was not waited for.".to_owned());
+        }
+        run(&open, Some(cwd), OPEN_TIMEOUT).await?;
         let record = dir
             .join("remote-connections")
             .join(format!("{session}.json"));
@@ -488,7 +508,7 @@ impl Inner {
         device: HostDevice,
         context: OpenContext,
         abandoned: CancellationToken,
-        _slot: Slot,
+        slot: Slot,
     ) -> Result<String, DeviceError> {
         let Some(wanted) = catalog::wanted(&device.id) else {
             return Err(self.boot_failed(
@@ -523,10 +543,16 @@ impl Inner {
             .unwrap_or_else(|| dir.clone())
             .to_string_lossy()
             .into_owned();
-        let stops = self.state().stops;
-        let opening = self.open_session(&wanted, &session, &dir, &install_directory);
-        let opened = abandoned.run_until_cancelled(opening).await;
-        let opened = opened.unwrap_or_else(|| Err("The device was not waited for.".to_owned()));
+        // A command that is given up is waited for, so that `close` below does
+        // not overlap an `open` that may still take a lease.
+        let opened = self
+            .open_session(&wanted, &session, &dir, &install_directory, &abandoned)
+            .await;
+        let opened = if abandoned.is_cancelled() {
+            Err("The device was not waited for.".to_owned())
+        } else {
+            opened
+        };
         let kept = opened.and_then(|lease_id| {
             let lease = Arc::new(Lease {
                 lease_id,
@@ -542,7 +568,7 @@ impl Inner {
                 renewing: CancellationToken::new(),
             });
             let mut state = self.state();
-            if state.stops != stops {
+            if state.stops != slot.stops {
                 return Err("Device support stopped while the device was opening.".to_owned());
             }
             state.leases.push(lease.clone());
@@ -556,8 +582,9 @@ impl Inner {
             }
             Err(reason) => {
                 let close = ["close"];
+                let never = CancellationToken::new();
                 let _ = self
-                    .agent_device(&session, &config, &close, None, COMMAND_TIMEOUT)
+                    .agent_device(&session, &config, &close, None, COMMAND_TIMEOUT, never)
                     .await;
                 let _ = std::fs::remove_dir_all(&dir);
                 Err(self.boot_failed(&device.id, &reason))
@@ -575,6 +602,7 @@ impl Inner {
                 &["screenshot", &path],
                 None,
                 COMMAND_TIMEOUT,
+                CancellationToken::new(),
             )
             .await;
         let bytes = std::fs::read(&file);
@@ -635,7 +663,15 @@ impl DeviceOperations for Ops {
     async fn shutdown(&self, id: &str, _platform: Platform) -> Result<(), DeviceError> {
         if let Some(lease) = self.0.lease(id) {
             lease.renewing.cancel();
-            self.0.release(&lease).await;
+            // A task of its own: a client that goes away must not leave a lease
+            // that is listed, counted and no longer renewed.
+            let inner = self.0.clone();
+            if tokio::spawn(async move { inner.release(&lease).await })
+                .await
+                .is_err()
+            {
+                tracing::warn!(lease = %id, "releasing a Simlock lease failed");
+            }
         }
         Ok(())
     }

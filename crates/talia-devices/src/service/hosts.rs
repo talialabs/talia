@@ -40,13 +40,13 @@ impl DeviceService {
         self.publish_hosts().await;
     }
 
-    /// Publishes the hosts there are, keeping only what belongs to one.
     /// Publishes what the hosts say of themselves now.
     pub(crate) async fn refresh_hosts(&self) {
         let _lifecycle = self.lifecycle.lock().await;
         self.publish_hosts().await;
     }
 
+    /// Publishes the hosts there are, keeping only what belongs to one.
     async fn publish_hosts(&self) {
         let summaries = self.summaries().await;
         let ids: Vec<String> = summaries.iter().map(|host| host.id.clone()).collect();

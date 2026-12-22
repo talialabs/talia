@@ -13,9 +13,10 @@ use axum::Router;
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use serde_json::{Value, json};
 use talia_contracts::ServerSettings;
-use talia_prims::{SeededRandom, SystemClock, Uuids};
+use talia_prims::{Clock, ManualClock, SeededRandom, SystemClock, Uuids};
 
 use super::host::{SimlockContext, SimlockHost};
+use crate::agent_target::config_path;
 use crate::env::{HostEnv, Os};
 use crate::error::DeviceError;
 use crate::host::{DeviceHost, HostDevice, OnPhase, OpenContext, Ready};
@@ -40,11 +41,18 @@ case $command in
     /bin/pwd -P >> "$D/cwd.log"
     if [ -e "$D/open-hangs" ]; then exec /bin/sleep 60; fi
     if [ -e "$D/open-fails" ]; then /bin/cat "$D/open-fails"; exit 1; fi
+    if [ -e "$D/open-slow" ]; then
+      trap '/bin/sleep 0.3; echo open-gone >> "$D/cli.log"; exit 1' TERM
+      /bin/sleep 60 & wait
+    fi
     echo x >> "$D/leases"
     records="${config%/*}/remote-connections"
     /bin/mkdir -p "$records"
     printf '{"leaseId":"lease-%s"}' "$(/usr/bin/wc -l < "$D/leases" | /usr/bin/tr -d ' ')" > "$records/$session.json" ;;
   screenshot) printf '\001\002\003' > "$file" ;;
+  close)
+    if [ -e "$D/close-fails" ]; then exit 1; fi
+    if [ -e "$D/close-slow" ]; then /bin/sleep 0.5; echo close-done >> "$D/cli.log"; fi ;;
 esac
 echo '{}'
 "#;
@@ -154,37 +162,67 @@ impl Rig {
         minutes: u64,
         renew_every: Duration,
     ) -> anyhow::Result<SimlockHost> {
-        let config = json!({
+        let config = self.config(leases, minutes);
+        let saved = config.clone();
+        let clock = Arc::new(SystemClock::new());
+        self.host_with(config, saved, &[], clock, renew_every)
+    }
+
+    fn config(&self, leases: u64, minutes: u64) -> Value {
+        json!({
             "kind": "simlock", "id": "pool", "label": "Device pool",
             "gatewayUrl": format!("{}/", self.url), "agentToken": "agent-token",
             "maxLeases": leases, "maxLeaseMinutes": minutes,
-        });
+        })
+    }
+
+    /// A host of `config`, while the settings have `saved`, on a machine that
+    /// has `variables` besides.
+    fn host_with(
+        &self,
+        config: Value,
+        saved: Value,
+        variables: &[(&str, &str)],
+        clock: Arc<dyn Clock>,
+        renew_every: Duration,
+    ) -> anyhow::Result<SimlockHost> {
         let settings: ServerSettings =
-            serde_json::from_value(json!({ "simlockDeviceHosts": [config] }))?;
+            serde_json::from_value(json!({ "simlockDeviceHosts": [saved] }))?;
         let settings = Arc::new(settings);
-        let clock = Arc::new(SystemClock::new());
         let random = Arc::new(SeededRandom::from_text("simlock"));
-        let env = HostEnv {
-            os: Os::Linux,
-            vars: BTreeMap::from([
-                ("HOME".into(), self.base().join("home").into()),
-                ("PATH".into(), self.base().join("bin").into()),
-                // The user's own, which must not reach T3's agent-device.
-                ("AGENT_DEVICE_SESSION".into(), "theirs".into()),
-            ]),
-            cwd: self.base(),
-        };
+        let mut vars = BTreeMap::from([
+            ("HOME".into(), self.base().join("home").into()),
+            ("PATH".into(), self.base().join("bin").into()),
+        ]);
+        // The user's own, which must not reach T3's agent-device.
+        for name in [
+            "DAEMON_BASE_URL",
+            "DAEMON_AUTH_TOKEN",
+            "CONFIG",
+            "STATE_DIR",
+            "SESSION",
+        ] {
+            vars.insert(format!("AGENT_DEVICE_{name}").into(), "theirs".into());
+        }
+        for (name, value) in variables {
+            vars.insert((*name).into(), (*value).into());
+        }
         let context = SimlockContext {
-            env,
+            env: HostEnv {
+                os: Os::Linux,
+                vars,
+                cwd: self.base(),
+            },
             state_dir: self.base().join("userdata"),
             base_dir: self.base(),
             http: Http::default(),
-            uuids: Arc::new(Uuids::new(random, clock)),
+            uuids: Arc::new(Uuids::new(random, clock.clone())),
             settings: Arc::new({
                 let settings = settings.clone();
                 move || settings.clone()
             }),
             renew_every,
+            clock,
         };
         let gateway = self.gateway.clone();
         let ended = Arc::new(move || {
@@ -192,6 +230,10 @@ impl Rig {
         });
         let config = serde_json::from_value(config)?;
         Ok(SimlockHost::new(context, config, ended))
+    }
+
+    fn requests(&self) -> usize {
+        locked(&self.gateway.requests).len()
     }
 
     /// What agent-device was asked to do, session and config aside.
@@ -310,6 +352,12 @@ async fn a_pool_device_is_leased_for_agents_and_its_screen_served() -> anyhow::R
         let mode = fs::metadata(folder)?.permissions().mode() & 0o777;
         assert_eq!(mode, 0o700, "{}", folder.display());
     }
+    let token_file = fs::metadata(dir.join("agent-device.json"))?;
+    assert_eq!(token_file.permissions().mode() & 0o777, 0o600);
+    // What the launchers write for this lease's daemon goes with it too.
+    let agents = config_path(&rig.base().join("userdata"), "pool", Some(&lease));
+    fs::create_dir_all(agents.parent().unwrap_or(&agents))?;
+    fs::write(&agents, "agent-token")?;
 
     let router = ready
         .upstream
@@ -343,6 +391,7 @@ async fn a_pool_device_is_leased_for_agents_and_its_screen_served() -> anyhow::R
     ready.devices.shutdown(&lease, Platform::Android).await?;
     assert_eq!(rig.commands().last().map(String::as_str), Some("close"));
     assert!(!dir.exists());
+    assert!(!agents.exists());
     assert_eq!(listed(&ready).await?.len(), 2);
     Ok(())
 }
@@ -422,17 +471,182 @@ async fn a_lease_is_renewed_until_simlock_ends_it() -> anyhow::Result<()> {
 #[tokio::test]
 async fn a_lease_at_its_maximum_age_is_returned() -> anyhow::Result<()> {
     let rig = Rig::new().await?;
-    let host = rig.host(2, 0, SELDOM)?;
+    let config = rig.config(2, 5);
+    let clock = ManualClock::default();
+    let host = rig.host_with(config.clone(), config, &[], Arc::new(clock.clone()), SELDOM)?;
     let ready = ready(&host).await?;
     let catalog = listed(&ready).await?;
     ready
         .devices
         .boot(&catalog[0], &OpenContext::default())
         .await?;
+    rig.until(|_| clock.sleepers() == 1).await?;
+    clock.advance(Duration::from_secs(299)).await;
+    rig.until(|_| clock.sleepers() == 1).await?;
+    assert!(!rig.commands().iter().any(|one| one == "close"));
+    assert_eq!(rig.gateway.ended.load(Ordering::SeqCst), 0);
+    clock.advance(Duration::from_secs(1)).await;
     rig.until(|rig| rig.gateway.ended.load(Ordering::SeqCst) == 1)
         .await?;
     assert_eq!(rig.commands().last().map(String::as_str), Some("close"));
     assert_eq!(listed(&ready).await?.len(), 2);
+    Ok(())
+}
+
+async fn availability(host: &SimlockHost) -> (bool, String) {
+    let found = host.platform_availability(Platform::Ios).await;
+    (found.available, found.reason.unwrap_or_default())
+}
+
+const NO_TOKEN: &str = "Add an agent token for Device pool in Settings.";
+
+#[tokio::test]
+async fn the_machines_token_goes_only_to_its_own_gateway() -> anyhow::Result<()> {
+    let rig = Rig::new().await?;
+    let mut config = rig.config(2, 60);
+    config["agentToken"] = json!("");
+    let own = format!("{}/v1/agent-device", rig.url);
+    for (base, expected) in [
+        (own.as_str(), (true, String::new())),
+        (
+            "https://elsewhere.example:4700/v1/agent-device",
+            (false, NO_TOKEN.to_owned()),
+        ),
+    ] {
+        let machine = [
+            ("AGENT_DEVICE_DAEMON_BASE_URL", base),
+            ("AGENT_DEVICE_DAEMON_AUTH_TOKEN", "agent-token"),
+        ];
+        let clock = Arc::new(SystemClock::new());
+        let host = rig.host_with(config.clone(), config.clone(), &machine, clock, SELDOM)?;
+        let before = rig.requests();
+        assert_eq!(availability(&host).await, expected, "{base}");
+        assert_eq!(rig.requests() > before, expected.0, "{base}");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_token_saved_for_a_gateway_that_replaced_its_own_is_not_sent() -> anyhow::Result<()> {
+    let rig = Rig::new().await?;
+    let config = rig.config(2, 60);
+    let mut saved = config.clone();
+    saved["gatewayUrl"] = json!("https://elsewhere.example:4700");
+    let clock = Arc::new(SystemClock::new());
+    let host = rig.host_with(config, saved, &[], clock, SELDOM)?;
+    assert_eq!(availability(&host).await, (false, NO_TOKEN.to_owned()));
+    assert_eq!(rig.requests(), 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_secret_that_cannot_be_read_is_not_replaced_by_the_machines_token() -> anyhow::Result<()>
+{
+    let rig = Rig::new().await?;
+    let mut config = rig.config(2, 60);
+    config["agentToken"] = json!({ "provider": "homelab", "reference": "simlock#token" });
+    let own = format!("{}/v1/agent-device", rig.url);
+    let machine = [
+        ("AGENT_DEVICE_DAEMON_BASE_URL", own.as_str()),
+        ("AGENT_DEVICE_DAEMON_AUTH_TOKEN", "agent-token"),
+    ];
+    let clock = Arc::new(SystemClock::new());
+    let host = rig.host_with(config.clone(), config, &machine, clock, SELDOM)?;
+    let (available, reason) = availability(&host).await;
+    assert!(!available);
+    assert!(reason.contains("secret provider \"homelab\""), "{reason}");
+    assert_eq!(rig.requests(), 0);
+    Ok(())
+}
+
+/// The command in progress is waited for, or a slow `open` could still take a
+/// lease after `close` had run.
+#[tokio::test]
+async fn an_open_that_is_given_up_is_over_before_its_session_closes() -> anyhow::Result<()> {
+    let rig = Rig::new().await?;
+    fs::write(rig.base().join("open-slow"), "")?;
+    let host = rig.host(1, 60, SELDOM)?;
+    let ready = ready(&host).await?;
+    let catalog = listed(&ready).await?;
+    let opening = tokio::spawn({
+        let devices = ready.devices.clone();
+        let device = catalog[0].clone();
+        async move { devices.boot(&device, &OpenContext::default()).await }
+    });
+    rig.until(|rig| rig.commands().iter().any(|one| one.starts_with("open ")))
+        .await?;
+    host.interrupt();
+    host.stop().await;
+    assert!(opening.await?.is_err());
+    rig.until(|rig| rig.commands().iter().any(|one| one == "open-gone"))
+        .await?;
+    let commands = rig.commands();
+    let at = |what: &str| commands.iter().position(|one| one == what);
+    assert!(at("open-gone") < at("close"), "{commands:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_stop_that_overtakes_an_open_gets_the_lease_back() -> anyhow::Result<()> {
+    let rig = Rig::new().await?;
+    let host = rig.host(1, 60, SELDOM)?;
+    let ready = ready(&host).await?;
+    let catalog = listed(&ready).await?;
+    let context = OpenContext::default();
+    // The open has its place but has run nothing when the stop comes.
+    let (opened, ()) = tokio::join!(
+        biased;
+        ready.devices.boot(&catalog[0], &context),
+        host.stop(),
+    );
+    assert!(opened.is_err());
+    assert_eq!(rig.commands().last().map(String::as_str), Some("close"));
+    assert_eq!(listed(&ready).await?.len(), 2);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_shutdown_nobody_waits_for_still_returns_the_lease() -> anyhow::Result<()> {
+    let rig = Rig::new().await?;
+    let host = rig.host(1, 60, SELDOM)?;
+    let ready = ready(&host).await?;
+    let catalog = listed(&ready).await?;
+    let lease = ready
+        .devices
+        .boot(&catalog[0], &OpenContext::default())
+        .await?;
+    fs::write(rig.base().join("close-slow"), "")?;
+    let shutting = ready.devices.shutdown(&lease, Platform::Android);
+    assert!(
+        tokio::time::timeout(Duration::from_millis(100), shutting)
+            .await
+            .is_err()
+    );
+    rig.until(|rig| rig.commands().iter().any(|one| one == "close-done"))
+        .await?;
+    for _ in 0..1000 {
+        if listed(&ready).await?.len() == 2 {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(5));
+        tokio::task::yield_now().await;
+    }
+    anyhow::bail!("the lease is still held")
+}
+
+#[tokio::test]
+async fn a_lease_whose_session_cannot_close_is_released_at_the_gateway() -> anyhow::Result<()> {
+    let rig = Rig::new().await?;
+    let host = rig.host(1, 60, SELDOM)?;
+    let ready = ready(&host).await?;
+    let catalog = listed(&ready).await?;
+    let lease = ready
+        .devices
+        .boot(&catalog[0], &OpenContext::default())
+        .await?;
+    fs::write(rig.base().join("close-fails"), "")?;
+    ready.devices.shutdown(&lease, Platform::Android).await?;
+    assert_eq!(rig.asked("DELETE /v1/leases/lease-1"), 1);
     Ok(())
 }
 
