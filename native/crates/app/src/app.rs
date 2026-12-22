@@ -15,6 +15,7 @@ mod message;
 pub mod places;
 pub mod project;
 pub mod right;
+pub mod schedule_form;
 pub mod scheduled;
 pub mod settings;
 pub mod sign_in;
