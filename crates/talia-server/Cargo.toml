@@ -33,6 +33,7 @@ talia-cmd-thread = { path = "../talia-cmd-thread" }
 talia-config = { path = "../talia-config" }
 talia-contracts = { path = "../talia-contracts" }
 talia-engine = { path = "../talia-engine" }
+talia-files = { path = "../talia-files" }
 talia-fold = { path = "../talia-fold" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
@@ -64,6 +65,7 @@ tracing-subscriber = { workspace = true, features = ["env-filter"] }
 url.workspace = true
 
 [dev-dependencies]
+flate2.workspace = true
 futures-util.workspace = true
 rustix = { workspace = true, features = ["process"] }
 talia-claude-cli = { path = "../talia-claude-cli" }

@@ -21,7 +21,7 @@ A case file's default export (or the JSON) is a list of these. It is plain data.
 | `command` | the command to decide, as the client sends it. Commands only the server sends (`run.output.submit`, …) are passed on undecoded: write what the schema would decode to, except that a string under a key ending in `At` is read as a time |
 | `watch` | instead of `command`: steps to watch, for what the orchestrator does by itself (a queued run that starts). See below |
 | `limit` | runs it under a `DispatchModeLimit` |
-| `providers` | agents by instance id, default `{ claudeAgent: {} }`. Each may have `driver` (default: the id), `capabilities` (changes to the driver's real ones, by section: `{ turns: { supportsActiveSteering: false } }`), `selectionTransition` (default `{ type: "apply_on_next_turn" }`), `needsOwnTurn` |
+| `providers` | agents by instance id, default `{ claudeAgent: {} }`. Each may have `driver` (default: the id), `capabilities` (changes to the driver's real ones, by section: `{ turns: { supportsActiveSteering: false } }`), `selectionTransition` (default `{ type: "apply_on_next_turn" }`), `needsOwnTurn`, `reportsSteerAcceptance` |
 | `settings`, `managedPolicy` | server settings over the defaults of the harness; a managed policy document |
 | `tables` | names of tables to add to `before` |
 | `reads` | `false` leaves the reads out |
