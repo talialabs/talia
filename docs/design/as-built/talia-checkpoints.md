@@ -118,6 +118,13 @@ with the scripted `claude`.
 - The crate makes its own `GitDriver`, so the limit of concurrent git commands
   holds per crate, not for the server.
 
+## Made ready ahead
+
+`prepare_project_checkpoint` (`CheckpointStore.prepareProjectCheckpoint`): while
+a person types, `server.refreshProviders` asks for it, only for the folder of a
+project that is not deleted (not a thread's worktree, as upstream), one at a
+time, three seconds at most. No capture waits for it.
+
 ## What surprised
 
 - The baseline is written to git when a run starts but recorded only by the

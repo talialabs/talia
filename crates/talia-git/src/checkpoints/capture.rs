@@ -1,9 +1,10 @@
 //! Staging the work tree into a scratch index and committing it.
 
+use super::prepared;
 use super::*;
 
 impl GitDriver {
-    async fn capture_config(&self, cwd: &Path) -> Result<Done> {
+    pub(super) async fn capture_config(&self, cwd: &Path) -> Result<Done> {
         self.vcs
             .run(
                 Invoke::new(
@@ -168,6 +169,7 @@ impl GitDriver {
         }
         let staging = Staging {
             cwd,
+            config: &config.stdout,
             env,
             index,
             sparse,
@@ -511,7 +513,28 @@ impl GitDriver {
         };
         // Below the source's time, preserving git's racy-clean check.
         let index_time = (millis - 1).div_euclid(1000);
-        if index_time <= 0 || tokio::fs::copy(&user_index, &staging.index).await.is_err() {
+        if index_time <= 0 {
+            return Ok(false);
+        }
+        if !staging.sparse
+            && !staging.workspace_ignored
+            && repo.top_level.is_some()
+            && let Some(head) = &repo.head
+        {
+            let source = prepared::Source {
+                cwd,
+                index_path: &user_index,
+                head,
+                config: staging.config,
+                index_time,
+            };
+            if self.take_prepared(source, &staging.index).await {
+                // `checkpoint.prepared` of upstream's span.
+                tracing::debug!(cwd = %cwd.display(), "checkpoint.prepared");
+                return Ok(true);
+            }
+        }
+        if tokio::fs::copy(&user_index, &staging.index).await.is_err() {
             return Ok(false);
         }
         self.vcs

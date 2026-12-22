@@ -7,6 +7,7 @@
 
 mod authored;
 mod capture;
+mod prepared;
 mod restore;
 
 use std::collections::{HashMap, HashSet};
@@ -16,6 +17,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
@@ -27,6 +29,8 @@ use crate::error::{Error, Result};
 use crate::patch_path;
 use crate::process::Env;
 use crate::vcs::{CHECKPOINT_CAPTURE_OPERATION, Done, Invoke, git_config_entries};
+
+pub(crate) use prepared::PreparedIndex;
 
 pub const CHECKPOINT_REFS_PREFIX: &str = "refs/t3/orchestration-v2/checkpoints";
 pub const CHECKPOINT_DIFF_MAX_OUTPUT_BYTES: usize = 10_000_000;
@@ -520,6 +524,8 @@ type Restored<'a> = Pin<Box<dyn Future<Output = Result<Option<RestoredFiles>>> +
 /// What a capture's commands share.
 struct Staging<'a> {
     cwd: &'a Path,
+    /// What `config` said of what decides the blobs of unchanged files.
+    config: &'a str,
     /// Environment of every command on the scratch index.
     env: Env,
     index: PathBuf,
