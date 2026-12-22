@@ -4,6 +4,7 @@
 
 mod act;
 mod automation;
+mod clipboard;
 pub mod control;
 mod engine;
 mod keys;
