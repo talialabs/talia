@@ -3254,6 +3254,7 @@ dependencies = [
  "talia-session-effects",
  "talia-sessions",
  "talia-settings",
+ "talia-settlement",
  "talia-shell",
  "talia-store",
  "talia-terminal",

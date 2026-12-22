@@ -29,6 +29,7 @@ mod limits;
 mod scheduled;
 mod scratch;
 mod search;
+mod settlement;
 mod tool_servers;
 mod tools;
 mod wakes;
