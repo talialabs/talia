@@ -64,7 +64,10 @@ fn credentials_are_redacted_as_upstream_redacts_them() {
     );
     let query = text(&recorded["filterRequest"]["query"]);
     assert_eq!(redact_query(&query), text(&recorded["redactions"]["query"]));
-    for case in recorded["redactions"]["queries"].as_array().expect("queries") {
+    for case in recorded["redactions"]["queries"]
+        .as_array()
+        .expect("queries")
+    {
         assert_eq!(redact_query(&text(&case["input"])), text(&case["output"]));
     }
 }
@@ -86,7 +89,11 @@ fn filters_pass_what_upstreams_pass() {
             assert_eq!(failed.is_none(), case["passed"] == json!(true), "{one}");
             continue;
         }
-        let asked = if case["big"] == json!(true) { &big } else { &base };
+        let asked = if case["big"] == json!(true) {
+            &big
+        } else {
+            &base
+        };
         let failed = filter::failed(&filters(&case["set"]), asked);
         let expected = case["failed"].as_object().map(|failed| {
             let number = failed["index"].as_u64().expect("an index") + 1;
@@ -114,7 +121,12 @@ fn a_signature_is_accepted_when_upstream_accepts_it() {
         let value = text(&case["value"]);
         let ok = verify::signed(&signature, &secret, Some(&value), body.as_bytes());
         assert_eq!(ok, case["ok"] == json!(true), "{case}");
-        assert!(!verify::signed(&signature, "other", Some(&value), body.as_bytes()));
+        assert!(!verify::signed(
+            &signature,
+            "other",
+            Some(&value),
+            body.as_bytes()
+        ));
         assert!(!verify::signed(&signature, &secret, None, body.as_bytes()));
     }
 }

@@ -21,9 +21,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use talia_app::{EnvironmentCapabilities, Feature, Phase, Registry};
-use talia_kernel::{
-    Cause, OrchestrationRegistry as _, ScheduledTaskTools, TaskHooks, ThreadTasks,
-};
+use talia_kernel::{Cause, OrchestrationRegistry as _, ScheduledTaskTools, TaskHooks, ThreadTasks};
 use talia_model::{ProjectId, ThreadId};
 use talia_prims::{SystemRandom, Zone};
 

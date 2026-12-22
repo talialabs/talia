@@ -203,8 +203,7 @@ impl Schedules {
             ));
         }
         let this = self.clone();
-        let run =
-            self.spawn(async move { this.run_task(task, Trigger::Manual, None, None).await });
+        let run = self.spawn(async move { this.run_task(task, Trigger::Manual, None, None).await });
         match run.await {
             Ok(Some(ran)) => ran,
             _ => Err(TaskError::of(task_id, "Could not run schedule task.")),
@@ -707,6 +706,7 @@ impl Schedules {
 
     /// Records a dispatch in one write, so that no edit lands between reading
     /// the schedule and writing the next run computed from it.
+    #[allow(clippy::too_many_arguments)]
     async fn record(
         &self,
         task: &ScheduledTask,

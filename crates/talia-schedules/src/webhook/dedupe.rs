@@ -5,7 +5,9 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
-use talia_contracts_rpc::{ScheduledTask, ScheduledTaskSchedule, ScheduledTaskScheduleWebhookDedupe};
+use talia_contracts_rpc::{
+    ScheduledTask, ScheduledTaskSchedule, ScheduledTaskScheduleWebhookDedupe,
+};
 use talia_store::rusqlite::{self, Connection, Row, params};
 use talia_store::{FromRow, Query as _};
 
@@ -56,9 +58,7 @@ impl Held {
 
 fn settings(task: &ScheduledTask) -> Option<&ScheduledTaskScheduleWebhookDedupe> {
     match &task.schedule {
-        ScheduledTaskSchedule::Webhook(webhook) => {
-            webhook.dedupe.as_ref().and_then(Option::as_ref)
-        }
+        ScheduledTaskSchedule::Webhook(webhook) => webhook.dedupe.as_ref().and_then(Option::as_ref),
         _ => None,
     }
 }

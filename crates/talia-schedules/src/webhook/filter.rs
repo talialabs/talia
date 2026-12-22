@@ -49,9 +49,7 @@ fn matches(filter: &Filter, value: Option<&Value>) -> bool {
         }
         let mut texts = list.iter().filter_map(scalar);
         return match filter {
-            Filter::Variant0(one) if one.op == Op::NotEquals => {
-                texts.all(|text| text != one.value)
-            }
+            Filter::Variant0(one) if one.op == Op::NotEquals => texts.all(|text| text != one.value),
             _ => texts.any(|text| text_matches(filter, &text)),
         };
     }

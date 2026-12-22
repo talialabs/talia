@@ -79,7 +79,9 @@ impl Limits {
     }
 
     pub(crate) fn runs_full(&self, task_id: &str, now: i64) -> bool {
-        self.runs.get(task_id).is_some_and(|window| window.full(now))
+        self.runs
+            .get(task_id)
+            .is_some_and(|window| window.full(now))
     }
 
     pub(crate) fn check_slot(&mut self, task_id: &str, now: i64) -> Slot {

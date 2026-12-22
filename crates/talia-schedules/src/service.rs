@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use serde_json::{Map, Value, json};
 use talia_app::{Need, Want};
 use talia_contracts_rpc::{
     OrchestrationV2Actor, OrchestrationV2CreationSource,
@@ -20,7 +21,6 @@ use talia_kernel::{
 use talia_model::{ProjectId, ThreadId};
 use talia_prims::{DateTimeUtc, Random, Zone};
 use talia_store::rusqlite::params;
-use serde_json::{Map, Value, json};
 use talia_store::{Query as _, Store};
 use tokio::sync::watch;
 use tokio::task::AbortHandle;
@@ -479,7 +479,10 @@ impl Schedules {
             return Err(TaskError::not_found(task_id));
         };
         if !matches!(task.schedule, ScheduledTaskSchedule::Webhook(_)) {
-            return Err(TaskError::of(task_id, "Only webhook tasks have a URL token."));
+            return Err(TaskError::of(
+                task_id,
+                "Only webhook tasks have a URL token.",
+            ));
         }
         let token = verify::new_token(self.0.ports.random.as_ref());
         let stamp = self.now().format_iso();
@@ -502,7 +505,10 @@ impl Schedules {
             .await
             .map_err(|error| error.told(Some(task_id), "Could not rotate webhook token."))?;
         if !updated {
-            return Err(TaskError::of(task_id, "Schedule task was deleted or replaced."));
+            return Err(TaskError::of(
+                task_id,
+                "Schedule task was deleted or replaced.",
+            ));
         }
         self.notify();
         self.find(task_id)
@@ -594,6 +600,7 @@ impl Schedules {
 
 /// The write of a save (`saveTaskInTx`). `input.thread_id` is the destination
 /// still to apply.
+#[allow(clippy::too_many_arguments)]
 fn save_in(
     conn: &talia_store::rusqlite::Connection,
     id: &str,

@@ -52,8 +52,7 @@ static CREDENTIAL_NAME: LazyLock<Regex> = LazyLock::new(|| {
 });
 static PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| pattern(r"\{\{([^{}]*)\}\}"));
 /// What may start a mention; `breaks` says whether it does.
-static MENTION: LazyLock<Regex> =
-    LazyLock::new(|| pattern(r"(?i)[\p{Sc}@]|/|t3-context|webhook"));
+static MENTION: LazyLock<Regex> = LazyLock::new(|| pattern(r"(?i)[\p{Sc}@]|/|t3-context|webhook"));
 
 /// The headers with every credential blanked.
 pub(crate) fn redact_headers(headers: &[(String, String)]) -> Map<String, Value> {
@@ -273,10 +272,7 @@ fn is_form(request: &Request) -> bool {
 fn whole(request: &Request) -> String {
     let query = redact_query(&request.query);
     let mark = if query.is_empty() { "" } else { "?" };
-    let mut lines = vec![format!(
-        "{} {}{mark}{query}",
-        request.method, request.path
-    )];
+    let mut lines = vec![format!("{} {}{mark}{query}", request.method, request.path)];
     for (name, value) in redact_headers(&request.headers) {
         lines.push(format!("{name}: {}", value.as_str().unwrap_or_default()));
     }
@@ -318,15 +314,11 @@ impl<'a> Resolver<'a> {
             // Form field names are flat, so a dotted name is one field.
             "body" if is_form(request) => param(&request.body_text, &segments.join(".")),
             "body" => lookup(self.parsed()?, &segments),
-            "headers" if segments.is_empty() => {
-                Some(redact_headers(&request.headers).into())
-            }
+            "headers" if segments.is_empty() => Some(redact_headers(&request.headers).into()),
             "headers" => request
                 .header(&segments.join(".").to_lowercase())
                 .map(Value::from),
-            "query" if segments.is_empty() => {
-                Some(params_object(&redact_query(&request.query)))
-            }
+            "query" if segments.is_empty() => Some(params_object(&redact_query(&request.query))),
             "query" => param(&request.query, &segments.join(".")),
             _ => None,
         }

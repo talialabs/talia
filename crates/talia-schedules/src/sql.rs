@@ -419,7 +419,10 @@ pub(crate) fn unfinished(conn: &Connection) -> talia_store::Result<Vec<Pending>>
 }
 
 /// Whether the held delivery already ran to its record.
-pub(crate) fn delivery_completed(conn: &Connection, delivery_id: &str) -> talia_store::Result<bool> {
+pub(crate) fn delivery_completed(
+    conn: &Connection,
+    delivery_id: &str,
+) -> talia_store::Result<bool> {
     let found: Option<Written> = conn.first(
         "SELECT 1 FROM scheduled_task_webhook_pending
          WHERE delivery_id = ? AND state = 'completed'",

@@ -36,7 +36,9 @@ impl Names {
     fn named(&self, value: Value) -> Value {
         match value {
             Value::String(text) => {
-                let mut text = FRAME.replace_all(&text, "webhook-data-<frame>").into_owned();
+                let mut text = FRAME
+                    .replace_all(&text, "webhook-data-<frame>")
+                    .into_owned();
                 for (number, id) in self.ids.iter().enumerate() {
                     text = text.replace(id, &format!("delivery:#{number}"));
                 }
@@ -193,7 +195,12 @@ async fn requests_run_tasks_as_upstreams_service_does() {
         let mut names = Names::default();
         let (mut first, mut current) = (String::new(), String::new());
         let mut listed: Vec<String> = Vec::new();
-        for (at, recorded) in scenario["steps"].as_array().expect("steps").iter().enumerate() {
+        for (at, recorded) in scenario["steps"]
+            .as_array()
+            .expect("steps")
+            .iter()
+            .enumerate()
+        {
             let step = &recorded["step"];
             if let Some(time) = step.get("at").filter(|at| !at.is_null()) {
                 bench.clock.set_millis(millis(time)).await;
@@ -221,9 +228,10 @@ async fn requests_run_tasks_as_upstreams_service_does() {
                         Value::String(text) => whole(text),
                         other => talia_json::stringify(other),
                     };
-                    let headers = step.get("headers").cloned().unwrap_or_else(
-                        || json!({ "content-type": "application/json" }),
-                    );
+                    let headers = step
+                        .get("headers")
+                        .cloned()
+                        .unwrap_or_else(|| json!({ "content-type": "application/json" }));
                     let request = HookRequest {
                         hook_id: step["hookId"].as_str().unwrap_or(TASK).to_owned(),
                         token: match step["token"].as_str() {
@@ -294,10 +302,10 @@ async fn requests_run_tasks_as_upstreams_service_does() {
             match step["op"].as_str().expect("an op") {
                 "hook" => *theirs = expected_hook(theirs),
                 // The tasks themselves are compared in `tasks.rs`.
-                "upsert" | "rotate" | "runNow" | "pause" | "setEnabled" | "delete" => {
-                    if theirs.get("ok").is_some() {
-                        *theirs = json!({ "ok": null });
-                    }
+                "upsert" | "rotate" | "runNow" | "pause" | "setEnabled" | "delete"
+                    if theirs.get("ok").is_some() =>
+                {
+                    *theirs = json!({ "ok": null });
                 }
                 _ => {}
             }

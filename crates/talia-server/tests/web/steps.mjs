@@ -1612,6 +1612,59 @@ async function smallWindow(walk) {
   await shoot("small-settings");
 }
 
+/** A task that a request from outside starts: made on the page, called, listed, and its URL replaced. */
+async function webhookTask(walk) {
+  const { page, origin, settle, shoot } = walk;
+  const dialog = page.getByRole("dialog");
+  const address = () => page.getByRole("textbox", { name: "Webhook URL" });
+  const actions = async (item) => {
+    await page.getByRole("button", { name: "Actions for Walk hook" }).click();
+    await page.getByRole("menuitem", { name: item }).click();
+  };
+  const call = (url) =>
+    fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ note: "from outside" }) });
+
+  await page.goto(`${origin}/settings/scheduled-tasks`);
+  await page.getByRole("button", { name: "New task" }).first().click();
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Walk hook");
+  await dialog.getByRole("textbox", { name: "Prompt" }).fill("Say what came in: {{body.note}}");
+  await dialog.getByRole("button", { name: "On webhook" }).click();
+  await dialog.getByText("The URL appears after you save.").waitFor();
+  await dialog.getByRole("button", { name: "Create task" }).click();
+  await dialog.waitFor({ state: "hidden" });
+
+  await actions("Edit");
+  const url = await address().inputValue();
+  assert.match(url, /\/api\/hooks\/[^/]+\/[\w-]{43}$/);
+  await shoot("webhook-url");
+  const accepted = await call(url);
+  assert.equal(accepted.status, 202, "the request is taken");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.waitFor({ state: "hidden" });
+
+  await actions("Deliveries");
+  await dialog.getByRole("button", { name: /Ran/ }).first().click();
+  await dialog.getByText("Prompt sent to the agent").waitFor();
+  await dialog.getByText("from outside").first().waitFor();
+  await settle();
+  await shoot("webhook-delivery");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+
+  await actions("Edit");
+  await dialog.getByRole("button", { name: "Rotate" }).click();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await waitUntil(async () => (await address().inputValue()) !== url, "the URL is replaced");
+  assert.equal((await call(url)).status, 404, "the old URL is dead");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.waitFor({ state: "hidden" });
+
+  await actions("Delete");
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await page.getByRole("button", { name: "Actions for Walk hook" }).waitFor({ state: "hidden" });
+  await page.goto(origin);
+}
+
 const SETTINGS = [
   "general", "appearance", "keybindings", "chat", "threads", "diffs", "projects", "providers",
   "tools", "secrets", "source-control", "worktrees", "storage", "scheduled-tasks", "browser",
@@ -2819,6 +2872,7 @@ const STEPS = [
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
   { name: "a workflow file", run: workflows, needs: ["add a project"] },
   { name: "a workflow run", run: workflowRuns, needs: ["add a project"] },
+  { name: "a task started by a webhook", run: webhookTask, needs: ["add a project"] },
   { name: "the issues page", run: issuesPage, needs: ["a tool, a stop and an answer"] },
   { name: "the issues of GitLab", run: gitlabIssues, needs: ["add a project"] },
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },

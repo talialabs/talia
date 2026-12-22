@@ -300,10 +300,15 @@ async fn received(
     request: Request<Body>,
 ) -> Response {
     let (parts, body) = request.into_parts();
+    // Upstream registers four methods and its router answers HEAD with GET's
+    // handler, which refuses it. Every other method finds no route.
     if !matches!(
         parts.method,
-        Method::GET | Method::POST | Method::PUT | Method::PATCH
+        Method::GET | Method::POST | Method::PUT | Method::PATCH | Method::HEAD
     ) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    if parts.method == Method::HEAD {
         let mut refused = error(
             StatusCode::METHOD_NOT_ALLOWED,
             "method_not_allowed",

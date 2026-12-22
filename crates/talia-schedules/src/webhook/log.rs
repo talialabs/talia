@@ -270,7 +270,10 @@ impl FromRow for Delivery {
             "signatureVerified",
             (row.get::<_, i64>("signature_verified")? == 1).into(),
         );
-        set("pendingWindow", (outcome == "accepted" && pending == 1).into());
+        set(
+            "pendingWindow",
+            (outcome == "accepted" && pending == 1).into(),
+        );
         set(
             "missingFields",
             parsed("missing_fields_json")?.unwrap_or_else(|| Vec::<Value>::new().into()),

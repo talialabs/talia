@@ -281,12 +281,13 @@ impl Schedules {
                 .get()
                 .write(move |tx| {
                     let request = &held.received.request;
-                    let fresh = dedupe::at_once(tx, &task, request, &held.delivery_id, millis, || {
-                        this.make_room(tx, &place, millis)?;
-                        this.limits().queue(place.clone());
-                        queued.store(true, Ordering::Relaxed);
-                        Ok::<_, Stop>(())
-                    })?;
+                    let fresh =
+                        dedupe::at_once(tx, &task, request, &held.delivery_id, millis, || {
+                            this.make_room(tx, &place, millis)?;
+                            this.limits().queue(place.clone());
+                            queued.store(true, Ordering::Relaxed);
+                            Ok::<_, Stop>(())
+                        })?;
                     if fresh {
                         held.record(
                             tx,
@@ -342,12 +343,7 @@ impl Schedules {
 
     /// Takes a place for a delivery that will run: in the task's queue and in
     /// this minute.
-    fn make_room(
-        &self,
-        conn: &Connection,
-        place: &(String, String),
-        now: i64,
-    ) -> Result<(), Stop> {
+    fn make_room(&self, conn: &Connection, place: &(String, String), now: i64) -> Result<(), Stop> {
         let held: Option<Count> = conn.first(
             "SELECT COUNT(*) FROM scheduled_task_webhook_pending
              WHERE task_id = ? AND state IN ('pending', 'dispatching', 'running')",
