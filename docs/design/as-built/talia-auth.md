@@ -28,7 +28,8 @@ session, "who am I", ticket, socket, coming back with the cookie.
 - `service.rs` is the async side, `http.rs` the routes, `access.rs`
   `subscribeAuthAccess`, `scopes/` the table of methods and the rules by payload.
 - An open socket has a task that waits for its session to be revoked or to
-  expire and reads the row again before it decides.
+  expire and reads the row again before it decides. `LinkSessions::ended` waits the
+  same way for the streams of `/mcp`.
 
 ## Proof
 
