@@ -80,8 +80,8 @@ pub(super) struct Offer {
 }
 
 impl State {
-    /// The thread's session an event's session is, or is below.
-    fn owner_of(&self, session: &str) -> Option<String> {
+    /// The session of a thread an event's session is, or is below.
+    pub(super) fn owner_of(&self, session: &str) -> Option<String> {
         if self.threads.contains_key(session) {
             return Some(session.to_owned());
         }
@@ -181,7 +181,9 @@ impl State {
         let Some(id) = message else {
             return Held::No;
         };
+        // A subagent's session starts turns of its own.
         if !open
+            || thread.child.is_some()
             || thread.turn.is_some()
             || thread.record.app_thread_id.is_none()
             || thread.user_messages.iter().any(|known| known == id)
@@ -305,6 +307,7 @@ impl Shared {
         let below = talia_prims::timeout(clock, CONFIRM, below).await;
         failed |= !matches!(below, Some(Ok(())));
         self.update(|state, out| {
+            state.interrupt_subagents(native, out);
             let settled = state
                 .wake_of(native, id)
                 .is_none_or(|wake| *wake.settled.borrow());

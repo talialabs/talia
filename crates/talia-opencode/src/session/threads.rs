@@ -36,22 +36,13 @@ impl State {
             }
             return;
         }
-        let state = NativeThread {
-            record: thread,
-            turn: None,
-            roles: Default::default(),
-            user_messages: Vec::new(),
-            permission: permission.unwrap_or_default(),
-            requests: Default::default(),
-            next_generation: 1,
-            wake: None,
-        };
+        let state = NativeThread::new(thread, permission.unwrap_or_default(), None);
         self.threads.insert(native.to_owned(), state);
     }
 }
 
 impl Shared {
-    fn disabled_skills(&self, thread: Option<&ThreadId>) -> Vec<String> {
+    pub(super) fn disabled_skills(&self, thread: Option<&ThreadId>) -> Vec<String> {
         thread
             .and_then(|thread| self.instance.host.mcp.read(thread))
             .map(|session| session.tools.disabled_skills.clone())
@@ -65,8 +56,11 @@ impl Shared {
         native: &str,
         policy: &RuntimePolicy,
     ) -> Result<(), ClientError> {
-        self.apply_own_permissions(native, policy).await?;
-        self.rule_children(native).await
+        // A subagent's session has what its thread's rules leave it, which the
+        // thread's writes below itself.
+        let root = self.lock().top_of(native).0;
+        self.apply_own_permissions(&root, policy).await?;
+        self.rule_children(&root).await
     }
 
     async fn apply_own_permissions(

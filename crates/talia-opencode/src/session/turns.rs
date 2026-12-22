@@ -103,7 +103,10 @@ pub(super) async fn close(shared: &Shared) {
         let mut state = shared.lock();
         state.closing = true;
         state.drop_wakes();
-        state.threads.keys().cloned().collect()
+        // Aborting a thread's session ends its subagents' too.
+        let threads = state.threads.iter();
+        let threads = threads.filter(|(_, thread)| thread.child.is_none());
+        threads.map(|(native, _)| native.clone()).collect()
     };
     let clock = &*shared.instance.host.env.clock;
     // A server that stays has to stop working for this session.
@@ -479,7 +482,9 @@ impl Shared {
             let first = serde_json::to_value(thread.record.first_run_ordinal).unwrap_or_default();
             let mut turn = Turn {
                 thread: input.thread_id.clone(),
-                run: input.run_id.clone(),
+                run: Some(input.run_id.clone()),
+                is_root: true,
+                app_thread: input.app_thread.clone(),
                 root_node: input.root_node_id.clone(),
                 provider_thread: input.provider_thread.id.clone(),
                 id: id.clone(),
@@ -922,6 +927,7 @@ impl Shared {
         // Subagents go on by themselves, whatever that abort came to.
         let below = abort_descendants(self, &native);
         let below = talia_prims::timeout(clock, Duration::from_secs(15), below).await;
+        self.update(|state, out| state.interrupt_subagents(&native, out));
         if let Some(refused) = refused {
             return Err(refused);
         }
@@ -1107,10 +1113,7 @@ impl SessionRuntime for Session {
         !state.busy.is_empty() || wakes.any(|wake| wake.offered)
     }
 
-    async fn rollback_thread(
-        &self,
-        _input: RollbackThread,
-    ) -> Result<ThreadSnapshot, AdapterError> {
+    async fn rollback_thread(&self, _input: RollbackThread) -> Result<ThreadSnapshot, AdapterError> {
         Err(self.unsupported("rollback"))
     }
 

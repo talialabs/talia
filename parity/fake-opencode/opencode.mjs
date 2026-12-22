@@ -8,9 +8,11 @@
 //   PARITY STEER     waits for a second prompt and answers with it
 //   PARITY ASK       asks whether a command may run, and says what the answer was
 //   PARITY QUESTION  asks the user a question, and says what the answer was
-//   PARITY TASK      a subagent in a session of its own
-//   PARITY BACKGROUND  answers, and once `$PARITY_SANDBOX/opencode.wake` is there
-//                    goes on by itself, as when a background task has ended
+//   PARITY TASK      a subagent in a session of its own; with ASKING in it, the
+//                    subagent asks whether a command may run
+//   PARITY BACKGROUND  a subagent that the turn does not wait for; once
+//                    `$PARITY_SANDBOX/opencode.wake` is there it answers, and
+//                    OpenCode goes on by itself with its result
 //   PARITY FAIL      the turn fails
 //   anything else    one final answer
 //
@@ -236,19 +238,41 @@ function idle(sessionID) {
   emit("session.idle", { sessionID });
 }
 
+/** A `task` call of `sessionID`'s reply: the subagent's session, and what it was told. */
+function helper(sessionID, reply, body, extra = {}) {
+  const parent = session(sessionID);
+  // As OpenCode makes a subagent's session: with what its parent forbids.
+  const child = created(nextId("ses"), parent.directory, {}, {
+    parentID: sessionID,
+    permission: parent.permission.filter((rule) => rule.action === "deny" || rule.permission === "external_directory"),
+  });
+  saveSession(child);
+  emit("session.created", { sessionID: child.id, info: info(child) });
+  const input = { description: "Look", prompt: "look", subagent_type: "general", ...extra };
+  const metadata = { parentSessionId: sessionID, sessionId: child.id, ...extra };
+  const task = reply.tool("task", input, "Look", metadata);
+  status(child.id, { type: "busy" });
+  const told = userMessage(child.id, { parts: [{ type: "text", text: "look" }], agent: "general", model: body.model });
+  const says = assistant(child.id, told, { ...body, agent: "general" });
+  return { child, task, says, metadata };
+}
+
 /**
  * A background task that ends after its turn, once the file `opencode.wake` is
  * there: OpenCode tells its own session the result and answers, with no prompt.
  */
-async function background(sessionID, body) {
+async function background(sessionID, body, { child, says }) {
   const wake = join(sandbox, "opencode.wake");
   while (!existsSync(wake)) await delay(25);
   rmSync(wake);
+  await says.text("CHILD_OK");
+  says.finish();
+  idle(child.id);
   running.set(sessionID, { aborted: false, more: [], abort() {} });
   const id = nextId("msg");
   const asked = { id, sessionID, role: "user", time: { created: time() }, agent: body.agent ?? "build", model: body.model };
   message(asked);
-  const result = "<task_result>\nCHILD_OK\n</task_result>";
+  const result = `<task id="${child.id}" state="completed">\n<task_result>\nCHILD_OK\n</task_result>\n</task>`;
   part({ id: nextId("prt"), sessionID, messageID: id, type: "text", synthetic: true, text: result });
   status(sessionID, { type: "busy" });
   const reply = assistant(sessionID, id, body);
@@ -350,24 +374,33 @@ async function turn(sessionID, body) {
     else command.done("asked\n", { exit: 0, output: "asked\n" });
     await reply.text(`The answer was ${answer.reply}.`);
   } else if (text.includes("PARITY TASK")) {
-    const parent = session(sessionID);
-    // As OpenCode makes a subagent's session: with what its parent forbids.
-    const child = created(nextId("ses"), parent.directory, {}, {
-      parentID: sessionID,
-      permission: parent.permission.filter((rule) => rule.action === "deny" || rule.permission === "external_directory"),
-    });
-    saveSession(child);
-    emit("session.created", { sessionID: child.id, info: info(child) });
-    const input = { description: "Look", prompt: "look", subagent_type: "general" };
-    const task = reply.tool("task", input, "Look", { parentSessionId: sessionID, sessionId: child.id });
+    const { child, task, says, metadata } = helper(sessionID, reply, body);
     await delay(100);
-    task.done("done", { parentSessionId: sessionID, sessionId: child.id });
+    if (text.includes("ASKING")) {
+      const command = says.tool("bash", { command: "echo asked", description: "Asks first" }, "Asks first");
+      const answer = await ask("permission", child.id, {
+        permission: "bash",
+        patterns: ["echo asked"],
+        always: ["echo *"],
+        metadata: {},
+        tool: { messageID: says.id, callID: command.callID },
+      });
+      if (answer.reply === "reject") command.fail("The user rejected permission to use this specific tool call.");
+      else command.done("asked\n", { exit: 0, output: "asked\n" });
+    }
+    await says.text("The helper looked.");
+    says.finish();
+    idle(child.id);
+    task.done("done", metadata);
     await reply.text("The helper is done.");
   } else if (text.includes("PARITY BACKGROUND")) {
+    const started = helper(sessionID, reply, body, { background: true });
+    await delay(100);
+    started.task.done("Background task started", started.metadata);
     await reply.text("The helper works in the background.");
     reply.finish();
     idle(sessionID);
-    return background(sessionID, body);
+    return background(sessionID, body, started);
   } else if (text.includes("PARITY QUESTION")) {
     const answer = await ask("question", sessionID, {
       questions: [

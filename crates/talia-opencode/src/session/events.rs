@@ -242,12 +242,10 @@ impl Shared {
             "session.updated" => self.lock().relate(&properties["info"]),
             "session.deleted" => {
                 if let Some(id) = properties["info"]["id"].as_str() {
-                    let mut state = self.lock();
-                    state.children.remove(id);
-                    state.related.remove(id);
-                    state.busy.remove(id);
+                    self.lock().children.remove(id);
                 }
             }
+            "message.updated" => self.child_position(&properties["info"]).await,
             _ => {}
         }
         // A turn that ends needs the model's context window.
@@ -304,6 +302,50 @@ impl Shared {
             && let Some(turn) = thread.turn.as_mut()
         {
             turn.mcp_servers = Some(names);
+        }
+    }
+
+    /// A subagent from before talia started goes on: where its new turn
+    /// stands is counted from what it was asked (`storedUserMessagePosition`).
+    async fn child_position(&self, message: &Value) {
+        let (Some(native), Some(id)) = (message["sessionID"].as_str(), message["id"].as_str())
+        else {
+            return;
+        };
+        if message["role"] != "user" {
+            return;
+        }
+        let unknown = |state: &State| {
+            let thread = state.threads.get(native);
+            thread.is_some_and(|thread| {
+                thread.turn.is_none()
+                    && thread.child.as_ref().is_some_and(|it| it.next_turn.is_none())
+            })
+        };
+        if !unknown(&self.lock()) {
+            return;
+        }
+        let path = format!("/session/{native}/message");
+        let listed = match self.client.get(&path).await {
+            Ok(listed) => listed,
+            Err(error) => {
+                tracing::warn!(status = error.status, "could not count a subagent's turns");
+                return;
+            }
+        };
+        let asked = listed
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|entry| entry["info"]["role"] == "user")
+            .map(|entry| entry["info"]["id"].as_str())
+            .collect::<Vec<_>>();
+        let at = asked.iter().position(|it| *it == Some(id));
+        let at = i64::try_from(at.unwrap_or(asked.len())).unwrap_or(0) + 1;
+        if let Some(thread) = self.lock().threads.get_mut(native)
+            && let Some(child) = thread.child.as_mut()
+        {
+            child.next_turn = Some(at);
         }
     }
 
@@ -509,6 +551,7 @@ impl State {
                 broken: true,
             };
             self.finalize(&native, out, ending, None);
+            self.settle_subagents(&native, Some("failed"), out);
         }
     }
 
@@ -550,6 +593,11 @@ impl State {
         let message = &properties["info"];
         let id = message["id"].as_str()?.to_owned();
         let role = message["role"].as_str()?.to_owned();
+        // A message of the user's side in a subagent's session starts a turn.
+        let thread = self.threads.get(&native)?;
+        if role == "user" && !thread.user_messages.contains(&id) {
+            self.child_turn(&native, message, out);
+        }
         let thread = self.threads.get_mut(&native)?;
         thread.roles.insert(id.clone(), role.clone());
         let mut reconcile = None;
@@ -637,6 +685,9 @@ impl State {
         };
         let kind = part["type"].as_str().unwrap_or_default();
         if kind == "text" && by_user {
+            if !turn.is_root {
+                Self::child_prompt(turn, part, out);
+            }
             return;
         }
         let id = part["id"].as_str().unwrap_or_default();
@@ -662,7 +713,13 @@ impl State {
                 turn.tool_names.insert(call.to_owned(), tool.to_owned());
             }
             records::settle_retry(turn, out);
-            records::tool_part(turn, out, part);
+            let tool = part["tool"].as_str().unwrap_or_default();
+            if talia_prims::js::to_lower_case(tool) == "task" {
+                let native = native.to_owned();
+                self.subagent_part(&native, part, None, out);
+            } else {
+                records::tool_part(turn, out, part);
+            }
             return;
         }
         turn.parts.insert(id.to_owned(), part.clone());
@@ -816,6 +873,10 @@ impl State {
             return;
         }
         let aborted = error["name"] == "MessageAbortedError";
+        if let Some(native) = native {
+            let outcome = if aborted { "interrupted" } else { "failed" };
+            self.error_outcomes.insert(native.to_owned(), outcome);
+        }
         let states: Vec<String> = match native {
             None => self
                 .threads
@@ -830,7 +891,11 @@ impl State {
                 .into_iter()
                 .collect(),
         };
-        if !aborted && (native.is_none() || !states.is_empty()) {
+        // A subagent's failure is its own.
+        let of_thread = states
+            .iter()
+            .any(|it| self.threads.get(it).is_some_and(|it| it.child.is_none()));
+        if !aborted && (native.is_none() || of_thread) {
             self.session_status("error", Some(json!(failure.message)), out);
         }
         for state in states {
@@ -869,6 +934,21 @@ impl State {
         }
         let session = properties["sessionID"].as_str();
         match kind {
+            "session.created" => {
+                let info = &properties["info"];
+                if !info["parentID"].is_null()
+                    && let Some(id) = info["id"].as_str()
+                {
+                    self.unstarted.insert(id.to_owned());
+                }
+            }
+            "session.deleted" => {
+                let id = properties["info"]["id"].as_str()?;
+                self.related.remove(id);
+                self.busy.remove(id);
+                self.unstarted.remove(id);
+                self.settle_subagents(id, Some("interrupted"), out);
+            }
             "server.connected" => {
                 if self.connected {
                     for thread in self.threads.values_mut() {
@@ -898,7 +978,7 @@ impl State {
                     let id = talia_prims::ids::plan(
                         turn.thread.as_str(),
                         out.driver().as_str(),
-                        Some(turn.run.as_str()),
+                        turn.run.as_ref().map(RunId::as_str),
                         &uuids.v4(),
                     );
                     turn.plan = PlanId::try_from(id).ok();
@@ -922,6 +1002,7 @@ impl State {
             "session.status" => {
                 let native = session?;
                 let status = properties["status"]["type"].as_str();
+                self.unstarted.remove(native);
                 self.note_busy(native, matches!(status, Some("busy" | "retry")));
                 let thread = self.threads.get_mut(native)?;
                 if let Some(turn) = thread.turn.as_mut()
@@ -937,19 +1018,25 @@ impl State {
                     Some("retry") if working => {
                         self.retrying(native, &properties["status"], out);
                     }
-                    Some("idle") => self.idle(native, window, out),
+                    Some("idle") => {
+                        self.idle(native, window, out);
+                        self.settle_subagents(native, None, out);
+                    }
                     _ => {}
                 }
             }
             "session.idle" => {
                 let native = session?;
                 self.note_busy(native, false);
-                if let Some(turn) = self.threads.get_mut(native)?.turn.as_mut()
+                self.unstarted.remove(native);
+                if let Some(thread) = self.threads.get_mut(native)
+                    && let Some(turn) = thread.turn.as_mut()
                     && turn.admission.pending
                 {
                     turn.admission.status_sequence += 1;
                 }
                 self.idle(native, window, out);
+                self.settle_subagents(native, None, out);
             }
             "session.error" => self.session_error(properties, window, out),
             _ => {}

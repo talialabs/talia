@@ -1420,6 +1420,15 @@ async function openCode(walk) {
   const bash = (list) => list.findLast((rule) => rule.permission === "bash" || rule.permission === "*").action;
   assert.deepEqual(rules.map(bash), ["allow"], "what the helper may run");
 
+  // The subagent has a thread of its own beside the conversation.
+  await LOOKS[walk.look].openLineage(page);
+  await page.getByRole("button", { name: /Look/ }).first().click();
+  const pane = page.getByTestId("side-thread-pane");
+  await pane.getByText("The helper looked.").waitFor();
+  await settle();
+  await shoot("opencode-subagent-thread");
+  await page.goto(address);
+
   // What OpenCode does by itself once a background task ends is a turn too.
   await send(page, "PARITY BACKGROUND task");
   await said(page, "The helper works in the background.").waitFor({ timeout: 30_000 });
