@@ -218,6 +218,10 @@ post("clean up nothing", "/api/voice/post-process", json(CLEANUP));
 post("clean up without a draft", "/api/voice/post-process", json({ ...CLEANUP, draft: undefined }));
 post("clean up in an unknown mode", "/api/voice/post-process", json({ ...CLEANUP, options: { ...CLEANUP.options, speechPostProcessingPrompt: { mode: "other", customInstructions: "" } } }));
 post("clean up with a null cue", "/api/voice/post-process", json({ ...CLEANUP, options: { ...CLEANUP.options, speechCorrectionWord: null } }));
+post("math of nothing", "/api/voice/synthesis/math", json({ formulas: [], language: "en" }));
+post("math without a language", "/api/voice/synthesis/math", json({ formulas: [] }));
+post("math of a formula half given", "/api/voice/synthesis/math", json({ formulas: [{ tex: "x" }], language: "en" }));
+post("math read only", "/api/voice/synthesis/math", json({ formulas: [], language: "en" }), { readOnly: true });
 post("clean up read only", "/api/voice/post-process", json(CLEANUP), { readOnly: true });
 
 const { cloudSteps } = await import("./record-cloud.mjs").then((module) =>

@@ -17592,6 +17592,63 @@
       }
     },
     {
+      "name": "math of nothing",
+      "method": "POST",
+      "path": "/api/voice/synthesis/math",
+      "body": "{\"formulas\":[],\"language\":\"en\"}",
+      "type": "application/json",
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "words": []
+        }
+      }
+    },
+    {
+      "name": "math without a language",
+      "method": "POST",
+      "path": "/api/voice/synthesis/math",
+      "body": "{\"formulas\":[]}",
+      "type": "application/json",
+      "answer": {
+        "status": 400,
+        "type": "",
+        "body": ""
+      }
+    },
+    {
+      "name": "math of a formula half given",
+      "method": "POST",
+      "path": "/api/voice/synthesis/math",
+      "body": "{\"formulas\":[{\"tex\":\"x\"}],\"language\":\"en\"}",
+      "type": "application/json",
+      "answer": {
+        "status": 400,
+        "type": "",
+        "body": ""
+      }
+    },
+    {
+      "name": "math read only",
+      "method": "POST",
+      "path": "/api/voice/synthesis/math",
+      "body": "{\"formulas\":[],\"language\":\"en\"}",
+      "type": "application/json",
+      "readOnly": true,
+      "answer": {
+        "status": 403,
+        "type": "application/json",
+        "body": {
+          "_tag": "EnvironmentScopeRequiredError",
+          "code": "insufficient_scope",
+          "requiredScope": "orchestration:operate",
+          "requiredPermission": "orchestration:operate",
+          "traceId": "<trace>"
+        }
+      }
+    },
+    {
       "name": "clean up read only",
       "method": "POST",
       "path": "/api/voice/post-process",
