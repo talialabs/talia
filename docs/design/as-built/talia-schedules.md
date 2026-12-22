@@ -21,6 +21,7 @@ For a review before a merge, everything that gives access:
 
 - `webhook/verify.rs`: the token and signature checks. `webhook/trigger.rs`: the order they are made in.
 - `webhook/route.rs`: what a sender is told. `talia-workflows/src/hooks.rs`: the route, without sign-in.
+  `TaskHooks::refused` answers a wrong address or token before the body is read.
 - `webhook/template.rs` (what of a request reaches the agent, and which headers are redacted) and `webhook/log.rs`.
 - `service.rs` `webhook_of` and `rows.rs` `webhook_credentials`: how the token and secret are kept.
 

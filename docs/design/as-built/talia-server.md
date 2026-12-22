@@ -27,6 +27,22 @@ does a method the contract does not have, or has as the other kind.
   the next head is not there 100 s after an answer (upstream drops an idle one
   after 95 s). `serving.rs`, which accepts instead of `axum::serve`: that one
   closes none.
+- **Strangers** (`deadline.rs`): until something vouches for a request (a session, a
+  ticket, a signed upload address, a hook's token, an agent's bearer), its body has
+  15 s instead of 300 and needs one of at most 128 places while it is awaited, or
+  it is answered with 503. A body that is there when it is read needs none, so
+  signing in works during a flood. A new route that reads a body and checks a
+  credential of its own kind calls `BodyDeadline::vouch_for`; without it a slow
+  client gets a 408 after 15 s.
+- **Open files** (`talia_prims::descriptors`): `serve` raises its soft limit to
+  65,536 or to the hard one below that. Node raises upstream's to the hard limit
+  (1,048,576 here), which its agents inherit. talia gives agents, terminals, git and
+  the scripts it runs the old limit back right after it started them (`prlimit`,
+  Linux only; on macOS they keep the larger one). Short programs that talia asks
+  something itself keep it too. A systemd unit needs no `LimitNOFILE`: that could
+  not be more than the hard limit either.
+- **Connections** (`serving.rs`): at most a third of the open files, 21,845 as a
+  rule. The next one waits in the system's queue. A socket is not counted.
 - **Methods** (`methods.rs`): for each of the 281 methods, decode the payload
   with `talia-schema` (a misfit is a defect in upstream's words), authorize,
   call. **`RpcRequest::payload` is the decoded value**: a handler need not decode

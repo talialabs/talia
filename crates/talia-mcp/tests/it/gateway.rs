@@ -339,6 +339,38 @@ async fn answers_what_upstream_answered() {
 }
 
 #[tokio::test]
+async fn a_flood_without_a_credential_is_one_line() {
+    let log: Arc<Mutex<Vec<u8>>> = Arc::default();
+    let file = Arc::clone(&log);
+    let written = tracing_subscriber::fmt()
+        .with_ansi(false)
+        .with_writer(move || Shared(Arc::clone(&file)));
+    let _log = tracing::subscriber::set_default(written.finish());
+    let setup = setup().await;
+    for _ in 0..100 {
+        let asked = request("POST", "/mcp/up/logs", &json!({}), String::new());
+        let answer = setup.world.relay(asked).await;
+        assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
+    }
+    let text = String::from_utf8(log.lock().unwrap().clone()).unwrap();
+    let refused = "The gateway refused requests without a credential.";
+    assert_eq!(text.matches(refused).count(), 1, "{text}");
+}
+
+/// A log that a test reads.
+struct Shared(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Shared {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
 async fn an_open_stream_ends_with_its_route() {
     let setup = setup().await;
     let world = &setup.world;

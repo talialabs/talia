@@ -2594,9 +2594,12 @@ dependencies = [
  "axum",
  "futures-util",
  "serde_json",
+ "talia-prims",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -3864,6 +3867,7 @@ dependencies = [
  "getrandom 0.4.4",
  "icu_collator",
  "jiff",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",
