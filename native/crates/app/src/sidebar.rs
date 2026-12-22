@@ -203,7 +203,7 @@ fn tool(
     if usable {
         button.hover_fill(look.hover).on_press(press)
     } else {
-        button
+        button.aria_disabled(true)
     }
 }
 
