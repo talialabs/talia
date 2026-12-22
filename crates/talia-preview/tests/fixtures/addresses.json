@@ -1,0 +1,375 @@
+[
+ {
+  "input": "",
+  "error": {
+   "inputLength": 0,
+   "reason": "empty",
+   "message": "Invalid preview URL (empty; input length 0). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": "   ",
+  "error": {
+   "inputLength": 3,
+   "reason": "empty",
+   "message": "Invalid preview URL (empty; input length 3). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": " ﻿",
+  "error": {
+   "inputLength": 2,
+   "reason": "empty",
+   "message": "Invalid preview URL (empty; input length 2). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": "localhost:5173",
+  "ok": "http://localhost:5173/"
+ },
+ {
+  "input": "localhost",
+  "ok": "http://localhost/"
+ },
+ {
+  "input": "LocalHost:3000/x?y=1#z",
+  "ok": "http://localhost:3000/x?y=1#z"
+ },
+ {
+  "input": "127.0.0.1:8080/a b",
+  "ok": "http://127.0.0.1:8080/a%20b"
+ },
+ {
+  "input": "0.0.0.0:3000",
+  "ok": "http://0.0.0.0:3000/"
+ },
+ {
+  "input": "[::1]:4000",
+  "ok": "http://[::1]:4000/"
+ },
+ {
+  "input": "[::]:4000",
+  "ok": "http://[::]:4000/"
+ },
+ {
+  "input": "app.localhost:3000",
+  "ok": "http://app.localhost:3000/"
+ },
+ {
+  "input": "a.b.localhost.",
+  "ok": "http://a.b.localhost./"
+ },
+ {
+  "input": "127.1.2.3",
+  "ok": "http://127.1.2.3/"
+ },
+ {
+  "input": "example.com",
+  "ok": "https://example.com/"
+ },
+ {
+  "input": "example.com:443",
+  "ok": "https://example.com/"
+ },
+ {
+  "input": "example.com:8443/path",
+  "ok": "https://example.com:8443/path"
+ },
+ {
+  "input": "http://example.com",
+  "ok": "http://example.com/"
+ },
+ {
+  "input": "https://example.com:443/",
+  "ok": "https://example.com/"
+ },
+ {
+  "input": "HTTP://EXAMPLE.COM/A",
+  "ok": "http://example.com/A"
+ },
+ {
+  "input": "http:/example.com",
+  "ok": "http://example.com/"
+ },
+ {
+  "input": "http:example.com",
+  "ok": "http://example.com/"
+ },
+ {
+  "input": "https:5173",
+  "ok": "https://https:5173/"
+ },
+ {
+  "input": "//example.com",
+  "ok": "https://example.com/"
+ },
+ {
+  "input": "192.168.1.20:3000",
+  "ok": "https://192.168.1.20:3000/"
+ },
+ {
+  "input": "10.0.0.1",
+  "ok": "https://10.0.0.1/"
+ },
+ {
+  "input": "my-host:8000",
+  "ok": "https://my-host:8000/"
+ },
+ {
+  "input": "user@host",
+  "ok": "https://user@host/"
+ },
+ {
+  "input": "user:pass@localhost:3000",
+  "ok": "http://user:pass@localhost:3000/"
+ },
+ {
+  "input": "http://user:pass@example.com/",
+  "ok": "http://user:pass@example.com/"
+ },
+ {
+  "input": "file:///etc/passwd",
+  "error": {
+   "inputLength": 18,
+   "reason": "unsupported-protocol",
+   "protocol": "file:",
+   "message": "Invalid preview URL (unsupported-protocol: file:; input length 18). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": "File:///etc/passwd",
+  "error": {
+   "inputLength": 18,
+   "reason": "unsupported-protocol",
+   "protocol": "file:",
+   "message": "Invalid preview URL (unsupported-protocol: file:; input length 18). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": "data:text/html,<b>hi</b>",
+  "error": {
+   "inputLength": 24,
+   "reason": "unsupported-protocol",
+   "protocol": "data:",
+   "message": "Invalid preview URL (unsupported-protocol: data:; input length 24). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": "javascript:alert(1)",
+  "error": {
+   "inputLength": 19,
+   "reason": "unsupported-protocol",
+   "protocol": "javascript:",
+   "message": "Invalid preview URL (unsupported-protocol: javascript:; input length 19). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": "about:blank",
+  "error": {
+   "inputLength": 11,
+   "reason": "unsupported-protocol",
+   "protocol": "about:",
+   "message": "Invalid preview URL (unsupported-protocol: about:; input length 11). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": "chrome://version",
+  "error": {
+   "inputLength": 16,
+   "reason": "unsupported-protocol",
+   "protocol": "chrome:",
+   "message": "Invalid preview URL (unsupported-protocol: chrome:; input length 16). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": "view-source:http://example.com",
+  "error": {
+   "inputLength": 30,
+   "reason": "unsupported-protocol",
+   "protocol": "view-source:",
+   "message": "Invalid preview URL (unsupported-protocol: view-source:; input length 30). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": "ws://localhost:1",
+  "error": {
+   "inputLength": 16,
+   "reason": "unsupported-protocol",
+   "protocol": "ws:",
+   "message": "Invalid preview URL (unsupported-protocol: ws:; input length 16). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": "wss://example.com",
+  "error": {
+   "inputLength": 17,
+   "reason": "unsupported-protocol",
+   "protocol": "wss:",
+   "message": "Invalid preview URL (unsupported-protocol: wss:; input length 17). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": "mailto:a@b.co",
+  "error": {
+   "inputLength": 13,
+   "reason": "unsupported-protocol",
+   "protocol": "mailto:",
+   "message": "Invalid preview URL (unsupported-protocol: mailto:; input length 13). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": "ftp://example.com",
+  "error": {
+   "inputLength": 17,
+   "reason": "unsupported-protocol",
+   "protocol": "ftp:",
+   "message": "Invalid preview URL (unsupported-protocol: ftp:; input length 17). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": "tel:123",
+  "error": {
+   "inputLength": 7,
+   "reason": "unsupported-protocol",
+   "protocol": "tel:",
+   "message": "Invalid preview URL (unsupported-protocol: tel:; input length 7). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": "custom://thing",
+  "error": {
+   "inputLength": 14,
+   "reason": "unsupported-protocol",
+   "protocol": "custom:",
+   "message": "Invalid preview URL (unsupported-protocol: custom:; input length 14). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": "vscode:open",
+  "error": {
+   "inputLength": 11,
+   "reason": "parse",
+   "protocol": "https:",
+   "message": "Invalid preview URL (parse: https:; input length 11). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": "a:b",
+  "error": {
+   "inputLength": 3,
+   "reason": "parse",
+   "protocol": "https:",
+   "message": "Invalid preview URL (parse: https:; input length 3). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": " http://localhost:3000 ",
+  "ok": "http://localhost:3000/"
+ },
+ {
+  "input": "http://[::1]:3000/",
+  "ok": "http://[::1]:3000/"
+ },
+ {
+  "input": "http://localhost:99999",
+  "error": {
+   "inputLength": 22,
+   "reason": "parse",
+   "protocol": "http:",
+   "message": "Invalid preview URL (parse: http:; input length 22). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": "http://exa mple.com",
+  "error": {
+   "inputLength": 19,
+   "reason": "parse",
+   "protocol": "http:",
+   "message": "Invalid preview URL (parse: http:; input length 19). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": "exa mple.com",
+  "error": {
+   "inputLength": 12,
+   "reason": "parse",
+   "protocol": "https:",
+   "message": "Invalid preview URL (parse: https:; input length 12). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": "http://",
+  "error": {
+   "inputLength": 7,
+   "reason": "parse",
+   "protocol": "http:",
+   "message": "Invalid preview URL (parse: http:; input length 7). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": "http://%zz",
+  "error": {
+   "inputLength": 10,
+   "reason": "parse",
+   "protocol": "http:",
+   "message": "Invalid preview URL (parse: http:; input length 10). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": "?q=1",
+  "error": {
+   "inputLength": 4,
+   "reason": "parse",
+   "protocol": "https:",
+   "message": "Invalid preview URL (parse: https:; input length 4). Use an http(s) URL or a schemeless host such as localhost:5173. With preview_open, omit url when creating a new tab to open a blank tab."
+  }
+ },
+ {
+  "input": "/only/path",
+  "ok": "https://only/path"
+ },
+ {
+  "input": "exämple.de",
+  "ok": "https://xn--exmple-cua.de/"
+ },
+ {
+  "input": "xn--bcher-kva.example",
+  "ok": "https://xn--bcher-kva.example/"
+ },
+ {
+  "input": "host_with_underscore:80",
+  "ok": "https://host_with_underscore:80/"
+ },
+ {
+  "input": "127.0.0.1.nip.io:3000",
+  "ok": "https://127.0.0.1.nip.io:3000/"
+ },
+ {
+  "input": "http://0x7f000001:8/",
+  "ok": "http://127.0.0.1:8/"
+ },
+ {
+  "input": "2130706433:80",
+  "ok": "http://127.0.0.1/"
+ },
+ {
+  "input": "localhost.example.com:3000",
+  "ok": "https://localhost.example.com:3000/"
+ },
+ {
+  "input": "a\tb.com",
+  "ok": "https://ab.com/"
+ },
+ {
+  "input": "http://ex%41mple.com/%2e%2E/x",
+  "ok": "http://example.com/x"
+ },
+ {
+  "input": "example.com/😀",
+  "ok": "https://example.com/%F0%9F%98%80"
+ },
+ {
+  "input": "http://a.com:80/",
+  "ok": "http://a.com/"
+ }
+]

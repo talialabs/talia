@@ -1,0 +1,321 @@
+//! What this crate adds to the server.
+
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::future::Future;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use futures_util::StreamExt as _;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use talia_app::{
+    Feature, Need, Phase, Registry, RpcError, RpcRequest, RpcSink, ServerOptions, Streaming,
+};
+use talia_kernel::{Env, SettingsReader, SettingsWriter};
+use tokio::sync::OnceCell;
+use tokio_util::sync::CancellationToken;
+
+use crate::env::{HostEnv, Os};
+use crate::error::DeviceError;
+use crate::host::{DeviceHost, OpenContext};
+use crate::http::Http;
+use crate::local::{LocalConfig, LocalHost, PortSource, reserve_loopback_port};
+use crate::service::{Deps, DeviceService, LocalInstaller};
+use crate::settings::{Flags, Settings};
+use crate::toolchain::Tool;
+
+/// The server's settings as the panel's switches.
+struct Switches {
+    reader: Arc<dyn SettingsReader>,
+    writer: Arc<dyn SettingsWriter>,
+}
+
+#[async_trait]
+impl Settings for Switches {
+    fn flags(&self) -> Flags {
+        let settings = self.reader.current();
+        Flags {
+            enabled: settings.enable_device_support,
+            agent_access_enabled: settings.enable_agent_device_access,
+            onboarding_completed: settings.device_onboarding_completed,
+        }
+    }
+
+    async fn update(&self, patch: Value) -> Result<(), String> {
+        let changed = self.writer.update(patch).await;
+        changed.map(drop).map_err(|error| error.to_string())
+    }
+}
+
+struct Needs {
+    vars: BTreeMap<OsString, OsString>,
+    os: Os,
+    ports: PortSource,
+    working_directory: PathBuf,
+    options: Need<ServerOptions>,
+    env: Need<Env>,
+    settings: Need<dyn SettingsReader>,
+    writer: Need<dyn SettingsWriter>,
+}
+
+/// The service, made at its first use: features get their services only after
+/// all have registered.
+#[derive(Clone)]
+struct Devices {
+    needs: Arc<Needs>,
+    service: Arc<OnceCell<Arc<DeviceService>>>,
+}
+
+impl Devices {
+    async fn get(&self) -> &Arc<DeviceService> {
+        self.service
+            .get_or_init(|| async {
+                let needs = &self.needs;
+                let options = needs.options.get();
+                let env = HostEnv {
+                    os: needs.os,
+                    vars: needs.vars.clone(),
+                    cwd: needs.working_directory.clone(),
+                };
+                let local: Arc<dyn DeviceHost> = Arc::new(LocalHost::new(
+                    LocalConfig {
+                        env: env.clone(),
+                        base_dir: options.base_dir.clone(),
+                        state_dir: options.state_dir.clone(),
+                        ports: needs.ports.clone(),
+                    },
+                    Http::default(),
+                ));
+                DeviceService::new(Deps {
+                    settings: Arc::new(Switches {
+                        reader: needs.settings.get().clone(),
+                        writer: needs.writer.get().clone(),
+                    }),
+                    clock: needs.env.get().clock.clone(),
+                    hosts: vec![local],
+                    installer: Some(Arc::new(LocalInstaller {
+                        env,
+                        base_dir: options.base_dir.clone(),
+                    })),
+                    launchers: None,
+                })
+                .await
+            })
+            .await
+    }
+}
+
+/// Phones and simulators: the Device panel.
+pub struct DeviceFeature {
+    /// The server's environment, where the device tools are looked for.
+    pub environment: Vec<(OsString, OsString)>,
+    /// What this machine runs, which decides what it can simulate.
+    pub os: Os,
+    /// The port the device hub is told to listen on.
+    pub ports: PortSource,
+    /// Where the device tools are run: the folder the server was started in, as
+    /// upstream's, not the project's, whose `.npmrc` could name another
+    /// registry for what is installed.
+    pub working_directory: PathBuf,
+}
+
+impl Default for DeviceFeature {
+    fn default() -> Self {
+        Self {
+            environment: std::env::vars_os().collect(),
+            os: Os::current(),
+            ports: Arc::new(reserve_loopback_port),
+            working_directory: std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/")),
+        }
+    }
+}
+
+fn payload<T: DeserializeOwned>(request: &RpcRequest) -> Result<T, RpcError> {
+    serde_json::from_value(request.payload.clone())
+        .map_err(|error| RpcError::Die(error.to_string()))
+}
+
+fn fail(error: DeviceError) -> RpcError {
+    RpcError::Fail(error.wire())
+}
+
+fn unary<F, Fut>(app: &mut Registry, devices: &Devices, method: &str, handler: F)
+where
+    F: Fn(Arc<DeviceService>, RpcRequest) -> Fut + Clone + Send + Sync + 'static,
+    Fut: Future<Output = Result<Value, RpcError>> + Send + 'static,
+{
+    let devices = devices.clone();
+    app.unary(method, move |request: RpcRequest| {
+        let devices = devices.clone();
+        let handler = handler.clone();
+        async move {
+            let service = devices.get().await.clone();
+            handler(service, request).await
+        }
+    });
+}
+
+/// `subscribeDeviceState`: the state, then every change.
+struct Watch(Devices);
+
+#[async_trait]
+impl Streaming for Watch {
+    async fn run(&self, request: RpcRequest, sink: &mut dyn RpcSink) -> Result<(), RpcError> {
+        let service = self.0.get().await;
+        let (initial, mut updates) = service.subscribe();
+        sink.send(vec![initial]).await?;
+        loop {
+            tokio::select! {
+                () = request.cancelled.cancelled() => return Ok(()),
+                update = updates.recv() => match update {
+                    Some(state) => sink.send(vec![state]).await?,
+                    None => return Ok(()),
+                },
+            }
+        }
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ListInput {
+    update_tool: Option<Tool>,
+    inspect_only: Option<bool>,
+    retry_host_id: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ConfigureInput {
+    enabled: Option<bool>,
+    agent_access_enabled: Option<bool>,
+    onboarding_completed: Option<bool>,
+}
+
+async fn list(service: Arc<DeviceService>, request: RpcRequest) -> Result<Value, RpcError> {
+    let input: ListInput = payload(&request)?;
+    let state = if input.inspect_only == Some(true) && input.update_tool.is_none() {
+        service.inspect().await
+    } else if let Some(tool) = input.update_tool {
+        service.update_tool(tool).await.map_err(fail)?
+    } else if let Some(host) = input.retry_host_id.filter(|id| !id.is_empty()) {
+        service.retry_host(&host).await.map_err(fail)?
+    } else {
+        service.list().await
+    };
+    Ok(state.wire())
+}
+
+async fn configure(service: Arc<DeviceService>, request: RpcRequest) -> Result<Value, RpcError> {
+    let input: ConfigureInput = payload(&request)?;
+    let state = service
+        .configure(
+            input.enabled,
+            input.agent_access_enabled,
+            input.onboarding_completed,
+        )
+        .await
+        .map_err(fail)?;
+    Ok(state.wire())
+}
+
+impl Feature for DeviceFeature {
+    fn name(&self) -> &'static str {
+        "devices"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let devices = Devices {
+            needs: Arc::new(Needs {
+                vars: self.environment.iter().cloned().collect(),
+                os: self.os,
+                ports: self.ports.clone(),
+                working_directory: self.working_directory.clone(),
+                options: app.needs(),
+                env: app.needs(),
+                settings: app.needs(),
+                writer: app.needs(),
+            }),
+            service: Arc::new(OnceCell::new()),
+        };
+
+        app.stream("subscribeDeviceState", Watch(devices.clone()));
+        unary(app, &devices, "device.list", list);
+        unary(app, &devices, "device.configure", configure);
+        unary(
+            app,
+            &devices,
+            "device.open",
+            |service, request| async move {
+                let input = payload(&request)?;
+                let session = service
+                    .open(input, OpenContext::default())
+                    .await
+                    .map_err(fail)?;
+                serde_json::to_value(session).map_err(|error| RpcError::Die(error.to_string()))
+            },
+        );
+        unary(
+            app,
+            &devices,
+            "device.close",
+            |service, request| async move {
+                service.close(payload(&request)?).await.map_err(fail)?;
+                Ok(json!(null))
+            },
+        );
+        unary(
+            app,
+            &devices,
+            "device.shutdown",
+            |service, request| async move {
+                service.shutdown(payload(&request)?).await.map_err(fail)?;
+                Ok(json!(null))
+            },
+        );
+        unary(
+            app,
+            &devices,
+            "device.detail",
+            |service, request| async move { service.detail(payload(&request)?).await.map_err(fail) },
+        );
+        unary(
+            app,
+            &devices,
+            "device.action",
+            |service, request| async move { service.action(payload(&request)?).await.map_err(fail) },
+        );
+
+        let watched = devices.clone();
+        app.on_start(Phase::Background, move |stop: CancellationToken| {
+            let devices = watched.clone();
+            async move {
+                // Subscribed here so that no change between start and the first
+                // poll of the task is missed.
+                let mut changes = devices.needs.settings.get().changes();
+                tokio::spawn(stop.run_until_cancelled_owned(async move {
+                    while changes.next().await.is_some() {
+                        // Nothing to apply while nobody has asked for devices:
+                        // the service reads the switches when it is made.
+                        if let Some(service) = devices.service.get() {
+                            service.sync_settings().await;
+                        }
+                    }
+                }));
+                Ok(())
+            }
+        });
+        app.on_stop(move || {
+            let devices = devices.clone();
+            async move {
+                // Made here if nothing was asked: an agent daemon that a server
+                // which crashed left behind is stopped by the next one to stop.
+                // Making it only looks at files.
+                devices.get().await.stop_local_helpers().await;
+                Ok(())
+            }
+        });
+    }
+}
