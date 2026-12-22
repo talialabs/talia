@@ -46,7 +46,7 @@ pub use naming::{
     resolve_auto_feature_branch_name, sanitize_branch_fragment, sanitize_feature_branch_name,
     temporary_worktree_branch_name,
 };
-pub use process::{ChunkSink, Env, OutputMode, OutputStream};
+pub use process::{ChunkSink, Env, Output, OutputMode, OutputStream, RunError, Spec, run};
 pub use project_file::{SubmoduleMode, project_icon_path};
 pub use refs::refs_digest;
 pub use status::{

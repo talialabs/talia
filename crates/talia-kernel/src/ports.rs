@@ -129,6 +129,13 @@ pub trait SettingsReader: Send + Sync {
     }
 }
 
+/// Changes the server settings from inside the server. `talia-settings`.
+#[async_trait]
+pub trait SettingsWriter: Send + Sync {
+    /// Applies the `patch` of `server.updateSettings`.
+    async fn patch(&self, patch: serde_json::Value) -> Result<(), Cause>;
+}
+
 /// What this server's data has in common with another server that it was
 /// imported from (`talia import`) and that may still run on this machine: the
 /// same threads go on there, with the same worktrees and the same sessions of

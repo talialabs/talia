@@ -1,0 +1,49 @@
+[package]
+name = "talia-devices"
+version = "0.0.0"
+description = "Phones and simulators: the Device panel's server side"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+base64.workspace = true
+futures-util.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-rustls.workspace = true
+hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
+regex.workspace = true
+rustix = { workspace = true }
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+talia-app = { path = "../talia-app" }
+talia-git = { path = "../talia-git" }
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
+talia-prims = { path = "../talia-prims" }
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+axum.workspace = true
+talia-contracts = { path = "../talia-contracts" }
+talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
