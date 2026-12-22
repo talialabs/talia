@@ -117,7 +117,7 @@ impl ClaudeModels {
     pub fn bundled() -> Self {
         Self::new(Arc::new(Nobody), || Place {
             cache: None,
-            clock: Arc::new(SystemClock),
+            clock: Arc::new(SystemClock::new()),
             checks: Box::new(|| false),
         })
     }
@@ -251,9 +251,10 @@ impl std::fmt::Debug for ClaudeModels {
 impl Manifest {
     /// Claude's models: its own, or this build's if it says nothing of them.
     pub fn listed(&self) -> &[Listed] {
-        self.claude
-            .as_deref()
-            .unwrap_or_else(crate::catalog::listed)
+        match &self.claude {
+            Some(own) => own,
+            None => crate::catalog::listed(),
+        }
     }
 }
 
@@ -293,7 +294,7 @@ impl Routes {
         key: impl FnOnce() -> Option<String>,
     ) -> Option<Catalog> {
         // Launch arguments that name a model have the last word.
-        if launch.is_some_and(|launch| settings::names_a_model(launch)) {
+        if launch.is_some_and(settings::names_a_model) {
             return None;
         }
         let (routed, probed) = {
