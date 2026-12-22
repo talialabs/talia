@@ -17,7 +17,6 @@ pub use run::{RunView, Script};
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::thread::JoinHandle;
 use std::time::Duration;
 
 use futures_util::{SinkExt as _, StreamExt as _};
@@ -28,6 +27,7 @@ use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::{Error as SocketError, Message as Frame};
 
+use crate::attached::{Decoder, File, Source};
 use crate::catalog::{self, Branch, Catalog};
 use crate::commands;
 use crate::connection::{self, Effect, State, step};
@@ -39,6 +39,7 @@ use crate::send::{Outgoing, Sending};
 use crate::shell::{ShellFold, ShellView};
 use crate::store::Session;
 use crate::thread::{Gap, ThreadFold, ThreadView};
+use crate::transport::{self, Trust};
 use crate::vcs::{self, Changes};
 use crate::wire::{Capabilities, HistoryPage, ShellItem, ThreadItem, VcsEvent};
 use details::Details;
@@ -131,6 +132,19 @@ pub enum Action {
     Unfollow {
         number: u64,
     },
+    /// Gets a file and makes its pixels. Answered by an [`Event::Fetched`].
+    Fetch {
+        number: u64,
+        source: Source,
+        decode: Decoder,
+    },
+    /// Sends a file to the path the server gave for it. Answered by an [`Event::Answered`].
+    Upload {
+        number: u64,
+        path: String,
+        mime: &'static str,
+        bytes: Arc<[u8]>,
+    },
 }
 
 /// What happened once, as opposed to what is.
@@ -159,6 +173,11 @@ pub enum Event {
     },
     /// Of an [`Action::Follow`].
     Streamed { number: u64, news: News },
+    /// The answer to an [`Action::Fetch`]. A refusal with [`NOT_REACHED`] can be tried again.
+    Fetched {
+        number: u64,
+        file: Result<File, Refusal>,
+    },
 }
 
 /// All there is to draw.
@@ -174,7 +193,7 @@ pub struct View {
     pub run: Option<Arc<RunView>>,
     /// Of the rows that are open, by item.
     pub details: Arc<HashMap<String, Arc<Detail>>>,
-    /// What a message can be run with.
+    /// What a message can be run with. The app fills it from the configuration it follows.
     pub catalog: Arc<Catalog>,
     /// The branches last asked for, and of which folder.
     pub branches: Arc<(String, Vec<Branch>)>,
@@ -184,7 +203,6 @@ pub struct Client {
     actions: mpsc::UnboundedSender<Action>,
     view: watch::Receiver<View>,
     events: mpsc::UnboundedReceiver<Event>,
-    worker: Option<JoinHandle<()>>,
 }
 
 impl Client {
@@ -195,6 +213,27 @@ impl Client {
     /// When the system gives no thread.
     pub fn start(
         session: Session,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> std::io::Result<Self> {
+        Self::launch(session, Trust::default(), wake)
+    }
+
+    /// [`Client::start`] with a certificate of a test's own.
+    ///
+    /// # Errors
+    /// As [`Client::start`].
+    #[cfg(feature = "testing")]
+    pub fn start_trusting(
+        session: Session,
+        trust: Trust,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> std::io::Result<Self> {
+        Self::launch(session, trust, wake)
+    }
+
+    fn launch(
+        session: Session,
+        trust: Trust,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> std::io::Result<Self> {
         let runtime = tokio::runtime::Builder::new_current_thread()
@@ -214,7 +253,8 @@ impl Client {
         let (outbox, events) = mpsc::unbounded_channel();
         let worker = Worker {
             session,
-            wake: Box::new(wake),
+            trust,
+            wake: Arc::new(wake),
             inbox,
             publisher,
             events: outbox,
@@ -226,14 +266,19 @@ impl Client {
             commands: Vec::new(),
             followed: Vec::new(),
         };
-        let worker = std::thread::Builder::new()
+        // Nobody waits for the thread: it ends by itself once the client is gone, and whoever
+        // drops the client may be the thread that draws.
+        std::thread::Builder::new()
             .name("talia-client".to_owned())
-            .spawn(move || runtime.block_on(worker.run()))?;
+            .spawn(move || {
+                runtime.block_on(worker.run());
+                // Dropping the runtime would wait for a name lookup that is still under way.
+                runtime.shutdown_background();
+            })?;
         Ok(Self {
             actions,
             view,
             events,
-            worker: Some(worker),
         })
     }
 
@@ -259,19 +304,7 @@ impl Client {
     }
 }
 
-impl Drop for Client {
-    fn drop(&mut self) {
-        // Without a sender the worker ends.
-        self.actions = mpsc::unbounded_channel().0;
-        if let Some(worker) = self.worker.take() {
-            // It panicked, which was printed then.
-            let _ = worker.join();
-        }
-    }
-}
-
-type Socket =
-    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+type Socket = tokio_tungstenite::WebSocketStream<Box<dyn transport::Stream>>;
 
 /// A command without an answer yet. It is sent again after a reconnect: the server knows it by its
 /// id and does it once.
@@ -301,7 +334,6 @@ enum Followup {
 
 /// What a command was for, to say when it did not work.
 enum Origin {
-    Config,
     Branches {
         cwd: String,
     },
@@ -335,7 +367,8 @@ enum Origin {
 
 struct Worker {
     session: Session,
-    wake: Box<dyn Fn() + Send + Sync>,
+    trust: Trust,
+    wake: Arc<dyn Fn() + Send + Sync>,
     inbox: mpsc::UnboundedReceiver<Action>,
     publisher: watch::Sender<View>,
     events: mpsc::UnboundedSender<Event>,
@@ -460,6 +493,17 @@ impl Worker {
                     }
                     Action::CloseRun => self.drop_run(),
                     Action::Call { number, .. } => self.call_offline(number),
+                    Action::Fetch {
+                        number,
+                        source,
+                        decode,
+                    } => self.get(number, source, decode),
+                    Action::Upload {
+                        number,
+                        path,
+                        mime,
+                        bytes,
+                    } => self.put(number, path, mime, bytes),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
@@ -483,7 +527,8 @@ impl Worker {
             pair_again,
         };
         let session = self.session.clone();
-        let opened = connect(&session);
+        let trust = self.trust.clone();
+        let opened = connect(&session, &trust);
         tokio::pin!(opened);
         let opened = loop {
             tokio::select! {
@@ -503,6 +548,17 @@ impl Worker {
                     | Action::RetryNow => {}
                     Action::CloseRun => self.drop_run(),
                     Action::Call { number, .. } => self.call_offline(number),
+                    Action::Fetch {
+                        number,
+                        source,
+                        decode,
+                    } => self.get(number, source, decode),
+                    Action::Upload {
+                        number,
+                        path,
+                        mime,
+                        bytes,
+                    } => self.put(number, path, mime, bytes),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
@@ -631,15 +687,7 @@ impl Worker {
         for command in &mut self.commands {
             command.send(link).await?;
         }
-        self.follow_again(link).await?;
-        // Again for every connection: the server may be another version of itself.
-        let asked = |command: &Command| matches!(command.origin, Origin::Config);
-        if !self.commands.iter().any(asked) {
-            let origin = Origin::Config;
-            self.call(link, "server.getConfig", json!({}), origin)
-                .await?;
-        }
-        Ok(())
+        self.follow_again(link).await
     }
 
     async fn subscribe_shell(&mut self, link: &mut Link) -> Result<(), Ended> {
@@ -713,6 +761,32 @@ impl Worker {
         // Nobody listens when the app is closing.
         let _ = self.events.send(event);
         (self.wake)();
+    }
+
+    /// Gets a file beside the socket, which it does not need.
+    fn get(&self, number: u64, source: Source, decode: Decoder) {
+        let (origin, trust) = (self.session.origin.clone(), self.trust.clone());
+        let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        tokio::spawn(async move {
+            let file = fetch(&origin, &trust, source, decode).await;
+            // Nobody listens when the app is closing.
+            let _ = events.send(Event::Fetched { number, file });
+            wake();
+        });
+    }
+
+    /// Sends a file beside the socket.
+    fn put(&self, number: u64, path: String, mime: &'static str, bytes: Arc<[u8]>) {
+        let (origin, trust) = (self.session.origin.clone(), self.trust.clone());
+        let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        tokio::spawn(async move {
+            let sent = http::send_file(&origin, &trust, &path, mime, &bytes).await;
+            let answer = sent.map_err(|error| calls::not_reached(&error.to_string()));
+            let answer = answer.map(|()| Value::Null);
+            // Nobody listens when the app is closing.
+            let _ = events.send(Event::Answered { number, answer });
+            wake();
+        });
     }
 
     fn publish(&self, change: impl FnOnce(&mut View)) {
@@ -833,8 +907,8 @@ fn answer_command(action: Action, id: &str) -> Option<(Value, Origin)> {
     })
 }
 
-async fn connect(session: &Session) -> Result<(Socket, Capabilities), Unopened> {
-    let environment = http::environment(&session.origin).await;
+async fn connect(session: &Session, trust: &Trust) -> Result<(Socket, Capabilities), Unopened> {
+    let environment = http::environment_trusting(&session.origin, trust).await;
     let environment = environment.map_err(|error| Unopened::Failed(error.to_string()))?;
     // Before the token is sent anywhere.
     if environment.environment_id != session.environment_id {
@@ -851,14 +925,57 @@ async fn connect(session: &Session) -> Result<(Socket, Capabilities), Unopened> 
         .parse()
         .map_err(|error| failed(&error))?;
     request.headers_mut().insert("authorization", bearer);
-    let opened = tokio_tungstenite::connect_async(request);
+    let url = url::Url::parse(&session.origin).map_err(|error| failed(&error))?;
+    let opened = async {
+        let stream = transport::open(&url, trust)
+            .await
+            .map_err(SocketError::Io)?;
+        tokio_tungstenite::client_async(request, stream).await
+    };
     let opened = tokio::time::timeout(SOCKET_OPEN_TIMEOUT, opened).await;
     match opened {
         Ok(Ok((socket, _))) => Ok((socket, environment.capabilities)),
         Ok(Err(SocketError::Http(answer))) if matches!(answer.status().as_u16(), 401 | 403) => {
             Err(Unopened::SignIn)
         }
+        // Without the library's "IO error:" before what `transport` says.
+        Ok(Err(SocketError::Io(error))) => Err(failed(&error)),
         Ok(Err(error)) => Err(failed(&error)),
         Err(_) => Err(Unopened::Failed("The server did not answer.".to_owned())),
     }
+}
+
+async fn fetch(
+    origin: &str,
+    trust: &Trust,
+    source: Source,
+    decode: Decoder,
+) -> Result<File, Refusal> {
+    let bytes: Arc<[u8]> = match source {
+        Source::File(bytes) => bytes,
+        Source::Path(path) => match http::file(origin, trust, &path).await {
+            Ok(bytes) => bytes.into(),
+            // Only the server's "no" is one; everything else can be tried again.
+            Err(error @ HttpError::SignInRefused) => {
+                return Err(Refusal {
+                    tag: String::new(),
+                    text: error.to_string(),
+                });
+            }
+            Err(HttpError::Status(status)) if status.is_client_error() => {
+                return Err(Refusal {
+                    tag: String::new(),
+                    text: status.to_string(),
+                });
+            }
+            Err(error) => return Err(calls::not_reached(&error.to_string())),
+        },
+    };
+    let given = Arc::clone(&bytes);
+    // Takes a while for a large photo.
+    let decoded = tokio::task::spawn_blocking(move || decode(&given)).await;
+    Ok(File {
+        bytes,
+        decoded: decoded.ok().flatten(),
+    })
 }

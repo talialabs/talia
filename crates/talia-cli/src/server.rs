@@ -18,10 +18,19 @@ use crate::failure::Failure;
 
 /// The part of `server-runtime.json` a command reads.
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct Running {
     version: u8,
-    pid: i32,
+    pub pid: i32,
     pub origin: String,
+    // What `pair` tells another device. A server writes all three; a command
+    // that only needs the origin does without them.
+    pub host: Option<String>,
+    #[serde(default)]
+    pub port: u16,
+    /// `--lan`.
+    #[serde(default)]
+    pub private_network_only: bool,
 }
 
 /// Signal 0 only asks whether the process is there; a refusal means it is.
@@ -68,14 +77,14 @@ pub(crate) fn options(around: &Around, base_dir: &Path) -> ServerOptions {
     }
 }
 
-async fn sessions(around: &Around, base_dir: &Path) -> Result<CommandSessions, Failure> {
+pub(crate) async fn sessions(around: &Around, base_dir: &Path) -> Result<CommandSessions, Failure> {
     let options = options(around, base_dir);
     CommandSessions::open(around.env.clone(), around.random.clone(), &options)
         .await
         .map_err(|error| failed(&error))
 }
 
-fn failed(error: &CommandError) -> Failure {
+pub(crate) fn failed(error: &CommandError) -> Failure {
     Failure::new(format!("Could not sign in to the server's data: {error}"))
 }
 

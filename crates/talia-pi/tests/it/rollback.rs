@@ -24,6 +24,12 @@ use tempfile::TempDir;
 /// for no answer.
 const PI: &str = r#"#!/bin/sh
 dir=${0%/*}
+mine=
+prev=
+for arg; do
+  if [ "$prev" = --fork ]; then mine="$dir/moved-here.jsonl"; cp "$arg" "$mine"; fi
+  prev=$arg
+done
 field() { printf '%s' "$line" | sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p"; }
 answer() { printf '{"type":"response","command":"%s","id":"%s","success":true,"data":%s}\n' "$type" "$id" "$1"; }
 refuse() { printf '{"type":"response","command":"%s","id":"%s","success":false,"error":"%s"}\n' "$type" "$id" "$1"; }
@@ -32,7 +38,7 @@ how() { cat "$dir/$1" 2>/dev/null; }
 while IFS= read -r line; do
   type=$(field type)
   id=$(field id)
-  live=$(cat "$dir/live")
+  live=${mine:-$(cat "$dir/live")}
   case $type in
   get_state) answer "{\"sessionFile\":\"$live\",\"isStreaming\":false,\"isCompacting\":false,\"pendingMessageCount\":0}" ;;
   get_available_models) answer '{"models":[]}' ;;
@@ -97,6 +103,7 @@ struct Pi {
     runtime: Arc<dyn SessionRuntime>,
     events: AdapterEvents,
     thread: ProviderThread,
+    policy: RuntimePolicy,
     /// What the files held before the rollback.
     before: Vec<(PathBuf, String)>,
 }
@@ -137,6 +144,7 @@ impl Pi {
             state_dir: root.join("state"),
             attachments_dir: root.join("attachments"),
             mcp: Arc::default(),
+            settings: None,
             continuations: Arc::default(),
         });
         let config = json!({ "enabled": true, "config": { "binaryPath": program } });
@@ -173,7 +181,7 @@ impl Pi {
                 thread_id: read(json!("thread-1")),
                 title: None,
                 model_selection: selection,
-                runtime_policy: policy,
+                runtime_policy: policy.clone(),
                 provider_session_id: Some(read(json!("session-1"))),
                 existing: None,
                 force_new: false,
@@ -186,6 +194,7 @@ impl Pi {
             runtime: opened.runtime,
             events: opened.events,
             thread,
+            policy,
             before,
         }
     }
@@ -267,12 +276,17 @@ impl Pi {
             }
             self.clock.advance(Duration::from_secs(61)).await;
         }
+        self.until_done(rolling).await
+    }
+
+    /// Waits for `work`, moving the clock: a Pi is given time to leave.
+    async fn until_done<T>(&self, work: tokio::task::JoinHandle<T>) -> T {
         let deadline = Instant::now() + Duration::from_secs(30);
-        while !rolling.is_finished() {
-            assert!(Instant::now() < deadline, "the rollback does not end");
+        while !work.is_finished() {
+            assert!(Instant::now() < deadline, "it does not end");
             self.clock.advance(Duration::from_millis(20)).await;
         }
-        rolling.await.unwrap()
+        work.await.unwrap()
     }
 
     /// Reads the session's events to their end.
@@ -474,4 +488,31 @@ async fn a_vetoed_switch_to_the_session_beside_leaves_the_thread_where_it_was() 
         "cancelled the session switch",
     );
     pi.kept().await;
+}
+
+/// A thread that moved to another folder is gone on in a copy of its session,
+/// which the `pi` that copies writes (`sessionFileInCwd`).
+#[tokio::test]
+async fn a_session_of_another_folder_is_copied_before_it_is_switched_to() {
+    let (current, old) = handed_over();
+    let pi = Pi::open(&current, &old).await;
+    let elsewhere = json!({ "type": "session", "version": 3, "cwd": "/elsewhere" });
+    fs::write(pi.path("moved.jsonl"), format!("{elsewhere}\n")).unwrap();
+    let mut record = json!(pi.thread);
+    record["nativeThreadRef"]["nativeId"] = json!(pi.path("moved.jsonl"));
+    let input = EnsureThread {
+        thread_id: read(json!("thread-1")),
+        title: None,
+        model_selection: read(json!({ "instanceId": "pi", "model": "default" })),
+        runtime_policy: pi.policy.clone(),
+        provider_session_id: Some(read(json!("session-1"))),
+        existing: Some(read(record)),
+        force_new: false,
+    };
+    let runtime = Arc::clone(&pi.runtime);
+    let ensured = tokio::spawn(async move { runtime.ensure_thread(input).await });
+    let thread = pi.until_done(ensured).await.unwrap();
+    assert_eq!(pi.asked(), ["switch_session moved-here.jsonl"]);
+    let reference = json!(thread.native_thread_ref);
+    assert_eq!(reference["nativeId"], json!(pi.path("moved-here.jsonl")));
 }

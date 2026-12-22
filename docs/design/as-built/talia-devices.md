@@ -27,6 +27,8 @@ Upstream: `apps/server/src/device` and `packages/contracts/src/device.ts`.
   `ssh` forwards to loopback; reconnecting when `ssh` leaves or the hub stops answering.
   `tests/upstream/record-ssh.sh` records upstream's `ssh` arguments, script digests, errors and
   which hosts it takes for this machine.
+- When a client saves `deviceHosts`, the ones that are this machine are dropped before the
+  settings are written (`talia-kernel`'s `DeviceHostFilter`, which `talia-settings` asks).
 - Checking a credential before a host is saved: `device.easAccount` (`expo.rs`: a saved token,
   `EXPO_TOKEN` or the `eas login` session, then Expo's account query) and
   `device.simlockIdentity` (`accounts.rs`). `tests/upstream/record-accounts.sh` records them.

@@ -4,15 +4,18 @@
 
 mod act;
 mod automation;
+mod chooser;
 mod clipboard;
 pub mod control;
 mod downloads;
 mod engine;
 mod keys;
 mod masking;
+pub mod pdf;
 pub mod profiles;
 mod recording;
 pub mod reported;
+mod sign_in;
 mod snapshot;
 pub mod tab;
 mod text;
@@ -31,7 +34,9 @@ use serde_json::{Value, json};
 use talia_prims::{Clock, DateTimeUtc, UuidSource, timeout};
 use tokio::sync::{OnceCell, mpsc};
 
+pub(crate) use self::chooser::Sent;
 use self::downloads::Downloads;
+pub use self::sign_in::SignIn;
 use self::tab::{CLOSE_GRACE, CRASHED, Context, Place, Tab};
 use self::viewer::Output;
 use self::windows::Windows;
@@ -382,20 +387,27 @@ impl ServerBrowser {
             return;
         };
         opened["url"] = url.into();
+        self.make_tab_of(browser, opened);
+    }
+
+    fn make_tab_of(self: &Arc<Self>, browser: &Arc<Running>, window: Value) {
         let server = Arc::clone(self);
         let browser = Arc::clone(browser);
-        tokio::spawn(async move { server.popup(browser, opened).await });
+        tokio::spawn(async move { server.popup(browser, window).await });
     }
 
     /// Decides whose a download is while its frame is there (Playwright's
     /// `_onDownloadWillBegin`): the tab of the frame, or of who opened the
-    /// window, which is not a tab yet or never will be.
-    fn download_begins(&self, browser: &Arc<Running>, event: &Value) {
+    /// window, which is not a tab yet.
+    fn download_begins(self: &Arc<Self>, browser: &Arc<Running>, event: &Value) {
         let frame = event["frameId"].as_str().unwrap_or_default();
-        // A window whose first page is a file closes once it is saved.
-        let window = self.windows.downloads(frame).then(|| frame.to_owned());
         let owner = self.owner_of(browser, frame);
-        self.downloads.begin(browser, event, owner.as_ref(), window);
+        self.downloads.begin(browser, event, owner.as_ref());
+        // A window whose first page is a file is a tab all the same, an empty
+        // one.
+        if let Some(window) = self.windows.shows(frame) {
+            self.make_tab_of(browser, window);
+        }
     }
 
     fn owner_of(&self, browser: &Arc<Running>, frame: &str) -> Option<Arc<Tab>> {
@@ -424,9 +436,6 @@ impl ServerBrowser {
             (Some(tab), None) => tab.download_failed(ended.address).await,
             (None, Some(finished)) => downloads::discard(finished.file),
             (None, None) => {}
-        }
-        if let Some((browser, window)) = ended.window {
-            Self::close_target(&browser, &window).await;
         }
     }
 
@@ -616,6 +625,16 @@ impl ServerBrowser {
         }
         held.tabs += 1;
         Some(Arc::clone(&held.browser))
+    }
+
+    /// What an agent's page is drawn with: the same install and environment,
+    /// none of the profiles.
+    pub(crate) fn installer(&self) -> &Installer {
+        &self.installer
+    }
+
+    pub(crate) fn environment(&self) -> &[(std::ffi::OsString, std::ffi::OsString)] {
+        &self.config.environment
     }
 
     /// The running browser of a home, started if need be, counted as used by

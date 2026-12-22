@@ -45,9 +45,9 @@ pub enum RewriteError {
     SpaceUnknown(PathBuf),
     #[error(
         "Reclaiming needs {} of free disk space in {}. {} is free.",
-        bytes(*.needed),
+        format_bytes(*.needed),
         .directory.display(),
-        bytes(*.free)
+        format_bytes(*.free)
     )]
     NoRoom {
         directory: PathBuf,
@@ -65,7 +65,7 @@ impl From<rusqlite::Error> for RewriteError {
 }
 
 /// `formatDatabaseBytes`: the unit is picked after rounding.
-fn bytes(count: u64) -> String {
+pub fn format_bytes(count: u64) -> String {
     let mebibytes = format!("{:.1}", count as f64 / 1_048_576.0);
     if mebibytes.parse::<f64>().is_ok_and(|shown| shown >= 1024.0) {
         format!("{:.2} GiB", count as f64 / 1_073_741_824.0)
@@ -128,7 +128,7 @@ fn truncate_log(conn: &Connection) -> rusqlite::Result<()> {
     conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
 }
 
-fn size(conn: &Connection) -> rusqlite::Result<DatabaseSize> {
+pub(crate) fn size(conn: &Connection) -> rusqlite::Result<DatabaseSize> {
     let pragma =
         |name: &str| conn.query_row(&format!("PRAGMA {name}"), [], |row| row.get::<_, i64>(0));
     let page = pragma("page_size")?;
@@ -140,7 +140,7 @@ fn size(conn: &Connection) -> rusqlite::Result<DatabaseSize> {
 }
 
 /// Fails only while the database is as it was.
-fn rewrite(conn: &Connection, vacuum: &str) -> rusqlite::Result<()> {
+pub(crate) fn rewrite(conn: &Connection, vacuum: &str) -> rusqlite::Result<()> {
     // `VACUUM` copies the whole database into temporary storage, which must not
     // be memory.
     conn.execute_batch("PRAGMA temp_store = FILE")?;
@@ -203,6 +203,12 @@ fn check(conn: &Connection) -> Result<(), RewriteError> {
     if agents_work(conn)? {
         return Err(RewriteError::AgentsWorking);
     }
+    room_for(conn)
+}
+
+/// Whether the disks have room for a rewrite of this database.
+pub(crate) fn room_for(conn: &Connection) -> Result<(), RewriteError> {
+    let size = size(conn)?;
     let database = PathBuf::from(conn.path().unwrap_or_default());
     let live = u64::try_from(size.database_bytes - size.free_bytes).unwrap_or(0);
     room(&database, live)
@@ -351,9 +357,9 @@ mod tests {
 
     #[test]
     fn sizes_are_written_as_upstream_writes_them() {
-        assert_eq!(bytes(1), "1 KiB");
-        assert_eq!(bytes(1_048_575), "1.0 MiB");
-        assert_eq!(bytes(1_073_741_823), "1.00 GiB");
-        assert_eq!(bytes(3_221_225_472), "3.00 GiB");
+        assert_eq!(format_bytes(1), "1 KiB");
+        assert_eq!(format_bytes(1_048_575), "1.0 MiB");
+        assert_eq!(format_bytes(1_073_741_823), "1.00 GiB");
+        assert_eq!(format_bytes(3_221_225_472), "3.00 GiB");
     }
 }

@@ -3,6 +3,7 @@
 use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use talia_native::app::conversation::{Loaded, Opened};
 use talia_native::app::{App, Main, Screen};
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
@@ -25,10 +26,35 @@ pub(crate) fn now() -> Millis {
 pub(crate) fn until(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runtime<App>) -> bool) {
     let start = Instant::now();
     while !done(runtime) {
-        assert!(start.elapsed() < PATIENCE, "{what} did not happen");
+        assert!(
+            start.elapsed() < PATIENCE,
+            "{what} did not happen. {}",
+            state_of(runtime)
+        );
         runtime.frame(FRAME);
         std::thread::sleep(Duration::from_millis(5));
     }
+}
+
+/// What a wait that failed is read from.
+fn state_of(runtime: &Runtime<App>) -> String {
+    let Some(main) = runtime.state.main() else {
+        return "The app is not connected.".into();
+    };
+    let thread = main.thread().map(|thread| {
+        let items: Vec<_> = { thread.items.iter() }.map(|item| &item.kind).collect();
+        format!("{items:?}, queued {:?}", thread.queued)
+    });
+    let shown = { runtime.elements().into_iter() }
+        .filter_map(|element| element.accessible_name)
+        .collect::<Vec<_>>();
+    format!(
+        "Notice {:?}, {:?}, running {}, open {:?}: {thread:?}. On the screen: {shown:?}",
+        main.notice,
+        main.view.connection,
+        main.is_running(),
+        main.thread_id(),
+    )
 }
 
 fn has_answer(runtime: &Runtime<App>, wanted: &str) -> bool {
@@ -103,7 +129,7 @@ fn pair_send_read_and_stop() {
 }
 
 /// The thread's row for the only command, once it is there.
-fn command_of(runtime: &Runtime<App>) -> Option<String> {
+pub(crate) fn command_of(runtime: &Runtime<App>) -> Option<String> {
     let thread = runtime.state.main()?.thread()?;
     let mut items = thread.items.iter();
     let command = items
@@ -305,6 +331,26 @@ fn pictures_access_the_queue_and_branches() {
     until(&mut runtime, "the end of the turn", |runtime| {
         !runtime.state.main().is_some_and(|main| main.is_running())
     });
+    // And comes back from the server to be shown with its message.
+    until(&mut runtime, "the sent picture", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        { main.sent_pictures().values() }.any(|one| matches!(one, Loaded::Ready(_)))
+    });
+    // A link to a file of the project reads it.
+    std::fs::write(home.path().join("project/notes.txt"), "one\ntwo\n").expect("a file");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        assert!(main.open_link("notes.txt:2"));
+    });
+    until(&mut runtime, "the file", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        let opened = main.opened_file("notes.txt");
+        matches!(opened, Some(Opened::Ready { lines, .. }) if lines.len() == 2)
+    });
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.close_surface("file:notes.txt");
+    });
 
     // While a turn runs, Ctrl with Return queues; what waits is listed and can be removed.
     enter(&mut runtime, "wait for me");
@@ -320,15 +366,19 @@ fn pictures_access_the_queue_and_branches() {
         ..Mods::NONE
     };
     runtime.key(queue);
-    let waiting = |runtime: &Runtime<App>| {
+    // The message before it is listed so too, until its own turn starts.
+    let waiting = |runtime: &Runtime<App>| -> Vec<String> {
         let thread = runtime.state.main().and_then(|main| main.thread());
-        thread.map_or(0, |thread| thread.queued.len())
+        let queued = thread.map(|thread| thread.queued.iter().map(|one| one.text.clone()));
+        queued.map(Iterator::collect).unwrap_or_default()
     };
     until(&mut runtime, "the queued message", |runtime| {
-        waiting(runtime) == 1 && runtime.find("remove-queued").is_some()
+        waiting(runtime) == ["after that"] && runtime.find("remove-queued").is_some()
     });
     runtime.click("remove-queued");
-    until(&mut runtime, "its removal", |runtime| waiting(runtime) == 0);
+    until(&mut runtime, "its removal", |runtime| {
+        waiting(runtime).is_empty()
+    });
     runtime.click("stop");
     until(&mut runtime, "a stopped turn", |runtime| {
         !runtime.state.main().is_some_and(Main::is_running)
@@ -349,6 +399,52 @@ fn pictures_access_the_queue_and_branches() {
     });
     let head = std::fs::read_to_string(folder.join(".git/HEAD")).expect("the repository");
     assert_eq!(head.trim(), "ref: refs/heads/other");
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// Stop pressed as soon as it is there, before the agent has begun.
+#[test]
+fn an_early_stop_is_not_lost() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        runtime
+            .state
+            .main()
+            .is_some_and(|main| main.thread().is_some())
+    });
+    for round in 0..8 {
+        runtime.click("message");
+        enter(&mut runtime, &format!("wait for me {round}"));
+        until(&mut runtime, "the button", |runtime| {
+            runtime.find("stop").is_some()
+        });
+        for _ in 0..round * 3 {
+            runtime.frame(FRAME);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        runtime.click("stop");
+        until(
+            &mut runtime,
+            &format!("the end of turn {round}"),
+            |runtime| !runtime.state.main().is_some_and(Main::is_running),
+        );
+    }
     drop(runtime);
     tokio.block_on(server.kill());
 }
