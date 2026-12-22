@@ -57,8 +57,6 @@ it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 58.
   look for the copy such a compaction would have left.
 - Go usage limits were never tried against opencode.ai itself. A redirect is
   not followed. The usage of a Console workspace is OpenCode 2's.
-- A server somebody else runs that stops answering leaves its turn running.
-  Upstream watches only the exit of its own (read in the code, not run).
 
 ## What surprised
 
@@ -69,6 +67,10 @@ it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 58.
   answers at once, so the fake waits between them.
 - A server ended by a signal has exit code 0 in upstream's sentence.
 - After OpenCode died, upstream's next turn on that thread fails too.
+- A server somebody else runs that stops answering leaves its turn running, in
+  upstream too: it watches the exit of its own server only, and its SDK opens a
+  broken stream again for ever (read in the code, not run). Only a stream the
+  server ends in order fails the turn.
 - A turn OpenCode starts by itself has no prompt: its events are held until a
   run takes them, and only then read, in the order they came.
 - In a fork, upstream names OpenCode's thread record in rows and requests, and
