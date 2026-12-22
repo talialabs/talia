@@ -1,6 +1,6 @@
 //! What the server knows about its machine while it runs: what the clients are
 //! doing, which modes a provider will not run in, and the local servers a
-//! client can open or stop.
+//! client can open or stop. Also the model APIs set up to write texts.
 //!
 //! talia sends none of this anywhere: upstream's usage analytics
 //! (`telemetry/AnalyticsService.ts`) is left out.
@@ -21,10 +21,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use serde_json::{Value, json};
 use talia_app::{EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest};
 use talia_contracts_rpc::ClientActivityReportInput;
-use talia_kernel::{Env, SecretReader, SettingsReader};
+use talia_kernel::{Env, ModelApis, SecretReader, SettingsReader};
 
 use activity::{Leases, Policy};
-use generators::Generators;
+use generators::{Generators, Writing};
 pub use limits::ClaudePlaces;
 use monitor::{Monitor, ProcSampler, Sampler, SystemSampler};
 use npm::Releases;
@@ -134,8 +134,13 @@ fn register_checks(
 
 /// `server.listTextGeneratorModels`.
 fn register_generators(app: &mut Registry, env: &Need<Env>, settings: &Need<dyn SettingsReader>) {
-    let generators = Arc::new(Generators::default());
     let secrets = app.wants::<dyn SecretReader>();
+    app.provides::<dyn ModelApis>(Arc::new(Writing {
+        env: env.clone(),
+        settings: settings.clone(),
+        secrets: secrets.clone(),
+    }));
+    let generators = Arc::new(Generators::default());
     let (env, settings) = (env.clone(), settings.clone());
     app.unary(
         "server.listTextGeneratorModels",

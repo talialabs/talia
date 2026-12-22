@@ -33,11 +33,14 @@ impl Unary for Refresh {
     async fn call(&self, request: RpcRequest) -> Result<Value, RpcError> {
         let payload = &request.payload;
         let flag = |key: &str| payload[key] == true;
-        // talia downloads no model catalog.
+        let providers_now = (self.0)();
         if flag("modelCatalogOnly") {
+            tokio::select! {
+                () = providers_now.refresh_model_catalog() => {}
+                () = request.cancelled.cancelled() => return Err(RpcError::Interrupted),
+            }
             return Ok(json!({"providers": []}));
         }
-        let providers_now = (self.0)();
         let instance = payload["instanceId"].as_str();
         if flag("limitsOnly") {
             tokio::select! {
@@ -51,6 +54,9 @@ impl Unary for Refresh {
             providers_now.forget_secrets(instance).await;
         }
         let refresh = async {
+            if flag("refreshModels") {
+                providers_now.reload_models().await;
+            }
             match folder {
                 Some((instance, cwd)) => {
                     let fresh = flag("fresh");

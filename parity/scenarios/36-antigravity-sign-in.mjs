@@ -1,5 +1,6 @@
 // Signing in to Antigravity with the code Google's page shows: refused and
-// taken codes, another account while a thread runs, and signing out.
+// taken codes, another account while a thread runs, and signing out, also in the
+// chat.
 import { dirname, join } from "node:path";
 import { writeFileSync } from "node:fs";
 
@@ -69,10 +70,18 @@ export default {
     await sendMessage(t, threadId, "after", "PARITY hello again");
     await turnIsOver(2);
     await t.settle();
+    // Typed into the chat it is for the server, which ends the live session.
+    await sendMessage(t, threadId, "sign out", "/logout");
+    await thread.waitFor(runIs("completed", 3), "run 3 to be over");
+    await account("the account after signing out in the chat");
+    await t.call("start once more", "provider.auth.start", { instanceId, callbackMode: "server" });
+    await enter("a good code once more", await reached("waiting", 4), "4/good");
+    await reached("succeeded", 2);
+    await t.settle();
 
     await t.call("remove a way", "provider.auth.removeMethod", { instanceId, methodId: "oauth-personal" });
     await t.call("start before signing out", "provider.auth.start", { instanceId });
-    await reached("waiting", 4);
+    await reached("waiting", 5);
     await t.call("sign out", "provider.auth.logout", { instanceId });
     await account("the account after signing out");
     await thread.close();

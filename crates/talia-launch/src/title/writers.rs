@@ -1,14 +1,15 @@
-//! Everybody who can write a short text: Claude, and the drivers whose crates
-//! bring a generator of their own.
+//! Everybody who can write a short text: Claude, the drivers whose crates
+//! bring a generator of their own, and the model APIs set up in settings.
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::Value;
 use talia_app::{Registry, ServerOptions, Want};
+use talia_claude::ClaudeModels;
 use talia_kernel::{
-    DriverList, Env, ProviderSnapshots, SecretReader, SettingsReader, TextGenerator, TextQuestion,
-    instance_references, resolve_instance, unreadable_instance,
+    DriverList, Env, ModelApis, ProviderSnapshots, SecretReader, SettingsReader, TextGenerator,
+    TextQuestion, instance_references, resolve_instance, unreadable_instance,
 };
 
 use super::writer::stand_in;
@@ -20,12 +21,15 @@ pub(crate) struct Writers {
     health: Health,
 }
 
-/// What tells whether an instance can write now, and reads what one names.
+/// What the writers ask the server for: whether an instance can write now, the
+/// secrets it names, and the models Claude is asked with.
 #[derive(Clone)]
 pub(crate) struct Health {
     pub settings: Want<dyn SettingsReader>,
     pub providers: Want<dyn ProviderSnapshots>,
     pub secrets: Want<dyn SecretReader>,
+    pub apis: Want<dyn ModelApis>,
+    pub models: Want<ClaudeModels>,
 }
 
 impl Health {
@@ -34,6 +38,8 @@ impl Health {
             settings: app.wants(),
             providers: app.wants(),
             secrets: app.wants(),
+            apis: app.wants(),
+            models: app.wants(),
         }
     }
 }
@@ -46,8 +52,12 @@ impl Writers {
         health: &Health,
     ) -> Self {
         let others = drivers.0.iter();
+        let mut claude = claude::of_this_server(options, env);
+        if let Some(models) = health.models.get() {
+            claude = claude.with_models(Arc::clone(models));
+        }
         Self {
-            claude: claude::of_this_server(options, env),
+            claude,
             others: others
                 .filter_map(|driver| driver.text_generator())
                 .collect(),
@@ -116,6 +126,12 @@ impl TextGenerator for Writers {
     }
 
     async fn ask(&self, question: &TextQuestion) -> Result<Value, String> {
+        // A model API wins over an instance of the same name.
+        if let Some(apis) = self.health.apis.get()
+            && let Some(answer) = apis.ask(question).await
+        {
+            return answer;
+        }
         let redirected = self.redirected(question);
         let question = redirected.as_ref().unwrap_or(question);
         let hydrated = self.hydrated(question).await?;

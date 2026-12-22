@@ -2,7 +2,10 @@
 //! `previewControls`). Their names, descriptions and schemas are in
 //! `talia-mcp`'s catalogue.
 
+mod act;
 pub mod broker;
+mod recording;
+mod snapshot;
 
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
@@ -31,6 +34,11 @@ enum Which {
     SetAppearance,
     Dialog,
     Evaluate,
+    Snapshot,
+    WaitFor,
+    Act,
+    RecordingStart,
+    RecordingStop,
     List,
     Close,
 }
@@ -47,6 +55,8 @@ pub(crate) fn register(app: &mut Registry, services: &Shared) {
     };
     for (name, which) in [
         ("preview_status", Which::Status),
+        ("preview_snapshot", Which::Snapshot),
+        ("preview_wait_for", Which::WaitFor),
         ("t3_preview_list", Which::List),
     ] {
         add_tool(app, name, tool(which));
@@ -58,6 +68,9 @@ pub(crate) fn register(app: &mut Registry, services: &Shared) {
         ("preview_set_appearance", Which::SetAppearance),
         ("preview_dialog", Which::Dialog),
         ("preview_evaluate", Which::Evaluate),
+        ("preview_act", Which::Act),
+        ("preview_recording_start", Which::RecordingStart),
+        ("preview_recording_stop", Which::RecordingStop),
         ("t3_preview_close", Which::Close),
     ] {
         add_acting_tool(app, name, tool(which));
@@ -69,6 +82,27 @@ fn told(failure: Failure) -> ToolError {
         tag: failure.tag,
         text: failure.message,
     }
+}
+
+/// A failed snapshot, as upstream shapes it (`previewSnapshotFailure`): some
+/// clients show only the text and others only what is structured.
+fn snapshot_failed(error: ToolError) -> ToolError {
+    let ToolError::Failure { tag, text } = error else {
+        return error;
+    };
+    // Some failures are written whole; their message is what is told.
+    let written: Value = serde_json::from_str(&text).unwrap_or_default();
+    let message = written["message"].as_str().map_or(text, str::to_owned);
+    let text = format!("Preview snapshot failed: {message}");
+    ToolError::Result(ToolOutput {
+        content: vec![json!({ "type": "text", "text": text })],
+        structured: Some(json!({ "error": {
+            "_tag": tag,
+            "operation": "snapshot",
+            "failureCount": 1,
+            "message": message,
+        }})),
+    })
 }
 
 fn refuse(problem: &str) -> ToolError {
@@ -194,6 +228,33 @@ impl Calling<'_> {
             .then(|| json!({ "_tag": "website", "pageUrl": url }))
     }
 
+    async fn snapshot(
+        &self,
+        mut input: Map<String, Value>,
+        tab_id: Option<String>,
+    ) -> Result<ToolOutput, ToolError> {
+        let flag = |value: Option<Value>| value == Some(Value::Bool(true));
+        let include_image = flag(input.shift_remove("includeImage"));
+        let keep = flag(input.shift_remove("save"));
+        // The saved file is for people, so it keeps the size the agent's
+        // picture is capped below.
+        if keep {
+            input.insert("fullScreenshot".to_owned(), true.into());
+        } else if !include_image {
+            input.insert("pixelsRequired".to_owned(), false.into());
+        }
+        let (page, _) = self
+            .invoke(Operation::Snapshot, input, tab_id, None)
+            .await
+            .map_err(told)?;
+        let saving = snapshot::Saving {
+            state_dir: &self.services.state_dir,
+            now: u64::try_from(self.services.clock.now_millis()).unwrap_or_default(),
+            id: self.services.uuids.v4(),
+        };
+        snapshot::answer(page, include_image, keep, saving).await
+    }
+
     /// A call whose answer is an object, with the page's icon beside.
     async fn act(
         &self,
@@ -210,6 +271,30 @@ impl Calling<'_> {
             result["toolIcon"] = icon;
         }
         Ok(result)
+    }
+
+    async fn recording_stop(
+        &self,
+        mut input: Map<String, Value>,
+        tab_id: Option<String>,
+    ) -> Result<Value, ToolError> {
+        input.insert("transferToEnvironment".to_owned(), true.into());
+        let (saved, target) = self
+            .invoke(
+                Operation::RecordingStop,
+                input,
+                tab_id,
+                Some(recording::STOP_TIMEOUT_MS),
+            )
+            .await
+            .map_err(told)?;
+        let directory = self.services.state_dir.join("attachments");
+        let mut claimed =
+            recording::claim(&directory, &self.scope.thread_id, saved.clone()).await?;
+        if let Some(icon) = self.icon(Operation::RecordingStop, &saved, target).await {
+            claimed["toolIcon"] = icon;
+        }
+        Ok(claimed)
     }
 
     async fn open(
@@ -297,7 +382,7 @@ impl Tool for PreviewTool {
             provider_instance_id: grant.instance_id.as_str().to_owned(),
         };
         if !call.caller.may(McpCapability::Preview) {
-            return Err(match self.which {
+            let refused = match self.which {
                 Which::List | Which::Close => ToolError::returned(
                     UNAVAILABLE,
                     &json!({
@@ -313,6 +398,10 @@ impl Tool for PreviewTool {
                     tag: UNAVAILABLE.to_owned(),
                     text: UNAVAILABLE_MESSAGE.to_owned(),
                 },
+            };
+            return Err(match self.which {
+                Which::Snapshot => snapshot_failed(refused),
+                _ => refused,
             });
         }
         let calling = Calling { services, scope };
@@ -368,6 +457,31 @@ impl Tool for PreviewTool {
                 answer.insert("value".to_owned(), result);
                 answer.into()
             }
+            Which::Snapshot => {
+                return calling
+                    .snapshot(input, tab_id)
+                    .await
+                    .map_err(snapshot_failed);
+            }
+            Which::WaitFor => {
+                let input = act::check_wait(input).map_err(|problem| refuse(&problem))?;
+                calling.act(Operation::WaitFor, input, tab_id).await?
+            }
+            Which::Act => {
+                let action = input.shift_remove("action");
+                let action = action.as_ref().and_then(Value::as_str).unwrap_or_default();
+                let (operation, input) = act::check_act(action, input)
+                    .map_err(|problem| ToolError::orchestrator("invalid_request", problem))?;
+                calling.act(operation, input, tab_id).await?
+            }
+            Which::RecordingStart => {
+                let mut started = calling
+                    .act(Operation::RecordingStart, input, tab_id)
+                    .await?;
+                started["maxSizeBytes"] = recording::MAX_BYTES.into();
+                started
+            }
+            Which::RecordingStop => calling.recording_stop(input, tab_id).await?,
             Which::List => calling.list(&input),
             Which::Close => calling.close(tab_id.unwrap_or_default()).await?,
         };
@@ -395,7 +509,8 @@ mod tests {
                     let tab = input.get("tabId").and_then(Value::as_str);
                     check_open(&input, tab)
                 }
-                other => panic!("no check for {other}"),
+                // An act's and a wait's are checked below.
+                _ => continue,
             };
             let said = match refused {
                 Ok(()) => None,
@@ -404,6 +519,50 @@ mod tests {
             };
             assert_eq!(said.as_deref(), case["message"].as_str(), "{case}");
         }
+    }
+
+    #[test]
+    fn a_failed_snapshot_is_told_in_the_text_and_beside_it() {
+        let written = ToolError::orchestrator("invalid_request", "No pixels.");
+        let ToolError::Result(output) = snapshot_failed(written) else {
+            panic!("not shaped");
+        };
+        assert_eq!(
+            output.content,
+            [json!({ "type": "text", "text": "Preview snapshot failed: No pixels." })]
+        );
+        assert_eq!(
+            output.structured,
+            Some(json!({ "error": {
+                "_tag": "OrchestratorMcpFailure",
+                "operation": "snapshot",
+                "failureCount": 1,
+                "message": "No pixels.",
+            }}))
+        );
+    }
+
+    #[test]
+    fn an_act_or_a_wait_is_refused_in_upstreams_words() {
+        let mut checked = 0;
+        for case in recorded()["refusals"].as_array().unwrap() {
+            let input = case["input"].as_object().unwrap().clone();
+            let name = case["name"].as_str().unwrap();
+            let name = name
+                .strip_prefix("PreviewAutomation")
+                .and_then(|name| name.strip_suffix("Input"))
+                .unwrap();
+            let said = match name {
+                "WaitFor" => act::check_wait(input).err(),
+                "Click" | "Hover" | "Select" | "Drag" | "Upload" | "Type" | "Press" | "Scroll" => {
+                    act::check_act(&name.to_lowercase(), input).err()
+                }
+                _ => continue,
+            };
+            checked += 1;
+            assert_eq!(said.as_deref(), case["message"].as_str(), "{case}");
+        }
+        assert!(checked > 35, "{checked}");
     }
 
     #[test]

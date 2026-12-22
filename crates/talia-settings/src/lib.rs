@@ -225,6 +225,17 @@ impl SettingsWriter for Lazy {
         updated.map_err(talia_kernel::cause)?;
         Ok(self.get().settings())
     }
+
+    async fn update_project_mcp_server(
+        &self,
+        project: &str,
+        name: &str,
+        server: Option<Value>,
+    ) -> Result<Arc<ServerSettings>, Cause> {
+        let updated = self.get().update_project_mcp_server(project, name, server);
+        updated.await.map_err(talia_kernel::cause)?;
+        Ok(self.get().settings())
+    }
 }
 
 #[async_trait]

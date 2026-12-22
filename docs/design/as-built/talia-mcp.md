@@ -192,6 +192,12 @@ Not as upstream:
 
 Compared with upstream: `tests/upstream/TaliaMcpApps.test.ts` plays `apps-scenarios.py` through upstream's two services and `it::apps` plays the same here (`wire/apps.json`). In a browser: the walk step "an MCP app in a thread". The app's document is served by `talia-web` (`mcp_app.rs`). Only Claude sessions serve apps here (`talia-claude`); upstream's Codex does too.
 
+## The tools for the servers
+
+`t3_mcp_servers_read` and `t3_mcp_server_update` (`tools/mcp_servers.rs`), compared with upstream's recorded answers over its real settings service (`tests/upstream/TaliaMcpServerTools.test.ts`). An update needs a live full-access or default caller, checked again right before the save; a `secretRef` is only good in the project of the calling thread. A project's own entry is written by `SettingsWriter::update_project_mcp_server` (added to the port for this). What an agent's save does to sign-ins is in `signin/save.rs`: one left over at the new address is cleared, the old address is signed out of unless a project's own server still uses the grant, and the thread gets a card when the new server wants a sign-in. The save and what follows it run in a task of their own. As upstream, the check and the save hold the calling thread's lock, so two calls of one thread do not overlap and its modes cannot change between the two; it is let go before the card, which takes the lock itself. A server that neither offers a sign-in nor answers when it is saved is asked anew next time (`GatewayList::offer`, the same question Settings → Tools asks).
+
+As upstream, `{ stored: true }` keeps a secret across a change of address: a caller with full access can point a server somewhere else and keep its header. Calls of two different threads, and a change in Settings, can still overlap a save.
+
 ## Workflow stop tool
 
 `t3_workflow_stop` (`tools/threads/workflow_stop.rs`) stops a workflow Claude runs in its own session, as the app's button (`orchestration.stopWorkflow`) does: both go through `talia-claude`'s `stop_workflow.rs`. The six refusals are upstream's (`wire/agent-tools.json`, compared by `it::threads`). A stop that works is not among them, since the recorder has no live session. The caller's mode limit is checked before the thread's lock is taken, not under it as upstream does.

@@ -5,6 +5,8 @@
 //! Upstream `textGeneration/TextGenerators.ts` and `textGeneratorDrivers.ts`.
 //! A key named in a secret provider is read when the API is asked, and no
 //! sooner.
+//!
+//! `writing` asks a generator for the texts the server writes.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
@@ -29,6 +31,9 @@ use talia_settings::SECRET_REDACTED;
 use url::Url;
 
 use crate::http::client;
+
+mod writing;
+pub(crate) use writing::Writing;
 
 const LIST_TIMEOUT: Duration = Duration::from_secs(25);
 const GENERATE_TIMEOUT: Duration = Duration::from_secs(120);
@@ -120,14 +125,11 @@ fn chosen(
     Some(given)
 }
 
-async fn connection(
-    config: &TextGeneratorConfig,
-    secrets: Option<&dyn SecretReader>,
-) -> Result<Connection, String> {
-    let base = config.base_url.as_ref().to_owned();
-    let label = match &config.label {
+/// What messages call a generator: its label, or else the host it reaches.
+fn label_of(config: &TextGeneratorConfig) -> String {
+    match &config.label {
         Some(Some(label)) => label.as_ref().to_owned(),
-        _ => Url::parse(&base)
+        _ => Url::parse(config.base_url.as_ref())
             .ok()
             .and_then(|url| {
                 let host = url.host_str()?;
@@ -137,7 +139,15 @@ async fn connection(
                 })
             })
             .unwrap_or_else(|| "The model API".to_owned()),
-    };
+    }
+}
+
+async fn connection(
+    config: &TextGeneratorConfig,
+    secrets: Option<&dyn SecretReader>,
+) -> Result<Connection, String> {
+    let base = config.base_url.as_ref().to_owned();
+    let label = label_of(config);
     let key = match &config.api_key {
         TextGeneratorConfigApiKey::TrimmedString(key) => key.as_ref().to_owned(),
         TextGeneratorConfigApiKey::SecretReference(reference) => {
@@ -228,7 +238,7 @@ impl Connection {
         let body = match body {
             Some(body) => {
                 request = request.header(CONTENT_TYPE, "application/json");
-                Full::from(body.to_string())
+                Full::from(talia_json::to_string(&body).map_err(|_| unreachable())?)
             }
             None => Full::<Bytes>::default(),
         };
@@ -306,10 +316,10 @@ impl Connection {
         Ok(models)
     }
 
-    /// Asks the model for a word, which tries the key too.
-    async fn try_model(&self, model: &str) -> Result<(), String> {
+    /// What the model says to `prompt`, trimmed and never empty.
+    async fn generate(&self, model: &str, prompt: &str) -> Result<String, String> {
         let label = &self.label;
-        let messages = json!([{"role": "user", "content": "Reply with OK."}]);
+        let messages = json!([{"role": "user", "content": prompt}]);
         let limit = || format!("{label} reached its output limit.");
         let text = match self.kind {
             TextGeneratorKind::OpenaiCompatible => {
@@ -335,10 +345,16 @@ impl Connection {
                 texts.filter_map(|block| block.text).collect()
             }
         };
-        if text.trim().is_empty() {
+        let text = talia_prims::js::trim(&text);
+        if text.is_empty() {
             return Err(format!("{label} returned no text."));
         }
-        Ok(())
+        Ok(text.to_owned())
+    }
+
+    /// Asks the model for a word, which tries the key too.
+    async fn try_model(&self, model: &str) -> Result<(), String> {
+        self.generate(model, "Reply with OK.").await.map(drop)
     }
 }
 

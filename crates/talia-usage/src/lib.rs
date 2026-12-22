@@ -533,12 +533,21 @@ impl Usage {
             }
             Provider::Codex => {
                 let (settings, variables) = codex_settings::parse_instance(entry).ok()?;
-                let instance =
-                    codex_settings::Instance::new(settings, &variables, &self.machine.env, home);
+                let env = &self.machine.env;
+                let state_dir = &self.options.get().state_dir;
+                let instance = if settings.managed {
+                    // Not in the `CODEX_HOME` of the server.
+                    let id = ProviderInstanceId::new(id).ok()?;
+                    codex_settings::Instance::managed(
+                        &id, settings, &variables, env, home, state_dir,
+                    )
+                } else {
+                    codex_settings::Instance::new(settings, &variables, env, home)
+                };
                 let shared = &instance.home.shared;
                 // Upstream keeps what its own short requests used beside them.
                 let hex: String = id.bytes().map(|byte| format!("{byte:02x}")).collect();
-                let samples = self.options.get().state_dir.join("usage/codex-samples");
+                let samples = state_dir.join("usage/codex-samples");
                 let mut source = Source::of(provider, shared.join("sessions"));
                 source.roots.push(shared.join("archived_sessions"));
                 source.roots.push(samples.join(hex));

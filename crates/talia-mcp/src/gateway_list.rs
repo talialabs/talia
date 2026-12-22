@@ -19,6 +19,7 @@ use talia_model::ServerSettings;
 use talia_prims::collate::locale_compare;
 use talia_prims::timeout;
 use talia_provider::{McpServer, McpTools};
+use url::Url;
 
 use crate::agent_tools;
 use crate::icons::Icons;
@@ -40,6 +41,14 @@ pub(crate) struct GatewayList {
     pub(crate) login_shell: fn() -> Option<PathBuf>,
     pub(crate) outbound: Outbound,
     pub(crate) icons: Icons,
+}
+
+/// What a server no grant is held for answers when it is asked about a sign-in.
+pub(crate) enum Offer {
+    SignIn,
+    NoSignIn,
+    /// It did not answer, or not in time; how, when that is known.
+    Unanswered(Option<Reach>),
 }
 
 /// A server as the settings have it, and with what its `${NAME}` stand for.
@@ -126,6 +135,32 @@ impl GatewayList {
         sign_ins.access_token(server, None).await;
         // The server can turn out to have revoked it.
         (true, sign_ins.holds_token(server).await)
+    }
+
+    /// Asks a server no grant is held for what sign-in it takes. One that does
+    /// not answer is asked for a sign-in anew the next time, in case it comes
+    /// back with one (`McpClientOAuth.status`).
+    pub(crate) async fn offer(&self, server: &McpServer, destination: &Url) -> Offer {
+        let sign_ins = self.sign_ins.get();
+        let clock = Arc::clone(&self.env.get().clock);
+        let asked = async {
+            if let Some(sign_ins) = sign_ins
+                && sign_ins.offers_sign_in(server).await
+            {
+                return None;
+            }
+            Some(self.outbound.reach(destination, &clock).await)
+        };
+        // Too slow to answer reads the same as no answer.
+        let how = match timeout(&*clock, STATUS_WAIT, asked).await {
+            Some(None) => return Offer::SignIn,
+            Some(Some(Reach::Answered)) => return Offer::NoSignIn,
+            unanswered => unanswered.flatten(),
+        };
+        if let Some(sign_ins) = sign_ins {
+            sign_ins.unanswered(server);
+        }
+        Offer::Unanswered(how)
     }
 
     async fn icon(&self, server: &McpServer) -> Option<String> {
@@ -247,7 +282,6 @@ impl GatewayList {
         };
         let destination = url.as_deref().and_then(outbound::destination);
         let unavailable = unavailable(&server.expanded, switched_on, enabled);
-        let sign_ins = self.sign_ins.get();
         // A grant that is held is a sign-in, through any outage; only without
         // one is the server asked.
         let (held, holds) = match &url {
@@ -260,28 +294,11 @@ impl GatewayList {
         } else if held {
             McpGatewayServerSignIn::SignedOut
         } else if let Some(destination) = &destination {
-            let clock = Arc::clone(&self.env.get().clock);
-            let asked = async {
-                if let Some(sign_ins) = sign_ins
-                    && sign_ins.offers_sign_in(&server.expanded).await
-                {
-                    return None;
-                }
-                Some(self.outbound.reach(destination, &clock).await)
-            };
-            // Too slow to answer reads the same as no answer.
-            let asked = timeout(&*clock, STATUS_WAIT, asked).await;
-            match asked {
-                Some(None) => McpGatewayServerSignIn::SignedOut,
-                Some(Some(Reach::Answered)) => {
-                    reach = Some(Reach::Answered);
-                    McpGatewayServerSignIn::NoSignIn
-                }
-                unanswered => {
-                    reach = unanswered.flatten();
-                    if let Some(sign_ins) = sign_ins {
-                        sign_ins.unanswered(&server.expanded);
-                    }
+            match self.offer(&server.expanded, destination).await {
+                Offer::SignIn => McpGatewayServerSignIn::SignedOut,
+                Offer::NoSignIn => McpGatewayServerSignIn::NoSignIn,
+                Offer::Unanswered(how) => {
+                    reach = how;
                     McpGatewayServerSignIn::Unreachable
                 }
             }

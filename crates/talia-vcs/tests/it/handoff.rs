@@ -61,7 +61,6 @@ impl HandoffHost for Stubs {
     async fn project(&self, _: &ProjectId) -> Result<Option<HandoffProject>, String> {
         Ok(Some(HandoffProject {
             workspace_root: self.root.join("project").to_string_lossy().into_owned(),
-            several_repositories: false,
         }))
     }
 

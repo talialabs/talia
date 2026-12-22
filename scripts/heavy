@@ -10,6 +10,8 @@
 - While $STATE/HOLD exists nothing new starts, and running commands are frozen
   (SIGSTOP) until it is removed. `talia-hold on|off|kill|status` manages it.
 - The command runs at low CPU and disk priority. Its exit code is passed on.
+- If there is a program $STATE/elsewhere, it gets the command first: it may run it on another machine. TALIA_HERE=1
+  keeps a command here.
 """
 import fcntl, os, re, signal, subprocess, sys, time
 
@@ -154,6 +156,9 @@ def main():
         return
     if os.environ.get("TALIA_HEAVY"):  # already inside a slot
         os.execvp(sys.argv[1], sys.argv[1:])
+    elsewhere = os.path.join(STATE, "elsewhere")
+    if not os.environ.get("TALIA_HERE") and os.access(elsewhere, os.X_OK):
+        os.execv(elsewhere, [elsewhere, *sys.argv[1:]])  # it calls this script again for what stays here
     os.makedirs(SLOTS, exist_ok=True)
     for s in (signal.SIGTERM, signal.SIGHUP):  # so that a ticket goes when its command is stopped
         signal.signal(s, lambda number, _: sys.exit(128 + number))
