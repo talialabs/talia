@@ -4,7 +4,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { createProject, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";
+import { createProject, sendMessage, turnIsKept, watchThread } from "./shared/flows.mjs";
 
 const effort = (reasoningEffort) => ({ reasoningEffort, description: "" });
 const model = (slug, more) => ({
@@ -116,7 +116,7 @@ export default {
     const folder = await t.call("the folder", "server.refreshProviders", {
       instanceId: "codex", cwd: t.project, workspaceSnapshotsOnDemand: true,
     }, { recorded: false });
-    t.record("the skills of the folder", folder?.providers?.[0]?.workspaceSnapshots?.map(({ cwd, skills }) => ({ cwd, skills })) ?? null);
+    t.record("the skills of the folder", folder.value?.providers?.[0]?.workspaceSnapshots?.map(({ cwd, skills }) => ({ cwd, skills })) ?? null);
 
     // Before the settings change: the server reads them again then, and folds the
     // settings of its projects into them if it has any.
@@ -147,13 +147,13 @@ export default {
     await t.settle();
     const thread = await watchThread(t, threadId);
     t.releaseCodex();
-    await turnEnds(thread, "completed", 1);
+    await turnIsKept(thread, "completed", 1);
     await t.codexReceived((entry) => entry.exec, "the question for a title");
     await t.settle();
     const [asked] = t.codexLog().filter((entry) => entry.exec);
     t.record("how codex is asked for a title", asked);
     await sendMessage(t, threadId, "compact", "/compact");
-    await turnEnds(thread, "completed", 2);
+    await turnIsKept(thread, "completed", 2);
     await t.settle();
     await thread.close();
     await config.close();

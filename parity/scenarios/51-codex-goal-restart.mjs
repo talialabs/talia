@@ -1,6 +1,6 @@
 // The server restarts while a goal is at work. Codex goes on with it as soon as
 // the thread is loaded, in a turn of nobody's; the run that was cut off takes over.
-import { eventOf, openThread, sendMessage, threadPayload, turnEnds, watchThread } from "./shared/flows.mjs";
+import { eventOf, openThread, sendMessage, threadPayload, turnIsKept, watchThread } from "./shared/flows.mjs";
 
 const says = (text) => (item) =>
   eventOf("message.updated")(item) && item.event.payload.text === text;
@@ -27,8 +27,8 @@ export default {
     await early.waitFor((item) => steps(item) === 2 || says("Step 2.")(item), "its step");
     await early.close();
     await t.settle();
-    const { runs } = await t.call("projection after restart", "orchestration.getThreadProjection", { threadId });
-    const runId = runs.find(({ ordinal }) => ordinal === 2).id;
+    const { value } = await t.call("projection after restart", "orchestration.getThreadProjection", { threadId });
+    const runId = value.runs.find(({ ordinal }) => ordinal === 2).id;
     const again = await watchThread(t, threadId, "thread after restart");
     await t.dispatch("interrupt", {
       type: "run.interrupt",
@@ -36,7 +36,7 @@ export default {
       threadId,
       runId,
     });
-    await turnEnds(again, "interrupted", 2);
+    await turnIsKept(again, "interrupted", 2);
     await t.settle();
     await again.close();
   },

@@ -1,6 +1,6 @@
 // `/goal` in a thread of Codex: a goal that goes on in turns of its own, one
 // that is stopped, one Codex leaves lying, and what the command answers.
-import { eventOf, openThread, sendMessage, turnEnds } from "./shared/flows.mjs";
+import { eventOf, openThread, sendMessage, turnIsKept } from "./shared/flows.mjs";
 
 const says = (text) => (item) =>
   eventOf("message.updated")(item) && item.event.payload.text === text;
@@ -15,7 +15,7 @@ export default {
     let runs = 0;
     const command = async (name, text, status = "completed") => {
       await sendMessage(t, threadId, name, text);
-      const run = await turnEnds(thread, status, ++runs);
+      const run = await turnIsKept(thread, status, ++runs);
       await t.settle();
       return run;
     };
@@ -39,7 +39,7 @@ export default {
       threadId,
       runId,
     });
-    await turnEnds(thread, "interrupted", ++runs);
+    await turnIsKept(thread, "interrupted", ++runs);
     await t.settle();
     await command("a message meanwhile", "PARITY hello");
     await command("paused", "/goal");
