@@ -350,7 +350,7 @@ impl Launchers for ShimLaunchers {
         let mut vars = self.env.vars.clone();
         vars.insert("ELECTRON_RUN_AS_NODE".into(), "1".into());
         let options = RunOptions {
-            timeout: Duration::from_secs(15),
+            timeout: Some(Duration::from_secs(15)),
             ..RunOptions::default()
         };
         let ran = self

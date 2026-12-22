@@ -23,6 +23,7 @@ mod proxy;
 mod service;
 mod settings;
 mod shim;
+mod ssh;
 mod still_frame;
 mod toolchain;
 mod tools;
