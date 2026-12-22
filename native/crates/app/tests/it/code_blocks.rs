@@ -59,7 +59,7 @@ fn the_switch_of_a_code_block_lets_its_lines_run_on_and_wraps_them_again() {
     assert!(
         copied.starts_with("/// The signal") && copied.ends_with("900.0;"),
         "{:?}",
-        &*copied
+        *copied
     );
     runtime.click("code-0/wrap");
     settle(&mut runtime);
