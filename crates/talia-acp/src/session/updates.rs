@@ -120,6 +120,8 @@ impl State {
                         turn.subagent_update(emit, session, update);
                     }
                 });
+            } else {
+                self.carried_update(session, updates, out, now);
             }
             return None;
         }

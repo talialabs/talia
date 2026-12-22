@@ -4,7 +4,7 @@
 use std::fs;
 use std::io::{ErrorKind, Read, Write as _};
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
 
@@ -12,7 +12,7 @@ use crate::rules;
 
 const MAX_FILES: usize = 32;
 /// The longest CSS in any JSON encoding, and the colors.
-pub(crate) const MAX_FILE_BYTES: u64 = 6 * 100_000 + 16 * 1024;
+pub const MAX_FILE_BYTES: u64 = 6 * 100_000 + 16 * 1024;
 /// Clients keep every published theme, and have about 5 MB to do it in.
 const MAX_TOTAL_BYTES: usize = 2 * 1024 * 1024;
 const BACKGROUNDS: [&str; 4] = ["webp", "png", "jpg", "jpeg"];
@@ -20,7 +20,8 @@ const MAX_BACKGROUND_BYTES: u64 = 16 * 1024 * 1024;
 
 /// The text of a regular file of at most `max` bytes; `None` for a link, a
 /// pipe or anything else.
-pub(crate) fn read_guarded(path: &Path, max: u64) -> Option<String> {
+#[must_use]
+pub fn read_guarded(path: &Path, max: u64) -> Option<String> {
     let file = fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
@@ -53,6 +54,33 @@ fn background(folder: &Path, id: &str) -> Option<String> {
     })
 }
 
+/// The image published beside theme `id`, opened so that what is read is what
+/// was looked at (`findThemeBackground`, then `openMediaFile`): a regular file
+/// in the themes folder, not a link, and not one over the limit.
+#[must_use]
+pub fn background_image(folder: &Path, id: &str) -> Option<(PathBuf, fs::File)> {
+    if !rules::is_id(id) {
+        return None;
+    }
+    // The themes folder may be a link; the file in it may not.
+    let folder = fs::canonicalize(folder).ok()?;
+    BACKGROUNDS.iter().find_map(|extension| {
+        let path = folder.join(format!("{id}.{extension}"));
+        let before = fs::symlink_metadata(&path).ok()?;
+        if !before.is_file() || before.len() > MAX_BACKGROUND_BYTES {
+            return None;
+        }
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(&path)
+            .ok()?;
+        let info = file.metadata().ok()?;
+        let same = info.dev() == before.dev() && info.ino() == before.ino();
+        (info.is_file() && same).then_some((path, file))
+    })
+}
+
 fn base36(mut number: u128) -> String {
     let mut digits = Vec::new();
     loop {
@@ -67,7 +95,8 @@ fn base36(mut number: u128) -> String {
 
 /// `readPublishedThemes`: `{id, ...file, background?}` for each file that fits,
 /// by name, as many as the limits allow.
-pub(crate) fn published(folder: &Path) -> Vec<Value> {
+#[must_use]
+pub fn published(folder: &Path) -> Vec<Value> {
     let Ok(entries) = fs::read_dir(folder) else {
         return Vec::new();
     };
