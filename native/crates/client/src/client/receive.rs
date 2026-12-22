@@ -200,11 +200,6 @@ impl Worker {
                 cwd,
                 preview: value.as_ref().and_then(vcs::preview),
             }),
-            Origin::Config => {
-                let catalog = Arc::new(Catalog::read(&value?));
-                self.publish(|view| view.catalog = catalog);
-                None
-            }
             Origin::Branches { cwd } => {
                 let branches = Arc::new((cwd, catalog::branches(&value?)));
                 self.publish(|view| view.branches = branches);
@@ -240,7 +235,7 @@ impl Worker {
             }),
             Origin::Other | Origin::Switch { .. } => self.fail(reason),
             // The counts of the status stay.
-            Origin::Config | Origin::Branches { .. } | Origin::Diff { .. } => {}
+            Origin::Branches { .. } | Origin::Diff { .. } => {}
         }
     }
 }

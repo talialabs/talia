@@ -72,8 +72,6 @@ pub(crate) struct Ended {
     pub address: Address,
     /// None for one that failed or was stopped.
     pub finished: Option<Finished>,
-    /// The window opened for this download alone, to be closed.
-    pub window: Option<(Arc<Running>, String)>,
 }
 
 struct Begun {
@@ -81,7 +79,6 @@ struct Begun {
     tab: Weak<Tab>,
     /// The tab's own context, which stopping the download has to name.
     context: Option<String>,
-    window: Option<String>,
     url: String,
     address: Address,
     name: String,
@@ -275,16 +272,9 @@ impl Downloads {
     }
 
     /// `Browser.downloadWillBegin`, for the tab that asked: whose it is is
-    /// decided now, while its frame is there. `window` is the one opened for
-    /// this file alone. A download of no tab, or one more than a tab may
-    /// have, is stopped.
-    pub(crate) fn begin(
-        &self,
-        browser: &Arc<Running>,
-        event: &Value,
-        tab: Option<&Arc<Tab>>,
-        window: Option<String>,
-    ) {
+    /// decided now, while its frame is there. A download of no tab, or one
+    /// more than a tab may have, is stopped.
+    pub(crate) fn begin(&self, browser: &Arc<Running>, event: &Value, tab: Option<&Arc<Tab>>) {
         let Some(guid) = guid(&event["guid"]) else {
             return;
         };
@@ -294,7 +284,6 @@ impl Downloads {
             browser: Arc::downgrade(browser),
             tab: tab.map_or_else(Weak::new, Arc::downgrade),
             context: tab.and_then(|tab| tab.own_context()),
-            window,
             url: text::cut(&text::without_data_payload(url), 2048).to_owned(),
             address: address(url),
             name: text::cut(text("suggestedFilename"), 255).to_owned(),
@@ -325,11 +314,10 @@ impl Downloads {
             return None;
         }
         let begun = self.begun_map().remove(guid)?;
-        let Some(browser) = begun.browser.upgrade() else {
+        if begun.browser.strong_count() == 0 {
             self.discard_incoming(guid);
             return None;
-        };
-        let window = begun.window.map(|window| (browser, window));
+        }
         let finished = if state == "completed" {
             Some(Finished {
                 url: begun.url,
@@ -345,7 +333,6 @@ impl Downloads {
             tab: begun.tab,
             address: begun.address,
             finished,
-            window,
         })
     }
 

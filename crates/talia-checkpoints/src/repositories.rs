@@ -472,7 +472,10 @@ impl Checkpoints {
                 let Some(_writer) = writer.await else {
                     return;
                 };
-                if let Err(error) = limited.discard_after(scope, last).await {
+                // The folder of a thread need not be a repository, or can be gone.
+                if let Err(error) = limited.discard_after(scope, last).await
+                    && !matches!(self.git.is_inside_work_tree(folder(scope)).await, Ok(false))
+                {
                     tracing::warn!(scope = %scope.id, %error, "stale snapshots of a repository stay");
                 }
             }

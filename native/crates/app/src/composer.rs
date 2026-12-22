@@ -59,6 +59,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .fill(look.raised)
         .box_shadow(look.raised_shadow)
         .children(crate::failed::strip(look, main))
+        .children(crate::sign_in_view::notice(look, main))
         .children(limits::notice(look, main, app.now))
         .children(queue(look, main))
         .children(attachments::view(look, main))
