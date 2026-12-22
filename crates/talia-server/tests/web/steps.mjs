@@ -90,8 +90,8 @@ const LOOKS = {
 
 export const looks = Object.keys(LOOKS);
 
-async function waitUntil(done, what) {
-  const until = Date.now() + 10_000;
+async function waitUntil(done, what, limit = 10_000) {
+  const until = Date.now() + limit;
   while (!(await done())) {
     if (Date.now() > until) throw new Error(`not in time: ${what}`);
     await delay(100);
@@ -207,7 +207,8 @@ async function restart(walk) {
 async function title({ page, sandbox, shoot }) {
   const log = join(sandbox.dir, "real-claude.log");
   const given = () => readFileSync(log, "utf8").split("\n").find((line) => line.startsWith('{"title":'));
-  await waitUntil(given, "the agent gave a title");
+  // A run of the CLI of its own, beside the turn; the server gives it three minutes.
+  await waitUntil(given, "the agent gave a title", 120_000);
   const { title } = JSON.parse(given());
   await page.getByText(title, { exact: true }).first().waitFor();
   await shoot("title");
