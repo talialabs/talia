@@ -316,7 +316,7 @@ try {
       writeFileSync(file, JSON.stringify({ ...before, environmentName: name }));
       const other = await startServer({ command, upstream, sandbox: its, port: await freePort() });
       others.push(other);
-      return other;
+      return { ...other, sandbox: its };
     },
     restart: async () => {
       await server.stop();

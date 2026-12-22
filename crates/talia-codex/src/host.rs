@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use talia_codex_client::{Command, Connection, Env, Error};
-use talia_kernel::RateLimitReports;
+use talia_kernel::{ImportedWork, RateLimitReports};
 use talia_provider::{Continuations, McpSessions};
 
 /// Starts an app-server.
@@ -25,5 +25,16 @@ pub struct Host {
     pub continuations: Arc<Continuations>,
     /// Who is told what the account has left.
     pub rate_limits: Option<Arc<dyn RateLimitReports>>,
+    /// What another server on this machine goes on with.
+    pub imported: Option<Arc<dyn ImportedWork>>,
     pub spawn: Spawn,
+}
+
+impl Host {
+    /// Whether another server goes on with this conversation, so that only a
+    /// copy of it may go on here.
+    pub(crate) fn is_shared(&self, native: &str) -> bool {
+        let imported = self.imported.as_ref();
+        imported.is_some_and(|imported| imported.has_native_session(native))
+    }
 }

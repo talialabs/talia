@@ -9,6 +9,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 use futures_util::stream::BoxStream;
+use serde_json::Value;
 use talia_app::ClientSession;
 pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
 use talia_contracts::{
@@ -127,6 +128,22 @@ pub trait SettingsReader: Send + Sync {
     fn changes(&self) -> BoxStream<'static, ()> {
         Box::pin(futures_util::stream::pending())
     }
+}
+
+/// Changes the environment's settings as a client's `server.updateSettings`
+/// does, and answers with them as they are then. Always `wants`.
+/// `talia-settings`.
+#[async_trait]
+pub trait SettingsWriter: Send + Sync {
+    async fn update(&self, patch: Value) -> Result<Arc<ServerSettings>, Cause>;
+}
+
+/// `machine` of `t3_environment_read`: how loaded this computer is. Always
+/// `wants`. `talia-host`.
+#[async_trait]
+pub trait HostMachine: Send + Sync {
+    /// `None` where it cannot be read.
+    async fn machine(&self) -> Option<Value>;
 }
 
 /// Where a sign-in with a code keeps what it was given:
@@ -2015,6 +2032,9 @@ pub struct AgentLaunch {
     /// The caller's tool switches, which the new thread starts with.
     pub tool_overrides: Option<serde_json::Value>,
     pub link: LinkedLaunch,
+    /// The schema of the result the first message asks for. A client's launch
+    /// cannot name one.
+    pub output_schema: Option<serde_json::Value>,
 }
 
 /// What a launch for a linked environment stores with the thread. The values

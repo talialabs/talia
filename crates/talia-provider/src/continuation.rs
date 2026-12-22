@@ -20,6 +20,10 @@ pub struct ContinuationRequest {
     /// The text of the message, if the agent gave one.
     pub detail: Option<String>,
     pub notification: Option<Box<OrchestrationV2Notification>>,
+    /// Whether the request still stands (`dispatchIfCurrent`): not once the
+    /// work it is about was stopped or lost. No run is made for one that does
+    /// not.
+    pub current: Arc<dyn Fn() -> bool + Send + Sync>,
     /// Nobody will take what is held (`clearIfCurrent`,
     /// `onRunEndedWithoutStarting`). Does nothing for a request that is over.
     pub retire: Arc<dyn Fn() + Send + Sync>,
