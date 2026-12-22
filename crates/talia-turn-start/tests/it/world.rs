@@ -222,6 +222,7 @@ impl World {
             settings: Want::ready(Arc::new(Switch(
                 self.scenario.background_compaction.unwrap_or(true),
             ))),
+            launches: Want::absent(),
             handoffs: Want::ready(Arc::new(talia_cmd_fork::Handoffs {
                 adapters: Want::absent(),
             })),

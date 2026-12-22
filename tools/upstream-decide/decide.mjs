@@ -15,6 +15,8 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   OrchestrationV2Command,
   OrchestrationV2DomainEvent,
+  OrchestratorMcpCapabilitiesInput,
+  OrchestratorMcpCapabilitiesResult,
   OrchestratorMcpDelegateTaskInput,
   OrchestratorMcpDelegateTaskResult,
   OrchestratorMcpTaskCancelInput,
@@ -156,6 +158,7 @@ const DEFAULT_CAPABILITIES = {
 
 /** The agents' tools a case can call: the schemas of input and result, and the method of `OrchestratorMcpService`. */
 const TOOLS = {
+  orchestrator_capabilities: [OrchestratorMcpCapabilitiesInput, OrchestratorMcpCapabilitiesResult, (service, scope, input) => service.capabilities(scope, input)],
   delegate_task: [OrchestratorMcpDelegateTaskInput, OrchestratorMcpDelegateTaskResult, (service, scope, input) => service.delegateTask(scope, input)],
   task_status: [OrchestratorMcpTaskStatusInput, OrchestratorMcpDelegateTaskResult, (service, scope, input) => service.taskStatus(scope, input.taskId)],
   task_cancel: [OrchestratorMcpTaskCancelInput, OrchestratorMcpTaskCancelResult, (service, scope, input) => service.cancelTask(scope, input)],

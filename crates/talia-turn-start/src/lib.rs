@@ -9,6 +9,7 @@
 //! - `fork`: the first turn of a forked thread, and what a side chat is told of
 //!   its parent.
 //! - `dropped`: stopped turns that the agent did not keep.
+//! - `admission`: a delegated task waits until its model can take it.
 //! - `checks`: what is refused before that.
 //! - `compacted`: the move onto a copy compacted in the background.
 //! - `worktree`: brings back a folder that is gone.
@@ -27,6 +28,7 @@
     reason = "the error type is the provider interface's"
 )]
 
+mod admission;
 mod checks;
 mod compacted;
 mod context;
@@ -50,8 +52,9 @@ use std::sync::Arc;
 
 use talia_app::{Feature, Need, Registry, Want};
 use talia_kernel::{
-    ContextHandoffs, Env, EventSink, FolderLeases, OrchestrationRegistry, PolicyResolver, Reads,
-    RunExecutor, Sessions, SettingsReader, SignInGate, TurnStarter, WorktreeRestore,
+    ContextHandoffs, DelegateLaunches, Env, EventSink, FolderLeases, OrchestrationRegistry,
+    PolicyResolver, Reads, RunExecutor, Sessions, SettingsReader, SignInGate, TurnStarter,
+    WorktreeRestore,
 };
 use talia_provider::BackgroundCompactions;
 
@@ -78,6 +81,8 @@ pub struct Services {
     /// Without it no run starts on a copy compacted in the background.
     pub compactions: Want<BackgroundCompactions>,
     pub settings: Want<dyn SettingsReader>,
+    /// Without it delegated tasks start all at once.
+    pub launches: Want<dyn DelegateLaunches>,
 }
 
 /// Provides [`TurnStarter`] and handles the two effects that start turns.
@@ -102,6 +107,7 @@ impl Feature for TurnStartFeature {
             sign_ins: app.wants::<dyn SignInGate>(),
             compactions: app.wants::<BackgroundCompactions>(),
             settings: app.wants::<dyn SettingsReader>(),
+            launches: app.wants::<dyn DelegateLaunches>(),
         };
         let starter = Arc::new(Starter::new(services.clone()));
         app.provides::<dyn TurnStarter>(starter.clone());
