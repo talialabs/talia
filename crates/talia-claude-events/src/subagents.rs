@@ -2,6 +2,7 @@
 //! its own that shows its prompt, its work and its result.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -10,8 +11,9 @@ use talia_contracts::{
     OrchestrationV2AppThreadForkedFromNode, OrchestrationV2AppThreadLineage,
     OrchestrationV2AppThreadLineageRelationshipToParent, OrchestrationV2ConversationMessageRole,
     OrchestrationV2CreationSource, OrchestrationV2ExecutionNodeKind, OrchestrationV2SubagentOrigin,
-    OrchestrationV2SubagentStatus, OrchestrationV2TurnItemSubagentOrigin,
-    OrchestrationV2UserMessageInputIntent, ProviderOptionSelection, ProviderOptionSelectionValue,
+    OrchestrationV2SubagentStatus, OrchestrationV2SubagentWorkflow,
+    OrchestrationV2TurnItemSubagentOrigin, OrchestrationV2UserMessageInputIntent,
+    OrchestrationV2WorkflowRunHandles, ProviderOptionSelection, ProviderOptionSelectionValue,
     ProviderOptionSelections, lit,
 };
 use talia_model::*;
@@ -25,6 +27,7 @@ use crate::present::first_text;
 use crate::session::{ClaudeEvents, Process};
 use crate::tools::ToolCall;
 use crate::turn::{Frame, TurnState};
+use crate::workflow::{self, Coordinator, Workflows};
 
 const PENDING_LAUNCHES: usize = 64;
 const PENDING_FRAMES: usize = 256;
@@ -35,6 +38,8 @@ struct Child {
     task: Subagent,
     root_node: NodeId,
     child_thread: ThreadId,
+    /// The thread as it was made, which those of a workflow's agents hang under.
+    thread: Option<Arc<Thread>>,
     child_root: NodeId,
     item: TurnItemId,
     item_ordinal: u64,
@@ -83,6 +88,7 @@ pub(crate) struct Subagents {
     pub nested: HashSet<String>,
     /// Their notifications, which come before their last lines.
     pub held_forks: IndexMap<String, Frame>,
+    pub workflows: Workflows,
 }
 
 impl Subagents {
@@ -99,6 +105,58 @@ impl Subagents {
 
     pub fn knows(&self, task: &str) -> bool {
         self.by_task.contains_key(task)
+    }
+
+    /// A workflow that runs, and its own thread.
+    pub fn running_workflow(
+        &self,
+        task: &str,
+    ) -> Option<(&OrchestrationV2SubagentWorkflow, &Arc<Thread>)> {
+        let child = self.by_task.get(task).filter(|child| child.runs())?;
+        let workflow = child.task.workflow.as_ref()?.as_ref()?;
+        Some((workflow, child.thread.as_ref()?))
+    }
+
+    pub fn is_workflow(&self, task: &str) -> bool {
+        self.by_task
+            .get(task)
+            .is_some_and(|child| matches!(child.task.workflow, Some(Some(_))))
+    }
+
+    /// The thread a subagent is shown in.
+    pub fn thread_shown_in(&self, task: &str) -> Option<&ThreadId> {
+        Some(&self.by_task.get(task)?.task.thread_id)
+    }
+
+    /// The workflows of a run that go on.
+    pub fn workflows_of(&self, run: &RunId) -> Vec<String> {
+        self.by_task
+            .iter()
+            .filter(|(_, child)| {
+                child.runs()
+                    && matches!(child.task.workflow, Some(Some(_)))
+                    && child.task.run_id.as_ref() == Some(run)
+            })
+            .map(|(task, _)| task.clone())
+            .collect()
+    }
+
+    /// What a workflow reported between turns: the subagent as it now is, and
+    /// the root of its thread.
+    pub fn set_workflow(
+        &mut self,
+        task: &str,
+        workflow: &OrchestrationV2SubagentWorkflow,
+        progress: Option<String>,
+        now: Timestamp,
+    ) -> Option<(Subagent, NodeId)> {
+        let child = self.by_task.get_mut(task)?;
+        child.task.workflow = Some(Some(workflow.clone()));
+        if let Some(progress) = progress {
+            child.task.progress = Some(Some(progress));
+        }
+        child.task.updated_at = now;
+        Some((child.task.clone(), child.child_root.clone()))
     }
 
     pub fn task_of_tool_use(&self, tool_use_id: &str) -> Option<&str> {
@@ -242,6 +300,10 @@ pub(crate) struct Change<'a> {
     pub reopen: bool,
     pub native_run: Option<String>,
     pub only_if_running_in: Option<Option<RunId>>,
+    /// The line that reports on a workflow.
+    pub workflow_frame: Option<&'a Value>,
+    pub workflow_name: Option<String>,
+    pub run_handles: Option<OrchestrationV2WorkflowRunHandles>,
 }
 
 impl<'a> Change<'a> {
@@ -260,6 +322,9 @@ impl<'a> Change<'a> {
             reopen: false,
             native_run: None,
             only_if_running_in: None,
+            workflow_frame: None,
+            workflow_name: None,
+            run_handles: None,
         }
     }
 }
@@ -288,7 +353,7 @@ fn thread_title(parent: &str, title: Option<&str>, prompt: &str, ordinal: usize)
 }
 
 /// `makeSubagentChildThread`.
-fn child_thread(
+pub(crate) fn child_thread(
     parent: &Thread,
     id: ThreadId,
     node: NodeId,
@@ -347,13 +412,15 @@ fn child_thread(
 }
 
 /// A message in a subagent's thread.
-struct Said<'a> {
-    native_item: &'a str,
-    /// The thread that wrote the prompt; `None` for the subagent's own words.
-    sender: Option<ThreadId>,
-    workflow_script: Option<bool>,
-    text: &'a str,
-    ordinal: u64,
+pub(crate) struct Said<'a> {
+    pub native_item: &'a str,
+    /// What the subagent was asked, not its own words.
+    pub prompt: bool,
+    /// The thread that wrote the prompt, where one did.
+    pub sender: Option<ThreadId>,
+    pub workflow_script: Option<bool>,
+    pub text: &'a str,
+    pub ordinal: u64,
 }
 
 impl ClaudeEvents {
@@ -467,6 +534,7 @@ impl ClaudeEvents {
             task,
             root_node,
             child_thread,
+            thread: None,
             child_root: node(&format!("{native}:thread-root")),
             item: item_id(&item),
             item_ordinal: turn.ordinal(&item),
@@ -483,7 +551,7 @@ impl ClaudeEvents {
     }
 
     /// `updateClaudeSubagentNode`, without what it reads from Claude's
-    /// transcript files and without workflows.
+    /// transcript files.
     pub(crate) fn update_subagent(&mut self, turn: &mut TurnState, change: Change<'_>) {
         let now = self.now;
         let running = change.status == Status::Running;
@@ -553,6 +621,25 @@ impl ClaudeEvents {
             child.run_tool_use = Some(tool_use.to_owned());
         }
         child.effort = child.effort.take().or(change.effort);
+        // A Stop is evidence only about the lifecycle it was asked in.
+        let cancelled = change.status == Status::Cancelled;
+        let workflows = &self.subagents.workflows;
+        let merged = workflow::merge(workflow::Report {
+            previous: child.task.workflow.as_ref().and_then(Option::as_ref),
+            name: change.workflow_name.as_deref(),
+            handles: change.run_handles,
+            failed_before_stop: (!reopens)
+                .then(|| workflows.failed_before_stop(change.task, cancelled))
+                .flatten(),
+            message: change.workflow_frame,
+        });
+        let workflow = merged.map(|it| self.with_member_threads(it, &child.child_thread));
+        if reopens {
+            self.subagents.workflows.forget_stop(change.task);
+        }
+        if let Some(workflow) = &workflow {
+            child.task.workflow = Some(Some(workflow.clone()));
+        }
         let task = &mut child.task;
         task.status = status;
         if let Some(prompt) = change.prompt {
@@ -602,12 +689,19 @@ impl ClaudeEvents {
         if !child.has_thread {
             child.has_thread = true;
             let parent = &turn.input().app_thread;
-            let title = thread_title(
-                parent.title.as_str(),
-                child.task.title.as_deref(),
-                &child.task.prompt,
-                turn.subagent_tasks.len(),
-            );
+            let title = match child.task.workflow.as_ref().and_then(Option::as_ref) {
+                Some(workflow) => {
+                    let name = workflow.name.as_ref().and_then(Option::as_deref);
+                    let title = name.or(child.task.title.as_deref()).unwrap_or("Untitled");
+                    format!("Workflow · {title}")
+                }
+                None => thread_title(
+                    parent.title.as_str(),
+                    child.task.title.as_deref(),
+                    &child.task.prompt,
+                    turn.subagent_tasks.len(),
+                ),
+            };
             let selection = child.task.model_selection.clone().flatten();
             let thread = child_thread(
                 parent,
@@ -617,6 +711,7 @@ impl ClaudeEvents {
                 selection.unwrap_or_else(|| turn.input().model_selection.clone()),
                 now,
             );
+            child.thread = thread.clone().map(Arc::new);
             if let Some(thread) = thread {
                 self.emit(AdapterEvent::AppThreadCreated {
                     thread: Box::new(thread),
@@ -647,12 +742,21 @@ impl ClaudeEvents {
             let ordinal = if is_new { 100 } else { child.ordinal() };
             let prompt = Said {
                 native_item: &prompt_item,
+                prompt: true,
                 sender: Some(turn.input().thread_id.clone()),
-                workflow_script: is_new.then_some(false),
+                workflow_script: is_new.then_some(child.task.workflow.is_some()),
                 text: &child.task.prompt,
                 ordinal,
             };
             self.say(&child.child_thread, &child.child_root, prompt);
+        }
+        if let (Some(workflow), Some(thread)) = (&workflow, &child.thread) {
+            let coordinator = Coordinator {
+                task: &child.task,
+                thread,
+                root: &child.child_root,
+            };
+            self.project_members(&coordinator, workflow);
         }
         self.emit_subagent_item(turn, &child);
 
@@ -669,6 +773,7 @@ impl ClaudeEvents {
             child.result_ordinal = Some(ordinal);
             let said = Said {
                 native_item: &child.result_item,
+                prompt: false,
                 sender: None,
                 workflow_script: None,
                 text: &result,
@@ -778,10 +883,10 @@ impl ClaudeEvents {
     }
 
     /// `emitSubagentConversationMessage`.
-    fn say(&mut self, thread: &ThreadId, root: &NodeId, said: Said<'_>) {
+    pub(crate) fn say(&mut self, thread: &ThreadId, root: &NodeId, said: Said<'_>) {
         let message_id = derive::message_from_provider_item(&driver(), said.native_item);
         let common = self.in_child(thread, root, said.native_item, said.ordinal);
-        let is_prompt = said.sender.is_some();
+        let is_prompt = said.prompt;
         let sender = said.sender.map(Some);
         let workflow_script = said.workflow_script.map(Some);
         let text = said.text.to_owned();
@@ -901,6 +1006,7 @@ impl ClaudeEvents {
         );
         let said = Said {
             native_item: uuid,
+            prompt: false,
             sender: None,
             workflow_script: None,
             text: &text,
@@ -970,6 +1076,7 @@ impl ClaudeEvents {
             let change = Change {
                 only_if_running_in: self.subagents.run_of(task),
                 result: raw.and_then(|raw| self.notification_result(task, raw)),
+                workflow_frame: raw,
                 ..Change::new(task, raw.map_or(status, crate::handle::task_outcome))
             };
             self.update_subagent(&mut turn, change);

@@ -35,6 +35,7 @@ mod tools;
 mod turn;
 mod usage;
 mod wakes;
+mod workflow;
 
 pub use api::{
     Action, Config, ListedTask, Lookup, Models, NoLookup, NoModels, OpenedProcess, PermissionMode,

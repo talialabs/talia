@@ -549,4 +549,6 @@ recordings! {
     wake_retired_before_it_opened
     wake_taken_in
     wake_that_is_over
+    workflow
+    workflow_stopped
 }

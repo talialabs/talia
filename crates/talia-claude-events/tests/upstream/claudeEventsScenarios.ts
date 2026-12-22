@@ -252,6 +252,35 @@ const agentInBackground = (task: string, tool: string) => [
 const origin = (more: Record<string, unknown> = {}) => ({ origin: { kind: "task-notification", ...more } });
 const nothing = () => result({ num_turns: 0, result: "", ...origin() });
 
+// A workflow Claude runs in its own session.
+const workflowStarted = (task: string, tool: string) => [
+  uses(`msg_${tool}`, tool, "Workflow", { script: "export const meta = { name: 'review' }" }),
+  system("task_started", { task_id: task, tool_use_id: tool, description: "Review the files", task_type: "local_workflow", workflow_name: "review", prompt: "export const meta = { name: 'review' }" }),
+  toolResult(tool, "Workflow launched in background.", {
+    tool_use_result: { status: "async_launched", taskType: "local_workflow", taskId: task, runId: "wf_1", transcriptDir: "/nonexistent/wf_1", scriptPath: "/nonexistent/review.js", workflowName: "review" },
+  }),
+];
+const member = (index: number, state: string, more: Record<string, unknown> = {}) => ({
+  type: "workflow_agent",
+  index,
+  label: `reader ${index}`,
+  state,
+  phaseIndex: 0,
+  phaseTitle: "Read",
+  queuedAt: 1_700_000_000_000,
+  ...more,
+});
+const snapshot = (task: string, tool: string, members: ReadonlyArray<unknown>, more: Record<string, unknown> = {}) =>
+  system("task_progress", {
+    task_id: task,
+    tool_use_id: tool,
+    description: "Read",
+    usage: { total_tokens: 500, tool_uses: 1, duration_ms: 20 },
+    workflow_progress: [{ type: "workflow_phase", index: 0, title: "Read" }, ...members],
+    ...more,
+  });
+const running = { startedAt: 1_700_000_001_000, agentId: "agent-one", model: "claude-haiku-4-5", promptPreview: "Read a.ts" };
+
 export const scenarios = (tape: (name: string) => Scenario): ReadonlyArray<Scenario> => [
   ...TAPES.map(tape),
   {
@@ -1263,6 +1292,46 @@ export const scenarios = (tape: (name: string) => Scenario): ReadonlyArray<Scena
       says("msg_4", "It is built."),
       result(origin()),
       { wake: true },
+    ],
+  },
+  {
+    name: "workflow",
+    steps: [
+      ...begin("Review it"),
+      ...workflowStarted("w1", "toolu_w"),
+      roster({ task_id: "w1", task_type: "local_workflow", description: "Review the files" }),
+      snapshot("w1", "toolu_w", [member(0, "start"), member(1, "queued")]),
+      wait(10),
+      says("msg_2", "It reviews.", { user_message_uuids: ["$prompt:0"] }),
+      result(),
+      wait(100),
+      snapshot("w1", "toolu_w", [member(0, "start", running), member(1, "start", { ...running, agentId: "agent-two" })]),
+      wait(100),
+      // Progress without a snapshot says nothing of a workflow.
+      system("task_progress", { task_id: "w1", tool_use_id: "toolu_w", description: "still reading" }),
+      snapshot("w1", "toolu_w", [member(0, "done", { ...running, lastProgressAt: 1_700_000_005_000, resultPreview: "a.ts is fine", tokens: 90, toolCalls: 2, durationMs: 4000 }), member(1, "error", { ...running, agentId: "agent-two", lastProgressAt: 1_700_000_006_000 })]),
+      wait(100),
+      // A second attempt, and a report that is older than what is known.
+      snapshot("w1", "toolu_w", [member(0, "start", running), member(1, "start", { ...running, agentId: "agent-two", attempt: 2 })]),
+      wait(100),
+      system("task_notification", { task_id: "w1", tool_use_id: "toolu_w", status: "completed", output_file: "", summary: "Both read.", usage: { total_tokens: 900, tool_uses: 3, duration_ms: 40 } }),
+      { wake: true },
+      init(),
+      says("msg_3", "The review is done."),
+      result(origin()),
+    ],
+  },
+  {
+    name: "workflow_stopped",
+    steps: [
+      ...begin("Review it"),
+      ...workflowStarted("w1", "toolu_w"),
+      // No agent id, so that upstream looks for no transcript, which would take
+      // it past this step.
+      snapshot("w1", "toolu_w", [member(0, "start", { ...running, agentId: undefined }), member(1, "queued")]),
+      wait(10),
+      { interrupt: true },
+      wait(10),
     ],
   },
 ];

@@ -8,7 +8,8 @@ use std::sync::{Arc, OnceLock};
 use serde_json::Value;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_kernel::{
-    Cause, DriverFactory, DriverList, Env, ImportedWork, RateLimitReports, SettingsReader,
+    Cause, Dispatcher, DriverFactory, DriverList, Env, ImportedWork, RateLimitReports, Reads,
+    Sessions, SettingsReader,
 };
 use talia_model::ProviderInstanceId;
 use talia_prims::SystemRandom;
@@ -17,6 +18,7 @@ use talia_provider::{Continuations, McpSessions, ProviderAdapter};
 use crate::adapter::{ClaudeFactory, DRIVER};
 use crate::host::Host;
 use crate::settings::Places;
+use crate::stop_workflow::StopWorkflow;
 use crate::workflow_files;
 
 /// Adds Claude to the [`DriverList`].
@@ -42,6 +44,14 @@ impl Feature for ClaudeFeature {
         let home = std::env::home_dir().unwrap_or_default();
         app.unary("orchestration.getWorkflowScript", move |request| {
             workflow_files::script(home.clone(), request)
+        });
+        let stop = StopWorkflow {
+            reads: app.needs::<dyn Reads>(),
+            dispatcher: app.needs::<dyn Dispatcher>(),
+            sessions: app.wants::<dyn Sessions>(),
+        };
+        app.unary("orchestration.stopWorkflow", move |request| {
+            stop.clone().answer(request)
         });
     }
 }
