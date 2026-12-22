@@ -47,6 +47,8 @@ pub mod right_panel;
 mod row_menu;
 pub mod rows;
 pub mod scenes;
+pub mod scheduled_scenes;
+mod scheduled_view;
 pub mod settings_page;
 pub mod settings_scenes;
 mod setup_card;

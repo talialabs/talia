@@ -14,6 +14,7 @@ pub mod machines;
 mod message;
 pub mod places;
 pub mod right;
+pub mod scheduled;
 pub mod settings;
 pub mod sign_in;
 pub mod terminal;
@@ -146,6 +147,7 @@ pub struct Main {
     pub machines: machines::State,
     pub places: places::State,
     pub right: right::State,
+    scheduled: scheduled::State,
     pub settings: settings::State,
     sign_in: sign_in::State,
     pub terminal: terminal::State,
@@ -358,7 +360,8 @@ impl App {
         let second = { main.works_since().or_else(|| main.setup_since()) }
             .map(|_| self.now - self.now % 1_000 + 1_000);
         let git = main.git_changes_at(self.now);
-        { ages.into_iter().chain(second).chain(git) }
+        let tasks = main.scheduled_changes_at(self.now);
+        { ages.into_iter().chain(second).chain(git).chain(tasks) }
             .chain(main.advance_at)
             .min()
     }
@@ -463,6 +466,7 @@ impl Main {
             machines: machines::State::default(),
             places: places::State::default(),
             right: right::State::default(),
+            scheduled: scheduled::State::default(),
             settings: settings::State::default(),
             sign_in: sign_in::State::default(),
             terminal: terminal::State::default(),
