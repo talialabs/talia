@@ -155,6 +155,15 @@ fn with_limits(mut snapshot: Value, limits: Option<&Limits>) -> Value {
     encoded(snapshot)
 }
 
+/// An instance with where its limits come from.
+pub struct Usage {
+    pub snapshot: Value,
+    /// [`Published::readings`]
+    pub readings: Vec<(Limits, bool)>,
+    /// `isAwaitingFirstCheck`
+    pub awaiting_first_check: bool,
+}
+
 pub struct Providers {
     host: Host,
     settings: Settings,
@@ -396,6 +405,22 @@ impl Providers {
             }
         };
         slots.iter().map(shown).collect()
+    }
+
+    /// The same list with where its limits come from.
+    pub fn usage(&self) -> Vec<Usage> {
+        let of = |slot: &Arc<Slot>| {
+            // Held over both, so that the readings are of the limits shown.
+            let usage = lock(&slot.usage);
+            let awaits = matches!(slot.answers, Answers::Status(_))
+                && slot.checks.load(Ordering::Acquire) == 0;
+            Usage {
+                snapshot: slot.shown(),
+                readings: usage.readings(slot.instance.driver()),
+                awaiting_first_check: awaits,
+            }
+        };
+        self.slots().iter().map(of).collect()
     }
 
     /// Tells the revision of the list each time it changes.
