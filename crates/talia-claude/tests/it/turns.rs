@@ -219,6 +219,7 @@ fn events_of(outcome: &Value) -> String {
                 }
             }
             text += &format!("step {at} files {}\n", step["files"]);
+            text += &format!("step {at} copied {}\n", step["copied"]);
         }
         text += &format!("step {at} error {}\n", step["error"]);
     }
@@ -314,7 +315,10 @@ async fn play(case: &Value) -> Result<(), String> {
             "events": summaries(events), "cards": cards, "usage": usage, "budgets": budgets,
             "offer": offer,
         });
-        if step.get("rollback").is_some() && result.is_ok() {
+        if step.get("fork").is_some() && result.is_ok() {
+            done["copied"] = json!(session.messages_written());
+        }
+        if (step.get("rollback").is_some() || step.get("fork").is_some()) && result.is_ok() {
             done["thread"] = json!(session.thread);
             let files = case["files"].as_object().into_iter().flatten();
             let files = files.filter_map(|(name, _)| {
@@ -353,6 +357,10 @@ fn sent_lines(run: &Value) -> impl Iterator<Item = &Value> {
 
 /// The innermost reason, as the oracle takes it.
 fn reason(error: &dyn std::error::Error) -> String {
+    if error.to_string() == "Claude Agent SDK query failed." {
+        // Upstream keeps no words of the reason.
+        return "the SDK failed".to_owned();
+    }
     match error.source() {
         Some(source) => reason(source),
         // Upstream has no words for it, and nothing shows them.
@@ -375,6 +383,9 @@ async fn act(session: &mut Session, step: &Value) -> Result<(), AdapterError> {
     }
     if let Some(rollback) = step.get("rollback") {
         return session.roll_back(rollback).await;
+    }
+    if let Some(fork) = step.get("fork") {
+        return session.fork(fork).await;
     }
     let thread = session.thread.clone();
     if let Some(selection) = step.get("select") {

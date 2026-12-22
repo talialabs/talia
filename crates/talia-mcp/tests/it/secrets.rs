@@ -725,6 +725,8 @@ async fn a_card_waits_ten_minutes_unless_told_otherwise() {
     let arguments = ask("long");
     let item = server.item(&arguments);
     let done = AtomicBool::new(false);
+    let clock = &server.world.clock;
+    let before = clock.sleepers();
     let call = async {
         let answer = server.call(arguments).await;
         done.store(true, Ordering::SeqCst);
@@ -732,7 +734,11 @@ async fn a_card_waits_ten_minutes_unless_told_otherwise() {
     };
     let time = async {
         server.open_card(&item).await;
-        let clock = &server.world.clock;
+        // The card can show before the call has set its timer and its first
+        // wait for the answer.
+        while clock.sleepers() < before + 2 {
+            server.status(&item).await;
+        }
         clock
             .advance(Duration::from_millis(10 * 60 * 1_000 - 1))
             .await;
@@ -763,7 +769,9 @@ async fn expired_secrets_go_when_the_server_starts_and_every_hour() {
             if !file.exists() {
                 return;
             }
-            tokio::task::yield_now().await;
+            // The sweep works on a blocking thread, which a yield does not
+            // wait for.
+            tokio::task::spawn_blocking(|| ()).await.unwrap();
         }
         panic!("{} stays", file.display());
     };

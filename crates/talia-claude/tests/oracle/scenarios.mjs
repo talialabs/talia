@@ -449,6 +449,24 @@ const third = "00000000-0000-4000-8000-0000000c0002";
 // Not in the form of an id, so that the fixture shows which one was taken.
 const copied = "the copy";
 const from = (sessionId, messageUuid) => ({ forkedFrom: { sessionId, messageUuid } });
+/** Two turns as Claude writes them down. */
+const talk = [
+  ["user", "00000000-0000-4000-8000-000000000001", "Hello"],
+  ["assistant", said(10), [{ type: "text", text: "Hi." }]],
+  ["user", "00000000-0000-4000-8000-000000000002", "Again"],
+  ["assistant", said(11), [{ type: "text", text: "Hi again." }]],
+].map(([type, uuid, content], at, all) => ({
+  ...entry(uuid, at === 0 ? null : all[at - 1][1]),
+  type,
+  timestamp: "2026-01-02T03:04:05.000Z",
+  message: { role: type, content },
+}));
+const forks = (name, fork) => ({
+  ...base,
+  name,
+  steps: [hello, again(), { fork }, { turn: { text: "Otherwise", nativeThreadHasTurns: false } }],
+  play: [twice[0], [answer(14, "Fine.")]],
+});
 const lines = (entries) => entries.map((it) => `${JSON.stringify(it)}\n`).join("");
 const silent = [init, result(12, "")];
 const thrice = [[answer(10, "Hi."), silent, answer(11, "Hi again.")]];
@@ -1172,6 +1190,40 @@ export const scenarios = [
   ]),
   dialog("resume dialog turned off", resumeDialog, [], { idleCompaction: "off" }),
   dialog("another dialog", { ...resumeDialog, dialog_kind: "other" }, []),
+  forks("fork of the first turn", { of: 1, transcript: talk }),
+  forks("fork of the last turn", { of: 2, transcript: talk }),
+  forks("fork without a turn", { transcript: talk, budget: { bytesUsed: 5, pagesUsed: 1 } }),
+  forks("fork of a turn without a cursor", { of: 1, unnamed: [1], transcript: talk }),
+  forks("fork of a last turn without a cursor", { of: 2, unnamed: [2], transcript: talk }),
+  forks("fork of a session whose head was moved", {
+    of: 2, unnamed: [2], head: said(10), transcript: talk,
+  }),
+  forks("fork of a compaction", {
+    of: 2,
+    unnamed: [2],
+    transcript: talk,
+    message: { role: "user", text: "/compact", attachments: [] },
+  }),
+  forks("fork of a turn that is not there", { of: 9, transcript: talk }),
+  forks("fork of a turn that the transcript lacks", { of: 2, transcript: talk.slice(0, 2) }),
+  forks("fork without a transcript", { of: 1 }),
+  {
+    ...base,
+    name: "fork during a turn",
+    steps: [
+      hello,
+      {
+        turn: {
+          text: "Again",
+          during: [
+            { after: "provider_turn.updated running", fork: { of: 1, transcript: talk } },
+            { interrupt: {} },
+          ],
+        },
+      },
+    ],
+    play: [[answer(10, "Hi."), [interrupted, init]]],
+  },
   {
     ...base,
     name: "back to a turn",

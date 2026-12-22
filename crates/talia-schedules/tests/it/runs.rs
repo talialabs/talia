@@ -1,10 +1,14 @@
 //! Runs as upstream's service makes them: what it asks of the launch and of the
 //! thread, and the rows afterwards (`runs.json`).
 
+use std::time::Duration;
+
 use serde_json::{Value, json};
 use talia_contracts_rpc::{ScheduledTaskSetEnabledInput, ScheduledTaskUpsertInput};
 use talia_kernel::{EventSink as _, Write};
-use talia_model::{EventBody, EventDraft, EventId, Run, ThreadRecords};
+use talia_model::{
+    EventBody, EventDraft, EventId, Run, ThreadId, ThreadRecords, Timestamp, TurnItem,
+};
 
 use crate::support::{Bench, difference, millis, payload, settled, thread};
 
@@ -43,12 +47,38 @@ async fn finish(bench: &Bench, record: &Value) {
         let stored = records.runs.iter_mut().find(|stored| stored.id == run.id);
         *stored.expect("a run that was sent") = run.clone();
     }
-    let id = format!("finish:{}:{}", run.id.as_str(), bench.sink.events().len());
-    let draft = EventDraft::new(
-        run.thread_id.clone(),
-        run.requested_at,
-        EventBody::RunUpdated(Box::new(run)),
-    );
+    let (thread_id, at) = (run.thread_id.clone(), run.requested_at);
+    write(bench, thread_id, at, EventBody::RunUpdated(Box::new(run))).await;
+}
+
+/// The agent has read a steered prompt.
+async fn read(bench: &Bench, record: &Value) {
+    let item: TurnItem = serde_json::from_value(record.clone()).expect("a recorded item");
+    let TurnItem::UserMessage(prompt) = &item else {
+        panic!("not a prompt: {record}");
+    };
+    {
+        let mut threads = bench.reads.threads.lock().expect("the threads");
+        let records = threads.get_mut(&prompt.thread_id).expect("a seeded thread");
+        let stored = records.turn_items.iter_mut().find(
+            |stored| matches!(stored, TurnItem::UserMessage(stored) if stored.id == prompt.id),
+        );
+        *stored.expect("an item that was sent") = item.clone();
+    }
+    let thread_id = prompt.thread_id.clone();
+    let at = prompt.updated_at;
+    write(
+        bench,
+        thread_id,
+        at,
+        EventBody::TurnItemUpdated(Box::new(item)),
+    )
+    .await;
+}
+
+async fn write(bench: &Bench, thread_id: ThreadId, at: Timestamp, body: EventBody) {
+    let id = format!("test:{}", bench.sink.events().len());
+    let draft = EventDraft::new(thread_id, at, body);
     let write = Write {
         events: vec![draft.with_id(EventId::new(id).expect("an id"))],
         ..Write::default()
@@ -93,6 +123,11 @@ async fn step(bench: &Bench, step: &Value) -> Value {
             finish(bench, &step["written"]).await;
             Value::Null
         }
+        "read" => {
+            read(bench, &step["written"]).await;
+            Value::Null
+        }
+        "advance" => Value::Null,
         other => panic!("no such step: {other}"),
     }
 }
@@ -124,6 +159,20 @@ async fn runs_as_upstream() {
             let answer = step(&bench, recorded).await;
             assert_eq!(difference(&answer, &recorded["answer"]), None, "{at}");
 
+            // A wait that began after the clock moved needs it to move again.
+            if recorded["op"] == "advance" {
+                for _ in 0..200 {
+                    if difference(&bench.rows().await.into(), &recorded["rows"]).is_none() {
+                        break;
+                    }
+                    bench.clock.advance(Duration::from_secs(31)).await;
+                    let changed =
+                        tokio::time::timeout(Duration::from_millis(20), changes.changed());
+                    if let Ok(changed) = changed.await {
+                        changed.expect("the tasks");
+                    }
+                }
+            }
             let rows = settled(&bench, &mut changes, &recorded["rows"]).await;
             assert_eq!(rows, Ok(()), "{at}");
 
