@@ -225,3 +225,25 @@ pub(crate) async fn is_task_folder(store: &Store, path: &str) -> talia_store::Re
         .await?;
     Ok(found.is_some_and(|Found(found)| found))
 }
+
+/// The worktree of every thread, deleted ones too.
+pub(crate) async fn worktrees_ever(store: &Store) -> talia_store::Result<Vec<String>> {
+    struct Bound(String);
+    impl FromRow for Bound {
+        fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+            row.get(0).map(Self)
+        }
+    }
+    let bound: Vec<Bound> = store
+        .read(|conn| {
+            conn.all(
+                "SELECT DISTINCT json_extract(payload_json, '$.worktreePath')
+                 FROM orchestration_v2_projection_threads
+                 WHERE CASE WHEN json_valid(payload_json)
+                   THEN json_extract(payload_json, '$.worktreePath') END IS NOT NULL",
+                [],
+            )
+        })
+        .await?;
+    Ok(bound.into_iter().map(|Bound(path)| path).collect())
+}

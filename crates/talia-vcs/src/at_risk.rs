@@ -36,6 +36,23 @@ fn program_in(folder: &Path) -> Option<Program> {
     })
 }
 
+/// Why nothing may go from the folder by itself: a program works in it, or that
+/// cannot be known on this system. `folder` is its real path.
+pub(crate) async fn occupied(folder: &Path) -> Option<String> {
+    let folder = folder.to_owned();
+    let looked = tokio::task::spawn_blocking(move || {
+        let can_tell = std::fs::read_link("/proc/self/cwd").is_ok();
+        can_tell.then(|| program_in(&folder))
+    });
+    match looked.await {
+        Ok(Some(None)) => None,
+        Ok(Some(Some(Program { name, pid }))) => {
+            Some(format!("`{name}` (process {pid}) runs in it"))
+        }
+        Ok(None) | Err(_) => Some("cannot tell whether a program runs in it".to_owned()),
+    }
+}
+
 async fn look(folder: &Path) -> Option<Program> {
     let folder = folder.to_owned();
     let found = tokio::task::spawn_blocking(move || program_in(&folder));

@@ -10,7 +10,7 @@ use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     BranchPullRequests, Cause, Dispatcher, Env, ImportedWork, ManagedCeiling, Reads,
     ScriptTerminals, SettingsReader, SettleScripts, ThreadWorktrees, VcsStatusRefresh,
-    WorkspaceHolds, WorktreeLaunches, WorktreeRestore,
+    WorkspaceHolds, WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
 };
 use talia_store::Store;
 
@@ -168,6 +168,7 @@ impl Feature for VcsFeature {
         app.provides::<dyn WorkspaceHolds>(Arc::new(services.clone()));
         app.provides::<dyn WorktreeLaunches>(Arc::new(services.clone()));
         app.provides::<dyn WorktreeRestore>(Arc::new(services.clone()));
+        app.provides::<dyn WorktreeCleanup>(Arc::new(services.clone()));
         app.provides::<dyn GitActionHost>(Arc::new(services.clone()));
         app.provides::<dyn SettleScripts>(Arc::new(services.clone()));
         let worktrees = Worktrees::new(services.clone(), app.wants::<dyn Dispatcher>());

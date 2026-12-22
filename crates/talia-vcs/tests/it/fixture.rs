@@ -17,7 +17,10 @@ use talia_app::{
 };
 use talia_contracts::ServerSettings;
 use talia_kernel::testing::CountingUuids;
-use talia_kernel::{Env, ImportedWork, SettingsReader, WorktreeRestore};
+use talia_kernel::{
+    BranchHead, BranchPullRequest, BranchPullRequests, Env, ImportedWork, SettingsReader,
+    WorktreeCleanup, WorktreeRestore,
+};
 use talia_model::ThreadId;
 use talia_prims::clock::Sleep;
 use talia_prims::{Clock, SystemClock};
@@ -56,7 +59,7 @@ impl SettingsReader for Settings {
 }
 
 /// As if the worktree `shared` had been imported from another server, whose home
-/// is `other`.
+/// is `other`, and every one called so among this server's own.
 struct Shared(PathBuf);
 
 impl ImportedWork for Shared {
@@ -69,7 +72,7 @@ impl ImportedWork for Shared {
     }
 
     fn has_folder(&self, folder: &Path) -> bool {
-        self.0 == folder
+        self.0 == folder || folder.ends_with("worktrees/repo/shared")
     }
 
     fn home(&self) -> Option<PathBuf> {
@@ -77,11 +80,27 @@ impl ImportedWork for Shared {
     }
 }
 
+/// Branches below `merged/` have a pull request that was merged as it is.
+struct PullRequests;
+
+#[async_trait]
+impl BranchPullRequests for PullRequests {
+    async fn branch_pull_request(&self, head: BranchHead<'_>, _: bool) -> BranchPullRequest {
+        BranchPullRequest {
+            pr: None,
+            shipped: head.branch.starts_with("merged/"),
+        }
+    }
+
+    fn forget(&self, _: &str) {}
+}
+
 struct Around {
     store: Store,
     options: ServerOptions,
     settings: Arc<ServerSettings>,
     restores: OnceLock<Want<dyn WorktreeRestore>>,
+    cleanups: OnceLock<Want<dyn WorktreeCleanup>>,
 }
 
 impl Feature for Around {
@@ -99,7 +118,9 @@ impl Feature for Around {
         app.provides::<dyn SettingsReader>(Arc::new(Settings(Arc::clone(&self.settings))));
         let shared = Shared(self.options.cwd.join("shared"));
         app.provides::<dyn ImportedWork>(Arc::new(shared));
+        app.provides::<dyn BranchPullRequests>(Arc::new(PullRequests));
         let _ = self.restores.set(app.wants());
+        let _ = self.cleanups.set(app.wants());
     }
 }
 
@@ -112,6 +133,7 @@ pub struct Server {
     pub base: String,
     pub store: Store,
     pub restores: Arc<dyn WorktreeRestore>,
+    pub cleanup: Arc<dyn WorktreeCleanup>,
     pub app: Arc<App>,
     environment: HashMap<OsString, OsString>,
 }
@@ -160,9 +182,11 @@ impl Server {
             },
             settings: Arc::new(serde_json::from_value(settings)?),
             restores: OnceLock::new(),
+            cleanups: OnceLock::new(),
         };
         let app = assemble(&[&around, &VcsFeature::new(environment.clone())])?;
         let restores = around.restores.get().and_then(|it| it.get().cloned());
+        let cleanup = around.cleanups.get().and_then(|it| it.get().cloned());
         let text = |path: PathBuf| path.to_string_lossy().into_owned();
         Ok(Self {
             _directory: directory,
@@ -170,6 +194,7 @@ impl Server {
             base: text(base),
             store,
             restores: restores.context("nothing restores worktrees")?,
+            cleanup: cleanup.context("nothing cleans worktrees up")?,
             app: Arc::new(app),
             environment,
         })

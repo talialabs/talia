@@ -1,0 +1,277 @@
+//! Removing a worktree that nobody asked to remove (`cleanWorktrees` of
+//! `storageCleanup.ts` from where a worktree is due). All that can keep it is
+//! checked here, twice: once before the slow walk through its files, and once
+//! right before it goes.
+//!
+//! Stricter than upstream: only what lies in the server's own folder for
+//! worktrees is ever removed, whatever folder the settings name, and nothing
+//! that the server uses which the data was imported from, that has submodules,
+//! or in which any program runs.
+
+use std::path::{Path, PathBuf};
+
+use async_trait::async_trait;
+use talia_git::{RemoteStatusOptions, RemoveWorktree, WorktreeState, resolve_path};
+use talia_kernel::{
+    Cause, ShippedRule, UnneededWorktree, UnusedFolder, WorktreeCleanup, WorktreePlace,
+    WorktreeRemoval,
+};
+
+use crate::at_risk::occupied;
+use crate::broadcaster::real_folder;
+use crate::feature::{Services, Shared};
+use crate::measure::measure;
+use crate::places::threads_in;
+use crate::records;
+
+const OUTSIDE: &str = "outside this server's own folder for worktrees";
+const CHANGED: &str = "repository or branch changed";
+
+/// Why a removal ends before anything is removed.
+enum Stop {
+    Kept(String),
+    Failed(String),
+    NotShipped(Option<String>),
+}
+
+fn kept(reason: &str) -> Stop {
+    Stop::Kept(reason.to_owned())
+}
+
+fn failed(error: impl std::fmt::Display) -> Stop {
+    let error = error.to_string();
+    Stop::Failed(error.lines().next().unwrap_or_default().to_owned())
+}
+
+impl Services {
+    /// The folders for worktrees that are really inside the server's home.
+    pub(crate) async fn own_worktree_roots(&self) -> Vec<PathBuf> {
+        let home = match self.worktrees.parent() {
+            Some(home) => tokio::fs::canonicalize(home).await.ok(),
+            None => None,
+        };
+        let root = tokio::fs::canonicalize(&self.worktrees).await.ok();
+        let inside = root.filter(|root| home.is_some_and(|home| root.starts_with(home)));
+        inside.into_iter().collect()
+    }
+
+    async fn place_of(&self, worktree: &str) -> WorktreePlace {
+        let off_limits = |reason: &str| WorktreePlace::OffLimits(reason.to_owned());
+        let path = Path::new(worktree);
+        if !path.is_absolute() {
+            return off_limits(OUTSIDE);
+        }
+        let path = resolve_path(path, "");
+        match tokio::fs::symlink_metadata(&path).await {
+            Ok(found) if found.is_symlink() => return off_limits("worktree is a symbolic link"),
+            Ok(found) if found.is_dir() => {}
+            Ok(_) => return off_limits("not a linked worktree"),
+            Err(error) => {
+                use std::io::ErrorKind::{NotADirectory, NotFound};
+                return match error.kind() {
+                    NotFound | NotADirectory => WorktreePlace::Missing,
+                    _ => off_limits("worktree could not be fully inspected"),
+                };
+            }
+        }
+        let Ok(real) = tokio::fs::canonicalize(&path).await else {
+            return off_limits("worktree could not be fully inspected");
+        };
+        let roots = self.own_worktree_roots().await;
+        let is_below = |root: &PathBuf| real != *root && real.starts_with(root);
+        if !roots.iter().any(is_below) {
+            return off_limits(OUTSIDE);
+        }
+        let shared = self
+            .imported
+            .as_ref()
+            .is_some_and(|imported| imported.has_folder(&path) || imported.has_folder(&real));
+        if shared {
+            return off_limits("also used by the server that this data was imported from");
+        }
+        WorktreePlace::Ours(real)
+    }
+
+    /// Projects, threads and tasks that have the folder or one inside it.
+    async fn users_of(&self, real: &Path, request: &UnneededWorktree) -> Result<(), Stop> {
+        let projects = records::projects(&self.store).await.map_err(failed)?;
+        for project in projects.values() {
+            for folder in std::iter::once(&project.workspace_root).chain(&project.tracked_folders) {
+                let named = Path::new(folder);
+                if named.starts_with(&request.path)
+                    || named.starts_with(real)
+                    || Path::new(&real_folder(folder).await).starts_with(real)
+                {
+                    return Err(kept("contains a project checkout"));
+                }
+            }
+        }
+        let threads = threads_in(&self.store, &request.path)
+            .await
+            .map_err(failed)?;
+        let is_expected = |id: &String| request.threads.iter().any(|it| it.as_str() == id);
+        if !threads.iter().all(is_expected) {
+            return Err(kept("a thread uses it"));
+        }
+        for path in [Path::new(&request.path), real] {
+            let path = path.to_string_lossy();
+            let is_task = records::is_task_folder(&self.store, &path).await;
+            if is_task.map_err(failed)? {
+                return Err(kept("belongs to a task in several repositories"));
+            }
+        }
+        Ok(())
+    }
+
+    /// The commit checked out in the worktree, if nothing in it keeps it.
+    async fn clean_head(&self, real: &Path, request: &UnneededWorktree) -> Result<String, Stop> {
+        let git = &self.workflow.git;
+        let state = git
+            .inspect_worktree(real, &request.branch, request.keep_ignored_files)
+            .await
+            .map_err(failed)?;
+        match state {
+            WorktreeState::Keep(reason) => Err(Stop::Kept(reason)),
+            WorktreeState::Clean { head } => Ok(head),
+        }
+    }
+
+    /// Which of the rules says that the commits are elsewhere.
+    async fn shipped_by(
+        &self,
+        real: &Path,
+        request: &UnneededWorktree,
+        head: &str,
+        rule: ShippedRule,
+    ) -> Result<String, Stop> {
+        let git = &self.workflow.git;
+        let base = git.shipped_ref(Path::new(&request.project_root)).await;
+        let base = base.map_err(failed)?;
+        let Some(base) = base else {
+            let reason = "default branch is unavailable".to_owned();
+            return Err(Stop::NotShipped(Some(reason)));
+        };
+        // Only what was fetched counts: with less of it known, more is kept.
+        let integrated = git.is_contained(real, head, &base.name).await;
+        let integrated = integrated.map_err(failed)?;
+        if rule.unchanged && integrated {
+            let of = if base.is_remote { "default" } else { "project" };
+            return Ok(format!("no commits beyond the {of} branch"));
+        }
+        if rule.merged && !base.is_remote {
+            let reason = "no remote is configured for merged-worktree cleanup".to_owned();
+            return Err(Stop::NotShipped((!rule.unchanged).then_some(reason)));
+        }
+        if rule.merged {
+            let options = RemoteStatusOptions {
+                refresh_upstream: false,
+                ..RemoteStatusOptions::default()
+            };
+            let details = git.status_details_remote(real, options).await;
+            let details = details.map_err(failed)?;
+            let same = details.branch.as_deref() == Some(request.branch.as_str());
+            let cwd = real.to_string_lossy();
+            let found = self.workflow.merged_pull_request(&cwd, &details).await;
+            if same && !details.is_default_branch && found.is_some_and(|exact| exact || integrated)
+            {
+                return Ok("pull request was merged".to_owned());
+            }
+        }
+        Err(Stop::NotShipped(None))
+    }
+
+    async fn remove_unneeded(&self, request: &UnneededWorktree) -> Result<WorktreeRemoval, Stop> {
+        let _one = self.restores.hold(Path::new(&request.path)).await;
+        let real = match self.place_of(&request.path).await {
+            WorktreePlace::Missing => return Ok(WorktreeRemoval::Missing),
+            WorktreePlace::OffLimits(reason) => return Err(Stop::Kept(reason)),
+            WorktreePlace::Ours(real) => real,
+        };
+        self.users_of(&real, request).await?;
+        let head = self.clean_head(&real, request).await?;
+        let shipped = match request.only_if {
+            Some(rule) => Some(self.shipped_by(&real, request, &head, rule).await?),
+            None => None,
+        };
+        if let Some(reason) = occupied(&real).await {
+            return Err(Stop::Kept(reason));
+        }
+        let measured = measure(&real).await;
+        if let Some(reason) = measured.keep {
+            return Err(kept(reason));
+        }
+
+        // That took its time. From here on everything is looked at again.
+        if let Some(reason) = (request.kept_since)().await {
+            return Err(Stop::Kept(reason));
+        }
+        if self.place_of(&request.path).await != WorktreePlace::Ours(real.clone()) {
+            return Err(kept("worktree moved since check"));
+        }
+        self.users_of(&real, request).await?;
+        let now = self.clean_head(&real, request).await;
+        let now = now.map_err(|stop| match stop {
+            Stop::Kept(reason) if reason == CHANGED => Stop::Kept(format!("{CHANGED} since check")),
+            other => other,
+        })?;
+        if now != head {
+            return Err(kept("commit changed since check"));
+        }
+        if let Some(reason) = occupied(&real).await {
+            return Err(Stop::Kept(reason));
+        }
+        // Without force git's own checks come once more.
+        let removal = RemoveWorktree {
+            cwd: request.project_root.clone().into(),
+            path: real,
+            force: false,
+            allow_untracked: false,
+        };
+        let removed = self.workflow.git.remove_worktree(&removal).await;
+        removed.map_err(failed)?;
+        tracing::info!(worktree = request.path, "removed a worktree nobody needs");
+        Ok(WorktreeRemoval::Removed {
+            bytes: Some(measured.bytes),
+            shipped,
+        })
+    }
+}
+
+#[async_trait]
+impl WorktreeCleanup for Shared {
+    async fn place(&self, worktree: &str) -> WorktreePlace {
+        self.get().place_of(worktree).await
+    }
+
+    async fn remove(&self, mut worktree: UnneededWorktree) -> WorktreeRemoval {
+        // Compared with what threads and projects name.
+        let path = resolve_path(Path::new(&worktree.path), "");
+        worktree.path = path.to_string_lossy().into_owned();
+        let services = self.clone();
+        // Dropped halfway, it would leave pieces.
+        let removal = tokio::spawn(async move {
+            let services = services.get();
+            let outcome = services.remove_unneeded(&worktree).await;
+            if matches!(outcome, Ok(WorktreeRemoval::Removed { .. })) {
+                let broadcaster = services.broadcaster.clone();
+                tokio::spawn(async move {
+                    if let Err(error) = broadcaster.refresh_local_status(&worktree.path).await {
+                        tracing::warn!(%error, "could not read the status of a removed worktree");
+                    }
+                });
+            }
+            outcome
+        });
+        match removal.await {
+            Ok(Ok(outcome)) => outcome,
+            Ok(Err(Stop::Kept(reason))) => WorktreeRemoval::Kept(reason),
+            Ok(Err(Stop::NotShipped(reason))) => WorktreeRemoval::NotShipped(reason),
+            Ok(Err(Stop::Failed(reason))) => WorktreeRemoval::Failed(reason),
+            Err(error) => WorktreeRemoval::Failed(error.to_string()),
+        }
+    }
+
+    async fn unused(&self) -> Result<Vec<UnusedFolder>, Cause> {
+        self.get().unused_folders().await
+    }
+}
