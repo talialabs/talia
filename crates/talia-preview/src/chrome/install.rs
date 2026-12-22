@@ -318,10 +318,11 @@ impl Job {
             .await
             .map_err(|_| NO_SAVE.to_owned())?;
         self.sweep().await;
+        // Before the directory, so that no moment has it without.
+        let left = Staging(staging.clone());
         tokio::fs::create_dir(&staging)
             .await
             .map_err(|_| NO_SAVE.to_owned())?;
-        let left = Staging(staging.clone());
         let installed = self.stage(&staging).await;
         let _ = tokio::fs::remove_dir_all(&staging).await;
         drop(left);

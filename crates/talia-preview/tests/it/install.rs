@@ -347,7 +347,12 @@ fn a_server_that_stops_leaves_nothing_of_its_download() -> anyhow::Result<()> {
     let (installer, _served) = installer(home.path(), &archive, archive.clone(), 0);
     runtime.block_on(async {
         assert!(installer.executable(Duration::ZERO).await.is_err());
-        while !left(home.path()).is_ok_and(|names| !names.is_empty()) {
+        // Until the archive is being written.
+        while !left(home.path()).is_ok_and(|names| {
+            names
+                .iter()
+                .any(|name| root(home.path()).join(name).join("download.zip").exists())
+        }) {
             tokio::task::yield_now().await;
         }
     });
