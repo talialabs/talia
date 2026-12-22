@@ -18,10 +18,12 @@ A setting can name a secret in a password manager (`{provider, reference}`) inst
 
 ## What is missing
 
-- Nothing hydrates the environment for sign-ins, installs and the MCP list of the host: a variable that names a secret is empty there.
+- Nothing hydrates the environment for sign-ins, installs, the provider updater and the MCP list of the host: a variable that names a secret is empty there.
 - Usage limit sources with a `managementKey` are not built in talia, so nothing reads one.
 - Source control tokens other than GitHub's are not read in talia.
 
 ## Proof
 
 `tests/upstream/record.sh` runs upstream's resolver and 1Password driver on `scenarios.json`, with `tests/upstream/op` as the `op` on `PATH`, and records what was answered and how `op` was run; also which references and accounts upstream takes and what it reads from `T3CODE_FEATURE_FLAGS`. `cargo test` compares. No real password manager is ever run.
+
+`talia-server/tests/it/first_turn/secrets.rs` runs the whole server with the same stand-in: the scripted `claude` reads the variable in its own process, and the value is in neither the log, the settings file nor the database.
