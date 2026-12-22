@@ -20,6 +20,7 @@ use talia_kernel::{
     BaselineInput, Cause, CheckpointScopes, Env, KeyedLocks, RootScopeInput, cause,
 };
 use talia_model::*;
+use tokio::sync::OwnedMutexGuard;
 use tokio_util::sync::CancellationToken;
 
 use crate::records::{Place, checkpoint, ref_of, root_scope};
@@ -119,6 +120,11 @@ impl Checkpoints {
 
     pub(crate) fn git(&self) -> &GitDriver {
         &self.git
+    }
+
+    /// Held while git writes: threads can share a folder.
+    pub(crate) async fn writer(&self, scope: &CheckpointScope) -> OwnedMutexGuard<()> {
+        self.folders.locks.lock(scope.cwd.to_string()).await
     }
 
     /// A handle whose git commands stop when `cancel` fires.
@@ -236,7 +242,7 @@ impl Checkpoints {
             return Ok(());
         }
         let cwd = folder(scope);
-        let _writer = self.folders.locks.lock(scope.cwd.to_string()).await;
+        let _writer = self.writer(scope).await;
         if self.git.detect_repository(cwd).await?.is_none() {
             return Ok(());
         }
@@ -297,7 +303,7 @@ impl Checkpoints {
         force_missing: bool,
     ) -> Result<Checkpoint, CheckpointError> {
         let scope = place.scope;
-        let _writer = self.folders.locks.lock(scope.cwd.to_string()).await;
+        let _writer = self.writer(scope).await;
         let probe = if force_missing {
             Probe::Not(Status::Missing)
         } else {
@@ -327,7 +333,7 @@ impl Checkpoints {
         let RunCapture { place, .. } = input;
         let scope = place.scope;
         let record = |status, files| Ok(checkpoint(place, status, files));
-        let _writer = self.folders.locks.lock(scope.cwd.to_string()).await;
+        let _writer = self.writer(scope).await;
         if input.force_missing {
             return record(Status::Missing, Vec::new());
         }
@@ -427,7 +433,7 @@ impl Checkpoints {
     }
 }
 
-fn folder(scope: &CheckpointScope) -> &Path {
+pub(crate) fn folder(scope: &CheckpointScope) -> &Path {
     Path::new(scope.cwd.as_str())
 }
 

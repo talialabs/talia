@@ -1509,7 +1509,9 @@ dependencies = [
  "serde",
  "serde_json",
  "talia-app",
+ "talia-cmd-control",
  "talia-contracts",
+ "talia-fold",
  "talia-kernel",
  "talia-model",
  "talia-prims",
@@ -1517,6 +1519,7 @@ dependencies = [
  "talia-rules",
  "thiserror",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -1991,6 +1994,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
+ "flate2",
  "futures-util",
  "rustix",
  "serde",

@@ -9,13 +9,14 @@ use talia_app::{Registry, RpcError, RpcRequest};
 use talia_contracts::{
     OrchestrationV2GetArchivedShellSnapshotInput, OrchestrationV2GetOlderSettledThreadsInput,
     OrchestrationV2GetThreadFamilyInput, OrchestrationV2GetThreadTitlesInput,
+    OrchestrationV2GetWorktreeThreadIdsInput,
 };
 use talia_store::rusqlite::{Connection, params_from_iter};
 
 use crate::feature::Services;
 use crate::read::{self, Location, Select};
 use crate::stream::snapshot_error;
-use crate::{Form, ReadError, SCHEMA_VERSION, Shell, ShellReader, values};
+use crate::{Form, ReadError, SCHEMA_VERSION, Shell, ShellReader, values, worktrees};
 
 fn form(compact_shell: Option<bool>, compact_ids: Option<bool>) -> Form {
     Form {
@@ -194,6 +195,14 @@ impl ShellReader {
         Ok(Value::Object(found))
     }
 
+    async fn worktree_thread_ids(&self, worktree: String) -> Result<Value, ReadError> {
+        let ids = self
+            .store
+            .read(move |conn| worktrees::thread_ids(conn, &worktree))
+            .await?;
+        Ok(json!({ "threadIds": ids }))
+    }
+
     async fn older_settled_threads(
         &self,
         input: OrchestrationV2GetOlderSettledThreadsInput,
@@ -233,15 +242,17 @@ enum Listing {
     Titles,
     LinkMetadata,
     OlderSettled,
+    Worktree,
 }
 
 impl Listing {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Archived,
         Self::Family,
         Self::Titles,
         Self::LinkMetadata,
         Self::OlderSettled,
+        Self::Worktree,
     ];
 
     fn method(self) -> &'static str {
@@ -251,6 +262,7 @@ impl Listing {
             Self::Titles => "orchestration.getThreadTitles",
             Self::LinkMetadata => "orchestration.getThreadLinkMetadata",
             Self::OlderSettled => "orchestration.getOlderSettledThreads",
+            Self::Worktree => "orchestration.getWorktreeThreadIds",
         }
     }
 
@@ -261,6 +273,7 @@ impl Listing {
             Self::Titles => "Failed to load thread titles",
             Self::LinkMetadata => "Failed to load thread link metadata",
             Self::OlderSettled => "Failed to load older settled threads",
+            Self::Worktree => "Failed to load the worktree's threads",
         }
     }
 
@@ -294,6 +307,12 @@ impl Listing {
                 reader.thread_link_metadata(ids).await
             }
             Self::OlderSettled => reader.older_settled_threads(decode(payload)?).await,
+            Self::Worktree => {
+                let input: OrchestrationV2GetWorktreeThreadIdsInput = decode(payload)?;
+                reader
+                    .worktree_thread_ids(input.worktree_path.to_string())
+                    .await
+            }
         };
         result.map_err(|error| {
             tracing::warn!(%error, "{}", self.failure());
