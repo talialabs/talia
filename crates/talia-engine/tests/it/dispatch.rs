@@ -629,7 +629,10 @@ async fn a_limit_above_the_managed_ceiling_is_lowered_to_it() {
     let dispatch = |id: &str, thread: &str, mode_limit| {
         let (dispatcher, command) = (server.dispatcher(), archive(id, thread));
         async move {
-            let options = DispatchOptions { mode_limit };
+            let options = DispatchOptions {
+                mode_limit,
+                ..DispatchOptions::default()
+            };
             dispatcher.dispatch(command, options).await
         }
     };
