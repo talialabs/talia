@@ -356,7 +356,16 @@ pub async fn site() -> anyhow::Result<String> {
         <input style='position:fixed;left:0;top:120px;width:200px;height:40px' \
           oninput=\"document.title='typed '+this.value\">";
     const SECOND: &str = "<!doctype html><title>second</title><p>second page</p>";
+    const OPENER: &str = "<!doctype html><title>opener</title>\
+        <button style='position:fixed;left:0;top:0;width:200px;height:100px' \
+          onclick=\"window.open('/second')\">pop</button>\
+        <button style='position:fixed;left:0;top:120px;width:200px;height:40px' \
+          onclick=\"window.open('/closer')\">pop and close</button>";
+    const CLOSER: &str = "<!doctype html><title>closer</title>\
+        <script>setTimeout(() => window.close(), 500)</script>";
     let router = Router::new()
+        .route("/opener", get(|| async { Html(OPENER) }))
+        .route("/closer", get(|| async { Html(CLOSER) }))
         .route("/", get(|| async { Html(FIRST) }))
         .route("/second", get(|| async { Html(SECOND) }));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;

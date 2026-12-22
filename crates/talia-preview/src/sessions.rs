@@ -128,6 +128,15 @@ impl Sessions {
     }
 
     pub fn open(&self, open: Open) -> Result<Snapshot, PreviewError> {
+        self.open_with(open, |_| {})
+    }
+
+    /// Opens a session, telling `made` of it before anybody else hears.
+    pub(crate) fn open_with(
+        &self,
+        open: Open,
+        made: impl FnOnce(&Snapshot),
+    ) -> Result<Snapshot, PreviewError> {
         let nav_status = match open.url.as_deref() {
             // An empty string is no address, as `input.url ?` has it.
             Some(url) if !url.is_empty() => NavStatus::Loading {
@@ -166,6 +175,7 @@ impl Sessions {
             updated_at: updated_at.clone(),
         };
         state.sessions.push(snapshot.clone());
+        made(&snapshot);
         self.publish(
             &mut state,
             &snapshot.thread_id,

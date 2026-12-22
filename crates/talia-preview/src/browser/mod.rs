@@ -11,18 +11,20 @@ pub mod viewer;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
-use serde_json::json;
+use serde_json::{Value, json};
 use talia_prims::{Clock, UuidSource};
 use tokio::sync::{OnceCell, mpsc};
 
-use self::tab::{Place, Tab};
-use crate::cdp::{BROWSER, CdpError};
+use self::tab::{Context, Place, Tab};
+use self::viewer::Output;
+use crate::cdp::{self, BROWSER, CdpError};
 use crate::chrome::launch::{Launch, LaunchError, Running, launch, sandbox_wanted};
 use crate::chrome::{self, BrowserError};
 use crate::model::{Event, EventBody, Runtime, Snapshot};
-use crate::sessions::Sessions;
+use crate::sessions::{Open, Sessions};
 
 /// Where the browser is found and where it keeps what it keeps.
 #[derive(Clone, Debug)]
@@ -60,9 +62,26 @@ enum Home {
     Scratch,
 }
 
+#[derive(Default)]
 struct Slot {
     tab: OnceCell<(Arc<Tab>, Home)>,
+    /// Set by whoever closes the page, so that it is closed once.
+    ending: AtomicBool,
 }
+
+/// A page that a page opened, waiting for the tab of its session.
+struct Adopted {
+    browser: Arc<Running>,
+    context: Option<Arc<Context>>,
+    home: Home,
+    target: String,
+}
+
+/// How many server tabs there may be before a pop-up is closed instead.
+const MOST_TABS: usize = 32;
+
+/// What a browser says of its pages; `None` when it has ended.
+type Heard = (Weak<Running>, Option<cdp::Event>);
 
 pub struct ServerBrowser {
     config: Config,
@@ -72,6 +91,12 @@ pub struct ServerBrowser {
     browsers: tokio::sync::Mutex<HashMap<Home, Held>>,
     tabs: Arc<Mutex<HashMap<Key, Arc<Slot>>>>,
     events: Mutex<Option<mpsc::UnboundedReceiver<Event>>>,
+    pages: mpsc::UnboundedSender<Heard>,
+    heard: Mutex<Option<mpsc::UnboundedReceiver<Heard>>>,
+    adopted: Mutex<HashMap<Key, Adopted>>,
+    /// No browser starts once the server stops.
+    stopped: AtomicBool,
+    me: Weak<Self>,
 }
 
 impl ServerBrowser {
@@ -84,7 +109,13 @@ impl ServerBrowser {
     ) -> Arc<Self> {
         // Subscribed now, so that no tab opens before the browser listens.
         let events = sessions.subscribe();
-        Arc::new(Self {
+        let (pages, heard) = mpsc::unbounded_channel();
+        Arc::new_cyclic(|me| Self {
+            me: me.clone(),
+            pages,
+            heard: Mutex::new(Some(heard)),
+            adopted: Mutex::default(),
+            stopped: AtomicBool::new(false),
             config,
             sessions,
             clock,
@@ -118,6 +149,41 @@ impl ServerBrowser {
                 browser.follow(event).await;
             }
         });
+        let heard = self
+            .heard
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        let Some(mut heard) = heard else { return };
+        let server = Arc::clone(self);
+        tokio::spawn(async move {
+            while let Some((browser, event)) = heard.recv().await {
+                // A browser nobody holds any more was closed on purpose.
+                if let Some(browser) = browser.upgrade() {
+                    server.hear(browser, event).await;
+                }
+            }
+        });
+    }
+
+    async fn hear(self: &Arc<Self>, browser: Arc<Running>, event: Option<cdp::Event>) {
+        let Some(event) = event else {
+            self.browser_gone(&browser).await;
+            return;
+        };
+        match event.method.as_str() {
+            "Target.targetCreated" if event.params["targetInfo"]["type"] == "page" => {
+                let server = Arc::clone(self);
+                let info = event.params["targetInfo"].clone();
+                tokio::spawn(async move { server.popup(browser, info).await });
+            }
+            "Target.targetDestroyed" => {
+                if let Some(target) = event.params["targetId"].as_str() {
+                    self.page_gone(&browser, target);
+                }
+            }
+            _ => {}
+        }
     }
 
     async fn follow(self: &Arc<Self>, event: Event) {
@@ -197,27 +263,33 @@ impl ServerBrowser {
         }
     }
 
+    /// The page of a server session. It is made in a task of its own: a
+    /// caller that gives up leaves nothing half made.
     pub async fn ensure(&self, snapshot: &Snapshot) -> Result<Arc<Tab>, TabError> {
+        let me = self.me.upgrade().ok_or_else(|| failed("stopped"))?;
+        let snapshot = snapshot.clone();
+        tokio::spawn(async move { me.make(&snapshot).await })
+            .await
+            .map_err(failed)?
+    }
+
+    async fn make(&self, snapshot: &Snapshot) -> Result<Arc<Tab>, TabError> {
         let key = (snapshot.thread_id.clone(), snapshot.tab_id.clone());
-        let slot = Arc::clone(self.tabs().entry(key.clone()).or_insert_with(|| {
-            Arc::new(Slot {
-                tab: OnceCell::new(),
-            })
-        }));
+        let slot = Arc::clone(self.tabs().entry(key.clone()).or_default());
         let made = slot.tab.get_or_try_init(|| self.create(snapshot)).await;
         let tab = match made {
             Ok((tab, _)) => Arc::clone(tab),
             Err(error) => {
-                let mut tabs = self.tabs();
-                if tabs.get(&key).is_some_and(|held| Arc::ptr_eq(held, &slot)) {
-                    tabs.remove(&key);
-                }
+                self.forget(&key, &slot);
                 return Err(error);
             }
         };
-        // Closed while the page was being made.
+        // Closed while the page was being made, or its browser died meanwhile.
+        if tab.browser.connection.is_closed() {
+            self.sessions.close(&key.0, Some(&key.1));
+        }
         if self.sessions.get(&key.0, &key.1).is_none() {
-            self.drop_tab(&key).await;
+            self.end(&key, &slot).await;
             return Err(TabError::NotFound {
                 thread_id: key.0,
                 tab_id: key.1,
@@ -231,6 +303,11 @@ impl ServerBrowser {
         let _ = self
             .sessions
             .mark_headless(&snapshot.thread_id, &snapshot.tab_id);
+        let key = (snapshot.thread_id.clone(), snapshot.tab_id.clone());
+        let adopted = self.adopted().remove(&key);
+        if let Some(adopted) = adopted {
+            return self.adopt(adopted, snapshot).await;
+        }
         let profile = snapshot
             .profile_id
             .clone()
@@ -249,7 +326,7 @@ impl ServerBrowser {
         match made {
             Ok(tab) => Ok((tab, home)),
             Err(error) => {
-                self.let_go(&home).await;
+                self.let_go(&home, &browser).await;
                 Err(failed(error))
             }
         }
@@ -266,7 +343,7 @@ impl ServerBrowser {
                 .connection
                 .send(BROWSER, "Target.createBrowserContext", json!({}))
                 .await?;
-            made["browserContextId"].as_str().map(str::to_owned)
+            made["browserContextId"].as_str().map(Context::new)
         } else {
             None
         };
@@ -274,6 +351,7 @@ impl ServerBrowser {
             Place {
                 browser: Arc::clone(browser),
                 context,
+                target: None,
             },
             snapshot,
             Arc::clone(&self.sessions),
@@ -283,15 +361,25 @@ impl ServerBrowser {
         .await
     }
 
+    /// The browser of a home if it runs, counted as used by one more tab.
+    fn join(browsers: &mut HashMap<Home, Held>, home: &Home) -> Option<Arc<Running>> {
+        let held = browsers.get_mut(home)?;
+        if held.browser.connection.is_closed() {
+            return None;
+        }
+        held.tabs += 1;
+        Some(Arc::clone(&held.browser))
+    }
+
     /// The running browser of a home, started if need be, counted as used by
     /// one more tab.
     async fn hold(&self, home: &Home) -> Result<Arc<Running>, TabError> {
         let mut browsers = self.browsers.lock().await;
-        if let Some(held) = browsers.get_mut(home)
-            && !held.browser.connection.is_closed()
-        {
-            held.tabs += 1;
-            return Ok(Arc::clone(&held.browser));
+        if let Some(running) = Self::join(&mut browsers, home) {
+            return Ok(running);
+        }
+        if self.stopped.load(Ordering::SeqCst) {
+            return Err(failed("the server is stopping"));
         }
         let executable = chrome::executable(&self.config.base_dir)?;
         let user_data_dir = match home {
@@ -322,6 +410,19 @@ impl ServerBrowser {
             }
             Err(error) => return Err(failed(error)),
         };
+        // Told of every page from here on, so that none opens unseen.
+        let events = browser.connection.events(BROWSER);
+        let discovering = browser.connection.send(
+            BROWSER,
+            "Target.setDiscoverTargets",
+            json!({ "discover": true }),
+        );
+        discovering.await.map_err(failed)?;
+        tokio::spawn(forward(
+            self.pages.clone(),
+            Arc::downgrade(&browser),
+            events,
+        ));
         browsers.insert(
             home.clone(),
             Held {
@@ -332,12 +433,16 @@ impl ServerBrowser {
         Ok(browser)
     }
 
-    /// One tab fewer; the browser closes with its last.
-    async fn let_go(&self, home: &Home) {
+    /// One tab fewer in `browser`; it closes with its last.
+    async fn let_go(&self, home: &Home, browser: &Arc<Running>) {
         let mut browsers = self.browsers.lock().await;
         let Some(held) = browsers.get_mut(home) else {
             return;
         };
+        // Another browser has taken the place of a dead one.
+        if !Arc::ptr_eq(&held.browser, browser) {
+            return;
+        }
         held.tabs = held.tabs.saturating_sub(1);
         if held.tabs > 0 {
             return;
@@ -351,17 +456,186 @@ impl ServerBrowser {
         }
     }
 
-    async fn drop_tab(&self, key: &Key) {
-        let slot = self.tabs().remove(key);
-        let Some((tab, home)) = slot.and_then(|slot| slot.tab.get().cloned()) else {
+    /// Takes a slot out of the map, if it is still the one there.
+    fn forget(&self, key: &Key, slot: &Arc<Slot>) {
+        let mut tabs = self.tabs();
+        if tabs.get(key).is_some_and(|held| Arc::ptr_eq(held, slot)) {
+            tabs.remove(key);
+        }
+    }
+
+    /// Closes the page of a slot, if it has one and nobody else does. A page
+    /// that is still being made is closed by whoever makes it.
+    async fn end(&self, key: &Key, slot: &Arc<Slot>) {
+        self.forget(key, slot);
+        let Some((tab, home)) = slot.tab.get().cloned() else {
             return;
         };
+        if slot.ending.swap(true, Ordering::SeqCst) {
+            return;
+        }
         tab.close().await;
-        self.let_go(&home).await;
+        self.let_go(&home, &tab.browser).await;
+    }
+
+    async fn drop_tab(&self, key: &Key) {
+        let slot = self.tabs().get(key).cloned();
+        if let Some(slot) = slot {
+            self.end(key, &slot).await;
+        }
+    }
+
+    fn adopted(&self) -> MutexGuard<'_, HashMap<Key, Adopted>> {
+        self.adopted.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The tab of a page of `browser`.
+    fn tab_of(&self, browser: &Arc<Running>, target: &str) -> Option<(Arc<Tab>, Home)> {
+        self.tabs().values().find_map(|slot| {
+            let (tab, home) = slot.tab.get()?;
+            (tab.target == target && Arc::ptr_eq(&tab.browser, browser))
+                .then(|| (Arc::clone(tab), home.clone()))
+        })
+    }
+
+    async fn close_target(browser: &Arc<Running>, target: &str) {
+        let closing =
+            browser
+                .connection
+                .send(BROWSER, "Target.closeTarget", json!({ "targetId": target }));
+        let _ = closing.await;
+    }
+
+    /// The tab of a pop-up, which keeps its page and so its `window.opener`.
+    async fn adopt(
+        &self,
+        adopted: Adopted,
+        snapshot: &Snapshot,
+    ) -> Result<(Arc<Tab>, Home), TabError> {
+        let joined = {
+            let mut browsers = self.browsers.lock().await;
+            Self::join(&mut browsers, &adopted.home)
+        };
+        let Some(browser) = joined else {
+            return Err(failed("the popup's browser has closed"));
+        };
+        if !Arc::ptr_eq(&browser, &adopted.browser) {
+            self.let_go(&adopted.home, &browser).await;
+            return Err(failed("the popup's browser has closed"));
+        }
+        let place = Place {
+            browser: Arc::clone(&browser),
+            context: adopted.context,
+            target: Some(adopted.target.clone()),
+        };
+        let made = Tab::create(
+            place,
+            snapshot,
+            Arc::clone(&self.sessions),
+            Arc::clone(&self.clock),
+            Arc::clone(&self.uuids),
+        )
+        .await;
+        match made {
+            Ok(tab) => Ok((tab, adopted.home)),
+            Err(error) => {
+                Self::close_target(&browser, &adopted.target).await;
+                self.let_go(&adopted.home, &browser).await;
+                Err(failed(error))
+            }
+        }
+    }
+
+    /// A page of `browser` opened another: it becomes a tab of the same
+    /// thread, or is closed (`adoptPopup`).
+    async fn popup(&self, browser: Arc<Running>, info: Value) {
+        let (Some(opener), Some(target)) = (
+            info["openerId"].as_str().filter(|id| !id.is_empty()),
+            info["targetId"].as_str(),
+        ) else {
+            return;
+        };
+        let opener = self.tab_of(&browser, opener);
+        let Some((opener, home)) = opener.filter(|_| self.tabs().len() < MOST_TABS) else {
+            Self::close_target(&browser, target).await;
+            return;
+        };
+        let url = info["url"]
+            .as_str()
+            .filter(|url| url.starts_with("http://") || url.starts_with("https://"));
+        let agent = opener.control.agent_id().map(str::to_owned);
+        let asked = Open {
+            thread_id: opener.thread_id.clone(),
+            url: url.map(str::to_owned),
+            viewport: None,
+            profile_id: opener.profile_id.clone(),
+            runtime: Some(Runtime::Server),
+            color_scheme: Some(opener.color_scheme()),
+            zoom_factor: None,
+            reveal: agent.is_some().then_some(false),
+            automation_owner: agent.clone(),
+            opener_tab_id: Some(opener.tab_id.clone()),
+        };
+        let waiting = Adopted {
+            browser: Arc::clone(&browser),
+            context: opener.context(),
+            home,
+            target: target.to_owned(),
+        };
+        let opened = self.sessions.open_with(asked, |snapshot| {
+            let key = (snapshot.thread_id.clone(), snapshot.tab_id.clone());
+            self.adopted().insert(key, waiting);
+        });
+        let Ok(snapshot) = opened else {
+            Self::close_target(&browser, target).await;
+            return;
+        };
+        if let Err(error) = self.ensure(&snapshot).await {
+            tracing::debug!(%error, "a pop-up could not become a tab");
+            self.sessions
+                .close(&snapshot.thread_id, Some(&snapshot.tab_id));
+            return;
+        }
+        // Whoever holds the opener is taken to the new tab.
+        if agent.is_none() {
+            let holder = opener.control.viewer();
+            for viewer in opener.viewers() {
+                if Some(&viewer.id) == holder.as_ref() {
+                    let message = json!({ "type": "popup", "tabId": snapshot.tab_id });
+                    viewer.push(Output::Message(message));
+                }
+            }
+        }
+    }
+
+    /// A page closed, by its own script or with its context.
+    fn page_gone(&self, browser: &Arc<Running>, target: &str) {
+        if let Some((tab, _)) = self.tab_of(browser, target) {
+            self.sessions.close(&tab.thread_id, Some(&tab.tab_id));
+        }
+    }
+
+    /// `browser` died: its tabs are closed, so that none stays blank.
+    async fn browser_gone(&self, browser: &Arc<Running>) {
+        let gone: Vec<(Key, Arc<Slot>)> = self
+            .tabs()
+            .iter()
+            .filter(|(_, slot)| {
+                slot.tab
+                    .get()
+                    .is_some_and(|(tab, _)| Arc::ptr_eq(&tab.browser, browser))
+            })
+            .map(|(key, slot)| (key.clone(), Arc::clone(slot)))
+            .collect();
+        for (key, slot) in gone {
+            self.sessions.close(&key.0, Some(&key.1));
+            self.end(&key, &slot).await;
+        }
     }
 
     /// Ends every page and every browser.
     pub async fn shutdown(&self) {
+        self.stopped.store(true, Ordering::SeqCst);
         let keys: Vec<Key> = self.tabs().keys().cloned().collect();
         for key in keys {
             self.drop_tab(&key).await;
@@ -376,4 +650,16 @@ impl ServerBrowser {
     pub async fn is_idle(&self) -> bool {
         self.browsers.lock().await.is_empty()
     }
+}
+
+/// Passes on what one browser says of its pages, until it ends.
+async fn forward(
+    pages: mpsc::UnboundedSender<Heard>,
+    browser: Weak<Running>,
+    mut events: mpsc::UnboundedReceiver<cdp::Event>,
+) {
+    while let Some(event) = events.recv().await {
+        let _ = pages.send((browser.clone(), Some(event)));
+    }
+    let _ = pages.send((browser, None));
 }

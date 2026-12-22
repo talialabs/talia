@@ -108,6 +108,23 @@ fn editing_command(key: &str, modifiers: u64) -> Option<&'static str> {
     }
 }
 
+/// A viewer on its tab. Dropping it takes the viewer off, whatever became of
+/// the socket.
+pub struct Attachment {
+    pub tab: Arc<Tab>,
+    pub viewer: Arc<Viewer>,
+}
+
+impl Drop for Attachment {
+    fn drop(&mut self) {
+        let (tab, viewer) = (Arc::clone(&self.tab), Arc::clone(&self.viewer));
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            // In a task: what is running on the page may hold this up.
+            runtime.spawn(async move { viewer.detach(&tab).await });
+        }
+    }
+}
+
 impl Viewer {
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
@@ -127,10 +144,10 @@ impl Viewer {
 
     /// Attaches to a tab. The viewer gets the size, who holds control and,
     /// unless it starts paused, the picture.
-    pub(crate) async fn attach(
+    pub async fn attach(
         tab: &Arc<Tab>,
         ask: Ask,
-    ) -> Result<(Arc<Self>, mpsc::UnboundedReceiver<Output>), CdpError> {
+    ) -> Result<(Attachment, mpsc::UnboundedReceiver<Output>), CdpError> {
         let connection = &tab.browser.connection;
         let session = connection
             .send(
@@ -158,6 +175,11 @@ impl Viewer {
             casting: tokio::sync::Mutex::new(()),
             closed: CancellationToken::new(),
         });
+        // From here on, giving up takes the viewer off again.
+        let attachment = Attachment {
+            tab: Arc::clone(tab),
+            viewer: Arc::clone(&viewer),
+        };
         viewer.call(tab, "Page.enable", json!({})).await?;
         tab.add_viewer(Arc::clone(&viewer));
         // A person's tab is theirs as soon as they look; an agent's is not.
@@ -191,7 +213,7 @@ impl Viewer {
         if !ask.paused {
             viewer.cast(tab).await;
         }
-        Ok((viewer, receiver))
+        Ok((attachment, receiver))
     }
 
     fn frame(&self, tab: &Tab, params: &Value) {

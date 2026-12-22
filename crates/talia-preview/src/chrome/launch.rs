@@ -13,6 +13,7 @@ use std::io;
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -107,6 +108,8 @@ pub struct Running {
     pub product: String,
     pub user_agent: String,
     group: Option<Pid>,
+    /// The group is killed once: its id may be another's afterwards.
+    killed: AtomicBool,
     child: tokio::sync::Mutex<Child>,
 }
 
@@ -131,7 +134,9 @@ impl Running {
 
     /// Everything the browser started is in its group.
     fn kill_group(&self) {
-        if let Some(group) = self.group {
+        if let Some(group) = self.group
+            && !self.killed.swap(true, Ordering::SeqCst)
+        {
             let _ = kill_process_group(group, Signal::KILL);
         }
     }
@@ -220,6 +225,7 @@ pub async fn launch(launch: &Launch) -> Result<Running, LaunchError> {
         product: String::new(),
         user_agent: String::new(),
         group,
+        killed: AtomicBool::new(false),
         child: tokio::sync::Mutex::new(child),
     };
     match answered {

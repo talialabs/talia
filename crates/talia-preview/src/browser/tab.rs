@@ -2,6 +2,7 @@
 //! and what can be done to it.
 
 use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -83,11 +84,28 @@ struct State {
     requests: HashMap<String, (String, String)>,
 }
 
+/// A browser context of its own, disposed with the last of its pages.
+pub struct Context {
+    id: String,
+    pages: AtomicUsize,
+}
+
+impl Context {
+    #[must_use]
+    pub fn new(id: &str) -> Arc<Self> {
+        Arc::new(Self {
+            id: id.to_owned(),
+            pages: AtomicUsize::new(1),
+        })
+    }
+}
+
 /// What a tab is made of, from the browser it lives in.
 pub struct Place {
     pub browser: Arc<Running>,
-    /// A browser context of its own, disposed with the tab.
-    pub context: Option<String>,
+    pub context: Option<Arc<Context>>,
+    /// A page that is there already: a pop-up.
+    pub target: Option<String>,
 }
 
 pub struct Tab {
@@ -95,7 +113,7 @@ pub struct Tab {
     pub tab_id: String,
     pub profile_id: Option<String>,
     pub(crate) browser: Arc<Running>,
-    context: Option<String>,
+    context: Option<Arc<Context>>,
     pub(crate) target: String,
     /// The tab's own DevTools session.
     pub(crate) session: String,
@@ -183,16 +201,21 @@ impl Tab {
         uuids: Arc<dyn UuidSource>,
     ) -> Result<Arc<Self>, CdpError> {
         let connection = &place.browser.connection;
-        let mut target = json!({ "url": "about:blank", "newWindow": true });
-        if let Some(context) = &place.context {
-            target["browserContextId"] = context.as_str().into();
-        }
-        let target = connection
-            .send(BROWSER, "Target.createTarget", target)
-            .await?["targetId"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned();
+        let popup = place.target.is_some();
+        let target = if let Some(target) = place.target {
+            target
+        } else {
+            let mut target = json!({ "url": "about:blank", "newWindow": true });
+            if let Some(context) = &place.context {
+                target["browserContextId"] = context.id.as_str().into();
+            }
+            connection
+                .send(BROWSER, "Target.createTarget", target)
+                .await?["targetId"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        };
         let session = connection
             .send(
                 BROWSER,
@@ -223,9 +246,15 @@ impl Tab {
             }),
             gone: CancellationToken::new(),
         });
-        tab.set_up(snapshot).await?;
+        if let Err(error) = tab.set_up(snapshot).await {
+            tab.close().await;
+            return Err(error);
+        }
         tokio::spawn(Arc::clone(&tab).follow(events));
-        if let NavStatus::Loading { url, .. } = &snapshot.nav_status {
+        if popup {
+            // It loads on its own, and may have done so before it was heard.
+            tab.catch_up().await;
+        } else if let NavStatus::Loading { url, .. } = &snapshot.nav_status {
             let (tab, url) = (Arc::clone(&tab), url.clone());
             tokio::spawn(async move {
                 if let Err(error) = tab.navigate(&url).await {
@@ -234,6 +263,29 @@ impl Tab {
             });
         }
         Ok(tab)
+    }
+
+    async fn catch_up(self: &Arc<Self>) {
+        let ready = json!({ "expression": "document.readyState", "returnByValue": true });
+        let loaded = self
+            .call("Runtime.evaluate", ready)
+            .await
+            .is_ok_and(|answer| answer["result"]["value"] == "complete");
+        if loaded {
+            self.report_loaded().await;
+        }
+    }
+
+    pub(crate) fn color_scheme(&self) -> ColorScheme {
+        self.lock().color_scheme
+    }
+
+    /// The tab's context, for one more page in it.
+    pub(crate) fn context(&self) -> Option<Arc<Context>> {
+        self.context.as_ref().map(|context| {
+            context.pages.fetch_add(1, Ordering::SeqCst);
+            Arc::clone(context)
+        })
     }
 
     async fn set_up(&self, snapshot: &Snapshot) -> Result<(), CdpError> {
@@ -246,10 +298,16 @@ impl Tab {
             self.call(domain, json!({})).await?;
         }
         let tree = self.call("Page.getFrameTree", json!({})).await?;
-        let frame = tree["frameTree"]["frame"]["id"]
-            .as_str()
-            .unwrap_or_default();
-        self.lock().main_frame = frame.to_owned();
+        let frame = &tree["frameTree"]["frame"];
+        {
+            let mut state = self.lock();
+            state.main_frame = frame["id"].as_str().unwrap_or_default().to_owned();
+            if let Some(url) = frame["url"].as_str()
+                && url != "about:blank"
+            {
+                url.clone_into(&mut state.url);
+            }
+        }
         // Keys reach a tab that is not the frontmost one.
         self.call(
             "Emulation.setFocusEmulationEnabled",
@@ -259,7 +317,7 @@ impl Tab {
         let grant = self.browser.connection.send(
             BROWSER,
             "Browser.grantPermissions",
-            profiles::permissions(self.context.as_deref()),
+            profiles::permissions(self.context.as_ref().map(|context| context.id.as_str())),
         );
         if let Err(error) = grant.await {
             tracing::warn!(%error, "the preview's permissions were not granted");
@@ -868,11 +926,13 @@ impl Tab {
             json!({ "targetId": self.target }),
         );
         let _ = closing.await;
-        if let Some(context) = &self.context {
+        if let Some(context) = &self.context
+            && context.pages.fetch_sub(1, Ordering::SeqCst) == 1
+        {
             let disposing = connection.send(
                 BROWSER,
                 "Target.disposeBrowserContext",
-                json!({ "browserContextId": context }),
+                json!({ "browserContextId": context.id }),
             );
             let _ = disposing.await;
         }

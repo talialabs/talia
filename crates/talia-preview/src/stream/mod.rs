@@ -26,7 +26,7 @@ use tokio_util::sync::CancellationToken;
 
 use self::window::{Acked, Window};
 use crate::browser::tab::Tab;
-use crate::browser::viewer::{Ask, Output, Viewer};
+use crate::browser::viewer::{Ask, Attachment, Output, Viewer};
 use crate::browser::{ServerBrowser, TabError};
 use crate::chrome::BrowserError;
 use crate::feature::Services;
@@ -96,7 +96,7 @@ fn query(parts: &Parts) -> HashMap<String, String> {
 enum Attached {
     Gone,
     Unavailable(String),
-    Watching(Arc<Tab>, Arc<Viewer>, mpsc::UnboundedReceiver<Output>),
+    Watching(Attachment, mpsc::UnboundedReceiver<Output>),
 }
 
 async fn attach(
@@ -112,10 +112,10 @@ async fn attach(
         // The reason says what to do about it.
         Err(TabError::Browser(error)) => return Ok(Attached::Unavailable(error.to_string())),
     };
-    let (viewer, outputs) = Viewer::attach(&tab, ask)
+    let (attachment, outputs) = Viewer::attach(&tab, ask)
         .await
         .map_err(|error| error.to_string())?;
-    Ok(Attached::Watching(tab, viewer, outputs))
+    Ok(Attached::Watching(attachment, outputs))
 }
 
 pub(crate) async fn serve(services: &Services, request: Request) -> Response {
@@ -405,8 +405,8 @@ impl Watch {
                 writer.close(&*clock, UNAVAILABLE, reason).await;
                 drain(&*clock, incoming).await;
             }
-            Attached::Watching(tab, viewer, outputs) => {
-                self.watch(writer, incoming, tab, viewer, outputs).await;
+            Attached::Watching(attachment, outputs) => {
+                self.watch(writer, incoming, attachment, outputs).await;
             }
         }
     }
@@ -415,14 +415,14 @@ impl Watch {
         self,
         writer: Writer,
         mut incoming: SplitStream<WebSocket>,
-        tab: Arc<Tab>,
-        viewer: Arc<Viewer>,
+        attachment: Attachment,
         mut outputs: mpsc::UnboundedReceiver<Output>,
     ) {
+        let (tab, viewer) = (&attachment.tab, &attachment.viewer);
         let clock = Arc::clone(&self.clock);
         let mut pictures = Pictures {
-            tab: Arc::clone(&tab),
-            viewer: Arc::clone(&viewer),
+            tab: Arc::clone(tab),
+            viewer: Arc::clone(viewer),
             window: Window::default(),
             paused: self.paused,
             pending: None,
@@ -468,8 +468,6 @@ impl Watch {
             }
             End::Dropped => writer.abort(),
         }
-        // What is running on the page may hold this up.
-        tokio::spawn(async move { viewer.detach(&tab).await });
     }
 
     /// One message of the viewer. `false` when the socket cannot be written to.
