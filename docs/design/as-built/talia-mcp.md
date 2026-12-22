@@ -102,7 +102,7 @@ Refused because it is not built, in these words:
 
 A result under a schema: `t3_thread_send` and `t3_thread_launch` refuse a schema that cannot be used and send it with the message, `tools/threads/submit.rs` picks the run a result goes to and checks it (`talia-run-output`), and `talia-cmd-message` stores it (`run.output.submit`). `it::threads` compares 23 calls with upstream's answers (`wire/output-*.json`). Upstream's retry of a submission from its command receipt is left out: every call is a command of its own.
 
-`orchestrator_capabilities` does not scan the caller's folder for models only its own config adds: no snapshot here has any.
+`orchestrator_capabilities` scans the folder of the calling thread for the models that its own config adds (`talia-cmd-delegation`, `tools/folder.rs`).
 
 `t3_thread_launch` with `reviewPullRequest` only puts a link to the pull request on the new thread (`reviewTarget`, through `AgentLaunch::review_pull_request`); upstream checks nothing out for it, so the workspace and its setup script are those of any launch (`wire/launch-review*.json`).
 
