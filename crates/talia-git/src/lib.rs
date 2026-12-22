@@ -61,7 +61,8 @@ pub use status::{
 };
 pub use vcs::{Done, GIT_INDEX_LOCKED_DETAIL, GitSettings, Invoke};
 pub use worktrees::{
-    BaseCommit, InWorktree, NewWorktree, RemoteBranch, RemoveWorktree, ShippedRef, UnsavedWork,
-    Worktree, WorktreeEvent, WorktreeProgress, WorktreeSettings, WorktreeStart, WorktreeState,
-    is_home_in_worktree, is_own_worktree_name, worktrees_directory,
+    BaseCommit, CountToo, InWorktree, NewWorktree, RemoteBranch, RemoveWorktree, ShippedRef,
+    SubmoduleWork, Unasked, UnsavedWork, Worktree, WorktreeEvent, WorktreeProgress,
+    WorktreeSettings, WorktreeStart, WorktreeState, is_home_in_worktree, is_own_worktree_name,
+    worktrees_directory,
 };
