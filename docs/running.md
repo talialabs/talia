@@ -14,7 +14,10 @@ given. Do not build it again before the first try: that takes ten minutes or mor
 
 2. **There**, open tmux, so that talia outlives the connection:
 
-       tmux new -As talia
+       tmux -L talia new -As talia
+
+   `-L talia` gives it a tmux server of its own. One that an agent of T3 Code started ends
+   with that agent, and everything in it too.
 
 3. **Import, before the first start.** T3 Code can go on running, and nothing of it is changed:
 
@@ -32,7 +35,7 @@ given. Do not build it again before the first try: that takes ten minutes or mor
    can be ignored: they name what talia cannot do yet.
 
 6. **Leave it running** with Ctrl+B and then D. After the laptop was closed, do step 1 again
-   and reload the page. `tmux attach -t talia` comes back to the server.
+   and reload the page. `tmux -L talia attach` comes back to the server.
 
 Ctrl+C, a closed terminal and a signal all stop it in order, and turns that ran go on at the
 next start (the setting "Continue threads after restarts", on as in T3 Code).
@@ -66,9 +69,14 @@ More on the import:
 The copy is of one moment. What either app does afterwards the other does not see, except
 in what both work with:
 
-- Project folders and worktrees are the same ones. Two agents in one folder get in each
-  other's way as two threads of one app would. talia removes no worktree that it was given
-  by the import; do that in T3 Code.
+- Project folders and worktrees are the same ones, and neither app knows what the other's
+  agents do there. **While T3 Code works in a project, give new talia threads in it a new
+  worktree**, not the project's own folder and not a worktree that T3 Code uses.
+- "Revert files too" is refused in worktrees that came with the import and in all others below
+  `~/.t3`, also for new talia threads there: "File restore requires an isolated worktree". It
+  would put the whole worktree back to how it was, and with it remove what an agent of T3 Code
+  has changed there since. "Revert and keep changes" works, and in new worktrees of talia both do.
+- talia removes no worktree that it was given by the import; do that in T3 Code.
 - Claude's sessions: the first message in an imported thread goes on in a copy of the
   session (`--fork-session`), so both apps can continue the same thread, each its own way.
 - Turns that ran, queued messages, scheduled tasks, pull request watches and delegated
@@ -84,7 +92,7 @@ in what both work with:
   `scripts/acceptance [folder]` walks through its web app in a headless browser, on a
   temporary home and data: with a scripted agent, then on a home that `talia import`
   took from upstream's server, then with the real `claude`.
-- Data is in `~/.talia` (`--base-dir` names another folder). The server neither reads nor
+- Data is in `~/.talia` (`--base-dir` names another folder; `~/.t3` is refused). The server neither reads nor
   writes `~/.t3`; what is below it that imported threads work in, such as worktrees, is used
   where it is.
 - `talia` without `serve` also opens a browser and makes a project of the folder it is

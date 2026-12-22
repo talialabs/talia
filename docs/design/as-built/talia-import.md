@@ -39,8 +39,8 @@ goes on that the other server still does. For users: `docs/running.md`.
 through `talia_kernel::ImportedWork`:
 
 - `talia-claude` resumes a session of the list with `--fork-session` and a new id, which then is the thread's own.
-  The task list gets a name of its own, and a rewind does not undo memory files that the other conversation
-  still counts on.
+  The task list gets a name of its own, and a rewind in an imported thread undoes none of Claude's memory files:
+  the other conversation still counts on them.
 - `talia-checkpoints` names the refs of an imported thread differently, reads the old ones and never deletes
   or overwrites them. Both servers would otherwise use one name for different turns.
 - `talia-checkpoints` restores no files in a listed worktree, one that has a listed folder in it, or one below
