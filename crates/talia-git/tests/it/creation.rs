@@ -125,8 +125,9 @@ async fn a_last_look_keeps_the_folder() {
     let root = top.path().canonicalize().unwrap();
     let env = repository(&root);
     let git = driver(env);
-    let made = git.create_worktree(&request(&root, "mine"), &settings(&root), None);
-    let path = std::path::PathBuf::from(made.await.unwrap().path);
+    let (request, settings) = (request(&root, "mine"), settings(&root));
+    let made = git.create_worktree(&request, &settings, None).await;
+    let path = std::path::PathBuf::from(made.unwrap().path);
     let removal = RemoveWorktree {
         cwd: root.join("repo"),
         path: path.clone(),
