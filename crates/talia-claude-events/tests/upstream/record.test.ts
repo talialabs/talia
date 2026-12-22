@@ -148,6 +148,10 @@ const record = Effect.fn("record")(function* (
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
   const attachmentsDir = yield* fileSystem.makeTempDirectoryScoped();
   const session = scenario.session ?? "11111111-1111-4111-8111-111111111111";
+  const configDir = scenario.files
+    ? yield* fileSystem.realPath(yield* fileSystem.makeTempDirectoryScoped())
+    : CONFIG_DIR;
+  const placed = (value: unknown) => JSON.parse(JSON.stringify(value).replaceAll("<config>", configDir));
   let opened: Array<unknown> = [];
   let closed: Array<number> = [];
   const offers: Array<any> = [];
@@ -171,7 +175,7 @@ const record = Effect.fn("record")(function* (
     instanceId: ClaudeAdapter.CLAUDE_DEFAULT_INSTANCE_ID,
     settings: Schema.decodeSync(ClaudeSettings)({}),
     // Without a folder of its own the adapter looks for output in the machine's.
-    environment: { CLAUDE_CONFIG_DIR: CONFIG_DIR, CLAUDE_CODE_TMPDIR: "/nonexistent/tmp" },
+    environment: { CLAUDE_CONFIG_DIR: configDir, CLAUDE_CODE_TMPDIR: "/nonexistent/tmp" },
     attachmentsDir,
     fileSystem,
     path,
@@ -272,10 +276,17 @@ const record = Effect.fn("record")(function* (
         },
       };
     } else if ("message" in step) {
-      const message = resolvePrompts(step.message, fake.controller.offers());
+      const message = resolvePrompts(placed(step.message), fake.controller.offers());
       if (step.process === undefined) yield* fake.controller.emit(message);
       else yield* fake.controller.emitTo(step.process, message);
       done = { ...step, message };
+    } else if ("file" in step) {
+      const file = path.join(configDir, step.file);
+      yield* fileSystem.makeDirectory(path.dirname(file), { recursive: true });
+      // Replaced by another file, as a new inode, not written over.
+      if (step.replace) yield* fileSystem.writeFileString(`${file}.new`, step.text);
+      if (step.replace) yield* fileSystem.rename(`${file}.new`, file);
+      else yield* fileSystem.writeFileString(file, step.text, { flag: "a" });
     } else if ("advance" in step) {
       now += step.advance;
       yield* TestClock.adjust(step.advance);
@@ -336,7 +347,11 @@ const record = Effect.fn("record")(function* (
       else yield* fake.controller.failStream(claudeRunnerError("messages", step.exit));
     }
     const message = (step as any).message;
-    const files = message?.type === "user" || message?.subtype?.startsWith("task_") || "exit" in step;
+    const files =
+      message?.type === "user" ||
+      message?.subtype?.startsWith("task_") ||
+      "exit" in step ||
+      (scenario.files === true && "advance" in step);
     yield* files ? settleFiles : settle;
     const events = harness.events();
     steps.push({
@@ -357,6 +372,11 @@ const record = Effect.fn("record")(function* (
       events: events.slice(seen).map((event) => encodeEvent(event)),
     });
     seen = events.length;
+    // The lines as written, so that a replay puts its own folder there.
+    if (scenario.files && "message" in step) {
+      const last = steps.at(-1) as { message: unknown };
+      last.message = JSON.parse(JSON.stringify(last.message).replaceAll(configDir, "<config>"));
+    }
   }
 
   const catalog = BUNDLED_CLAUDE_MODEL_CATALOG;
@@ -368,6 +388,7 @@ const record = Effect.fn("record")(function* (
   });
   const out = {
     scenario: scenario.name,
+    ...(scenario.files ? { files: true } : {}),
     session: providerSession,
     signedOutMessage: claudeSignedOutMessage({ configDir: CONFIG_DIR, cwd: "/workspace" }),
     modelSelection,
@@ -392,6 +413,7 @@ const record = Effect.fn("record")(function* (
   const text = [head, ...all]
     .map((line) => JSON.stringify(line))
     .join("\n")
+    .replaceAll(scenario.files ? configDir : "<config>", "<config>")
     .replace(/"(plan:[^"]*:)([0-9a-f-]{36})"/g, (_, scope, id) => {
       if (!plans.includes(id)) plans.push(id);
       return `"${scope}${plans.indexOf(id)}"`;

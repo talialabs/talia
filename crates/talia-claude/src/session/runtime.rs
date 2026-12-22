@@ -243,7 +243,8 @@ impl SessionRuntime for ClaudeSession {
         let app_thread = thread.app_thread_id.as_ref().ok_or_else(unknown)?;
         let query = {
             let mut state = self.0.lock();
-            let process = state.events.request_workflow_stop(app_thread, &task);
+            let now = self.0.adapter.host.env.now();
+            let process = state.events.request_workflow_stop(app_thread, &task, now);
             process.and_then(|process| state.query_of(process))
         };
         let query = query.ok_or_else(unknown)?;
