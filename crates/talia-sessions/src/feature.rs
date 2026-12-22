@@ -59,6 +59,19 @@ impl Feature for SessionsFeature {
                 Ok::<_, HookError>(())
             }
         });
+        // Ends the processes of an instance whose settings have changed.
+        let on_settings = manager.clone();
+        let settings = app.wants::<dyn SettingsReader>();
+        app.on_start(Phase::StartWorkers, move |stop| {
+            let (manager, settings) = (on_settings.clone(), settings.clone());
+            async move {
+                if let Some(settings) = settings.get() {
+                    let changes = settings.changes();
+                    tokio::spawn(async move { manager.follow_settings(changes, stop).await });
+                }
+                Ok::<_, HookError>(())
+            }
+        });
         app.on_stop(move || {
             let manager = manager.clone();
             async move {

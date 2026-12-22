@@ -95,6 +95,7 @@ impl Feature for ConfigFeature {
         app.unary("server.getConfig", move |request: RpcRequest| {
             let config = shared.clone();
             async move {
+                config.readable(&request.session, &request.payload)?;
                 config
                     .current(&request.session, &request.payload)
                     .await

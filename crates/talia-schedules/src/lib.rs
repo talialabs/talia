@@ -86,6 +86,7 @@ impl Feature for SchedulesFeature {
             projects: app.wants(),
             outbox: app.wants(),
             worktrees: app.wants(),
+            scratch: app.wants(),
             ceiling: app.wants(),
             secrets: app.wants(),
             random: Arc::new(SystemRandom),

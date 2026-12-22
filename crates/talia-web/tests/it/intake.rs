@@ -13,13 +13,14 @@ use talia_kernel::testing::{FakeReads, FakeSink};
 use talia_kernel::{
     CommandIntake, DispatchError, DispatchOptions, Dispatched, Dispatcher, EffectRequest,
     EffectTable, Env, EventSink, KeyedLocks, PendingEffect, Reads, RejectedCommand, SettingsReader,
-    ThreadGuard,
+    ThreadGuard, WorkspaceHolds,
 };
 use talia_model::{
     Command, Event, EventBody, EventDraft, EventId, StoredEvent, ThreadId, ThreadRecords, Timestamp,
 };
 use talia_prims::{ManualClock, SeededRandom, Uuids};
 use talia_web::IntakeFeature;
+use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
 const AT: &str = "1970-01-01T00:00:00.000Z";
@@ -62,7 +63,8 @@ fn records(case: &Value) -> ThreadRecords {
             "id": run["id"], "threadId": THREAD, "ordinal": 1,
             "providerInstanceId": "claudeAgent", "modelSelection": selection(),
             "providerThreadId": null, "userMessageId": run["userMessageId"], "rootNodeId": null,
-            "activeAttemptId": null, "status": "queued", "requestedAt": AT, "startedAt": null,
+            "activeAttemptId": null, "status": run.get("status").cloned().unwrap_or(json!("queued")),
+            "requestedAt": AT, "startedAt": null,
             "completedAt": null, "checkpointId": null, "contextHandoffId": null,
         })));
     }
@@ -285,7 +287,47 @@ impl Feature for Probe {
     }
 }
 
+/// A workspace that is never free, and tells when somebody waits for it.
+#[derive(Default)]
+struct Held {
+    asked: Notify,
+}
+
+#[async_trait]
+impl WorkspaceHolds for Held {
+    fn is_held(&self, _thread_id: &ThreadId) -> bool {
+        true
+    }
+
+    async fn released(&self, _thread_id: &ThreadId) {
+        self.asked.notify_one();
+        std::future::pending().await
+    }
+}
+
+struct Holding(Option<Arc<Held>>);
+
+impl Feature for Holding {
+    fn name(&self) -> &'static str {
+        "test holds"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        if let Some(held) = &self.0 {
+            app.provides::<dyn WorkspaceHolds>(held.clone());
+        }
+    }
+}
+
 async fn prepare(case: &Value, settings: Option<Arc<ServerSettings>>) -> Prepared {
+    prepare_holding(case, settings, None).await
+}
+
+async fn prepare_holding(
+    case: &Value,
+    settings: Option<Arc<ServerSettings>>,
+    held: Option<Arc<Held>>,
+) -> Prepared {
     let home = tempfile::tempdir().expect("a temporary folder");
     let state_dir = home.path().to_owned();
     let directory = state_dir.join("attachments");
@@ -319,7 +361,8 @@ async fn prepare(case: &Value, settings: Option<Arc<ServerSettings>>) -> Prepare
         settings,
     };
     let probe = Probe(OnceLock::new(), OnceLock::new());
-    talia_app::assemble(&[&ports, &IntakeFeature, &probe]).expect("the features fit");
+    let holding = Holding(held);
+    talia_app::assemble(&[&ports, &holding, &IntakeFeature, &probe]).expect("the features fit");
     Prepared {
         intake: probe.0.into_inner().expect("registered"),
         effects: probe.1.into_inner().expect("registered"),
@@ -433,6 +476,50 @@ async fn a_turned_off_provider_is_refused_unless_the_command_was_handled() {
     let again = prepare(&case, Some(settings)).await;
     dispatch(&again.intake, &case).await.expect("replayed");
     assert_eq!(again.engine.dispatched.lock().expect("the list").len(), 1);
+}
+
+/// `retryPreparation`: only a stopped run's retry waits for the folder, and a
+/// Stop calls that wait off.
+#[tokio::test]
+async fn a_stop_calls_off_a_retry_that_waits_for_the_folder() {
+    let case = |status: &str, command: Value| {
+        json!({
+            "files": {}, "outcome": "echo", "receipt": false,
+            "records": {"runs": [
+                {"id": "run-1", "userMessageId": "message-1", "status": status},
+            ]},
+            "command": command,
+        })
+    };
+    let retry = json!({
+        "type": "prepared-run.retry", "commandId": "command-1", "threadId": THREAD,
+        "runId": "run-1",
+    });
+    let stop = json!({"type": "thread.stop", "commandId": "command-2", "threadId": THREAD});
+    let held = Arc::new(Held::default());
+
+    let failed = case("failed", retry.clone());
+    let at_once = prepare_holding(&failed, None, Some(held.clone())).await;
+    dispatch(&at_once.intake, &failed).await.expect("sent");
+
+    let interrupted = case("interrupted", retry);
+    let stopped = prepare_holding(&interrupted, None, Some(held.clone())).await;
+    let waiting = {
+        let intake = stopped.intake.clone();
+        tokio::spawn(async move { dispatch(&intake, &interrupted).await.map(drop) })
+    };
+    held.asked.notified().await;
+    let stop = case("interrupted", stop);
+    dispatch(&stopped.intake, &stop).await.expect("sent");
+    let error = waiting.await.expect("the task").expect_err("called off");
+    let why = std::error::Error::source(&error).map(ToString::to_string);
+    assert_eq!(
+        why.as_deref(),
+        Some("Workspace preparation retry was stopped.")
+    );
+    let sent = stopped.engine.dispatched.lock().expect("the list");
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["type"], "thread.stop");
 }
 
 /// A file of the thread by its number, as an upload is stored.
