@@ -94,4 +94,6 @@ Less than upstream:
 - The browser of incognito and agents' own tabs closes with its last tab, not after 5 idle
   minutes. A profile's stays until the server stops, as upstream's context does.
 - A crashed page's tab gets its new page when somebody next looks, not at once.
+- One lock serves all profiles, where upstream waits per profile: while one is cleared (a slow
+  close, a large directory), a tab of another profile waits to open.
 - No smaller pictures during motion, no close code 4503, no badge for service workers.

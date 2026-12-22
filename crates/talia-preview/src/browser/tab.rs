@@ -505,6 +505,7 @@ impl Tab {
     }
 
     pub(crate) async fn navigate(&self, url: &str) -> Result<Navigated, CdpError> {
+        self.lock().stopped = false;
         let answer = self.call("Page.navigate", json!({ "url": url })).await?;
         let text = |key: &str| {
             answer[key]
@@ -1170,7 +1171,8 @@ impl Tab {
             if main {
                 state.generation += 1;
                 state.navigation = Some((request.to_owned(), url.clone()));
-                state.stopped = false;
+                // A stop can be read before the first request it was for.
+                state.stopped &= state.generation == 1;
                 state.loading = true;
                 state.load_error = None;
                 state.crash = None;
@@ -1337,10 +1339,12 @@ impl Tab {
         let recording = self.recording().take();
         let connection = &self.browser.connection;
         connection.forget(&self.session);
-        let closed = async {
+        let discarded = async {
             if let Some(recording) = recording {
                 self.discard(recording).await;
             }
+        };
+        let closed = async {
             let closing = connection.send(
                 BROWSER,
                 "Target.closeTarget",
@@ -1358,6 +1362,8 @@ impl Tab {
                 let _ = disposing.await;
             }
         };
+        // Side by side: a recorder that hangs must not keep the page running.
+        let closed = async { tokio::join!(discarded, closed) };
         // A browser that does not answer must not hold whoever closes the tab.
         let _ = timeout(&*self.clock, CLOSE_GRACE, closed).await;
     }

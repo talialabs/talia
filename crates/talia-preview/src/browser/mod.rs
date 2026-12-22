@@ -125,6 +125,8 @@ struct Adopted {
     target: String,
 }
 
+/// How long a browser just started has to answer.
+const ANSWER_LIMIT: Duration = Duration::from_secs(10);
 /// How many tabs one agent session, and the whole server, may have open
 /// before an agent's next one, or a pop-up, is refused.
 const AGENT_TAB_LIMIT: usize = 8;
@@ -540,7 +542,11 @@ impl ServerBrowser {
             "Target.setDiscoverTargets",
             json!({ "discover": true }),
         );
-        discovering.await.map_err(failed)?;
+        // The lock is held: a browser that says nothing must not keep it.
+        timeout(&*self.clock, ANSWER_LIMIT, discovering)
+            .await
+            .ok_or_else(|| failed("the browser does not answer"))?
+            .map_err(failed)?;
         tokio::spawn(forward(
             self.pages.clone(),
             Arc::downgrade(&browser),
@@ -765,8 +771,21 @@ impl ServerBrowser {
         }
     }
 
-    /// `browser` died: its tabs are closed, so that none stays blank.
+    /// `browser` died: its processes are ended and its tabs closed, so that
+    /// none stays blank.
     async fn browser_gone(&self, browser: &Arc<Running>) {
+        {
+            // Under the lock, so that no browser starts on the directory
+            // before what is left of this one has ended.
+            let mut browsers = self.browsers.lock().await;
+            let home = browsers
+                .iter()
+                .find(|(_, held)| Arc::ptr_eq(&held.browser, browser))
+                .map(|(home, _)| home.clone());
+            if let Some(held) = home.and_then(|home| browsers.remove(&home)) {
+                held.browser.close().await;
+            }
+        }
         let gone: Vec<(Key, Arc<Slot>)> = self
             .tabs()
             .iter()
@@ -784,11 +803,24 @@ impl ServerBrowser {
     }
 
     /// Deletes what a profile keeps. Its tabs close with it, as upstream's do
-    /// with their context; agents' own tabs are not of a profile.
+    /// with their context; agents' own tabs are not of a profile. It runs in
+    /// a task of its own, to its end: a caller that goes away must not leave
+    /// the directory half deleted, or a browser still writing into it.
     pub async fn clear_profile(&self, profile: &str) -> io::Result<()> {
         if profile == profiles::INCOGNITO {
             return Ok(());
         }
+        let me = self
+            .me
+            .upgrade()
+            .ok_or_else(|| io::Error::other("stopped"))?;
+        let profile = profile.to_owned();
+        tokio::spawn(async move { me.delete_profile(&profile).await })
+            .await
+            .map_err(io::Error::other)?
+    }
+
+    async fn delete_profile(&self, profile: &str) -> io::Result<()> {
         // Held until the directory is gone, so that no browser starts on it.
         let mut browsers = self.browsers.lock().await;
         let held = browsers.remove(&Home::Profile(profile.to_owned()));
@@ -819,9 +851,11 @@ impl ServerBrowser {
         // However many there are: the browsers are ended next.
         let _ = timeout(&*self.clock, CLOSE_GRACE, dropped).await;
         let mut browsers = self.browsers.lock().await;
-        for (_, held) in browsers.drain() {
-            held.browser.close().await;
-        }
+        // Side by side: each may take its time to save its profile.
+        let closing = browsers
+            .drain()
+            .map(|(_, held)| async move { held.browser.close().await });
+        futures_util::future::join_all(closing).await;
     }
 
     /// Whether no browser runs.
