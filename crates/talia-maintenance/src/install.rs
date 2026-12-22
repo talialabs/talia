@@ -109,7 +109,7 @@ pub struct Install {
 }
 
 /// An instance's program and what it is run with.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Program {
     pub driver: String,
     /// The configured binary: a name or a path.

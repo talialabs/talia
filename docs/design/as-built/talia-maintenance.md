@@ -20,7 +20,8 @@ neither, as upstream.
   binary release refuses that, unless Pi was told its own update command.
 - `latest.rs`: the newest release, asked of whoever installed it (`npm`,
   `pnpm`, `bun`, `brew`, Claude's, fx's or Antigravity's release channel),
-  kept for an hour.
+  kept for an hour. So is how it was installed, which an update finds out
+  afresh.
 - `run.rs`: one update at a time for an installation, not while one of its
   agents works, with upstream's messages in the snapshot's `updateState`. The
   installer goes on when the client leaves. From the check for running work to

@@ -165,7 +165,7 @@ impl Runner {
 
     async fn install(&self, instance: &str) -> Option<(Program, Install)> {
         let program = self.instances.program(instance)?;
-        let install = self.maintenance.resolve(&program).await?;
+        let install = self.maintenance.resolve_now(&program).await?;
         Some((program, install))
     }
 

@@ -8,7 +8,8 @@ mod machine_lock;
 mod run;
 pub mod semver;
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::{Value, json};
 use talia_acp_registry::fetch::Fetch;
@@ -138,14 +139,23 @@ pub fn advisory(
     })
 }
 
+/// How long an installation is taken to be what it was, as upstream keeps it.
+/// Finding it out runs package managers, and a health check asks for it.
+const RESOLVED_FOR: i64 = 60 * 60 * 1000;
+
 pub struct Maintenance {
     latest: Latest,
+    clock: Arc<dyn Clock>,
+    /// Each program's installation, and until when it is kept.
+    resolved: Mutex<HashMap<Program, (i64, Option<Install>)>>,
 }
 
 impl Maintenance {
     pub fn new(fetch: Arc<dyn Fetch>, clock: Arc<dyn Clock>) -> Self {
         Self {
-            latest: Latest::new(fetch, clock),
+            latest: Latest::new(fetch, Arc::clone(&clock)),
+            clock,
+            resolved: Mutex::default(),
         }
     }
 
@@ -157,7 +167,31 @@ impl Maintenance {
 
     /// The program's installation, when talia knows how to update it.
     pub async fn resolve(&self, program: &Program) -> Option<Install> {
-        let mut install = install::resolve(program, &latest::simple).await?;
+        self.resolution(program, false).await
+    }
+
+    /// The same, found out now: for an update, which acts on it.
+    pub async fn resolve_now(&self, program: &Program) -> Option<Install> {
+        self.resolution(program, true).await
+    }
+
+    async fn resolution(&self, program: &Program, now_asked: bool) -> Option<Install> {
+        let now = self.clock.now_millis();
+        let kept = || self.resolved.lock().unwrap_or_else(PoisonError::into_inner);
+        let found = kept()
+            .get(program)
+            .filter(|(until, _)| !now_asked && *until > now)
+            .map(|(_, found)| found.clone());
+        let found = if let Some(found) = found {
+            found
+        } else {
+            let found = install::resolve(program, &latest::simple).await;
+            let mut kept = kept();
+            kept.retain(|_, (until, _)| *until > now);
+            kept.insert(program.clone(), (now + RESOLVED_FOR, found.clone()));
+            found
+        };
+        let mut install = found?;
         if let Action::Download { installed, newest } = &mut install.action
             && let Some(downloads) = self.latest.downloads()
         {

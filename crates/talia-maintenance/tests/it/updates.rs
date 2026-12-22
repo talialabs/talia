@@ -685,6 +685,42 @@ async fn what_mise_keeps_is_not_updated_by_the_server() {
     assert!(!root.join("updated").exists());
 }
 
+#[tokio::test]
+async fn an_installation_is_asked_about_once_an_hour() {
+    let (_folder, root) = folder();
+    folders(&root);
+    let keg = "brew/Cellar/opencode/1.0.0/bin/opencode";
+    link(&root, keg, "brew/bin/opencode");
+    let brew = "#!/bin/sh\n[ \"$1\" = --prefix ] && echo asked >> \"$ROOT/asked\" && echo \"$ROOT/brew\"\n";
+    executable(&root.join("brew/bin/brew"), brew);
+    let machine = Machine {
+        root: root.clone(),
+        driver: "opencode",
+        bin: "brew/bin",
+        before: "1.0.0",
+        ..Machine::default()
+    };
+    let program = machine.program("opencode").unwrap();
+    let clock = ManualClock::at(0);
+    let maintenance = Maintenance::new(Arc::new(NoNetwork), Arc::new(clock.clone()));
+    let asked = || {
+        std::fs::read_to_string(root.join("asked"))
+            .unwrap()
+            .lines()
+            .count()
+    };
+    for _ in 0..2 {
+        assert!(maintenance.resolve(&program).await.is_some());
+    }
+    assert_eq!(asked(), 1);
+    clock.advance(Duration::from_secs(60 * 60)).await;
+    maintenance.resolve(&program).await;
+    assert_eq!(asked(), 2);
+    // An update does not act on what was found before.
+    maintenance.resolve_now(&program).await;
+    assert_eq!(asked(), 3);
+}
+
 /// `folder` named from where the tests run.
 fn from_here(folder: &Path) -> String {
     let up = std::env::current_dir().unwrap().components().count() - 1;
