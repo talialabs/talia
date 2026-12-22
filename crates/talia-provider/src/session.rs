@@ -28,7 +28,9 @@ pub struct SessionFeatures {
     /// Results of delegated tasks and messages of other threads arrive as
     /// references that the agent reads with a tool.
     pub prefers_message_references: bool,
-    pub can_resume_after_restart: bool,
+    /// Whether a new process can go on with a thread of this one. `None` when
+    /// the capabilities say it (`supportsNativeResume`).
+    pub can_resume_after_restart: Option<bool>,
 }
 
 /// The one stream of a session, in the order things happened. It ends with an
@@ -113,6 +115,17 @@ pub trait SessionRuntime: Send + Sync {
         _await_closed: bool,
     ) -> Result<(), AdapterError> {
         Err(self.unsupported("unload thread"))
+    }
+    /// [`Self::unload_thread`] that also hides the thread in the agent's own
+    /// clients until it is resumed (`archive`). An agent that cannot do that
+    /// only unloads it.
+    async fn archive_thread(&self, thread: &ProviderThread) -> Result<(), AdapterError> {
+        self.unload_thread(thread, false).await
+    }
+    /// True while an archive holds: the thread is unloaded and need not be
+    /// archived again.
+    fn is_thread_archived(&self, _thread: &ProviderThread) -> bool {
+        false
     }
 
     /// Ends the process and waits for it. Upstream does this by closing the

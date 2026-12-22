@@ -29,6 +29,7 @@ pub(crate) fn start(inner: Arc<Inner>, live: Arc<Live>, mut events: AdapterEvent
     tokio::spawn(async move {
         let mut retries = RetryWatch::new(Arc::clone(&inner), Arc::clone(&live));
         let mut pump = Pump {
+            status: live.runtime.provider_session().status,
             stopped_by_agent: false,
             inner,
             live,
@@ -64,6 +65,8 @@ pub(crate) fn start(inner: Arc<Inner>, live: Arc<Live>, mut events: AdapterEvent
 struct Pump {
     inner: Arc<Inner>,
     live: Arc<Live>,
+    /// The last one the agent reported.
+    status: OrchestrationV2ProviderSessionStatus,
     /// The agent reported that it stopped, so the end of its stream is expected.
     stopped_by_agent: bool,
 }
@@ -81,9 +84,11 @@ impl Pump {
         }
         let event = match event {
             // Live command output and suggested prompts have no receiver yet.
-            AdapterEvent::CommandOutput { .. } | AdapterEvent::PromptSuggestion { .. } => {
+            AdapterEvent::CommandOutput { .. } => {
+                self.inner.touch_pinned(&self.live);
                 return Ok(());
             }
+            AdapterEvent::PromptSuggestion { .. } => return Ok(()),
             // The process of a turn can end under a live session, after the
             // last event of the run. Stored after a release too.
             AdapterEvent::BackgroundWorkLost {
@@ -101,8 +106,12 @@ impl Pump {
             event => retries.track(event),
         };
         let (inner, live) = (&self.inner, &self.live);
+        // Its other fields change by themselves, also while nobody uses it.
+        let mut is_activity = true;
         match &event {
             AdapterEvent::SessionUpdated(session) => {
+                is_activity = session.status != self.status;
+                self.status = session.status;
                 self.stopped_by_agent |=
                     session.status == OrchestrationV2ProviderSessionStatus::Stopped;
                 self.store_session(session).await;
@@ -130,6 +139,8 @@ impl Pump {
         }
         if let Some(turn) = ended {
             inner.mark_idle(live, &turn);
+        } else if is_activity {
+            inner.agent_reported(live);
         }
         Ok(())
     }

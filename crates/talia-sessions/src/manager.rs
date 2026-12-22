@@ -10,6 +10,8 @@
 //! - Opens and releases run in tasks of their own. A caller that goes away
 //!   cannot leave one half done: an open is told to stop and undoes itself, a
 //!   release always finishes.
+//! - A process that no turn uses has a timer ([`crate::idle`]). Whatever uses the
+//!   process replaces it, and a timer that was replaced ends nothing.
 //! - The adapter's events are read until `close` returned, by the pump or by a
 //!   task that throws them away. Its channel is bounded, and a process that
 //!   cannot deliver an event may not close.
@@ -21,7 +23,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::future::join_all;
-use indexmap::IndexSet;
+use indexmap::{IndexMap, IndexSet};
 use talia_app::{Need, Want};
 use talia_kernel::*;
 use talia_model::*;
@@ -30,13 +32,13 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::exposed::{Exposed, LoadKey};
+use crate::idle::{IdleThread, Timer};
 use crate::pump;
 use crate::released::Released;
 use crate::subscribers::{Ending, Subscribers};
 
 /// An agent that does not close in time is left closing in the background.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(30);
-const UNLOAD_TIMEOUT: Duration = Duration::from_secs(10);
 const RETRY_FIRST: Duration = Duration::from_secs(1);
 const RETRY_MOST: Duration = Duration::from_secs(30);
 
@@ -63,6 +65,8 @@ pub(crate) struct Live {
     pub runtime: Arc<dyn SessionRuntime>,
     /// Several threads may use the process at once.
     pub shared: bool,
+    /// Where its timers run. A turn may end on a thread that has no runtime.
+    pub tasks: tokio::runtime::Handle,
     pub subscribers: Subscribers,
     /// Held while the pump stores an event of the session itself. A release
     /// takes it before it removes the entry, so such an event is either stored
@@ -72,18 +76,48 @@ pub(crate) struct Live {
     pub closed: CancellationToken,
 }
 
-struct Entry {
+pub(crate) struct Entry {
     live: Arc<Live>,
     exposed: Arc<Exposed>,
     /// In the order they came.
-    attached: IndexSet<ThreadId>,
-    last_detached: Option<ThreadId>,
+    pub attached: IndexSet<ThreadId>,
+    pub last_detached: Option<ThreadId>,
     /// What each thread was last loaded with, so that resuming it again with
     /// the same settings does not reach the agent.
-    loaded: HashMap<ThreadId, LoadKey>,
+    pub loaded: HashMap<ThreadId, LoadKey>,
     busy: HashSet<TurnKey>,
     /// By number, because one turn can be held by a caller and be running.
     holds: HashMap<u64, TurnKey>,
+    /// Runs while no turn does, and ends the process.
+    pub idle: Option<Timer>,
+    /// Since when work in the background has kept an idle process alive.
+    pub pinned_since: Option<i64>,
+    /// The native threads of a shared process that may have to be unloaded.
+    pub idle_threads: IndexMap<ProviderThreadId, IdleThread>,
+}
+
+impl Entry {
+    fn turns(&self) -> impl Iterator<Item = &TurnKey> {
+        self.busy.iter().chain(self.holds.values())
+    }
+
+    pub fn is_busy(&self) -> bool {
+        self.turns().next().is_some()
+    }
+
+    pub fn is_busy_on(&self, thread: &ProviderThreadId) -> bool {
+        self.turns().any(|(busy, _)| busy == thread)
+    }
+
+    /// Whether this timer is still the one that counts.
+    pub fn is_idle(&self, timer: u64) -> bool {
+        !self.is_busy() && self.idle.as_ref().is_some_and(|idle| idle.number == timer)
+    }
+
+    fn stop_idling(&mut self) {
+        self.idle = None;
+        self.pinned_since = None;
+    }
 }
 
 #[derive(Default)]
@@ -97,14 +131,14 @@ struct State {
 pub(crate) struct Inner {
     pub deps: SessionDeps,
     state: Arc<Mutex<State>>,
-    numbers: AtomicU64,
+    pub numbers: AtomicU64,
     open_locks: KeyedLocks<ProviderSessionId>,
-    attach_locks: KeyedLocks<(ProviderSessionId, ThreadId)>,
+    pub attach_locks: KeyedLocks<(ProviderSessionId, ThreadId)>,
     /// Set by the signal that asks the server to stop, before anything else
     /// happens: the agents get the same signal, and what they report then is
     /// for the next start's recovery.
     deaf: AtomicBool,
-    stopping: CancellationToken,
+    pub stopping: CancellationToken,
     /// Opens and releases, which a shutdown waits for.
     work: TaskTracker,
     /// Retries that end with the server.
@@ -137,6 +171,8 @@ pub(crate) struct Release {
     pub unless_busy: Option<OwnTurns>,
     /// Not when a thread attached since the caller looked.
     pub unless_attached: bool,
+    /// Only while this timer counts.
+    pub if_idle: Option<u64>,
 }
 
 impl Release {
@@ -150,6 +186,7 @@ impl Release {
             only: None,
             unless_busy: None,
             unless_attached: false,
+            if_idle: None,
         }
     }
 
@@ -181,7 +218,7 @@ impl Inner {
     }
 
     /// Works on the entry of this process, unless it was released.
-    fn entry<T>(&self, live: &Live, change: impl FnOnce(&mut Entry) -> T) -> Option<T> {
+    pub fn entry<T>(&self, live: &Live, change: impl FnOnce(&mut Entry) -> T) -> Option<T> {
         let mut state = self.state();
         let entry = state.sessions.get_mut(&live.id)?;
         (entry.live.generation == live.generation).then(|| change(entry))
@@ -201,11 +238,17 @@ impl Inner {
 
     /// False when the process was released: its turn must not start.
     pub fn mark_busy(&self, live: &Live, turn: TurnKey) -> bool {
-        self.entry(live, |entry| entry.busy.insert(turn)).is_some()
+        let marked = self.entry(live, |entry| {
+            entry.busy.insert(turn);
+            entry.stop_idling();
+        });
+        marked.is_some()
     }
 
-    pub fn mark_idle(&self, live: &Live, turn: &TurnKey) {
+    pub fn mark_idle(self: &Arc<Self>, live: &Arc<Live>, turn: &TurnKey) {
         self.entry(live, |entry| entry.busy.remove(turn));
+        self.touch(live);
+        self.unload_when_idle(live, &turn.0);
     }
 
     pub fn is_loaded(&self, live: &Live, thread_id: &ThreadId, key: &LoadKey) -> bool {
@@ -270,15 +313,24 @@ impl Inner {
 
     /// Lets a thread use the process. Nothing happens when it already does, or
     /// when the process is gone.
-    pub async fn attach(&self, live: &Live, thread_id: &ThreadId) -> Result<(), Cause> {
+    pub async fn attach(
+        self: &Arc<Self>,
+        live: &Arc<Live>,
+        thread_id: &ThreadId,
+    ) -> Result<(), Cause> {
         let key = (live.id.clone(), thread_id.clone());
         // Until the write is done or undone, so that nobody relies on an
         // attachment that is about to go away.
         let _attaching = self.attach_locks.lock(key).await;
-        let added = self.entry(live, |entry| entry.attached.insert(thread_id.clone()));
-        if added != Some(true) {
+        // Nor may the process end as idle until then.
+        let added = self.entry(live, |entry| {
+            let added = entry.attached.insert(thread_id.clone());
+            added.then(|| entry.idle.take().is_some())
+        });
+        let Some(was_idle) = added.flatten() else {
             return Ok(());
-        }
+        };
+        let _idle = Undo(was_idle.then_some(|| self.touch(live)));
         // Also when the caller stops waiting.
         let mut undo = Undo(Some(|| {
             self.entry(live, |entry| {
@@ -328,6 +380,7 @@ impl Inner {
             }
             let attached = self.attach(&live, &input.thread_id).await;
             attached.map_err(|error| failed("open", &id, error))?;
+            self.touch(&live);
             if self.is_current(&live) {
                 return Ok(exposed);
             }
@@ -353,6 +406,7 @@ impl Inner {
             id: id.clone(),
             generation: self.numbers.fetch_add(1, Ordering::Relaxed) + 1,
             shared: sessions.supports_multiple_provider_threads_per_session,
+            tasks: tokio::runtime::Handle::current(),
             subscribers: Subscribers::new(Arc::clone(&self.env().clock)),
             requests: tokio::sync::Mutex::default(),
             closed: CancellationToken::new(),
@@ -376,6 +430,9 @@ impl Inner {
                         loaded: HashMap::new(),
                         busy: HashSet::new(),
                         holds: HashMap::new(),
+                        idle: None,
+                        pinned_since: None,
+                        idle_threads: IndexMap::new(),
                     },
                 );
             }
@@ -394,7 +451,8 @@ impl Inner {
             stored = self.store_opened(&live, &thread_id) => stored.map_err(Some),
         };
         let Err(error) = stored else {
-            pump::start(Arc::clone(&self), live, events);
+            pump::start(Arc::clone(&self), Arc::clone(&live), events);
+            self.touch(&live);
             return Ok(exposed);
         };
         // Nothing else would end this process.
@@ -489,9 +547,12 @@ impl Inner {
             if release.unless_attached && !entry.attached.is_empty() {
                 return None;
             }
+            if release.if_idle.is_some_and(|timer| !entry.is_idle(timer)) {
+                return None;
+            }
             if let Some(own) = &release.unless_busy {
                 let others = |turn: &TurnKey| !own.includes(turn);
-                if entry.busy.iter().any(others) || entry.holds.values().any(others) {
+                if entry.turns().any(others) {
                     // The end of the caller's own turns may never arrive.
                     entry.busy.retain(others);
                     return None;
@@ -662,7 +723,12 @@ impl SessionManager {
     ) -> Result<bool, SessionError> {
         let mut release = Release::new(reason, detail);
         release.unless_busy = Some(own);
-        self.0.release(id, release).await
+        let released = self.0.release(id, release).await?;
+        let kept = { self.0.state().sessions.get(id) }.map(|entry| Arc::clone(&entry.live));
+        if let Some(live) = kept.filter(|_| !released) {
+            self.0.touch(&live);
+        }
+        Ok(released)
     }
 
     /// With `handoff` the agent first lets go of that native thread.
@@ -682,8 +748,9 @@ impl SessionManager {
         let Some((live, exposed)) = current else {
             return Ok(());
         };
+        let mut native_threads = Vec::new();
         if live.shared {
-            self.interrupt_turns_of(&live, &exposed, thread_id).await;
+            native_threads = self.stop_thread(&live, &exposed, thread_id).await;
         }
         if let Some(handoff) = handoff.filter(|thread| thread.native_thread_ref.is_some())
             && live.shared
@@ -693,59 +760,64 @@ impl SessionManager {
             let key = (id.clone(), thread_id.clone());
             let _attaching = inner.attach_locks.lock(key).await;
             if inner.is_current(&live) {
-                let unload = exposed.unload_thread(handoff, true);
-                let clock = &*inner.env().clock;
-                let unloaded = talia_prims::timeout(clock, UNLOAD_TIMEOUT, unload).await;
-                let unloaded = unloaded.ok_or_else(|| {
-                    release_failed(cause("The provider thread did not unload in time."))
-                })?;
-                unloaded.map_err(|error| release_failed(cause(error)))?;
+                let unload = live.runtime.unload_thread(handoff, true);
+                inner.in_time(unload).await.map_err(release_failed)?;
             }
         }
-        let left = {
-            let mut state = inner.state();
-            let Some(entry) = state.sessions.get_mut(id) else {
-                return Ok(());
-            };
-            if !entry.attached.shift_remove(thread_id) {
-                return Ok(());
+        let left = inner.entry(&live, |entry| {
+            let was_attached = entry.attached.shift_remove(thread_id);
+            if was_attached {
+                entry.loaded.remove(thread_id);
+                entry.last_detached = Some(thread_id.clone());
+                entry
+                    .idle_threads
+                    .retain(|_, idle| idle.thread_id != *thread_id);
             }
-            entry.loaded.remove(thread_id);
-            entry.last_detached = Some(thread_id.clone());
-            entry.attached.is_empty().then(|| Arc::clone(&entry.live))
-        };
-        // Upstream keeps an unused shared process until its idle timer ends it.
-        // Nobody can reach it by then, so it ends here.
-        if let Some(live) = left {
+            was_attached
+        });
+        if left != Some(true) {
+            return Ok(());
+        }
+        if !live.shared {
             let mut release = Release::new(ReleaseReason::ManualShutdown, detail).only(&live);
             release.detached = Some(thread_id.clone());
             release.unless_attached = true;
             inner.release(id, release).await?;
+            return Ok(());
         }
+        native_threads.retain(|thread| handoff.is_none_or(|handoff| handoff.id != thread.id));
+        // Unloading ends commands that run in the background, which a thread
+        // that only moves still wants.
+        inner
+            .unload_unattached(&live, thread_id, native_threads, handoff.is_some())
+            .await;
+        inner.touch(&live);
         Ok(())
     }
 
     /// The process goes on for other threads, so the turns have to be stopped.
-    async fn interrupt_turns_of(&self, live: &Live, exposed: &Exposed, thread_id: &ThreadId) {
+    /// Returns the native threads this session holds for the thread.
+    async fn stop_thread(
+        &self,
+        live: &Live,
+        exposed: &Exposed,
+        thread_id: &ThreadId,
+    ) -> Vec<ProviderThread> {
         let fields = [RecordField::ProviderThreads, RecordField::ProviderTurns];
         let records = self
             .0
             .records(thread_id, &fields, RecordFilter::default())
             .await;
-        let Ok(records) = records else {
-            return;
+        let Ok(mut records) = records else {
+            return Vec::new();
         };
+        let threads = &mut records.provider_threads;
+        threads.retain(|thread| thread.provider_session_id.as_ref() == Some(&live.id));
         let running = talia_contracts::OrchestrationV2ProviderTurnStatus::Running;
-        for turn in records
-            .provider_turns
-            .iter()
-            .filter(|turn| turn.status == running)
-        {
-            let thread = records.provider_threads.iter().find(|thread| {
-                thread.id == turn.provider_thread_id
-                    && thread.provider_session_id.as_ref() == Some(&live.id)
-            });
-            let Some(thread) = thread else {
+        let turns = records.provider_turns.iter();
+        for turn in turns.filter(|turn| turn.status == running) {
+            let mut threads = records.provider_threads.iter();
+            let Some(thread) = threads.find(|thread| thread.id == turn.provider_thread_id) else {
                 continue;
             };
             let interrupt = InterruptTurn {
@@ -757,6 +829,7 @@ impl SessionManager {
                 tracing::warn!(session = %live.id, turn = %turn.id, %error, "could not stop a turn of a detached thread");
             }
         }
+        records.provider_threads
     }
 }
 
@@ -774,8 +847,12 @@ impl Sessions for SessionManager {
     }
 
     async fn get(&self, id: &ProviderSessionId) -> Option<Arc<dyn SessionRuntime>> {
-        let state = self.0.state();
-        let exposed = Arc::clone(&state.sessions.get(id)?.exposed);
+        let (live, exposed) = {
+            let state = self.0.state();
+            let entry = state.sessions.get(id)?;
+            (Arc::clone(&entry.live), Arc::clone(&entry.exposed))
+        };
+        self.0.touch(&live);
         Some(exposed)
     }
 
@@ -840,13 +917,16 @@ impl Sessions for SessionManager {
             let mut state = self.0.state();
             state.sessions.get_mut(id).map(|entry| {
                 entry.holds.insert(number, turn);
+                entry.stop_idling();
                 Arc::clone(&entry.live)
             })
         };
-        let inner = Arc::clone(&self.0);
+        let (inner, thread) = (Arc::clone(&self.0), provider_thread_id.clone());
         TurnHold(held.map(|live| -> Box<dyn FnOnce() + Send + Sync> {
             Box::new(move || {
                 inner.entry(&live, |entry| entry.holds.remove(&number));
+                inner.touch(&live);
+                inner.unload_when_idle(&live, &thread);
             })
         }))
     }
