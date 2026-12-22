@@ -1076,3 +1076,34 @@ async fn a_goal_waits_for_a_delegated_task() {
     );
     assert_eq!(stop_with_a_goal("completed").await, json!({}));
 }
+
+/// Claude Code said it does not have the conversation, and the session closed
+/// before the message was sent again: the next one must not try to resume it
+/// either, so that a new conversation is started.
+#[tokio::test]
+async fn a_conversation_claude_lost_stays_lost_for_the_next_session() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": ""});
+    let script = Script::new().initialize().expect_user();
+    scripts.push(script.send(init).send(result));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts.clone()).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    // It is on disk as far as anybody can see.
+    let row = json!({"type": "user", "uuid": "1", "parentUuid": null,
+        "message": {"role": "user", "content": "Hello"}});
+    let session = session.restart(Some(&[row])).await.unwrap();
+    let mut session = session;
+    let gone = json!({"type": "result", "subtype": "error_during_execution", "is_error": true,
+        "uuid": "g", "errors": ["No conversation found with session ID: x"]});
+    let script = Script::new().initialize().expect_user().send(gone);
+    scripts.push(script.step(Step::Exit(1)));
+    session.start(&json!({"text": "Again"})).await;
+    session.terminal().await;
+    let resumed = session.restart(None).await;
+    let error = format!("{:?}", resumed.err().expect("no session resumes it"));
+    assert!(error.contains("has no conversation"), "{error}");
+}

@@ -64,17 +64,19 @@ impl Shared {
     async fn resume(&self, input: &ResumeThread) -> Result<ProviderThread, AdapterError> {
         let mut thread = input.provider_thread.clone();
         if let Some(native) = native_id(&thread) {
-            let (live, missing) = {
-                let state = self.lock();
-                let live = state
-                    .live
-                    .as_ref()
-                    .is_some_and(|live| live.native == native);
-                (live, state.missing.contains(native))
-            };
+            let live = self
+                .lock()
+                .live
+                .as_ref()
+                .is_some_and(|it| it.native == native);
             // A live CLI has the conversation even before it is written down.
             if !live {
-                if missing {
+                let lost = &self.adapter.missing;
+                if lost
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .contains(native)
+                {
                     return Err(protocol(format!(
                         "Claude Code has no conversation {native} to resume."
                     )));
