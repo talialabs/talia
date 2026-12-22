@@ -1,5 +1,5 @@
 //! The main path of the server through a real socket, a real process of the
-//! scripted `claude` (`examples/fake-claude.rs`) and a real database: create a
+//! scripted `claude` (`tests/programs/fake-claude.rs`) and a real database: create a
 //! project and a thread, send messages, use a tool, stop a turn, and read the
 //! same thread after a restart.
 
@@ -9,11 +9,13 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_contracts::OrchestrationV2ThreadStreamItem;
-use talia_contracts_rpc::{OrchestrationDispatchCommandRpc, ProjectsMutateRpc};
+use talia_contracts_rpc::{
+    OrchestrationDispatchCommandRpc, OrchestrationLaunchThreadRpc, ProjectsMutateRpc,
+};
 use talia_store::rusqlite::{Connection, OpenFlags};
 
 use crate::client::Client;
-use crate::server::{Home, Server};
+use crate::server::{self, Home, Server};
 
 /// Shorter than the client's patience, to say what is stored instead.
 const LONGEST_WAIT: Duration = Duration::from_secs(15);
@@ -22,30 +24,14 @@ const LONGEST_WAIT: Duration = Duration::from_secs(15);
 const UNBUILT: &[&str] = &["not available on this server yet", "is not built yet"];
 
 /// What is allowed to go wrong until its owner has built it.
-const KNOWN_GAPS: &[&str] = &[];
+const KNOWN_GAPS: &[&str] = &["thread-title.generate"];
 
 const THREAD: &str = "thread-first-turn";
 const PROJECT: &str = "project-first-turn";
 
-/// Built here, because a run limited to this test leaves the examples out or
-/// uses old ones.
-fn fake_claude() -> PathBuf {
-    let built = std::process::Command::new(env!("CARGO"))
-        .args(["build", "--quiet", "--example", "fake-claude"])
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
-        .status();
-    assert!(built.is_ok_and(|status| status.success()), "it builds");
-    let test = std::env::current_exe().expect("a path");
-    // Cargo has moved the test binaries before, so this looks upwards.
-    test.ancestors()
-        .map(|folder| folder.join("examples/fake-claude"))
-        .find(|path| path.exists())
-        .expect("the example")
-}
-
 /// The settings that make the server run the scripted `claude`.
 fn use_fake_claude(home: &Home) {
-    use_claude(home, &fake_claude());
+    use_claude(home, Path::new(env!("CARGO_BIN_EXE_fake-claude")));
 }
 
 fn use_claude(home: &Home, program: &Path) {
@@ -302,6 +288,11 @@ impl Steps<'_> {
     }
 
     async fn create_with(&mut self, model: &str) {
+        self.create_project().await;
+        self.create_thread(model).await;
+    }
+
+    async fn create_project(&mut self) {
         let project = self
             .client
             .call::<ProjectsMutateRpc>(json!({
@@ -316,6 +307,9 @@ impl Steps<'_> {
             self.client.report,
             self.trouble()
         );
+    }
+
+    async fn create_thread(&mut self, model: &str) {
         self.dispatch(json!({
             "type": "thread.create", "createdBy": "user", "creationSource": "web",
             "commandId": "command-thread", "threadId": THREAD, "projectId": PROJECT,
@@ -340,6 +334,36 @@ impl Steps<'_> {
             "dispatchMode": {"type": mode},
         }))
         .await;
+        self.run_of(name)
+    }
+
+    /// Starts the thread as the web app's new-thread page does.
+    async fn launch(&mut self, name: &str, text: &str) -> String {
+        let launched = self
+            .client
+            .call::<OrchestrationLaunchThreadRpc>(json!({
+                "commandId": format!("command-{name}"), "creationSource": "web",
+                "threadId": THREAD, "projectId": PROJECT,
+                "title": text, "generateTitle": true,
+                "modelSelection": {"instanceId": "claudeAgent", "model": "claude-sonnet-4-6"},
+                "runtimeMode": "full-access", "interactionMode": "default",
+                "workspaceStrategy": {"type": "root"},
+                "initialMessage": {
+                    "messageId": format!("message-{name}"), "text": text, "attachments": [],
+                },
+            }))
+            .await;
+        assert!(
+            launched.is_some(),
+            "{}\n{}",
+            self.client.report,
+            self.trouble()
+        );
+        self.run_of(name)
+    }
+
+    /// The run that a message started.
+    fn run_of(&self, name: &str) -> String {
         let stored = Stored::read(self.home);
         let message = format!("message-{name}");
         let run = stored
@@ -458,6 +482,45 @@ async fn a_thread_from_the_first_message_to_a_restart() {
     assert_eq!(problems, none, "{}", log.text());
 }
 
+/// The web app creates a thread together with its first message. The run waits
+/// as "preparing" until the launch has looked at the folder.
+#[tokio::test]
+async fn a_thread_launched_with_its_first_message() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project().await;
+    let hello = path.launch("hello", "Hello").await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let end = watch.ended(&mut path.client, &hello).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    let after = path.send("after", "And again").await;
+    let end = watch.ended(&mut path.client, &after).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+
+    let log = server.log.clone();
+    drop(path);
+    server.stop().await;
+    assert_eq!(processes_in(home.path()), Vec::<String>::new());
+    let stored = Stored::read(&home);
+    assert_eq!(
+        stored.problems(&log.text()),
+        Vec::<String>::new(),
+        "{}",
+        log.text()
+    );
+    // `prepared-run.release` took it from "preparing".
+    assert_eq!(
+        stored.run(&hello),
+        ["preparing", "starting", "running", "completed"]
+    );
+}
+
 #[tokio::test]
 async fn a_queued_message_starts_when_the_turn_before_it_ends() {
     let home = Home::new();
@@ -506,11 +569,18 @@ async fn a_queued_message_starts_when_the_turn_before_it_ends() {
     );
 }
 
-/// A `claude` that runs the installed one with the login of whoever runs this,
-/// while talia itself keeps its temporary `HOME`. The conversations are found
-/// through a link, as talia reads them too.
-fn use_installed_claude(home: &Home) {
-    let real_home = std::env::home_dir().expect("a home");
+/// The variable that names the folder with the login the installed `claude` may
+/// use, as `CLAUDE_CONFIG_DIR`. There is no default: whoever runs the test
+/// decides whose account it is.
+const LOGIN: &str = "TALIA_TEST_CLAUDE_CONFIG_DIR";
+
+/// The installed `claude` with a login and nothing else of its owner: no hooks,
+/// plugins or MCP servers, which could act on the owner's behalf. What talia
+/// itself says about settings and plugins is dropped.
+fn use_installed_claude(home: &Home) -> PathBuf {
+    let login = std::env::var_os(LOGIN).unwrap_or_else(|| panic!("{LOGIN} is not set"));
+    let login = PathBuf::from(login);
+    assert!(login.is_dir(), "{LOGIN} is not a folder");
     let path = std::env::var_os("PATH").expect("a PATH");
     let claude = std::env::split_paths(&path)
         .map(|folder| folder.join("claude"))
@@ -518,17 +588,71 @@ fn use_installed_claude(home: &Home) {
         .expect("an installed claude");
     let wrapper = home.path().join("claude");
     let script = format!(
-        "#!/bin/sh\nHOME='{}' exec '{}' \"$@\"\n",
-        real_home.display(),
+        r#"#!/bin/sh
+skip=
+for arg do
+  shift
+  if [ -n "$skip" ]; then skip=; continue; fi
+  case "$arg" in
+    --setting-sources|--plugin-dir) skip=1 ;;
+    --setting-sources=*|--plugin-dir=*) ;;
+    *) set -- "$@" "$arg" ;;
+  esac
+done
+exec '{}' "$@" --strict-mcp-config --setting-sources project
+"#,
         claude.display()
     );
     std::fs::write(&wrapper, script).expect("the wrapper");
     std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).expect("a mode");
-    let config = home.path().join("home/.claude");
-    std::fs::create_dir_all(&config).expect("a folder");
-    let conversations = real_home.join(".claude/projects");
-    std::os::unix::fs::symlink(conversations, config.join("projects")).expect("a link");
+    assert_nothing_else_is_loaded(home, &wrapper, &login);
     use_claude(home, &wrapper);
+    login
+}
+
+/// Asks for the `init` message with a command that no model answers. The CLI
+/// always names the plugins it is built with.
+fn assert_nothing_else_is_loaded(home: &Home, program: &Path, login: &Path) {
+    let output = std::process::Command::new(program)
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        .env("HOME", home.path().join("home"))
+        .env("CLAUDE_CONFIG_DIR", login)
+        .current_dir(home.project())
+        .args(["-p", "--output-format", "stream-json", "--verbose"])
+        .args(["--setting-sources=user,project,local", "/cost"])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("claude runs");
+    let output = String::from_utf8_lossy(&output.stdout);
+    let lines: Vec<Value> = output
+        .lines()
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect();
+    let init = lines.iter().find(|line| line["subtype"] == "init");
+    let init = init.expect("an init message");
+    assert_eq!(init["mcp_servers"], json!([]), "MCP servers are loaded");
+    let plugins = init["plugins"].as_array().expect("a list of plugins");
+    let foreign: Vec<&Value> = plugins
+        .iter()
+        .filter(|plugin| {
+            let source = plugin["source"].as_str().unwrap_or_default();
+            !source.ends_with("@builtin")
+        })
+        .collect();
+    assert!(foreign.is_empty(), "plugins are loaded: {foreign:?}");
+    let hooks = lines.iter().any(|line| {
+        line["subtype"]
+            .as_str()
+            .is_some_and(|kind| kind.starts_with("hook_"))
+    });
+    assert!(!hooks, "hooks ran");
+}
+
+async fn start_with_login(home: &Home, login: &Path) -> Server {
+    let mut command = server::command(home);
+    command.env("CLAUDE_CONFIG_DIR", login);
+    Server::spawn(command).await
 }
 
 /// What the agent said in a run, as stored.
@@ -549,13 +673,14 @@ fn said(home: &Home, run: &str) -> String {
 /// The same way with the installed `claude`. It uses a real account, so it only
 /// runs by hand:
 ///
-/// `cargo test -p talia-server --test it installed_claude -- --ignored --nocapture`
+/// `TALIA_TEST_CLAUDE_CONFIG_DIR=<folder> cargo test -p talia-server --test it
+/// installed_claude -- --ignored --nocapture`
 #[tokio::test]
-#[ignore = "asks the real Claude, with the login of whoever runs it"]
+#[ignore = "asks the real Claude, with the login the runner names"]
 async fn a_thread_with_the_installed_claude() {
     let home = Home::new();
-    use_installed_claude(&home);
-    let server = Server::start(&home).await;
+    let login = use_installed_claude(&home);
+    let server = start_with_login(&home, &login).await;
     let mut path = Steps {
         client: Client::connect(&server).await,
         home: &home,
@@ -617,7 +742,7 @@ async fn a_thread_with_the_installed_claude() {
     assert_eq!(processes_in(home.path()), Vec::<String>::new());
     println!("problems: {:#?}", Stored::read(&home).problems(&log.text()));
 
-    let server = Server::start(&home).await;
+    let server = start_with_login(&home, &login).await;
     let mut path = Steps {
         client: Client::connect(&server).await,
         home: &home,
