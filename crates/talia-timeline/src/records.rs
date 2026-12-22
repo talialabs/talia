@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use talia_contracts::{
     OrchestrationV2PendingBackgroundTask as BackgroundTask, OrchestrationV2RunStatus as RunStatus,
 };
-use talia_model::{Message, ProviderThread, Thread, ThreadId, TurnItem};
+use talia_model::{Message, ProviderThread, RecordField, Thread, ThreadId, TurnItem};
 use talia_store::rusqlite::types::Value;
 use talia_store::rusqlite::{Connection, OptionalExtension};
 
@@ -181,121 +181,161 @@ fn optional(value: Option<&str>) -> Value {
 
 /// Every record of the thread, with the items of its whole history.
 pub fn all(conn: &Connection, thread_id: &ThreadId) -> Result<Projection> {
+    selected(conn, thread_id, |_| true)
+}
+
+/// The thread's record and the lists `wanted` names, the others empty.
+/// Messages are put in the order of the items only where those are wanted too.
+pub fn selected(
+    conn: &Connection,
+    thread_id: &ThreadId,
+    wanted: impl Fn(RecordField) -> bool,
+) -> Result<Projection> {
     let thread = thread(conn, thread_id)?;
     let mut projection = Projection::of(thread);
     let params = [(":thread", Value::Text(thread_id.as_str().to_owned()))];
     let p = &params[..];
-    projection.turn_items = named_items(
-        conn,
-        "SELECT payload_json FROM orchestration_v2_projection_turn_items
-         WHERE thread_id = :thread ORDER BY ordinal ASC, turn_item_id ASC",
-        p,
-    )?;
-    projection.runs = named_all(
-        conn,
-        "SELECT payload_json FROM orchestration_v2_projection_runs
-         WHERE thread_id = :thread ORDER BY ordinal ASC",
-        p,
-    )?;
-    projection.attempts = named_all(
-        conn,
-        "SELECT payload_json FROM orchestration_v2_projection_run_attempts
-         WHERE thread_id = :thread ORDER BY run_id ASC, attempt_ordinal ASC",
-        p,
-    )?;
-    projection.nodes = named_all(
-        conn,
-        "SELECT payload_json FROM orchestration_v2_projection_nodes AS node
-         WHERE node.thread_id = :thread
-         ORDER BY COALESCE(node.started_at, ''), node.node_id ASC",
-        p,
-    )?;
-    projection.subagents = named_all(
-        conn,
-        "SELECT payload_json FROM orchestration_v2_projection_subagents AS subagent
-         WHERE thread_id = :thread
-         ORDER BY COALESCE(started_at, ''), subagent_id ASC",
-        p,
-    )?;
-    projection.provider_sessions = named_all(
-        conn,
-        "SELECT sessions.payload_json
-         FROM orchestration_v2_projection_provider_sessions AS sessions
-         INNER JOIN orchestration_v2_projection_provider_session_bindings AS bindings
-           ON bindings.provider_session_id = sessions.provider_session_id
-         WHERE bindings.thread_id = :thread
-         ORDER BY sessions.updated_at ASC, sessions.provider_session_id ASC",
-        p,
-    )?;
-    projection.provider_threads = named_all(
-        conn,
-        "SELECT payload_json FROM orchestration_v2_projection_provider_threads
-         WHERE (thread_id = :thread
-           OR owner_node_id IN (
-             SELECT owner.node_id
-             FROM orchestration_v2_projection_provider_threads AS owned
-               INDEXED BY orchestration_v2_projection_provider_threads_owner_idx
-             CROSS JOIN orchestration_v2_projection_nodes AS owner
-               ON owner.node_id = owned.owner_node_id
-             WHERE owned.owner_node_id IS NOT NULL AND owner.thread_id = :thread)
-           OR provider_thread_id IN (
-             SELECT provider_thread_id
-             FROM orchestration_v2_projection_subagents
+    if wanted(RecordField::TurnItems) {
+        projection.turn_items = named_items(
+            conn,
+            "SELECT payload_json FROM orchestration_v2_projection_turn_items
+             WHERE thread_id = :thread ORDER BY ordinal ASC, turn_item_id ASC",
+            p,
+        )?;
+    }
+    if wanted(RecordField::Runs) {
+        projection.runs = named_all(
+            conn,
+            "SELECT payload_json FROM orchestration_v2_projection_runs
+             WHERE thread_id = :thread ORDER BY ordinal ASC",
+            p,
+        )?;
+    }
+    if wanted(RecordField::Attempts) {
+        projection.attempts = named_all(
+            conn,
+            "SELECT payload_json FROM orchestration_v2_projection_run_attempts
+             WHERE thread_id = :thread ORDER BY run_id ASC, attempt_ordinal ASC",
+            p,
+        )?;
+    }
+    if wanted(RecordField::Nodes) {
+        projection.nodes = named_all(
+            conn,
+            "SELECT payload_json FROM orchestration_v2_projection_nodes AS node
+             WHERE node.thread_id = :thread
+             ORDER BY COALESCE(node.started_at, ''), node.node_id ASC",
+            p,
+        )?;
+    }
+    if wanted(RecordField::Subagents) {
+        projection.subagents = named_all(
+            conn,
+            "SELECT payload_json FROM orchestration_v2_projection_subagents AS subagent
              WHERE thread_id = :thread
-               AND provider_thread_id IS NOT NULL))
-         ORDER BY COALESCE(first_run_ordinal, 0), provider_thread_id ASC",
-        p,
-    )?;
-    projection.provider_turns = named_all(
-        conn,
-        "SELECT payload_json FROM orchestration_v2_projection_provider_turns
-         WHERE thread_id = :thread ORDER BY provider_thread_id ASC, ordinal ASC",
-        p,
-    )?;
-    projection.runtime_requests = named_all(
-        conn,
-        "SELECT payload_json FROM orchestration_v2_projection_runtime_requests
-         WHERE thread_id = :thread ORDER BY created_at ASC, runtime_request_id ASC",
-        p,
-    )?;
-    let messages: Vec<Message> = named_all(
-        conn,
-        "SELECT payload_json FROM orchestration_v2_projection_messages
-         WHERE thread_id = :thread ORDER BY created_at ASC, message_id ASC",
-        p,
-    )?;
-    projection.messages = sort_messages(messages, &projection.turn_items);
-    projection.plans = named_all(
-        conn,
-        "SELECT payload_json FROM orchestration_v2_projection_plans
-         WHERE thread_id = :thread ORDER BY plan_id ASC",
-        p,
-    )?;
-    projection.checkpoint_scopes = named_all(
-        conn,
-        "SELECT payload_json FROM orchestration_v2_projection_checkpoint_scopes
-         WHERE thread_id = :thread ORDER BY ordinal_within_parent ASC, scope_id ASC",
-        p,
-    )?;
-    projection.checkpoints = named_all(
-        conn,
-        "SELECT payload_json FROM orchestration_v2_projection_checkpoints
-         WHERE thread_id = :thread ORDER BY scope_id ASC, ordinal_within_scope ASC",
-        p,
-    )?;
-    projection.context_handoffs = named_all(
-        conn,
-        "SELECT payload_json FROM orchestration_v2_projection_context_handoffs
-         WHERE thread_id = :thread ORDER BY rowid ASC",
-        p,
-    )?;
-    projection.context_transfers = named_all(
-        conn,
-        "SELECT payload_json FROM orchestration_v2_projection_context_transfers
-         WHERE (source_thread_id = :thread OR target_thread_id = :thread)
-         ORDER BY rowid ASC",
-        p,
-    )?;
+             ORDER BY COALESCE(started_at, ''), subagent_id ASC",
+            p,
+        )?;
+    }
+    if wanted(RecordField::ProviderSessions) {
+        projection.provider_sessions = named_all(
+            conn,
+            "SELECT sessions.payload_json
+             FROM orchestration_v2_projection_provider_sessions AS sessions
+             INNER JOIN orchestration_v2_projection_provider_session_bindings AS bindings
+               ON bindings.provider_session_id = sessions.provider_session_id
+             WHERE bindings.thread_id = :thread
+             ORDER BY sessions.updated_at ASC, sessions.provider_session_id ASC",
+            p,
+        )?;
+    }
+    if wanted(RecordField::ProviderThreads) {
+        projection.provider_threads = named_all(
+            conn,
+            "SELECT payload_json FROM orchestration_v2_projection_provider_threads
+             WHERE (thread_id = :thread
+               OR owner_node_id IN (
+                 SELECT owner.node_id
+                 FROM orchestration_v2_projection_provider_threads AS owned
+                   INDEXED BY orchestration_v2_projection_provider_threads_owner_idx
+                 CROSS JOIN orchestration_v2_projection_nodes AS owner
+                   ON owner.node_id = owned.owner_node_id
+                 WHERE owned.owner_node_id IS NOT NULL AND owner.thread_id = :thread)
+               OR provider_thread_id IN (
+                 SELECT provider_thread_id
+                 FROM orchestration_v2_projection_subagents
+                 WHERE thread_id = :thread
+                   AND provider_thread_id IS NOT NULL))
+             ORDER BY COALESCE(first_run_ordinal, 0), provider_thread_id ASC",
+            p,
+        )?;
+    }
+    if wanted(RecordField::ProviderTurns) {
+        projection.provider_turns = named_all(
+            conn,
+            "SELECT payload_json FROM orchestration_v2_projection_provider_turns
+             WHERE thread_id = :thread ORDER BY provider_thread_id ASC, ordinal ASC",
+            p,
+        )?;
+    }
+    if wanted(RecordField::RuntimeRequests) {
+        projection.runtime_requests = named_all(
+            conn,
+            "SELECT payload_json FROM orchestration_v2_projection_runtime_requests
+             WHERE thread_id = :thread ORDER BY created_at ASC, runtime_request_id ASC",
+            p,
+        )?;
+    }
+    if wanted(RecordField::Messages) {
+        let messages: Vec<Message> = named_all(
+            conn,
+            "SELECT payload_json FROM orchestration_v2_projection_messages
+             WHERE thread_id = :thread ORDER BY created_at ASC, message_id ASC",
+            p,
+        )?;
+        projection.messages = sort_messages(messages, &projection.turn_items);
+    }
+    if wanted(RecordField::Plans) {
+        projection.plans = named_all(
+            conn,
+            "SELECT payload_json FROM orchestration_v2_projection_plans
+             WHERE thread_id = :thread ORDER BY plan_id ASC",
+            p,
+        )?;
+    }
+    if wanted(RecordField::CheckpointScopes) {
+        projection.checkpoint_scopes = named_all(
+            conn,
+            "SELECT payload_json FROM orchestration_v2_projection_checkpoint_scopes
+             WHERE thread_id = :thread ORDER BY ordinal_within_parent ASC, scope_id ASC",
+            p,
+        )?;
+    }
+    if wanted(RecordField::Checkpoints) {
+        projection.checkpoints = named_all(
+            conn,
+            "SELECT payload_json FROM orchestration_v2_projection_checkpoints
+             WHERE thread_id = :thread ORDER BY scope_id ASC, ordinal_within_scope ASC",
+            p,
+        )?;
+    }
+    if wanted(RecordField::ContextHandoffs) {
+        projection.context_handoffs = named_all(
+            conn,
+            "SELECT payload_json FROM orchestration_v2_projection_context_handoffs
+             WHERE thread_id = :thread ORDER BY rowid ASC",
+            p,
+        )?;
+    }
+    if wanted(RecordField::ContextTransfers) {
+        projection.context_transfers = named_all(
+            conn,
+            "SELECT payload_json FROM orchestration_v2_projection_context_transfers
+             WHERE (source_thread_id = :thread OR target_thread_id = :thread)
+             ORDER BY rowid ASC",
+            p,
+        )?;
+    }
     Ok(projection)
 }
 
