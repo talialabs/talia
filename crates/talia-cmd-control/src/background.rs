@@ -102,7 +102,7 @@ pub(crate) async fn settle_background_work(
         if let TurnItem::Subagent(subagent) = item {
             // A native subagent died with the process too.
             let dying = Dying::of(subagent);
-            end_native_subagent_trees(cx, records, dying, &mut seen_children, now).await?;
+            end_native_subagent_trees(cx, records, [dying], &mut seen_children, now).await?;
         }
     }
     for thread in &records.provider_threads {
@@ -130,7 +130,7 @@ pub(crate) async fn settle_background_work(
         {
             settled.status = ProviderThreadStatus::Idle;
         }
-        settled.pending_background_tasks = Vec::new();
+        settled.pending_background_tasks = Vec::new().into();
         settled.updated_at = now;
         scope.emit(cx, EventBody::ProviderThreadUpdated(Box::new(settled)));
     }
@@ -165,6 +165,16 @@ pub(crate) struct Dying {
 }
 
 impl Dying {
+    /// A native worker known by its record.
+    pub fn native(task: &Subagent) -> Self {
+        Self {
+            id: task.id.clone(),
+            child_thread_id: task.child_thread_id.clone(),
+            native: true,
+            instance: task.provider_instance_id.clone(),
+        }
+    }
+
     fn of(item: &talia_contracts::OrchestrationV2TurnItemSubagent) -> Self {
         Self {
             id: item.subagent_id.clone(),
@@ -180,14 +190,15 @@ impl Dying {
 pub(crate) async fn end_native_subagent_trees(
     cx: &mut Decide<'_>,
     records: &ThreadRecords,
-    first: Dying,
+    first: impl IntoIterator<Item = Dying>,
     seen_children: &mut HashSet<ThreadId>,
     now: Timestamp,
 ) -> Result<(), DispatchError> {
     let ending = Ending::interrupted(now);
     // `None` stands for the command's own thread, which `records` describes.
     let mut children: Vec<ThreadRecords> = Vec::new();
-    let mut dying: Vec<(Option<usize>, Dying)> = vec![(None, first)];
+    let mut dying: Vec<(Option<usize>, Dying)> =
+        first.into_iter().map(|first| (None, first)).collect();
     let mut next = 0;
     while next < dying.len() {
         let (at, subagent) = &dying[next];
@@ -228,13 +239,7 @@ pub(crate) async fn end_native_subagent_trees(
         }
         for nested in &found.subagents {
             if nested.origin == Origin::ProviderNative && nested.run_id.is_none() {
-                let ended = Dying {
-                    id: nested.id.clone(),
-                    child_thread_id: nested.child_thread_id.clone(),
-                    native: true,
-                    instance: nested.provider_instance_id.clone(),
-                };
-                dying.push((at, ended));
+                dying.push((at, Dying::native(nested)));
             }
         }
         children.push(found);

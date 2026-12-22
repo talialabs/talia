@@ -5,6 +5,7 @@ import { appThread, at, scenarios } from "./scenarios.mjs";
 import { contracts as C, core, dep, fake, server, v2 } from "./upstream.mjs";
 
 const Clock = await dep("effect/Clock");
+const Data = await dep("effect/Data");
 const Effect = await dep("effect/Effect");
 const Fiber = await dep("effect/Fiber");
 const Layer = await dep("effect/Layer");
@@ -18,7 +19,9 @@ const Adapter = await core("ProviderAdapter");
 const Worker = await v2("EffectWorker");
 const Control = await v2("ProviderTurnControlService");
 const Requests = await v2("RuntimeRequestService");
-const { ThreadManagementService } = await v2("ThreadManagementService");
+const { ThreadManagementService, ThreadManagementProviderInstanceDisabledError } = await v2(
+  "ThreadManagementService",
+);
 const { ProjectionStoreV2 } = await v2("ProjectionStore");
 const { ProviderSessionManagerV2 } = await v2("ProviderSessionManager");
 const { EventSinkV2 } = await v2("EventSink");
@@ -37,7 +40,10 @@ const LISTS = {
   providerThreads: C.OrchestrationV2ProviderThread,
   providerTurns: C.OrchestrationV2ProviderTurn,
   runtimeRequests: C.OrchestrationV2RuntimeRequest,
+  runs: C.OrchestrationV2Run,
+  messages: C.OrchestrationV2ConversationMessage,
 };
+class Refused extends Data.TaggedError("Refused") {}
 const encode = (schema, value) =>
   JSON.parse(JSON.stringify(Schema.encodeSync(Schema.toCodecJson(schema))(value)));
 const decode = (schema, value) => Schema.decodeUnknownSync(Schema.toCodecJson(schema))(value);
@@ -80,8 +86,43 @@ async function run(scenario) {
     text === "timeout"
       ? new Adapter.ProviderAdapterInterruptTimeoutError({ ...ids, timeoutMs: 15_000 })
       : new Adapter.ProviderAdapterInterruptError({ ...ids, cause: new Error(text) });
+  const protocolFailure = (text) =>
+    new Adapter.ProviderAdapterProtocolError({ driver, detail: text });
+  const apply = (call, input) =>
+    Effect.suspend(() => {
+      calls.push({
+        call,
+        ...plain(input),
+        providerThread: encode(C.OrchestrationV2ProviderThread, input.providerThread),
+      });
+      return agent.apply === undefined ? Effect.void : Effect.fail(protocolFailure(agent.apply));
+    });
+  const steerFailure = (text) => {
+    if (text === "declined") return new Adapter.ProviderAdapterSteerDeclinedError(ids);
+    if (text === "unsupported") return new Adapter.ProviderAdapterSteerRunUnsupportedError(ids);
+    return new Adapter.ProviderAdapterSteerRunError({ ...ids, cause: new Error(text) });
+  };
   const session = {
     driver,
+    ...(agent.references ? { prefersMessageReferences: true } : {}),
+    ...(agent.applies === false
+      ? {}
+      : {
+          applyModelSelection: (input) => apply("applyModelSelection", input),
+          applyThreadTitle: (input) => apply("applyThreadTitle", input),
+        }),
+    steerTurn: (input) =>
+      Effect.suspend(() => {
+        calls.push({
+          call: "steerTurn",
+          ...plain(input),
+          providerThread: encode(C.OrchestrationV2ProviderThread, input.providerThread),
+        });
+        // What the turn became while the agent was asked.
+        if (agent.turn !== undefined)
+          records.providerTurns = records.providerTurns.map((r) => ({ ...r, status: agent.turn }));
+        return agent.steer === undefined ? Effect.void : Effect.fail(steerFailure(agent.steer));
+      }),
     interruptTurn: (input) =>
       Effect.suspend(() => {
         calls.push({
@@ -125,15 +166,35 @@ async function run(scenario) {
         }),
   };
 
+  // `getThreadRecords`, as far as it is asked here.
+  const getThreadRecords = (_, fields, filter = {}) =>
+    Effect.sync(() => ({
+      thread: records.thread,
+      ...Object.fromEntries(fields.map((list) => [list, records[list]])),
+      ...(filter.runIds && { runs: records.runs.filter((r) => filter.runIds.includes(r.id)) }),
+      ...(filter.messageIds && {
+        messages: records.messages.filter((r) => filter.messageIds.includes(r.id)),
+      }),
+    }));
+
   const services = [
     [
       ThreadManagementService,
       {
+        getThreadRecords,
         dispatch: (command) =>
           Effect.suspend(() => {
+            // `assertProviderInstanceEnabled` comes before the orchestrator.
+            if (scenario.disabled)
+              return Effect.fail(
+                new ThreadManagementProviderInstanceDisabledError({
+                  projectId: records.thread.projectId,
+                  instanceId: command.modelSelection?.instanceId ?? "claude-1",
+                }),
+              );
             commands.push(plain(command));
             return scenario.dispatchFails
-              ? Effect.fail(new Error("the command was refused"))
+              ? Effect.fail(new Refused({ message: "the command was refused" }))
               : Effect.void;
           }),
       },
@@ -141,15 +202,41 @@ async function run(scenario) {
     [
       ProjectionStoreV2,
       {
+        getThreadRecords,
+        // `ProjectionStore.ts:8789`, for one thread.
+        getRunningTurnContext: () =>
+          Effect.sync(() => {
+            const run = records.runs.find((r) => r.status === "running");
+            return {
+              run,
+              providerThread: records.providerThreads.find((r) => r.id === run?.providerThreadId),
+              providerTurn: records.providerTurns.find(
+                (r) =>
+                  r.providerThreadId === run?.providerThreadId &&
+                  r.runAttemptId === run?.activeAttemptId &&
+                  r.nodeId === run?.rootNodeId &&
+                  r.status === "running",
+              ),
+            };
+          }),
         // `ProjectionStore.ts:8728`, for one thread.
         getProviderControlContext: (_, target) =>
-          Effect.sync(() => ({
-            providerThread: records.providerThreads.find((r) => r.id === target.providerThreadId),
-            providerTurn: records.providerTurns.find((r) => r.id === target.providerTurnId),
-            attempt: records.attempts.find((r) => r.id === target.attemptId),
-            message: undefined,
-            run: undefined,
-          })),
+          Effect.sync(() => {
+            const providerTurn = records.providerTurns.find((r) => r.id === target.providerTurnId);
+            const ofTurn = records.attempts.find((r) => r.id === providerTurn?.runAttemptId);
+            return {
+              providerThread: records.providerThreads.find((r) => r.id === target.providerThreadId),
+              providerTurn,
+              attempt: records.attempts.find((r) => r.id === target.attemptId),
+              message: records.messages.find((r) => r.id === target.messageId),
+              run:
+                target.messageId === undefined || ofTurn === undefined
+                  ? undefined
+                  : records.runs.find(
+                      (r) => r.id === ofTurn.runId && r.activeAttemptId === ofTurn.id,
+                    ),
+            };
+          }),
         getRuntimeRequest: (_, id) =>
           Effect.sync(() => records.runtimeRequests.find((r) => r.id === id)),
       },
@@ -172,7 +259,7 @@ async function run(scenario) {
           ),
       },
     ],
-    [McpAppModelContext, {}],
+    [McpAppModelContext, { forThread: () => Effect.succeed([]) }],
     ...unused.map((tag) => [tag, {}]),
   ];
   const fakes = Layer.mergeAll(

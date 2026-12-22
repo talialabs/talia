@@ -29,8 +29,6 @@ threads, thread groups turned on, and a run held `waiting` for its checkpoint wh
 
 ## Differs from upstream
 
-- A cascade (side chats on archive and unarchive, side chats and subagent threads on delete) is
-  decided under the command's own thread lock. Upstream locks every thread of the cascade first.
 - Settling cancels automatic queued runs through `queued-run.cancel`, which cannot say what
   upstream says there: dispose the run's whole cohort of delegated results.
 
@@ -38,6 +36,8 @@ threads, thread groups turned on, and a run held `waiting` for its checkpoint wh
 
 - `message.dispatch` (a thread created with its first message), `runtime-request.respond` and
   `queued-run.cancel` (settling) are nested into their owners' handlers.
+- The threads an archive or a delete takes along come from `talia-engine` in `Decide::cascade`,
+  which holds their locks.
 - Added: `Reads::has_provider_thread` and `Reads::live_nested_threads`, implemented in
   `talia-reads`; `AdapterCatalog::metadata` with `InstanceMetadata`, whose default is upstream's for
   instances without settings.

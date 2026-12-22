@@ -106,7 +106,7 @@
    "value": {
     "attachmentId": "pending-<uuid-1>",
     "relativeUrl": "/api/attachments/upload/<token>",
-    "expiresAt": 1797895780587
+    "expiresAt": 1797897835626
    }
   }
  },
@@ -334,7 +334,7 @@
    "value": {
     "attachmentId": "pending-<uuid-2>-txt",
     "relativeUrl": "/api/attachments/upload/<token>",
-    "expiresAt": 1797895780628
+    "expiresAt": 1797897835734
    }
   }
  },
@@ -370,7 +370,7 @@
    "value": {
     "attachmentId": "pending-<uuid-3>-html",
     "relativeUrl": "/api/attachments/upload/<token>",
-    "expiresAt": 1797895780635
+    "expiresAt": 1797897835758
    }
   }
  },
@@ -406,7 +406,7 @@
    "value": {
     "attachmentId": "pending-<uuid-4>-svg",
     "relativeUrl": "/api/attachments/upload/<token>",
-    "expiresAt": 1797895780640
+    "expiresAt": 1797897835769
    }
   }
  },
@@ -478,7 +478,7 @@
    "value": {
     "attachmentId": "pending-<uuid-5>-txt",
     "relativeUrl": "/api/attachments/upload/<token>",
-    "expiresAt": 1797895780648
+    "expiresAt": 1797897835780
    }
   }
  },
@@ -497,7 +497,7 @@
    "_tag": "Success",
    "value": {
     "relativeUrl": "/api/assets/<token>/pending-<uuid-1>.png",
-    "expiresAt": 1797898780651,
+    "expiresAt": 1797900835786,
     "imageDimensions": {
      "width": 2,
      "height": 3
@@ -521,8 +521,8 @@
     "cache-control": "private, max-age=3600",
     "content-length": "72",
     "content-type": "image/png",
-    "etag": "W/\"48-1a29ae75140\"",
-    "last-modified": "Mon, 21 Dec 2026 23:19:40 GMT",
+    "etag": "W/\"48-1a29b06acd9\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
     "x-content-type-options": "nosniff"
    },
    "body": "PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\u0002\u0000\u0000\u0000\u0003\b\u0006\u0000\u0000\u0000¹êÞ\u0000\u0000\u0000\u000eIDATxc`\u0018\u0005£\u0000\u0005\u0000\u0000\u0003$\u0000\u00015^r´\u0000\u0000\u0000\u0000IEND®B`"
@@ -543,7 +543,7 @@
    "_tag": "Success",
    "value": {
     "relativeUrl": "/api/assets/<token>/pending-<uuid-2>-txt.txt",
-    "expiresAt": 1797898780673
+    "expiresAt": 1797900835875
    }
   }
  },
@@ -565,8 +565,8 @@
     "content-length": "63",
     "content-security-policy": "default-src 'none'; sandbox",
     "content-type": "application/octet-stream",
-    "etag": "W/\"3f-1a29ae75157\"",
-    "last-modified": "Mon, 21 Dec 2026 23:19:40 GMT",
+    "etag": "W/\"3f-1a29b06ad2a\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
     "x-content-type-options": "nosniff"
    },
    "body": "some notes\nin a file\nsome notes\nin a file\nsome notes\nin a file\n"
@@ -590,7 +590,7 @@
    "_tag": "Success",
    "value": {
     "relativeUrl": "/api/assets/<token>/n%C3%A9%20%22x%22%2541.txt",
-    "expiresAt": 1797898780678
+    "expiresAt": 1797900835897
    }
   }
  },
@@ -612,8 +612,8 @@
     "content-length": "63",
     "content-security-policy": "default-src 'none'; sandbox",
     "content-type": "text/plain",
-    "etag": "W/\"3f-1a29ae75157\"",
-    "last-modified": "Mon, 21 Dec 2026 23:19:40 GMT",
+    "etag": "W/\"3f-1a29b06ad2a\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff"
    },
@@ -636,7 +636,7 @@
    "_tag": "Success",
    "value": {
     "relativeUrl": "/api/assets/<token>/pending-<uuid-3>-html.html",
-    "expiresAt": 1797899400000
+    "expiresAt": 1797901200000
    }
   }
  },
@@ -657,8 +657,8 @@
     "content-length": "50",
     "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads",
     "content-type": "text/html; charset=utf-8",
-    "etag": "W/\"32-1a29ae7515d\"",
-    "last-modified": "Mon, 21 Dec 2026 23:19:40 GMT",
+    "etag": "W/\"32-1a29b06ad33\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff"
    },
@@ -682,7 +682,7 @@
    "_tag": "Success",
    "value": {
     "relativeUrl": "/api/assets/<token>/page.html",
-    "expiresAt": 1797899400000
+    "expiresAt": 1797901200000
    }
   }
  },
@@ -704,8 +704,8 @@
     "content-length": "50",
     "content-security-policy": "default-src 'none'; sandbox",
     "content-type": "application/octet-stream",
-    "etag": "W/\"32-1a29ae7515d\"",
-    "last-modified": "Mon, 21 Dec 2026 23:19:40 GMT",
+    "etag": "W/\"32-1a29b06ad33\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
     "x-content-type-options": "nosniff"
    },
    "body": "<!doctype html><title>page</title><p>uploaded</p>\n"
@@ -727,7 +727,7 @@
    "_tag": "Success",
    "value": {
     "relativeUrl": "/api/assets/<token>/pending-<uuid-2>-txt.txt",
-    "expiresAt": 1797898780692
+    "expiresAt": 1797900835979
    }
   }
  },
@@ -769,8 +769,8 @@
     "cache-control": "private, max-age=3600",
     "content-length": "72",
     "content-type": "image/png",
-    "etag": "W/\"48-1a29ae75140\"",
-    "last-modified": "Mon, 21 Dec 2026 23:19:40 GMT",
+    "etag": "W/\"48-1a29b06acd9\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
     "x-content-type-options": "nosniff"
    },
    "body": ""
@@ -796,8 +796,8 @@
     "content-length": "8",
     "content-range": "bytes 0-7/72",
     "content-type": "image/png",
-    "etag": "W/\"48-1a29ae75140\"",
-    "last-modified": "Mon, 21 Dec 2026 23:19:40 GMT",
+    "etag": "W/\"48-1a29b06acd9\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
     "x-content-type-options": "nosniff"
    },
    "body": "PNG\r\n\u001a\n"
@@ -823,8 +823,8 @@
     "content-length": "4",
     "content-range": "bytes 68-71/72",
     "content-type": "image/png",
-    "etag": "W/\"48-1a29ae75140\"",
-    "last-modified": "Mon, 21 Dec 2026 23:19:40 GMT",
+    "etag": "W/\"48-1a29b06acd9\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
     "x-content-type-options": "nosniff"
    },
    "body": "®B`"
@@ -850,8 +850,8 @@
     "content-length": "12",
     "content-range": "bytes 60-71/72",
     "content-type": "image/png",
-    "etag": "W/\"48-1a29ae75140\"",
-    "last-modified": "Mon, 21 Dec 2026 23:19:40 GMT",
+    "etag": "W/\"48-1a29b06acd9\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
     "x-content-type-options": "nosniff"
    },
    "body": "\u0000\u0000\u0000\u0000IEND®B`"
@@ -876,8 +876,8 @@
     "cache-control": "private, max-age=3600",
     "content-range": "bytes */72",
     "content-type": "image/png",
-    "etag": "W/\"48-1a29ae75140\"",
-    "last-modified": "Mon, 21 Dec 2026 23:19:40 GMT",
+    "etag": "W/\"48-1a29b06acd9\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
     "x-content-type-options": "nosniff"
    },
    "body": ""
@@ -902,8 +902,8 @@
     "cache-control": "private, max-age=3600",
     "content-length": "72",
     "content-type": "image/png",
-    "etag": "W/\"48-1a29ae75140\"",
-    "last-modified": "Mon, 21 Dec 2026 23:19:40 GMT",
+    "etag": "W/\"48-1a29b06acd9\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
     "x-content-type-options": "nosniff"
    },
    "body": "PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\u0002\u0000\u0000\u0000\u0003\b\u0006\u0000\u0000\u0000¹êÞ\u0000\u0000\u0000\u000eIDATxc`\u0018\u0005£\u0000\u0005\u0000\u0000\u0003$\u0000\u00015^r´\u0000\u0000\u0000\u0000IEND®B`"
@@ -929,8 +929,8 @@
     "cache-control": "private, max-age=3600",
     "content-length": "72",
     "content-type": "image/png",
-    "etag": "W/\"48-1a29ae75140\"",
-    "last-modified": "Mon, 21 Dec 2026 23:19:40 GMT",
+    "etag": "W/\"48-1a29b06acd9\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
     "x-content-type-options": "nosniff"
    },
    "body": "PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\u0002\u0000\u0000\u0000\u0003\b\u0006\u0000\u0000\u0000¹êÞ\u0000\u0000\u0000\u000eIDATxc`\u0018\u0005£\u0000\u0005\u0000\u0000\u0003$\u0000\u00015^r´\u0000\u0000\u0000\u0000IEND®B`"
@@ -955,8 +955,8 @@
     "access-control-expose-headers": "etag,content-range,content-encoding",
     "cache-control": "private, max-age=3600",
     "content-type": "image/png",
-    "etag": "W/\"48-1a29ae75140\"",
-    "last-modified": "Mon, 21 Dec 2026 23:19:40 GMT",
+    "etag": "W/\"48-1a29b06acd9\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
     "vary": "Accept-Encoding",
     "x-content-type-options": "nosniff"
    },
@@ -980,8 +980,8 @@
     "cache-control": "private, max-age=3600",
     "content-length": "72",
     "content-type": "image/png",
-    "etag": "W/\"48-1a29ae75140\"",
-    "last-modified": "Mon, 21 Dec 2026 23:19:40 GMT",
+    "etag": "W/\"48-1a29b06acd9\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
     "x-content-type-options": "nosniff"
    },
    "body": "PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\u0002\u0000\u0000\u0000\u0003\b\u0006\u0000\u0000\u0000¹êÞ\u0000\u0000\u0000\u000eIDATxc`\u0018\u0005£\u0000\u0005\u0000\u0000\u0003$\u0000\u00015^r´\u0000\u0000\u0000\u0000IEND®B`"
@@ -1044,6 +1044,42 @@
      }
     }
    ]
+  }
+ },
+ {
+  "step": "favicon-asset",
+  "rpc": "assets.createUrl",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "/usr/share"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativeUrl": "/api/assets/<token>/project-favicon-missing",
+    "expiresAt": 1797899400000
+   }
+  }
+ },
+ {
+  "step": "favicon-get",
+  "http": {
+   "path": {
+    "$ref": "favicon-asset.value.relativeUrl"
+   }
+  },
+  "response": {
+   "status": 404,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "content-length": "9",
+    "content-type": "text/plain",
+    "vary": "Accept-Encoding"
+   },
+   "body": "Not Found"
   }
  },
  {

@@ -1,6 +1,7 @@
 //! Signed URLs for attachments and serving them (`assets/AssetAccess.ts`,
-//! `http.ts:117-466`, `842-923`). Workspace files, favicons and other asset
-//! kinds are not served yet.
+//! `http.ts:117-466`, `842-923`). Workspace files and other asset kinds are not
+//! served yet. A project's favicon is not looked for: every project gets the
+//! answer upstream gives one without, and the app draws its initials.
 
 use std::path::Path;
 
@@ -25,6 +26,9 @@ const URL_TTL_MILLIS: i64 = 60 * 60_000;
 /// HTML URLs are rounded up to this, so reloads hit the cache.
 const HTML_BUCKET_MILLIS: i64 = 30 * 60_000;
 const KIND: &str = "attachment";
+const FAVICON: &str = "project-favicon";
+/// `PROJECT_FAVICON_FALLBACK_MARKER`: the app reads it and does not ask.
+const NO_FAVICON: &str = "project-favicon-missing";
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -134,10 +138,43 @@ async fn header_of(path: &Path) -> std::io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FaviconClaims<'a> {
+    version: u8,
+    kind: &'static str,
+    workspace_root: &'a str,
+    relative_path: Option<&'a str>,
+    expires_at: i64,
+}
+
+/// The URL upstream issues for a project without a favicon. Fetching it finds
+/// nothing, there as here.
+async fn no_favicon(web: &Web, resource: &Fields<'_>) -> Result<Value, RpcError> {
+    let cwd = resource.string("cwd")?;
+    let expires_at = web.env.get().clock.now_millis() + URL_TTL_MILLIS;
+    let claims = talia_json::to_vec(&FaviconClaims {
+        version: 1,
+        kind: FAVICON,
+        workspace_root: cwd,
+        relative_path: None,
+        expires_at,
+    })
+    .map_err(internal)?;
+    let token = web.signer.token(&claims).await.map_err(internal)?;
+    Ok(json!({
+        "relativeUrl": format!("{ROUTE}{token}/{NO_FAVICON}"),
+        "expiresAt": expires_at,
+    }))
+}
+
 /// `assets.createUrl`.
 pub(crate) async fn create_url(web: &Web, payload: &Value) -> Result<Value, RpcError> {
     let resource = Fields::of(payload)?.object("resource")?;
     let tag = resource.string("_tag")?;
+    if tag == FAVICON {
+        return no_favicon(web, &resource).await;
+    }
     if tag != KIND {
         return Err(RpcError::Die(format!(
             "Assets of kind {tag} are not available on this server yet"

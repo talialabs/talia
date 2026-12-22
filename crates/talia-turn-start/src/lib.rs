@@ -8,6 +8,7 @@
 //! - `load`: which native thread the turn runs in.
 //! - `checks`: what is refused before that.
 //! - `context`, `prompt`, `notes`: what is sent.
+//! - `handoff`, `history`: what the agent missed of earlier turns.
 //! - `delivery`: puts what the agent must be told before the user's words.
 //! - `settle`: ends a run that never started.
 //! - `effects`: the outbox effects `provider-turn.start` and
@@ -27,6 +28,8 @@ mod controls;
 mod delivery;
 mod effects;
 mod failure;
+mod handoff;
+mod history;
 mod load;
 mod notes;
 mod prompt;

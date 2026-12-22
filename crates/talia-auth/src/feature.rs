@@ -1,6 +1,9 @@
 use std::sync::{Arc, OnceLock};
 
-use talia_app::{Feature, HookError, Phase, Registry, ServerOptions};
+use serde_json::{Map, Value};
+use talia_app::{
+    ClientSession, ConfigPart, ConfigParts, Feature, HookError, Phase, Registry, ServerOptions,
+};
 use talia_kernel::Env;
 use talia_prims::{Random, SystemRandom};
 use talia_store::Store;
@@ -51,6 +54,8 @@ impl Feature for AuthFeature {
         app.provides::<dyn StartupPairing>(service.clone());
         http::register(app, &service);
         access::register(app, &service);
+        let part = Arc::clone(&service) as Arc<dyn ConfigPart>;
+        app.slot::<ConfigParts>().0.push(part);
 
         let store = app.needs::<Store>();
         let env = app.needs::<Env>();
@@ -69,6 +74,22 @@ impl Feature for AuthFeature {
                 Ok(())
             }
         });
+    }
+}
+
+/// The ways in, as `/api/auth/session` tells them.
+impl ConfigPart for Service {
+    fn current(&self, _: &ClientSession, _: &Value) -> Map<String, Value> {
+        let Some(auth) = self.auth.get() else {
+            return Map::new();
+        };
+        match serde_json::to_value(&auth.core.descriptor) {
+            Ok(descriptor) => Map::from_iter([("auth".to_owned(), descriptor)]),
+            Err(error) => {
+                tracing::error!(%error, "could not describe the ways in");
+                Map::new()
+            }
+        }
     }
 }
 

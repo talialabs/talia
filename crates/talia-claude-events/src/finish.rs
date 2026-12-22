@@ -323,11 +323,11 @@ impl ClaudeEvents {
             thread.native_conversation_head_ref = None;
         }
         if let Some(goal) = self.goals.get(native) {
-            thread.goal.clone_from(goal);
+            (*thread.goal).clone_from(goal);
         }
         thread.first_run_ordinal = thread.first_run_ordinal.or(Some(run));
         thread.last_run_ordinal = Some(run);
-        thread.pending_background_tasks = Vec::new();
+        thread.pending_background_tasks = Vec::new().into();
         thread.status = if completed {
             OrchestrationV2ProviderThreadStatus::Active
         } else {
