@@ -1,0 +1,1199 @@
+{
+ "files": {
+  "traceFilePath": "$DIR/server.trace.ndjson",
+  "scannedFilePaths": [
+   "$DIR/server.trace.ndjson.3",
+   "$DIR/server.trace.ndjson.2",
+   "$DIR/server.trace.ndjson.1",
+   "$DIR/server.trace.ndjson"
+  ],
+  "readAt": "2026-05-28T20:26:40.000Z",
+  "recordCount": 75,
+  "parseErrorCount": 13,
+  "firstSpanAt": {
+   "_tag": "Some",
+   "value": "1970-01-01T00:00:00.000Z"
+  },
+  "lastSpanAt": {
+   "_tag": "Some",
+   "value": "2026-05-28T20:36:42.040Z"
+  },
+  "failureCount": 27,
+  "interruptionCount": 4,
+  "slowSpanThresholdMs": 1000,
+  "slowSpanCount": 2,
+  "logLevelCounts": {
+   "Info": 1,
+   "Warning": 23,
+   "Warn": 1,
+   "Error": 1,
+   "Fatal": 1,
+   "error": 1
+  },
+  "topSpansByCount": [
+   {
+    "name": "ws.rpc.git.pull",
+    "count": 24,
+    "failureCount": 24,
+    "totalDurationMs": 120,
+    "averageDurationMs": 5,
+    "maxDurationMs": 5
+   },
+   {
+    "name": "logs.more",
+    "count": 22,
+    "failureCount": 0,
+    "totalDurationMs": 22,
+    "averageDurationMs": 1,
+    "maxDurationMs": 1
+   },
+   {
+    "name": "ws.rpc.method.3",
+    "count": 2,
+    "failureCount": 0,
+    "totalDurationMs": 91,
+    "averageDurationMs": 45.5,
+    "maxDurationMs": 90
+   },
+   {
+    "name": "ws.rpc.subscribeServerConfig",
+    "count": 1,
+    "failureCount": 0,
+    "totalDurationMs": 600000,
+    "averageDurationMs": 600000,
+    "maxDurationMs": 600000
+   },
+   {
+    "name": "ws.rpc.server.getSettings",
+    "count": 1,
+    "failureCount": 0,
+    "totalDurationMs": 3000,
+    "averageDurationMs": 3000,
+    "maxDurationMs": 3000
+   },
+   {
+    "name": "ws.rpc.vcs.pull",
+    "count": 1,
+    "failureCount": 1,
+    "totalDurationMs": 1000,
+    "averageDurationMs": 1000,
+    "maxDurationMs": 1000
+   },
+   {
+    "name": "ws.rpc.method.13",
+    "count": 1,
+    "failureCount": 0,
+    "totalDurationMs": 40,
+    "averageDurationMs": 40,
+    "maxDurationMs": 40
+   },
+   {
+    "name": "logs",
+    "count": 1,
+    "failureCount": 0,
+    "totalDurationMs": 10,
+    "averageDurationMs": 10,
+    "maxDurationMs": 10
+   },
+   {
+    "name": "ws.rpc.server.getConfig",
+    "count": 1,
+    "failureCount": 0,
+    "totalDurationMs": 7,
+    "averageDurationMs": 7,
+    "maxDurationMs": 7
+   },
+   {
+    "name": "ws.rpc.subscribeServerLifecycle",
+    "count": 1,
+    "failureCount": 0,
+    "totalDurationMs": 5,
+    "averageDurationMs": 5,
+    "maxDurationMs": 5
+   }
+  ],
+  "slowestSpans": [
+   {
+    "name": "ws.rpc.server.getSettings",
+    "durationMs": 3000,
+    "endedAt": "2026-05-28T20:26:45.050Z",
+    "traceId": "00000000000000000000000000000089",
+    "spanId": "0000000000000090"
+   },
+   {
+    "name": "ws.rpc.vcs.pull",
+    "durationMs": 1000,
+    "endedAt": "2026-05-28T20:26:43.020Z",
+    "traceId": "00000000000000000000000000000083",
+    "spanId": "0000000000000084"
+   },
+   {
+    "name": "ws.rpc.method.3",
+    "durationMs": 90,
+    "endedAt": "2026-05-28T20:26:41.190Z",
+    "traceId": "00000000000000000000000000000077",
+    "spanId": "0000000000000078"
+   },
+   {
+    "name": "ws.rpc.method.13",
+    "durationMs": 40,
+    "endedAt": "2026-05-28T20:26:41.053Z",
+    "traceId": "00000000000000000000000000000075",
+    "spanId": "0000000000000076"
+   },
+   {
+    "name": "logs",
+    "durationMs": 10,
+    "endedAt": "2026-05-28T20:26:42.210Z",
+    "traceId": "00000000000000000000000000000101",
+    "spanId": "0000000000000102"
+   },
+   {
+    "name": "ws.rpc.server.getConfig",
+    "durationMs": 7,
+    "endedAt": "2026-05-28T20:26:43.057Z",
+    "traceId": "00000000000000000000000000000163",
+    "spanId": "0000000000000164"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.005Z",
+    "traceId": "00000000000000000000000000000001",
+    "spanId": "0000000000000002"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.015Z",
+    "traceId": "00000000000000000000000000000003",
+    "spanId": "0000000000000004"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.025Z",
+    "traceId": "00000000000000000000000000000005",
+    "spanId": "0000000000000006"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.035Z",
+    "traceId": "00000000000000000000000000000007",
+    "spanId": "0000000000000008"
+   }
+  ],
+  "commonFailures": [
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "count": 16,
+    "lastSeenAt": "2026-05-28T20:26:40.235Z",
+    "traceId": "00000000000000000000000000000047",
+    "spanId": "0000000000000048"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: rejected",
+    "count": 8,
+    "lastSeenAt": "2026-05-28T20:26:40.215Z",
+    "traceId": "00000000000000000000000000000043",
+    "spanId": "0000000000000044"
+   },
+   {
+    "name": "ws.rpc.vcs.pull",
+    "cause": "Failure",
+    "count": 1,
+    "lastSeenAt": "2026-05-28T20:26:43.020Z",
+    "traceId": "00000000000000000000000000000083",
+    "spanId": "0000000000000084"
+   },
+   {
+    "name": "otlp.failed.silent",
+    "cause": "Failure",
+    "count": 1,
+    "lastSeenAt": "2026-05-28T20:26:42.083Z",
+    "traceId": "00000000000000000000000000000095",
+    "spanId": "0000000000000096"
+   },
+   {
+    "name": "otlp.failed",
+    "cause": "boom",
+    "count": 1,
+    "lastSeenAt": "2026-05-28T20:26:42.073Z",
+    "traceId": "00000000000000000000000000000093",
+    "spanId": "0000000000000094"
+   }
+  ],
+  "latestFailures": [
+   {
+    "name": "ws.rpc.vcs.pull",
+    "cause": "Failure",
+    "durationMs": 1000,
+    "endedAt": "2026-05-28T20:26:43.020Z",
+    "traceId": "00000000000000000000000000000083",
+    "spanId": "0000000000000084"
+   },
+   {
+    "name": "otlp.failed.silent",
+    "cause": "Failure",
+    "durationMs": 3,
+    "endedAt": "2026-05-28T20:26:42.083Z",
+    "traceId": "00000000000000000000000000000095",
+    "spanId": "0000000000000096"
+   },
+   {
+    "name": "otlp.failed",
+    "cause": "boom",
+    "durationMs": 3,
+    "endedAt": "2026-05-28T20:26:42.073Z",
+    "traceId": "00000000000000000000000000000093",
+    "spanId": "0000000000000094"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.235Z",
+    "traceId": "00000000000000000000000000000047",
+    "spanId": "0000000000000048"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.225Z",
+    "traceId": "00000000000000000000000000000045",
+    "spanId": "0000000000000046"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: rejected",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.215Z",
+    "traceId": "00000000000000000000000000000043",
+    "spanId": "0000000000000044"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.205Z",
+    "traceId": "00000000000000000000000000000041",
+    "spanId": "0000000000000042"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.195Z",
+    "traceId": "00000000000000000000000000000039",
+    "spanId": "0000000000000040"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: rejected",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.185Z",
+    "traceId": "00000000000000000000000000000037",
+    "spanId": "0000000000000038"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.175Z",
+    "traceId": "00000000000000000000000000000035",
+    "spanId": "0000000000000036"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.165Z",
+    "traceId": "00000000000000000000000000000033",
+    "spanId": "0000000000000034"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: rejected",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.155Z",
+    "traceId": "00000000000000000000000000000031",
+    "spanId": "0000000000000032"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.145Z",
+    "traceId": "00000000000000000000000000000029",
+    "spanId": "0000000000000030"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.135Z",
+    "traceId": "00000000000000000000000000000027",
+    "spanId": "0000000000000028"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: rejected",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.125Z",
+    "traceId": "00000000000000000000000000000025",
+    "spanId": "0000000000000026"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.115Z",
+    "traceId": "00000000000000000000000000000023",
+    "spanId": "0000000000000024"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.105Z",
+    "traceId": "00000000000000000000000000000021",
+    "spanId": "0000000000000022"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: rejected",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.095Z",
+    "traceId": "00000000000000000000000000000019",
+    "spanId": "0000000000000020"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.085Z",
+    "traceId": "00000000000000000000000000000017",
+    "spanId": "0000000000000018"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.075Z",
+    "traceId": "00000000000000000000000000000015",
+    "spanId": "0000000000000016"
+   }
+  ],
+  "latestWarningAndErrorLogs": [
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 4",
+    "seenAt": "2026-05-28T20:26:42.304Z",
+    "traceId": "00000000000000000000000000000111",
+    "spanId": "0000000000000112"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 9",
+    "seenAt": "2026-05-28T20:26:42.304Z",
+    "traceId": "00000000000000000000000000000121",
+    "spanId": "0000000000000122"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 14",
+    "seenAt": "2026-05-28T20:26:42.304Z",
+    "traceId": "00000000000000000000000000000131",
+    "spanId": "0000000000000132"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 19",
+    "seenAt": "2026-05-28T20:26:42.304Z",
+    "traceId": "00000000000000000000000000000141",
+    "spanId": "0000000000000142"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 3",
+    "seenAt": "2026-05-28T20:26:42.303Z",
+    "traceId": "00000000000000000000000000000109",
+    "spanId": "0000000000000110"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 8",
+    "seenAt": "2026-05-28T20:26:42.303Z",
+    "traceId": "00000000000000000000000000000119",
+    "spanId": "0000000000000120"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 13",
+    "seenAt": "2026-05-28T20:26:42.303Z",
+    "traceId": "00000000000000000000000000000129",
+    "spanId": "0000000000000130"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 18",
+    "seenAt": "2026-05-28T20:26:42.303Z",
+    "traceId": "00000000000000000000000000000139",
+    "spanId": "0000000000000140"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 2",
+    "seenAt": "2026-05-28T20:26:42.302Z",
+    "traceId": "00000000000000000000000000000107",
+    "spanId": "0000000000000108"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 7",
+    "seenAt": "2026-05-28T20:26:42.302Z",
+    "traceId": "00000000000000000000000000000117",
+    "spanId": "0000000000000118"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 12",
+    "seenAt": "2026-05-28T20:26:42.302Z",
+    "traceId": "00000000000000000000000000000127",
+    "spanId": "0000000000000128"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 17",
+    "seenAt": "2026-05-28T20:26:42.302Z",
+    "traceId": "00000000000000000000000000000137",
+    "spanId": "0000000000000138"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 1",
+    "seenAt": "2026-05-28T20:26:42.301Z",
+    "traceId": "00000000000000000000000000000105",
+    "spanId": "0000000000000106"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 6",
+    "seenAt": "2026-05-28T20:26:42.301Z",
+    "traceId": "00000000000000000000000000000115",
+    "spanId": "0000000000000116"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 11",
+    "seenAt": "2026-05-28T20:26:42.301Z",
+    "traceId": "00000000000000000000000000000125",
+    "spanId": "0000000000000126"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 16",
+    "seenAt": "2026-05-28T20:26:42.301Z",
+    "traceId": "00000000000000000000000000000135",
+    "spanId": "0000000000000136"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 21",
+    "seenAt": "2026-05-28T20:26:42.301Z",
+    "traceId": "00000000000000000000000000000145",
+    "spanId": "0000000000000146"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 0",
+    "seenAt": "2026-05-28T20:26:42.300Z",
+    "traceId": "00000000000000000000000000000103",
+    "spanId": "0000000000000104"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 5",
+    "seenAt": "2026-05-28T20:26:42.300Z",
+    "traceId": "00000000000000000000000000000113",
+    "spanId": "0000000000000114"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 10",
+    "seenAt": "2026-05-28T20:26:42.300Z",
+    "traceId": "00000000000000000000000000000123",
+    "spanId": "0000000000000124"
+   }
+  ],
+  "partialFailure": {
+   "_tag": "None"
+  },
+  "error": {
+   "_tag": "None"
+  }
+ },
+ "one unreadable": {
+  "traceFilePath": "$DIR/server.trace.ndjson",
+  "scannedFilePaths": [
+   "$DIR/server.trace.ndjson.3",
+   "$DIR/server.trace.ndjson.2",
+   "$DIR/server.trace.ndjson.1",
+   "$DIR/server.trace.ndjson"
+  ],
+  "readAt": "2026-05-28T20:26:40.000Z",
+  "recordCount": 75,
+  "parseErrorCount": 13,
+  "firstSpanAt": {
+   "_tag": "Some",
+   "value": "1970-01-01T00:00:00.000Z"
+  },
+  "lastSpanAt": {
+   "_tag": "Some",
+   "value": "2026-05-28T20:36:42.040Z"
+  },
+  "failureCount": 27,
+  "interruptionCount": 4,
+  "slowSpanThresholdMs": 1000,
+  "slowSpanCount": 2,
+  "logLevelCounts": {
+   "Info": 1,
+   "Warning": 23,
+   "Warn": 1,
+   "Error": 1,
+   "Fatal": 1,
+   "error": 1
+  },
+  "topSpansByCount": [
+   {
+    "name": "ws.rpc.git.pull",
+    "count": 24,
+    "failureCount": 24,
+    "totalDurationMs": 120,
+    "averageDurationMs": 5,
+    "maxDurationMs": 5
+   },
+   {
+    "name": "logs.more",
+    "count": 22,
+    "failureCount": 0,
+    "totalDurationMs": 22,
+    "averageDurationMs": 1,
+    "maxDurationMs": 1
+   },
+   {
+    "name": "ws.rpc.method.3",
+    "count": 2,
+    "failureCount": 0,
+    "totalDurationMs": 91,
+    "averageDurationMs": 45.5,
+    "maxDurationMs": 90
+   },
+   {
+    "name": "ws.rpc.subscribeServerConfig",
+    "count": 1,
+    "failureCount": 0,
+    "totalDurationMs": 600000,
+    "averageDurationMs": 600000,
+    "maxDurationMs": 600000
+   },
+   {
+    "name": "ws.rpc.server.getSettings",
+    "count": 1,
+    "failureCount": 0,
+    "totalDurationMs": 3000,
+    "averageDurationMs": 3000,
+    "maxDurationMs": 3000
+   },
+   {
+    "name": "ws.rpc.vcs.pull",
+    "count": 1,
+    "failureCount": 1,
+    "totalDurationMs": 1000,
+    "averageDurationMs": 1000,
+    "maxDurationMs": 1000
+   },
+   {
+    "name": "ws.rpc.method.13",
+    "count": 1,
+    "failureCount": 0,
+    "totalDurationMs": 40,
+    "averageDurationMs": 40,
+    "maxDurationMs": 40
+   },
+   {
+    "name": "logs",
+    "count": 1,
+    "failureCount": 0,
+    "totalDurationMs": 10,
+    "averageDurationMs": 10,
+    "maxDurationMs": 10
+   },
+   {
+    "name": "ws.rpc.server.getConfig",
+    "count": 1,
+    "failureCount": 0,
+    "totalDurationMs": 7,
+    "averageDurationMs": 7,
+    "maxDurationMs": 7
+   },
+   {
+    "name": "ws.rpc.subscribeServerLifecycle",
+    "count": 1,
+    "failureCount": 0,
+    "totalDurationMs": 5,
+    "averageDurationMs": 5,
+    "maxDurationMs": 5
+   }
+  ],
+  "slowestSpans": [
+   {
+    "name": "ws.rpc.server.getSettings",
+    "durationMs": 3000,
+    "endedAt": "2026-05-28T20:26:45.050Z",
+    "traceId": "00000000000000000000000000000089",
+    "spanId": "0000000000000090"
+   },
+   {
+    "name": "ws.rpc.vcs.pull",
+    "durationMs": 1000,
+    "endedAt": "2026-05-28T20:26:43.020Z",
+    "traceId": "00000000000000000000000000000083",
+    "spanId": "0000000000000084"
+   },
+   {
+    "name": "ws.rpc.method.3",
+    "durationMs": 90,
+    "endedAt": "2026-05-28T20:26:41.190Z",
+    "traceId": "00000000000000000000000000000077",
+    "spanId": "0000000000000078"
+   },
+   {
+    "name": "ws.rpc.method.13",
+    "durationMs": 40,
+    "endedAt": "2026-05-28T20:26:41.053Z",
+    "traceId": "00000000000000000000000000000075",
+    "spanId": "0000000000000076"
+   },
+   {
+    "name": "logs",
+    "durationMs": 10,
+    "endedAt": "2026-05-28T20:26:42.210Z",
+    "traceId": "00000000000000000000000000000101",
+    "spanId": "0000000000000102"
+   },
+   {
+    "name": "ws.rpc.server.getConfig",
+    "durationMs": 7,
+    "endedAt": "2026-05-28T20:26:43.057Z",
+    "traceId": "00000000000000000000000000000163",
+    "spanId": "0000000000000164"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.005Z",
+    "traceId": "00000000000000000000000000000001",
+    "spanId": "0000000000000002"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.015Z",
+    "traceId": "00000000000000000000000000000003",
+    "spanId": "0000000000000004"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.025Z",
+    "traceId": "00000000000000000000000000000005",
+    "spanId": "0000000000000006"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.035Z",
+    "traceId": "00000000000000000000000000000007",
+    "spanId": "0000000000000008"
+   }
+  ],
+  "commonFailures": [
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "count": 16,
+    "lastSeenAt": "2026-05-28T20:26:40.235Z",
+    "traceId": "00000000000000000000000000000047",
+    "spanId": "0000000000000048"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: rejected",
+    "count": 8,
+    "lastSeenAt": "2026-05-28T20:26:40.215Z",
+    "traceId": "00000000000000000000000000000043",
+    "spanId": "0000000000000044"
+   },
+   {
+    "name": "ws.rpc.vcs.pull",
+    "cause": "Failure",
+    "count": 1,
+    "lastSeenAt": "2026-05-28T20:26:43.020Z",
+    "traceId": "00000000000000000000000000000083",
+    "spanId": "0000000000000084"
+   },
+   {
+    "name": "otlp.failed.silent",
+    "cause": "Failure",
+    "count": 1,
+    "lastSeenAt": "2026-05-28T20:26:42.083Z",
+    "traceId": "00000000000000000000000000000095",
+    "spanId": "0000000000000096"
+   },
+   {
+    "name": "otlp.failed",
+    "cause": "boom",
+    "count": 1,
+    "lastSeenAt": "2026-05-28T20:26:42.073Z",
+    "traceId": "00000000000000000000000000000093",
+    "spanId": "0000000000000094"
+   }
+  ],
+  "latestFailures": [
+   {
+    "name": "ws.rpc.vcs.pull",
+    "cause": "Failure",
+    "durationMs": 1000,
+    "endedAt": "2026-05-28T20:26:43.020Z",
+    "traceId": "00000000000000000000000000000083",
+    "spanId": "0000000000000084"
+   },
+   {
+    "name": "otlp.failed.silent",
+    "cause": "Failure",
+    "durationMs": 3,
+    "endedAt": "2026-05-28T20:26:42.083Z",
+    "traceId": "00000000000000000000000000000095",
+    "spanId": "0000000000000096"
+   },
+   {
+    "name": "otlp.failed",
+    "cause": "boom",
+    "durationMs": 3,
+    "endedAt": "2026-05-28T20:26:42.073Z",
+    "traceId": "00000000000000000000000000000093",
+    "spanId": "0000000000000094"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.235Z",
+    "traceId": "00000000000000000000000000000047",
+    "spanId": "0000000000000048"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.225Z",
+    "traceId": "00000000000000000000000000000045",
+    "spanId": "0000000000000046"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: rejected",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.215Z",
+    "traceId": "00000000000000000000000000000043",
+    "spanId": "0000000000000044"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.205Z",
+    "traceId": "00000000000000000000000000000041",
+    "spanId": "0000000000000042"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.195Z",
+    "traceId": "00000000000000000000000000000039",
+    "spanId": "0000000000000040"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: rejected",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.185Z",
+    "traceId": "00000000000000000000000000000037",
+    "spanId": "0000000000000038"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.175Z",
+    "traceId": "00000000000000000000000000000035",
+    "spanId": "0000000000000036"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.165Z",
+    "traceId": "00000000000000000000000000000033",
+    "spanId": "0000000000000034"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: rejected",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.155Z",
+    "traceId": "00000000000000000000000000000031",
+    "spanId": "0000000000000032"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.145Z",
+    "traceId": "00000000000000000000000000000029",
+    "spanId": "0000000000000030"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.135Z",
+    "traceId": "00000000000000000000000000000027",
+    "spanId": "0000000000000028"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: rejected",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.125Z",
+    "traceId": "00000000000000000000000000000025",
+    "spanId": "0000000000000026"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.115Z",
+    "traceId": "00000000000000000000000000000023",
+    "spanId": "0000000000000024"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.105Z",
+    "traceId": "00000000000000000000000000000021",
+    "spanId": "0000000000000022"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: rejected",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.095Z",
+    "traceId": "00000000000000000000000000000019",
+    "spanId": "0000000000000020"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.085Z",
+    "traceId": "00000000000000000000000000000017",
+    "spanId": "0000000000000018"
+   },
+   {
+    "name": "ws.rpc.git.pull",
+    "cause": "GitCommandError: offline",
+    "durationMs": 5,
+    "endedAt": "2026-05-28T20:26:40.075Z",
+    "traceId": "00000000000000000000000000000015",
+    "spanId": "0000000000000016"
+   }
+  ],
+  "latestWarningAndErrorLogs": [
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 4",
+    "seenAt": "2026-05-28T20:26:42.304Z",
+    "traceId": "00000000000000000000000000000111",
+    "spanId": "0000000000000112"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 9",
+    "seenAt": "2026-05-28T20:26:42.304Z",
+    "traceId": "00000000000000000000000000000121",
+    "spanId": "0000000000000122"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 14",
+    "seenAt": "2026-05-28T20:26:42.304Z",
+    "traceId": "00000000000000000000000000000131",
+    "spanId": "0000000000000132"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 19",
+    "seenAt": "2026-05-28T20:26:42.304Z",
+    "traceId": "00000000000000000000000000000141",
+    "spanId": "0000000000000142"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 3",
+    "seenAt": "2026-05-28T20:26:42.303Z",
+    "traceId": "00000000000000000000000000000109",
+    "spanId": "0000000000000110"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 8",
+    "seenAt": "2026-05-28T20:26:42.303Z",
+    "traceId": "00000000000000000000000000000119",
+    "spanId": "0000000000000120"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 13",
+    "seenAt": "2026-05-28T20:26:42.303Z",
+    "traceId": "00000000000000000000000000000129",
+    "spanId": "0000000000000130"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 18",
+    "seenAt": "2026-05-28T20:26:42.303Z",
+    "traceId": "00000000000000000000000000000139",
+    "spanId": "0000000000000140"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 2",
+    "seenAt": "2026-05-28T20:26:42.302Z",
+    "traceId": "00000000000000000000000000000107",
+    "spanId": "0000000000000108"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 7",
+    "seenAt": "2026-05-28T20:26:42.302Z",
+    "traceId": "00000000000000000000000000000117",
+    "spanId": "0000000000000118"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 12",
+    "seenAt": "2026-05-28T20:26:42.302Z",
+    "traceId": "00000000000000000000000000000127",
+    "spanId": "0000000000000128"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 17",
+    "seenAt": "2026-05-28T20:26:42.302Z",
+    "traceId": "00000000000000000000000000000137",
+    "spanId": "0000000000000138"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 1",
+    "seenAt": "2026-05-28T20:26:42.301Z",
+    "traceId": "00000000000000000000000000000105",
+    "spanId": "0000000000000106"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 6",
+    "seenAt": "2026-05-28T20:26:42.301Z",
+    "traceId": "00000000000000000000000000000115",
+    "spanId": "0000000000000116"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 11",
+    "seenAt": "2026-05-28T20:26:42.301Z",
+    "traceId": "00000000000000000000000000000125",
+    "spanId": "0000000000000126"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 16",
+    "seenAt": "2026-05-28T20:26:42.301Z",
+    "traceId": "00000000000000000000000000000135",
+    "spanId": "0000000000000136"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 21",
+    "seenAt": "2026-05-28T20:26:42.301Z",
+    "traceId": "00000000000000000000000000000145",
+    "spanId": "0000000000000146"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 0",
+    "seenAt": "2026-05-28T20:26:42.300Z",
+    "traceId": "00000000000000000000000000000103",
+    "spanId": "0000000000000104"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 5",
+    "seenAt": "2026-05-28T20:26:42.300Z",
+    "traceId": "00000000000000000000000000000113",
+    "spanId": "0000000000000114"
+   },
+   {
+    "spanName": "logs.more",
+    "level": "Warning",
+    "message": "warning 10",
+    "seenAt": "2026-05-28T20:26:42.300Z",
+    "traceId": "00000000000000000000000000000123",
+    "spanId": "0000000000000124"
+   }
+  ],
+  "partialFailure": {
+   "_tag": "Some",
+   "value": true
+  },
+  "error": {
+   "_tag": "Some",
+   "value": {
+    "kind": "trace-file-read-failed",
+    "message": "Failed to read local trace file '$DIR/server.trace.ndjson.3'."
+   }
+  }
+ },
+ "only unreadable": {
+  "traceFilePath": "$DIR/server.trace.ndjson",
+  "scannedFilePaths": [
+   "$DIR/server.trace.ndjson.3",
+   "$DIR/server.trace.ndjson.2",
+   "$DIR/server.trace.ndjson.1",
+   "$DIR/server.trace.ndjson"
+  ],
+  "readAt": "2026-05-28T20:26:40.000Z",
+  "recordCount": 0,
+  "parseErrorCount": 0,
+  "firstSpanAt": {
+   "_tag": "None"
+  },
+  "lastSpanAt": {
+   "_tag": "None"
+  },
+  "failureCount": 0,
+  "interruptionCount": 0,
+  "slowSpanThresholdMs": 1000,
+  "slowSpanCount": 0,
+  "logLevelCounts": {},
+  "topSpansByCount": [],
+  "slowestSpans": [],
+  "commonFailures": [],
+  "latestFailures": [],
+  "latestWarningAndErrorLogs": [],
+  "partialFailure": {
+   "_tag": "None"
+  },
+  "error": {
+   "_tag": "Some",
+   "value": {
+    "kind": "trace-file-read-failed",
+    "message": "Failed to read local trace file '$DIR/server.trace.ndjson'."
+   }
+  }
+ },
+ "none": {
+  "traceFilePath": "$DIR/server.trace.ndjson",
+  "scannedFilePaths": [
+   "$DIR/server.trace.ndjson.3",
+   "$DIR/server.trace.ndjson.2",
+   "$DIR/server.trace.ndjson.1",
+   "$DIR/server.trace.ndjson"
+  ],
+  "readAt": "2026-05-28T20:26:40.000Z",
+  "recordCount": 0,
+  "parseErrorCount": 0,
+  "firstSpanAt": {
+   "_tag": "None"
+  },
+  "lastSpanAt": {
+   "_tag": "None"
+  },
+  "failureCount": 0,
+  "interruptionCount": 0,
+  "slowSpanThresholdMs": 1000,
+  "slowSpanCount": 0,
+  "logLevelCounts": {},
+  "topSpansByCount": [],
+  "slowestSpans": [],
+  "commonFailures": [],
+  "latestFailures": [],
+  "latestWarningAndErrorLogs": [],
+  "partialFailure": {
+   "_tag": "None"
+  },
+  "error": {
+   "_tag": "Some",
+   "value": {
+    "kind": "trace-file-not-found",
+    "message": "No local trace files were found."
+   }
+  }
+ }
+}

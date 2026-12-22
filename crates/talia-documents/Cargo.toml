@@ -18,6 +18,8 @@ path = "tests/it/main.rs"
 # Parts and RTF runs come in UTF-16 and legacy code pages, decoded as `TextDecoder` does.
 encoding_rs.workspace = true
 flate2.workspace = true
+# The width of a character, to replay a notebook's saved terminal output.
+icu_properties.workspace = true
 indexmap.workspace = true
 regex.workspace = true
 serde_json.workspace = true

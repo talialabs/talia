@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use indexmap::IndexMap;
 
@@ -101,10 +102,41 @@ pub(crate) struct Node {
     pub has_selected_choice: bool,
 }
 
+/// The attributes and runs of text that the trees of one document hold.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Held(Arc<AtomicUsize>);
+
+/// One tree's share of [`Held`], given back when the tree goes.
+#[derive(Debug, Default)]
+pub(crate) struct Share {
+    held: Held,
+    own: usize,
+}
+
+impl Share {
+    pub fn of(held: Held) -> Self {
+        Self { held, own: 0 }
+    }
+
+    /// Counts `more` and answers what the document now holds.
+    pub fn add(&mut self, more: usize) -> usize {
+        self.own = self.own.saturating_add(more);
+        let before = self.held.0.fetch_add(more, Ordering::Relaxed);
+        before.saturating_add(more)
+    }
+}
+
+impl Drop for Share {
+    fn drop(&mut self) {
+        self.held.0.fetch_sub(self.own, Ordering::Relaxed);
+    }
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Tree {
     nodes: Vec<Node>,
     pub cancel: Cancel,
+    pub share: Share,
 }
 
 pub(crate) const ROOT: Id = 0;
@@ -116,6 +148,7 @@ impl Tree {
             ..Node::default()
         };
         Self {
+            share: Share::default(),
             nodes: vec![root],
             cancel,
         }

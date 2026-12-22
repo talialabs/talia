@@ -129,10 +129,10 @@ Against upstream's `ClaudeAdapter.ts`, both this crate and `talia-claude-events`
 in the order of how much a person notices it. What each line says about talia
 comes from reading the code; none of it was run.
 
-1. **Documents.** A `docx`, `xlsx`, `pptx`, OpenDocument or `rtf` attachment
-   comes with its text beside it (`talia-documents`), an OpenDocument one
-   without its formulas. An `epub` or `ipynb` attachment still reaches Claude
-   as the file only.
+1. **Documents.** A `docx`, `xlsx`, `pptx`, OpenDocument, `rtf` or `ipynb`
+   attachment comes with its text beside it (`talia-documents`), an
+   OpenDocument one with `[Formula left out]` for its formulas. An `epub` attachment still reaches
+   Claude as the file only.
 2. **New and cloud models.** No downloaded model manifest and no cloud model ids
    (`withClaudeCodeModelRoutes`): a model newer than the build is not offered,
    and Bedrock or Vertex can get an id they do not know.

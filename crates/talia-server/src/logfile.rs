@@ -69,17 +69,17 @@ const SECRETS: &[(&str, &str)] = &[
     ),
 ];
 
-struct Redactor(Vec<(Regex, &'static str)>);
+pub(crate) struct Redactor(Vec<(Regex, &'static str)>);
 
 impl Redactor {
-    fn new() -> Result<Self, regex::Error> {
+    pub(crate) fn new() -> Result<Self, regex::Error> {
         let compiled = SECRETS
             .iter()
             .map(|(pattern, with)| Ok((Regex::new(pattern)?, *with)));
         Ok(Self(compiled.collect::<Result<_, regex::Error>>()?))
     }
 
-    fn clean(&self, text: &str) -> String {
+    pub(crate) fn clean(&self, text: &str) -> String {
         let mut text = text.to_owned();
         for (pattern, with) in &self.0 {
             if let std::borrow::Cow::Owned(cleaned) = pattern.replace_all(&text, *with) {
@@ -90,11 +90,14 @@ impl Redactor {
     }
 }
 
-struct Rotating {
+/// A file that is put aside as `.1` when it is full, and `.1` as `.2`, up to
+/// `older` of them; all readable by the owner alone.
+pub(crate) struct Rotating {
     path: PathBuf,
     file: File,
     bytes: u64,
     max_bytes: u64,
+    older: u32,
 }
 
 fn older(path: &Path, number: u32) -> PathBuf {
@@ -123,9 +126,24 @@ fn absent_is_fine(result: io::Result<()>) -> io::Result<()> {
 }
 
 impl Rotating {
+    pub(crate) fn open(path: PathBuf, max_bytes: u64, keep: u32) -> io::Result<Self> {
+        let (file, bytes) = append(&path)?;
+        for number in 1..=keep {
+            let owner_only = Permissions::from_mode(0o600);
+            absent_is_fine(fs::set_permissions(older(&path, number), owner_only))?;
+        }
+        Ok(Self {
+            path,
+            file,
+            bytes,
+            max_bytes,
+            older: keep,
+        })
+    }
+
     fn rotate(&mut self) -> io::Result<()> {
-        absent_is_fine(fs::remove_file(older(&self.path, OLDER)))?;
-        for number in (1..OLDER).rev() {
+        absent_is_fine(fs::remove_file(older(&self.path, self.older)))?;
+        for number in (1..self.older).rev() {
             absent_is_fine(fs::rename(
                 older(&self.path, number),
                 older(&self.path, number + 1),
@@ -136,7 +154,7 @@ impl Rotating {
         Ok(())
     }
 
-    fn write(&mut self, entry: &[u8]) -> io::Result<()> {
+    pub(crate) fn write(&mut self, entry: &[u8]) -> io::Result<()> {
         let length = entry.len() as u64;
         if self.bytes > 0 && self.bytes + length > self.max_bytes {
             self.rotate()?;
@@ -162,17 +180,7 @@ impl LogFile {
 
     fn at(path: PathBuf, max_bytes: u64) -> anyhow::Result<Self> {
         let redactor = Redactor::new()?;
-        let (file, bytes) = append(&path)?;
-        for number in 1..=OLDER {
-            let owner_only = Permissions::from_mode(0o600);
-            absent_is_fine(fs::set_permissions(older(&path, number), owner_only))?;
-        }
-        let rotating = Rotating {
-            path,
-            file,
-            bytes,
-            max_bytes,
-        };
+        let rotating = Rotating::open(path, max_bytes, OLDER)?;
         Ok(Self(Arc::new(Mutex::new(rotating)), Arc::new(redactor)))
     }
 }

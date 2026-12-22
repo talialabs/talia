@@ -5,6 +5,7 @@ mod load;
 mod processes;
 mod resources;
 mod storage;
+mod traces;
 mod unbuilt;
 
 use std::ffi::OsStr;
@@ -109,6 +110,20 @@ impl Feature for HostFeature {
                 tokio::task::spawn_blocking(move || resources.read(now, &server.get().state_dir))
                     .await
                     .map_err(lost)?
+            }
+        });
+
+        let (server, env) = (options.clone(), app.needs::<Env>());
+        app.unary("server.getTraceDiagnostics", move |_: RpcRequest| {
+            let (server, env) = (server.clone(), env.clone());
+            async move {
+                let logs = server.get().state_dir.join("logs");
+                let read_at = json!(env.get().now());
+                tokio::task::spawn_blocking(move || {
+                    traces::read(&logs.join("server.trace.ndjson"), traces::FILES, read_at)
+                })
+                .await
+                .map_err(lost)
             }
         });
 

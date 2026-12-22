@@ -182,7 +182,18 @@ pub(super) fn policy_of(policy: &RuntimePolicy) -> Policy {
 impl Shared {
     /// An error of the agent in words for the user, when there are any.
     pub(super) fn cause(&self, error: AcpError) -> Arc<dyn std::error::Error + Send + Sync> {
-        match self.adapter.flavor.failure(&error) {
+        // A refusal of the model is told as it is (`AcpModelSelectionError`).
+        let refused = match &error {
+            AcpError::Request {
+                code: INVALID_PARAMS,
+                message,
+                ..
+            } if message.starts_with("The agent did not accept the model ") => {
+                Some(message.clone())
+            }
+            _ => None,
+        };
+        match refused.or_else(|| self.adapter.flavor.failure(&error)) {
             Some(text) => Arc::new(UserFacing(text)),
             None => Arc::new(error),
         }

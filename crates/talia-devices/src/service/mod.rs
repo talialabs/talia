@@ -3,6 +3,7 @@
 //! is one snapshot to whoever watches.
 
 pub mod agent;
+mod hosts;
 pub mod operations;
 
 use std::collections::{HashMap, HashSet};
@@ -893,13 +894,5 @@ impl DeviceService {
             self.agent_readiness_if_supported(None).await?;
         }
         Ok(self.list().await)
-    }
-
-    /// Stops what this server started on this machine.
-    pub async fn stop_local_helpers(&self) {
-        let _lifecycle = self.lifecycle.lock().await;
-        if let Some(host) = self.host(LOCAL_HOST_ID) {
-            host.stop().await;
-        }
     }
 }
