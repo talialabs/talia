@@ -153,6 +153,10 @@ function putBack() {
 function importedSandbox(root) {
   putBack(); // after a walk that was killed
   execFileSync("cp", ["-a", made, `${made}.kept`]);
+  // The home's `claude` runs the script of the checkout that made it, which may
+  // be another one or gone: this one's is meant.
+  const agent = join(repository, "parity/fake-claude/claude.mjs");
+  writeFileSync(join(made, "bin", "claude"), `#!/bin/sh\nexec '${process.execPath}' '${agent}' "$@"\n`);
   const env = JSON.parse(readFileSync(join(made, "env.json"), "utf8"));
   let base = join(made, "base");
   const db = new DatabaseSync(join(base, "userdata", "statev2.sqlite"), { readOnly: true });
