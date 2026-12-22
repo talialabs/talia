@@ -209,17 +209,40 @@ impl<'a> Package<'a> {
         self.files.contains_key(self.part(name))
     }
 
+    /// Whether a part of exactly this name is held.
+    pub fn holds(&self, name: &str) -> bool {
+        self.files.contains_key(name)
+    }
+
+    /// Whether an EPUB's entry of this name is still to be read.
+    pub fn has_unread(&self, name: &str) -> bool {
+        self.others.contains_key(name)
+    }
+
+    /// Reads such an entry, if there is one.
+    pub fn load_unread(&mut self, name: &str) -> Flow {
+        if let Some(entry) = self.others.remove(name) {
+            self.load(&entry)?;
+        }
+        Ok(())
+    }
+
     pub fn source(&self, name: &str) -> Option<&str> {
         self.files.get(self.part(name)).map(String::as_str)
     }
 
-    /// The `…/content.xml` parts of embedded objects in which `text` stands.
-    pub fn objects_holding(&self, text: &str) -> HashSet<String> {
-        self.files
+    /// Takes the `…/content.xml` parts, which are embedded objects: their
+    /// sources, and the names they answer to without ASCII case.
+    pub fn take_objects(&mut self) -> (HashMap<String, String>, HashMap<String, String>) {
+        let object = |name: &str| fold(name).ends_with("/content.xml");
+        let sources = self.files.extract_if(|name, _| object(name)).collect();
+        let folded = self
+            .folded
             .iter()
-            .filter(|(name, data)| name.ends_with("/content.xml") && data.contains(text))
-            .map(|(name, _)| name.clone())
-            .collect()
+            .filter(|(folded, _)| object(folded))
+            .map(|(folded, name)| (folded.clone(), name.clone()))
+            .collect();
+        (sources, folded)
     }
 
     /// A part can be named again and again by one long name, so notes stop
