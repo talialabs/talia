@@ -1,9 +1,21 @@
 // Signing in to Claude, changing the account and signing out: each way a login
 // can end, what a second start and a wrong answer get, and what happens to an
 // agent that runs meanwhile.
-import { openThread, sendMessage, turnEnds } from "./shared/flows.mjs";
+import { execFileSync } from "node:child_process";
+
+import { openThread, runIs, sendMessage, turnEnds } from "./shared/flows.mjs";
 
 const instanceId = "claudeAgent";
+
+/**
+ * Forgets the state of the project before a turn. The run that is refused has
+ * one or none: its snapshot is taken while the refusal is written.
+ */
+function forgetStart(project, ordinal) {
+  const git = (...args) => execFileSync("git", args, { cwd: project, env: { PATH: process.env.PATH, HOME: project }, encoding: "utf8" });
+  const refs = git("for-each-ref", "--format=%(refname)", "refs/t3").split("\n");
+  for (const ref of refs) if (ref.endsWith(`/${ordinal}-start`)) git("update-ref", "-d", ref);
+}
 
 export default {
   title: "sign in to Claude",
@@ -33,8 +45,11 @@ export default {
 
     // With an agent that has just answered and still runs.
     const { threadId, thread } = await openThread(t);
+    /** Until the checkpoint of the turn is there: a message before that is queued. */
+    const turnIsOver = (ordinal) =>
+      thread.waitFor((item) => runIs("completed", ordinal)(item) && item.event.payload.checkpointId, `run ${ordinal} to have its checkpoint`);
     await sendMessage(t, threadId, "before", "PARITY hello");
-    await turnEnds(thread, "completed", 1);
+    await turnIsOver(1);
 
     await t.call("start", "provider.auth.start", { instanceId, methodId: "console", callbackMode: "client" });
     const first = await reached("waiting", 1);
@@ -51,7 +66,8 @@ export default {
     await reached("succeeded", 1);
     await account("the account after");
     await sendMessage(t, threadId, "after", "PARITY hello again");
-    await turnEnds(thread, "completed", 3);
+    await turnIsOver(3);
+    forgetStart(t.project, 2);
 
     // The browser is on this machine and comes back by itself.
     await t.call("start here", "provider.auth.start", { instanceId, callbackMode: "server" });
