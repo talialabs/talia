@@ -16,7 +16,7 @@ import * as NodeURL from "node:url";
 
 import * as V from "./vendor.mjs";
 
-const { Cause, Context, Duration, Effect, Fiber, Option, Schedule, Schema } = V;
+const { Cause, Context, Duration, Effect, Fiber, Option, Schedule, Schema, SchemaAST } = V;
 
 const marker = process.argv[2];
 const stdoutWrite = process.stdout.write.bind(process.stdout);
@@ -189,8 +189,244 @@ const journaled = (run, name, action, codec, execute) => {
       Effect.tap((json) => ask(run, "step.completed", { name, action, value: json })),
       Effect.map((json) => JSON.parse(JSON.stringify(json ?? null))),
     ),
-  ).pipe(Effect.flatMap((json) => Effect.orDie(decode(json))));
+  ).pipe(
+    Effect.ensuring(Effect.sync(() => endIfCancelled(run))),
+    Effect.flatMap((json) => Effect.orDie(decode(json))),
+  );
 };
+
+/** A run cancelled while a step ran ends once no step of it does. */
+const endIfCancelled = (run) => {
+  const held = running.get(run.runId);
+  if (run.cancelled && run.steps === 0 && held?.context === run) {
+    Effect.runFork(Fiber.interrupt(held.fiber));
+  }
+};
+
+// ---- what waits: `wait`, `ask` and `sleep` (`workflow.ts`, `workflowAgent.ts`)
+
+const finite = [Schema.isFinite()];
+// JSON carries a bare `Schema.Number` as a number or the text "Infinity", "-Infinity" or "NaN",
+// and that form drops the number's own checks. Whoever writes the value is told a finite number
+// with its checks instead. Transformations and recursion keep their own form.
+const finiteNumbers = (ast) => {
+  if (ast.encoding !== undefined) return ast;
+  if (SchemaAST.isNumber(ast)) {
+    return new SchemaAST.Number(
+      ast.annotations,
+      ast.checks === undefined ? finite : [...ast.checks, ...finite],
+      undefined,
+      ast.context,
+    );
+  }
+  if (SchemaAST.isObjects(ast)) {
+    return new SchemaAST.Objects(
+      ast.propertySignatures.map(
+        (field) => new SchemaAST.PropertySignature(field.name, finiteNumbers(field.type)),
+      ),
+      ast.indexSignatures.map(
+        (index) => new SchemaAST.IndexSignature(index.parameter, finiteNumbers(index.type)),
+      ),
+      ast.annotations,
+      ast.checks,
+      undefined,
+      ast.context,
+      ast.encodingChecks,
+    );
+  }
+  if (SchemaAST.isArrays(ast)) {
+    return new SchemaAST.Arrays(
+      ast.isMutable,
+      ast.elements.map(finiteNumbers),
+      ast.rest.map(finiteNumbers),
+      ast.annotations,
+      ast.checks,
+      undefined,
+      ast.context,
+      ast.encodingChecks,
+    );
+  }
+  if (SchemaAST.isUnion(ast)) {
+    return new SchemaAST.Union(
+      ast.types.map(finiteNumbers),
+      ast.options,
+      ast.annotations,
+      ast.checks,
+      undefined,
+      ast.context,
+      ast.encodingChecks,
+    );
+  }
+  return ast;
+};
+
+/** What a value must look like, as JSON Schema; `closed` objects turn down keys they do not name. */
+const jsonSchemaOf = (schema, closed = false) => {
+  const document = Schema.toJsonSchemaDocument(
+    Schema.make(finiteNumbers(schema.ast)),
+    closed ? { onExcessProperty: "error" } : undefined,
+  );
+  return { ...document.schema, $defs: document.definitions };
+};
+
+/** Ends with the value that woke the wait; `None` when it ran out of time or was withdrawn. */
+const waitClaimed = (run, kind, name, options) => {
+  const decode = Schema.decodeEffect(Schema.toCodecJson(options.returns));
+  const action = `wait/${name}`;
+  const woken = Effect.gen(function* () {
+    const timeout =
+      options.timeout === undefined ? undefined : Duration.fromInputUnsafe(options.timeout);
+    const request = {
+      name,
+      kind,
+      schema: jsonSchemaOf(options.returns),
+      request: options.request,
+      channel: options.channel,
+      timeoutMs:
+        timeout === undefined || !Duration.isFinite(timeout)
+          ? undefined
+          : Duration.toMillis(timeout),
+    };
+    let woke = yield* ask(run, "wait", request);
+    for (let again = 1; !woke.expired; again++) {
+      const read = yield* Effect.exit(decode(woke.value));
+      if (read._tag === "Success") break;
+      yield* ask(run, "wait.reopen", {
+        name,
+        again,
+        problem: `It was signalled with a value it cannot read, and waits again: ${text(Cause.squash(read.cause))}`,
+      });
+      woke = yield* ask(run, "wait", request);
+    }
+    yield* ask(run, "wait.close", { name, action, woke });
+    return woke;
+  });
+  return activity(run, action, woken).pipe(
+    Effect.flatMap((woke) =>
+      woke.expired
+        ? Effect.succeed(Option.none())
+        : Effect.map(Effect.orDie(decode(woke.value)), Option.some),
+    ),
+  );
+};
+
+const waitAs = (kind, name, options) =>
+  Effect.flatMap(claim(name), (run) => waitClaimed(run, kind, name, options));
+
+const wait = (name, options) => {
+  V.checkOptions(`wait("${name}")`, options, ["returns", "timeout", "channel"]);
+  return Effect.orDie(waitAs("wait", name, options));
+};
+
+const sleep = (name, duration) =>
+  Effect.suspend(() => {
+    const length = V.durationOf(`sleep("${name}")`, duration);
+    if (!Duration.isFinite(length)) {
+      throw new Error(
+        `sleep("${name}") needs a finite duration. Use wait(...) to wait without a timeout.`,
+      );
+    }
+    return Effect.flatMap(claim(name), (run) =>
+      activity(
+        run,
+        `sleep/${name}`,
+        ask(run, "sleep", { name, action: `sleep/${name}`, millis: Duration.toMillis(length) }),
+      ),
+    );
+  }).pipe(Effect.asVoid);
+
+const ASK_OPTIONS = ["title", "choices", "kind", "data", "links", "timeout"];
+const ASK_CHOICE_OPTIONS = ["value", "description", "requireReason"];
+const ASK_LINK_OPTIONS = ["label", "url"];
+const answeredFields = {
+  answeredBy: Schema.optional(Schema.String),
+  answeredBySession: Schema.optional(Schema.String),
+  answeredAt: Schema.optional(Schema.String),
+};
+const givenReason = Schema.String.check(Schema.isPattern(/\S/));
+
+const readChoice = (name, choice) => {
+  if (typeof choice === "string") return { value: choice };
+  if (typeof choice !== "object" || choice === null) {
+    throw new Error(`ask("${name}")'s choices are text or \`{ value, description?, requireReason? }\`.`);
+  }
+  V.checkOptions(`ask("${name}")'s choice`, choice, ASK_CHOICE_OPTIONS);
+  const { value, description, requireReason } = choice;
+  if (
+    typeof value !== "string" ||
+    (description !== undefined && typeof description !== "string") ||
+    (requireReason !== undefined && typeof requireReason !== "boolean")
+  ) {
+    throw new Error(
+      `ask("${name}")'s choice takes \`value\` and \`description\` as text and \`requireReason\` as true or false.`,
+    );
+  }
+  return {
+    value,
+    ...(description === undefined || description.trim() === "" ? {} : { description }),
+    ...(requireReason === true ? { requireReason } : {}),
+  };
+};
+
+const readLink = (name, link) => {
+  if (typeof link === "object" && link !== null) {
+    V.checkOptions(`ask("${name}")'s link`, link, ASK_LINK_OPTIONS);
+    const { label, url } = link;
+    if (typeof label === "string" && label.trim() !== "" && typeof url === "string") {
+      const protocol = URL.parse(url)?.protocol;
+      if (protocol === "https:" || protocol === "http:") return { label, url };
+    }
+  }
+  throw new Error(`ask("${name}")'s links are \`{ label, url }\`, each with an http or https url.`);
+};
+
+/** A question a person answers with one of \`choices\`; \`None\` when the timeout passes first. */
+const askPerson = (name, options) =>
+  Effect.suspend(() => {
+    V.checkOptions(`ask("${name}")`, options, ASK_OPTIONS);
+    const kind = options.kind;
+    if (kind !== undefined && typeof kind !== "string") {
+      throw new Error(
+        `ask("${name}")'s kind is the name of one of the workflow's \`asks\`, as text.`,
+      );
+    }
+    if (options.links !== undefined && !Array.isArray(options.links)) {
+      throw new Error(`ask("${name}")'s links are a list of \`{ label, url }\`.`);
+    }
+    const choices = options.choices.map((choice) => readChoice(name, choice));
+    const links = (options.links ?? []).map((link) => readLink(name, link));
+    const values = choices.map((choice) => choice.value);
+    const needReason = choices.filter((choice) => choice.requireReason).map((c) => c.value);
+    const free = values.filter((value) => !needReason.includes(value));
+    const answer = (picks, reason) =>
+      Schema.Struct({ choice: Schema.Literals(picks), reason, ...answeredFields });
+    const optionalReason = answer(free, Schema.optional(Schema.String));
+    const requiredReason = answer(needReason, givenReason);
+    const returns =
+      needReason.length === 0
+        ? optionalReason
+        : free.length === 0
+          ? requiredReason
+          : Schema.Union([optionalReason, requiredReason]);
+    const described = choices.filter(
+      (choice) => choice.description !== undefined || choice.requireReason,
+    );
+    return Effect.orDie(
+      waitAs("ask", name, {
+        returns,
+        timeout: options.timeout,
+        request: {
+          title: options.title,
+          // Plain values, so a client that knows no \`choiceDetails\` still offers every choice.
+          choices: values,
+          ...(described.length === 0 ? {} : { choiceDetails: described }),
+          ...(links.length === 0 ? {} : { links }),
+          ...(kind === undefined ? {} : { kind }),
+          ...(options.data === undefined ? {} : { data: options.data }),
+        },
+      }),
+    );
+  });
 
 const checkStepOptions = (what, options) => {
   V.checkOptions(what, options, ["returns", "retry"]);
@@ -206,7 +442,7 @@ const stepAs = (claimed, name, options, code, settle = (tried) => tried) =>
       ask(run, "step.started", { name }),
       Effect.acquireUseRelease(
         Effect.sync(() => run.steps++),
-        () => Effect.suspend(() => code),
+        () => Effect.suspend(() => inStepContext(run, name, code)),
         () => Effect.sync(() => run.steps--),
       ),
     ).pipe(
@@ -231,6 +467,309 @@ const stepAs = (claimed, name, options, code, settle = (tried) => tried) =>
       ),
     );
   });
+
+// ---- what only the code of a `step` or an `onEnd` may use (`stepServices.ts`)
+
+const StepContext = Context.Service("t3/workflows/stepServices/StepContext");
+/** `code` as the step `name` of `run`, made anew for each try, so it numbers its signals anew. */
+const inStepContext = (run, name, code) =>
+  Effect.provideService(code, StepContext, { run, name, sent: new Map() });
+const inStep = (use) => Effect.flatMap(StepContext, use);
+
+const nameOf = (workflow) => (typeof workflow === "string" ? workflow : workflow.name);
+
+const signal = (address, value, options) =>
+  inStep((at) => {
+    V.checkOptions(
+      "signal's address",
+      address,
+      "runId" in address ? ["runId", "wait"] : ["workflow", "channel"],
+    );
+    V.checkOptions("signal", options, ["id", "ttl"]);
+    const to =
+      "runId" in address
+        ? { runId: address.runId, wait: address.wait }
+        : { workflow: nameOf(address.workflow), channel: address.channel };
+    const key = (
+      "runId" in to ? ["run", to.runId, to.wait] : ["key", to.workflow, to.channel]
+    )
+      .map(encodeURIComponent)
+      .join("/");
+    // A retry that sends the same again is not a new signal.
+    const before = at.sent.get(key) ?? 0;
+    at.sent.set(key, before + 1);
+    const ttl =
+      options?.ttl === undefined ? undefined : Duration.toMillis(Duration.fromInputUnsafe(options.ttl));
+    return ask(at.run, "signal", {
+      address: to,
+      value,
+      id: options?.id ?? `${at.run.runId}/${at.name}/signal/${key}/${before}`,
+      ttlMs: ttl === undefined || !Number.isFinite(ttl) ? undefined : Math.max(ttl, 0),
+      keep: ttl === Infinity,
+    });
+  });
+
+const signalAll = (address, value) =>
+  inStep((at) => {
+    V.checkOptions("signalAll's address", address, ["channel", "workflow"]);
+    return ask(at.run, "signalAll", {
+      channel: address.channel,
+      workflow: address.workflow === undefined ? undefined : nameOf(address.workflow),
+      value,
+    });
+  });
+
+/** A new run of `workflow`, or the one there is under `key`. */
+const startRun = (run, workflow, payload, key, parent, subject) =>
+  Schema.encodeUnknownEffect(Schema.toCodecJson(workflow.payload))(payload).pipe(
+    Effect.catch((error) =>
+      Effect.die(new Error(`The payload does not fit workflow ${workflow.name}: ${text(error)}`)),
+    ),
+    Effect.flatMap((input) =>
+      ask(run, "start", {
+        workflow: workflow.name,
+        version: workflow.version,
+        input,
+        key,
+        parent,
+        subject,
+      }),
+    ),
+  );
+
+const start = (workflow, payload, options) =>
+  inStep((at) => {
+    V.checkOptions("start", options, ["key", "subject"]);
+    if (options.subject !== undefined) checkWebSubject("start's subject", options.subject);
+    return startRun(at.run, workflow, payload, options.key, undefined, options.subject);
+  });
+
+const cancel = (runId, reason) =>
+  inStep((at) => {
+    // Cancelling interrupts the run, and this step is the run.
+    if (runId === at.run.runId) {
+      return Effect.die(
+        new Error("A run cannot cancel itself. End it from its body with `stop`."),
+      );
+    }
+    return ask(at.run, "cancel", { target: runId, reason });
+  });
+
+const withdraw = (options) =>
+  inStep((at) => {
+    V.checkOptions("withdraw", options, ["run", "name", "reason"]);
+    return ask(at.run, "withdraw", {
+      target: options.run,
+      name: options.name,
+      reason: options.reason,
+    });
+  });
+
+const RUNS_OPTIONS = [
+  "workflow",
+  "status",
+  "keyPrefix",
+  "kind",
+  "tag",
+  "subject",
+  "before",
+  "limit",
+];
+const runs = (filter) =>
+  inStep((at) => {
+    V.checkOptions("runs", filter, RUNS_OPTIONS);
+    const limit = filter?.limit;
+    if (limit !== undefined && !(Number.isInteger(limit) && limit >= 1 && limit <= 500)) {
+      throw new Error(`runs' \`limit\` is a whole number from 1 to 500, not ${String(limit)}.`);
+    }
+    if (filter?.subject !== undefined) checkWebSubject("runs' subject", filter.subject);
+    return ask(at.run, "runs", {
+      filter: {
+        ...filter,
+        workflow: filter?.workflow === undefined ? undefined : nameOf(filter.workflow),
+      },
+    });
+  });
+
+/** State that outlives a run and is shared by every workflow on this server. */
+let storeLock = Promise.resolve();
+const lockStore = Effect.promise(async () => {
+  const before = storeLock;
+  let release;
+  storeLock = new Promise((resolve) => (release = resolve));
+  await before;
+  return release;
+});
+const Transaction = Context.Service("t3/workflows/stepServices/Transaction");
+
+/** `use` alone on the store: with the transaction it is in, or `undefined`. */
+const onStore = (use) =>
+  Effect.flatMap(Effect.serviceOption(Transaction), (open) =>
+    Option.isSome(open)
+      ? use(open.value)
+      : Effect.acquireUseRelease(
+          lockStore,
+          () => use(undefined),
+          (release) => Effect.sync(release),
+        ),
+  );
+
+const storeGet = (key) =>
+  inStep((at) =>
+    onStore((writes) =>
+      writes?.has(key)
+        ? Effect.succeed(writes.get(key))
+        : Effect.map(ask(at.run, "store.get", { key }), (held) => held.value),
+    ),
+  );
+
+/** `valueJson` null removes the key. */
+const storeWrite = (key, valueJson) =>
+  inStep((at) =>
+    onStore((writes) =>
+      writes === undefined
+        ? ask(at.run, "store.write", { writes: [[key, valueJson]] })
+        : Effect.sync(() => void writes.set(key, valueJson)),
+    ),
+  );
+
+const byBytes = (a, b) => Buffer.compare(Buffer.from(a.key), Buffer.from(b.key));
+
+const storeList = (prefix) =>
+  inStep((at) =>
+    onStore((writes) =>
+      Effect.map(ask(at.run, "store.list", { prefix }), (rows) => {
+        const held = new Map(rows);
+        for (const [key, value] of writes ?? []) {
+          if (!key.startsWith(prefix)) continue;
+          if (value === null) held.delete(key);
+          else held.set(key, value);
+        }
+        return [...held].map(([key, valueJson]) => ({ key, valueJson })).toSorted(byBytes);
+      }),
+    ),
+  );
+
+/** Several reads and writes as one: all of them happen, or none. */
+const transaction = (effect) =>
+  Effect.flatMap(Effect.serviceOption(Transaction), (open) => {
+    if (Option.isSome(open)) return effect;
+    const writes = new Map();
+    return inStep((at) =>
+      Effect.acquireUseRelease(
+        lockStore,
+        () =>
+          Effect.provideService(effect, Transaction, writes).pipe(
+            Effect.tap(() =>
+              writes.size === 0 ? Effect.void : ask(at.run, "store.write", { writes: [...writes] }),
+            ),
+          ),
+        (release) => Effect.sync(release),
+      ),
+    );
+  });
+
+class StoreValueError extends Error {
+  _tag = "StoreValueError";
+  constructor(key, problem) {
+    super(`The stored value at ${key} does not fit its schema: ${problem}`);
+    this.key = key;
+    this.problem = problem;
+  }
+}
+
+const entry = (key, schema) => {
+  const codec = Schema.fromJsonString(Schema.toCodecJson(schema));
+  const decode = Schema.decodeEffect(codec);
+  const encode = Schema.encodeEffect(codec);
+  const invalid = (error) => new StoreValueError(key, String(error));
+  const read = Effect.flatMap(storeGet(key), (held) =>
+    held === undefined || held === null
+      ? Effect.succeed(Option.none())
+      : Effect.mapBoth(decode(held), { onFailure: invalid, onSuccess: Option.some }),
+  );
+  const write = (value) =>
+    encode(value).pipe(
+      Effect.mapError(invalid),
+      Effect.flatMap((json) => storeWrite(key, json)),
+    );
+  return {
+    key,
+    get: read,
+    set: write,
+    delete: storeWrite(key, null),
+    update: (change) =>
+      transaction(
+        Effect.gen(function* () {
+          const next = change(yield* read);
+          if (next === undefined) {
+            yield* storeWrite(key, null);
+            return Option.none();
+          }
+          yield* write(next);
+          return Option.some(next);
+        }),
+      ),
+  };
+};
+
+const entries = (prefix, schema) => {
+  const decode = Schema.decodeEffect(Schema.fromJsonString(Schema.toCodecJson(schema)));
+  return Effect.flatMap(storeList(prefix), (rows) =>
+    Effect.forEach(rows, (row) =>
+      Effect.mapBoth(decode(row.valueJson), {
+        onFailure: (error) => new StoreValueError(row.key, String(error)),
+        onSuccess: (value) => ({ key: row.key, value }),
+      }),
+    ),
+  );
+};
+
+const store = { entry, entries, transaction };
+
+// ---- another run as part of this one (`workflow.ts`, `invoke`)
+
+const ChildEnd = Schema.Struct({
+  outcome: Schema.Literals(["completed", "stopped", "skipped", "cancelled"]),
+  value: Schema.Json,
+  reason: Schema.optional(Schema.String),
+});
+
+const invoke = (name, workflow, payload, options) => {
+  if (typeof workflow !== "object" || workflow === null || typeof workflow.name !== "string") {
+    return Effect.die(
+      new Error(
+        `invoke takes the workflow definition, not its name: invoke("${name}", …) was given ${JSON.stringify(workflow)}. Pass what workflow(…) returned.`,
+      ),
+    );
+  }
+  V.checkOptions(`invoke("${name}")`, options, ["key"]);
+  return Effect.orDie(
+    Effect.gen(function* () {
+      // Taken before the child starts: a name already used would refuse the wait after it.
+      const run = yield* claim(name);
+      const parent = { runId: run.runId, wait: name };
+      yield* step(
+        `${name}/start`,
+        { returns: Schema.String },
+        inStep((at) =>
+          startRun(at.run, workflow, payload, options?.key ?? `${run.runId}/${name}`, parent),
+        ).pipe(Effect.map((started) => started.runId)),
+      );
+      const ended = yield* waitClaimed(run, "wait", name, { returns: ChildEnd });
+      if (Option.isNone(ended)) {
+        return yield* Effect.fail(new StepFailed(name, "the wait ended without an outcome"));
+      }
+      if (ended.value.outcome !== "completed") {
+        return { outcome: ended.value.outcome, reason: ended.value.reason ?? "" };
+      }
+      const value = yield* Schema.decodeEffect(Schema.toCodecJson(workflow.returns))(
+        ended.value.value,
+      ).pipe(Effect.mapError((error) => new StepFailed(name, text(error))));
+      return { outcome: "completed", value };
+    }),
+  );
+};
 
 const step = (name, options, code) => {
   checkStepOptions(`step("${name}")`, options);
@@ -293,19 +832,24 @@ const tags = (values, ...rest) => {
 const SUBJECT_EXAMPLE =
   "an issue or pull request a trigger or listing gave, { threadId }, or a web address";
 
+/** Refuses what is not a web address, the one subject built here. */
+const checkWebSubject = (what, value) => {
+  if (typeof value !== "string") {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+      throw new Error(`${what} takes ${SUBJECT_EXAMPLE}.`);
+    }
+    throw new Error(`${what} takes only a web address on this server yet.`);
+  }
+  if (!URL.canParse(value) || !/^https?:$/.test(new URL(value).protocol)) {
+    throw new Error(`${what} takes ${SUBJECT_EXAMPLE}; "${value}" is not a web address.`);
+  }
+};
+
 const subject = (value, ...rest) => {
   if (rest.length > 0) {
     throw new Error("subject takes only what the run is about, and no step name.");
   }
-  if (typeof value !== "string") {
-    if (typeof value !== "object" || value === null || Array.isArray(value)) {
-      throw new Error(`subject takes ${SUBJECT_EXAMPLE}.`);
-    }
-    throw new Error("subject takes only a web address on this server yet.");
-  }
-  if (!URL.canParse(value) || !/^https?:$/.test(new URL(value).protocol)) {
-    throw new Error(`subject takes ${SUBJECT_EXAMPLE}; "${value}" is not a web address.`);
-  }
+  checkWebSubject("subject", value);
   return numbered("subject", "subject", { url: value });
 };
 
@@ -400,9 +944,9 @@ const t3 = {
   PullRequest: Schema.Json,
   PullRequestStanding: Schema.Json,
   step,
-  sleep: notYet("sleep"),
-  wait: notYet("wait"),
-  invoke: notYet("invoke"),
+  sleep,
+  wait,
+  invoke,
   within: notYet("within"),
   stop,
   skip,
@@ -410,14 +954,14 @@ const t3 = {
   tags,
   subject,
   agent: notYet("agent"),
-  ask: notYet("ask"),
-  signal: notYet("signal"),
-  signalAll: notYet("signalAll"),
-  start: notYet("start"),
-  cancel: notYet("cancel"),
-  runs: notYet("runs"),
-  withdraw: notYet("withdraw"),
-  store: {},
+  ask: askPerson,
+  signal,
+  signalAll,
+  start,
+  cancel,
+  runs,
+  withdraw,
+  store,
 };
 
 // ---- loading a file (`WorkflowRuntime.ts`)
@@ -632,6 +1176,7 @@ const contextOf = (definition, runId) => ({
   names: new Set(),
   /** The steps running now. */
   steps: 0,
+  cancelled: false,
 });
 
 /** What a run without `returns` returns, read as `JSON.stringify` reads it. */
@@ -722,17 +1267,22 @@ const runOperations = {
   /** The cleanup of a cancelled run, whose body is gone. */
   end: (request) => {
     const definition = definitionOf(request);
+    const context = contextOf(definition, request.run);
     const cleanup = Effect.gen(function* () {
       const payload = yield* Schema.decodeEffect(Schema.toCodecJson(definition.payload))(
         request.input,
       );
-      yield* definition.onEnd(payload, {
-        id: request.run,
-        outcome: "cancelled",
-        reason: request.reason ?? undefined,
-      });
+      yield* inStepContext(
+        context,
+        END_STEP,
+        definition.onEnd(payload, {
+          id: request.run,
+          outcome: "cancelled",
+          reason: request.reason ?? undefined,
+        }),
+      );
     }).pipe(Effect.as({ done: true }));
-    return fiberOf(contextOf(definition, request.run), cleanup);
+    return fiberOf(context, cleanup);
   },
   /**
    * A cancelled run: a step under way goes on to its end, and the server refuses
@@ -740,7 +1290,10 @@ const runOperations = {
    */
   cancel: async ({ run }) => {
     const held = running.get(run);
-    if (held !== undefined && held.context.steps === 0) Effect.runFork(Fiber.interrupt(held.fiber));
+    if (held !== undefined) {
+      held.context.cancelled = true;
+      endIfCancelled(held.context);
+    }
     return null;
   },
   /** Ends the pass of a run and waits until it has unwound. */
