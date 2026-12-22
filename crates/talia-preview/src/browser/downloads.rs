@@ -17,15 +17,28 @@ use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 use tokio::sync::OnceCell;
 
+use super::tab::Tab;
 use super::text;
 use crate::cdp::{BROWSER, CdpError};
 use crate::chrome::launch::Running;
 
 /// Upstream's `DOWNLOAD_LIMIT`: an older one of a tab is deleted.
 const MOST_KEPT: usize = 20;
-/// Upstream's `DOWNLOAD_MAX_BYTES`: a larger file is not kept.
+/// Upstream's `DOWNLOAD_MAX_BYTES`: a larger file is stopped, and not kept.
 const MOST_BYTES: u64 = 1024 * 1024 * 1024;
+/// How many a tab may have under way at once; upstream has no limit.
+const MOST_UNDER_WAY: usize = 20;
+/// Downloads stop when the disk of the state directory has less than this
+/// left: a full one stops the server. Upstream's reserve for large uploads.
+const LEAST_FREE: u64 = 1024 * 1024 * 1024;
 const INCOMING: &str = "incoming";
+
+/// SHA-256 of an address in full, which may be a `data:` one of any size.
+pub(crate) type Address = [u8; 32];
+
+pub(crate) fn address(url: &str) -> Address {
+    Sha256::digest(url).into()
+}
 
 /// One file a tab holds.
 #[derive(Clone, Debug)]
@@ -35,25 +48,29 @@ pub struct Saved {
     pub file_name: String,
     pub path: PathBuf,
     pub size_bytes: u64,
-    /// Where it came from, in full.
+    /// Where it came from, as a status says it.
     pub url: String,
+    pub(crate) address: Address,
     pub completed_at: String,
+    /// Which of the tab's downloads it is, counted from 1.
+    number: u64,
 }
 
 /// A download the browser has finished writing.
 pub(crate) struct Finished {
-    pub browser: Arc<Running>,
-    /// The frame that asked for it.
-    pub frame: String,
-    pub url: String,
-    pub name: String,
+    url: String,
+    address: Address,
+    name: String,
     /// Where the browser wrote it.
     pub file: PathBuf,
 }
 
 /// What the end of a download leaves to do.
 pub(crate) struct Ended {
-    /// None for one that failed.
+    /// The tab it was begun for.
+    pub tab: Weak<Tab>,
+    pub address: Address,
+    /// None for one that failed or was stopped.
     pub finished: Option<Finished>,
     /// The window opened for this download alone, to be closed.
     pub window: Option<(Arc<Running>, String)>,
@@ -61,36 +78,56 @@ pub(crate) struct Ended {
 
 struct Begun {
     browser: Weak<Running>,
-    frame: String,
+    tab: Weak<Tab>,
+    /// The tab's own context, which stopping the download has to name.
+    context: Option<String>,
     window: Option<String>,
     url: String,
+    address: Address,
     name: String,
+}
+
+#[derive(Debug, Default)]
+struct Held {
+    closed: bool,
+    /// How many files the tab has been given.
+    count: u64,
+    saved: Vec<Saved>,
 }
 
 /// The files of one tab. Closed with the tab, after which none is kept.
 #[derive(Debug, Default)]
 pub(crate) struct Kept {
-    state: Mutex<(bool, Vec<Saved>)>,
+    state: Mutex<Held>,
 }
 
 impl Kept {
-    fn lock(&self) -> MutexGuard<'_, (bool, Vec<Saved>)> {
+    fn lock(&self) -> MutexGuard<'_, Held> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The oldest first.
     pub(crate) fn list(&self) -> Vec<Saved> {
-        self.lock().1.clone()
+        self.lock().saved.clone()
     }
 
     pub(crate) fn find(&self, id: &str) -> Option<Saved> {
-        self.lock().1.iter().find(|saved| saved.id == id).cloned()
+        self.lock()
+            .saved
+            .iter()
+            .find(|saved| saved.id == id)
+            .cloned()
     }
 
-    /// The newest that came from `url`.
-    pub(crate) fn from(&self, url: &str) -> Option<Saved> {
+    pub(crate) fn count(&self) -> u64 {
+        self.lock().count
+    }
+
+    /// The newest from `address` of those that came after the first `since`.
+    pub(crate) fn newest_since(&self, address: Address, since: u64) -> Option<Saved> {
         let state = self.lock();
-        state.1.iter().rev().find(|saved| saved.url == url).cloned()
+        let newer = |saved: &&Saved| saved.number > since && saved.address == address;
+        state.saved.iter().rev().find(newer).cloned()
     }
 }
 
@@ -99,6 +136,25 @@ pub(crate) struct Downloads {
     root: PathBuf,
     swept: OnceCell<()>,
     begun: Mutex<HashMap<String, Begun>>,
+}
+
+/// Whether a download under way is to be stopped.
+fn too_much(received: u64, total: u64, free: Option<u64>) -> bool {
+    received > MOST_BYTES || total > MOST_BYTES || free.is_some_and(|free| free < LEAST_FREE)
+}
+
+/// Has the browser stop a download; it then says it was canceled.
+fn cancel(browser: &Running, guid: &str, context: Option<&str>) {
+    let mut params = json!({ "guid": guid });
+    if let Some(context) = context {
+        params["browserContextId"] = context.into();
+    }
+    // Sent at once; the answer says nothing.
+    drop(
+        browser
+            .connection
+            .send(BROWSER, "Browser.cancelDownload", params),
+    );
 }
 
 /// A directory only the server's user enters.
@@ -154,12 +210,16 @@ impl Downloads {
         self.root.join(INCOMING)
     }
 
-    /// Tab ids are strings of clients; hashing keeps them out of the path.
-    fn directory_of(&self, thread_id: &str, tab_id: &str) -> PathBuf {
+    /// Tab ids are strings of clients; hashing keeps them out of the path. A
+    /// tab that takes another's place, with its ids, has a directory of its
+    /// own.
+    fn directory_of(&self, tab: &Tab) -> PathBuf {
         let mut hash = Sha256::new();
-        hash.update(thread_id);
+        hash.update(&tab.thread_id);
         hash.update([0]);
-        hash.update(tab_id);
+        hash.update(&tab.tab_id);
+        hash.update([0]);
+        hash.update(tab.created.to_le_bytes());
         let name: String = hash
             .finalize()
             .iter()
@@ -168,13 +228,13 @@ impl Downloads {
         self.root.join(name)
     }
 
-    /// Has a context of the browser, or its own, save what it downloads and
-    /// say so.
-    pub(crate) async fn accept(
-        &self,
-        browser: &Running,
-        context: Option<&str>,
-    ) -> Result<(), CdpError> {
+    fn free(&self) -> Option<u64> {
+        let disk = rustix::fs::statvfs(&self.root).ok()?;
+        Some(disk.f_bavail.saturating_mul(disk.f_frsize))
+    }
+
+    /// Deletes what an earlier run left, once: whoever asks next waits for it.
+    pub(crate) async fn swept(&self) {
         self.swept
             .get_or_init(|| async {
                 if let Err(error) = tokio::fs::remove_dir_all(&self.root).await
@@ -184,6 +244,16 @@ impl Downloads {
                 }
             })
             .await;
+    }
+
+    /// Has a context of the browser, or its own, save what it downloads and
+    /// say so.
+    pub(crate) async fn accept(
+        &self,
+        browser: &Running,
+        context: Option<&str>,
+    ) -> Result<(), CdpError> {
+        self.swept().await;
         let incoming = self.incoming();
         // Without it the browser fails each download, which the log explains.
         if let Err(error) = private_directory(&incoming).await {
@@ -204,99 +274,160 @@ impl Downloads {
             .map(drop)
     }
 
-    /// `Browser.downloadWillBegin`. `opener` is the page that opened the
-    /// window that downloads, when that window is for this file alone.
-    pub(crate) fn begin(&self, browser: &Arc<Running>, event: &Value, opener: Option<String>) {
+    /// `Browser.downloadWillBegin`, for the tab that asked: whose it is is
+    /// decided now, while its frame is there. `window` is the one opened for
+    /// this file alone. A download of no tab, or one more than a tab may
+    /// have, is stopped.
+    pub(crate) fn begin(
+        &self,
+        browser: &Arc<Running>,
+        event: &Value,
+        tab: Option<&Arc<Tab>>,
+        window: Option<String>,
+    ) {
         let Some(guid) = guid(&event["guid"]) else {
             return;
         };
-        let text = |name: &str| event[name].as_str().unwrap_or_default().to_owned();
-        let (frame, window) = match opener {
-            Some(opener) => (opener, Some(text("frameId"))),
-            None => (text("frameId"), None),
-        };
+        let text = |name: &str| event[name].as_str().unwrap_or_default();
+        let url = text("url");
         let begun = Begun {
             browser: Arc::downgrade(browser),
-            frame,
+            tab: tab.map_or_else(Weak::new, Arc::downgrade),
+            context: tab.and_then(|tab| tab.own_context()),
             window,
-            url: text("url"),
-            name: text("suggestedFilename"),
+            url: text::cut(&text::without_data_payload(url), 2048).to_owned(),
+            address: address(url),
+            name: text::cut(text("suggestedFilename"), 255).to_owned(),
         };
-        self.begun_map().insert(guid.to_owned(), begun);
+        let free = self.free();
+        let mut map = self.begun_map();
+        let under_way = map.values().filter(|other| other.tab.ptr_eq(&begun.tab));
+        if tab.is_none() || under_way.count() >= MOST_UNDER_WAY || too_much(0, 0, free) {
+            cancel(browser, guid, begun.context.as_deref());
+        }
+        map.insert(guid.to_owned(), begun);
     }
 
-    /// `Browser.downloadProgress`: the download it ended, if it did.
+    /// `Browser.downloadProgress`: the download it ended, if it did. One that
+    /// has grown too large, or fills the disk, is stopped here.
     pub(crate) fn progress(&self, event: &Value) -> Option<Ended> {
         let guid = guid(&event["guid"])?;
         let state = event["state"].as_str()?;
         if state == "inProgress" {
+            let size = |name: &str| event[name].as_f64().map_or(0, |size| size as u64);
+            let (received, total) = (size("receivedBytes"), size("totalBytes"));
+            if too_much(received, total, self.free())
+                && let Some(begun) = self.begun_map().get(guid)
+                && let Some(browser) = begun.browser.upgrade()
+            {
+                cancel(&browser, guid, begun.context.as_deref());
+            }
             return None;
         }
         let begun = self.begun_map().remove(guid)?;
-        let file = self.incoming().join(guid);
         let Some(browser) = begun.browser.upgrade() else {
-            discard(file);
+            self.discard_incoming(guid);
             return None;
         };
-        let window = begun.window.map(|window| (Arc::clone(&browser), window));
+        let window = begun.window.map(|window| (browser, window));
         let finished = if state == "completed" {
             Some(Finished {
-                browser,
-                frame: begun.frame,
                 url: begun.url,
+                address: begun.address,
                 name: begun.name,
-                file,
+                file: self.incoming().join(guid),
             })
         } else {
-            discard(file);
+            self.discard_incoming(guid);
             None
         };
-        Some(Ended { finished, window })
+        Some(Ended {
+            tab: begun.tab,
+            address: begun.address,
+            finished,
+            window,
+        })
+    }
+
+    /// Deletes what the browser wrote of a download, whole or in part.
+    fn discard_incoming(&self, guid: &str) {
+        let file = self.incoming().join(guid);
+        discard(file.with_extension("crdownload"));
+        discard(file);
+    }
+
+    /// The browser is gone, and says nothing more of what it was downloading.
+    pub(crate) fn lose(&self, browser: &Arc<Running>) {
+        let mut lost = Vec::new();
+        self.begun_map().retain(|guid, begun| {
+            let of_it = begun.browser.as_ptr() == Arc::as_ptr(browser);
+            if of_it {
+                lost.push(guid.clone());
+            }
+            !of_it
+        });
+        for guid in lost {
+            self.discard_incoming(&guid);
+        }
+    }
+
+    /// Stops what a closing tab has under way: closing its page does not.
+    pub(crate) fn cancel_of(&self, tab: &Arc<Tab>) {
+        let closing = Arc::downgrade(tab);
+        for (guid, begun) in self.begun_map().iter() {
+            if begun.tab.ptr_eq(&closing)
+                && let Some(browser) = begun.browser.upgrade()
+            {
+                cancel(&browser, guid, begun.context.as_deref());
+            }
+        }
     }
 
     /// Moves a finished download to its tab; none for one that is not kept.
     pub(crate) async fn keep(
         &self,
         finished: &Finished,
-        (thread_id, tab_id): (&str, &str),
-        kept: &Kept,
+        tab: &Tab,
         (id, completed_at): (String, String),
     ) -> io::Result<Option<Saved>> {
-        let file = &finished.file;
+        let (file, kept) = (&finished.file, &tab.kept);
         let size_bytes = tokio::fs::metadata(file).await?.len();
-        if size_bytes > MOST_BYTES || kept.lock().0 {
+        if size_bytes > MOST_BYTES || kept.lock().closed {
             discard(file.clone());
             return Ok(None);
         }
-        let directory = self.directory_of(thread_id, tab_id);
+        let directory = self.directory_of(tab);
         private_directory(&directory).await?;
         let path = directory.join(format!("{id}{}", extension(&finished.name)));
         tokio::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600)).await?;
         tokio::fs::rename(file, &path).await?;
-        let file_name = text::cut(&finished.name, 255);
-        let saved = Saved {
-            id,
-            file_name: if file_name.is_empty() {
-                "download".to_owned()
-            } else {
-                file_name.to_owned()
-            },
-            path: path.clone(),
-            size_bytes,
-            url: finished.url.clone(),
-            completed_at,
-        };
-        let evicted: Vec<Saved> = {
+        let (saved, evicted) = {
             let mut state = kept.lock();
-            if state.0 {
+            if state.closed {
                 // The tab closed while the file moved.
                 drop(state);
                 discard(path);
                 return Ok(None);
             }
-            state.1.push(saved.clone());
-            let over = state.1.len().saturating_sub(MOST_KEPT);
-            state.1.drain(..over).collect()
+            state.count += 1;
+            let saved = Saved {
+                id,
+                file_name: if finished.name.is_empty() {
+                    "download".to_owned()
+                } else {
+                    finished.name.clone()
+                },
+                path,
+                size_bytes,
+                url: finished.url.clone(),
+                address: finished.address,
+                completed_at,
+                number: state.count,
+            };
+            state.saved.push(saved.clone());
+            let over = state.saved.len().saturating_sub(MOST_KEPT);
+            let evicted: Vec<Saved> = state.saved.drain(..over).collect();
+            (saved, evicted)
         };
         for old in evicted {
             discard(old.path);
@@ -305,13 +436,13 @@ impl Downloads {
     }
 
     /// Deletes what a closing tab holds.
-    pub(crate) async fn forget(&self, (thread_id, tab_id): (&str, &str), kept: &Kept) {
+    pub(crate) async fn forget(&self, tab: &Tab) {
         {
-            let mut state = kept.lock();
-            state.0 = true;
-            state.1.clear();
+            let mut state = tab.kept.lock();
+            state.closed = true;
+            state.saved.clear();
         }
-        let directory = self.directory_of(thread_id, tab_id);
+        let directory = self.directory_of(tab);
         if let Err(error) = tokio::fs::remove_dir_all(directory).await
             && error.kind() != io::ErrorKind::NotFound
         {
@@ -329,8 +460,19 @@ pub(crate) fn discard(file: PathBuf) {
 
 #[cfg(test)]
 mod tests {
-    use super::{extension, guid};
+    use super::{LEAST_FREE, MOST_BYTES, extension, guid, too_much};
     use serde_json::json;
+
+    #[test]
+    fn a_download_that_grows_too_large_or_fills_the_disk_is_stopped() {
+        let (most, room) = (MOST_BYTES, Some(LEAST_FREE));
+        assert!(!too_much(0, 0, None));
+        assert!(!too_much(most, most, room));
+        assert!(too_much(most + 1, 0, room));
+        // Said before it has come that far.
+        assert!(too_much(0, most + 1, room));
+        assert!(too_much(0, 0, Some(LEAST_FREE - 1)));
+    }
 
     #[test]
     fn only_a_plain_extension_of_a_pages_name_is_taken() {

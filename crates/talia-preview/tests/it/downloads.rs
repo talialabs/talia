@@ -14,7 +14,7 @@ use hyper_util::rt::TokioExecutor;
 use serde_json::{Value, json};
 use talia_preview::tools::broker::Operation;
 
-use crate::agent::World;
+use crate::agent::{Agents, World};
 use crate::support::{Server, installed_browser};
 
 /// A link to a file, here or in a new window, and the file.
@@ -55,6 +55,20 @@ async fn fetch(server: &Server, query: &str) -> anyhow::Result<(u16, String, Str
         .join(" | ");
     let body = response.into_body().collect().await?.to_bytes();
     Ok((status, headers, String::from_utf8(body.to_vec())?))
+}
+
+/// Where the one file a tab holds is.
+fn file_of(server: &Server) -> std::path::PathBuf {
+    let root = server.home.path().join("userdata/server-browser/downloads");
+    std::fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .filter(|directory| !directory.ends_with("incoming"))
+        .filter_map(|directory| std::fs::read_dir(directory).ok()?.next()?.ok())
+        .map(|entry| entry.path())
+        .next()
+        .unwrap_or_default()
 }
 
 /// The files under the downloads directory, with their modes.
@@ -122,6 +136,16 @@ async fn a_tab_opened_on_a_file_offers_it_until_the_tab_closes() -> anyhow::Resu
         headers,
         "application/octet-stream | attachment; filename=\"report.PDF\""
     );
+    // The agent is told where the file is, and may have changed it.
+    let held = file_of(&server);
+    std::fs::write(&held, "kept, and more")?;
+    let (code, _, body) = fetch(&server, &query(&tab, id, "reader")).await?;
+    assert_eq!((code, body.as_str()), (200, "kept, and more"));
+    let other = server.home.path().join("other");
+    std::fs::write(&other, "not the tab's")?;
+    std::fs::remove_file(&held)?;
+    std::os::unix::fs::symlink(&other, &held)?;
+    assert_eq!(fetch(&server, &query(&tab, id, "reader")).await?.0, 404);
     assert_eq!(fetch(&server, &query(&tab, id, "nobody")).await?.0, 401);
     assert_eq!(fetch(&server, &query(&tab, id, "stranger")).await?.0, 403);
     for (tab, id) in [(tab.as_str(), "other"), ("other", id), (tab.as_str(), "")] {
@@ -200,6 +224,21 @@ async fn offered_by_a_link(path: &str, title: &str) -> anyhow::Result<()> {
     server.stop().await
 }
 
+/// The downloads of the agent's tab, once there is one.
+async fn downloads_of(agents: &Agents) -> anyhow::Result<Value> {
+    tokio::time::timeout(crate::support::PATIENCE, async {
+        loop {
+            let status = agents.status().await;
+            let status = status.map_err(|error| anyhow::anyhow!("{error:?}"))?;
+            if status["downloads"][0].is_object() {
+                return anyhow::Ok(status["downloads"].clone());
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await?
+}
+
 #[tokio::test]
 async fn an_agent_is_told_of_a_download_and_reads_where_it_is() -> anyhow::Result<()> {
     let Some(browser) = installed_browser() else {
@@ -209,11 +248,20 @@ async fn an_agent_is_told_of_a_download_and_reads_where_it_is() -> anyhow::Resul
     let site = site().await?;
     let world = World::start(&browser).await?;
     let agents = &world.agents;
+    let address = format!("{site}file");
+    // A new tab on a file: the call fails, and the tab stays with it.
+    let opened = agents
+        .call("one", Operation::Open, json!({ "url": address }), None)
+        .await;
+    let said = format!("{opened:?}");
+    assert!(said.contains("it was downloaded instead."), "{said}");
+    let first = downloads_of(agents).await?;
+    let path = first[0]["path"].as_str().unwrap_or_default();
+    assert_eq!(std::fs::read_to_string(path)?, "kept");
     agents
-        .call("one", Operation::Open, json!({ "url": site }), None)
+        .call("one", Operation::Navigate, json!({ "url": site }), None)
         .await
         .map_err(|error| anyhow::anyhow!("{error:?}"))?;
-    let address = format!("{site}file");
     let failed = agents
         .call("one", Operation::Navigate, json!({ "url": address }), None)
         .await;
@@ -226,10 +274,9 @@ async fn an_agent_is_told_of_a_download_and_reads_where_it_is() -> anyhow::Resul
     );
     let listed = tokio::time::timeout(crate::support::PATIENCE, async {
         loop {
-            let status = agents.status().await;
-            let status = status.map_err(|error| anyhow::anyhow!("{error:?}"))?;
-            if status["downloads"][0].is_object() {
-                return anyhow::Ok(status["downloads"].clone());
+            let listed = downloads_of(agents).await?;
+            if listed.as_array().is_some_and(|listed| listed.len() == 2) {
+                return anyhow::Ok(listed);
             }
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
