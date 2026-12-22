@@ -29,9 +29,8 @@ minutes or more.
 
        ~/.local/share/talia-app/talia import
 
-   With a large database this can take a minute or two while agents are busy, and nothing is
-   printed meanwhile: let it run. Do not update T3 Code before it, because the database of a
-   newer one may be refused.
+   With a large database this can take a minute or two while agents are busy: let it run. Do
+   not update T3 Code before it, because the database of a newer one may be refused.
 
    Read what it prints: what was stopped in the copy, which secrets have to be entered again,
    what was left out. What it ends, it ends in the copy: T3 Code and its agents go on. "Nothing
