@@ -3388,6 +3388,7 @@ dependencies = [
  "talia-settlement",
  "talia-shell",
  "talia-store",
+ "talia-themes",
  "talia-timeline",
  "talia-web",
  "tempfile",
@@ -3960,6 +3961,7 @@ dependencies = [
  "talia-store",
  "talia-telemetry",
  "talia-terminal",
+ "talia-themes",
  "talia-thread-stream",
  "talia-turn-start",
  "talia-usage",
@@ -4275,6 +4277,26 @@ dependencies = [
  "talia-prims",
  "tempfile",
  "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
+name = "talia-themes"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "libc",
+ "notify",
+ "regress",
+ "serde_json",
+ "talia-app",
+ "talia-json",
+ "talia-kernel",
+ "talia-prims",
+ "tempfile",
  "tokio",
  "tokio-util",
  "tracing",

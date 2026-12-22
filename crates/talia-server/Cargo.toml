@@ -100,6 +100,7 @@ talia-turn-start = { path = "../talia-turn-start" }
 talia-usage = { path = "../talia-usage" }
 talia-vcs = { path = "../talia-vcs" }
 talia-web = { path = "../talia-web" }
+talia-themes = { path = "../talia-themes" }
 talia-widgets = { path = "../talia-widgets" }
 talia-workflows = { path = "../talia-workflows" }
 tempfile.workspace = true
