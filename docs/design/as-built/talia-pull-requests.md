@@ -6,8 +6,8 @@ checkout's pull requests and pages that read and change labels.
 
 ## What exists
 
-- All `pullRequests.*` methods of the web app. Two are stubs: there is no review guide and none
-  is generated. `POST /api/pull-requests/diff` is the diff.
+- All `pullRequests.*` methods of the web app. `POST /api/pull-requests/diff` is the diff.
+- Review guides (`guides/`), below.
 - The page's parts: list, filter and mention names, detail, conversation and the rest of a
   thread, diff and the lines around a hunk, checks, hover preview, line counts by kind of file,
   files ticked as viewed, stacks, artifacts, merging and the other actions, comments, reviews,
@@ -27,6 +27,9 @@ checkout's pull requests and pages that read and change labels.
   that this is not built), `publishHost`, `star` and `starred`
   (`account.rs`). `pingdotgg/t3code` always counts as starred, so the app never asks talia's
   users to star upstream.
+- `dyn ForgeLogins` (`discovery/claim.rs`): which forge holds a login for a host that
+  no forge's name claims, and where the pages of a Forgejo or Cursor Origin repository are.
+  Compared with upstream's server by `record.sh claim`.
 - Signing in to a GitHub App with a code (`github/app.rs`, `sign_in.rs`), on when
   `T3CODE_FEATURE_FLAGS` names `github_app_client_id`. The session is a secret kept through
   `SignInStore` (`talia-settings`), refreshed ahead of expiry, and ranks below a saved token and
@@ -50,8 +53,10 @@ checkout's pull requests and pages that read and change labels.
   opened as a thread (`gt pr checkout`, or its `refs/pull/<n>/head`). An address of another
   repository is refused; upstream reads that number in the checkout's own.
 - A server `fj` is signed in to is asked over HTTP with `fj`'s stored token (`forgejo_fj.rs`,
-  held for that server and the SSH names its key file gives, never sent outside `/api/v1/`);
-  every other server over `gt`. `fj` is run first to renew the token, and its checkout is git's
+  held for that server, never sent outside `/api/v1/`); every other server over `gt`. An HTTP(S)
+  remote means the server of its exact host and port, and is sent plain only when it is plain; the
+  SSH names of the key file and a match without the port are for SSH remotes, for `gt` too. A page
+  names a host, so the checkout's remotes say which of the two it is. `fj` is run first to renew the token, and its checkout is git's
   own fetch of `refs/pull/<n>/head` into `pulls/<n>`, which leaves an existing branch alone.
 - One open page costs GitHub what upstream's does, request for request (counted in the walk on
   the same fake): 8 to open (core, file counts, two run lists, conversation, review threads,
@@ -64,6 +69,14 @@ it asked GitHub and answered; `cargo test` replays that against a fake GitHub. T
 `the pull requests page` and `the parts of a pull request page`, in both looks.
 
 `check_logs.rs` reads the logs of failed checks and re-runs them (`checkLogs`, `rerunChecks`), and `merge_message.rs` takes coding agents' credits out of a merge commit's message (`removeAgentCredits`, compared with upstream's own on `tests/upstream/expected/merge_message.json`). Only the agents' tools and the web app's `runAction` reach them.
+
+## Review guides (`guides/`)
+
+`reviewGuide` and `generateReviewGuide`; the page asks every few seconds while one is written, nothing is pushed. One run per pull request and head commit, held in memory; a finished guide is in `pull_request_review_guides`. A run reads the pull request, fetches its head into a private ref, checks it out in a scratch worktree (0700) and has Claude or Codex read it (`talia-launch` chooses which and limits it). `shape.rs` cuts the answer to upstream's limits. The worktree and the refs are removed however the run ends; a stopping server ends the git call in hand and cleans up before it goes.
+
+Proof: `tests/upstream/guide.mjs` (the prompt and the shaping) and `guide_service.mjs` (upstream's service over the same commits), and `investigations` in `talia-launch/tests/title.json` (how Claude is started and what it may not do). To review: what deletes is `guides/checkout.rs`, what gives access is `talia-launch/src/title/claude.rs`.
+
+Missing: a provider that is still being installed is not waited for (upstream's installation gate). Codex reads it in its `read-only` sandbox with upstream's time limit, which no test holds against upstream, and no real agent has written a guide.
 
 ## Missing, against `PullRequestService.ts`
 
@@ -85,8 +98,9 @@ it asked GitHub and answered; `cargo test` replays that against a fake GitHub. T
 - Forgejo pages change nothing but labels. There is no hover preview or line counts, and `gt`
   is asked who is signed in before each read. A branch's pull request is looked for in ten pages
   of fifty; publishing to Forgejo is not built, nor is its pull request template read.
-- `fj`: a server mounted under a path is not found, and a plain-HTTP one is reached from the git
-  menu only (the pages know a server by its host and ask it over HTTPS).
+- `fj`: a server mounted under a path is not found. Upstream resolves an SSH remote's web
+  address from the account (`webUrl`); here such a project's host has no port, so a pull request
+  link that has one is not taken for the project's. `gt`'s `ssh_host` setting is not read.
 - Bitbucket and Azure DevOps have nothing.
 - `publishHost` names no host, so GitLab's publish goes to `glab`'s default one and a client
   that names another is refused.

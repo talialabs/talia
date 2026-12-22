@@ -427,10 +427,12 @@ impl CaptureEffect {
         let reads = self.services.reads.get();
         let fields = [RecordField::CheckpointScopes];
         let found = reads.thread_records(thread_id, &fields, RecordFilter::default());
-        let mut scopes = found.await?.checkpoint_scopes.into_iter();
+        let found = found.await?;
+        let mut scopes = found.checkpoint_scopes.into_iter();
         if let Some(scope) = scopes.find(|scope| scope.id == *scope_id) {
             refreshes.start(scope.cwd.to_string());
         }
+        refreshes.find_repository(found.thread.project_id);
         Ok(())
     }
 

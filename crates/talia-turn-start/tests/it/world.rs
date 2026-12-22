@@ -31,6 +31,10 @@ pub struct Agent {
     pub resumes_turns: bool,
     /// What the session says about each stopped turn.
     pub turns: Option<std::collections::HashMap<String, String>>,
+    /// The window it knows the chosen model to have.
+    pub window: Option<u64>,
+    /// It says that the usage of the model before holds for the chosen one.
+    pub reuses: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -135,6 +139,8 @@ fn records(json: &Value) -> ThreadRecords {
 #[error("{0}")]
 struct Said(&'static str);
 
+type Watch = Box<dyn Fn(&str) + Send>;
+
 pub struct World {
     me: Weak<Self>,
     pub scenario: Scenario,
@@ -149,6 +155,8 @@ pub struct World {
     started: AtomicU64,
     session: ProviderSession,
     driver: ProviderDriverKind,
+    /// Hears of every write, and of the run's hand-over as "run".
+    pub watch: Mutex<Option<Watch>>,
     live_events: Mutex<Vec<tokio::sync::mpsc::UnboundedSender<Arc<StoredEvent>>>>,
 }
 
@@ -174,6 +182,7 @@ impl World {
             root_run: Mutex::default(),
             clock: Arc::new(ManualClock::at(now)),
             started: AtomicU64::new(0),
+            watch: Mutex::default(),
             live_events: Mutex::default(),
         })
     }
@@ -193,6 +202,7 @@ impl World {
             worktrees: Want::absent(),
             leases: Want::absent(),
             sign_ins: Want::ready(self.clone()),
+            launches: Want::absent(),
             handoffs: Want::ready(Arc::new(talia_cmd_fork::Handoffs {
                 adapters: Want::absent(),
             })),
@@ -246,6 +256,12 @@ impl World {
     pub fn call(&self, name: &str, mut input: Value) {
         input["call"] = json!(name);
         lock(&self.calls).push(input);
+    }
+
+    fn tell(&self, what: &str) {
+        if let Some(watch) = &*lock(&self.watch) {
+            watch(what);
+        }
     }
 
     fn failure(&self, name: &str) -> AdapterError {
@@ -433,6 +449,7 @@ impl Reads for World {
 #[async_trait]
 impl EventSink for World {
     async fn write(&self, write: Write) -> Result<Written, SinkError> {
+        self.tell("write");
         let (status, committed) = match &write.guard {
             Guard::None => (Value::Null, true),
             Guard::RunCurrent {
@@ -655,6 +672,12 @@ impl SessionRuntime for Session {
     fn provider_session(&self) -> &ProviderSession {
         &self.0.session
     }
+    fn model_context_window(&self, _selection: &ModelSelection) -> Option<u64> {
+        self.0.scenario.agent.window
+    }
+    fn can_reuse_context_usage(&self, _previous: &ModelSelection, _next: &ModelSelection) -> bool {
+        self.0.scenario.agent.reuses
+    }
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
             compact: self.0.scenario.agent.compacts,
@@ -826,6 +849,7 @@ impl RunExecutor for World {
 
     /// What the oracle's executor does with the session.
     async fn start_root_run(&self, input: RootRun) -> Result<(), RunError> {
+        self.tell("run");
         let message = &input.message;
         let mut message_json = json!({
             "messageId": message.message_id,

@@ -1,0 +1,3891 @@
+{
+ "setup": "for repo in repo many; do git init -q -b main $repo; (cd $repo; mkdir -p below; echo a > below/a; git add .; git -c user.name=a -c user.email=a@localhost commit -q -m one; git branch kept); done\nmkdir -p plain worktrees\ngit -C repo worktree add -q -b there $ROOT/worktrees/there\ngit -C repo update-ref --stdin <<'END'\ncreate refs/t3/orchestration-v2/checkpoints/MmY1ZTI2NWE4YmI1MzE5NjVlMTA5MGZjMjI2MDI2ODQ/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MmY1ZTI2NWE4YmI1MzE5NjVlMTA5MGZjMjI2MDI2ODQ/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MmY1ZTI2NWE4YmI1MzE5NjVlMTA5MGZjMjI2MDI2ODQ/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/ZGVsZXRlZA/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YzYxOTM3MDRiZWIzMDU2YjU5ZGU2MmNjNTRiMTQ5OGE/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YzYxOTM3MDRiZWIzMDU2YjU5ZGU2MmNjNTRiMTQ5OGE/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YzYxOTM3MDRiZWIzMDU2YjU5ZGU2MmNjNTRiMTQ5OGE/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/ZGVsZXRlZC1pbi1pdHMtd29ya3RyZWU/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MGRiM2NkYmQ1NDQzN2IwZDU0NWY0YTkzODYzMTYyMmY/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MGRiM2NkYmQ1NDQzN2IwZDU0NWY0YTkzODYzMTYyMmY/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MGRiM2NkYmQ1NDQzN2IwZDU0NWY0YTkzODYzMTYyMmY/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/aW4tdGhlLXByb2plY3Q/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZGIxY2UzMGQ2NDJhYjVkNWQ3OTFhOWExMzJjOGY0Njc/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZGIxY2UzMGQ2NDJhYjVkNWQ3OTFhOWExMzJjOGY0Njc/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZGIxY2UzMGQ2NDJhYjVkNWQ3OTFhOWExMzJjOGY0Njc/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/YWN0aXZl/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MDJjYjNmZWMxY2JkZWI2MWRhYjUzMTQwMTVmOWVkMTg/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MDJjYjNmZWMxY2JkZWI2MWRhYjUzMTQwMTVmOWVkMTg/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MDJjYjNmZWMxY2JkZWI2MWRhYjUzMTQwMTVmOWVkMTg/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/YXJjaGl2ZWQ/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YTg3ZDAzM2YxMzlmMTcwZTM2MWM5N2VhZmM1YTEwNGE/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YTg3ZDAzM2YxMzlmMTcwZTM2MWM5N2VhZmM1YTEwNGE/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YTg3ZDAzM2YxMzlmMTcwZTM2MWM5N2VhZmM1YTEwNGE/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/b2YtYS1kZWxldGVkLXByb2plY3Q/turn/0 HEAD\ncreate refs/t3/checkpoints/YmVmb3JlLXNjb3Blcw/turn/0 HEAD\ncreate refs/t3/checkpoints/YmVmb3JlLXNjb3Blcw/turn/1 HEAD\ncreate refs/t3/checkpoints/YmVmb3JlLXNjb3Blcw/turn/20 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YmVhMzAxNWYyOTc4NGI2ZjAxZGJmNThjNWY4MzRhOTU/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YmVhMzAxNWYyOTc4NGI2ZjAxZGJmNThjNWY4MzRhOTU/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YmVhMzAxNWYyOTc4NGI2ZjAxZGJmNThjNWY4MzRhOTU/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/c291cmNlLW9mLXNvdXJjZQ/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NjE4N2JhY2QyNDNjMzZmYTNiMWRhMTg4YzQ0ZWUyMGI/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NjE4N2JhY2QyNDNjMzZmYTNiMWRhMTg4YzQ0ZWUyMGI/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NjE4N2JhY2QyNDNjMzZmYTNiMWRhMTg4YzQ0ZWUyMGI/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/c291cmNl/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YmRmNjczNTY1NmQ2YTMyNTI1OWI0ZmQxNDlmNGZhNzM/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YmRmNjczNTY1NmQ2YTMyNTI1OWI0ZmQxNDlmNGZhNzM/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YmRmNjczNTY1NmQ2YTMyNTI1OWI0ZmQxNDlmNGZhNzM/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/Zm9yaw/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ODY2MDkyMGMwNzYyNGQ4NGQxOWRiNDAzNDM3Y2E3ZTk/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ODY2MDkyMGMwNzYyNGQ4NGQxOWRiNDAzNDM3Y2E3ZTk/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ODY2MDkyMGMwNzYyNGQ4NGQxOWRiNDAzNDM3Y2E3ZTk/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/bm90LWJ5LXJ1bg/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MWI1ZWJmODgzMzRiNDhmNDE1M2VhYzlmZGUyYzVjOTE/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MWI1ZWJmODgzMzRiNDhmNDE1M2VhYzlmZGUyYzVjOTE/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MWI1ZWJmODgzMzRiNDhmNDE1M2VhYzlmZGUyYzVjOTE/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/b3RoZXItZm9yaw/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MjYyZDk1NTFiMjRlYjA4NmIzYzA3ZTI3MDViMGQwNjY/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MjYyZDk1NTFiMjRlYjA4NmIzYzA3ZTI3MDViMGQwNjY/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MjYyZDk1NTFiMjRlYjA4NmIzYzA3ZTI3MDViMGQwNjY/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/c291cmNlLW9mLWRlbGV0ZWQ/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NjgxYjljNWI5NzUyMjc4OWYzNDY2NzAzNDk4YzZlNmM/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NjgxYjljNWI5NzUyMjc4OWYzNDY2NzAzNDk4YzZlNmM/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NjgxYjljNWI5NzUyMjc4OWYzNDY2NzAzNDk4YzZlNmM/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/ZGVsZXRlZC1mb3Jr/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZGVlMjg0ZDNmMjdkNmQ4Y2FiMThmYjhjMDMyNWM5ZTI/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZGVlMjg0ZDNmMjdkNmQ4Y2FiMThmYjhjMDMyNWM5ZTI/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZGVlMjg0ZDNmMjdkNmQ4Y2FiMThmYjhjMDMyNWM5ZTI/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/ZWZmZWN0LXBlbmRpbmc/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZGY2YTUwMDI5NzBmZjZkOTZiZGMxNTczMWRkMzc2MDY/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZGY2YTUwMDI5NzBmZjZkOTZiZGMxNTczMWRkMzc2MDY/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZGY2YTUwMDI5NzBmZjZkOTZiZGMxNTczMWRkMzc2MDY/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/ZWZmZWN0LXJ1bm5pbmc/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZTM0ZDlkOGMwZjhjMmFhOWU0OTc0YTZmMjhjNzFiZGM/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZTM0ZDlkOGMwZjhjMmFhOWU0OTc0YTZmMjhjNzFiZGM/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZTM0ZDlkOGMwZjhjMmFhOWU0OTc0YTZmMjhjNzFiZGM/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/ZWZmZWN0LXN1Y2NlZWRlZA/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MWM2Mzg3ZDBiNTBjN2I0Y2FiYWJlM2QwNTZkMWQyMzg/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MWM2Mzg3ZDBiNTBjN2I0Y2FiYWJlM2QwNTZkMWQyMzg/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MWM2Mzg3ZDBiNTBjN2I0Y2FiYWJlM2QwNTZkMWQyMzg/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/ZWZmZWN0LWZhaWxlZA/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZjY2ODg5MzRjYWUyYTU2ZWYwNjZjYTQxM2Q2Nzk0NmU/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZjY2ODg5MzRjYWUyYTU2ZWYwNjZjYTQxM2Q2Nzk0NmU/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZjY2ODg5MzRjYWUyYTU2ZWYwNjZjYTQxM2Q2Nzk0NmU/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/ZWZmZWN0LWNhbmNlbGxlZA/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YTc4ODIwNDgyNGFhZjQ5MWZkOGIwZGM3MmRiNzFhMjk/ordinal/0 HEAD\ncreate refs/t3/checkpoints/bm93aGVyZQ/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZTQ0NzU4YWRlMzg0ZmMwNGZhMDc1ZWFkZTY1NDQxNDU/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZTQ0NzU4YWRlMzg0ZmMwNGZhMDc1ZWFkZTY1NDQxNDU/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZTQ0NzU4YWRlMzg0ZmMwNGZhMDc1ZWFkZTY1NDQxNDU/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/bm8tcmVwb3NpdG9yeQ/turn/0 HEAD\ncreate refs/t3/checkpoints/ZWxzZXdoZXJlLXdpdGhvdXQtcmVmcw/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MmU1YThkODZiNGIyYThmY2FmODkwNDhjZGZjZjg4YTc/ordinal/3 HEAD\ncreate refs/t3/checkpoints/ZWxzZXdoZXJlLXdpdGgtcmVmcw/turn/0 HEAD\ncreate refs/t3/checkpoints/YmVsb3ctdGhlLXRvcA/turn/0 HEAD\ncreate refs/t3/checkpoints/ZnVydGhlci13b3JrdHJlZQ/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/c3RyYW5nZQ/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/01 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/x HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/0-start HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/3-starts HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/4/5 HEAD\ncreate refs/t3/checkpoints/c3RyYW5nZQ/turn/1-start HEAD\ncreate refs/t3/checkpoints/c3RyYW5nZQ/turn/01 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NzFmZDIzODZkOTZjZGQyZTJjMWY3NTJiMWM2YmE2ZjQ/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NzFmZDIzODZkOTZjZGQyZTJjMWY3NTJiMWM2YmE2ZjQ/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NzFmZDIzODZkOTZjZGQyZTJjMWY3NTJiMWM2YmE2ZjQ/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/dW5maW5pc2hlZC11bmRv/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NzFmZDIzODZkOTZjZGQyZTJjMWY3NTJiMWM2YmE2ZjQ/pre-rewind HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YmUzMjg3NjU2Mjc5NmFlOGU0NmFlNzdlYWIxODMxZjk/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YmUzMjg3NjU2Mjc5NmFlOGU0NmFlNzdlYWIxODMxZjk/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YmUzMjg3NjU2Mjc5NmFlOGU0NmFlNzdlYWIxODMxZjk/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/bWVyZ2UtYmFjay1zb3VyY2U/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZDg3ZGQyZGU3MTg0MDFhMWIzZDFmZTQxNTY3NTNkMmM/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZDg3ZGQyZGU3MTg0MDFhMWIzZDFmZTQxNTY3NTNkMmM/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZDg3ZGQyZGU3MTg0MDFhMWIzZDFmZTQxNTY3NTNkMmM/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/dGFzay1vZi1hLWxpdmUtcGFyZW50/turn/0 HEAD\ncreate refs/t3/checkpoints/dW5rbm93bi1vd25lcg/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YWMwMGU2YjE1NDBkMzExM2EyYjM5NjUxNTkyOTYwNzY/ordinal/0 HEAD\ncreate refs/t3/other/thing HEAD\nEND\ngit -C many update-ref --stdin <<'END'\ncreate refs/t3/orchestration-v2/checkpoints/YjM2ODU4MTlkMDZkNjAzOTM1ZjAwNTA0ZjUyZTY2ZGQ/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YjM2ODU4MTlkMDZkNjAzOTM1ZjAwNTA0ZjUyZTY2ZGQ/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YjM2ODU4MTlkMDZkNjAzOTM1ZjAwNTA0ZjUyZTY2ZGQ/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/cmVmcy1pbi1hbm90aGVy/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YTkzNTIzNDUzNjJhMWZmNGMyYTY5ZDAzNDVhNGVjYWE/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YTkzNTIzNDUzNjJhMWZmNGMyYTY5ZDAzNDVhNGVjYWE/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0w/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YzA1ZjYyYzJiZTA1YTY2YzFjYjE1ZmViNTI0MWZjZGQ/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YzA1ZjYyYzJiZTA1YTY2YzFjYjE1ZmViNTI0MWZjZGQ/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0x/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZWJkMjhkYmQ0MmRjYzRjMDk1OGFlYTdhNTA4NWRhYjM/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZWJkMjhkYmQ0MmRjYzRjMDk1OGFlYTdhNTA4NWRhYjM/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0y/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MTY3N2U2NTM3MmRiYThjNjJiYWEwYWUyMWFkYjFhYjI/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MTY3N2U2NTM3MmRiYThjNjJiYWEwYWUyMWFkYjFhYjI/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0z/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NzFlNjUxZGQzNGNhMzNmZDIzMzFkNTM0MjY1M2UzMGU/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NzFlNjUxZGQzNGNhMzNmZDIzMzFkNTM0MjY1M2UzMGU/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS00/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NGVhYzg3Yjg2N2JkNmNhODA3Y2UyNTVkZDBlZGFjMjM/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NGVhYzg3Yjg2N2JkNmNhODA3Y2UyNTVkZDBlZGFjMjM/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS01/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/M2U1MWExNjY2ZTQxZDU0OWY1ZTc2YTgxMmQxZDIwYmU/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/M2U1MWExNjY2ZTQxZDU0OWY1ZTc2YTgxMmQxZDIwYmU/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS02/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MzkyMzI3Mjk1ZGRmNTE2Y2VhNjY0ZDIxZmRjZGFlZjc/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MzkyMzI3Mjk1ZGRmNTE2Y2VhNjY0ZDIxZmRjZGFlZjc/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS03/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZGQ4ZTI4ZTk1YTI3MDQ0MjY5MmNjZmJjM2RjMWRhMzQ/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZGQ4ZTI4ZTk1YTI3MDQ0MjY5MmNjZmJjM2RjMWRhMzQ/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS04/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NjdiODQzODZiMWZmM2FjNTQ5NTM3NDUyMmE2MzJhZTE/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NjdiODQzODZiMWZmM2FjNTQ5NTM3NDUyMmE2MzJhZTE/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS05/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/OWMxN2NlZmNjZDdlNjAwMGJmYjAwNWIyNzBlZDQxODk/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/OWMxN2NlZmNjZDdlNjAwMGJmYjAwNWIyNzBlZDQxODk/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0xMA/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NDI0ZDMzNzcxYWQzNDIyODk2ODBlZWQ5Y2I5ZjBmNDk/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NDI0ZDMzNzcxYWQzNDIyODk2ODBlZWQ5Y2I5ZjBmNDk/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0xMQ/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/Y2Q3MWIzZjZmZjYzMTRiNjFjNWM3N2Y3NjI2ZDUwMTk/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/Y2Q3MWIzZjZmZjYzMTRiNjFjNWM3N2Y3NjI2ZDUwMTk/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0xMg/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YzU2MThjMDNkYmZiYjcxYzhmNDllYjI0ZmFkMGI5MTA/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YzU2MThjMDNkYmZiYjcxYzhmNDllYjI0ZmFkMGI5MTA/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0xMw/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YjA4MjI1NzlhZmQ1MDlmYzA4YTY1Mjc0ZTU3NzNkMTA/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YjA4MjI1NzlhZmQ1MDlmYzA4YTY1Mjc0ZTU3NzNkMTA/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0xNA/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ODM0ODhiMjgxZTAzZjUxM2QyNmQxMDkwZTVkMGQ0ZDE/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ODM0ODhiMjgxZTAzZjUxM2QyNmQxMDkwZTVkMGQ0ZDE/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0xNQ/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YTlkODliODgzYmU0NDY2ZDQ5MjE5ZWFlYzE5M2E1ZWU/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YTlkODliODgzYmU0NDY2ZDQ5MjE5ZWFlYzE5M2E1ZWU/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0xNg/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZTI4M2RiZTgxMjkxYjk5N2RiZjEyM2UwZDg1YzBjZGQ/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZTI4M2RiZTgxMjkxYjk5N2RiZjEyM2UwZDg1YzBjZGQ/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0xNw/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MWY2ZmYyYzU4ODQyMTdlMzRiMmY2NDlmMjM2N2I0NTY/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MWY2ZmYyYzU4ODQyMTdlMzRiMmY2NDlmMjM2N2I0NTY/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0xOA/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NGYyZDZmYWE4NTY1MjE3ZjJiOGM1MzIwNDEwYWE4OGE/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NGYyZDZmYWE4NTY1MjE3ZjJiOGM1MzIwNDEwYWE4OGE/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0xOQ/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MzMyNjdjOTdlOTQ0MGEyNjYwYTg5NDJkNjU5ZGVkMDI/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MzMyNjdjOTdlOTQ0MGEyNjYwYTg5NDJkNjU5ZGVkMDI/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0yMA/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZWYxZWZjZTZmODEzMTdlNTU1Yzc3NzM1YzZmNTU1NGI/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZWYxZWZjZTZmODEzMTdlNTU1Yzc3NzM1YzZmNTU1NGI/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0yMQ/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/N2M2NzMyOTk0NDUwODNmNjMwYmMyZTE1MGNmZDllODk/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/N2M2NzMyOTk0NDUwODNmNjMwYmMyZTE1MGNmZDllODk/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0yMg/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NGY2M2JhMTJkYmJjYjIxZjc5Yjk4MGQxODk2ZjE1MTA/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NGY2M2JhMTJkYmJjYjIxZjc5Yjk4MGQxODk2ZjE1MTA/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0yMw/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YjlkMDllMTZjYWI3MGVmZWM1ODhkNGE3MjAzZjdmZjA/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YjlkMDllMTZjYWI3MGVmZWM1ODhkNGE3MjAzZjdmZjA/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0yNA/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZWM3MGRhMzNlODk5NGViZTY0NGRjYTZiMDc5MjQ5YWU/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZWM3MGRhMzNlODk5NGViZTY0NGRjYTZiMDc5MjQ5YWU/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0yNQ/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NmIwZWI3ODE4YzgxNDM5YTRjMzkzMDhjMThjMDA4OGQ/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NmIwZWI3ODE4YzgxNDM5YTRjMzkzMDhjMThjMDA4OGQ/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0yNg/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NTA5ZmI5NzFlYTBiYjYzOWJkMmI4YTZhYjNkMDRhYTg/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NTA5ZmI5NzFlYTBiYjYzOWJkMmI4YTZhYjNkMDRhYTg/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0yNw/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YjFhYjVjZDc3MDE3ODY5MjI5NTY5YjQ4OTMzODdjNTM/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YjFhYjVjZDc3MDE3ODY5MjI5NTY5YjQ4OTMzODdjNTM/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0yOA/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZTU1YTk2OTJlNTQxYjcwZTY2ZDcxZjcyYjVkYjk4NjA/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZTU1YTk2OTJlNTQxYjcwZTY2ZDcxZjcyYjVkYjk4NjA/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0yOQ/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZGYzYTk3MDA5Zjk5ZjJhZDM5MGI5MWNjM2FkNWNiMTc/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZGYzYTk3MDA5Zjk5ZjJhZDM5MGI5MWNjM2FkNWNiMTc/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0zMA/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YmQ1NGIwMWI5NzZkZGRiMmFlZTE0YzcwM2M0NWYzNWE/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YmQ1NGIwMWI5NzZkZGRiMmFlZTE0YzcwM2M0NWYzNWE/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0zMQ/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NjEyODIyMDZlOWUwODkxNzM4MjYyODIwMGY2MTY0YWI/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NjEyODIyMDZlOWUwODkxNzM4MjYyODIwMGY2MTY0YWI/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0zMg/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MTI4OGYzNjA1OWQ0ODg1Y2M2MTEzMWNkYTg2MTM1NDA/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MTI4OGYzNjA1OWQ0ODg1Y2M2MTEzMWNkYTg2MTM1NDA/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0zMw/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YTZjODc4OTA3ZGE0ZjhkY2FkYjA0MDA1OTQxZDMxODA/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YTZjODc4OTA3ZGE0ZjhkY2FkYjA0MDA1OTQxZDMxODA/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0zNA/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NGE3YWQ0NzI5NjUxNzE0ZmYwNGIzNDc4ZjEwZTJmMTE/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/NGE3YWQ0NzI5NjUxNzE0ZmYwNGIzNDc4ZjEwZTJmMTE/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0zNQ/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZWNiZmY4ZjQ0Y2Y5Njk2M2E1YjI2MDYyODJiODNkYTc/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/ZWNiZmY4ZjQ0Y2Y5Njk2M2E1YjI2MDYyODJiODNkYTc/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0zNg/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MzRkZGRkNTkxZDhlN2JiOWNkNWU1OTlmNWNjNWJiNDA/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MzRkZGRkNTkxZDhlN2JiOWNkNWU1OTlmNWNjNWJiNDA/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0zNw/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YjE3NmM3OWExYjBjMjE2MTIxOTNlMDQ3ZGM3YjgwNTg/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YjE3NmM3OWExYjBjMjE2MTIxOTNlMDQ3ZGM3YjgwNTg/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0zOA/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YTNmMThhNGFlY2E1Nzc0MDZjNGYwZTMzZjBjMjM5N2U/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/YTNmMThhNGFlY2E1Nzc0MDZjNGYwZTMzZjBjMjM5N2U/ordinal/1 HEAD\ncreate refs/t3/checkpoints/bWFueS0zOQ/turn/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MjAxMzA5YmM1NWZlZTA5MDRiNWQ3YzQwZjEzNTEwYmU/ordinal/0 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MjAxMzA5YmM1NWZlZTA5MDRiNWQ3YzQwZjEzNTEwYmU/ordinal/1 HEAD\ncreate refs/t3/orchestration-v2/checkpoints/MjAxMzA5YmM1NWZlZTA5MDRiNWQ3YzQwZjEzNTEwYmU/ordinal/2-start HEAD\ncreate refs/t3/checkpoints/bWFueS1hY3RpdmU/turn/0 HEAD\nEND\ngit -C repo pack-refs --all\ngit -C repo symbolic-ref refs/t3/orchestration-v2/checkpoints/MmY1ZTI2NWE4YmI1MzE5NjVlMTA5MGZjMjI2MDI2ODQ/ordinal/7 refs/heads/kept",
+ "rows": [
+  [
+   "projection_projects",
+   {
+    "project_id": "project",
+    "title": "project",
+    "workspace_root": "$ROOT/repo",
+    "scripts_json": "[]",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "deleted_at": null
+   }
+  ],
+  [
+   "projection_projects",
+   {
+    "project_id": "gone",
+    "title": "gone",
+    "workspace_root": "$ROOT/no-such-folder",
+    "scripts_json": "[]",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "deleted_at": null
+   }
+  ],
+  [
+   "projection_projects",
+   {
+    "project_id": "deleted-project",
+    "title": "deleted-project",
+    "workspace_root": "$ROOT/repo",
+    "scripts_json": "[]",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "deleted_at": "2026-12-01T00:00:00.000Z"
+   }
+  ],
+  [
+   "projection_projects",
+   {
+    "project_id": "many",
+    "title": "many",
+    "workspace_root": "$ROOT/many",
+    "scripts_json": "[]",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "deleted_at": null
+   }
+  ],
+  [
+   "projection_projects",
+   {
+    "project_id": "plain",
+    "title": "plain",
+    "workspace_root": "$ROOT/plain",
+    "scripts_json": "[]",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "deleted_at": null
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "deleted",
+    "project_id": "project",
+    "title": "deleted",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/deleted\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:deleted",
+    "thread_id": "deleted",
+    "node_id": "node:deleted",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/deleted\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:deleted",
+    "thread_id": "deleted",
+    "scope_id": "scope:deleted",
+    "node_id": "node:deleted",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "deleted-in-its-worktree",
+    "project_id": "project",
+    "title": "deleted-in-its-worktree",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/there\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:deleted-in-its-worktree",
+    "thread_id": "deleted-in-its-worktree",
+    "node_id": "node:deleted-in-its-worktree",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/there\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:deleted-in-its-worktree",
+    "thread_id": "deleted-in-its-worktree",
+    "scope_id": "scope:deleted-in-its-worktree",
+    "node_id": "node:deleted-in-its-worktree",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "in-the-project",
+    "project_id": "project",
+    "title": "in-the-project",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":null,\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:in-the-project",
+    "thread_id": "in-the-project",
+    "node_id": "node:in-the-project",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/repo\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:in-the-project",
+    "thread_id": "in-the-project",
+    "scope_id": "scope:in-the-project",
+    "node_id": "node:in-the-project",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "active",
+    "project_id": "project",
+    "title": "active",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": null,
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/active\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:active",
+    "thread_id": "active",
+    "node_id": "node:active",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/active\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:active",
+    "thread_id": "active",
+    "scope_id": "scope:active",
+    "node_id": "node:active",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "archived",
+    "project_id": "project",
+    "title": "archived",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": "2026-12-01T00:00:00.000Z",
+    "deleted_at": null,
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/archived\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:archived",
+    "thread_id": "archived",
+    "node_id": "node:archived",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/archived\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:archived",
+    "thread_id": "archived",
+    "scope_id": "scope:archived",
+    "node_id": "node:archived",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "of-a-deleted-project",
+    "project_id": "deleted-project",
+    "title": "of-a-deleted-project",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/of-a-deleted-project\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:of-a-deleted-project",
+    "thread_id": "of-a-deleted-project",
+    "node_id": "node:of-a-deleted-project",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/of-a-deleted-project\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:of-a-deleted-project",
+    "thread_id": "of-a-deleted-project",
+    "scope_id": "scope:of-a-deleted-project",
+    "node_id": "node:of-a-deleted-project",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "before-scopes",
+    "project_id": "project",
+    "title": "before-scopes",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/before-scopes\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "source-of-source",
+    "project_id": "project",
+    "title": "source-of-source",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/source-of-source\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:source-of-source",
+    "thread_id": "source-of-source",
+    "node_id": "node:source-of-source",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/source-of-source\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:source-of-source",
+    "thread_id": "source-of-source",
+    "scope_id": "scope:source-of-source",
+    "node_id": "node:source-of-source",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "source",
+    "project_id": "project",
+    "title": "source",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/source\",\"forkedFrom\":{\"type\":\"run\",\"threadId\":\"source-of-source\"},\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:source",
+    "thread_id": "source",
+    "node_id": "node:source",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/source\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:source",
+    "thread_id": "source",
+    "scope_id": "scope:source",
+    "node_id": "node:source",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "fork",
+    "project_id": "project",
+    "title": "fork",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": "2026-12-01T00:00:00.000Z",
+    "deleted_at": null,
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/fork\",\"forkedFrom\":{\"type\":\"run\",\"threadId\":\"source\"},\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:fork",
+    "thread_id": "fork",
+    "node_id": "node:fork",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/fork\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:fork",
+    "thread_id": "fork",
+    "scope_id": "scope:fork",
+    "node_id": "node:fork",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "not-by-run",
+    "project_id": "project",
+    "title": "not-by-run",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/not-by-run\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:not-by-run",
+    "thread_id": "not-by-run",
+    "node_id": "node:not-by-run",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/not-by-run\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:not-by-run",
+    "thread_id": "not-by-run",
+    "scope_id": "scope:not-by-run",
+    "node_id": "node:not-by-run",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "other-fork",
+    "project_id": "project",
+    "title": "other-fork",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": null,
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/other-fork\",\"forkedFrom\":{\"type\":\"provider_thread\",\"threadId\":\"not-by-run\"},\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:other-fork",
+    "thread_id": "other-fork",
+    "node_id": "node:other-fork",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/other-fork\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:other-fork",
+    "thread_id": "other-fork",
+    "scope_id": "scope:other-fork",
+    "node_id": "node:other-fork",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "source-of-deleted",
+    "project_id": "project",
+    "title": "source-of-deleted",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/source-of-deleted\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:source-of-deleted",
+    "thread_id": "source-of-deleted",
+    "node_id": "node:source-of-deleted",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/source-of-deleted\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:source-of-deleted",
+    "thread_id": "source-of-deleted",
+    "scope_id": "scope:source-of-deleted",
+    "node_id": "node:source-of-deleted",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "deleted-fork",
+    "project_id": "project",
+    "title": "deleted-fork",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/deleted-fork\",\"forkedFrom\":{\"type\":\"run\",\"threadId\":\"source-of-deleted\"},\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:deleted-fork",
+    "thread_id": "deleted-fork",
+    "node_id": "node:deleted-fork",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/deleted-fork\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:deleted-fork",
+    "thread_id": "deleted-fork",
+    "scope_id": "scope:deleted-fork",
+    "node_id": "node:deleted-fork",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "effect-pending",
+    "project_id": "project",
+    "title": "effect-pending",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/effect-pending\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:effect-pending",
+    "thread_id": "effect-pending",
+    "node_id": "node:effect-pending",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/effect-pending\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:effect-pending",
+    "thread_id": "effect-pending",
+    "scope_id": "scope:effect-pending",
+    "node_id": "node:effect-pending",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_effect_outbox",
+   {
+    "effect_id": "effect:effect-pending",
+    "command_id": "command:effect-pending",
+    "thread_id": "effect-pending",
+    "effect_type": "checkpoint.capture",
+    "status": "pending",
+    "payload_json": "{}",
+    "attempt_count": 0,
+    "available_at": "2026-12-01T00:00:00.000Z",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "effect-running",
+    "project_id": "project",
+    "title": "effect-running",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/effect-running\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:effect-running",
+    "thread_id": "effect-running",
+    "node_id": "node:effect-running",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/effect-running\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:effect-running",
+    "thread_id": "effect-running",
+    "scope_id": "scope:effect-running",
+    "node_id": "node:effect-running",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_effect_outbox",
+   {
+    "effect_id": "effect:effect-running",
+    "command_id": "command:effect-running",
+    "thread_id": "effect-running",
+    "effect_type": "checkpoint.capture",
+    "status": "running",
+    "payload_json": "{}",
+    "attempt_count": 0,
+    "available_at": "2026-12-01T00:00:00.000Z",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "effect-succeeded",
+    "project_id": "project",
+    "title": "effect-succeeded",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/effect-succeeded\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:effect-succeeded",
+    "thread_id": "effect-succeeded",
+    "node_id": "node:effect-succeeded",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/effect-succeeded\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:effect-succeeded",
+    "thread_id": "effect-succeeded",
+    "scope_id": "scope:effect-succeeded",
+    "node_id": "node:effect-succeeded",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_effect_outbox",
+   {
+    "effect_id": "effect:effect-succeeded",
+    "command_id": "command:effect-succeeded",
+    "thread_id": "effect-succeeded",
+    "effect_type": "checkpoint.capture",
+    "status": "succeeded",
+    "payload_json": "{}",
+    "attempt_count": 0,
+    "available_at": "2026-12-01T00:00:00.000Z",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "effect-failed",
+    "project_id": "project",
+    "title": "effect-failed",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/effect-failed\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:effect-failed",
+    "thread_id": "effect-failed",
+    "node_id": "node:effect-failed",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/effect-failed\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:effect-failed",
+    "thread_id": "effect-failed",
+    "scope_id": "scope:effect-failed",
+    "node_id": "node:effect-failed",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_effect_outbox",
+   {
+    "effect_id": "effect:effect-failed",
+    "command_id": "command:effect-failed",
+    "thread_id": "effect-failed",
+    "effect_type": "checkpoint.capture",
+    "status": "failed",
+    "payload_json": "{}",
+    "attempt_count": 0,
+    "available_at": "2026-12-01T00:00:00.000Z",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "effect-cancelled",
+    "project_id": "project",
+    "title": "effect-cancelled",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/effect-cancelled\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:effect-cancelled",
+    "thread_id": "effect-cancelled",
+    "node_id": "node:effect-cancelled",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/effect-cancelled\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:effect-cancelled",
+    "thread_id": "effect-cancelled",
+    "scope_id": "scope:effect-cancelled",
+    "node_id": "node:effect-cancelled",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_effect_outbox",
+   {
+    "effect_id": "effect:effect-cancelled",
+    "command_id": "command:effect-cancelled",
+    "thread_id": "effect-cancelled",
+    "effect_type": "checkpoint.capture",
+    "status": "cancelled",
+    "payload_json": "{}",
+    "attempt_count": 0,
+    "available_at": "2026-12-01T00:00:00.000Z",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "nowhere",
+    "project_id": "gone",
+    "title": "nowhere",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/nowhere\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:nowhere",
+    "thread_id": "nowhere",
+    "node_id": "node:nowhere",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/nowhere\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:nowhere",
+    "thread_id": "nowhere",
+    "scope_id": "scope:nowhere",
+    "node_id": "node:nowhere",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "no-repository",
+    "project_id": "plain",
+    "title": "no-repository",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/no-repository\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:no-repository",
+    "thread_id": "no-repository",
+    "node_id": "node:no-repository",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/no-repository\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:no-repository",
+    "thread_id": "no-repository",
+    "scope_id": "scope:no-repository",
+    "node_id": "node:no-repository",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "elsewhere-without-refs",
+    "project_id": "project",
+    "title": "elsewhere-without-refs",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/elsewhere-without-refs\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:elsewhere-without-refs",
+    "thread_id": "elsewhere-without-refs",
+    "node_id": "node:elsewhere-without-refs",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/somewhere\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:elsewhere-without-refs",
+    "thread_id": "elsewhere-without-refs",
+    "scope_id": "scope:elsewhere-without-refs",
+    "node_id": "node:elsewhere-without-refs",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "elsewhere-with-refs",
+    "project_id": "project",
+    "title": "elsewhere-with-refs",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/elsewhere-with-refs\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:elsewhere-with-refs",
+    "thread_id": "elsewhere-with-refs",
+    "node_id": "node:elsewhere-with-refs",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/somewhere\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:elsewhere-with-refs",
+    "thread_id": "elsewhere-with-refs",
+    "scope_id": "scope:elsewhere-with-refs",
+    "node_id": "node:elsewhere-with-refs",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "below-the-top",
+    "project_id": "project",
+    "title": "below-the-top",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":null,\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:below-the-top",
+    "thread_id": "below-the-top",
+    "node_id": "node:below-the-top",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/repo/below\",\"repositoryPath\":\"$ROOT/repo/below\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:below-the-top",
+    "thread_id": "below-the-top",
+    "scope_id": "scope:below-the-top",
+    "node_id": "node:below-the-top",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "further-worktree",
+    "project_id": "project",
+    "title": "further-worktree",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/further-worktree\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:further-worktree",
+    "thread_id": "further-worktree",
+    "node_id": "node:further-worktree",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/further-worktree\",\"repositoryPath\":\"$ROOT/worktrees/further-worktree\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:further-worktree",
+    "thread_id": "further-worktree",
+    "scope_id": "scope:further-worktree",
+    "node_id": "node:further-worktree",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "worktree-without-refs",
+    "project_id": "project",
+    "title": "worktree-without-refs",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/worktree-without-refs\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:worktree-without-refs",
+    "thread_id": "worktree-without-refs",
+    "node_id": "node:worktree-without-refs",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/worktree-without-refs\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:worktree-without-refs",
+    "thread_id": "worktree-without-refs",
+    "scope_id": "scope:worktree-without-refs",
+    "node_id": "node:worktree-without-refs",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "other-worktree-there",
+    "project_id": "project",
+    "title": "other-worktree-there",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/there\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:other-worktree-there",
+    "thread_id": "other-worktree-there",
+    "node_id": "node:other-worktree-there",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/there\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:other-worktree-there",
+    "thread_id": "other-worktree-there",
+    "scope_id": "scope:other-worktree-there",
+    "node_id": "node:other-worktree-there",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "refs-in-another",
+    "project_id": "project",
+    "title": "refs-in-another",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/refs-in-another\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:refs-in-another",
+    "thread_id": "refs-in-another",
+    "node_id": "node:refs-in-another",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/refs-in-another\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:refs-in-another",
+    "thread_id": "refs-in-another",
+    "scope_id": "scope:refs-in-another",
+    "node_id": "node:refs-in-another",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "strange",
+    "project_id": "project",
+    "title": "strange",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/strange\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:strange",
+    "thread_id": "strange",
+    "node_id": "node:strange",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/strange\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:strange",
+    "thread_id": "strange",
+    "scope_id": "scope:strange",
+    "node_id": "node:strange",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "unfinished-undo",
+    "project_id": "project",
+    "title": "unfinished-undo",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/unfinished-undo\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:unfinished-undo",
+    "thread_id": "unfinished-undo",
+    "node_id": "node:unfinished-undo",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/unfinished-undo\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:unfinished-undo",
+    "thread_id": "unfinished-undo",
+    "scope_id": "scope:unfinished-undo",
+    "node_id": "node:unfinished-undo",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-0",
+    "project_id": "many",
+    "title": "many-0",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-0\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-0",
+    "thread_id": "many-0",
+    "node_id": "node:many-0",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-0\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-0",
+    "thread_id": "many-0",
+    "scope_id": "scope:many-0",
+    "node_id": "node:many-0",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-1",
+    "project_id": "many",
+    "title": "many-1",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-1\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-1",
+    "thread_id": "many-1",
+    "node_id": "node:many-1",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-1\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-1",
+    "thread_id": "many-1",
+    "scope_id": "scope:many-1",
+    "node_id": "node:many-1",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-2",
+    "project_id": "many",
+    "title": "many-2",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-2\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-2",
+    "thread_id": "many-2",
+    "node_id": "node:many-2",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-2\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-2",
+    "thread_id": "many-2",
+    "scope_id": "scope:many-2",
+    "node_id": "node:many-2",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-3",
+    "project_id": "many",
+    "title": "many-3",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-3\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-3",
+    "thread_id": "many-3",
+    "node_id": "node:many-3",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-3\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-3",
+    "thread_id": "many-3",
+    "scope_id": "scope:many-3",
+    "node_id": "node:many-3",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-4",
+    "project_id": "many",
+    "title": "many-4",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-4\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-4",
+    "thread_id": "many-4",
+    "node_id": "node:many-4",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-4\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-4",
+    "thread_id": "many-4",
+    "scope_id": "scope:many-4",
+    "node_id": "node:many-4",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-5",
+    "project_id": "many",
+    "title": "many-5",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-5\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-5",
+    "thread_id": "many-5",
+    "node_id": "node:many-5",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-5\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-5",
+    "thread_id": "many-5",
+    "scope_id": "scope:many-5",
+    "node_id": "node:many-5",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-6",
+    "project_id": "many",
+    "title": "many-6",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-6\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-6",
+    "thread_id": "many-6",
+    "node_id": "node:many-6",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-6\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-6",
+    "thread_id": "many-6",
+    "scope_id": "scope:many-6",
+    "node_id": "node:many-6",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-7",
+    "project_id": "many",
+    "title": "many-7",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-7\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-7",
+    "thread_id": "many-7",
+    "node_id": "node:many-7",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-7\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-7",
+    "thread_id": "many-7",
+    "scope_id": "scope:many-7",
+    "node_id": "node:many-7",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-8",
+    "project_id": "many",
+    "title": "many-8",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-8\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-8",
+    "thread_id": "many-8",
+    "node_id": "node:many-8",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-8\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-8",
+    "thread_id": "many-8",
+    "scope_id": "scope:many-8",
+    "node_id": "node:many-8",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-9",
+    "project_id": "many",
+    "title": "many-9",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-9\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-9",
+    "thread_id": "many-9",
+    "node_id": "node:many-9",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-9\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-9",
+    "thread_id": "many-9",
+    "scope_id": "scope:many-9",
+    "node_id": "node:many-9",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-10",
+    "project_id": "many",
+    "title": "many-10",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-10\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-10",
+    "thread_id": "many-10",
+    "node_id": "node:many-10",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-10\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-10",
+    "thread_id": "many-10",
+    "scope_id": "scope:many-10",
+    "node_id": "node:many-10",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-11",
+    "project_id": "many",
+    "title": "many-11",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-11\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-11",
+    "thread_id": "many-11",
+    "node_id": "node:many-11",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-11\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-11",
+    "thread_id": "many-11",
+    "scope_id": "scope:many-11",
+    "node_id": "node:many-11",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-12",
+    "project_id": "many",
+    "title": "many-12",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-12\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-12",
+    "thread_id": "many-12",
+    "node_id": "node:many-12",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-12\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-12",
+    "thread_id": "many-12",
+    "scope_id": "scope:many-12",
+    "node_id": "node:many-12",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-13",
+    "project_id": "many",
+    "title": "many-13",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-13\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-13",
+    "thread_id": "many-13",
+    "node_id": "node:many-13",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-13\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-13",
+    "thread_id": "many-13",
+    "scope_id": "scope:many-13",
+    "node_id": "node:many-13",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-14",
+    "project_id": "many",
+    "title": "many-14",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-14\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-14",
+    "thread_id": "many-14",
+    "node_id": "node:many-14",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-14\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-14",
+    "thread_id": "many-14",
+    "scope_id": "scope:many-14",
+    "node_id": "node:many-14",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-15",
+    "project_id": "many",
+    "title": "many-15",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-15\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-15",
+    "thread_id": "many-15",
+    "node_id": "node:many-15",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-15\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-15",
+    "thread_id": "many-15",
+    "scope_id": "scope:many-15",
+    "node_id": "node:many-15",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-16",
+    "project_id": "many",
+    "title": "many-16",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-16\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-16",
+    "thread_id": "many-16",
+    "node_id": "node:many-16",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-16\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-16",
+    "thread_id": "many-16",
+    "scope_id": "scope:many-16",
+    "node_id": "node:many-16",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-17",
+    "project_id": "many",
+    "title": "many-17",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-17\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-17",
+    "thread_id": "many-17",
+    "node_id": "node:many-17",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-17\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-17",
+    "thread_id": "many-17",
+    "scope_id": "scope:many-17",
+    "node_id": "node:many-17",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-18",
+    "project_id": "many",
+    "title": "many-18",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-18\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-18",
+    "thread_id": "many-18",
+    "node_id": "node:many-18",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-18\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-18",
+    "thread_id": "many-18",
+    "scope_id": "scope:many-18",
+    "node_id": "node:many-18",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-19",
+    "project_id": "many",
+    "title": "many-19",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-19\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-19",
+    "thread_id": "many-19",
+    "node_id": "node:many-19",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-19\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-19",
+    "thread_id": "many-19",
+    "scope_id": "scope:many-19",
+    "node_id": "node:many-19",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-20",
+    "project_id": "many",
+    "title": "many-20",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-20\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-20",
+    "thread_id": "many-20",
+    "node_id": "node:many-20",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-20\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-20",
+    "thread_id": "many-20",
+    "scope_id": "scope:many-20",
+    "node_id": "node:many-20",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-21",
+    "project_id": "many",
+    "title": "many-21",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-21\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-21",
+    "thread_id": "many-21",
+    "node_id": "node:many-21",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-21\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-21",
+    "thread_id": "many-21",
+    "scope_id": "scope:many-21",
+    "node_id": "node:many-21",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-22",
+    "project_id": "many",
+    "title": "many-22",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-22\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-22",
+    "thread_id": "many-22",
+    "node_id": "node:many-22",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-22\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-22",
+    "thread_id": "many-22",
+    "scope_id": "scope:many-22",
+    "node_id": "node:many-22",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-23",
+    "project_id": "many",
+    "title": "many-23",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-23\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-23",
+    "thread_id": "many-23",
+    "node_id": "node:many-23",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-23\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-23",
+    "thread_id": "many-23",
+    "scope_id": "scope:many-23",
+    "node_id": "node:many-23",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-24",
+    "project_id": "many",
+    "title": "many-24",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-24\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-24",
+    "thread_id": "many-24",
+    "node_id": "node:many-24",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-24\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-24",
+    "thread_id": "many-24",
+    "scope_id": "scope:many-24",
+    "node_id": "node:many-24",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-25",
+    "project_id": "many",
+    "title": "many-25",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-25\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-25",
+    "thread_id": "many-25",
+    "node_id": "node:many-25",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-25\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-25",
+    "thread_id": "many-25",
+    "scope_id": "scope:many-25",
+    "node_id": "node:many-25",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-26",
+    "project_id": "many",
+    "title": "many-26",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-26\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-26",
+    "thread_id": "many-26",
+    "node_id": "node:many-26",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-26\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-26",
+    "thread_id": "many-26",
+    "scope_id": "scope:many-26",
+    "node_id": "node:many-26",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-27",
+    "project_id": "many",
+    "title": "many-27",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-27\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-27",
+    "thread_id": "many-27",
+    "node_id": "node:many-27",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-27\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-27",
+    "thread_id": "many-27",
+    "scope_id": "scope:many-27",
+    "node_id": "node:many-27",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-28",
+    "project_id": "many",
+    "title": "many-28",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-28\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-28",
+    "thread_id": "many-28",
+    "node_id": "node:many-28",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-28\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-28",
+    "thread_id": "many-28",
+    "scope_id": "scope:many-28",
+    "node_id": "node:many-28",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-29",
+    "project_id": "many",
+    "title": "many-29",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-29\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-29",
+    "thread_id": "many-29",
+    "node_id": "node:many-29",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-29\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-29",
+    "thread_id": "many-29",
+    "scope_id": "scope:many-29",
+    "node_id": "node:many-29",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-30",
+    "project_id": "many",
+    "title": "many-30",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-30\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-30",
+    "thread_id": "many-30",
+    "node_id": "node:many-30",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-30\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-30",
+    "thread_id": "many-30",
+    "scope_id": "scope:many-30",
+    "node_id": "node:many-30",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-31",
+    "project_id": "many",
+    "title": "many-31",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-31\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-31",
+    "thread_id": "many-31",
+    "node_id": "node:many-31",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-31\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-31",
+    "thread_id": "many-31",
+    "scope_id": "scope:many-31",
+    "node_id": "node:many-31",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-32",
+    "project_id": "many",
+    "title": "many-32",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-32\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-32",
+    "thread_id": "many-32",
+    "node_id": "node:many-32",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-32\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-32",
+    "thread_id": "many-32",
+    "scope_id": "scope:many-32",
+    "node_id": "node:many-32",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-33",
+    "project_id": "many",
+    "title": "many-33",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-33\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-33",
+    "thread_id": "many-33",
+    "node_id": "node:many-33",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-33\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-33",
+    "thread_id": "many-33",
+    "scope_id": "scope:many-33",
+    "node_id": "node:many-33",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-34",
+    "project_id": "many",
+    "title": "many-34",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-34\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-34",
+    "thread_id": "many-34",
+    "node_id": "node:many-34",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-34\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-34",
+    "thread_id": "many-34",
+    "scope_id": "scope:many-34",
+    "node_id": "node:many-34",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-35",
+    "project_id": "many",
+    "title": "many-35",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-35\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-35",
+    "thread_id": "many-35",
+    "node_id": "node:many-35",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-35\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-35",
+    "thread_id": "many-35",
+    "scope_id": "scope:many-35",
+    "node_id": "node:many-35",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-36",
+    "project_id": "many",
+    "title": "many-36",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-36\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-36",
+    "thread_id": "many-36",
+    "node_id": "node:many-36",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-36\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-36",
+    "thread_id": "many-36",
+    "scope_id": "scope:many-36",
+    "node_id": "node:many-36",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-37",
+    "project_id": "many",
+    "title": "many-37",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-37\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-37",
+    "thread_id": "many-37",
+    "node_id": "node:many-37",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-37\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-37",
+    "thread_id": "many-37",
+    "scope_id": "scope:many-37",
+    "node_id": "node:many-37",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-38",
+    "project_id": "many",
+    "title": "many-38",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-38\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-38",
+    "thread_id": "many-38",
+    "node_id": "node:many-38",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-38\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-38",
+    "thread_id": "many-38",
+    "scope_id": "scope:many-38",
+    "node_id": "node:many-38",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-39",
+    "project_id": "many",
+    "title": "many-39",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-39\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-39",
+    "thread_id": "many-39",
+    "node_id": "node:many-39",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-39\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-39",
+    "thread_id": "many-39",
+    "scope_id": "scope:many-39",
+    "node_id": "node:many-39",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "many-active",
+    "project_id": "many",
+    "title": "many-active",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": null,
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/many-active\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:many-active",
+    "thread_id": "many-active",
+    "node_id": "node:many-active",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/many-active\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:many-active",
+    "thread_id": "many-active",
+    "scope_id": "scope:many-active",
+    "node_id": "node:many-active",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "merge-back-source",
+    "project_id": "project",
+    "title": "merge-back-source",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/merge-back-source\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:merge-back-source",
+    "thread_id": "merge-back-source",
+    "node_id": "node:merge-back-source",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/merge-back-source\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:merge-back-source",
+    "thread_id": "merge-back-source",
+    "scope_id": "scope:merge-back-source",
+    "node_id": "node:merge-back-source",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_context_transfers",
+   {
+    "type": "merge_back",
+    "status": "pending",
+    "source_thread_id": "merge-back-source",
+    "target_thread_id": "active",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_threads",
+   {
+    "thread_id": "task-of-a-live-parent",
+    "project_id": "project",
+    "title": "task-of-a-live-parent",
+    "default_provider": "codex",
+    "runtime_mode": "full-access",
+    "interaction_mode": "default",
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "updated_at": "2026-12-01T00:00:00.000Z",
+    "archived_at": null,
+    "deleted_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"worktreePath\":\"$ROOT/worktrees/task-of-a-live-parent\",\"forkedFrom\":null,\"lineage\":{\"parentThreadId\":null}}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoint_scopes",
+   {
+    "scope_id": "scope:task-of-a-live-parent",
+    "thread_id": "task-of-a-live-parent",
+    "node_id": "node:task-of-a-live-parent",
+    "kind": "root_run",
+    "ordinal_within_parent": 0,
+    "advances_app_run_count": 1,
+    "created_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{\"cwd\":\"$ROOT/worktrees/task-of-a-live-parent\"}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_checkpoints",
+   {
+    "checkpoint_id": "checkpoint:task-of-a-live-parent",
+    "thread_id": "task-of-a-live-parent",
+    "scope_id": "scope:task-of-a-live-parent",
+    "node_id": "node:task-of-a-live-parent",
+    "ordinal_within_scope": 0,
+    "status": "ready",
+    "captured_at": "2026-12-01T00:00:00.000Z",
+    "payload_json": "{}"
+   }
+  ],
+  [
+   "orchestration_v2_projection_subagents",
+   {
+    "subagent_id": "task",
+    "thread_id": "active",
+    "child_thread_id": "task-of-a-live-parent",
+    "status": "running",
+    "payload_json": "{}",
+    "parent_node_id": "",
+    "provider": "",
+    "origin": "",
+    "updated_at": ""
+   }
+  ]
+ ],
+ "before": {
+  "repo": [
+   "refs/heads/kept",
+   "refs/heads/main",
+   "refs/heads/there",
+   "refs/t3/checkpoints/YWN0aXZl/turn/0",
+   "refs/t3/checkpoints/YXJjaGl2ZWQ/turn/0",
+   "refs/t3/checkpoints/YmVmb3JlLXNjb3Blcw/turn/0",
+   "refs/t3/checkpoints/YmVmb3JlLXNjb3Blcw/turn/1",
+   "refs/t3/checkpoints/YmVmb3JlLXNjb3Blcw/turn/20",
+   "refs/t3/checkpoints/YmVsb3ctdGhlLXRvcA/turn/0",
+   "refs/t3/checkpoints/ZGVsZXRlZA/turn/0",
+   "refs/t3/checkpoints/ZGVsZXRlZC1mb3Jr/turn/0",
+   "refs/t3/checkpoints/ZGVsZXRlZC1pbi1pdHMtd29ya3RyZWU/turn/0",
+   "refs/t3/checkpoints/ZWZmZWN0LWNhbmNlbGxlZA/turn/0",
+   "refs/t3/checkpoints/ZWZmZWN0LWZhaWxlZA/turn/0",
+   "refs/t3/checkpoints/ZWZmZWN0LXBlbmRpbmc/turn/0",
+   "refs/t3/checkpoints/ZWZmZWN0LXJ1bm5pbmc/turn/0",
+   "refs/t3/checkpoints/ZWZmZWN0LXN1Y2NlZWRlZA/turn/0",
+   "refs/t3/checkpoints/ZWxzZXdoZXJlLXdpdGgtcmVmcw/turn/0",
+   "refs/t3/checkpoints/ZWxzZXdoZXJlLXdpdGhvdXQtcmVmcw/turn/0",
+   "refs/t3/checkpoints/Zm9yaw/turn/0",
+   "refs/t3/checkpoints/ZnVydGhlci13b3JrdHJlZQ/turn/0",
+   "refs/t3/checkpoints/aW4tdGhlLXByb2plY3Q/turn/0",
+   "refs/t3/checkpoints/b2YtYS1kZWxldGVkLXByb2plY3Q/turn/0",
+   "refs/t3/checkpoints/b3RoZXItZm9yaw/turn/0",
+   "refs/t3/checkpoints/bWVyZ2UtYmFjay1zb3VyY2U/turn/0",
+   "refs/t3/checkpoints/bm8tcmVwb3NpdG9yeQ/turn/0",
+   "refs/t3/checkpoints/bm90LWJ5LXJ1bg/turn/0",
+   "refs/t3/checkpoints/bm93aGVyZQ/turn/0",
+   "refs/t3/checkpoints/c291cmNl/turn/0",
+   "refs/t3/checkpoints/c291cmNlLW9mLWRlbGV0ZWQ/turn/0",
+   "refs/t3/checkpoints/c291cmNlLW9mLXNvdXJjZQ/turn/0",
+   "refs/t3/checkpoints/c3RyYW5nZQ/turn/0",
+   "refs/t3/checkpoints/c3RyYW5nZQ/turn/01",
+   "refs/t3/checkpoints/c3RyYW5nZQ/turn/1-start",
+   "refs/t3/checkpoints/dGFzay1vZi1hLWxpdmUtcGFyZW50/turn/0",
+   "refs/t3/checkpoints/dW5maW5pc2hlZC11bmRv/turn/0",
+   "refs/t3/checkpoints/dW5rbm93bi1vd25lcg/turn/0",
+   "refs/t3/orchestration-v2/checkpoints/MDJjYjNmZWMxY2JkZWI2MWRhYjUzMTQwMTVmOWVkMTg/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/MDJjYjNmZWMxY2JkZWI2MWRhYjUzMTQwMTVmOWVkMTg/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/MDJjYjNmZWMxY2JkZWI2MWRhYjUzMTQwMTVmOWVkMTg/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/MGRiM2NkYmQ1NDQzN2IwZDU0NWY0YTkzODYzMTYyMmY/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/MGRiM2NkYmQ1NDQzN2IwZDU0NWY0YTkzODYzMTYyMmY/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/MGRiM2NkYmQ1NDQzN2IwZDU0NWY0YTkzODYzMTYyMmY/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/MWI1ZWJmODgzMzRiNDhmNDE1M2VhYzlmZGUyYzVjOTE/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/MWI1ZWJmODgzMzRiNDhmNDE1M2VhYzlmZGUyYzVjOTE/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/MWI1ZWJmODgzMzRiNDhmNDE1M2VhYzlmZGUyYzVjOTE/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/MWM2Mzg3ZDBiNTBjN2I0Y2FiYWJlM2QwNTZkMWQyMzg/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/MWM2Mzg3ZDBiNTBjN2I0Y2FiYWJlM2QwNTZkMWQyMzg/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/MWM2Mzg3ZDBiNTBjN2I0Y2FiYWJlM2QwNTZkMWQyMzg/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/MjYyZDk1NTFiMjRlYjA4NmIzYzA3ZTI3MDViMGQwNjY/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/MjYyZDk1NTFiMjRlYjA4NmIzYzA3ZTI3MDViMGQwNjY/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/MjYyZDk1NTFiMjRlYjA4NmIzYzA3ZTI3MDViMGQwNjY/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/MmU1YThkODZiNGIyYThmY2FmODkwNDhjZGZjZjg4YTc/ordinal/3",
+   "refs/t3/orchestration-v2/checkpoints/MmY1ZTI2NWE4YmI1MzE5NjVlMTA5MGZjMjI2MDI2ODQ/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/MmY1ZTI2NWE4YmI1MzE5NjVlMTA5MGZjMjI2MDI2ODQ/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/MmY1ZTI2NWE4YmI1MzE5NjVlMTA5MGZjMjI2MDI2ODQ/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/MmY1ZTI2NWE4YmI1MzE5NjVlMTA5MGZjMjI2MDI2ODQ/ordinal/7",
+   "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/0-start",
+   "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/01",
+   "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/3-starts",
+   "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/4/5",
+   "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/x",
+   "refs/t3/orchestration-v2/checkpoints/NjE4N2JhY2QyNDNjMzZmYTNiMWRhMTg4YzQ0ZWUyMGI/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/NjE4N2JhY2QyNDNjMzZmYTNiMWRhMTg4YzQ0ZWUyMGI/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/NjE4N2JhY2QyNDNjMzZmYTNiMWRhMTg4YzQ0ZWUyMGI/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/NjgxYjljNWI5NzUyMjc4OWYzNDY2NzAzNDk4YzZlNmM/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/NjgxYjljNWI5NzUyMjc4OWYzNDY2NzAzNDk4YzZlNmM/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/NjgxYjljNWI5NzUyMjc4OWYzNDY2NzAzNDk4YzZlNmM/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/NzFmZDIzODZkOTZjZGQyZTJjMWY3NTJiMWM2YmE2ZjQ/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/NzFmZDIzODZkOTZjZGQyZTJjMWY3NTJiMWM2YmE2ZjQ/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/NzFmZDIzODZkOTZjZGQyZTJjMWY3NTJiMWM2YmE2ZjQ/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/NzFmZDIzODZkOTZjZGQyZTJjMWY3NTJiMWM2YmE2ZjQ/pre-rewind",
+   "refs/t3/orchestration-v2/checkpoints/ODY2MDkyMGMwNzYyNGQ4NGQxOWRiNDAzNDM3Y2E3ZTk/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ODY2MDkyMGMwNzYyNGQ4NGQxOWRiNDAzNDM3Y2E3ZTk/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ODY2MDkyMGMwNzYyNGQ4NGQxOWRiNDAzNDM3Y2E3ZTk/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/YTc4ODIwNDgyNGFhZjQ5MWZkOGIwZGM3MmRiNzFhMjk/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/YTg3ZDAzM2YxMzlmMTcwZTM2MWM5N2VhZmM1YTEwNGE/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/YTg3ZDAzM2YxMzlmMTcwZTM2MWM5N2VhZmM1YTEwNGE/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/YTg3ZDAzM2YxMzlmMTcwZTM2MWM5N2VhZmM1YTEwNGE/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/YWMwMGU2YjE1NDBkMzExM2EyYjM5NjUxNTkyOTYwNzY/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/YmRmNjczNTY1NmQ2YTMyNTI1OWI0ZmQxNDlmNGZhNzM/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/YmRmNjczNTY1NmQ2YTMyNTI1OWI0ZmQxNDlmNGZhNzM/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/YmRmNjczNTY1NmQ2YTMyNTI1OWI0ZmQxNDlmNGZhNzM/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/YmUzMjg3NjU2Mjc5NmFlOGU0NmFlNzdlYWIxODMxZjk/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/YmUzMjg3NjU2Mjc5NmFlOGU0NmFlNzdlYWIxODMxZjk/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/YmUzMjg3NjU2Mjc5NmFlOGU0NmFlNzdlYWIxODMxZjk/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/YmVhMzAxNWYyOTc4NGI2ZjAxZGJmNThjNWY4MzRhOTU/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/YmVhMzAxNWYyOTc4NGI2ZjAxZGJmNThjNWY4MzRhOTU/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/YmVhMzAxNWYyOTc4NGI2ZjAxZGJmNThjNWY4MzRhOTU/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/YzYxOTM3MDRiZWIzMDU2YjU5ZGU2MmNjNTRiMTQ5OGE/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/YzYxOTM3MDRiZWIzMDU2YjU5ZGU2MmNjNTRiMTQ5OGE/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/YzYxOTM3MDRiZWIzMDU2YjU5ZGU2MmNjNTRiMTQ5OGE/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/ZDg3ZGQyZGU3MTg0MDFhMWIzZDFmZTQxNTY3NTNkMmM/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ZDg3ZGQyZGU3MTg0MDFhMWIzZDFmZTQxNTY3NTNkMmM/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ZDg3ZGQyZGU3MTg0MDFhMWIzZDFmZTQxNTY3NTNkMmM/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/ZGIxY2UzMGQ2NDJhYjVkNWQ3OTFhOWExMzJjOGY0Njc/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ZGIxY2UzMGQ2NDJhYjVkNWQ3OTFhOWExMzJjOGY0Njc/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ZGIxY2UzMGQ2NDJhYjVkNWQ3OTFhOWExMzJjOGY0Njc/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/ZGVlMjg0ZDNmMjdkNmQ4Y2FiMThmYjhjMDMyNWM5ZTI/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ZGVlMjg0ZDNmMjdkNmQ4Y2FiMThmYjhjMDMyNWM5ZTI/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ZGVlMjg0ZDNmMjdkNmQ4Y2FiMThmYjhjMDMyNWM5ZTI/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/ZGY2YTUwMDI5NzBmZjZkOTZiZGMxNTczMWRkMzc2MDY/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ZGY2YTUwMDI5NzBmZjZkOTZiZGMxNTczMWRkMzc2MDY/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ZGY2YTUwMDI5NzBmZjZkOTZiZGMxNTczMWRkMzc2MDY/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/ZTM0ZDlkOGMwZjhjMmFhOWU0OTc0YTZmMjhjNzFiZGM/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ZTM0ZDlkOGMwZjhjMmFhOWU0OTc0YTZmMjhjNzFiZGM/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ZTM0ZDlkOGMwZjhjMmFhOWU0OTc0YTZmMjhjNzFiZGM/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/ZTQ0NzU4YWRlMzg0ZmMwNGZhMDc1ZWFkZTY1NDQxNDU/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ZTQ0NzU4YWRlMzg0ZmMwNGZhMDc1ZWFkZTY1NDQxNDU/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ZTQ0NzU4YWRlMzg0ZmMwNGZhMDc1ZWFkZTY1NDQxNDU/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/ZjY2ODg5MzRjYWUyYTU2ZWYwNjZjYTQxM2Q2Nzk0NmU/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ZjY2ODg5MzRjYWUyYTU2ZWYwNjZjYTQxM2Q2Nzk0NmU/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ZjY2ODg5MzRjYWUyYTU2ZWYwNjZjYTQxM2Q2Nzk0NmU/ordinal/2-start",
+   "refs/t3/other/thing"
+  ],
+  "many": [
+   "refs/heads/kept",
+   "refs/heads/main",
+   "refs/t3/checkpoints/bWFueS00/turn/0",
+   "refs/t3/checkpoints/bWFueS01/turn/0",
+   "refs/t3/checkpoints/bWFueS02/turn/0",
+   "refs/t3/checkpoints/bWFueS03/turn/0",
+   "refs/t3/checkpoints/bWFueS04/turn/0",
+   "refs/t3/checkpoints/bWFueS05/turn/0",
+   "refs/t3/checkpoints/bWFueS0w/turn/0",
+   "refs/t3/checkpoints/bWFueS0x/turn/0",
+   "refs/t3/checkpoints/bWFueS0xMA/turn/0",
+   "refs/t3/checkpoints/bWFueS0xMQ/turn/0",
+   "refs/t3/checkpoints/bWFueS0xMg/turn/0",
+   "refs/t3/checkpoints/bWFueS0xMw/turn/0",
+   "refs/t3/checkpoints/bWFueS0xNA/turn/0",
+   "refs/t3/checkpoints/bWFueS0xNQ/turn/0",
+   "refs/t3/checkpoints/bWFueS0xNg/turn/0",
+   "refs/t3/checkpoints/bWFueS0xNw/turn/0",
+   "refs/t3/checkpoints/bWFueS0xOA/turn/0",
+   "refs/t3/checkpoints/bWFueS0xOQ/turn/0",
+   "refs/t3/checkpoints/bWFueS0y/turn/0",
+   "refs/t3/checkpoints/bWFueS0yMA/turn/0",
+   "refs/t3/checkpoints/bWFueS0yMQ/turn/0",
+   "refs/t3/checkpoints/bWFueS0yMg/turn/0",
+   "refs/t3/checkpoints/bWFueS0yMw/turn/0",
+   "refs/t3/checkpoints/bWFueS0yNA/turn/0",
+   "refs/t3/checkpoints/bWFueS0yNQ/turn/0",
+   "refs/t3/checkpoints/bWFueS0yNg/turn/0",
+   "refs/t3/checkpoints/bWFueS0yNw/turn/0",
+   "refs/t3/checkpoints/bWFueS0yOA/turn/0",
+   "refs/t3/checkpoints/bWFueS0yOQ/turn/0",
+   "refs/t3/checkpoints/bWFueS0z/turn/0",
+   "refs/t3/checkpoints/bWFueS0zMA/turn/0",
+   "refs/t3/checkpoints/bWFueS0zMQ/turn/0",
+   "refs/t3/checkpoints/bWFueS0zMg/turn/0",
+   "refs/t3/checkpoints/bWFueS0zMw/turn/0",
+   "refs/t3/checkpoints/bWFueS0zNA/turn/0",
+   "refs/t3/checkpoints/bWFueS0zNQ/turn/0",
+   "refs/t3/checkpoints/bWFueS0zNg/turn/0",
+   "refs/t3/checkpoints/bWFueS0zNw/turn/0",
+   "refs/t3/checkpoints/bWFueS0zOA/turn/0",
+   "refs/t3/checkpoints/bWFueS0zOQ/turn/0",
+   "refs/t3/checkpoints/bWFueS1hY3RpdmU/turn/0",
+   "refs/t3/checkpoints/cmVmcy1pbi1hbm90aGVy/turn/0",
+   "refs/t3/orchestration-v2/checkpoints/M2U1MWExNjY2ZTQxZDU0OWY1ZTc2YTgxMmQxZDIwYmU/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/M2U1MWExNjY2ZTQxZDU0OWY1ZTc2YTgxMmQxZDIwYmU/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/MTI4OGYzNjA1OWQ0ODg1Y2M2MTEzMWNkYTg2MTM1NDA/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/MTI4OGYzNjA1OWQ0ODg1Y2M2MTEzMWNkYTg2MTM1NDA/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/MTY3N2U2NTM3MmRiYThjNjJiYWEwYWUyMWFkYjFhYjI/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/MTY3N2U2NTM3MmRiYThjNjJiYWEwYWUyMWFkYjFhYjI/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/MWY2ZmYyYzU4ODQyMTdlMzRiMmY2NDlmMjM2N2I0NTY/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/MWY2ZmYyYzU4ODQyMTdlMzRiMmY2NDlmMjM2N2I0NTY/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/MjAxMzA5YmM1NWZlZTA5MDRiNWQ3YzQwZjEzNTEwYmU/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/MjAxMzA5YmM1NWZlZTA5MDRiNWQ3YzQwZjEzNTEwYmU/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/MjAxMzA5YmM1NWZlZTA5MDRiNWQ3YzQwZjEzNTEwYmU/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/MzMyNjdjOTdlOTQ0MGEyNjYwYTg5NDJkNjU5ZGVkMDI/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/MzMyNjdjOTdlOTQ0MGEyNjYwYTg5NDJkNjU5ZGVkMDI/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/MzRkZGRkNTkxZDhlN2JiOWNkNWU1OTlmNWNjNWJiNDA/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/MzRkZGRkNTkxZDhlN2JiOWNkNWU1OTlmNWNjNWJiNDA/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/MzkyMzI3Mjk1ZGRmNTE2Y2VhNjY0ZDIxZmRjZGFlZjc/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/MzkyMzI3Mjk1ZGRmNTE2Y2VhNjY0ZDIxZmRjZGFlZjc/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/N2M2NzMyOTk0NDUwODNmNjMwYmMyZTE1MGNmZDllODk/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/N2M2NzMyOTk0NDUwODNmNjMwYmMyZTE1MGNmZDllODk/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/NDI0ZDMzNzcxYWQzNDIyODk2ODBlZWQ5Y2I5ZjBmNDk/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/NDI0ZDMzNzcxYWQzNDIyODk2ODBlZWQ5Y2I5ZjBmNDk/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/NGE3YWQ0NzI5NjUxNzE0ZmYwNGIzNDc4ZjEwZTJmMTE/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/NGE3YWQ0NzI5NjUxNzE0ZmYwNGIzNDc4ZjEwZTJmMTE/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/NGVhYzg3Yjg2N2JkNmNhODA3Y2UyNTVkZDBlZGFjMjM/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/NGVhYzg3Yjg2N2JkNmNhODA3Y2UyNTVkZDBlZGFjMjM/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/NGY2M2JhMTJkYmJjYjIxZjc5Yjk4MGQxODk2ZjE1MTA/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/NGY2M2JhMTJkYmJjYjIxZjc5Yjk4MGQxODk2ZjE1MTA/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/NGYyZDZmYWE4NTY1MjE3ZjJiOGM1MzIwNDEwYWE4OGE/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/NGYyZDZmYWE4NTY1MjE3ZjJiOGM1MzIwNDEwYWE4OGE/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/NTA5ZmI5NzFlYTBiYjYzOWJkMmI4YTZhYjNkMDRhYTg/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/NTA5ZmI5NzFlYTBiYjYzOWJkMmI4YTZhYjNkMDRhYTg/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/NjEyODIyMDZlOWUwODkxNzM4MjYyODIwMGY2MTY0YWI/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/NjEyODIyMDZlOWUwODkxNzM4MjYyODIwMGY2MTY0YWI/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/NjdiODQzODZiMWZmM2FjNTQ5NTM3NDUyMmE2MzJhZTE/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/NjdiODQzODZiMWZmM2FjNTQ5NTM3NDUyMmE2MzJhZTE/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/NmIwZWI3ODE4YzgxNDM5YTRjMzkzMDhjMThjMDA4OGQ/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/NmIwZWI3ODE4YzgxNDM5YTRjMzkzMDhjMThjMDA4OGQ/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/NzFlNjUxZGQzNGNhMzNmZDIzMzFkNTM0MjY1M2UzMGU/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/NzFlNjUxZGQzNGNhMzNmZDIzMzFkNTM0MjY1M2UzMGU/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ODM0ODhiMjgxZTAzZjUxM2QyNmQxMDkwZTVkMGQ0ZDE/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ODM0ODhiMjgxZTAzZjUxM2QyNmQxMDkwZTVkMGQ0ZDE/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/OWMxN2NlZmNjZDdlNjAwMGJmYjAwNWIyNzBlZDQxODk/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/OWMxN2NlZmNjZDdlNjAwMGJmYjAwNWIyNzBlZDQxODk/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/Y2Q3MWIzZjZmZjYzMTRiNjFjNWM3N2Y3NjI2ZDUwMTk/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/Y2Q3MWIzZjZmZjYzMTRiNjFjNWM3N2Y3NjI2ZDUwMTk/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/YTNmMThhNGFlY2E1Nzc0MDZjNGYwZTMzZjBjMjM5N2U/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/YTNmMThhNGFlY2E1Nzc0MDZjNGYwZTMzZjBjMjM5N2U/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/YTZjODc4OTA3ZGE0ZjhkY2FkYjA0MDA1OTQxZDMxODA/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/YTZjODc4OTA3ZGE0ZjhkY2FkYjA0MDA1OTQxZDMxODA/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/YTkzNTIzNDUzNjJhMWZmNGMyYTY5ZDAzNDVhNGVjYWE/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/YTkzNTIzNDUzNjJhMWZmNGMyYTY5ZDAzNDVhNGVjYWE/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/YTlkODliODgzYmU0NDY2ZDQ5MjE5ZWFlYzE5M2E1ZWU/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/YTlkODliODgzYmU0NDY2ZDQ5MjE5ZWFlYzE5M2E1ZWU/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/YjA4MjI1NzlhZmQ1MDlmYzA4YTY1Mjc0ZTU3NzNkMTA/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/YjA4MjI1NzlhZmQ1MDlmYzA4YTY1Mjc0ZTU3NzNkMTA/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/YjE3NmM3OWExYjBjMjE2MTIxOTNlMDQ3ZGM3YjgwNTg/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/YjE3NmM3OWExYjBjMjE2MTIxOTNlMDQ3ZGM3YjgwNTg/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/YjFhYjVjZDc3MDE3ODY5MjI5NTY5YjQ4OTMzODdjNTM/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/YjFhYjVjZDc3MDE3ODY5MjI5NTY5YjQ4OTMzODdjNTM/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/YjM2ODU4MTlkMDZkNjAzOTM1ZjAwNTA0ZjUyZTY2ZGQ/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/YjM2ODU4MTlkMDZkNjAzOTM1ZjAwNTA0ZjUyZTY2ZGQ/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/YjM2ODU4MTlkMDZkNjAzOTM1ZjAwNTA0ZjUyZTY2ZGQ/ordinal/2-start",
+   "refs/t3/orchestration-v2/checkpoints/YjlkMDllMTZjYWI3MGVmZWM1ODhkNGE3MjAzZjdmZjA/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/YjlkMDllMTZjYWI3MGVmZWM1ODhkNGE3MjAzZjdmZjA/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/YmQ1NGIwMWI5NzZkZGRiMmFlZTE0YzcwM2M0NWYzNWE/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/YmQ1NGIwMWI5NzZkZGRiMmFlZTE0YzcwM2M0NWYzNWE/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/YzA1ZjYyYzJiZTA1YTY2YzFjYjE1ZmViNTI0MWZjZGQ/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/YzA1ZjYyYzJiZTA1YTY2YzFjYjE1ZmViNTI0MWZjZGQ/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/YzU2MThjMDNkYmZiYjcxYzhmNDllYjI0ZmFkMGI5MTA/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/YzU2MThjMDNkYmZiYjcxYzhmNDllYjI0ZmFkMGI5MTA/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ZGQ4ZTI4ZTk1YTI3MDQ0MjY5MmNjZmJjM2RjMWRhMzQ/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ZGQ4ZTI4ZTk1YTI3MDQ0MjY5MmNjZmJjM2RjMWRhMzQ/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ZGYzYTk3MDA5Zjk5ZjJhZDM5MGI5MWNjM2FkNWNiMTc/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ZGYzYTk3MDA5Zjk5ZjJhZDM5MGI5MWNjM2FkNWNiMTc/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ZTI4M2RiZTgxMjkxYjk5N2RiZjEyM2UwZDg1YzBjZGQ/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ZTI4M2RiZTgxMjkxYjk5N2RiZjEyM2UwZDg1YzBjZGQ/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ZTU1YTk2OTJlNTQxYjcwZTY2ZDcxZjcyYjVkYjk4NjA/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ZTU1YTk2OTJlNTQxYjcwZTY2ZDcxZjcyYjVkYjk4NjA/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ZWJkMjhkYmQ0MmRjYzRjMDk1OGFlYTdhNTA4NWRhYjM/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ZWJkMjhkYmQ0MmRjYzRjMDk1OGFlYTdhNTA4NWRhYjM/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ZWM3MGRhMzNlODk5NGViZTY0NGRjYTZiMDc5MjQ5YWU/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ZWM3MGRhMzNlODk5NGViZTY0NGRjYTZiMDc5MjQ5YWU/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ZWNiZmY4ZjQ0Y2Y5Njk2M2E1YjI2MDYyODJiODNkYTc/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ZWNiZmY4ZjQ0Y2Y5Njk2M2E1YjI2MDYyODJiODNkYTc/ordinal/1",
+   "refs/t3/orchestration-v2/checkpoints/ZWYxZWZjZTZmODEzMTdlNTU1Yzc3NzM1YzZmNTU1NGI/ordinal/0",
+   "refs/t3/orchestration-v2/checkpoints/ZWYxZWZjZTZmODEzMTdlNTU1Yzc3NzM1YzZmNTU1NGI/ordinal/1"
+  ],
+  "checkpoints": [
+   "scope:active",
+   "scope:archived",
+   "scope:below-the-top",
+   "scope:deleted",
+   "scope:deleted-fork",
+   "scope:deleted-in-its-worktree",
+   "scope:effect-cancelled",
+   "scope:effect-failed",
+   "scope:effect-pending",
+   "scope:effect-running",
+   "scope:effect-succeeded",
+   "scope:elsewhere-with-refs",
+   "scope:elsewhere-without-refs",
+   "scope:fork",
+   "scope:further-worktree",
+   "scope:in-the-project",
+   "scope:many-0",
+   "scope:many-1",
+   "scope:many-10",
+   "scope:many-11",
+   "scope:many-12",
+   "scope:many-13",
+   "scope:many-14",
+   "scope:many-15",
+   "scope:many-16",
+   "scope:many-17",
+   "scope:many-18",
+   "scope:many-19",
+   "scope:many-2",
+   "scope:many-20",
+   "scope:many-21",
+   "scope:many-22",
+   "scope:many-23",
+   "scope:many-24",
+   "scope:many-25",
+   "scope:many-26",
+   "scope:many-27",
+   "scope:many-28",
+   "scope:many-29",
+   "scope:many-3",
+   "scope:many-30",
+   "scope:many-31",
+   "scope:many-32",
+   "scope:many-33",
+   "scope:many-34",
+   "scope:many-35",
+   "scope:many-36",
+   "scope:many-37",
+   "scope:many-38",
+   "scope:many-39",
+   "scope:many-4",
+   "scope:many-5",
+   "scope:many-6",
+   "scope:many-7",
+   "scope:many-8",
+   "scope:many-9",
+   "scope:many-active",
+   "scope:merge-back-source",
+   "scope:no-repository",
+   "scope:not-by-run",
+   "scope:nowhere",
+   "scope:of-a-deleted-project",
+   "scope:other-fork",
+   "scope:other-worktree-there",
+   "scope:refs-in-another",
+   "scope:source",
+   "scope:source-of-deleted",
+   "scope:source-of-source",
+   "scope:strange",
+   "scope:task-of-a-live-parent",
+   "scope:unfinished-undo",
+   "scope:worktree-without-refs"
+  ],
+  "checkpoint_scopes": [
+   "scope:active",
+   "scope:archived",
+   "scope:below-the-top",
+   "scope:deleted",
+   "scope:deleted-fork",
+   "scope:deleted-in-its-worktree",
+   "scope:effect-cancelled",
+   "scope:effect-failed",
+   "scope:effect-pending",
+   "scope:effect-running",
+   "scope:effect-succeeded",
+   "scope:elsewhere-with-refs",
+   "scope:elsewhere-without-refs",
+   "scope:fork",
+   "scope:further-worktree",
+   "scope:in-the-project",
+   "scope:many-0",
+   "scope:many-1",
+   "scope:many-10",
+   "scope:many-11",
+   "scope:many-12",
+   "scope:many-13",
+   "scope:many-14",
+   "scope:many-15",
+   "scope:many-16",
+   "scope:many-17",
+   "scope:many-18",
+   "scope:many-19",
+   "scope:many-2",
+   "scope:many-20",
+   "scope:many-21",
+   "scope:many-22",
+   "scope:many-23",
+   "scope:many-24",
+   "scope:many-25",
+   "scope:many-26",
+   "scope:many-27",
+   "scope:many-28",
+   "scope:many-29",
+   "scope:many-3",
+   "scope:many-30",
+   "scope:many-31",
+   "scope:many-32",
+   "scope:many-33",
+   "scope:many-34",
+   "scope:many-35",
+   "scope:many-36",
+   "scope:many-37",
+   "scope:many-38",
+   "scope:many-39",
+   "scope:many-4",
+   "scope:many-5",
+   "scope:many-6",
+   "scope:many-7",
+   "scope:many-8",
+   "scope:many-9",
+   "scope:many-active",
+   "scope:merge-back-source",
+   "scope:no-repository",
+   "scope:not-by-run",
+   "scope:nowhere",
+   "scope:of-a-deleted-project",
+   "scope:other-fork",
+   "scope:other-worktree-there",
+   "scope:refs-in-another",
+   "scope:source",
+   "scope:source-of-deleted",
+   "scope:source-of-source",
+   "scope:strange",
+   "scope:task-of-a-live-parent",
+   "scope:unfinished-undo",
+   "scope:worktree-without-refs"
+  ]
+ },
+ "steps": [
+  {
+   "name": "first",
+   "left": {
+    "repo": [
+     "refs/heads/kept",
+     "refs/heads/main",
+     "refs/heads/there",
+     "refs/t3/checkpoints/YWN0aXZl/turn/0",
+     "refs/t3/checkpoints/YXJjaGl2ZWQ/turn/0",
+     "refs/t3/checkpoints/ZWZmZWN0LXBlbmRpbmc/turn/0",
+     "refs/t3/checkpoints/ZWZmZWN0LXJ1bm5pbmc/turn/0",
+     "refs/t3/checkpoints/Zm9yaw/turn/0",
+     "refs/t3/checkpoints/b3RoZXItZm9yaw/turn/0",
+     "refs/t3/checkpoints/bm8tcmVwb3NpdG9yeQ/turn/0",
+     "refs/t3/checkpoints/bm93aGVyZQ/turn/0",
+     "refs/t3/checkpoints/c291cmNl/turn/0",
+     "refs/t3/checkpoints/c291cmNlLW9mLXNvdXJjZQ/turn/0",
+     "refs/t3/checkpoints/c3RyYW5nZQ/turn/01",
+     "refs/t3/checkpoints/c3RyYW5nZQ/turn/1-start",
+     "refs/t3/checkpoints/dW5rbm93bi1vd25lcg/turn/0",
+     "refs/t3/orchestration-v2/checkpoints/MDJjYjNmZWMxY2JkZWI2MWRhYjUzMTQwMTVmOWVkMTg/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/MDJjYjNmZWMxY2JkZWI2MWRhYjUzMTQwMTVmOWVkMTg/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/MDJjYjNmZWMxY2JkZWI2MWRhYjUzMTQwMTVmOWVkMTg/ordinal/2-start",
+     "refs/t3/orchestration-v2/checkpoints/MWI1ZWJmODgzMzRiNDhmNDE1M2VhYzlmZGUyYzVjOTE/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/MWI1ZWJmODgzMzRiNDhmNDE1M2VhYzlmZGUyYzVjOTE/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/MWI1ZWJmODgzMzRiNDhmNDE1M2VhYzlmZGUyYzVjOTE/ordinal/2-start",
+     "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/0-start",
+     "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/01",
+     "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/3-starts",
+     "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/4/5",
+     "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/x",
+     "refs/t3/orchestration-v2/checkpoints/NjE4N2JhY2QyNDNjMzZmYTNiMWRhMTg4YzQ0ZWUyMGI/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/NjE4N2JhY2QyNDNjMzZmYTNiMWRhMTg4YzQ0ZWUyMGI/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/NjE4N2JhY2QyNDNjMzZmYTNiMWRhMTg4YzQ0ZWUyMGI/ordinal/2-start",
+     "refs/t3/orchestration-v2/checkpoints/NzFmZDIzODZkOTZjZGQyZTJjMWY3NTJiMWM2YmE2ZjQ/pre-rewind",
+     "refs/t3/orchestration-v2/checkpoints/YTc4ODIwNDgyNGFhZjQ5MWZkOGIwZGM3MmRiNzFhMjk/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/YWMwMGU2YjE1NDBkMzExM2EyYjM5NjUxNTkyOTYwNzY/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/YmRmNjczNTY1NmQ2YTMyNTI1OWI0ZmQxNDlmNGZhNzM/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/YmRmNjczNTY1NmQ2YTMyNTI1OWI0ZmQxNDlmNGZhNzM/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/YmRmNjczNTY1NmQ2YTMyNTI1OWI0ZmQxNDlmNGZhNzM/ordinal/2-start",
+     "refs/t3/orchestration-v2/checkpoints/YmVhMzAxNWYyOTc4NGI2ZjAxZGJmNThjNWY4MzRhOTU/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/YmVhMzAxNWYyOTc4NGI2ZjAxZGJmNThjNWY4MzRhOTU/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/YmVhMzAxNWYyOTc4NGI2ZjAxZGJmNThjNWY4MzRhOTU/ordinal/2-start",
+     "refs/t3/orchestration-v2/checkpoints/ZGIxY2UzMGQ2NDJhYjVkNWQ3OTFhOWExMzJjOGY0Njc/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/ZGIxY2UzMGQ2NDJhYjVkNWQ3OTFhOWExMzJjOGY0Njc/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/ZGIxY2UzMGQ2NDJhYjVkNWQ3OTFhOWExMzJjOGY0Njc/ordinal/2-start",
+     "refs/t3/orchestration-v2/checkpoints/ZGVlMjg0ZDNmMjdkNmQ4Y2FiMThmYjhjMDMyNWM5ZTI/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/ZGVlMjg0ZDNmMjdkNmQ4Y2FiMThmYjhjMDMyNWM5ZTI/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/ZGVlMjg0ZDNmMjdkNmQ4Y2FiMThmYjhjMDMyNWM5ZTI/ordinal/2-start",
+     "refs/t3/orchestration-v2/checkpoints/ZGY2YTUwMDI5NzBmZjZkOTZiZGMxNTczMWRkMzc2MDY/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/ZGY2YTUwMDI5NzBmZjZkOTZiZGMxNTczMWRkMzc2MDY/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/ZGY2YTUwMDI5NzBmZjZkOTZiZGMxNTczMWRkMzc2MDY/ordinal/2-start",
+     "refs/t3/orchestration-v2/checkpoints/ZTQ0NzU4YWRlMzg0ZmMwNGZhMDc1ZWFkZTY1NDQxNDU/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/ZTQ0NzU4YWRlMzg0ZmMwNGZhMDc1ZWFkZTY1NDQxNDU/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/ZTQ0NzU4YWRlMzg0ZmMwNGZhMDc1ZWFkZTY1NDQxNDU/ordinal/2-start",
+     "refs/t3/other/thing"
+    ],
+    "many": [
+     "refs/heads/kept",
+     "refs/heads/main",
+     "refs/t3/checkpoints/bWFueS1hY3RpdmU/turn/0",
+     "refs/t3/checkpoints/cmVmcy1pbi1hbm90aGVy/turn/0",
+     "refs/t3/orchestration-v2/checkpoints/MjAxMzA5YmM1NWZlZTA5MDRiNWQ3YzQwZjEzNTEwYmU/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/MjAxMzA5YmM1NWZlZTA5MDRiNWQ3YzQwZjEzNTEwYmU/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/MjAxMzA5YmM1NWZlZTA5MDRiNWQ3YzQwZjEzNTEwYmU/ordinal/2-start",
+     "refs/t3/orchestration-v2/checkpoints/YjM2ODU4MTlkMDZkNjAzOTM1ZjAwNTA0ZjUyZTY2ZGQ/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/YjM2ODU4MTlkMDZkNjAzOTM1ZjAwNTA0ZjUyZTY2ZGQ/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/YjM2ODU4MTlkMDZkNjAzOTM1ZjAwNTA0ZjUyZTY2ZGQ/ordinal/2-start"
+    ],
+    "checkpoints": [
+     "scope:active",
+     "scope:archived",
+     "scope:below-the-top",
+     "scope:effect-pending",
+     "scope:effect-running",
+     "scope:elsewhere-without-refs",
+     "scope:fork",
+     "scope:further-worktree",
+     "scope:many-active",
+     "scope:no-repository",
+     "scope:nowhere",
+     "scope:other-fork",
+     "scope:source",
+     "scope:source-of-source"
+    ],
+    "checkpoint_scopes": [
+     "scope:active",
+     "scope:archived",
+     "scope:below-the-top",
+     "scope:effect-pending",
+     "scope:effect-running",
+     "scope:elsewhere-without-refs",
+     "scope:fork",
+     "scope:further-worktree",
+     "scope:many-active",
+     "scope:no-repository",
+     "scope:nowhere",
+     "scope:other-fork",
+     "scope:source",
+     "scope:source-of-source"
+    ]
+   }
+  },
+  {
+   "name": "again",
+   "left": {
+    "repo": [
+     "refs/heads/kept",
+     "refs/heads/main",
+     "refs/heads/there",
+     "refs/t3/checkpoints/YWN0aXZl/turn/0",
+     "refs/t3/checkpoints/YXJjaGl2ZWQ/turn/0",
+     "refs/t3/checkpoints/ZWZmZWN0LXBlbmRpbmc/turn/0",
+     "refs/t3/checkpoints/ZWZmZWN0LXJ1bm5pbmc/turn/0",
+     "refs/t3/checkpoints/Zm9yaw/turn/0",
+     "refs/t3/checkpoints/b3RoZXItZm9yaw/turn/0",
+     "refs/t3/checkpoints/bm8tcmVwb3NpdG9yeQ/turn/0",
+     "refs/t3/checkpoints/bm93aGVyZQ/turn/0",
+     "refs/t3/checkpoints/c291cmNl/turn/0",
+     "refs/t3/checkpoints/c291cmNlLW9mLXNvdXJjZQ/turn/0",
+     "refs/t3/checkpoints/c3RyYW5nZQ/turn/01",
+     "refs/t3/checkpoints/c3RyYW5nZQ/turn/1-start",
+     "refs/t3/checkpoints/dW5rbm93bi1vd25lcg/turn/0",
+     "refs/t3/orchestration-v2/checkpoints/MDJjYjNmZWMxY2JkZWI2MWRhYjUzMTQwMTVmOWVkMTg/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/MDJjYjNmZWMxY2JkZWI2MWRhYjUzMTQwMTVmOWVkMTg/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/MDJjYjNmZWMxY2JkZWI2MWRhYjUzMTQwMTVmOWVkMTg/ordinal/2-start",
+     "refs/t3/orchestration-v2/checkpoints/MWI1ZWJmODgzMzRiNDhmNDE1M2VhYzlmZGUyYzVjOTE/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/MWI1ZWJmODgzMzRiNDhmNDE1M2VhYzlmZGUyYzVjOTE/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/MWI1ZWJmODgzMzRiNDhmNDE1M2VhYzlmZGUyYzVjOTE/ordinal/2-start",
+     "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/0-start",
+     "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/01",
+     "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/3-starts",
+     "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/4/5",
+     "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/x",
+     "refs/t3/orchestration-v2/checkpoints/NjE4N2JhY2QyNDNjMzZmYTNiMWRhMTg4YzQ0ZWUyMGI/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/NjE4N2JhY2QyNDNjMzZmYTNiMWRhMTg4YzQ0ZWUyMGI/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/NjE4N2JhY2QyNDNjMzZmYTNiMWRhMTg4YzQ0ZWUyMGI/ordinal/2-start",
+     "refs/t3/orchestration-v2/checkpoints/NzFmZDIzODZkOTZjZGQyZTJjMWY3NTJiMWM2YmE2ZjQ/pre-rewind",
+     "refs/t3/orchestration-v2/checkpoints/YTc4ODIwNDgyNGFhZjQ5MWZkOGIwZGM3MmRiNzFhMjk/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/YWMwMGU2YjE1NDBkMzExM2EyYjM5NjUxNTkyOTYwNzY/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/YmRmNjczNTY1NmQ2YTMyNTI1OWI0ZmQxNDlmNGZhNzM/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/YmRmNjczNTY1NmQ2YTMyNTI1OWI0ZmQxNDlmNGZhNzM/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/YmRmNjczNTY1NmQ2YTMyNTI1OWI0ZmQxNDlmNGZhNzM/ordinal/2-start",
+     "refs/t3/orchestration-v2/checkpoints/YmVhMzAxNWYyOTc4NGI2ZjAxZGJmNThjNWY4MzRhOTU/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/YmVhMzAxNWYyOTc4NGI2ZjAxZGJmNThjNWY4MzRhOTU/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/YmVhMzAxNWYyOTc4NGI2ZjAxZGJmNThjNWY4MzRhOTU/ordinal/2-start",
+     "refs/t3/orchestration-v2/checkpoints/ZGIxY2UzMGQ2NDJhYjVkNWQ3OTFhOWExMzJjOGY0Njc/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/ZGIxY2UzMGQ2NDJhYjVkNWQ3OTFhOWExMzJjOGY0Njc/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/ZGIxY2UzMGQ2NDJhYjVkNWQ3OTFhOWExMzJjOGY0Njc/ordinal/2-start",
+     "refs/t3/orchestration-v2/checkpoints/ZGVlMjg0ZDNmMjdkNmQ4Y2FiMThmYjhjMDMyNWM5ZTI/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/ZGVlMjg0ZDNmMjdkNmQ4Y2FiMThmYjhjMDMyNWM5ZTI/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/ZGVlMjg0ZDNmMjdkNmQ4Y2FiMThmYjhjMDMyNWM5ZTI/ordinal/2-start",
+     "refs/t3/orchestration-v2/checkpoints/ZGY2YTUwMDI5NzBmZjZkOTZiZGMxNTczMWRkMzc2MDY/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/ZGY2YTUwMDI5NzBmZjZkOTZiZGMxNTczMWRkMzc2MDY/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/ZGY2YTUwMDI5NzBmZjZkOTZiZGMxNTczMWRkMzc2MDY/ordinal/2-start",
+     "refs/t3/orchestration-v2/checkpoints/ZTQ0NzU4YWRlMzg0ZmMwNGZhMDc1ZWFkZTY1NDQxNDU/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/ZTQ0NzU4YWRlMzg0ZmMwNGZhMDc1ZWFkZTY1NDQxNDU/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/ZTQ0NzU4YWRlMzg0ZmMwNGZhMDc1ZWFkZTY1NDQxNDU/ordinal/2-start",
+     "refs/t3/other/thing"
+    ],
+    "many": [
+     "refs/heads/kept",
+     "refs/heads/main",
+     "refs/t3/checkpoints/bWFueS1hY3RpdmU/turn/0",
+     "refs/t3/checkpoints/cmVmcy1pbi1hbm90aGVy/turn/0",
+     "refs/t3/orchestration-v2/checkpoints/MjAxMzA5YmM1NWZlZTA5MDRiNWQ3YzQwZjEzNTEwYmU/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/MjAxMzA5YmM1NWZlZTA5MDRiNWQ3YzQwZjEzNTEwYmU/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/MjAxMzA5YmM1NWZlZTA5MDRiNWQ3YzQwZjEzNTEwYmU/ordinal/2-start",
+     "refs/t3/orchestration-v2/checkpoints/YjM2ODU4MTlkMDZkNjAzOTM1ZjAwNTA0ZjUyZTY2ZGQ/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/YjM2ODU4MTlkMDZkNjAzOTM1ZjAwNTA0ZjUyZTY2ZGQ/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/YjM2ODU4MTlkMDZkNjAzOTM1ZjAwNTA0ZjUyZTY2ZGQ/ordinal/2-start"
+    ],
+    "checkpoints": [
+     "scope:active",
+     "scope:archived",
+     "scope:below-the-top",
+     "scope:effect-pending",
+     "scope:effect-running",
+     "scope:elsewhere-without-refs",
+     "scope:fork",
+     "scope:further-worktree",
+     "scope:many-active",
+     "scope:no-repository",
+     "scope:nowhere",
+     "scope:other-fork",
+     "scope:source",
+     "scope:source-of-source"
+    ],
+    "checkpoint_scopes": [
+     "scope:active",
+     "scope:archived",
+     "scope:below-the-top",
+     "scope:effect-pending",
+     "scope:effect-running",
+     "scope:elsewhere-without-refs",
+     "scope:fork",
+     "scope:further-worktree",
+     "scope:many-active",
+     "scope:no-repository",
+     "scope:nowhere",
+     "scope:other-fork",
+     "scope:source",
+     "scope:source-of-source"
+    ]
+   }
+  },
+  {
+   "name": "the fork is deleted and the effects are over",
+   "sql": [
+    "UPDATE orchestration_v2_projection_threads SET deleted_at = 'later' WHERE thread_id = 'fork'",
+    "UPDATE orchestration_v2_effect_outbox SET status = 'succeeded'"
+   ],
+   "left": {
+    "repo": [
+     "refs/heads/kept",
+     "refs/heads/main",
+     "refs/heads/there",
+     "refs/t3/checkpoints/YWN0aXZl/turn/0",
+     "refs/t3/checkpoints/YXJjaGl2ZWQ/turn/0",
+     "refs/t3/checkpoints/b3RoZXItZm9yaw/turn/0",
+     "refs/t3/checkpoints/bm8tcmVwb3NpdG9yeQ/turn/0",
+     "refs/t3/checkpoints/bm93aGVyZQ/turn/0",
+     "refs/t3/checkpoints/c3RyYW5nZQ/turn/01",
+     "refs/t3/checkpoints/c3RyYW5nZQ/turn/1-start",
+     "refs/t3/checkpoints/dW5rbm93bi1vd25lcg/turn/0",
+     "refs/t3/orchestration-v2/checkpoints/MDJjYjNmZWMxY2JkZWI2MWRhYjUzMTQwMTVmOWVkMTg/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/MDJjYjNmZWMxY2JkZWI2MWRhYjUzMTQwMTVmOWVkMTg/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/MDJjYjNmZWMxY2JkZWI2MWRhYjUzMTQwMTVmOWVkMTg/ordinal/2-start",
+     "refs/t3/orchestration-v2/checkpoints/MWI1ZWJmODgzMzRiNDhmNDE1M2VhYzlmZGUyYzVjOTE/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/MWI1ZWJmODgzMzRiNDhmNDE1M2VhYzlmZGUyYzVjOTE/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/MWI1ZWJmODgzMzRiNDhmNDE1M2VhYzlmZGUyYzVjOTE/ordinal/2-start",
+     "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/0-start",
+     "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/01",
+     "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/3-starts",
+     "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/4/5",
+     "refs/t3/orchestration-v2/checkpoints/NTFhOWQxM2ZkOTQ1MzFkNjBlNjliZDg3NmM1Y2ZiZTY/ordinal/x",
+     "refs/t3/orchestration-v2/checkpoints/NzFmZDIzODZkOTZjZGQyZTJjMWY3NTJiMWM2YmE2ZjQ/pre-rewind",
+     "refs/t3/orchestration-v2/checkpoints/YTc4ODIwNDgyNGFhZjQ5MWZkOGIwZGM3MmRiNzFhMjk/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/YWMwMGU2YjE1NDBkMzExM2EyYjM5NjUxNTkyOTYwNzY/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/ZGIxY2UzMGQ2NDJhYjVkNWQ3OTFhOWExMzJjOGY0Njc/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/ZGIxY2UzMGQ2NDJhYjVkNWQ3OTFhOWExMzJjOGY0Njc/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/ZGIxY2UzMGQ2NDJhYjVkNWQ3OTFhOWExMzJjOGY0Njc/ordinal/2-start",
+     "refs/t3/orchestration-v2/checkpoints/ZTQ0NzU4YWRlMzg0ZmMwNGZhMDc1ZWFkZTY1NDQxNDU/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/ZTQ0NzU4YWRlMzg0ZmMwNGZhMDc1ZWFkZTY1NDQxNDU/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/ZTQ0NzU4YWRlMzg0ZmMwNGZhMDc1ZWFkZTY1NDQxNDU/ordinal/2-start",
+     "refs/t3/other/thing"
+    ],
+    "many": [
+     "refs/heads/kept",
+     "refs/heads/main",
+     "refs/t3/checkpoints/bWFueS1hY3RpdmU/turn/0",
+     "refs/t3/checkpoints/cmVmcy1pbi1hbm90aGVy/turn/0",
+     "refs/t3/orchestration-v2/checkpoints/MjAxMzA5YmM1NWZlZTA5MDRiNWQ3YzQwZjEzNTEwYmU/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/MjAxMzA5YmM1NWZlZTA5MDRiNWQ3YzQwZjEzNTEwYmU/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/MjAxMzA5YmM1NWZlZTA5MDRiNWQ3YzQwZjEzNTEwYmU/ordinal/2-start",
+     "refs/t3/orchestration-v2/checkpoints/YjM2ODU4MTlkMDZkNjAzOTM1ZjAwNTA0ZjUyZTY2ZGQ/ordinal/0",
+     "refs/t3/orchestration-v2/checkpoints/YjM2ODU4MTlkMDZkNjAzOTM1ZjAwNTA0ZjUyZTY2ZGQ/ordinal/1",
+     "refs/t3/orchestration-v2/checkpoints/YjM2ODU4MTlkMDZkNjAzOTM1ZjAwNTA0ZjUyZTY2ZGQ/ordinal/2-start"
+    ],
+    "checkpoints": [
+     "scope:active",
+     "scope:archived",
+     "scope:below-the-top",
+     "scope:elsewhere-without-refs",
+     "scope:further-worktree",
+     "scope:many-active",
+     "scope:no-repository",
+     "scope:nowhere",
+     "scope:other-fork"
+    ],
+    "checkpoint_scopes": [
+     "scope:active",
+     "scope:archived",
+     "scope:below-the-top",
+     "scope:elsewhere-without-refs",
+     "scope:further-worktree",
+     "scope:many-active",
+     "scope:no-repository",
+     "scope:nowhere",
+     "scope:other-fork"
+    ]
+   }
+  }
+ ]
+}

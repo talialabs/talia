@@ -18,7 +18,8 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
   end becomes the run's end here. Then it tells the parent of a delegated task,
   if `DelegationHooks` exists.
 - `Refreshes` (`refresh.rs`): after a capture, also one with nothing to do, asks
-  `dyn VcsStatusRefresh` (`talia-vcs`) for the folder's git status. In the
+  `dyn VcsStatusRefresh` (`talia-vcs`) for the folder's git status, and
+  `dyn ProjectFolders` for the repository of a project that had none. In the
   background, ended by the feature's stop hook.
 - `Diffs` (`diff.rs`): `orchestration.getTurnDiff` and
   `orchestration.getFullThreadDiff` (`checkpointing/CheckpointDiffQuery.ts`): the patch
@@ -31,7 +32,8 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
   checkpoints go last. Only the last attempt tells the client.
   With files it first reserves the folder (`FolderLeases::undo` of the kernel,
   `talia-vcs`) until everything is recorded: no turn starts in it, above it or
-  below it, so nobody comes to it after `Isolation` looked.
+  below it, so nobody comes to it after `Isolation` looked. A rewind of the
+  conversation alone reserves only the folder itself.
 - `repositories.rs`: the other repositories a thread reaches (`dyn
   ThreadRepositories` of `talia-vcs`: tracked folders, submodules, the worktrees
   of a task folder). Each has a scope of its own with `repositoryPath`; a folder
@@ -39,25 +41,58 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
   clean one is only noted, one with uncommitted work is captured; at the end only
   those the turn changed get checkpoints. `repository_diffs.rs` gives their patches
   as `repositories` of a turn's diff.
-- `undo.rs`: in a task folder a rewind with files takes the repositories back
-  too, each to its checkpoint of that turn or to the baseline of the next turn
-  that changed it. One that a discarded turn changed without either stays as it is
-  and is named in `rollbackUnrestored`. A project folder that is only linked has
-  no checkpoint of its own; there the repositories alone go back.
+- `undo.rs`: a rewind with files takes only the thread's own folder back, with its
+  submodules. Every other repository that a discarded turn changed, or can have
+  changed because its snapshot failed, stays as it is and is named in
+  `rollbackUnrestored`: also a submodule without the snapshot, and one that the
+  thread does not reach any more. **Upstream puts them back in a task folder**
+  (`repositoryRewindCheckpoint`). talia does not yet: nobody keeps those folders free
+  meanwhile, and a rewind that fails halfway has to put back all of them. The app's
+  sentence for them ("had no snapshot from before these turns") is upstream's.
+  Whether a rewind is accepted is as upstream. A project folder that is only linked
+  has no checkpoint of its own; there the conversation alone goes back.
 - Repositories that somebody checked out in a task folder later
   (`checkedOutSince`) count like the others from the start of the next turn on.
-  One that came during a turn has no snapshot from before: it goes back to the end
-  of that turn, and an undo further back leaves it and names it. Upstream does so
-  only when the turn left uncommitted work in it; talia also when it was clean or
-  committed, when a steered turn starts again (upstream then takes the middle of
+  One that came during a turn is recorded without a baseline, so an undo names it.
+  Upstream does so only when the turn left uncommitted work in it; talia also when
+  it was clean or committed, when a steered turn starts again (upstream then takes the middle of
   the turn for its start), and when the repository was removed again later. What
   was there at the start is known in memory only: after a restart in the middle of
   that turn talia is as upstream.
-- `Checkpoints::restore_all` (`restore.rs`): all folders or none. Each is captured
-  under the ref `pre-rewind` before it changes; when one fails, all are put back,
-  the last first. When that fails too, the ref stays, and the log names it.
 - `Isolation` (`isolation.rs`): files go back only in a worktree where no other
   thread works. Side chats that only answered and tasks that ended do not count.
+
+What an undo cannot lose, stricter than upstream (`restore.rs`, `rollback.rs`,
+`talia-git/src/checkpoints/restore.rs`; `tests/it/restore.rs`):
+
+- Before each attempt the folder is saved as `pre-rewind`, and put back from
+  there when the attempt fails or is cancelled. If a `pre-rewind` is there
+  already, an earlier undo could not put it back or the server ended; it stays,
+  and this attempt saves to `pre-rewind-2` and so on. Upstream puts the old one
+  back and deletes it, with everything since. The log names a snapshot that
+  stayed, for finding it by hand. All go when an undo succeeds, as upstream: they
+  are found by the beginning of their names, which `talia_git::pre_rewind_ref` gives.
+- What the snapshot cannot hold is not lost with a failed undo either. Files of the
+  checkpoint that git ignores by now are saved too. Files that git ignores now, but
+  not once an ignore file is back as it was (`RestoredFiles::exposed`), stay until
+  nothing can fail any more, and then go, as upstream has it. When git cannot read
+  a file, there is no undo: `git clean` would delete it.
+- An undo is done once per request. `pre-rewind-done-<request>` is there from when
+  the files are back until that is recorded, so an effect that runs again after the
+  server stopped leaves what the person did in between.
+- The person is told which submodule failed, or that the files could not be saved,
+  with git's own words (`ExitError::said`, which no log has).
+- When putting back fails too, the undo is not tried again: another try would take
+  the half restored folder for the person's work. The person is told the ref that
+  has it. Not when nothing changed at all, as with a locked index.
+- A submodule that fails makes the undo fail, and all of it is put back. Upstream
+  says nothing and deletes the snapshot. `GitDriver::save_files` says which
+  submodules it saved, also those that only the checkpoint has (a turn deleted
+  `.gitmodules`); another one is not touched, and the undo fails. The user's
+  `submodule.recurse` is off for these commands.
+- The files go back in a task of its own, which keeps the folder reserved. The
+  engine drops an effect 5 s after its thread was deleted, and git can take
+  longer. A stopping server waits up to 10 s for it.
 
 What goes wrong with git is a checkpoint with the status `error` or `missing`,
 not a failed effect: the effect fails only when its run is missing or not over,
@@ -88,13 +123,19 @@ with the scripted `claude`.
 
 - A plain worktree's tracked folders are neither captured nor taken back, and
   its submodules go back with it without a word when one fails: as upstream.
+- An ignored folder in the place of a file of the checkpoint (or an ignored file in
+  the place of a folder) is replaced by an undo, and is lost when that undo fails.
+- A server that is killed in the middle of an undo does it again when it starts,
+  with what was done in between; the snapshots of both stay until it succeeds, and
+  then go.
+- The other repositories of a thread do not go back (`undo.rs`, above).
 - For rollback also:
   - **A removed worktree is not made again** (`restoreMissingWorktree`, shared with
     turn start). The rollback then fails before the agent goes back: no session
     opens in a folder that is gone.
 - Of what upstream refreshes after a capture (`RunFinalizationService`): the
-  file search's index, the pull request, the repository's identity after a first
-  remote was added, and the status of tracked repositories.
+  file search's index, the pull request, and the status of tracked
+  repositories.
 - Objects staged before a timeout are not reused by the next capture; `talia-git`
   has no such option. Costs time only.
 - The crate makes its own `GitDriver`, so the limit of concurrent git commands

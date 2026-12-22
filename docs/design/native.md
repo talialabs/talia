@@ -5,7 +5,7 @@ A desktop client for talia's server, in Rust on [Rune](https://github.com/anomal
 | Where | What |
 | --- | --- |
 | `crates/client` | pairing, the session file, the socket with acks and reconnecting, and the shell stream and one thread's stream folded into a `View`. Knows nothing of drawing. Runs on a thread of its own. `requests.rs` is approvals and questions, `output.rs` is what an open row shows, `send.rs` what leaves the message field, `catalog.rs` what it can run with |
-| `crates/app` | `app.rs` is the state and everything that changes it; `sidebar`, `thread` + `rows` + `printed`, `composer` + `choose`, `approval`, `ask` and `pairing` draw it; `field.rs` is the message field's state; `keys.rs` has the keys of the window; `look.rs` has colours and type; `scenes.rs` has made-up data |
+| `crates/app` | `app.rs` with `app/` is the state and everything that changes it; `sidebar`, `thread` + `rows` + `printed`, `composer` + `choose`, `approval`, `ask` and `pairing` draw it; `field.rs` is the message field's state; `keys.rs` has the keys of the window; `look.rs` has colours and type; `scenes.rs` has made-up data |
 | `crates/testing` | starts the real server with the fake claude under a temporary home |
 
 **How news arrives.** The client publishes immutable `Arc` views and wakes the window. `app::poll` takes them and says whether something drawn changed. Every row carries a version that moves only if its item did, `memo` skips the others, and only rows in sight are built. One timer (`TIME`) wakes the window when an age or a running second changes. Otherwise it draws nothing.
@@ -17,6 +17,8 @@ A desktop client for talia's server, in Rust on [Rune](https://github.com/anomal
 3. **View:** a function `(&App, &Main, dark) -> El` in its own file. Handlers only call the methods of step 2. Give everything pressable a `key`, `role` and `label`: the tests and screen readers find it by them.
 4. **Scene:** one entry in `scenes::ALL`; `Server::Scripted` collects the actions. Look at the picture, light and dark.
 5. **Tests:** `tests/it/window.rs` for what a press does; `tests/it/server.rs` only if the path to the real server is new.
+
+**A request that only one screen needs** is no `Action` of its own: `main.call(Call::read(method, payload), |main, answer| …)`, `Call::change` for what must not be done twice, `Call::command` for `orchestration.dispatchCommand`, and `main.follow(Follow::always(…), |main, news| …)` for a stream (`app/src/app/calls.rs`, `client/src/client/calls.rs`). Each part of the app has its state and what changes it in `app/src/app/<part>.rs` (`threads`, `changes`, `places`, `settings`, `conversation`), its payloads in `client/src/<part>.rs` and its tests in `tests/it/<part>.rs`.
 
 ## Working with little CPU
 
@@ -56,7 +58,7 @@ Also on Rune. Not usable as a dependency: its views are tied to its own HTTP cli
 `native/looks/looks` draws the redesigned web app and this one from the same server and invented threads, lists what differs and writes pages (see `native/looks/README.md`). `native/looks/numbers.json` holds, per scene, the share of differing pixels outside text and the number of texts more than 1 point off; a run that makes one worse fails. The web app is right wherever they differ. What still differs:
 
 - The sidebar has no folder or new-thread button and none of the pages at its bottom (settings, pull requests, usage). Its search looks in titles and project names, not in messages.
-- The details panel has no Limits or project actions, and cannot compact the context. Its Changes row counts from `subscribeVcsStatus` alone: on a branch where the web app asks `review.getDiffPreview` and says "vs main", this one can say "Uncommitted", because it does not ask for that.
+- The details panel has no Limits and cannot compact the context. A project action can be added and run, not edited or removed; actions that come from the server's settings or a `t3.json` are not listed, and the terminal of a run shows its output under the row and takes no typing.
 - A code block has a copy button but no wrap switch (it always wraps) and no sign of its language. A table's button copies Markdown and offers no other form, and under an answer there are only copy and the time, without fork, reply and read aloud. A link has no sign of where it leads.
 - No "Run failed" strip. Tool calls are not grouped.
 - The message field sends, steers, queues, takes pictures and chooses model, effort and access; the branch is switched in the details card, and under the field while the card is away. A picture has a name and no thumbnail; only pictures can be attached; the model list holds the thread's provider only; the lists stand inside the field's card.

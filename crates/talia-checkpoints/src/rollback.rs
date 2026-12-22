@@ -121,8 +121,52 @@ impl RollbackError {
                 source: RestoreFailure::Git(talia_git::Error::Exit(exit)),
                 ..
             }) if exit.detail == GIT_INDEX_LOCKED_DETAIL => GIT_INDEX_LOCKED_DETAIL.to_owned(),
+            Self::Restore(RestoreError {
+                source: RestoreFailure::NotPutBack { before, source },
+                ..
+            }) => format!(
+                "{} The files are only partly as they were before it. Git keeps them as they were under {before}, here and in each submodule. Get them from there before you roll back again: a rollback that works deletes it.",
+                in_submodule(source).unwrap_or("The rollback failed.".to_owned())
+            ),
+            Self::Restore(RestoreError {
+                source: RestoreFailure::NotSaved(error),
+                ..
+            }) => format!(
+                "The files were not rolled back, because git cannot save them as they are now{}. Nothing in the folder has changed.",
+                reason(error)
+            ),
+            Self::Restore(RestoreError { source, .. }) => match in_submodule(source) {
+                Some(why) => format!("{why} The files are as they were before it."),
+                None => ROLLBACK_FAILED.to_owned(),
+            },
             _ => ROLLBACK_FAILED.to_owned(),
         }
+    }
+}
+
+fn in_submodule(failure: &RestoreFailure) -> Option<String> {
+    let RestoreFailure::Submodule { name, source } = failure else {
+        return None;
+    };
+    let reason = reason(source);
+    Some(format!(
+        "The rollback failed in the submodule {name}{reason}."
+    ))
+}
+
+/// What git said, for the end of a sentence.
+fn reason(error: &talia_git::Error) -> String {
+    let talia_git::Error::Exit(exit) = error else {
+        return String::new();
+    };
+    let said = match exit.said.trim() {
+        "" => &exit.detail,
+        said => said,
+    };
+    let said: Vec<_> = said.split_whitespace().collect();
+    match said.join(" ").trim_end_matches('.') {
+        "" => String::new(),
+        said => format!(": {said}"),
     }
 }
 
@@ -292,35 +336,34 @@ impl RollbackEffect {
         Ok(rolled_back.await.map_err(Box::new)?.provider_thread)
     }
 
-    /// The thread's worktree, kept free of turns that start.
-    async fn reserve(&self, thread_id: &ThreadId) -> Result<Option<FolderLease>, ReadError> {
+    /// The thread's worktree, kept from everybody else.
+    async fn reserve(
+        &self,
+        thread_id: &ThreadId,
+        restores: bool,
+    ) -> Result<Option<FolderLease>, ReadError> {
         let thread = self.services.reads.get().find_thread(thread_id).await?;
         let worktree = thread.and_then(|thread| thread.worktree_path);
         Ok(match (self.rollback.leases.get(), worktree) {
-            (Some(leases), Some(worktree)) => Some(leases.undo(worktree.as_str()).await),
+            (Some(leases), Some(worktree)) => Some(leases.undo(worktree.as_str(), restores).await),
             _ => None,
         })
     }
 
     async fn run(
         &self,
-        thread_id: &ThreadId,
-        request_id: &CommandId,
+        effect: &PendingEffect,
         target: &Target<'_>,
         restores: bool,
         cancelled: &CancellationToken,
     ) -> Result<(), RollbackError> {
+        let (thread_id, request_id) = (&effect.thread_id, &effect.command_id);
         let reads = self.services.reads.get();
         // From before the checks, so that nobody comes to the folder between them
-        // and the last file. A rewind of only the conversation touches no files
-        // and holds nobody up.
-        let _reserved = if restores {
-            let reserving = self.reserve(thread_id);
-            let reserved = cancelled.run_until_cancelled(reserving).await;
-            reserved.ok_or(RollbackError::Cancelled)??
-        } else {
-            None
-        };
+        // and the last file.
+        let reserving = self.reserve(thread_id, restores);
+        let reserved = cancelled.run_until_cancelled(reserving).await;
+        let reserved = Arc::new(reserved.ok_or(RollbackError::Cancelled)??);
         let rewind = Rewind::read(reads.as_ref(), thread_id, target).await?;
         if rewind.thread.deleted_at.is_some() {
             return Ok(());
@@ -364,12 +407,22 @@ impl RollbackEffect {
         let conversation = self.rewind_conversation(checked);
         let conversation = cancelled.run_until_cancelled(conversation).await;
         let after = conversation.ok_or(RollbackError::Cancelled)??;
+        let mut unrestored = None;
         if let Some(folders) = &folders {
             // Cancelled, it still puts back what it changed.
             let checkpoints = checkpoints.with_cancel(cancelled.clone());
-            folders.restore(&checkpoints).await?;
+            let (folders, request_id) = (folders.clone(), request_id.clone());
+            // The engine drops an effect that is slow to end after its thread was
+            // deleted. The folder must not stay half put back then, nor be free.
+            let reserved = Arc::clone(&reserved);
+            let restoring = self.checkpoints.restores.spawn(async move {
+                let restored = folders.restore(&checkpoints, &request_id).await;
+                drop(reserved);
+                restored
+            });
+            let restored = restoring.await;
+            unrestored = restored.map_err(|error| RollbackError::Other(cause(error)))??;
         }
-        let unrestored = folders.and_then(|folders| folders.unrestored(request_id));
         let conversation = (before, after);
         let commit = self.commit(
             thread_id,
@@ -379,7 +432,11 @@ impl RollbackEffect {
             unrestored,
             cancelled,
         );
-        let Some(gone) = commit.await? else {
+        let recorded = commit.await?;
+        if let Some(folders) = &folders {
+            folders.recorded(checkpoints, request_id).await;
+        }
+        let Some(gone) = recorded else {
             return Ok(());
         };
         // After the commit: a capture can hold the folder's lock for long. Before
@@ -594,19 +651,21 @@ impl EffectHandler for RollbackEffect {
             scope: scope_id,
         };
         let restores = *restore_files != Some(false);
-        let done = self.run(
-            &effect.thread_id,
-            &effect.command_id,
-            &target,
-            restores,
-            &cancelled,
-        );
+        let done = self.run(effect, &target, restores, &cancelled);
         let Err(error) = done.await else {
             return Ok(());
         };
-        if !will_retry && !cancelled.is_cancelled() {
+        // Another try would take the folder as it is now for the person's work.
+        let is_half_done = matches!(
+            &error,
+            RollbackError::Restore(RestoreError {
+                source: RestoreFailure::NotPutBack { .. },
+                ..
+            })
+        );
+        if is_half_done || (!will_retry && !cancelled.is_cancelled()) {
             self.give_up(effect, &error).await;
         }
-        Err(failed(true, Arc::new(error)))
+        Err(failed(!is_half_done, Arc::new(error)))
     }
 }

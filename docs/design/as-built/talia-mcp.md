@@ -97,12 +97,16 @@ Refused because it is not built, in these words:
 
 | Asked | Answer (`invalid_request`) |
 | --- | --- |
-| `t3_thread_launch` with `reviewPullRequest` (and `notifyOnCompletion` on a server without delegation, `scratch` without projects) | `<argument> is not built on this server yet. No thread was created. Call again without <argument>.` and then what to do instead: `t3_thread_wait`/`_read`; your own project with a worktree; the pull request's URL in the message |
+| `t3_thread_launch` with `notifyOnCompletion` on a server without delegation, or `scratch` without projects | `<argument> is not built on this server yet. No thread was created. Call again without <argument>.` and then what to do instead: `t3_thread_wait`/`_read`; your own project with a worktree |
 | `t3_thread_wait` with `untilDelegatedWorkSettled`, on a server without delegation | `untilDelegatedWorkSettled is not built on this server yet. Call again without untilDelegatedWorkSettled.` |
 
 A result under a schema: `t3_thread_send` and `t3_thread_launch` refuse a schema that cannot be used and send it with the message, `tools/threads/submit.rs` picks the run a result goes to and checks it (`talia-run-output`), and `talia-cmd-message` stores it (`run.output.submit`). `it::threads` compares 23 calls with upstream's answers (`wire/output-*.json`). Upstream's retry of a submission from its command receipt is left out: every call is a command of its own.
 
-`orchestrator_capabilities` does not scan the caller's folder for models only its own config adds: no snapshot here has any.
+`orchestrator_capabilities` scans the folder of the calling thread for the models that its own config adds (`talia-cmd-delegation`, `tools/folder.rs`).
+
+`t3_thread_launch` with `reviewPullRequest` only puts a link to the pull request on the new thread (`reviewTarget`, through `AgentLaunch::review_pull_request`); upstream checks nothing out for it, so the workspace and its setup script are those of any launch (`wire/launch-review*.json`).
+
+`t3_thread_configure` to another provider is `provider.switch`; what refuses it (wider modes, a running turn, a waiting rewind, an instance that is off) is compared with upstream (`wire/configure-*.json`). Upstream does not ask whether the instance is signed in.
 
 `t3_thread_launch` asks `talia-launch` through `ServerLaunches::launch_for_agent`, and `talia-cmd-delegation` through `DelegatedTasks::launch_selection` whether a model and options the caller names may be used.
 
@@ -134,12 +138,14 @@ The path through a running server with the scripted agent is `first_turn/thread_
 - The conversation is read as the web app reads it, so GitHub is asked for more than upstream's lighter read asks; the answer is the same.
 - A read does not first refresh a pull request after a push of the checkout, as `pullRequestRead` of `GitManager` does.
 - A project on no forge is listed these tools, where upstream hides them (see forge detection below).
-- A merge with `stack` is refused: talia cannot merge a stack. `read_pull_request_guide` and `write_pull_request_guides` are not built (there is no guide service).
+- A merge with `stack` is refused: talia cannot merge a stack.
 - `pull_request_create` does not join the new pull request to a native stack (`linkStack`), so a result never has `stack`; a request opened on another branch than the default says so in `note`.
 - A merge takes agents' credits out of the commit message when `removeAgentCreditsOnMerge` is on, from the tool and the web app alike.
 - `ci_rerun` reopens the checks of the thread's watches, so a rerun is reported again.
 - `watch_pull_request` and `unwatch_pull_request` are `set_watching` in `tools/pull_requests.rs` (`PullRequestWatchService`); `it::watch` holds upstream's cases of it, the watching itself is `talia-pull-requests`.
 - Below full access (by the thread's modes or an administrator's `maxRuntimeMode`), upstream asks the person before the repository's push hooks run. talia asks nothing yet. For a client that declares MCP elicitation (Claude does) `pull_request_create` refuses before the push when a push would run such a hook; for one that does not, the hooks stay off and the result says so, as upstream does. To build: the question (`McpClientInput.ts`), which no adapter may answer by itself, not even in full access, and which carries `pushHooks` instead of an app name (upstream `CodexAdapter.ts`, `mcpSessions.findApprovalRequest`).
+
+`tools/guides.rs` is `write_pull_request_guides` and `read_pull_request_guide`: both need the `pull-requests` capability, which the guide service does not ask for itself, and writing also a calling turn that runs and no link. The guides are `talia-pull-requests`' (`writeReviewGuide`, `reviewGuide`, and `guideProject` for the checkout a pull request is read from). `it::guides` compares with `TaliaMcpGuides.test.ts`, upstream's handlers over a guide service that is scripted on both sides.
 
 `tools/issues.rs` is `toolkits/issues`: the eight issue tools over `talia_kernel::IssueActions` (`talia-issues`) and the thread's `thread.issue.link` and `.unlink`. `it::issues` holds upstream's handler cases.
 
@@ -166,7 +172,7 @@ What the machine's and the project's settings name goes to every session when it
 
 ## Signing in to the user's servers
 
-`McpSignInFeature` (`signin.rs`) is `mcpGateway.signIn.start`, `.complete`, `mcpGateway.signOut`, `provider.mcpSignIn.start` and `.complete` (a thread's card) for the servers this one signs in, upstream's `McpSignInNotices` (`notices.rs`, command `mcp_sign_in.notice.record`) and the `McpSignIns` the gateway was waiting for. It is apart from `McpFeature` so that a test can bring its own.
+`McpSignInFeature` (`signin.rs`) is `mcpGateway.signIn.start`, `.complete`, `mcpGateway.signOut`, `provider.mcpSignIn.start` and `.complete` (a thread's card, `signin/card.rs`), upstream's `McpSignInNotices` (`notices.rs`, command `mcp_sign_in.notice.record`) and the `McpSignIns` the gateway was waiting for. It is apart from `McpFeature` so that a test can bring its own.
 
 **The files that store or send a token**, for review: `oauth/mod.rs` (the flow, refreshing, signing out), `oauth/grant.rs` (what is stored and whom a token may go to), `oauth/wire.rs` (every request to an authorization server), and `relay.rs`.
 
@@ -174,15 +180,21 @@ What the machine's and the project's settings name goes to every session when it
 - A refresh, a finished sign-in and their saving run in tasks of their own, which stopping waits for: a caller that goes away loses no rotated token. One lock per grant; a sign-out or a newer start during a slow one wins. A rotated grant that cannot be saved stays in memory and is used.
 - Refreshed 5 min ahead, also while nothing asks (at least 60 s apart), from the first time the grant is used or Settings → Tools reads it: nothing starts that at the server's own start. Only `invalid_grant` forgets a grant.
 - As upstream, every address a server's metadata names (`authorization_servers`, `token_endpoint`, `registration_endpoint`) is asked if it is HTTPS or this machine (`outbound::destination`), so a hostile MCP server can make this server send requests to hosts of its choosing, private ones among them.
-- After a sign-in the server's startup failures are cleared, it leaves `dismissedMcpSignIns` (through `talia_settings::SettingsWriter`) and idle sessions that are offered it are released, so their next turn has it.
+- After a sign-in the server's startup failures are cleared, it leaves `dismissedMcpSignIns` (through `talia_settings::SettingsWriter`) and live sessions that are offered it get it: one that is routed to it reconnects it, another idle one is released, so its next turn has it.
 
 Compared with upstream: `tests/upstream/TaliaMcpOAuth.test.ts` runs upstream's `McpClientOAuth` against a scripted server through the 23 scenarios of `oauth-scenarios.py` and records every request it sends and every answer (`wire/oauth.json`). The words of `McpGateway`'s refusals and of the notices were read, not recorded. In a browser: the walk steps "an MCP server signed in to" and "an MCP server signed in to for a thread".
 
 Not as upstream:
 
-- An idle session is released and opened again, where upstream has a running session reconnect the server.
-- No agent's own sign-in is built (`ProviderAdapterMcpSignIn`): for a server this one does not sign in, or one it cannot, the card answers "This agent can't sign MCP servers in from T3 Code." where upstream has Claude or Codex do it.
 - The icon a signed-in server advertises in `initialize` is not asked for.
+
+## Sign-ins the agent runs
+
+The card asks this server first, for what the gateway serves, and else the live agent (`talia_provider::McpSignIn` on `SessionRuntime::mcp_sign_in`). Who it is is fixed at the start. A server that sends its sign-in somewhere untrusted is not handed to the agent either. After this server's own sign-in, a running session that is routed to the server reconnects it, and has two minutes to.
+
+**The files that see a pasted address**, which holds a code: `talia-mcp/src/signin/card.rs`, `talia-claude/src/session/sign_in.rs` (`mcp_authenticate`, `mcp_oauth_callback_url`), `talia-codex/src/session/sign_in.rs` (`mcpServer/oauth/login`; it asks the loopback address itself, as upstream does, and only `127.0.0.1`, `[::1]` or `localhost`, over HTTP, without following a redirect) and `talia-provider/src/sign_in.rs` (which pasted address answers which sign-in; compared with upstream in `tests/upstream/oauth-callback.json`). Nothing logs the address or repeats what the agent says about it.
+
+Proof: `parity/scenarios/54-mcp-agent-sign-in.mjs` (Claude, the same answers as upstream), `talia-codex` and `talia-claude` `tests/it/sign_in.rs`, and the walk step "an MCP server signed in to by the agent". Codex's sign-in was not played against upstream or a real Codex. OpenCode and ACP agents have none, as upstream.
 
 ## MCP apps
 
@@ -218,10 +230,10 @@ talia-server's `first_turn/agent_tools.rs`.
 
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
-- The rest of preview; the rest of devices (interaction, recording); review guides.
-- The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills; signing in through an agent's own OAuth.
+- The rest of preview; the rest of devices (interaction, recording).
+- The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills.
 - MCP apps of Codex sessions.
-- The Stop hook that lets a turn end while a delegated task will still wake the thread.
+- For Codex: ending a turn while a delegated task will still wake the thread (`talia-claude` does it).
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.
 - `schedule_task` decodes the fields of each schedule kind itself (`decoded_schedule`), since the advertised schema lists them all as optional; it names one problem at a time. A webhook schedule is passed on as it is.
 - 418 of the 2,639 argument sets are refused in other words than upstream's (`KNOWN` in `arguments.rs`): the unions with a tag. They are refused all the same.

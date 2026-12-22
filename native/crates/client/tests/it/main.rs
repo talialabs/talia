@@ -3,10 +3,12 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock};
 
+use talia_native_client::Script;
 use talia_native_client::connection::State;
 use talia_native_client::send::Outgoing;
+use talia_native_client::shell::ProjectAction;
 use talia_native_client::thread::{Item, Kind, Older, RunStatus, ThreadView};
-use talia_native_client::{Action, Client, Event, Store, View};
+use talia_native_client::{Action, Call, Client, Event, Follow, NOT_REACHED, News, Store, View};
 use talia_native_testing::{Home, PATIENCE, Server};
 
 const THREAD: &str = "thread-first";
@@ -259,4 +261,174 @@ async fn a_session_the_server_does_not_know_asks_to_pair_again() {
         )
     })
     .await;
+}
+
+fn git(folder: &std::path::Path, args: &[&str]) {
+    let done = std::process::Command::new("git")
+        .args([
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+        ])
+        .args(args)
+        .current_dir(folder)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .expect("git");
+    assert!(done.status.success(), "{args:?}: {done:?}");
+}
+
+#[tokio::test]
+async fn the_card_counts_against_the_base_and_runs_an_action() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let project = home.path().join("project");
+    git(&project, &["init", "-q", "-b", "main"]);
+    std::fs::write(project.join("a"), "one\n").expect("a file");
+    git(&project, &["add", "a"]);
+    git(&project, &["commit", "-qm", "first"]);
+    git(&project, &["switch", "-qc", "feature"]);
+    std::fs::write(project.join("a"), "two\nthree\n").expect("a file");
+    git(&project, &["commit", "-qam", "second"]);
+
+    let server = Server::start(&home, 0).await;
+    let session = server.pair().await;
+    server.create_project(&home, &session).await;
+    server.create_thread(&session, THREAD, "First thread").await;
+    let mut client = Client::start(session, || {}).expect("a thread");
+    client.act(Action::Open(Some(THREAD.to_owned())));
+
+    let view = until(&mut client, "the lines against main", |view| {
+        { view.changes.as_ref() }.is_some_and(|changes| changes.insertions > 0)
+    })
+    .await;
+    let changes = view.changes.expect("changes");
+    assert_eq!(changes.base.as_deref(), Some("main"));
+    assert_eq!((changes.insertions, changes.deletions), (2, 1));
+
+    // An action is saved with the project, then run in the thread's folder.
+    let row = view.shell.thread(THREAD).expect("the thread");
+    let action = ProjectAction::new("Say", "echo from-the-action-$((40+2))", &row.actions);
+    client.act(Action::SaveScripts {
+        project: row.project_id.clone(),
+        scripts: vec![action.raw.clone()],
+    });
+    let view = until(&mut client, "the action is listed", |view| {
+        let row = view.shell.thread(THREAD);
+        row.is_some_and(|row| row.actions.len() == 1)
+    })
+    .await;
+    let row = view.shell.thread(THREAD).expect("the thread");
+    client.act(Action::Run(Script {
+        thread: THREAD.to_owned(),
+        name: row.actions[0].name.clone(),
+        command: row.actions[0].command.clone(),
+        cwd: row.cwd.clone(),
+        root: row.root.clone(),
+        worktree: row.worktree,
+    }));
+    until(&mut client, "what the action printed", |view| {
+        let run = view.run.as_ref();
+        run.is_some_and(|run| run.detail.output.text.contains("from-the-action-42"))
+    })
+    .await;
+    client.act(Action::CloseRun);
+    until(&mut client, "it is put away", |view| view.run.is_none()).await;
+}
+
+/// The next event that is not about something else.
+async fn event(client: &mut Client) -> Event {
+    let waited = tokio::time::timeout(PATIENCE, async {
+        loop {
+            if let Some(event) = client.event() {
+                return event;
+            }
+            tokio::task::yield_now().await;
+        }
+    });
+    waited.await.expect("an event")
+}
+
+#[tokio::test]
+async fn any_request_is_answered_and_a_stream_starts_again_after_a_restart() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let port = server.port();
+    let session = server.pair().await;
+    server.create_project(&home, &session).await;
+    server.create_thread(&session, THREAD, "First thread").await;
+    let mut client = Client::start(session, || {}).expect("a thread");
+
+    // Before there is a connection nothing is done.
+    let connected = |view: &View| matches!(view.connection, State::Connected { .. });
+    until(&mut client, "the connection", connected).await;
+
+    let rename = serde_json::json!({
+        "type": "thread.metadata.update", "threadId": THREAD, "title": "Another name",
+    });
+    client.act(Action::Call {
+        number: 1,
+        call: Call::command(rename),
+    });
+    let Event::Answered {
+        number: 1,
+        answer: Ok(_),
+    } = event(&mut client).await
+    else {
+        panic!("the command was refused");
+    };
+    until(&mut client, "the new name", |view| {
+        { view.shell.thread(THREAD) }.is_some_and(|row| &*row.title == "Another name")
+    })
+    .await;
+
+    client.act(Action::Call {
+        number: 2,
+        call: Call::read("no.suchMethod", serde_json::json!({})),
+    });
+    let refused = event(&mut client).await;
+    let Event::Answered {
+        number: 2,
+        answer: Err(refusal),
+    } = refused
+    else {
+        panic!("{refused:?}");
+    };
+    assert_ne!(refusal.tag, NOT_REACHED);
+
+    client.act(Action::Follow {
+        number: 3,
+        follow: Follow::always("subscribeServerLifecycle", serde_json::json!({})),
+    });
+    let first = event(&mut client).await;
+    assert!(
+        matches!(&first, Event::Streamed { number: 3, news: News::Values(values) } if !values.is_empty()),
+        "{first:?}"
+    );
+
+    server.kill().await;
+    let _server = Server::start(&home, port).await;
+    client.act(Action::RetryNow);
+    // What the server said while it stopped may come before.
+    let mut heard = Vec::new();
+    while !heard.contains(&Event::Streamed {
+        number: 3,
+        news: News::Again,
+    }) {
+        heard.push(event(&mut client).await);
+    }
+    let after = event(&mut client).await;
+    assert!(
+        matches!(
+            after,
+            Event::Streamed {
+                number: 3,
+                news: News::Values(_)
+            }
+        ),
+        "{after:?}"
+    );
 }

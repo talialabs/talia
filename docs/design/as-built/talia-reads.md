@@ -40,14 +40,15 @@ their SQL.
 
 - These filters answer `NotBuilt`:
   `provider_threads_with_pending_background_tasks_only`,
-  `provider_turn_attempt_id`, `recent_message_limit`,
+  `provider_turn_attempt_id`,
   `monitor_notifications_only`, `delegated_task_messages_only`,
-  `delegated_deliveries_only`, `mailbox_delivery`,
+  `mailbox_delivery`,
   `include_restart_continuations`,
   `first_user_message_item_for_message_id`, `scheduled_run_message_id`,
-  `latest_run_limit`, `running_provider_turns_only`,
-  `latest_provider_turn_usage_only`, `subagent_child_thread_ids`. Delegation,
-  scheduled tasks, handoff and the mailbox will want them.
+  `latest_run_limit`, `running_provider_turns_only`. Delegation, scheduled
+  tasks, handoff and the mailbox will want them. A test with a fake `Reads`
+  does not notice: idle compaction asked for such a filter and never
+  ran, and a handoff left out what a silent subagent had said last.
 - `threads_to_recover` is upstream's `"runtime"` kind and
   `threads_with_unread_steers` its `"unread-steers"`. `queued-runs` and
   `restart-continuations` have no method yet. `threads_with_unsent_results` is

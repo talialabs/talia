@@ -2,14 +2,14 @@
 //! the same events. The folder and the refs are real here, so what happens to
 //! them is checked too.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 use talia_app::{Need, Want};
 use talia_checkpoints::{Refreshes, RollbackEffect, RollbackServices, Services, SharedCheckpoints};
 use talia_contracts::stored;
 use talia_kernel::testing::FakeSink;
-use talia_kernel::{EffectError, EffectHandler, EffectRequest, Env, PendingEffect};
+use talia_kernel::{EffectError, EffectHandler, EffectRequest, EffectTable, Env, PendingEffect};
 use talia_model::*;
 use talia_prims::ManualClock;
 use tokio_util::sync::CancellationToken;
@@ -31,6 +31,8 @@ pub struct Accepted {
     pub env: Env,
     pub checkpoints: Arc<SharedCheckpoints>,
     pub cancel: CancellationToken,
+    /// Those of a whole server, once there is one.
+    pub effects: Mutex<Option<Need<EffectTable>>>,
 }
 
 impl Accepted {
@@ -104,6 +106,7 @@ impl Accepted {
             },
             checkpoints: Arc::new(SharedCheckpoints::from(checkpoints)),
             cancel: CancellationToken::new(),
+            effects: Mutex::default(),
             place,
             answer,
             threads,
@@ -119,7 +122,7 @@ impl Accepted {
             sink: Need::ready(Arc::new(self.sink.clone()) as _),
             dispatcher: Need::ready(self.commands.clone() as _),
             delegation: Want::absent(),
-            refreshes: Refreshes::new(Want::absent()),
+            refreshes: Refreshes::new(Want::absent(), Want::absent()),
         };
         RollbackEffect::new(services, self.rollback.clone(), self.checkpoints.clone())
             .execute(&self.effect, will_retry, self.cancel.clone())

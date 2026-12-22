@@ -73,15 +73,25 @@ impl Shared {
     /// The live CLI that ran the thread's tools. A request of an app never
     /// starts one.
     fn app_query(&self, thread: &ProviderThread) -> Result<Query, AdapterError> {
+        let (query, serves_apps) = self.live_query(thread)?;
+        if !serves_apps {
+            return Err(protocol("This Claude process does not support MCP Apps."));
+        }
+        Ok(query)
+    }
+
+    /// The thread's live CLI (`liveQueryForThread`), and whether it serves
+    /// apps. Nothing asked of it starts one.
+    pub(super) fn live_query(
+        &self,
+        thread: &ProviderThread,
+    ) -> Result<(Query, bool), AdapterError> {
         let state = self.lock();
         let native = native_id(thread).map(|native| state.events.native_thread_id(native));
         let live = state.live.as_ref();
         let live = live.filter(|live| !live.stopping && Some(live.native.as_str()) == native);
         let live = live.ok_or_else(|| AdapterError::SessionStopped { driver: driver() })?;
-        if !live.serves_apps {
-            return Err(protocol("This Claude process does not support MCP Apps."));
-        }
-        Ok(live.query.clone())
+        Ok((live.query.clone(), live.serves_apps))
     }
 
     /// The CLI and the status of its servers, when `server`'s tools have names

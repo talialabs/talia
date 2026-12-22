@@ -35,10 +35,71 @@ impl GitDriver {
     /// Snapshots `cwd` as `capture.checkpoint_ref`. Returns the range from the
     /// previous checkpoint, or `None` when there is none to compare with.
     pub fn capture_checkpoint<'a>(&'a self, capture: &'a Capture) -> CaptureFuture<'a> {
-        Box::pin(self.capture_once(capture))
+        Box::pin(async move {
+            let own = self.capture_alone(capture, None).await?;
+            self.capture_submodules(capture, own.top_level.as_deref())
+                .await?;
+            Ok(own.range)
+        })
     }
 
-    async fn capture_once(&self, capture: &Capture) -> Result<Option<CheckpointRange>> {
+    /// Snapshots `cwd` as `checkpoint_ref` before a restore of `target`, with the
+    /// files that only `target` has and git ignores by now. Fails when git cannot
+    /// read a file: the restore would delete it. Returns `cwd` and the submodules
+    /// that were saved with it: also those that only `target` has, as after a turn
+    /// that deleted `.gitmodules`. `exclude_paths` as in [`Restore`].
+    pub fn save_files<'a>(
+        &'a self,
+        cwd: &'a Path,
+        checkpoint_ref: &'a str,
+        target: &'a str,
+        exclude_paths: &'a [String],
+    ) -> Saved<'a> {
+        Box::pin(async move {
+            let capture = Capture {
+                cwd: cwd.to_owned(),
+                checkpoint_ref: checkpoint_ref.to_owned(),
+                exclude_paths: exclude_paths.to_vec(),
+                ..Capture::default()
+            };
+            let commit = self.resolve_checkpoint_commit(cwd, target).await?;
+            let before = BeforeRestore { target: commit };
+            let own = self.capture_alone(&capture, Some(&before)).await?;
+            let mut submodules = { self.present_submodules(cwd, own.top_level.as_deref()) }.await?;
+            if let Some(commit) = &before.target {
+                let restored = self.checked_out_gitlinks(cwd, commit).await;
+                submodules.extend(restored.or_else(ignore_unless_cancelled)?);
+            }
+            submodules.sort();
+            submodules.dedup();
+            let mut saved = vec![SavedFolder {
+                cwd: cwd.to_owned(),
+                ignored: own.ignored,
+            }];
+            for submodule in submodules {
+                let saving = self.save_files(&submodule, checkpoint_ref, target, &[]);
+                match saving.await {
+                    Ok(inner) => saved.extend(inner),
+                    Err(error) => {
+                        tracing::warn!(
+                            cwd = %submodule.display(),
+                            error = &error as &dyn std::error::Error,
+                            "the files of a submodule could not be saved"
+                        );
+                        self.not_captured(&submodule, checkpoint_ref, error).await?;
+                    }
+                }
+            }
+            Ok(saved)
+        })
+    }
+
+    /// Without the submodules.
+    async fn capture_alone(
+        &self,
+        capture: &Capture,
+        before: Option<&BeforeRestore>,
+    ) -> Result<Alone> {
         let cwd = capture.cwd.as_path();
         // git add rejects a pathspec naming an ignored folder.
         let exclusions = if capture.exclude_paths.is_empty() {
@@ -114,6 +175,7 @@ impl GitDriver {
             index,
             sparse,
             workspace_ignored,
+            whole: before.is_some(),
         };
 
         if repo.head_exists {
@@ -122,6 +184,9 @@ impl GitDriver {
         let ignore_case = config_enabled(&config.stdout, "core.ignorecase");
         self.seed_staged_additions(&staging, &capture.exclude_paths, ignore_case)
             .await?;
+        if let Some(target) = before.and_then(|before| before.target.as_deref()) {
+            self.seed_target(&staging, target).await?;
+        }
         if workspace_ignored {
             let tracked = self
                 .vcs
@@ -146,6 +211,10 @@ impl GitDriver {
         let all_moves: Vec<&HeadMove> = moves.iter().collect();
         let mark = mark_of(&all_moves, repo.head.as_deref());
         self.stage_with_recovery(&staging, &exclusions).await?;
+        let ignored = match before {
+            Some(_) => self.ignored(&staging).await?,
+            None => HashSet::new(),
+        };
 
         let tree = self
             .vcs
@@ -247,9 +316,124 @@ impl GitDriver {
                 end_head: parent_head.clone(),
             }
         });
-        self.capture_submodules(capture, repo.top_level.as_deref())
+        Ok(Alone {
+            range,
+            top_level: repo.top_level,
+            ignored,
+        })
+    }
+
+    /// Adds the files of `target` that are there and that the index lacks. Git
+    /// can ignore them by now, and `add` stages only tracked ones of those.
+    async fn seed_target(&self, staging: &Staging<'_>, target: &str) -> Result<()> {
+        let missing = self
+            .vcs
+            .run(
+                Invoke::new(
+                    CAPTURE,
+                    staging.cwd,
+                    args([
+                        &INDEX_CONFIG,
+                        &[
+                            "diff-index",
+                            "--cached",
+                            "--raw",
+                            "--no-abbrev",
+                            "--no-renames",
+                            "--diff-filter=D",
+                            "--relative",
+                            "-z",
+                            target,
+                            "--",
+                            ".",
+                        ],
+                    ]),
+                )
+                .env(&staging.env)
+                .max_output(usize::MAX),
+            )
             .await?;
-        Ok(range)
+        // `:oldmode 000000 oldoid 0000 D` and the path, by turns.
+        let records = split_nul(&missing.stdout, false);
+        let mut names = Vec::new();
+        for record in records.chunks_exact(2) {
+            let mut fields = record[0].trim_start_matches(':').split(' ');
+            let (mode, oid) = (fields.next(), fields.nth(1));
+            let (Some(mode), Some(oid)) = (mode, oid) else {
+                continue;
+            };
+            // In place of a folder it would drop what the index has below it.
+            let there = tokio::fs::symlink_metadata(staging.cwd.join(&record[1])).await;
+            if mode != "160000" && there.is_ok_and(|there| !there.is_dir()) {
+                names.push(format!("{mode} {oid}\t{}", record[1]));
+            }
+        }
+        if names.is_empty() {
+            return Ok(());
+        }
+        let prefix = self.prefix(CAPTURE, staging.cwd).await?;
+        let input: String = { names.iter() }
+            .map(|name| name.replacen('\t', &format!("\t{prefix}"), 1) + "\0")
+            .collect();
+        self.index_info(CAPTURE, staging.cwd, &staging.env, input.as_bytes())
+            .await
+    }
+
+    pub(super) async fn prefix(&self, operation: &'static str, cwd: &Path) -> Result<String> {
+        let prefix = args([&["rev-parse", "--show-prefix"]]);
+        let prefix = self.git(operation, cwd, prefix).await?;
+        Ok(strip_newline(&prefix.stdout).to_owned())
+    }
+
+    /// Adds `mode oid\tpath` records to the scratch index of `env`.
+    pub(super) async fn index_info(
+        &self,
+        operation: &'static str,
+        cwd: &Path,
+        env: &Env,
+        records: &[u8],
+    ) -> Result<()> {
+        let full: &[&str] = &["-c", "index.sparse=false"];
+        let update = args([&INDEX_CONFIG, full, &["update-index", "-z", "--index-info"]]);
+        let update = Invoke::new(operation, cwd, update);
+        self.vcs.run(update.env(env).stdin(records)).await?;
+        Ok(())
+    }
+
+    /// What git ignores in the folder and the index lacks.
+    async fn ignored(&self, staging: &Staging<'_>) -> Result<HashSet<Vec<u8>>> {
+        let listing = [
+            "ls-files",
+            "--others",
+            "--ignored",
+            "--exclude-standard",
+            "--directory",
+            "-z",
+            "--",
+            ".",
+        ];
+        let listing = args([&INDEX_CONFIG, &listing]);
+        let names = { self.names(CAPTURE, staging.cwd, listing, &staging.env) }.await?;
+        Ok(names.into_iter().collect())
+    }
+
+    /// The NUL-separated output of a command, as bytes.
+    pub(super) async fn names(
+        &self,
+        operation: &'static str,
+        cwd: &Path,
+        command: Vec<OsString>,
+        env: &Env,
+    ) -> Result<Vec<Vec<u8>>> {
+        let mut names = Vec::new();
+        let mut records = Records::default();
+        let mut record = |record: &[u8]| names.push(record.to_owned());
+        let mut sink = |chunk: &[u8]| records.push(chunk, &mut record);
+        let listing = Invoke::new(operation, cwd, command).env(env);
+        self.vcs
+            .run(listing.max_output(1).on_stdout(&mut sink))
+            .await?;
+        Ok(names)
     }
 
     /// Fills the scratch index from the user's, keeping its stat cache, or
@@ -685,7 +869,9 @@ impl GitDriver {
             .await;
         match result {
             // With --ignore-errors, exit 1 only reports the skipped files.
-            Err(Error::Exit(error)) if ignore_errors && error.exit_code == 1 => Ok(()),
+            Err(Error::Exit(error)) if ignore_errors && error.exit_code == 1 && !staging.whole => {
+                Ok(())
+            }
             other => other.map(drop),
         }
     }
@@ -1002,34 +1188,84 @@ impl GitDriver {
     /// The tree records only each submodule's HEAD, so submodules keep their
     /// own ref. One that cannot be captured drops it, so restore leaves it.
     async fn capture_submodules(&self, capture: &Capture, top_level: Option<&Path>) -> Result<()> {
-        if let Some(top) = top_level
-            && !tokio::fs::try_exists(top.join(".gitmodules"))
-                .await
-                .unwrap_or(true)
-        {
-            return Ok(());
-        }
-        let submodules = match self.list_submodules(&capture.cwd).await {
-            Ok(submodules) => submodules,
-            Err(error) => return ignore_unless_cancelled(error),
-        };
-        for cwd in submodules {
+        for cwd in self.present_submodules(&capture.cwd, top_level).await? {
             let own = Capture {
                 cwd: cwd.clone(),
                 checkpoint_ref: capture.checkpoint_ref.clone(),
                 ..Capture::default()
             };
             if let Err(error) = self.capture_checkpoint(&own).await {
-                if error.is_cancelled() {
-                    return Err(error);
-                }
-                let refs = [capture.checkpoint_ref.clone()];
-                if let Err(error) = self.delete_checkpoint_refs(&cwd, &refs).await {
-                    ignore_unless_cancelled::<()>(error)?;
-                }
+                self.not_captured(&cwd, &capture.checkpoint_ref, error)
+                    .await?;
             }
         }
         Ok(())
+    }
+
+    /// Drops the ref of a submodule that could not be captured.
+    async fn not_captured(&self, cwd: &Path, checkpoint_ref: &str, error: Error) -> Result<()> {
+        ignore_unless_cancelled::<()>(error)?;
+        let refs = [checkpoint_ref.to_owned()];
+        let dropped = self.delete_checkpoint_refs(cwd, &refs).await;
+        dropped.or_else(ignore_unless_cancelled)
+    }
+
+    async fn present_submodules(
+        &self,
+        cwd: &Path,
+        top_level: Option<&Path>,
+    ) -> Result<Vec<PathBuf>> {
+        if let Some(top) = top_level
+            && !tokio::fs::try_exists(top.join(".gitmodules"))
+                .await
+                .unwrap_or(true)
+        {
+            return Ok(Vec::new());
+        }
+        let submodules = self.list_submodules(cwd).await;
+        submodules.or_else(ignore_unless_cancelled)
+    }
+
+    /// The submodules of `commit` that are checked out, also if `.gitmodules` does
+    /// not list them.
+    pub(super) async fn checked_out_gitlinks(
+        &self,
+        cwd: &Path,
+        commit: &str,
+    ) -> Result<Vec<PathBuf>> {
+        let mut paths = Vec::new();
+        let mut records = Records::default();
+        let mut record = |record: &[u8]| {
+            // `160000 commit <oid>\t<path>`
+            if record.starts_with(b"160000 ")
+                && let Ok(entry) = std::str::from_utf8(record)
+                && let Some((_, path)) = entry.split_once('\t')
+            {
+                paths.push(resolve_path(cwd, path));
+            }
+        };
+        let mut sink = |chunk: &[u8]| records.push(chunk, &mut record);
+        self.vcs
+            .run(
+                Invoke::new(
+                    "GitVcsDriver.checkpoints.listSubmodules",
+                    cwd,
+                    ["ls-tree", "-r", "-z", commit],
+                )
+                .max_output(4_096)
+                .on_stdout(&mut sink),
+            )
+            .await?;
+        let mut checked_out = Vec::new();
+        for path in paths {
+            if tokio::fs::try_exists(path.join(".git"))
+                .await
+                .unwrap_or(false)
+            {
+                checked_out.push(path);
+            }
+        }
+        Ok(checked_out)
     }
 
     pub(super) async fn list_submodules(&self, cwd: &Path) -> Result<Vec<PathBuf>> {

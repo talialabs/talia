@@ -3,7 +3,9 @@
 
 use async_trait::async_trait;
 use serde_json::Value;
-use talia_contracts::OrchestrationV2Actor as Actor;
+use talia_contracts::{
+    OrchestrationV2Actor as Actor, OrchestrationV2ThreadLaunchInput as LaunchInput,
+};
 use talia_git::Invoke;
 use talia_kernel::{
     AgentLaunch, AgentLaunchError, DispatchError, LinkedLaunch, ServerLaunch, ServerLaunches,
@@ -30,12 +32,25 @@ impl ServerLaunches for Launcher {
             tool_overrides: None,
             title_renamed: true,
             output_schema: None,
+            review_pull_request: None,
         };
         let launched = self.launch_as(input, Some(server)).await.map_err(told)?;
-        launched["threadId"]
-            .as_str()
-            .and_then(|id| ThreadId::new(id).ok())
-            .ok_or_else(|| "The launch named no thread.".to_owned())
+        thread_of(&launched)
+    }
+
+    async fn launch_for_system(&self, input: LaunchInput) -> Result<ThreadId, String> {
+        let server = ServerFields {
+            created_by: Actor::System,
+            scheduled_task_id: None,
+            sender_thread_id: None,
+            link: LinkedLaunch::default(),
+            tool_overrides: None,
+            title_renamed: false,
+            output_schema: None,
+            review_pull_request: None,
+        };
+        let launched = self.launch_as(input, Some(server)).await.map_err(told)?;
+        thread_of(&launched)
     }
 
     async fn launch_for_agent(&self, launch: AgentLaunch) -> Result<Value, AgentLaunchError> {
@@ -45,6 +60,7 @@ impl ServerLaunches for Launcher {
             tool_overrides,
             link,
             output_schema,
+            review_pull_request,
         } = launch;
         let server = ServerFields {
             created_by: Actor::Agent,
@@ -54,6 +70,7 @@ impl ServerLaunches for Launcher {
             tool_overrides,
             title_renamed: input.generate_title.flatten() != Some(true),
             output_schema,
+            review_pull_request,
         };
         let launched = self.launch_as(input, Some(server)).await;
         launched.map_err(refused)
@@ -113,6 +130,13 @@ impl Launcher {
             .strip_prefix(&format!("refs/remotes/{remote}/"))?;
         Some(format!("{remote}/{branch}"))
     }
+}
+
+fn thread_of(launched: &Value) -> Result<ThreadId, String> {
+    launched["threadId"]
+        .as_str()
+        .and_then(|id| ThreadId::new(id).ok())
+        .ok_or_else(|| "The launch named no thread.".to_owned())
 }
 
 /// What the agent's tool makes of a failed launch.

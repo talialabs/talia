@@ -9,7 +9,7 @@ use talia_provider::{AdapterError, StartTurn, SteerTurn, TurnMessage};
 
 use super::{DEADLINE, Failed, Shared, required_native_id};
 use crate::adapter::{driver, protocol};
-use crate::events::PendingSteer;
+use crate::events::{PendingSteer, Permit};
 use crate::params::{turn_params, turn_trigger};
 
 impl Shared {
@@ -54,7 +54,7 @@ impl Shared {
             self.input(&turn.message).await?
         };
         let turn = Arc::new(turn);
-        let started = self.send(&native, &turn, input).await;
+        let started = self.send(&native, &turn, input, None).await;
         if started.is_err() {
             self.lock().events.turn_refused(&native, &turn);
         }
@@ -80,17 +80,17 @@ impl Shared {
         Ok(())
     }
 
-    /// `startNativeTurn`.
-    async fn send(
+    /// `startNativeTurn`. A second try has a `permit`.
+    pub(super) async fn send(
         self: &Arc<Self>,
         native: &str,
         turn: &Arc<StartTurn>,
         input: Vec<Value>,
+        permit: Option<&Permit>,
     ) -> Result<(), Failed> {
         self.adopt(native, &turn.thread_id);
-        let config = self
-            .config(turn.runtime_policy.cwd.as_deref(), true)
-            .await?;
+        let config = self.config(turn.runtime_policy.cwd.as_deref(), true);
+        let config = self.permitted(permit, config).await??;
         let mcp = self.mcp(Some(&turn.thread_id));
         let models = self.adapter.models();
         let shares = self.adapter.shares();
@@ -127,17 +127,16 @@ impl Shared {
             }
         }
         // The prompt would join a turn that has not ended.
-        if !self
-            .until(DEADLINE, |state| !state.events.has_orphan(native))
-            .await
-        {
+        let orphan = self.until(DEADLINE, |state| !state.events.has_orphan(native));
+        if !self.permitted(permit, orphan).await? {
             return Err(protocol(
                 "Codex did not report the end of the previous turn within 2 minutes; the new turn was not started.",
             )
             .into());
         }
         self.lock().events.turn_sent(native);
-        let answer = self.request("turn/start", Value::Object(params)).await?;
+        let answer = self.request("turn/start", Value::Object(params));
+        let answer = self.answered(permit, answer).await?;
         let started = &answer["turn"];
         if started["id"].as_str().is_none() {
             return Err(protocol("Codex started a turn without an id").into());
@@ -149,6 +148,8 @@ impl Shared {
     /// `steerTurn`.
     pub(super) async fn steer(self: &Arc<Self>, input: &SteerTurn) -> Result<(), Failed> {
         let native = required_native_id(&input.provider_thread)?;
+        self.while_open(|state| !state.events.is_trying_again(&input.provider_turn_id))
+            .await;
         let steerable = self.lock().events.steerable(&input.provider_turn_id);
         let Some((_, turn)) = steerable else {
             return Err(protocol(format!(
@@ -157,6 +158,8 @@ impl Shared {
             ))
             .into());
         };
+        self.apply_tier(native, input.model_selection.as_ref())
+            .await;
         let words = self.input(&input.message).await?;
         // A steer takes no notes of its own, so new ones go as quoted input.
         let notes: Vec<_> = {

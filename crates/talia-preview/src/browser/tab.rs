@@ -12,7 +12,9 @@ use tokio::sync::{Notify, OnceCell, mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 use super::act::Actions;
+use super::clipboard::Copying;
 use super::control::Control;
+use super::downloads::{self, Address, Kept, Saved};
 use super::engine::Frames;
 use super::profiles;
 use super::recording::Recording;
@@ -22,7 +24,7 @@ use super::viewer::{Output, Viewer};
 use crate::cdp::{BROWSER, CdpError, Event};
 use crate::chrome;
 use crate::chrome::launch::Running;
-use crate::model::{ColorScheme, NavStatus, Snapshot, Viewport};
+use crate::model::{ColorScheme, Download, NavStatus, Snapshot, Viewport};
 use crate::sessions::{Sessions, Status};
 use crate::tools::broker::HostError;
 
@@ -42,6 +44,8 @@ const TITLE_CHANGE: &str = include_str!("../../data/title_change.js");
 const MARK_LIMIT: usize = 256;
 /// How long a page may take to answer before its script counts as stuck.
 const PROBE: Duration = Duration::from_secs(1);
+/// Upstream's `ABORTED_NAVIGATION_DOWNLOAD_WAIT_MS`.
+const ABORTED_WAIT: Duration = Duration::from_secs(5);
 /// How long a browser has to close a page (`PAGE_CLOSE_GRACE_MS`).
 pub(crate) const CLOSE_GRACE: Duration = Duration::from_secs(5);
 /// The longest result an agent's script may have.
@@ -54,6 +58,8 @@ pub struct Navigated {
     pub loader: Option<String>,
     /// The browser's word for why there is no page.
     pub error: Option<String>,
+    /// The address is a file, which was downloaded instead.
+    pub download: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -97,6 +103,11 @@ struct State {
     navigation: Option<(String, String)>,
     /// Whether a person stopped that navigation.
     stopped: bool,
+    /// Where a blank tab was going when the browser gave the load up, as it
+    /// does for a download; with the number of that load.
+    aborted: Option<(u64, String)>,
+    /// How many downloads the tab had when the last load began.
+    downloads_before: u64,
     generation: u64,
     load_error: Option<NavStatus>,
     /// Why this page took over from one that crashed, until it goes anywhere.
@@ -121,6 +132,10 @@ pub struct Context {
 }
 
 impl Context {
+    pub(crate) fn id(&self) -> &str {
+        &self.id
+    }
+
     #[must_use]
     pub fn new(id: &str) -> Arc<Self> {
         Arc::new(Self {
@@ -158,6 +173,9 @@ pub struct Tab {
     refs: Mutex<Refs>,
     actions: Mutex<Actions>,
     recording: Mutex<Option<Recording>>,
+    pub(crate) copying: Copying,
+    /// What the page downloaded.
+    pub(crate) kept: Kept,
     /// Cancelled when the tab closes.
     pub(crate) gone: CancellationToken,
     pub(crate) created: u64,
@@ -211,6 +229,20 @@ pub fn net_error(error_text: &str) -> (i64, String) {
 
 fn shown_url(url: &str) -> String {
     text::cut(&text::without_data_payload(url), 2048).to_owned()
+}
+
+/// A blank tab whose load the browser gave up, with the file it saved instead.
+fn aborted(url: &str, saved: Option<&Saved>) -> NavStatus {
+    NavStatus::LoadFailed {
+        url: shown_url(url),
+        title: String::new(),
+        code: -3,
+        description: "ERR_ABORTED".to_owned(),
+        download: saved.map(|saved| Download {
+            id: saved.id.clone(),
+            file_name: saved.file_name.clone(),
+        }),
+    }
 }
 
 /// What a crashed page's tab says went wrong.
@@ -307,6 +339,8 @@ impl Tab {
             refs: Mutex::default(),
             actions: Mutex::default(),
             recording: Mutex::default(),
+            copying: Copying::default(),
+            kept: Kept::default(),
             gone: CancellationToken::new(),
             created: place.created,
             used_at: AtomicI64::new(now),
@@ -350,6 +384,11 @@ impl Tab {
         }
     }
 
+    /// The id of the tab's own context, if it has one.
+    pub(crate) fn own_context(&self) -> Option<String> {
+        self.context.as_ref().map(|context| context.id.clone())
+    }
+
     pub(crate) fn color_scheme(&self) -> ColorScheme {
         self.lock().color_scheme
     }
@@ -363,6 +402,8 @@ impl Tab {
     }
 
     async fn set_up(&self, snapshot: &Snapshot) -> Result<(), CdpError> {
+        // Which frames are the tab's, for what names only a frame.
+        self.browser.connection.follow_frames(&self.session);
         for domain in [
             "Page.enable",
             "Network.enable",
@@ -373,7 +414,17 @@ impl Tab {
         }
         self.call("Page.setLifecycleEventsEnabled", json!({ "enabled": true }))
             .await?;
+        self.record_copies().await?;
         let tree = self.call("Page.getFrameTree", json!({})).await?;
+        let mut nodes = vec![&tree["frameTree"]];
+        while let Some(node) = nodes.pop() {
+            if let Some(frame) = node["frame"]["id"].as_str() {
+                self.browser.connection.saw_frame(frame, &self.session);
+            }
+            if let Some(children) = node["childFrames"].as_array() {
+                nodes.extend(children);
+            }
+        }
         let frame = &tree["frameTree"]["frame"];
         {
             let mut state = self.lock();
@@ -516,6 +567,7 @@ impl Tab {
         Ok(Navigated {
             loader: text("loaderId"),
             error: text("errorText"),
+            download: answer["isDownload"] == true,
         })
     }
 
@@ -746,6 +798,7 @@ impl Tab {
             }
             state.loading = false;
             state.navigation = None;
+            state.aborted = None;
         }
         self.settle().await;
         Ok(())
@@ -1171,6 +1224,8 @@ impl Tab {
             if main {
                 state.generation += 1;
                 state.navigation = Some((request.to_owned(), url.clone()));
+                state.aborted = None;
+                state.downloads_before = self.kept.count();
                 // A stop can be read before the first request it was for.
                 state.stopped &= state.generation == 1;
                 state.loading = true;
@@ -1219,13 +1274,20 @@ impl Tab {
             if error_text.contains("ERR_ABORTED") && (state.stopped || !blank) {
                 None
             } else if error_text.contains("ERR_ABORTED") {
-                Some(NavStatus::LoadFailed {
-                    url: shown_url(&url),
-                    title: String::new(),
-                    code: -3,
-                    description: "ERR_ABORTED".to_owned(),
-                    download: None,
-                })
+                // A file saved from there since the load began is offered
+                // with the failure.
+                let asked = downloads::address(&url);
+                if let Some(saved) = self.kept.newest_since(asked, state.downloads_before) {
+                    Some(aborted(&url, Some(&saved)))
+                } else {
+                    // Most likely a download: the load waits for it.
+                    state.loading = true;
+                    let generation = state.generation;
+                    state.aborted = Some((generation, url));
+                    drop(state);
+                    self.await_download(generation);
+                    return;
+                }
             } else {
                 let (code, description) = net_error(error_text);
                 let failed = NavStatus::LoadFailed {
@@ -1242,6 +1304,87 @@ impl Tab {
         match outcome {
             Some(failed) => self.report(failed).await,
             None => self.settle().await,
+        }
+    }
+
+    /// Gives the download a blank tab's load waits for `ABORTED_WAIT`.
+    fn await_download(self: &Arc<Self>, generation: u64) {
+        let tab = Arc::clone(self);
+        tokio::spawn(async move {
+            tokio::select! {
+                () = tab.gone.cancelled() => {}
+                () = tab.clock.sleep(ABORTED_WAIT) => tab.settle_aborted(generation, None).await,
+            }
+        });
+    }
+
+    /// Says that a blank tab's load failed, if it still waits, with the file
+    /// that came instead.
+    async fn settle_aborted(&self, generation: u64, saved: Option<&Saved>) {
+        let url = {
+            let mut state = self.lock();
+            let waits = state.aborted.as_ref().map(|(waiting, _)| *waiting);
+            if waits != Some(generation) || state.generation != generation {
+                return;
+            }
+            state.loading = false;
+            state.aborted.take().map(|(_, url)| url)
+        };
+        if let Some(url) = url {
+            self.report(aborted(&url, saved)).await;
+            self.changed.send_replace(());
+        }
+    }
+
+    /// The load of a blank tab that waits for a download from `address`.
+    fn waiting_for(&self, address: Address) -> Option<u64> {
+        let state = self.lock();
+        let (generation, url) = state.aborted.as_ref()?;
+        (downloads::address(url) == address).then_some(*generation)
+    }
+
+    /// A download the tab began failed or was stopped.
+    pub(crate) async fn download_failed(&self, address: Address) {
+        if let Some(generation) = self.waiting_for(address) {
+            self.settle_aborted(generation, None).await;
+        }
+    }
+
+    /// Whether the address the tab was opened on turned out to be a file.
+    pub(crate) fn opened_a_file(&self) -> bool {
+        matches!(self.initial.get(), Some(Ok(loaded)) if loaded.download)
+    }
+
+    /// Tells of a saved download: a blank tab that was sent to it shows it in
+    /// place of a page, and otherwise whoever holds the tab is offered it.
+    pub(crate) async fn offer_download(&self, saved: &Saved) {
+        if let Some(generation) = self.waiting_for(saved.address) {
+            self.settle_aborted(generation, Some(saved)).await;
+            return;
+        }
+        let opening = {
+            let state = self.lock();
+            let blank = state.url.is_empty() || state.url == "about:blank";
+            let going = state.navigation.as_ref();
+            blank && going.is_some_and(|(_, url)| downloads::address(url) == saved.address)
+        };
+        // Its failure, not read yet, finds the file itself.
+        if opening {
+            return;
+        }
+        let Some(holder) = self.control.viewer() else {
+            return;
+        };
+        let message = json!({
+            "type": "download",
+            "id": saved.id,
+            "fileName": saved.file_name,
+            "sizeBytes": saved.size_bytes,
+        });
+        for viewer in self.viewers() {
+            if viewer.id == holder {
+                viewer.push(Output::Message(message.clone()));
+            }
         }
     }
 

@@ -1,7 +1,8 @@
-//! What a rewind with files does to the repositories of a task folder, which
-//! have checkpoints of their own (`CheckpointRollbackService.ts:380-440`).
+//! What a rewind with files does to the repositories that a thread reaches besides
+//! its own folder, and that have checkpoints of their own
+//! (`CheckpointRollbackService.ts:380-440`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use talia_app::Want;
 use talia_contracts::{
@@ -13,7 +14,7 @@ use talia_model::*;
 
 use crate::repositories::Whereabouts;
 use crate::request::is_linked;
-use crate::restore::RestoreTarget;
+use crate::restore::RestoreError;
 use crate::rollback::RollbackError;
 use crate::service::Checkpoints;
 
@@ -75,29 +76,31 @@ fn of_scope<'a>(checkpoints: &'a [Checkpoint], scope: &CheckpointScopeId) -> Vec
     own.collect()
 }
 
-/// Whether a discarded run changed the repository.
+/// Whether a discarded run changed the repository, or can have: its snapshot
+/// failed. A baseline alone is what somebody else did before the run.
 fn changed_after(recorded: &[&Checkpoint], ordinal: u64) -> bool {
     recorded.iter().any(|it| {
-        it.ordinal_within_scope > ordinal
-            && it.status != Status::Stale
-            && (it.status == Status::Ready || it.run_id.is_some())
+        it.ordinal_within_scope > ordinal && it.status != Status::Stale && it.run_id.is_some()
     })
 }
 
-/// The folders of a rewind with files.
-#[derive(Default)]
+/// What a rewind with files does to the folders of its thread. Only the thread's
+/// own goes back, with its submodules: nobody keeps the others free meanwhile, so
+/// another thread can work there. Each of them that a discarded run changed is
+/// named to the person.
+#[derive(Clone)]
 pub struct Folders {
-    /// The thread's own and those of its repositories.
-    scopes: Vec<CheckpointScope>,
-    targets: Vec<(CheckpointScope, Checkpoint)>,
-    /// The names of the repositories that a discarded run changed and that stay
-    /// as they are, because nobody knows how they were before.
-    unrestored: Vec<TrimmedNonEmptyString>,
+    own: Option<(CheckpointScope, Checkpoint)>,
+    /// Those in the thread's own folder that stay as they are.
+    exclude_paths: Vec<String>,
+    /// The repositories that discarded runs changed.
+    changed: Vec<CheckpointScope>,
 }
 
 impl Folders {
     /// Chosen before the agent's conversation goes back, so that a rewind with
-    /// nothing to restore is refused.
+    /// nothing to go back to is refused. That is as upstream has it, and as
+    /// `RollbackCommands` accepted it.
     pub async fn choose(
         checkpoints: &Checkpoints,
         reads: &dyn Reads,
@@ -106,79 +109,103 @@ impl Folders {
         ordinal: u64,
         task: Option<&ThreadTaskFolder>,
     ) -> Result<Self, RollbackError> {
-        let repositories = if task.is_some() {
-            let found = checkpoints.repository_scopes_if_readable(root, Whereabouts::of(thread));
-            // Unknown repositories are not none: their changes would stay
-            // without a word.
-            found.await.ok_or(RollbackError::RepositoriesUnreadable)?
-        } else {
-            Vec::new()
+        let reached = Whereabouts::of(thread);
+        let reached = match task {
+            // Unknown repositories are not none: they are not left out then.
+            Some(_) => { checkpoints.repository_scopes_if_readable(root, reached).await }
+                .ok_or(RollbackError::RepositoriesUnreadable)?,
+            None => checkpoints.repository_scopes(root, reached).await,
         };
-        let (recorded, known) = if task.is_some() {
-            let fields = [RecordField::Checkpoints, RecordField::CheckpointScopes];
-            let read = reads.thread_records(&thread.id, &fields, RecordFilter::default());
-            let read = read.await?;
-            (read.checkpoints, read.checkpoint_scopes)
-        } else {
-            (Vec::new(), Vec::new())
-        };
-        let mut folders = Self::default();
-        if checkpoint.status == Status::Ready {
-            folders.targets.push((root.clone(), checkpoint.clone()));
-        }
-        for scope in &repositories {
-            let recorded = of_scope(&recorded, &scope.id);
-            if let Some(target) = rewind_checkpoint(&recorded, ordinal) {
-                folders.targets.push((scope.clone(), target.clone()));
-                continue;
-            }
-            if changed_after(&recorded, ordinal) {
-                tracing::warn!(
-                    thread_id = %thread.id,
-                    cwd = %scope.cwd,
-                    "a rewind leaves a repository as it is: it has no snapshot from before"
-                );
-                folders.unrestored.extend(name_of(scope));
-            }
-        }
-        // One that somebody checked out in the folder can be removed again. What
-        // the runs did there is on its branch; upstream says nothing of it.
-        let is_gone = |scope: &&CheckpointScope| {
-            scope.repository_path.is_some() && repositories.iter().all(|it| it.id != scope.id)
-        };
-        for scope in known.iter().filter(is_gone) {
-            if changed_after(&of_scope(&recorded, &scope.id), ordinal) {
-                tracing::warn!(
-                    thread_id = %thread.id,
-                    cwd = %scope.cwd,
-                    "a rewind leaves out a repository that the thread no longer reaches"
-                );
-                folders.unrestored.extend(name_of(scope));
-            }
-        }
-        folders.scopes.push(root.clone());
-        folders.scopes.extend(repositories);
-        if folders.targets.is_empty() {
+        let fields = [RecordField::Checkpoints, RecordField::CheckpointScopes];
+        let read = reads.thread_records(&thread.id, &fields, RecordFilter::default());
+        let records = read.await?;
+        let is_ready = checkpoint.status == Status::Ready;
+        let recorded = |scope: &CheckpointScope| of_scope(&records.checkpoints, &scope.id);
+        if !is_ready
+            && !{ reached.iter() }
+                .any(|scope| rewind_checkpoint(&recorded(scope), ordinal).is_some())
+        {
             return Err(RollbackError::InvalidTarget);
         }
-        Ok(folders)
-    }
-
-    /// What the client is told of the repositories that stay as they are.
-    pub fn unrestored(&self, request_id: &CommandId) -> Option<Unrestored> {
-        (!self.unrestored.is_empty()).then(|| Unrestored {
-            request_id: request_id.clone(),
-            repositories: self.unrestored.clone(),
+        // Also those that the thread does not reach any more.
+        let changed = records.checkpoint_scopes.iter().filter(|scope| {
+            scope.repository_path.is_some() && changed_after(&recorded(scope), ordinal)
+        });
+        let changed = changed.cloned().collect();
+        let all = std::iter::once(root).chain(&reached);
+        let mut nested = checkpoints.nested_scope_paths(all).await;
+        Ok(Self {
+            own: is_ready.then(|| (root.clone(), checkpoint.clone())),
+            exclude_paths: nested.remove(&root.id).unwrap_or_default(),
+            changed,
         })
     }
 
-    pub async fn restore(&self, checkpoints: &Checkpoints) -> Result<(), RollbackError> {
-        let targets = self.targets.iter();
-        let targets: Vec<_> = targets
-            .map(|(scope, checkpoint)| RestoreTarget { scope, checkpoint })
-            .collect();
-        Ok(checkpoints.restore_all(&targets, &self.scopes).await?)
+    /// Puts the thread's own folder back. Gives what the client is told of the
+    /// repositories that stay as they are.
+    pub async fn restore(
+        &self,
+        checkpoints: &Checkpoints,
+        request_id: &CommandId,
+    ) -> Result<Option<Unrestored>, RestoreError> {
+        let mut left = Vec::new();
+        match &self.own {
+            None => left.extend(&self.changed),
+            Some((scope, checkpoint)) => {
+                let restored = { checkpoints }.restore(
+                    request_id.as_str(),
+                    scope,
+                    checkpoint,
+                    &self.exclude_paths,
+                );
+                let restored = restored.await?;
+                for changed in &self.changed {
+                    if !went_along(checkpoints, checkpoint, restored.as_deref(), changed).await {
+                        left.push(changed);
+                    }
+                }
+            }
+        }
+        for scope in &left {
+            tracing::info!(
+                thread_id = %scope.thread_id,
+                cwd = %scope.cwd,
+                "a rewind leaves a repository as it is"
+            );
+        }
+        let mut names: Vec<_> = left.into_iter().filter_map(name_of).collect();
+        names.dedup();
+        Ok((!names.is_empty()).then(|| Unrestored {
+            request_id: request_id.clone(),
+            repositories: names,
+        }))
     }
+
+    /// To call when the rewind is in the thread's history.
+    pub(crate) async fn recorded(&self, checkpoints: &Checkpoints, request_id: &CommandId) {
+        if let Some((scope, _)) = &self.own {
+            let request = request_id.as_str();
+            checkpoints.restore_recorded(request, scope).await;
+        }
+    }
+}
+
+/// Whether the repository is a submodule that went back with the thread's folder.
+async fn went_along(
+    checkpoints: &Checkpoints,
+    checkpoint: &Checkpoint,
+    restored: Option<&[PathBuf]>,
+    scope: &CheckpointScope,
+) -> bool {
+    let cwd = Path::new(scope.cwd.as_str());
+    let Some(restored) = restored else {
+        // By an earlier attempt, which took those that have the checkpoint.
+        let git = checkpoints.git();
+        return { git.has_checkpoint_ref(cwd, &checkpoint.r#ref).await }.unwrap_or(false);
+    };
+    let real = |path: &Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    let cwd = real(cwd);
+    restored.iter().any(|submodule| real(submodule) == cwd)
 }
 
 fn name_of(scope: &CheckpointScope) -> Option<TrimmedNonEmptyString> {

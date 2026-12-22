@@ -11,7 +11,7 @@ use talia_kernel::{BaselineInput, CheckpointScopes, ThreadTaskFolder};
 use talia_model::*;
 
 use crate::races::SCOPE;
-use crate::support::{Place, Server, Stored, env, records};
+use crate::support::{Place, Server, Stored, UNDO, env, records};
 use crate::upstream::Reached;
 
 /// A thread in `repo`, with the repository `api` beside it from the start.
@@ -142,8 +142,8 @@ impl Late {
         let own = (&root, &own);
         let folders = Folders::choose(&self.checkpoints, &reads, &thread, own, to, Some(&task));
         let folders = folders.await?;
-        folders.restore(&self.checkpoints).await?;
-        let left = folders.unrestored(&id("command:undo"));
+        let left = folders.restore(&self.checkpoints, &id(UNDO)).await?;
+        self.checkpoints.restore_recorded(UNDO, &root).await;
         let left = left.into_iter().flat_map(|it| it.repositories);
         Ok(left.map(|name| name.to_string()).collect())
     }
@@ -154,7 +154,7 @@ impl Late {
 }
 
 #[tokio::test]
-async fn one_from_between_two_turns_is_captured_shown_and_goes_back() {
+async fn one_from_between_two_turns_is_captured_shown_and_named() {
     let mut thread = Late::new();
     thread.turn(1, "echo 1 >> api/file.txt").await;
     thread.check_out();
@@ -167,16 +167,17 @@ async fn one_from_between_two_turns_is_captured_shown_and_goes_back() {
     assert_eq!(diffs[0].0, "late");
     assert!(diffs[0].1.contains("+3") && diffs[0].1.contains("new.txt"));
 
-    // As it was when somebody checked it out, before any turn changed it.
-    assert!(thread.undo(1, 3).await.unwrap().is_empty());
-    assert_eq!(thread.file("late/file.txt"), "one\n");
-    assert!(!thread.place.root.join("late/new.txt").exists());
-    assert_eq!(thread.file("api/file.txt"), "one\n1\n");
+    // Not `api`, which turn 2 changed, when only turn 3 goes.
+    assert_eq!(thread.undo(2, 3).await.unwrap(), ["late"]);
+    assert_eq!(thread.undo(1, 3).await.unwrap(), ["api", "late"]);
+    assert_eq!(thread.file("late/file.txt"), "one\n3\n");
+    assert!(thread.place.root.join("late/new.txt").exists());
+    assert_eq!(thread.file("api/file.txt"), "one\n1\n2\n");
     assert_eq!(thread.file("repo/a.txt"), "one\n");
 }
 
 #[tokio::test]
-async fn one_from_the_middle_of_a_turn_goes_back_to_its_end_but_not_further() {
+async fn one_from_the_middle_of_a_turn_is_shown_and_named() {
     let commit = "cd late; echo 2 >> file.txt; git commit -qam two";
     let checks_out = [":", "echo 2 >> late/file.txt", commit];
     for work in checks_out {
@@ -186,15 +187,13 @@ async fn one_from_the_middle_of_a_turn_goes_back_to_its_end_but_not_further() {
         thread.check_out();
         thread.place.sh(".", work);
         thread.end(2).await;
-        let after = thread.file("late/file.txt");
         thread.turn(3, "echo 3 >> late/file.txt").await;
 
         let diffs = thread.diffs(2, 3, 3).await;
         assert_eq!(diffs.len(), 1, "{work}");
         assert!(diffs[0].1.contains("\n+3\n") && !diffs[0].1.contains("\n+2\n"));
 
-        assert!(thread.undo(2, 3).await.unwrap().is_empty(), "{work}");
-        assert_eq!(thread.file("late/file.txt"), after, "{work}");
+        assert_eq!(thread.undo(2, 3).await.unwrap(), ["late"], "{work}");
         thread.place.sh(".", "echo mine >> late/file.txt");
         let now = thread.file("late/file.txt");
         assert_eq!(thread.undo(1, 3).await.unwrap(), ["late"], "{work}");
@@ -231,4 +230,37 @@ async fn one_that_was_removed_again_is_named_too() {
     assert_eq!(thread.undo(1, 3).await.unwrap(), ["late"]);
     // Nothing of it was discarded.
     assert!(thread.undo(2, 3).await.unwrap().is_empty());
+}
+
+/// A submodule has checkpoints of its own, and those of the folder around it.
+#[tokio::test]
+async fn a_submodule_goes_back_with_the_folder_or_is_named() {
+    for is_known in [true, false] {
+        let mut thread = Late::new();
+        let add = "cd repo
+            git -c protocol.file.allow=always submodule --quiet add ../late-source sub 2>/dev/null
+            git commit -qm sub";
+        thread.place.sh(".", add);
+        let reach = json!({ "submodules": [{ "name": "sub", "path": "repo/sub" }] });
+        thread.reached.set(&thread.place, &reach);
+        thread.turn(1, "echo 1 >> repo/sub/file.txt").await;
+        thread.turn(2, "echo 2 | tee -a repo/a.txt >> repo/sub/file.txt").await;
+        assert_eq!(thread.diffs(1, 2, 2).await[0].0, "sub");
+        if !is_known {
+            let of_folder = &thread.records(2).checkpoint_scopes[0].id;
+            let name = talia_git::checkpoint_ref(of_folder.as_str(), 1);
+            let forget = format!("git -C repo/sub update-ref -d {name}");
+            thread.place.sh(".", &forget);
+        }
+        let left = thread.undo(1, 2).await.unwrap();
+        assert_eq!(thread.file("repo/a.txt"), "one\n");
+        let file = thread.file("repo/sub/file.txt");
+        if is_known {
+            assert_eq!(file, "one\n1\n");
+            assert!(left.is_empty(), "{left:?}");
+        } else {
+            assert_eq!(file, "one\n1\n2\n");
+            assert_eq!(left, ["sub"]);
+        }
+    }
 }

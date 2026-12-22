@@ -1,10 +1,13 @@
 //! The Usage page (`usage/UsageService.ts`): what the accounts of Claude,
-//! Codex, Pi, OpenCode and Grok used, read from the transcripts and databases
+//! Codex, Pi, OpenCode, Muse, Antigravity and Grok used, read from the
+//! transcripts and databases
 //! they keep, by day or hour and by model, with what it would cost on the API.
 //! An account is only read once the user allowed it.
 
+mod antigravity;
 mod codex;
 mod grok;
+mod muse;
 mod opencode;
 mod pi;
 mod prices;
@@ -19,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use base64::Engine as _;
+use indexmap::IndexMap;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_app::{
@@ -27,8 +31,8 @@ use talia_app::{
 use talia_claude::{launch, settings as claude};
 use talia_codex::settings as codex_settings;
 use talia_contracts::{
-    NonBlankString, ProviderDriverKind, ProviderInstanceId, ProviderUsageAccess, ServerSettings,
-    TrimmedNonEmptyString, lit,
+    NonBlankString, ProviderDriverKind, ProviderInstanceConfig, ProviderInstanceId,
+    ProviderUsageAccess, ServerSettings, TrimmedNonEmptyString, lit,
 };
 use talia_contracts_rpc::{
     UsageAccessRequest, UsageProviderKind, UsageReadError, UsageReadErrorReason, UsageResolution,
@@ -47,11 +51,13 @@ use summary::{Rules, Sum, Window};
 
 const VERSION: u64 = 6;
 /// The drivers whose transcripts are read, in upstream's order.
-const DRIVERS: [(&str, Provider); 4] = [
+const DRIVERS: [(&str, Provider); 6] = [
     ("claudeAgent", Provider::Claude),
     ("codex", Provider::Codex),
     ("pi", Provider::Pi),
     ("opencode", Provider::OpenCode),
+    ("muse", Provider::Muse),
+    ("antigravity", Provider::Antigravity),
 ];
 /// Upstream no longer runs Grok, but reads what it left.
 const GROK: &str = "grok";
@@ -89,6 +95,7 @@ impl Machine {
 struct Account {
     id: String,
     driver: &'static str,
+    provider: Provider,
     folders: Vec<Source>,
     access: Option<ProviderUsageAccess>,
 }
@@ -119,7 +126,9 @@ fn kind(provider: Provider) -> UsageProviderKind {
         Provider::Codex => UsageProviderKind::Codex,
         Provider::Pi => UsageProviderKind::Pi,
         Provider::Grok => UsageProviderKind::Grok,
+        Provider::Muse => UsageProviderKind::Muse,
         Provider::OpenCode => UsageProviderKind::Opencode,
+        Provider::Antigravity => UsageProviderKind::Antigravity,
     }
 }
 
@@ -132,6 +141,7 @@ pub struct Usage {
     prices: OnceCell<Arc<Prices>>,
     host_id: OnceCell<TrimmedNonEmptyString>,
     library: Arc<Mutex<Library>>,
+    muse_homes: Arc<muse::Homes>,
 }
 
 fn die(error: impl std::fmt::Display) -> RpcError {
@@ -201,6 +211,48 @@ fn resolved(folder: &Path) -> PathBuf {
     })
 }
 
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Where Antigravity keeps its data: those named by `ANTIGRAVITY_DATA_DIR`,
+/// else those of its programs.
+fn antigravity_roots(env: &BTreeMap<OsString, OsString>, home: &Path) -> Vec<PathBuf> {
+    let named: Vec<PathBuf> = env
+        .get(std::ffi::OsStr::new("ANTIGRAVITY_DATA_DIR"))
+        .and_then(|value| value.to_str())
+        .into_iter()
+        .flat_map(|value| value.split(','))
+        .map(js::trim)
+        .filter(|value| !value.is_empty())
+        .map(|root| launch::resolve(None, &launch::expand_home(root, home)))
+        .collect();
+    let roots = if named.is_empty() {
+        let gemini = [
+            "antigravity",
+            "antigravity-cli",
+            "antigravity-ide",
+            "antigravity-backup",
+        ];
+        gemini
+            .iter()
+            .map(|name| home.join(".gemini").join(name))
+            .chain([home.join(".config/antigravity")])
+            .collect()
+    } else {
+        named
+    };
+    roots.iter().map(|root| resolved(root)).collect()
+}
+
+/// The folder of the databases below a root of Antigravity's data.
+fn conversations(root: &Path) -> PathBuf {
+    let root = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_owned());
+    let nested = root.join("conversations");
+    let dir = if nested.exists() { nested } else { root };
+    std::fs::canonicalize(&dir).unwrap_or(dir)
+}
+
 /// Which directory it is, wherever it is mounted.
 fn volume(folder: &Path) -> String {
     use std::os::unix::fs::MetadataExt as _;
@@ -217,6 +269,8 @@ struct Reading {
     rules: Rules,
     folders: Vec<Source>,
     host_id: TrimmedNonEmptyString,
+    /// Deleted Antigravity databases count while they hold anything this new.
+    keep_since: i64,
 }
 
 struct Read {
@@ -259,12 +313,27 @@ impl Reading {
     }
 
     fn read(&self, library: &mut Library) -> Vec<Read> {
-        self.sources()
+        let sources = self.sources();
+        // What one database says about a model holds for all.
+        let conversations: Vec<PathBuf> = sources
+            .iter()
+            .filter(|source| source.provider == Provider::Antigravity)
+            .map(|source| source.dir.clone())
+            .collect();
+        let mut found = match conversations.is_empty() {
+            true => Vec::new(),
+            false => library.conversations(&conversations, self.since, self.keep_since),
+        }
+        .into_iter();
+        sources
             .into_iter()
             .map(|source| Read {
                 provider: source.provider,
                 volume: volume(&source.dir),
-                found: library.folder(source.provider, &source.roots, self.since),
+                found: match source.provider {
+                    Provider::Antigravity => found.next().unwrap_or_default(),
+                    provider => library.folder(provider, &source.roots, self.since),
+                },
                 folder: source.dir,
             })
             .collect()
@@ -444,6 +513,7 @@ impl Usage {
             prices: OnceCell::new(),
             host_id: OnceCell::new(),
             library: Arc::default(),
+            muse_homes: Arc::default(),
         })
     }
 
@@ -488,9 +558,40 @@ impl Usage {
         self.host_id.get_or_try_init(make).await.cloned()
     }
 
+    /// Where the sessions of each Muse that is on are, as Muse says.
+    async fn muse_sessions(&self, settings: Option<&ServerSettings>) -> HashMap<String, PathBuf> {
+        let given = settings.map(|settings| &settings.provider_instances);
+        let mut found = HashMap::new();
+        for (id, instance) in given.into_iter().flatten() {
+            let wanted = instance.driver.as_str() == "muse"
+                && instance.usage_access != Some(ProviderUsageAccess::Denied)
+                && talia_rules::resolve_provider_instance_enabled(
+                    "muse",
+                    instance.enabled,
+                    instance.config.as_ref(),
+                );
+            if !wanted {
+                continue;
+            }
+            let entry = serde_json::to_value(instance).unwrap_or_default();
+            let env = self.environment(&entry, |_| true);
+            let command = muse::binary(&entry["config"], &self.machine.home);
+            let clock = &*self.env.get().clock;
+            let cwd = &self.options.get().cwd;
+            if let Some(home) = self.muse_homes.home(&command, &env, cwd, clock).await {
+                found.insert(id.as_str().to_owned(), home.join("sessions"));
+            }
+        }
+        found
+    }
+
     /// The accounts that are on (`usageInstances`), each driver's in the order
     /// of the settings, with its default one.
-    fn accounts(&self, settings: Option<&ServerSettings>) -> Vec<Account> {
+    fn accounts(
+        &self,
+        settings: Option<&ServerSettings>,
+        muse: &HashMap<String, PathBuf>,
+    ) -> Vec<Account> {
         let given = settings.map(|settings| &settings.provider_instances);
         let mut accounts = Vec::new();
         for (driver, provider) in DRIVERS {
@@ -513,11 +614,23 @@ impl Usage {
             if !configured && talia_rules::resolve_provider_instance_enabled(driver, None, None) {
                 found.push((driver.to_owned(), Value::Null, None));
             }
+            if provider == Provider::Antigravity {
+                accounts.extend(self.antigravity_accounts(found, given));
+                continue;
+            }
             accounts.extend(found.into_iter().filter_map(|(id, entry, access)| {
-                let folders = self.folders(provider, &id, &entry)?;
+                let folders = match provider {
+                    Provider::Muse => muse
+                        .get(&id)
+                        .map(|dir| Source::of(provider, dir.clone()))
+                        .into_iter()
+                        .collect(),
+                    _ => self.folders(provider, &id, &entry)?,
+                };
                 Some(Account {
                     id,
                     driver,
+                    provider,
                     folders,
                     access,
                 })
@@ -558,9 +671,73 @@ impl Usage {
                 Account {
                     id: id.as_str().to_owned(),
                     driver: GROK,
+                    provider: Provider::Grok,
                     folders: vec![Source::of(Provider::Grok, folder)],
                     access: instance.usage_access,
                 }
+            })
+            .collect()
+    }
+
+    /// Antigravity's conversations are read together, so the first allowed
+    /// account holds the folders of all: the data folders of each, their own
+    /// profiles, and the profiles of instances that are gone.
+    fn antigravity_accounts<'a>(
+        &self,
+        found: Vec<(String, Value, Option<ProviderUsageAccess>)>,
+        configured: impl Into<Option<&'a IndexMap<ProviderInstanceId, ProviderInstanceConfig>>>,
+    ) -> Vec<Account> {
+        let home = &self.machine.home;
+        let profiles = self.options.get().state_dir.join("providers/antigravity");
+        let profile = |id: &str| profiles.join(hex(&Sha256::digest(id)));
+        let allowed: Vec<_> = found
+            .iter()
+            .filter(|(_, _, access)| *access == Some(ProviderUsageAccess::Allowed))
+            .collect();
+        let mut folders = Vec::new();
+        if !allowed.is_empty() {
+            for (_, entry, _) in &allowed {
+                let env = self.environment(entry, |_| true);
+                folders.extend(antigravity_roots(&env, home));
+            }
+            for (id, _, _) in &allowed {
+                folders.push(profile(id).join("antigravity-acp"));
+            }
+            // The profiles of instances that are off or not allowed stay unread.
+            let unread: HashSet<PathBuf> = configured
+                .into()
+                .into_iter()
+                .flatten()
+                .filter(|(_, instance)| instance.driver.as_str() == "antigravity")
+                .filter(|(id, _)| !allowed.iter().any(|(held, _, _)| held == id.as_str()))
+                .map(|(id, _)| profile(id.as_str()))
+                .collect();
+            let mut kept: Vec<PathBuf> = std::fs::read_dir(&profiles)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+                .map(|entry| entry.path())
+                .filter(|path| !unread.contains(path))
+                .collect();
+            kept.sort_unstable();
+            folders.extend(kept.into_iter().map(|path| path.join("antigravity-acp")));
+        }
+        let mut folders: Vec<Source> = folders
+            .into_iter()
+            .map(|root| Source::of(Provider::Antigravity, conversations(&root)))
+            .collect();
+        found
+            .into_iter()
+            .map(|(id, _, access)| Account {
+                id,
+                driver: "antigravity",
+                provider: Provider::Antigravity,
+                folders: match access {
+                    Some(ProviderUsageAccess::Allowed) => std::mem::take(&mut folders),
+                    _ => Vec::new(),
+                },
+                access,
             })
             .collect()
     }
@@ -615,7 +792,7 @@ impl Usage {
                 };
                 let shared = &instance.home.shared;
                 // Upstream keeps what its own short requests used beside them.
-                let hex: String = id.bytes().map(|byte| format!("{byte:02x}")).collect();
+                let hex = hex(id.as_bytes());
                 let samples = state_dir.join("usage/codex-samples");
                 let mut source = Source::of(provider, shared.join("sessions"));
                 source.roots.push(shared.join("archived_sessions"));
@@ -644,7 +821,8 @@ impl Usage {
                         .collect(),
                 )
             }
-            Provider::Grok => None,
+            // Found elsewhere.
+            Provider::Muse | Provider::Antigravity | Provider::Grok => None,
         }
     }
 
@@ -654,13 +832,15 @@ impl Usage {
             .filter(|account| account.access.is_none())
             .filter_map(|account| {
                 let folders = account.folders.iter();
+                // A database is not a list of transcripts to show.
+                let listed =
+                    !matches!(account.provider, Provider::OpenCode | Provider::Antigravity);
                 Some(UsageAccessRequest {
                     instance_id: ProviderInstanceId::new(account.id.as_str()).ok()?,
                     driver: ProviderDriverKind::new(account.driver).ok()?,
-                    provider: kind(account.folders.first()?.provider),
-                    // A database is not a list of transcripts to show.
+                    provider: kind(account.provider),
                     paths: folders
-                        .filter(|source| source.provider != Provider::OpenCode)
+                        .filter(|_| listed)
                         .flat_map(|source| source.roots.iter())
                         .filter_map(|root| TrimmedNonEmptyString::new(root.to_string_lossy()).ok())
                         .collect(),
@@ -676,7 +856,8 @@ impl Usage {
         let (window, start) = window(&input)?;
         let started = self.env.get().clock.now_millis();
         let settings = self.settings.get().map(|settings| settings.current());
-        let accounts = self.accounts(settings.as_deref());
+        let muse = self.muse_sessions(settings.as_deref()).await;
+        let accounts = self.accounts(settings.as_deref(), &muse);
         let folders: Vec<Source> = accounts
             .iter()
             .filter(|account| account.access == Some(ProviderUsageAccess::Allowed))
@@ -697,8 +878,10 @@ impl Usage {
                 }),
             filter: input.model_filter.clone().flatten(),
         };
+        let keep_since = 0;
         let reading = Arc::new(Reading {
             window,
+            keep_since,
             since: start - SLACK,
             rules,
             host_id: self.host_id().await?,

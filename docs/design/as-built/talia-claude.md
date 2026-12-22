@@ -33,6 +33,10 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   only in the CLI: a restart of the server, or the end of the process, loses
   them, and the next prompt names them to Claude. `what_claude_scheduled_keeps_the_process`
   in `turns.rs`; `parity/scenarios/26-wakes.mjs` for all that wakes Claude.
+- **A goal and a delegated task.** While a goal is active and a delegated task
+  will wake the thread, the `Stop` hook ends the turn, so that the goal does not
+  ask again and again (`a_goal_waits_for_a_delegated_task`; the rule is
+  `talia-rules`, checked against upstream's).
 - `skills/`: `Instance::skills(cwd)` is `discoverClaudeSkills` (the machine's,
   the user's, the project's, those of `--add-dir`, plugins and the claude.ai
   account), and `plan` turns `$name` in a message into the `/name` block that
@@ -98,6 +102,13 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   it reads only a `.js` file that, with links resolved, lies under `projects` of
   Claude's configuration directory, and at most 256 KiB of it.
   `parity/scenarios/24-workflow-files.mjs` and `25-workflow.mjs`.
+- **Stop on one subagent.** `stop_subagent` tells the CLI and waits 2 s for its
+  word on how the subagent ended, which the thread then shows
+  (`stopSubagent`). Without that word the effect fails and is tried again, as
+  upstream's: a warning in the log, and the subagent stays shown at work.
+  `parity/scenarios/49-stop-subagent.mjs`. Not as upstream: a subagent in the
+  background whose turn has ended takes a late word only if nothing of it is
+  held back.
 - **What agents did, from their transcript files.** The threads of a workflow's
   agents show their calls, thinking and replies, a forked skill its work and
   report, and a subagent the effort nobody named. A subagent of an earlier
@@ -153,11 +164,9 @@ comes from reading the code; none of it was run.
    their shape: what is said about a CLI's version still comes from the
    `claude-policy.json` of this build. Upstream also reads the manifest again
    after it updated a CLI; talia updates none yet.
-2. **Compaction ahead of time** (`prepareCompaction`, `applyPreparedCompaction`,
-   "Before the cache expires"): both are beta settings and do nothing. The
-   default, "When you return", works.
-3. **Signing an MCP server in through Claude itself, the Stop hook for
-   delegated tasks** (`talia-mcp.md`).
+2. **Compaction in the background** (`prepareCompaction`,
+   `applyPreparedCompaction`): the Labs setting does nothing.
+3. **Signing an MCP server in through Claude itself** (`talia-mcp.md`).
 4. **Questions of the server's own tools** (`findApprovalRequest`,
    `pushHooks`): upstream's MCP server asks a person through an elicitation
    before a push that runs hooks; `talia-mcp` never asks, so there is nothing to

@@ -24,6 +24,7 @@ mod plan;
 mod rows;
 mod rpc;
 mod service;
+mod welcome;
 mod workspace;
 
 use std::sync::Arc;
@@ -34,13 +35,14 @@ use futures_util::StreamExt as _;
 use futures_util::stream::BoxStream;
 use talia_app::{
     ConfigParts, EnvironmentCapabilities, Feature, HookError, Phase, Registry, ServerOptions,
+    WelcomeTargets,
 };
 use talia_auth::SessionCheck;
 use talia_contracts::{OrchestrationProjectShell, Project, RepositoryIdentity};
 use talia_kernel::{
     Cause, DeletedContent, Dispatcher, Env, EventSink, NativeHistory, OrchestrationRegistry,
-    ProjectActions, ProjectClones, ProjectFolders, Reads, ScratchFolders, SettingsReader,
-    SignInGate,
+    ProjectActions, ProjectClones, ProjectFolders, Reads, ScratchFolders, ServerLaunches,
+    SettingsReader, SignInGate,
 };
 use talia_model::ProjectId;
 use talia_provider::AdapterCatalog;
@@ -91,6 +93,18 @@ impl ProjectFolders for Projects {
     async fn repository_key(&self, folder: &str) -> Option<String> {
         let identity = self.identities.read(folder).await?;
         Some(identity.canonical_key.to_string())
+    }
+
+    async fn find_repository(&self, project_id: &ProjectId) {
+        match self.workspace_root(project_id).await {
+            Ok(Some(root)) => self.identities.find_missing(&root).await,
+            Ok(None) => {}
+            Err(error) => tracing::warn!(
+                %project_id,
+                %error,
+                "failed to refresh repository identity after run completion"
+            ),
+        }
     }
 }
 
@@ -261,6 +275,7 @@ impl Feature for ProjectsFeature {
             processes: std::env::vars_os().collect(),
             settings: app.wants(),
             dispatcher: app.wants(),
+            forges: app.wants(),
         });
         app.provides::<dyn ProjectFolders>(Arc::clone(&projects) as Arc<dyn ProjectFolders>);
         app.provides::<dyn ProjectShells>(Arc::clone(&projects) as Arc<dyn ProjectShells>);
@@ -325,14 +340,25 @@ impl Feature for ProjectsFeature {
                 history::import::answer(import.clone(), request.payload)
             },
         );
+        let welcome = Arc::new(welcome::Welcome::default());
+        app.provides::<dyn WelcomeTargets>(Arc::clone(&welcome) as Arc<dyn WelcomeTargets>);
+        let settings = app.wants::<dyn SettingsReader>();
+        let launches = app.wants::<dyn ServerLaunches>();
         app.on_start(Phase::Welcome, move |_stop| {
             let (projects, options) = (Arc::clone(&projects), options.clone());
+            let (welcome, settings, launches) =
+                (Arc::clone(&welcome), settings.clone(), launches.clone());
             async move {
                 if options.get().auto_bootstrap_project_from_cwd {
-                    projects
+                    let done = projects
                         .bootstrap_cwd()
                         .await
                         .map_err(|error| HookError::from(Box::new(error)))?;
+                    if let Some(done) = done {
+                        welcome
+                            .open(&projects, &done, settings.get(), launches.get())
+                            .await;
+                    }
                 }
                 // Upstream's startup counts its projects through `snapshot`,
                 // which looks their repositories up, so that the first client

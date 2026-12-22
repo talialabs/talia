@@ -70,7 +70,14 @@ async fn step(
     match text("do").expect("a step") {
         "open" => {
             let thread = text("thread").expect("a thread");
-            let runtime = world.manager.open(opening(thread, session)).await?;
+            let mut input = opening(thread, session);
+            // Upstream is told the thread's agent; talia reads it off the record of its session.
+            if let Some(driver) = text("driver") {
+                let mut earlier = crate::support::session(&input.provider_session_id, false);
+                earlier.driver = id(driver);
+                input.resume_from = Some(earlier);
+            }
+            let runtime = world.manager.open(input).await?;
             *opened = Some(runtime);
         }
         "release" => {
@@ -155,6 +162,12 @@ async fn step(
         }
         "works" => world.behave(|behaviour| {
             for (what, value) in step["now"].as_object().expect("an object") {
+                if what == "servers" {
+                    let threads = value.as_array().expect("threads").iter();
+                    let threads = threads.map(|thread| id(thread.as_str().expect("a thread")));
+                    behaviour.servers = threads.collect();
+                    continue;
+                }
                 let value = value.as_bool().expect("a boolean");
                 match what.as_str() {
                     "process" => behaviour.process_works = value,
@@ -244,6 +257,13 @@ async fn replay(case: &Value, sink: Arc<dyn EventSink>, reads: Arc<dyn Reads>) -
         }
         let done = step(&world, &mut opened, &case["stored"], one).await;
         errors += usize::from(done.is_err());
+        if let (Some(_), Err(error)) = (one.get("driver"), &done) {
+            let why = error.source().expect("a reason").to_string();
+            assert!(
+                why.starts_with("This thread belongs to a different"),
+                "{why}"
+            );
+        }
         busy.done(&clock).await;
         let mut calls = Vec::new();
         world.behave(|behaviour| calls.append(&mut behaviour.calls));
@@ -306,7 +326,13 @@ async fn stores_the_same_in_the_database() {
     database(empty.path()).await.close().await;
     // There the thread and the process are due at the same time, and which of
     // them is faster depends on the disk.
-    let is_race = |case: &Value| case["name"] == "the last thread is idle";
+    let is_race = |case: &Value| {
+        let names = [
+            "the last thread is idle",
+            "the server of the last idle thread stops",
+        ];
+        names.iter().any(|name| case["name"] == *name)
+    };
     for case in cases().into_iter().filter(|case| !is_race(case)) {
         let folder = tempfile::tempdir().expect("a folder");
         for file in std::fs::read_dir(empty.path()).expect("a folder") {

@@ -25,6 +25,7 @@ mod service;
 mod undo;
 
 use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
@@ -35,16 +36,21 @@ use talia_kernel::{
     RootScopeInput, Sessions, ThreadRepositories, ThreadShells, VcsStatusRefresh,
 };
 use talia_model::CheckpointScope;
+use talia_prims::{Clock, timeout};
 use talia_provider::AdapterCatalog;
+use tokio_util::task::TaskTracker;
 
 pub use capture::{CaptureEffect, CaptureError};
 pub use diff::{DiffError, Diffs};
 pub use refresh::Refreshes;
 pub use request::RollbackCommands;
-pub use restore::{RestoreError, RestoreFailure, RestoreTarget};
+pub use restore::{RestoreError, RestoreFailure};
 pub use rollback::{RollbackEffect, RollbackError, RollbackServices};
 pub use service::{CheckpointError, Checkpoints, SnapshotError};
 pub use undo::Folders;
+
+/// How long a stopping server waits for folders that are being put back.
+const RESTORES_LIMIT: Duration = Duration::from_secs(10);
 
 /// What the effects call.
 #[derive(Clone)]
@@ -60,7 +66,12 @@ pub struct Services {
 
 /// The one [`Checkpoints`] of the server, made at its first use: features get
 /// their services only after all have registered.
-pub struct SharedCheckpoints(LazyLock<Checkpoints, Box<dyn FnOnce() -> Checkpoints + Send>>);
+pub struct SharedCheckpoints {
+    made: LazyLock<Checkpoints, Box<dyn FnOnce() -> Checkpoints + Send>>,
+    /// The folders that are being put back. Each is a task of its own, which goes
+    /// on when the effect that started it is dropped.
+    pub(crate) restores: TaskTracker,
+}
 
 impl SharedCheckpoints {
     pub fn new(
@@ -69,7 +80,7 @@ impl SharedCheckpoints {
         imported: Want<dyn ImportedWork>,
         repositories: Want<dyn ThreadRepositories>,
     ) -> Self {
-        Self(LazyLock::new(Box::new(move || {
+        Self::from_fn(move || {
             let env = env.get();
             let mut settings = GitSettings::new(std::env::vars_os().collect());
             // A folder under the state directory never belongs to a repository
@@ -79,17 +90,36 @@ impl SharedCheckpoints {
             Checkpoints::new(git.with_clock(Arc::clone(&env.clock)), env.as_ref().clone())
                 .with_imported(imported.get().cloned())
                 .with_repositories(repositories.get().cloned())
-        })))
+        })
+    }
+
+    fn from_fn(make: impl FnOnce() -> Checkpoints + Send + 'static) -> Self {
+        Self {
+            made: LazyLock::new(Box::new(make)),
+            restores: TaskTracker::new(),
+        }
     }
 
     pub fn get(&self) -> &Checkpoints {
-        &self.0
+        &self.made
+    }
+
+    /// Lets the folders that are being put back become whole. The engine has
+    /// stopped by then, so no more come.
+    async fn finish_restores(&self, clock: &dyn Clock) {
+        self.restores.close();
+        if timeout(clock, RESTORES_LIMIT, self.restores.wait())
+            .await
+            .is_none()
+        {
+            tracing::warn!("the server ends while a folder is being put back");
+        }
     }
 }
 
 impl From<Checkpoints> for SharedCheckpoints {
     fn from(checkpoints: Checkpoints) -> Self {
-        Self(LazyLock::new(Box::new(move || checkpoints)))
+        Self::from_fn(move || checkpoints)
     }
 }
 
@@ -123,16 +153,11 @@ impl Feature for CheckpointsFeature {
             sink: app.needs::<dyn EventSink>(),
             dispatcher: app.needs::<dyn Dispatcher>(),
             delegation: app.wants::<dyn DelegationHooks>(),
-            refreshes: Refreshes::new(app.wants::<dyn VcsStatusRefresh>()),
+            refreshes: Refreshes::new(
+                app.wants::<dyn VcsStatusRefresh>(),
+                app.wants::<dyn ProjectFolders>(),
+            ),
         };
-        let refreshes = services.refreshes.clone();
-        app.on_stop(move || {
-            let refreshes = refreshes.clone();
-            async move {
-                refreshes.stop().await;
-                Ok(())
-            }
-        });
         let options = app.needs::<ServerOptions>();
         let checkpoints = Arc::new(SharedCheckpoints::new(
             options,
@@ -140,6 +165,16 @@ impl Feature for CheckpointsFeature {
             app.wants::<dyn ImportedWork>(),
             app.wants::<dyn ThreadRepositories>(),
         ));
+        let stopped = (services.refreshes.clone(), checkpoints.clone());
+        let env = services.env.clone();
+        app.on_stop(move || {
+            let ((refreshes, checkpoints), env) = (stopped.clone(), env.clone());
+            async move {
+                checkpoints.finish_restores(&*env.get().clock).await;
+                refreshes.stop().await;
+                Ok(())
+            }
+        });
         app.provides::<dyn CheckpointScopes>(checkpoints.clone());
         let diffs = Diffs::new(services.reads.clone(), checkpoints.clone());
         let rollback = RollbackServices {

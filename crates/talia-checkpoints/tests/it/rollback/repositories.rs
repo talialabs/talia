@@ -8,7 +8,6 @@ use async_trait::async_trait;
 use talia_app::Want;
 use talia_checkpoints::SharedCheckpoints;
 use talia_contracts::OrchestrationV2CheckpointStatus as Status;
-use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::testing::id;
 use talia_kernel::{
     BaselineInput, Cause, CheckpointScopes, EffectRequest, FolderUser, ThreadRepositories,
@@ -178,15 +177,42 @@ impl TaskFolder {
 }
 
 #[tokio::test]
-async fn every_repository_goes_back_with_the_thread() {
+async fn a_repository_that_a_discarded_run_changed_stays_and_is_named() {
     let task = TaskFolder::new(&[1, 2, 3], true);
     task.case.run(false).await.unwrap();
     assert_eq!(task.case.a_txt(), "1\n");
     assert!(!task.case.has_late_txt());
-    assert_eq!(task.api_files(), ("1\n".to_owned(), false));
+    assert_eq!(task.api_files(), ("hand\n".to_owned(), true));
+    assert_eq!(task.unrestored(), ["api"]);
     // Later turns get refs of the same names, which must not be found.
     assert_eq!(task.api_refs(), ["1"]);
     assert_eq!(task.discarded(), [2, 3]);
+
+    // What is left there is no change of the next turn.
+    let scope = task.case.threads.main().checkpoint_scopes[0].clone();
+    let baseline = BaselineInput {
+        scope,
+        ordinal_within_scope: 1,
+        source_ordinal_within_scope: None,
+        project_id: id("project:p"),
+        worktree_path: None,
+    };
+    let checkpoints = task.case.checkpoints.get();
+    checkpoints.capture_baseline(baseline).await.unwrap();
+    let name = talia_git::checkpoint_ref(task.api.as_str(), 1);
+    let is_start = format!(
+        "ref=$(git rev-parse -q --verify {name}-start || git rev-parse {name})
+         test $(git show $ref:a.txt) = hand; git cat-file -e $ref:late.txt"
+    );
+    task.case.place.sh("api", &is_start);
+}
+
+#[tokio::test]
+async fn a_repository_that_no_discarded_run_changed_is_not_named() {
+    let task = TaskFolder::new(&[1], true);
+    task.case.run(false).await.unwrap();
+    assert_eq!(task.case.a_txt(), "1\n");
+    assert_eq!(task.api_files(), ("hand\n".to_owned(), true));
     assert!(task.unrestored().is_empty());
 }
 
@@ -205,20 +231,7 @@ async fn a_repository_nobody_knows_the_past_of_stays_and_is_named_first() {
 }
 
 #[tokio::test]
-async fn a_repository_that_cannot_go_back_keeps_the_others_as_they_are() {
-    let task = TaskFolder::new(&[1, 2], true);
-    let lock = task.case.place.root.join("api/.git/index.lock");
-    std::fs::write(&lock, "").unwrap();
-    task.case.run(false).await.unwrap_err();
-    assert_eq!(task.case.told().unwrap(), GIT_INDEX_LOCKED_DETAIL);
-    std::fs::remove_file(lock).unwrap();
-    task.is_untouched();
-    // Putting the locked one back failed too, although it had not changed yet.
-    assert_eq!(task.api_refs(), ["1", "2", "pre-rewind"]);
-}
-
-#[tokio::test]
-async fn a_linked_project_folder_has_nothing_to_go_back_to_but_its_repositories() {
+async fn in_a_linked_project_folder_only_the_conversation_goes_back() {
     let missing = |records: &mut ThreadRecords| {
         let root = records.checkpoint_scopes[0].id.clone();
         let own = { records.checkpoints.iter_mut() }.filter(|it| it.scope_id == root);
@@ -227,7 +240,8 @@ async fn a_linked_project_folder_has_nothing_to_go_back_to_but_its_repositories(
     let task = TaskFolder::new(&[1, 2], false);
     task.case.threads.change(missing);
     task.case.run(false).await.unwrap();
-    assert_eq!(task.api_files(), ("1\n".to_owned(), false));
+    assert_eq!(task.api_files(), ("hand\n".to_owned(), true));
+    assert_eq!(task.unrestored(), ["api"]);
     assert_eq!(task.case.a_txt(), "hand\n");
     assert!(task.case.has_late_txt());
 
