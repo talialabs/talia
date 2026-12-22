@@ -9,6 +9,7 @@ use crate::time::millis;
 pub const DETAIL: &str = "pullRequests.detail";
 pub const ACTIVITY: &str = "pullRequests.activity";
 pub const RUN_ACTION: &str = "pullRequests.runAction";
+pub const INVALIDATE: &str = "pullRequests.invalidate";
 
 /// `linkedPullRequest` and `branchPullRequest` of a thread's row.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -177,6 +178,14 @@ pub struct Abilities {
     pub merge_methods: Vec<String>,
 }
 
+/// Where the host's merge queue has it.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct Queued {
+    pub state: String,
+    pub position: u64,
+}
+
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct MergeCapabilities {
@@ -208,6 +217,10 @@ pub struct Detail {
     pub capabilities: Abilities,
     pub viewer_permissions: Abilities,
     pub merge_capabilities: MergeCapabilities,
+    /// The host merges it by itself once its conditions are met.
+    pub auto_merge_enabled: Option<bool>,
+    pub auto_merge_method: Option<String>,
+    pub merge_queue: Option<Queued>,
 }
 
 impl Detail {
@@ -216,6 +229,7 @@ impl Detail {
     pub fn merge_methods(&self) -> Vec<&str> {
         let may = |who: &Abilities| who.actions.iter().any(|action| action == "merge");
         if self.state != "open"
+            || self.waiting_words().is_some()
             || self.is_draft
             || self.mergeability == "conflicting"
             || !may(&self.capabilities)
@@ -236,6 +250,36 @@ impl Detail {
                 _ => false,
             })
             .collect()
+    }
+
+    /// The host is already going to merge it: what stands where the button would
+    /// (`armedAutoMergeLabel`).
+    #[must_use]
+    pub fn waiting_words(&self) -> Option<String> {
+        if self.state != "open" {
+            return None;
+        }
+        if let Some(queue) = &self.merge_queue {
+            let state = match queue.state.as_str() {
+                "queued" => "waiting",
+                "mergeable" => "ready to merge",
+                "unmergeable" => "cannot merge",
+                "locked" => "locked",
+                _ => "awaiting checks",
+            };
+            return Some(format!("Queued (#{}, {state})", queue.position));
+        }
+        if self.auto_merge_enabled != Some(true) {
+            return None;
+        }
+        let words = match self.auto_merge_method.as_deref() {
+            Some("merge") => "Auto-merge (merge)",
+            Some("squash") => "Auto-merge (squash and merge)",
+            Some("rebase") => "Auto-merge (rebase and merge)",
+            Some("fast-forward") => "Auto-merge (fast-forward merge)",
+            _ => "Auto-merge",
+        };
+        Some(words.to_owned())
     }
 
     /// `Draft`, `Open`, `Merged` or `Closed`.
@@ -530,5 +574,36 @@ mod tests {
         assert_eq!(words, ["First", "Second"]);
         assert_eq!(said[0].author, "ghost");
         assert_eq!(said[0].path.as_deref(), Some("a.rs"));
+    }
+
+    fn mergeable(extra: Value) -> Detail {
+        let mut detail = json!({
+            "state": "open", "mergeability": "mergeable",
+            "capabilities": {"actions": ["merge"], "mergeMethods": ["merge", "squash"]},
+            "viewerPermissions": {"actions": ["merge"]},
+            "mergeCapabilities": {"merge": true, "squash": true},
+        });
+        for (key, value) in extra.as_object().expect("an object") {
+            detail[key] = value.clone();
+        }
+        serde_json::from_value(detail).expect("a detail")
+    }
+
+    #[test]
+    fn one_that_the_host_is_going_to_merge_offers_no_merge() {
+        assert_eq!(mergeable(json!({})).merge_methods(), ["merge", "squash"]);
+        assert_eq!(mergeable(json!({})).waiting_words(), None);
+        let queued = mergeable(json!({"mergeQueue": {"state": "awaiting-checks", "position": 2}}));
+        assert_eq!(queued.merge_methods(), Vec::<&str>::new());
+        assert_eq!(
+            queued.waiting_words().as_deref(),
+            Some("Queued (#2, awaiting checks)")
+        );
+        let armed = mergeable(json!({"autoMergeEnabled": true, "autoMergeMethod": "squash"}));
+        assert_eq!(armed.merge_methods(), Vec::<&str>::new());
+        assert_eq!(
+            armed.waiting_words().as_deref(),
+            Some("Auto-merge (squash and merge)")
+        );
     }
 }

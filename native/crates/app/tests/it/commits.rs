@@ -257,7 +257,10 @@ fn the_card_names_the_pull_request_and_its_page_shows_what_was_read() {
     let mut runtime = scene("pull");
     assert_eq!(
         asked(&runtime, "pullRequests.detail"),
-        Some(json!({"projectId": "p", "repository": "keeper/lighthouse", "number": 12}))
+        Some(
+            json!({"projectId": "p", "repository": "keeper/lighthouse", "number": 12,
+            "allowStale": false})
+        )
     );
     for words in [
         "Start the fog signal at once",
@@ -281,48 +284,100 @@ fn the_card_names_the_pull_request_and_its_page_shows_what_was_read() {
     assert_eq!(actions(&runtime).len(), before);
 }
 
-#[test]
-fn a_merge_is_asked_for_twice_and_a_refusal_is_said() {
-    let mut runtime = scene("pull");
-    click(&mut runtime, "pull-method:squash");
-    click(&mut runtime, "pull-merge");
-    assert!(says(&runtime, "Confirm merge?"));
-    assert_eq!(asked(&runtime, "pullRequests.runAction"), None);
-    click(&mut runtime, "pull-merge");
-    assert_eq!(
-        asked(&runtime, "pullRequests.runAction"),
-        Some(
-            json!({"projectId": "p", "repository": "keeper/lighthouse", "number": 12,
-            "action": "merge", "mergeMethod": "squash", "expectedHeadSha": "abc123"})
-        )
-    );
-    assert!(says(&runtime, "Merging..."));
-    let number = actions(&runtime)
+fn calls(runtime: &Runtime<App>, method: &str) -> Vec<u64> {
+    actions(runtime)
         .iter()
-        .find_map(|action| match action {
-            Action::Call { number, call } if call.method == "pullRequests.runAction" => {
-                Some(*number)
-            }
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.method == method => Some(*number),
             _ => None,
         })
-        .expect("the merge");
-    let refusal = Refusal {
-        tag: "PullRequestError".to_owned(),
-        text: r#"{"detail":"A required check has not passed."}"#.to_owned(),
-    };
+        .collect()
+}
+
+fn answer_call(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal>) {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
-        main.heard(Event::Answered {
-            number,
-            answer: Err(refusal),
-        });
+        main.heard(Event::Answered { number, answer });
     });
-    settle(&mut runtime);
-    let main = runtime.state.main().expect("the main screen");
-    assert_eq!(
-        main.notice.as_deref(),
-        Some("Could not merge this pull request. A required check has not passed.")
+    settle(runtime);
+}
+
+/// Answers the last call of `method`.
+fn answer(runtime: &mut Runtime<App>, method: &str, answer: Result<Value, Refusal>) {
+    let number = calls(runtime, method).pop().expect(method);
+    answer_call(runtime, number, answer);
+}
+
+fn refusal(tag: &str, text: &str) -> Refusal {
+    Refusal {
+        tag: tag.to_owned(),
+        text: text.to_owned(),
+    }
+}
+
+/// The scene's pull request as the server answers it, with `changes` over it.
+fn pull_detail(changes: Value) -> Value {
+    let mut detail = json!({
+        "title": "Start the fog signal at once", "body": "", "number": 12,
+        "url": "https://github.com/keeper/lighthouse/pull/12",
+        "author": {"login": "keeper"}, "state": "open", "isDraft": false,
+        "mergeability": "mergeable", "additions": 4, "deletions": 1, "changedFiles": 1,
+        "headBranch": "feat/fog-signal", "headSha": "abc123", "baseBranch": "main",
+        "checks": [{"name": "build", "status": "success"},
+            {"name": "test", "status": "pending"}],
+        "capabilities": {"actions": ["merge"], "mergeMethods": ["merge", "squash"]},
+        "viewerPermissions": {"actions": ["merge"]},
+        "mergeCapabilities": {"merge": true, "squash": true},
+    });
+    for (key, value) in changes.as_object().expect("an object") {
+        detail[key] = value.clone();
+    }
+    detail
+}
+
+/// Lets a read that goes past what the server keeps be answered.
+fn answer_read(runtime: &mut Runtime<App>, detail: Result<Value, Refusal>) {
+    answer(runtime, "pullRequests.invalidate", Ok(Value::Null));
+    answer(runtime, "pullRequests.detail", detail);
+}
+
+#[test]
+fn only_the_last_read_of_a_page_is_shown_and_its_failure_above_it() {
+    let mut runtime = scene("pull");
+    assert!(runtime.find("pull-merge").is_none());
+    click(&mut runtime, "pull-refresh");
+    let sent = asked(&runtime, "pullRequests.invalidate").expect("forgotten");
+    assert_eq!(sent["reference"]["number"], 12);
+    answer(&mut runtime, "pullRequests.invalidate", Ok(Value::Null));
+    let read = asked(&runtime, "pullRequests.detail").expect("read again");
+    assert_eq!(read["allowStale"], false);
+    let earlier = calls(&runtime, "pullRequests.detail")
+        .pop()
+        .expect("a read");
+    click(&mut runtime, "pull-refresh");
+    answer_read(
+        &mut runtime,
+        Ok(pull_detail(json!({"title": "As it is now"}))),
     );
+    answer_call(
+        &mut runtime,
+        earlier,
+        Ok(pull_detail(json!({"title": "As it was"}))),
+    );
+    assert!(says(&runtime, "As it is now"));
+    assert!(!says(&runtime, "As it was"));
+
+    click(&mut runtime, "pull-refresh");
+    let lost = refusal(talia_native_client::NOT_REACHED, "The connection broke.");
+    answer_read(&mut runtime, Err(lost));
+    assert!(says(&runtime, "The connection broke."));
+    assert!(says(&runtime, "As it is now"));
+
+    click(&mut runtime, "pull-refresh");
+    let queued = json!({"mergeQueue": {"state": "queued", "position": 3}});
+    answer_read(&mut runtime, Ok(pull_detail(queued)));
+    assert!(!says(&runtime, "The connection broke."));
+    assert!(says(&runtime, "Queued (#3, waiting)"));
 }
 
 #[test]
@@ -353,6 +408,7 @@ fn the_server_understands_the_read_of_a_pull_request() {
     runtime.update(|app, _| {
         let main = app.main_mut().expect("the main screen");
         main.open_surface(Surface::PullRequest {
+            host: None,
             repository: "keeper/lamp".to_owned(),
             number: 7,
         });

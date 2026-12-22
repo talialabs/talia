@@ -1,21 +1,14 @@
-//! The pages of the pull requests open in the panel: what was read, and merging.
+//! The pages of the pull requests open in the panel: what was read.
 
 use std::collections::HashMap;
-use std::time::Duration;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_native_client::Call;
 use talia_native_client::commits::pulls::{self, Detail, PullRef, Said};
 use talia_native_client::commits::refusal_words;
 
 use super::super::Main;
 use super::super::right::Surface;
-
-/// A merge is the host's work and can take a while.
-const MERGE_WITHIN: Duration = Duration::from_secs(120);
-
-const REFUSED: &str = "The host refused the merge. Check that you have write access, that the \
-checks it requires have passed, and that the branch is not conflicting.";
 
 /// One pull request's page.
 #[derive(Debug, Default)]
@@ -24,21 +17,21 @@ pub struct Page {
     pub error: Option<String>,
     pub said: Option<Vec<Said>>,
     pub said_error: Option<String>,
-    /// The chosen way of merging, where one was chosen.
-    pub method: Option<String>,
-    /// The merge button was pressed once and asks to be pressed again.
-    pub armed: bool,
-    pub merging: bool,
+    /// The number of the last read: an answer to an earlier one is dropped.
+    number: u64,
 }
 
 #[derive(Default)]
 pub struct State {
     /// By project and tab.
     pages: HashMap<String, Page>,
+    /// The number of reads that were begun.
+    reads: u64,
 }
 
-/// The open tab's pull request: the project, the repository, the number, and the page's key.
+/// The open tab's pull request.
 struct Shown {
+    /// Of its page.
     key: String,
     payload: Value,
 }
@@ -59,6 +52,7 @@ impl Main {
         if let Some(branch) = branch.filter(|branch| branch.number == pull.number) {
             pull.title = pull.title.or_else(|| branch.title.clone());
             pull.state = pull.state.or_else(|| branch.state.clone());
+            pull.host = pull.host.or_else(|| branch.host.clone());
         }
         Some(pull)
     }
@@ -69,23 +63,29 @@ impl Main {
             return;
         };
         self.open_surface(Surface::PullRequest {
+            host: pull.host,
             repository: pull.repository,
             number: pull.number,
         });
     }
 
     fn shown_pull(&self) -> Option<Shown> {
-        let Some(Surface::PullRequest { repository, number }) = self.surface() else {
+        let Some(Surface::PullRequest {
+            host,
+            repository,
+            number,
+        }) = self.surface()
+        else {
             return None;
         };
-        let row = self.thread_row()?;
-        let pull = self
-            .thread_pull()
-            .filter(|pull| pull.number == *number && pull.repository == *repository);
-        let host = pull.as_ref().and_then(|pull| pull.host.as_deref());
+        let project = self.thread_row()?.project_id.clone();
+        let host = host.as_deref();
         Some(Shown {
-            key: format!("{}:{repository}#{number}", row.project_id),
-            payload: pulls::reference(&row.project_id, repository, *number, host),
+            key: format!(
+                "{project}:{}/{repository}#{number}",
+                host.unwrap_or_default()
+            ),
+            payload: pulls::reference(&project, repository, *number, host),
         })
     }
 
@@ -96,36 +96,68 @@ impl Main {
         self.commits.pulls.pages.get(&shown.key)
     }
 
-    fn page_mut(&mut self, key: &str) -> &mut Page {
-        self.commits.pulls.pages.entry(key.to_owned()).or_default()
-    }
-
     /// Reads the shown pull request, unless it is read or being read.
     pub fn load_shown_pull(&mut self) {
         let Some(shown) = self.shown_pull() else {
             return;
         };
         if !self.commits.pulls.pages.contains_key(&shown.key) {
-            self.read_pull(shown);
+            self.commits
+                .pulls
+                .pages
+                .entry(shown.key.clone())
+                .or_default();
+            self.read_pull(shown, false);
         }
     }
 
-    /// Reads it again.
+    /// Reads it again, from the host.
     pub fn refresh_pull(&mut self) {
         if let Some(shown) = self.shown_pull() {
-            self.read_pull(shown);
+            self.read_pull(shown, true);
         }
     }
 
-    fn read_pull(&mut self, shown: Shown) {
-        let page = self.page_mut(&shown.key);
+    /// `from_host`: past what the server keeps.
+    fn read_pull(&mut self, shown: Shown, from_host: bool) {
+        self.commits.pulls.reads += 1;
+        let number = self.commits.pulls.reads;
+        let page = self
+            .commits
+            .pulls
+            .pages
+            .entry(shown.key.clone())
+            .or_default();
+        page.number = number;
         page.error = None;
         page.said_error = None;
-        page.armed = false;
+        if !from_host {
+            self.ask_pull(shown, number);
+            return;
+        }
+        let payload = json!({ "reference": shown.payload });
+        self.call(Call::change(pulls::INVALIDATE, payload), move |main, _| {
+            // Forgotten or not, the read says what the host has.
+            if main.read_page(&shown.key, number).is_some() {
+                main.ask_pull(shown, number);
+            }
+        });
+    }
+
+    /// The page, while read `number` of it is still the last one.
+    fn read_page(&mut self, key: &str, number: u64) -> Option<&mut Page> {
+        let page = self.commits.pulls.pages.get_mut(key)?;
+        (page.number == number).then_some(page)
+    }
+
+    fn ask_pull(&mut self, shown: Shown, number: u64) {
+        let mut payload = shown.payload.clone();
+        payload["allowStale"] = false.into();
         let key = shown.key.clone();
-        let call = Call::read(pulls::DETAIL, shown.payload.clone());
-        self.call(call, move |main, answer| {
-            let page = main.page_mut(&key);
+        self.call(Call::read(pulls::DETAIL, payload), move |main, answer| {
+            let Some(page) = main.read_page(&key, number) else {
+                return;
+            };
             match answer {
                 Ok(answer) => match serde_json::from_value(answer) {
                     Ok(detail) => page.detail = Some(detail),
@@ -137,66 +169,12 @@ impl Main {
         let key = shown.key;
         let call = Call::read(pulls::ACTIVITY, shown.payload);
         self.call(call, move |main, answer| {
-            let page = main.page_mut(&key);
+            let Some(page) = main.read_page(&key, number) else {
+                return;
+            };
             match answer {
                 Ok(answer) => page.said = Some(pulls::conversation(&answer)),
                 Err(refusal) => page.said_error = Some(refusal_words(&refusal)),
-            }
-        });
-    }
-
-    /// The way the merge button merges.
-    #[must_use]
-    pub fn merge_method(&self) -> Option<String> {
-        let page = self.pull_page()?;
-        let allowed = page.detail.as_ref()?.merge_methods();
-        let chosen = page.method.as_deref();
-        chosen
-            .filter(|chosen| allowed.contains(chosen))
-            .or_else(|| allowed.first().copied())
-            .map(str::to_owned)
-    }
-
-    pub fn choose_merge_method(&mut self, method: &str) {
-        if let Some(shown) = self.shown_pull() {
-            let page = self.page_mut(&shown.key);
-            page.method = Some(method.to_owned());
-            page.armed = false;
-        }
-    }
-
-    /// The first press asks, the second merges.
-    pub fn merge_pull(&mut self) {
-        let (Some(shown), Some(method)) = (self.shown_pull(), self.merge_method()) else {
-            return;
-        };
-        let page = self.page_mut(&shown.key);
-        if page.merging {
-            return;
-        }
-        if !page.armed {
-            page.armed = true;
-            return;
-        }
-        page.armed = false;
-        page.merging = true;
-        let head = page.detail.as_ref().and_then(|d| d.head_sha.clone());
-        let payload = pulls::merge_payload(shown.payload, &method, head.as_deref());
-        let call = Call::change(pulls::RUN_ACTION, payload).within(MERGE_WITHIN);
-        self.notice = None;
-        let key = shown.key;
-        self.call(call, move |main, answer| {
-            main.page_mut(&key).merging = false;
-            if let Err(refusal) = answer {
-                let words = refusal_words(&refusal);
-                let words = if words.is_empty() { REFUSED } else { &words };
-                main.notice = Some(format!("Could not merge this pull request. {words}"));
-            }
-            // Merged or not, the host may have something new to say.
-            if main.shown_pull().is_some_and(|shown| shown.key == key) {
-                main.refresh_pull();
-            } else {
-                main.commits.pulls.pages.remove(&key);
             }
         });
     }

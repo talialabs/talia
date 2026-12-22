@@ -113,7 +113,7 @@ pub fn view(look: &Look, main: &Main) -> El {
                 detail: Some(detail),
                 ..
             },
-        ) => loaded(look, main, page, detail),
+        ) => loaded(look, page, detail),
         Some(Page {
             error: Some(error), ..
         }) => col()
@@ -145,7 +145,7 @@ pub fn view(look: &Look, main: &Main) -> El {
         .child(col().w_full().px(20.0).py(16.0).child(body))
 }
 
-fn loaded(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
+fn loaded(look: &Look, page: &Page, detail: &Detail) -> El {
     let author = detail
         .author
         .as_ref()
@@ -217,86 +217,43 @@ fn loaded(look: &Look, main: &Main, page: &Page, detail: &Detail) -> El {
                 markdown(look, "pull-body".to_owned(), &detail.body)
             });
 
+    // A read that failed leaves what was read before, which may no longer be so.
+    let error = page.error.clone().map(|error| {
+        text(error)
+            .font(SMALL)
+            .color(look.failed)
+            .wrap()
+            .role("alert")
+    });
+
     col()
         .w_full()
         .gap(14.0)
+        .children(error)
         .child(head)
-        .children(merging(look, main, page, detail))
+        .child(merging(look, detail))
         .child(checks(look, &detail.checks))
         .child(description)
         .child(conversation(look, page))
 }
 
-/// Whether it can be merged, and the button that does it.
-fn merging(look: &Look, main: &Main, page: &Page, detail: &Detail) -> Option<El> {
+/// Where merging stands.
+fn merging(look: &Look, detail: &Detail) -> El {
     let finished = match detail.state.as_str() {
         "merged" => Some(format!("Merged into {}", detail.base_branch)),
         "closed" => Some("Closed without merging".to_owned()),
         _ => None,
     };
     if let Some(words) = finished {
-        return Some(card(look).child(heading(look, &words)));
+        return card(look).child(heading(look, &words));
     }
     let conflicting = detail.mergeability == "conflicting";
-    let mut card = card(look).child(
+    let card = card(look).child(
         text(detail.conflicts_words())
             .font(SMALL_MEDIUM)
             .color(if conflicting { look.failed } else { look.title }),
     );
-    let Some(chosen) = main.merge_method() else {
-        return Some(card);
-    };
-    let methods = detail.merge_methods();
-    if methods.len() > 1 {
-        card = card.child(
-            row()
-                .role("radiogroup")
-                .label("Merge method")
-                .gap(6.0)
-                .children(methods.iter().map(|method| {
-                    let method = (*method).to_owned();
-                    let words = pulls::method_words(&method);
-                    let on = method == chosen;
-                    row()
-                        .key(format!("pull-method:{method}"))
-                        .role("radio")
-                        .checked(on)
-                        .focusable(true)
-                        .label(words)
-                        .h(26.0)
-                        .px(10.0)
-                        .radius(7.0)
-                        .items_center()
-                        .border(1.0, look.line)
-                        .hover_fill(look.hover)
-                        .children(on.then(|| icon(&icons::CHECK, 12.0).color(look.text).mr(6.0)))
-                        .child(text(words).font(TINY_MEDIUM).color(look.text))
-                        .on_press(move |app: &mut App| {
-                            if let Some(main) = app.main_mut() {
-                                main.choose_merge_method(&method);
-                            }
-                        })
-                })),
-        );
-    }
-    let words = if page.merging {
-        "Merging..."
-    } else if page.armed {
-        "Confirm merge?"
-    } else {
-        pulls::method_words(&chosen)
-    };
-    let merge = Button::new(words)
-        .variant(ButtonVariant::Contrast)
-        .disabled(page.merging)
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.merge_pull();
-            }
-        })
-        .build(&look.kit)
-        .key("pull-merge");
-    Some(card.child(row().child(merge)))
+    card.children(detail.waiting_words().map(|words| heading(look, &words)))
 }
 
 fn checks(look: &Look, checks: &[Check]) -> El {
