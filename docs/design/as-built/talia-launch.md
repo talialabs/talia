@@ -36,11 +36,12 @@ In the background, after the answer:
 
 For an existing worktree only `current_branch(path)` is needed.
 
+The claims of uploads are `talia_web::claims`, shared with the intake of later commands.
+
 ## Missing
 
 - Setup scripts are shown as skipped; the branch keeps its temporary name; projects of several repositories are refused; `prepared-run.retry`.
 - The recorded scenarios have no worktree in them. One goes through the whole server (`talia-server/tests/it/first_turn/worktree.rs`), with two failures; cancel, retry and existing worktrees are untested.
-- `CommandIntake` (the kernel names this crate): uploads on later messages, queued edits and question answers, the disabled-provider refusal on later messages. The engine dispatches commands as they are and refuses the ones with files.
 - Scratch and managed folders; refusing a launch into a project that is still cloning.
 - Text extraction from uploaded documents; redaction of secrets in a preparation's failure message.
 - Titles from any provider but Claude: a thread set to another one gets `claudeAgent`'s small model, and none without an enabled Claude. No fallback for a Claude that is not installed, signed out or out of usage, no custom `textGenerators`, and no looking up of linked pull requests and issues for a title.
