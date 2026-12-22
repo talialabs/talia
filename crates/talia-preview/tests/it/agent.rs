@@ -14,13 +14,13 @@ use tokio::sync::Notify;
 
 use crate::support::{environment, install, installed_browser, processes_under, site};
 
-struct Agents {
+pub struct Agents {
     broker: Broker,
     sessions: Arc<Sessions>,
 }
 
 impl Agents {
-    async fn call(
+    pub async fn call(
         &self,
         session: &str,
         operation: Operation,
@@ -33,30 +33,35 @@ impl Agents {
             provider_session_id: session.to_owned(),
             provider_instance_id: "codex".to_owned(),
         };
-        let ask = Ask::new(operation, input, tab.map(str::to_owned));
+        // As the tools do: a call waits as long as its input says.
+        let timeout_ms = input.get("timeoutMs").and_then(Value::as_u64);
+        let ask = Ask {
+            timeout_ms,
+            ..Ask::new(operation, input, tab.map(str::to_owned))
+        };
         self.broker.invoke(&scope, ask).await.result
     }
 
-    async fn status(&self) -> Result<Value, Failure> {
+    pub async fn status(&self) -> Result<Value, Failure> {
         self.call("one", Operation::Status, json!({}), None).await
     }
 
-    async fn value(&self, expression: &str) -> Result<Value, Failure> {
+    pub async fn value(&self, expression: &str) -> Result<Value, Failure> {
         let input = json!({ "expression": expression });
         self.call("one", Operation::Evaluate, input, None).await
     }
 }
 
 /// A browser and the agents' way to it.
-struct World {
-    agents: Agents,
-    server: Arc<ServerBrowser>,
+pub struct World {
+    pub agents: Agents,
+    pub server: Arc<ServerBrowser>,
     clock: Arc<SystemClock>,
-    home: tempfile::TempDir,
+    pub home: tempfile::TempDir,
 }
 
 impl World {
-    async fn start(browser: &std::path::Path) -> anyhow::Result<Self> {
+    pub async fn start(browser: &std::path::Path) -> anyhow::Result<Self> {
         let home = tempfile::tempdir()?;
         install(home.path(), browser)?;
         let clock = Arc::new(SystemClock::new());

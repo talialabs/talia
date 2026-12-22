@@ -11,6 +11,7 @@ use talia_prims::{Clock, UuidSource, timeout};
 use tokio::sync::{Notify, OnceCell, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
+use super::act::Actions;
 use super::control::Control;
 use super::engine::Frames;
 use super::profiles;
@@ -96,6 +97,8 @@ struct State {
     last_report: Option<Status>,
     dialog: Option<Dialog>,
     viewers: Vec<Arc<Viewer>>,
+    /// What a drag of the page carries, held until it is dropped.
+    drag: Option<Value>,
     console: VecDeque<ConsoleEntry>,
     network: VecDeque<NetworkEntry>,
     /// Method and address of requests under way.
@@ -146,6 +149,7 @@ pub struct Tab {
     state: Mutex<State>,
     frames: Mutex<Frames>,
     refs: Mutex<Refs>,
+    actions: Mutex<Actions>,
     /// Cancelled when the tab closes.
     pub(crate) gone: CancellationToken,
     pub(crate) created: u64,
@@ -279,6 +283,7 @@ impl Tab {
             }),
             frames: Mutex::default(),
             refs: Mutex::default(),
+            actions: Mutex::default(),
             gone: CancellationToken::new(),
             created: place.created,
             used_at: AtomicI64::new(now),
@@ -899,6 +904,7 @@ impl Tab {
                 }
             }
             "Page.frameDetached" => self.document_changed(&params["frameId"]),
+            "Input.dragIntercepted" => self.lock().drag = Some(params["data"].clone()),
             "Page.navigatedWithinDocument" => {
                 self.refs().end();
                 let loading = {
@@ -1024,6 +1030,14 @@ impl Tab {
 
     pub(crate) fn refs(&self) -> MutexGuard<'_, Refs> {
         self.refs.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn actions(&self) -> MutexGuard<'_, Actions> {
+        self.actions.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn take_drag(&self) -> Option<Value> {
+        self.lock().drag.take()
     }
 
     async fn request_sent(&self, params: &Value) {

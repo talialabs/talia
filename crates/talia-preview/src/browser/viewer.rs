@@ -130,6 +130,11 @@ impl Viewer {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Whether it gets the picture now.
+    pub(crate) fn watching(&self) -> bool {
+        !self.lock().paused
+    }
+
     pub(crate) fn push(&self, output: Output) {
         // A viewer whose socket is gone is being removed.
         let _ = self.output.send(output);

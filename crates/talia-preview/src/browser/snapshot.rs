@@ -45,7 +45,6 @@ static REF: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"\[ref=((?:f\
 
 /// Where a ref the newest snapshot gave out leads.
 #[derive(Clone, Debug)]
-#[expect(dead_code, reason = "preview_act reads it")]
 pub(crate) struct Ref {
     pub frame: String,
     pub native: String,
@@ -101,7 +100,7 @@ fn png_size(data: &str) -> Option<(u32, u32)> {
     Some((number(16)?, number(20)?))
 }
 
-fn iso(at: i64) -> String {
+pub(crate) fn iso(at: i64) -> String {
     DateTimeUtc::from_millis(at).map_or_else(String::new, DateTimeUtc::format_iso)
 }
 
@@ -142,7 +141,6 @@ fn splice(tree: &mut String, of: &str, child: &str) {
 
 impl Tab {
     /// Where the ref of the newest snapshot leads, unless it has ended.
-    #[expect(dead_code, reason = "preview_act reads it")]
     pub(crate) fn element_ref(&self, name: &str) -> Option<Ref> {
         let refs = self.refs();
         (refs.control == self.control.generation())
@@ -367,7 +365,7 @@ impl Tab {
         answer.insert("accessibilityTree".to_owned(), tree.into());
         answer.insert("consoleEntries".to_owned(), self.logged());
         answer.insert("networkEntries".to_owned(), self.requested());
-        answer.insert("actionTimeline".to_owned(), json!([]));
+        answer.insert("actionTimeline".to_owned(), self.timeline());
         answer.insert("screenshot".to_owned(), screenshot);
         if let Some(whole) = whole {
             answer.insert("fullScreenshot".to_owned(), whole);

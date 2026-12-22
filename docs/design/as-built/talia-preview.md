@@ -42,3 +42,22 @@ The names of the tools are in talia-mcp's catalogue: `preview_open`, `preview_st
 The browser has **no debugging port**. It is started with `--remote-debugging-pipe`: the protocol
 runs over two pipes that only this process holds (fds 3 and 4 of the child). No web page, other
 user or agent can connect to it.
+
+## What an agent reads and does
+
+`preview_snapshot`, `preview_act` and `preview_wait_for` read and address the page with
+Playwright's own page-side engine (`data/playwright/`, copied from the pinned playwright-core by
+`tests/upstream/assets.sh`), in a world of its own in each frame, so the refs, the accessibility
+tree and the selector language are upstream's. Passwords and hidden values are masked in what is
+read (`browser/masking.rs`, `browser/snapshot.rs`). Keys are pressed from Playwright's US layout.
+
+Less than upstream:
+
+- A frame of another site (out of process) is left empty in a snapshot and cannot be acted in.
+- An `aria-ref` must be the whole locator; upstream's refs cannot be chained either.
+- `upload` needs the file input's locator: no file picker is intercepted, so `preview_status`
+  never reports one.
+- The covering element is checked for in the main frame only.
+- A click or a key that opens a dialog returns at once; what was still held down then is not
+  released.
+- Recordings (`preview_recording_start`, `_stop`), downloads and HTTP sign-in are not built.

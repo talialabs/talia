@@ -61,6 +61,14 @@ fn thrown(method: &str, answer: &Value) -> Result<(), CdpError> {
     })
 }
 
+/// Arguments of `Runtime.callFunctionOn` that are passed by value.
+fn values(arguments: &[Value]) -> Vec<Value> {
+    arguments
+        .iter()
+        .map(|value| json!({ "value": value }))
+        .collect()
+}
+
 impl Tab {
     /// The engine of a frame, made when first asked for and again for a new
     /// document.
@@ -118,13 +126,9 @@ impl Tab {
         &self,
         engine: &Engine,
         function: &str,
-        arguments: &[Value],
+        arguments: Vec<Value>,
         by_value: bool,
     ) -> Result<Value, CdpError> {
-        let arguments: Vec<Value> = arguments
-            .iter()
-            .map(|value| json!({ "value": value }))
-            .collect();
         let answer = self
             .call(
                 "Runtime.callFunctionOn",
@@ -148,7 +152,24 @@ impl Tab {
         function: &str,
         arguments: &[Value],
     ) -> Result<Value, CdpError> {
-        let mut result = self.on_engine(engine, function, arguments, true).await?;
+        let mut result = self
+            .on_engine(engine, function, values(arguments), true)
+            .await?;
+        Ok(result["value"].take())
+    }
+
+    /// `ask`, about one of the nodes the engine holds: the function's first
+    /// parameter is the node.
+    pub(crate) async fn ask_about(
+        &self,
+        engine: &Engine,
+        function: &str,
+        node: &str,
+        arguments: &[Value],
+    ) -> Result<Value, CdpError> {
+        let mut all = vec![json!({ "objectId": node })];
+        all.extend(values(arguments));
+        let mut result = self.on_engine(engine, function, all, true).await?;
         Ok(result["value"].take())
     }
 
@@ -159,7 +180,9 @@ impl Tab {
         function: &str,
         arguments: &[Value],
     ) -> Result<Option<String>, CdpError> {
-        let result = self.on_engine(engine, function, arguments, false).await?;
+        let result = self
+            .on_engine(engine, function, values(arguments), false)
+            .await?;
         Ok(result["objectId"].as_str().map(str::to_owned))
     }
 

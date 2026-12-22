@@ -3687,6 +3687,13 @@ async function preview(walk) {
     // A snapshot's first block names the page it read.
     await send(page, `PARITY CALL preview_snapshot {}`);
     await said(page, `{"url":"http://127.0.0.1:${port}/agent"}`).waitFor();
+    // It clicks in the page, and waits for what never comes.
+    const clicks = () => heard.filter((url) => url === "/clicked").length;
+    const before = clicks();
+    await send(page, `PARITY CALL preview_act {"action":"click","locator":"body"}`);
+    await waitUntil(() => clicks() > before, "the agent's click reaches the page", 30_000);
+    await send(page, `PARITY CALL preview_wait_for {"text":"never there","timeoutMs":100}`);
+    await said(page, "timed out after 100ms").waitFor();
     await LOOKS[walk.look].closePanel(page);
   } finally {
     site.closeAllConnections();

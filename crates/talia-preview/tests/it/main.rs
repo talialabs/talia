@@ -1,5 +1,6 @@
 //! Integration tests of the preview.
 
+mod act;
 mod address;
 mod agent;
 mod broker;

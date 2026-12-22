@@ -2,6 +2,7 @@
 //! `previewControls`). Their names, descriptions and schemas are in
 //! `talia-mcp`'s catalogue.
 
+mod act;
 pub mod broker;
 mod snapshot;
 
@@ -33,6 +34,8 @@ enum Which {
     Dialog,
     Evaluate,
     Snapshot,
+    WaitFor,
+    Act,
     List,
     Close,
 }
@@ -50,6 +53,7 @@ pub(crate) fn register(app: &mut Registry, services: &Shared) {
     for (name, which) in [
         ("preview_status", Which::Status),
         ("preview_snapshot", Which::Snapshot),
+        ("preview_wait_for", Which::WaitFor),
         ("t3_preview_list", Which::List),
     ] {
         add_tool(app, name, tool(which));
@@ -61,6 +65,7 @@ pub(crate) fn register(app: &mut Registry, services: &Shared) {
         ("preview_set_appearance", Which::SetAppearance),
         ("preview_dialog", Which::Dialog),
         ("preview_evaluate", Which::Evaluate),
+        ("preview_act", Which::Act),
         ("t3_preview_close", Which::Close),
     ] {
         add_acting_tool(app, name, tool(which));
@@ -399,6 +404,17 @@ impl Tool for PreviewTool {
                 answer.into()
             }
             Which::Snapshot => return calling.snapshot(input, tab_id).await,
+            Which::WaitFor => {
+                let input = act::check_wait(input).map_err(|problem| refuse(&problem))?;
+                calling.act(Operation::WaitFor, input, tab_id).await?
+            }
+            Which::Act => {
+                let action = input.shift_remove("action");
+                let action = action.as_ref().and_then(Value::as_str).unwrap_or_default();
+                let (operation, input) = act::check_act(action, input)
+                    .map_err(|problem| ToolError::orchestrator("invalid_request", problem))?;
+                calling.act(operation, input, tab_id).await?
+            }
             Which::List => calling.list(&input),
             Which::Close => calling.close(tab_id.unwrap_or_default()).await?,
         };
@@ -426,7 +442,8 @@ mod tests {
                     let tab = input.get("tabId").and_then(Value::as_str);
                     check_open(&input, tab)
                 }
-                other => panic!("no check for {other}"),
+                // An act's and a wait's are checked below.
+                _ => continue,
             };
             let said = match refused {
                 Ok(()) => None,
@@ -435,6 +452,29 @@ mod tests {
             };
             assert_eq!(said.as_deref(), case["message"].as_str(), "{case}");
         }
+    }
+
+    #[test]
+    fn an_act_or_a_wait_is_refused_in_upstreams_words() {
+        let mut checked = 0;
+        for case in recorded()["refusals"].as_array().unwrap() {
+            let input = case["input"].as_object().unwrap().clone();
+            let name = case["name"].as_str().unwrap();
+            let name = name
+                .strip_prefix("PreviewAutomation")
+                .and_then(|name| name.strip_suffix("Input"))
+                .unwrap();
+            let said = match name {
+                "WaitFor" => act::check_wait(input).err(),
+                "Click" | "Hover" | "Select" | "Drag" | "Upload" | "Type" | "Press" | "Scroll" => {
+                    act::check_act(&name.to_lowercase(), input).err()
+                }
+                _ => continue,
+            };
+            checked += 1;
+            assert_eq!(said.as_deref(), case["message"].as_str(), "{case}");
+        }
+        assert!(checked > 35, "{checked}");
     }
 
     #[test]
