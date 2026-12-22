@@ -13,6 +13,8 @@ node site/check.mjs out   # pictures at eight sizes, and checks: errors, sideway
 
 The last two need `PLAYWRIGHT` (the path of a `playwright-core`) and `CHROME` (the path of a Chromium).
 
+The live count comes from `/status.json`, which the worker answers; `src/status.js` shows it in the cut. `example-status.json` is what it looks like, and `check.mjs` serves it (`node site/check.mjs out status` tries it late, failed, old, finished and odd).
+
 When the numbers in the main README change, change `numbers.json` (the wall and its text) and the table in `src/index.html`, with their dates.
 
 The font is Archivo, under the SIL Open Font License (`src/archivo-LICENSE.txt`).

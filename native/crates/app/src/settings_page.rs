@@ -13,6 +13,7 @@ use crate::app::{App, Main};
 use crate::choose::access_sign;
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::sign_in_view;
 
 const NAV: f32 = 230.0;
 /// The widest the sections are.
@@ -116,7 +117,8 @@ pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option
             .fill(Color::BLACK.alpha(if dark { 0.55 } else { 0.3 }))
             .hit()
             .child(sheet)
-            .children(layer),
+            .children(layer)
+            .children(sign_in_view::dialogs(look, main, window)),
     )
 }
 
@@ -415,10 +417,8 @@ fn status(look: &Look, one: &Provider) -> El {
 /// The list of providers, each with its switch, and the chosen one's state.
 fn providers(look: &Look, main: &Main) -> El {
     let all = settings::providers(main.server_config());
-    let picked = main
-        .shown_provider()
-        .and_then(|instance| all.iter().find(|one| one.instance == instance))
-        .or_else(|| all.first());
+    let picked = main.picked_provider();
+    let picked = picked.and_then(|id| all.iter().find(|one| one.instance == id));
     let entries = all.iter().map(|one| {
         let on = picked.is_some_and(|picked| picked.instance == one.instance);
         let (instance, driver, enabled) = (one.instance.clone(), one.driver.clone(), one.enabled);
@@ -488,11 +488,14 @@ fn providers(look: &Look, main: &Main) -> El {
         .child(heading(look, "Providers"))
         .children(empty)
         .children(picked.map(|picked| {
-            row()
-                .gap(20.0)
-                .items_start()
-                .child(list)
-                .child(detail(look, picked).grow(1.0).min_w(0.0))
+            row().gap(20.0).items_start().child(list).child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(12.0)
+                    .children(sign_in_view::account(look, main, &picked.instance))
+                    .child(detail(look, picked)),
+            )
         }))
 }
 

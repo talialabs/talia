@@ -25,6 +25,7 @@ use crate::app::settings::Page;
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::diff_scenes;
 use crate::settings_scenes;
+use crate::sign_in_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -37,6 +38,10 @@ pub const ALL: &[(&str, Scene)] = &[
     ("light", |app| tools(app, false)),
     ("dark", |app| tools(app, true)),
     ("limits", |app| settings_scenes::limits(app, false, 46)),
+    ("signed-out", |app| sign_in_scenes::signed_out(app, false)),
+    ("account", |app| sign_in_scenes::account(app, false, true)),
+    ("sign-in", |app| sign_in_scenes::dialog(app, false)),
+    ("sign-in-dark", |app| sign_in_scenes::dialog(app, true)),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
     }),
@@ -96,6 +101,8 @@ pub const ALL: &[(&str, Scene)] = &[
     ("run-failed-dark", |app| run_failed(app, true)),
     ("sent-pictures", |app| sent_pictures(app, false)),
     ("sent-pictures-dark", |app| sent_pictures(app, true)),
+    ("file-open", |app| file_open(app, false)),
+    ("file-open-dark", |app| file_open(app, true)),
     ("output", |app| output(app, false)),
     ("output-dark", |app| output(app, true)),
     ("approval", |app| approval(app, false)),
@@ -439,7 +446,7 @@ fn new_thread(app: &mut App, dark: bool) {
     main.view.shell = Arc::new(shell);
     main.new_thread();
     let config = serde_json::json!({"settings": {"defaultThreadEnvMode": "worktree"}});
-    answer_call(main, "server.getConfig", config);
+    main.set_config(&config);
     let refs = serde_json::json!({"isRepo": true, "refs": [
         {"name": "feat/fog-signal", "current": true},
         {"name": "main", "isDefault": true},
@@ -775,6 +782,39 @@ fn invented(width: u32, height: u32, hue: u16) -> Option<Vec<u8>> {
         })
         .collect();
     rune::image::encode_png_rgba8(width, height, &rgba).ok()
+}
+
+/// A link of an answer opened in the panel, at the line it names.
+fn file_open(app: &mut App, dark: bool) {
+    let items = vec![
+        user("ask", "r1", "Where does the signal decide to start?"),
+        answer(
+            "said",
+            "r1",
+            "In [signal.rs](src/signal.rs:3), at the first low reading.",
+        ),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+    let Some(main) = app.main_mut() else { return };
+    let shell = Arc::make_mut(&mut main.view.shell);
+    if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
+        Arc::make_mut(row).cwd = "/home/keeper/lighthouse".into();
+    }
+    main.open_link("src/signal.rs:3");
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let asked = actions.iter().rev().find_map(|action| match action {
+        Action::Call { number, call } if call.method == "projects.readFile" => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = asked {
+        let code = "const LIMIT: u32 = 1000;\n\nfn next(self, metres: u32) -> Signal {\n    \
+                    if metres < LIMIT {\n        return Signal::Sounding;\n    }\n    \
+                    Signal::Silent\n}\n";
+        let answer = Ok(serde_json::json!({"contents": code, "truncated": false}));
+        main.heard(Event::Answered { number, answer });
+    }
 }
 
 /// A run that could not go on, with what says so over the message field.
