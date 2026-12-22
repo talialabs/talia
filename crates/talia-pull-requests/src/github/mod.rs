@@ -23,6 +23,7 @@ use serde_json::{Value, json};
 pub(crate) use summary::actor;
 use talia_prims::Clock;
 use tokio::sync::{OnceCell, Semaphore};
+pub use transport::{Answer, Transport};
 
 pub use credentials::{
     Credential, GhProcess, HostSettings, NoSettings, environment_token, host_accounts_for,
