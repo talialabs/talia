@@ -93,9 +93,9 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
 fn card(look: &Look, thread: &ThreadRow, age: &str, chosen: bool, settles: bool) -> El {
     let id = thread.id.clone();
     let (fill, hover) = if chosen {
-        (look.raised, look.raised)
+        (look.card, look.card)
     } else {
-        (look.raised.alpha(0.0), look.hover)
+        (look.card.alpha(0.0), look.hover)
     };
     let mut card = col()
         .key("card")

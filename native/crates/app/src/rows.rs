@@ -149,7 +149,7 @@ fn user(look: &Look, words: &str, attachments: usize) -> El {
             .py(11.0)
             .gap(6.0)
             .radius(14.0)
-            .fill(look.raised)
+            .fill(look.bubble)
             .child(
                 text(words)
                     .font(BODY.lh(22.0))

@@ -140,7 +140,7 @@ function collect() {
     if (entry.space || /^\s/.test(node.data)) entry.text = entry.text && `${entry.text.trimEnd()} `;
     entry.space = false;
     const first = range.getClientRects()[0];
-    entry.parts.push({ length: text.length, style, paints, element, top: box[1], ascent: metrics(style).fontBoundingBoxAscent, first });
+    entry.parts.push({ words: text, length: text.length, style, paints, element, top: box[1], ascent: metrics(style).fontBoundingBoxAscent, first });
     entry.text += text;
     entry.lines = Math.max(entry.lines, lines, box && entry.box ? Math.round(union(entry.box, box)[3] / Math.max(1, box[3])) : 1);
     entry.box = union(entry.box, box);
@@ -166,6 +166,8 @@ function collect() {
       family: main.style.fontFamily,
       color,
       mixed,
+      // The words and colours of highlighted code, for whoever picks the app's.
+      tokens: block.closest("pre") ? entry.parts.map((part) => [part.words.trim(), part.paints]) : undefined,
       where: nameOf(block.closest("[data-workspace-area]") ?? block) + " " + nameOf(block),
       order: texts.length,
     });
