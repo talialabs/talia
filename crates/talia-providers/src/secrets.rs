@@ -14,27 +14,35 @@ pub(crate) fn references(instance: &Instance) -> Vec<SecretReference> {
     entry.map_or_else(|_| Vec::new(), |entry| instance_references(&entry))
 }
 
-fn placed(instance: &Instance, entry: Value) -> Instance {
-    Instance {
+/// `None` when `entry` no longer reads as one.
+fn placed(instance: &Instance, entry: Value) -> Option<Instance> {
+    Some(Instance {
         id: instance.id.clone(),
-        entry: serde_json::from_value(entry).unwrap_or_else(|_| instance.entry.clone()),
-    }
+        entry: serde_json::from_value(entry).ok()?,
+    })
 }
 
 /// The instance with every reference left out, which asks nobody.
 pub(crate) fn without(instance: &Instance) -> Instance {
-    let Ok(mut entry) = serde_json::to_value(&instance.entry) else {
-        return instance.clone();
-    };
-    drop_instance_secrets(&mut entry);
-    placed(instance, entry)
+    let left = serde_json::to_value(&instance.entry).ok();
+    let left = left.and_then(|mut entry| {
+        drop_instance_secrets(&mut entry);
+        placed(instance, entry)
+    });
+    left.unwrap_or_else(|| {
+        let mut bare = instance.clone();
+        bare.entry.environment = None;
+        bare.entry.config = None;
+        bare
+    })
 }
 
 /// The instance as its driver reads it. One that is off asks nobody.
 ///
 /// # Errors
 ///
-/// The names of the variables and fields whose secret cannot be read.
+/// The names of the variables and fields whose secret cannot be read, or the
+/// instance's when its entry does not read with them in.
 pub(crate) async fn hydrate(
     reader: Option<&dyn SecretReader>,
     instance: &Instance,
@@ -42,15 +50,13 @@ pub(crate) async fn hydrate(
     if !instance.enabled() {
         return Ok(without(instance));
     }
-    let Ok(mut entry) = serde_json::to_value(&instance.entry) else {
-        return Ok(instance.clone());
-    };
+    let failed = || vec![instance.id.as_str().to_owned()];
+    let mut entry = serde_json::to_value(&instance.entry).map_err(|_| failed())?;
     let unreadable = resolve_instance(reader, &mut entry).await;
-    if unreadable.is_empty() {
-        Ok(placed(instance, entry))
-    } else {
-        Err(unreadable)
+    if !unreadable.is_empty() {
+        return Err(unreadable);
     }
+    placed(instance, entry).ok_or_else(failed)
 }
 
 /// What of the secret providers' settings can change what they answer: a label

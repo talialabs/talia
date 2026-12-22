@@ -108,14 +108,20 @@ pub async fn read_secret(
 ///
 /// # Errors
 ///
-/// As [`read_secret`].
+/// As [`read_secret`], and for a value that is neither: it never passes for an
+/// empty credential.
 pub async fn require_secret(
     reader: Option<&dyn SecretReader>,
     value: &Value,
 ) -> Result<Secret, SecretUnresolved> {
+    if let Some(literal) = value.as_str() {
+        return Ok(Secret::new(literal));
+    }
     match secret_reference(value) {
         Some(reference) => read_secret(reader, &reference).await,
-        None => Ok(Secret::new(value.as_str().unwrap_or_default())),
+        None => Err(SecretUnresolved {
+            provider: value["provider"].as_str().unwrap_or_default().to_owned(),
+        }),
     }
 }
 
@@ -334,5 +340,9 @@ mod tests {
         );
         let without = require_secret(None, &named("a")).await.unwrap_err();
         assert_eq!(without.provider, "vault");
+        let half = json!({"provider": "vault"});
+        for neither in [half, json!(null), json!(1)] {
+            assert!(require_secret(reader, &neither).await.is_err(), "{neither}");
+        }
     }
 }
