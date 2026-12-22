@@ -2709,6 +2709,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-import"
+version = "0.0.0"
+dependencies = [
+ "rustix",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-log",
+ "talia-model",
+ "talia-prims",
+ "talia-reads",
+ "talia-recovery",
+ "talia-rules",
+ "talia-schema",
+ "talia-store",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "talia-json"
 version = "0.1.0"
 dependencies = [
