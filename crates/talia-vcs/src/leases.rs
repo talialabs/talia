@@ -208,14 +208,34 @@ impl Leases {
 
     /// See [`FolderLeases::undo`].
     pub async fn undo(&self, worktree: &str, restores_files: bool) -> FolderLease {
+        self.undo_with(worktree, &[], restores_files).await
+    }
+
+    /// [`Self::undo`] that also has the folders `others`.
+    async fn undo_with(
+        &self,
+        worktree: &str,
+        others: &[String],
+        restores_files: bool,
+    ) -> FolderLease {
         let worktree = real(worktree).await;
+        let mut folders = vec![worktree.clone()];
+        for other in others {
+            folders.push(real(other).await);
+        }
+        // As a turn takes them, or the two could wait for each other.
+        folders.sort();
+        folders.dedup();
         let files = if restores_files {
             Some(self.claim(Claimed::Files, &worktree, true).await)
         } else {
             None
         };
-        let folder = self.claim(Claimed::Folder, &worktree, true).await;
-        FolderLease::new((folder, files))
+        let mut held = Vec::new();
+        for folder in folders {
+            held.push(self.claim(Claimed::Folder, &folder, true).await);
+        }
+        FolderLease::new((held, files))
     }
 
     /// See [`FolderLeases::start_turn`]. The thread works in `folder`; `checkouts`
@@ -249,6 +269,24 @@ impl Leases {
 }
 
 impl Services {
+    /// The checkouts of the task folder that `worktree` is in, which an undo
+    /// makes again and puts back too. Upstream keeps only the thread's own folder.
+    async fn others_of_task(&self, worktree: &str) -> Vec<String> {
+        let Some(folder) = self.task_over(worktree).await else {
+            return Vec::new();
+        };
+        // Also what somebody checked out there since. When that cannot be read, the
+        // undo ends before it changes a file.
+        let reached = self.folders_of_thread(&folder.project_id, Some(worktree));
+        let reached = reached.await.map(|it| it.folders).unwrap_or_default();
+        let reached = reached.into_iter().filter(|it| it.is_git_repository);
+        let repositories = folder.repositories.into_iter().map(|it| it.worktree_path);
+        std::iter::once(folder.project_path)
+            .chain(repositories)
+            .chain(reached.map(|it| it.path))
+            .collect()
+    }
+
     /// The folder of a thread, and the top folders of everything it can change
     /// there. `None` without a worktree and without such a project.
     async fn checkouts(
@@ -300,7 +338,18 @@ impl Services {
 #[async_trait]
 impl FolderLeases for Shared {
     async fn undo(&self, worktree: &str, restores_files: bool) -> FolderLease {
-        self.get().leases.undo(worktree, restores_files).await
+        let services = self.get();
+        let mut others = services.others_of_task(worktree).await;
+        loop {
+            let leases = &services.leases;
+            let lease = leases.undo_with(worktree, &others, restores_files).await;
+            // The task can have got a repository while this waited.
+            let now = services.others_of_task(worktree).await;
+            if now == others {
+                return lease;
+            }
+            others = now;
+        }
     }
 
     async fn start_turn(
@@ -403,6 +452,14 @@ mod tests {
         assert!(waits(undo.as_mut()).await);
         drop(two);
         drop(undo.await);
+
+        // The other checkouts of a task are taken too, whatever their order.
+        let others = [place.at("real/other"), place.at("link")];
+        let undo = place.leases.undo_with(&folder, &others, false).await;
+        assert!(waits(place.leases.checkout(&place.at("real"))).await);
+        assert!(waits(place.leases.action(&place.at("link/other"))).await);
+        assert!(waits(place.turn_in(&["real/tree-2", "real/other"])).await);
+        drop(undo);
 
         // Without files only the folder itself is taken.
         let rewind = place.leases.undo(&folder, false).await;

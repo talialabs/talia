@@ -502,7 +502,8 @@ async fn a_restore_that_is_done_is_not_done_again_for_the_same_request() {
     restore("command:other").await.unwrap();
     place.sh("repo", "test $(cat a.txt) = since");
     // In a folder that was made anew the files are not back.
-    checkpoints.forget_restore("command:other", &scope).await;
+    let forgotten = checkpoints.forget_restore("command:other", &scope, &place.repo());
+    forgotten.await.unwrap();
     restore("command:other").await.unwrap();
     place.sh("repo", "test $(cat a.txt) = one");
 }
@@ -530,7 +531,7 @@ async fn a_snapshot_never_takes_the_name_of_one_that_is_left() {
         .unwrap();
     let names = std::fs::read_to_string(names).unwrap();
     assert!(names.contains(&format!("{first}-4\n")), "{names}");
-    checkpoints.forget_restore(UNDO, &scope).await;
+    place.drop_marks(&place.repo());
     let gone = "! git for-each-ref | grep pre-rewind; ! git -C sub for-each-ref | grep pre-rewind";
     place.sh("repo", gone);
 }

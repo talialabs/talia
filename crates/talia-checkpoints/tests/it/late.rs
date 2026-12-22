@@ -2,6 +2,7 @@
 //! Upstream says nothing of one that a run checked out and left without
 //! uncommitted work (`undo_with_a_repository_nobody_had_seen` has the other).
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
@@ -27,6 +28,7 @@ struct Late {
     captured: Vec<Checkpoint>,
     /// Then an undo takes the repositories back too.
     in_task_folder: bool,
+    undos: AtomicU64,
 }
 
 impl Late {
@@ -53,6 +55,7 @@ impl Late {
             scopes: Vec::new(),
             captured: Vec::new(),
             in_task_folder: false,
+            undos: AtomicU64::new(0),
         };
         late.reach(&["api"]);
         late
@@ -162,8 +165,7 @@ impl Late {
     async fn undo(&self, to: u64, last: u64) -> Result<Vec<String>, RollbackError> {
         let records = self.records(last);
         let thread = records.thread.clone();
-        let scopes = records.checkpoint_scopes.clone();
-        let root = scopes[0].clone();
+        let root = records.checkpoint_scopes[0].clone();
         let mut own = records.checkpoints.iter();
         let own = own.find(|it| it.scope_id == root.id && it.ordinal_within_scope == to);
         let own = own.unwrap().clone();
@@ -175,10 +177,12 @@ impl Late {
         let own = (&root, &own);
         let folders = Folders::choose(&self.checkpoints, &reads, &thread, own, to, task.as_ref());
         let folders = folders.await?;
-        let left = folders.restore(&self.checkpoints, &id(UNDO)).await?;
-        for scope in &scopes {
-            self.checkpoints.forget_restore(UNDO, scope).await;
-        }
+        // Each is a request of its own.
+        let request = id(&format!(
+            "{UNDO}:{}",
+            self.undos.fetch_add(1, Ordering::Relaxed)
+        ));
+        let left = folders.restore(&self.checkpoints, &request).await?;
         let left = left.into_iter().flat_map(|it| it.repositories);
         Ok(left.map(|name| name.to_string()).collect())
     }

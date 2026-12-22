@@ -30,6 +30,7 @@ mod tasks;
 mod text;
 mod thread_repositories;
 mod tools;
+mod undo;
 mod unused;
 mod watch;
 mod workflow;

@@ -137,7 +137,6 @@ async fn replay(name: &str) {
                 serde_json::from_value(answer["checkpoints"].clone()).unwrap();
             let error = if step.get("restore").is_some() {
                 let done = checkpoints.restore(UNDO, &scope, &chosen[0], &[]).await;
-                checkpoints.forget_restore(UNDO, &scope).await;
                 done.err().map(|error| messages(&error))
             } else {
                 let done = checkpoints.delete_stale_refs(&scope, &chosen).await;
@@ -328,7 +327,7 @@ async fn undo(
     project_is_worktree: bool,
 ) -> Result<Value, RollbackError> {
     let records = records(&answer["records"]);
-    let (thread, scopes) = (records.thread.clone(), records.checkpoint_scopes.clone());
+    let thread = records.thread.clone();
     let root = { records.checkpoint_scopes.iter() }
         .find(|it| it.repository_path.is_none())
         .unwrap()
@@ -346,10 +345,6 @@ async fn undo(
     let folders = Folders::choose(checkpoints, &reads, &thread, own, ordinal, Some(&task));
     let folders = folders.await?;
     let unrestored = folders.restore(checkpoints, &id(UNDO)).await?;
-    // Upstream leaves no marks.
-    for scope in &scopes {
-        checkpoints.forget_restore(UNDO, scope).await;
-    }
     Ok(unrestored.map_or(Value::Null, |it| stored::to_value(&it).unwrap()))
 }
 
@@ -363,6 +358,11 @@ fn undo_error(error: &RollbackError) -> Value {
 }
 
 fn compare_files(place: &Place, names: &Names, cwd: &Path, answer: &Value, what: &str) {
+    // Upstream leaves no marks.
+    place.drop_marks(cwd);
+    for (path, _) in answer["repositories"].as_object().into_iter().flatten() {
+        place.drop_marks(Path::new(path));
+    }
     let is_locked = ["restore_with_a_locked_index", "undo_that_fails_in_the"];
     let is_locked = is_locked.iter().any(|name| what.starts_with(name));
     // Upstream leaves the snapshot of a folder with a locked index, though nothing

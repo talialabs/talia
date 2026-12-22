@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use talia_contracts::OrchestrationV2CheckpointStatus as Status;
 use talia_git::{
-    Capture, GitDriver, Restore, RestoredFiles, SavedFolder, Submodules, pre_rewind_ref,
-    rewound_ref, turn_start_ref,
+    Capture, GitDriver, Restore, RestoredFiles, SavedFolder, Submodules, made_anew_ref,
+    pre_rewind_ref, rewound_ref, turn_start_ref,
 };
 use talia_model::*;
 use tokio_util::sync::CancellationToken;
@@ -101,6 +101,16 @@ pub(crate) fn repository_name(scope: &CheckpointScope) -> Option<String> {
     name_of(scope).map(|name| name.to_string())
 }
 
+/// See [`Checkpoints::unfinished`].
+pub(crate) struct Unfinished {
+    /// It has put the files back.
+    pub is_done: bool,
+    /// The folder is not the one any more in which it did.
+    pub is_made_anew: bool,
+    /// The refs of how the folder was before rewinds that did not end.
+    pub snapshots: Vec<String>,
+}
+
 /// A folder during a restore: its files are saved.
 struct Saved<'a> {
     target: RestoreTarget<'a>,
@@ -122,7 +132,8 @@ impl Checkpoints {
     /// server can stop before the effect has ended, and the person work in the
     /// folder until it runs again. The mark of that goes with the next rewind.
     ///
-    /// Gives the submodules that went back with it, unless it was done before.
+    /// Gives the submodules that went back with it, unless it was done before. Of
+    /// several folders that can be so for some.
     pub async fn restore(
         &self,
         request: &str,
@@ -152,14 +163,24 @@ impl Checkpoints {
             }
         }
         let git = self.git();
-        // One that is done has marks, but not in all folders if the server stopped
-        // meanwhile, or one was made anew.
+        // The marks come after the last folder. So one that is done need not have
+        // them in all if the server stopped meanwhile, but in none before.
+        let (mut is_done, mut anew) = (false, Vec::new());
         for target in targets {
-            let mark = rewound_ref(&self.ref_of(target.scope, 0), request);
-            let is_done = git.has_checkpoint_ref(folder(target.scope), &mark).await;
-            if is_done.map_err(|error| target.failed(error))? {
-                return Ok(None);
+            let of_folder = self.unfinished(request, target.scope).await;
+            let of_folder = of_folder.map_err(|error| target.failed(error))?;
+            is_done |= of_folder.is_done;
+            if of_folder.is_made_anew {
+                anew.push(*target);
             }
+        }
+        let all = targets;
+        let targets = match is_done || !anew.is_empty() {
+            true => anew.as_slice(),
+            false => all,
+        };
+        if targets.is_empty() {
+            return Ok(None);
         }
         for target in targets {
             let name = &target.checkpoint.r#ref;
@@ -208,8 +229,16 @@ impl Checkpoints {
             scope, checkpoint, ..
         } in targets
         {
-            let mark = rewound_ref(&self.ref_of(scope, 0), request);
-            let marked = git.mark_checkpoint(folder(scope), &checkpoint.r#ref, &mark);
+            let (cwd, name) = (folder(scope), self.ref_of(scope, 0));
+            let mark = rewound_ref(&name, request);
+            let marked = async {
+                // In one step, or a stop between them would do it a third time.
+                let anew = made_anew_ref(&name, request);
+                if !git.rename_checkpoint_ref(cwd, &anew, &mark).await? {
+                    git.mark_checkpoint(cwd, &checkpoint.r#ref, &mark).await?;
+                }
+                Ok::<_, talia_git::Error>(())
+            };
             if let Err(error) = marked.await {
                 let error = &error as &dyn std::error::Error;
                 tracing::warn!(cwd = %scope.cwd, error, "a rewind that is done has no mark");
@@ -224,31 +253,42 @@ impl Checkpoints {
         for folder in &saved {
             delete_refs(git, folder, &folder.left).await;
         }
-        Ok(Some(submodules))
+        Ok((targets.len() == all.len()).then_some(submodules))
     }
 
-    /// Makes [`Self::restore`] put the files back again for the same request, for
-    /// a folder that was made anew.
-    pub async fn forget_restore(&self, request: &str, scope: &CheckpointScope) {
-        let done = rewound_ref(&self.ref_of(scope, 0), request);
+    /// Makes [`Self::restore`] put the files back again for the same request, only in
+    /// this folder, which is made anew: the mark outlives it. That folder can be
+    /// gone, so git looks in `repository`, of which it is a worktree.
+    pub async fn forget_restore(
+        &self,
+        request: &str,
+        scope: &CheckpointScope,
+        repository: &Path,
+    ) -> Result<(), talia_git::Error> {
+        let name = self.ref_of(scope, 0);
+        let (done, anew) = (rewound_ref(&name, request), made_anew_ref(&name, request));
         let _writer = self.writer(scope).await;
-        let git = self.git();
-        let _ = git.delete_checkpoint_refs(folder(scope), &[done]).await;
+        let renamed = self.git().rename_checkpoint_ref(repository, &done, &anew);
+        renamed.await.map(drop)
     }
 
-    /// Whether the rewind `request` has put the files back, and the refs of how
-    /// the folder was before rewinds that did not end.
+    /// What the rewind `request` did in the folder before.
     pub(crate) async fn unfinished(
         &self,
         request: &str,
         scope: &CheckpointScope,
-    ) -> Result<(bool, Vec<String>), talia_git::Error> {
+    ) -> Result<Unfinished, talia_git::Error> {
         let name = self.ref_of(scope, 0);
         let first = pre_rewind_ref(&name);
         let mut refs = { self.git().list_checkpoint_refs(folder(scope), &first) }.await?;
         let is_done = refs.contains(&rewound_ref(&name, request));
+        let is_made_anew = refs.contains(&made_anew_ref(&name, request));
         refs.retain(|name| snapshot_number(&first, name).is_some());
-        Ok((is_done, refs))
+        Ok(Unfinished {
+            is_done,
+            is_made_anew,
+            snapshots: refs,
+        })
     }
 
     /// Saves the files of a folder before it goes back.

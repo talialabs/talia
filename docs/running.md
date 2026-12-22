@@ -316,7 +316,8 @@ installs of the development tools.)
 - **Going back to an earlier turn** in a thread with several repositories puts back only the
   thread's own folder. The other repositories keep their changes, and the app names each that
   the turns changed ("Some repositories were not rewound"); T3 Code puts them back in a task
-  folder.
+  folder. While files go back there, a branch switch, pull or commit in one of the other
+  repositories waits; in T3 Code it does not.
 - **Feedback reports** about talia stay on this machine: nothing is sent.
 
 ## New since the first version
