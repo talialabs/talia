@@ -747,6 +747,9 @@ mod tests {
         let mut vt = vt("a long line of words");
         assert!(vt.resize(Size::new(10, 4)));
         assert!(!vt.resize(Size::new(10, 4)));
+        // The line that no longer fits moves up, as in Alacritty.
+        assert_eq!(vt.screen().text(), "e of words");
+        vt.scroll(1);
         assert_eq!(vt.screen().text(), "a long lin\ne of words");
     }
 }
