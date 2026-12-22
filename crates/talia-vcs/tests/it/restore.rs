@@ -170,6 +170,11 @@ async fn task(server: &Server, shop_is_repository: bool) -> Result<(String, Thre
     }
     server.sh("git init -q shop/api; git -C shop/api commit -q --allow-empty -m one")?;
     server.project("shop", "shop", &json!([])).await?;
+    made_for(server).await
+}
+
+/// The task folder and the thread of one that is launched in `shop`.
+async fn made_for(server: &Server) -> Result<(String, Thread)> {
     let wanted = WantedWorktree {
         base_ref: "main".to_owned(),
         branch: Some("task".to_owned()),
@@ -242,5 +247,122 @@ async fn the_folder_of_a_plain_project_comes_back_with_its_links() -> Result<()>
     server.sh(&format!(
         "[ -L '{made}/notes' ]; [ $(git -C '{made}/api' branch --show-current) = task ]"
     ))?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn nothing_is_pruned_when_git_cannot_add_the_worktree() -> Result<()> {
+    let server = server().await?;
+    // Another worktree whose folder is out of reach, and a disk that is away
+    // where this one belongs.
+    server.sh(
+        "git -C repo worktree add -q -b held ../held; mv held held.away; \
+         mkdir -p other/worktrees; ln -s \"$PWD/gone/disk\" other/worktrees/repo",
+    )?;
+    let folder = "other/worktrees/repo/one";
+    let refused = comes_back(&server, "project", Some("one"), folder).await;
+    assert!(refused.is_err(), "{refused:?}");
+    server.sh("[ -d repo/.git/worktrees/held ]")?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_checkout_that_lost_its_git_file_stays_repairable() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    let (made, thread) = task(&server, true).await?;
+    let api = format!("{made}/api");
+    server.sh(&format!("echo mine > '{api}/work'; rm '{api}/.git'"))?;
+    assert!(restore(&server, &thread).await.is_err());
+    server.sh(&format!(
+        "git -C shop/api worktree repair; \
+         [ -f '{api}/.git' ]; [ $(git -C '{api}' branch --show-current) = task ]; \
+         grep -q mine '{api}/work'"
+    ))?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_link_in_the_place_of_a_checkout_is_not_emptied() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    let (made, thread) = task(&server, true).await?;
+    let api = format!("{made}/api");
+    server.sh(&format!(
+        "git -C shop/api worktree remove '{api}'; mkdir -p elsewhere/node_modules/kept; \
+         ln -s \"$PWD/elsewhere\" '{api}'"
+    ))?;
+    assert!(restore(&server, &thread).await.is_err());
+    server.sh(&format!(
+        "[ -d elsewhere/node_modules/kept ]; [ -L '{api}' ]"
+    ))?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn threads_of_one_task_folder_take_turns() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    let (made, thread) = task(&server, true).await?;
+    let api = format!("{made}/api");
+    let inside = thread_at("shop", Some("task"), &api)?;
+    // The hook says when it runs and goes on when it is told to.
+    server.sh(&format!(
+        "git -C shop/api worktree remove '{api}'; mkfifo ready go; \
+         printf '#!/bin/sh\\necho ready > \"%s/ready\"\\nread _ < \"%s/go\"\\n' \"$PWD\" \"$PWD\" \
+           > shop/api/.git/hooks/post-checkout; chmod +x shop/api/.git/hooks/post-checkout"
+    ))?;
+    let ready = format!("{}/ready", server.root);
+    let hook_runs = tokio::task::spawn_blocking(move || std::fs::read_to_string(ready));
+    let restores = server.restores.clone();
+    let mut first = tokio::spawn(async move { restores.restore(&thread).await });
+    tokio::select! {
+        done = &mut first => return Err(anyhow!("it did not wait: {done:?}")),
+        ran = hook_runs => ran??,
+    };
+    let restores = server.restores.clone();
+    let other = inside.clone();
+    let second = tokio::spawn(async move { restores.restore(&other).await });
+    // Longer than the second restore takes when nothing makes it wait.
+    for _ in 0..20 {
+        server.restores.removed(&inside).await;
+    }
+    assert!(!second.is_finished(), "it did not wait for the first");
+    let go = format!("{}/go", server.root);
+    tokio::task::spawn_blocking(move || std::fs::write(go, "\n")).await??;
+    first.await?.map_err(|error| anyhow!("{error}"))?;
+    second.await?.map_err(|error| anyhow!("{error}"))?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_plain_folder_is_not_left_half_linked() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    server.sh(
+        "mkdir -p shop/group; echo notes > shop/notes; git init -q shop/group/api; \
+         git -C shop/group/api commit -q --allow-empty -m one",
+    )?;
+    server.project("shop", "shop", &json!([])).await?;
+    let (made, thread) = made_for(&server).await?;
+    // The folder that leads to the repository cannot be listed.
+    server.sh(&format!(
+        "rm -rf '{made}'; git -C shop/group/api worktree prune; chmod 111 shop/group"
+    ))?;
+    let refused = restore(&server, &thread).await;
+    server.sh("chmod 755 shop/group")?;
+    assert!(refused.is_err(), "{refused:?}");
+    assert!(std::fs::symlink_metadata(&made).is_err(), "{made} is left");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_plain_folder_whose_repository_failed_is_still_set_up() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    let (made, thread) = task(&server, false).await?;
+    server.sh(&format!(
+        "rm -rf '{made}'; git -C shop/api worktree prune; git -C shop/api switch -q task"
+    ))?;
+    assert!(restore(&server, &thread).await.is_err());
+    server.sh("git -C shop/api switch -q -")?;
+    restore(&server, &thread).await?;
+    let set_up = server.restores.set_up(&thread).await;
+    assert!(set_up.map_err(|error| anyhow!("{error}"))?);
     Ok(())
 }

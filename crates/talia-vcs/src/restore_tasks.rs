@@ -9,7 +9,7 @@ use talia_git::GitDriver;
 
 use crate::feature::Services;
 use crate::restore::{RestoreError, exists_or, forget, holds_only_leftovers, submodules_mark};
-use crate::tasks::{Chosen, Folder, link_folder, store};
+use crate::tasks::{Chosen, Folder, link_folder, remove_links, store};
 
 async fn is_removed(worktree: &str) -> bool {
     let worktree = Path::new(worktree);
@@ -110,11 +110,23 @@ impl Services {
         };
         // Only in a folder that this server could have made.
         if !self.is_managed_worktree(&folder.root).await {
+            if self.removed_of_task(folder).await.is_some() {
+                let root = &folder.root;
+                tracing::warn!(
+                    root,
+                    "not restoring a task folder that this server did not make"
+                );
+            }
             return Ok(false);
         }
         let restored = self.restore_checkouts(folder, branch, git).await;
-        if restored.is_err() && gone && exists_or(&Path::new(own).join(".git"), false).await {
-            // A failed repository leaves the thread's folder to set up.
+        // A failed repository leaves the thread's folder to set up. A plain
+        // project folder has no `.git` of its own.
+        let made = match folder.project_is_worktree {
+            true => Path::new(own).join(".git"),
+            false => PathBuf::from(own),
+        };
+        if restored.is_err() && gone && exists_or(&made, false).await {
             self.restores.mark_pending(Path::new(own)).await;
         }
         restored.map(|()| gone)
@@ -150,8 +162,15 @@ impl Services {
                 .map(PathBuf::from)
                 .collect();
             let (source, target) = (PathBuf::from(&folder.project_root), project.to_owned());
-            let linked =
-                tokio::task::spawn_blocking(move || link_folder(&source, &target, &tracked));
+            let linked = tokio::task::spawn_blocking(move || {
+                let was_there = target.symlink_metadata().is_ok();
+                let linked = link_folder(&source, &target, &tracked);
+                // Half a folder would count as there the next time.
+                if linked.is_err() && !was_there {
+                    remove_links(&target);
+                }
+                linked
+            });
             let linked = linked.await.map_err(std::io::Error::other);
             let linked = linked.and_then(|linked| linked);
             linked.map_err(|error| failed(&folder.project_path, error.to_string()))?;
@@ -169,10 +188,6 @@ impl Services {
                 return Err(RestoreError::Blocked { folder: inside });
             }
             tracing::warn!(worktree, branch, "recreating a missing worktree");
-            if let Some(parent) = at.parent() {
-                // A failure shows when git makes the worktree.
-                let _ = tokio::fs::create_dir_all(parent).await;
-            }
             self.check_out_again(Path::new(repository), at, branch, git)
                 .await?;
         }

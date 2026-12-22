@@ -165,14 +165,17 @@ pub(crate) async fn holds_only_leftovers(worktree: &Path) -> bool {
     look.await.unwrap_or(false)
 }
 
-/// Keeps the folder itself, which git accepts when it is empty.
+/// Removes what a removal leaves. Keeps the folder itself, which git accepts
+/// when it is empty. Only by name: something else may have come just now.
 async fn clear(worktree: &Path) -> std::io::Result<()> {
-    let mut entries = tokio::fs::read_dir(worktree).await?;
-    while let Some(entry) = entries.next_entry().await? {
-        if entry.file_type().await?.is_symlink() {
-            tokio::fs::remove_file(entry.path()).await?;
-        } else {
-            tokio::fs::remove_dir_all(entry.path()).await?;
+    for name in LEFTOVERS {
+        let entry = worktree.join(name);
+        match tokio::fs::symlink_metadata(&entry).await {
+            Ok(found) if found.is_symlink() => tokio::fs::remove_file(&entry).await?,
+            Ok(found) if found.is_dir() => tokio::fs::remove_dir_all(&entry).await?,
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
         }
     }
     Ok(())
@@ -404,10 +407,24 @@ impl Services {
             path: path.to_string(),
             source,
         };
-        if holds_only_leftovers(worktree).await {
-            clear(worktree)
+        // The prune drops each registration of the repository whose folder is
+        // out of reach, with what is staged there, so it runs only when git can
+        // then add this one. A disk that is away has no parent to make.
+        if let Some(parent) = worktree.parent() {
+            let made = tokio::fs::create_dir_all(parent).await;
+            made.map_err(|error| failed(cause(error)))?;
+        }
+        match tokio::fs::symlink_metadata(worktree).await {
+            // Never through a link: emptying it would empty what it leads to.
+            // With files in it, `git worktree repair` can still bring it back.
+            Ok(found) if !found.is_dir() || !holds_only_leftovers(worktree).await => {
+                return Err(failed(cause("something else is in its place")));
+            }
+            Ok(_) => clear(worktree)
                 .await
-                .map_err(|error| failed(cause(error)))?;
+                .map_err(|error| failed(cause(error)))?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(failed(cause(error))),
         }
         let pruned = git.prune_worktrees(cwd).await;
         pruned.map_err(|error| failed(cause(error)))?;
@@ -443,6 +460,7 @@ impl WorktreeRestore for Shared {
         };
         let key = resolve_path(Path::new(path.as_str()), "");
         let (services, thread) = (self.clone(), thread.clone());
+        let path = path.to_string();
         // A stop drops this call. It ends git, and the hooks git runs, while the
         // task goes on to note what git did not finish.
         let stop = CancellationToken::new();
@@ -450,7 +468,11 @@ impl WorktreeRestore for Shared {
         let restored = tokio::spawn(async move {
             let services = services.get();
             let restores = &services.restores;
-            let _one = restores.hold(&key).await;
+            // A task folder is added to, renamed and removed as a whole, under
+            // its project folder. It is read again once that is held.
+            let folder = services.task_over(&path).await;
+            let held = folder.map_or_else(|| key.clone(), |it| it.project_path.into());
+            let _one = restores.hold(&held).await;
             if stop.is_cancelled() {
                 return Ok(());
             }
@@ -503,5 +525,23 @@ impl WorktreeRestore for Shared {
         }
         restores.done(&key).await.map_err(cause)?;
         Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn only_what_a_removal_leaves_is_cleared() {
+        let folder = tempfile::tempdir().unwrap();
+        let at = |name: &str| folder.path().join(name);
+        std::fs::create_dir_all(at("node_modules/dependency")).unwrap();
+        std::fs::create_dir(at(".next")).unwrap();
+        // It came after the folder was looked at.
+        std::fs::write(at("work"), "mine").unwrap();
+        clear(folder.path()).await.unwrap();
+        assert!(!at("node_modules").exists() && !at(".next").exists());
+        assert_eq!(std::fs::read_to_string(at("work")).unwrap(), "mine");
     }
 }
