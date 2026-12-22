@@ -130,7 +130,7 @@ pub(crate) async fn settle_background_work(
         {
             settled.status = ProviderThreadStatus::Idle;
         }
-        settled.pending_background_tasks = Vec::new();
+        settled.pending_background_tasks = Vec::new().into();
         settled.updated_at = now;
         scope.emit(cx, EventBody::ProviderThreadUpdated(Box::new(settled)));
     }
