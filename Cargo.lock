@@ -2589,6 +2589,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-provider",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",

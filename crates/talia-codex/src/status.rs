@@ -148,6 +148,9 @@ impl Status {
         if let Some(reason) = self.instance.refused() {
             return Found::without_account(false, "error", reason.to_owned());
         }
+        if let Err(error) = self.instance.prepare().await {
+            return Found::without_account(false, "error", error.to_string());
+        }
         let settings = &self.instance.settings;
         // The catalog is the machine's, so no project's settings may join in.
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
@@ -248,10 +251,10 @@ impl Status {
     }
 
     fn signed_out(&self) -> String {
-        if self.instance.settings.home_path.is_empty() {
+        let Some(home) = self.instance.home.effective() else {
             return "Codex CLI is not signed in. Sign in from Codex's provider settings, or run `codex login`.".to_owned();
-        }
-        let home = Value::from(self.instance.home.display().to_string());
+        };
+        let home = Value::from(home.display().to_string());
         format!(
             "Codex CLI is not signed in. Sign in from Codex's provider settings, or run `codex login` with CODEX_HOME set to {}.",
             talia_json::stringify(&home)

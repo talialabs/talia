@@ -38,7 +38,7 @@ const LOG = process.env.PARITY_CODEX_LOG;
 const home = process.env.CODEX_HOME || join(homedir(), ".codex");
 const store = join(home, "parity-threads.json");
 const log = (entry) => LOG && appendFileSync(LOG, `${JSON.stringify({ pid: process.pid, ...entry })}\n`);
-log({ args });
+log({ args, home, databases: process.env.CODEX_SQLITE_HOME ?? null });
 
 const send = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 const notify = (method, params) => send({ method, params, emittedAtMs: Date.now() });

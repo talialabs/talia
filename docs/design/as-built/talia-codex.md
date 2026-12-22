@@ -17,6 +17,39 @@ Codex as a provider: `CodexDriver.ts` and `CodexAdapter.ts` on top of
   runtime modes, plan mode.
 - The same thread after a restart of the server (`thread/resume`).
 - The provider list: account, models and their options.
+- An account with a home of its own (`shadowHomePath`): `home.rs`, after
+  `CodexHomeLayout.ts`. See below.
+
+## An account with a home of its own
+
+Everything is shared by links; `auth.json`, `auth.lock`, the caches of models,
+`log`, `memories`, `tmp` and databases are not (`CODEX_SQLITE_HOME` names the
+shared ones). `Layout::prepare` is the only code that writes in a Codex home. It
+runs before the first check and before the first session of an instance, off the
+async threads, and after a failure again at the next try. All it writes:
+
+- the two homes and eleven folders of the shared one, when they are missing;
+- in the account's home a link for each of these folders and for each other
+  entry of the shared home. A link that leads elsewhere is replaced;
+- in the account's home it takes away links (never files) named like a cache of
+  models, `auth.lock` or a database.
+
+It differs from upstream where upstream removes something real or could:
+
+- Codex may have made `mcp-oauth-locks`, `thread-writer-locks` or
+  `.sqlite-maintenance.lock` in the account's home before the links were there.
+  Upstream deletes and links them (the second only when it holds no lock). talia
+  leaves them and logs a warning, so such an account does not share these locks
+  until T3 Code or the user has removed them.
+- Two names of one folder are refused; upstream compares only the names.
+- A home of a disabled instance is not touched.
+
+An account signed in from the provider settings (`setupMode: "managed"`, what
+"add account" in the web app makes) is refused with a sentence. Its login is with
+T3 Code's server, and `codex` would run with the user's own instead. It comes
+with signing in.
+
+`talia-terminal` gives a terminal of such an account the same two variables.
 
 ## Proof
 
@@ -25,6 +58,10 @@ Codex as a provider: `CodexDriver.ts` and `CodexAdapter.ts` on top of
   written from the protocol schema and upstream's code, not from a recording of
   Codex. It shows that talia does what upstream does with the same lines, not
   that Codex sends these lines.
+- `src/home_tests.rs`: homes, arguments and errors, compared with what upstream's
+  functions make of the same files (`tests/oracle/home.mjs`), and that nothing
+  real is ever gone. `parity/run 30-codex-account`: a thread goes from one
+  account to the other.
 - `src/oracle_tests.rs`: what approvals say, answers, permissions, the default
   effort. `tests/oracle/regenerate.sh` records them from upstream's functions.
 - The walk's step "a thread of Codex".
@@ -47,13 +84,16 @@ Codex as a provider: `CodexDriver.ts` and `CodexAdapter.ts` on top of
 - Usage limits and version advice in the provider list, the skills of one folder, the configured defaults
   of service tier and Cyber Access, signing in and installing (`canInstall` and
   `canAuthenticate` are false).
-- A separate home for an account (shadow home, `CodexHomeLayout.ts`). Such an
-  instance is refused with a sentence: without its home it would run with the
-  login of another account.
 - A second try for a turn refused because Codex is overloaded, or because the
   thread is just closing. Reading the config again after servers were removed.
   Giving the context back after a compaction by Codex before 0.171. MCP apps.
   Audio as audio. Embeds of generated images are simplified.
+
+Order the coordinator set for what is left: the recorded sessions (see Proof),
+then rollback, fork, imported threads and history; cards for MCP forms and
+asynchronous questions; limits, version advice, titles, a folder's skills and
+`/compact`; subagents, goals, `/feedback` and the second try. Number new parity
+scenarios from 31.
 
 ## Deliberate differences
 

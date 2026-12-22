@@ -47,6 +47,8 @@ enum Failed {
     Codex(#[from] talia_codex_client::Error),
     #[error(transparent)]
     Adapter(Box<AdapterError>),
+    #[error(transparent)]
+    Home(#[from] crate::home::HomeError),
     #[error("Codex app-server was retired and accepts no new work.")]
     Retired,
     #[error("Codex app-server did not answer {0} within 2 minutes.")]
@@ -145,8 +147,10 @@ pub(crate) async fn open(
         "updatedAt": now,
         "lastError": null,
     }))?;
+    let instance = &adapter.instance;
+    instance.prepare().await.map_err(|it| failed(it.into()))?;
     let marker = adapter.host.env.uuids.v4();
-    let command = adapter.instance.app_server(cwd.into(), marker);
+    let command = instance.app_server(cwd.into(), marker);
     let connection = (adapter.host.spawn)(&command).map_err(|error| failed(error.into()))?;
 
     let (out, mut waiting) = mpsc::unbounded_channel();
