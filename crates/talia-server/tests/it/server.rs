@@ -132,6 +132,8 @@ pub fn command_on(home: &Home, port: &str) -> Command {
         .env("PATH", path())
         .env("HOME", home.dir.path().join("home"))
         .env("TALIA_TEST_SESSION", SECRET)
+        // No test downloads the model manifest.
+        .env("TALIA_MODEL_MANIFEST_URL", "")
         .arg("serve")
         .arg(format!("--port={port}"))
         .arg("--base-dir")

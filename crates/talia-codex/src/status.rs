@@ -11,13 +11,16 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_codex_client::{Client, Error, Handler, RequestError};
 use talia_kernel::{FolderCatalog, ProviderStatus};
+use talia_model::ProviderInstanceId;
 use talia_prims::clock::timeout;
 use talia_prims::js;
 
 use crate::host::Host;
 use crate::session::initialize_params;
-use crate::settings::Instance;
+use crate::settings::{Instance, NOT_YET};
 use crate::{catalog, exec, limits, routes};
+
+mod managed;
 
 /// `PREFERRED_DEFAULT_CODEX_MODELS`
 const PREFERRED: [&str; 4] = [
@@ -49,6 +52,7 @@ pub(crate) struct Catalog {
 pub(crate) type Models = Arc<RwLock<Catalog>>;
 
 pub(crate) struct Status {
+    pub id: ProviderInstanceId,
     pub host: Host,
     pub instance: Instance,
     pub models: Models,
@@ -107,15 +111,23 @@ impl Handler for Deaf {
 impl ProviderStatus for Status {
     fn pending(&self, _now: i64) -> Value {
         let message = "Codex provider status has not been checked in this session yet.";
-        self.snapshot(Found::without_account(false, "warning", message.to_owned()))
+        let mut snapshot =
+            self.snapshot(Found::without_account(false, "warning", message.to_owned()));
+        if self.runs_managed() {
+            snapshot["auth"]["subscriptionSharing"] = true.into();
+        }
+        snapshot
     }
 
     async fn check(&self, now: i64) -> Value {
         if !self.instance.settings.enabled {
             return self.pending(now);
         }
-        let found = self.probe(&iso(now)).await;
-        let mut snapshot = self.snapshot(found);
+        let is_managed = self.instance.settings.managed;
+        let mut snapshot = match self.host.managed.as_ref().filter(|_| is_managed) {
+            Some(managed) => self.check_managed(managed, now).await,
+            None => self.snapshot(self.probe(&iso(now)).await),
+        };
         let listed = snapshot["models"].as_array().cloned().unwrap_or_default();
         *self.models.write().unwrap_or_else(PoisonError::into_inner) = Catalog {
             models: Arc::new(listed),
@@ -135,7 +147,8 @@ impl ProviderStatus for Status {
     }
 
     async fn limits(&self, now: i64) -> Option<Value> {
-        if !self.instance.settings.enabled || self.instance.refused().is_some() {
+        // Those of a login that the server keeps are only on OpenAI's page.
+        if !self.instance.settings.enabled || self.instance.settings.managed {
             return None;
         }
         let checked_at = iso(now);
@@ -147,7 +160,7 @@ impl ProviderStatus for Status {
             ))
         };
         self.instance.prepare().await.ok()?;
-        let (client, _) = match self.open().await {
+        let (client, _) = match self.open(&self.instance).await {
             Ok(opened) => opened,
             Err(error) => return failed(&limits::failure(&error)),
         };
@@ -162,11 +175,12 @@ impl ProviderStatus for Status {
     }
 
     async fn folder(&self, cwd: &str, machine: &Value) -> Option<FolderCatalog> {
-        if !self.instance.settings.enabled || self.instance.refused().is_some() {
+        if !self.instance.settings.enabled {
             return None;
         }
-        self.instance.prepare().await.ok()?;
-        let (client, _) = self.open().await.ok()?;
+        let ready = self.host.ready(&self.id, &self.instance).await.ok()?;
+        ready.instance.prepare().await.ok()?;
+        let (client, _) = self.open(&ready.instance).await.ok()?;
         let params = json!({ "cwds": [cwd], "forceReload": true });
         let asked = client.request("skills/list", Some(params));
         let answer = timeout(&*self.host.env.clock, LIMIT, asked).await;
@@ -190,13 +204,20 @@ fn iso(now: i64) -> String {
 }
 
 impl Status {
+    /// Whether the server keeps the login and has a Codex for it.
+    fn runs_managed(&self) -> bool {
+        self.instance.settings.managed && self.host.managed.is_some()
+    }
+
     fn snapshot(&self, mut found: Found) -> Value {
         let settings = &self.instance.settings;
         if !settings.enabled {
             let message = "Codex is disabled in T3 Code settings.";
             found = Found::without_account(false, "disabled", message.to_owned());
         }
-        let models = with_custom(found.models, &settings.custom_models);
+        // An account that the server keeps has only what OpenAI lists for it.
+        let own = (!settings.managed).then_some(&settings.custom_models[..]);
+        let models = with_custom(found.models, own.unwrap_or_default());
         let mut models = with_defaults(models, found.config.as_ref(), found.without_cyber);
         catalog::classify(&mut models);
         let missing = catalog::needing_update(found.version.as_deref(), &models);
@@ -210,10 +231,13 @@ impl Status {
             // this does the app show why.
             "setup": {
                 "canAuthenticate": true,
-                // OpenAI's script installs the command; the private download of
-                // a managed instance is not built.
-                "canInstall": !settings.managed
-                    && matches!(settings.binary_path.trim(), "" | "codex"),
+                // OpenAI's script installs the command, and the server the Codex
+                // of the accounts that it keeps.
+                "canInstall": if settings.managed {
+                    self.runs_managed()
+                } else {
+                    matches!(settings.binary_path.trim(), "" | "codex")
+                },
             },
             "enabled": settings.enabled,
             "installed": found.installed,
@@ -224,6 +248,10 @@ impl Status {
             "slashCommands": if settings.enabled { commands() } else { json!([]) },
             "skills": found.skills,
         });
+        if self.runs_managed() {
+            let home = &self.instance.home;
+            out["runtimePaths"] = json!({ "homePath": home.shared, "shadowHomePath": home.own });
+        }
         if let Some(message) = found.message {
             out["message"] = message.into();
         }
@@ -243,14 +271,18 @@ impl Status {
     }
 
     async fn probe(&self, checked_at: &str) -> Found {
-        if let Some(reason) = self.instance.refused() {
-            return Found::without_account(false, "error", reason.to_owned());
+        if self.instance.settings.managed {
+            return Found::without_account(false, "error", NOT_YET.to_owned());
         }
-        let locks = match self.instance.prepare().await {
+        self.probe_with(&self.instance, checked_at).await
+    }
+
+    async fn probe_with(&self, instance: &Instance, checked_at: &str) -> Found {
+        let locks = match instance.prepare().await {
             Ok(locks) => locks,
             Err(error) => return Found::without_account(false, "error", error.to_string()),
         };
-        let mut found = self.ask_codex(checked_at).await;
+        let mut found = self.ask_codex(instance, checked_at).await;
         if !locks.is_empty() && found.status != "error" {
             found.status = "warning";
             let message = found.message.into_iter().chain([own_locks(&locks)]);
@@ -260,11 +292,9 @@ impl Status {
     }
 
     /// An app-server of its own, that has said who it is.
-    async fn open(&self) -> Result<(Client, Value), Error> {
+    async fn open(&self, instance: &Instance) -> Result<(Client, Value), Error> {
         // The catalog is the machine's, so no project's settings may join in.
-        let command = self
-            .instance
-            .app_server(own_folder(), self.host.env.uuids.v4());
+        let command = instance.app_server(own_folder(), self.host.env.uuids.v4());
         let client = Client::open((self.host.spawn)(&command)?, Arc::new(Deaf));
         let hello = async {
             let params = Some(initialize_params());
@@ -285,12 +315,12 @@ impl Status {
         }
     }
 
-    async fn ask_codex(&self, checked_at: &str) -> Found {
-        let settings = &self.instance.settings;
+    async fn ask_codex(&self, instance: &Instance, checked_at: &str) -> Found {
+        let settings = &instance.settings;
         let cwd = own_folder();
         let folder = cwd.display().to_string();
         let marker = self.host.env.uuids.v4();
-        let command = self.instance.app_server(cwd, marker);
+        let command = instance.app_server(cwd, marker);
         let spawned_at = self.host.env.clock.now_millis();
         let connection = match (self.host.spawn)(&command) {
             Ok(connection) => connection,
@@ -326,7 +356,7 @@ impl Status {
             Some(Err(error)) => {
                 let message = format!("Codex app-server provider probe failed: {error}.");
                 let mut found = Found::without_account(true, "error", message);
-                found.version = self.cli_version().await;
+                found.version = self.cli_version(instance).await;
                 found
             }
             Some(Ok(found)) => found,
@@ -335,14 +365,14 @@ impl Status {
 
     /// `probeCodexCliVersion`: an old Codex can exit before it says which one
     /// it is.
-    async fn cli_version(&self) -> Option<String> {
+    async fn cli_version(&self, instance: &Instance) -> Option<String> {
         regex!(
             VERSION,
             r"^(?:codex-cli[ \t]+)?v?([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)[ \t]*(?:\r?\n)?$"
         );
         let args = vec!["--version".to_owned()];
         let marker = self.host.env.uuids.v4();
-        let command = self.instance.command(args, own_folder(), marker);
+        let command = instance.command(args, own_folder(), marker);
         let ran = exec::run(&self.host, &command, "");
         let ran = timeout(&*self.host.env.clock, VERSION_LIMIT, ran).await?;
         let ran = ran.ok().filter(|ran| ran.code == Some(0))?;
@@ -376,7 +406,8 @@ impl Status {
             config: None,
             without_cyber: false,
         };
-        if account.is_null() && answer["requiresOpenaiAuth"] == true {
+        let is_managed = self.instance.settings.managed;
+        if account.is_null() && answer["requiresOpenaiAuth"] == true && !is_managed {
             let message = self.signed_out();
             found.status = "error";
             found.auth = json!({ "status": "unauthenticated" });

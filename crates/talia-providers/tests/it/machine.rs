@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
+use talia_claude::ClaudeModels;
 use talia_contracts::ServerSettings;
 use talia_prims::ManualClock;
 use talia_providers::{Host, Providers, Timeouts};
@@ -108,6 +109,7 @@ impl Machine {
             ("HOME", self.root.join("home").into_os_string()),
         ];
         Host {
+            models: Arc::new(ClaudeModels::bundled()),
             env: env
                 .into_iter()
                 .map(|(name, value)| (name.into(), value))

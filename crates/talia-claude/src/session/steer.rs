@@ -36,8 +36,9 @@ impl Shared {
         // A turn that is still being started, or a selection that is being
         // applied, comes first.
         let _turns = self.turns.lock().await;
+        self.offered.reload(self.adapter.loaded_catalog());
         let turn_id = &input.provider_turn_id;
-        let (process, query, native, current, reusable, running, seen, used, cwd) = {
+        let (process, query, native, current, reusable, running, seen, used, cwd, routed_in) = {
             let state = self.lock();
             let Some(live) = &state.live else {
                 return Err(cause(protocol(format!(
@@ -60,13 +61,14 @@ impl Shared {
                 native.clone(),
                 live.selection.clone(),
                 live.opened_mode == live.policy.permission_mode.as_str(),
-                self.adapter
-                    .catalog
+                self.offered
+                    .loaded()
                     .compile(&turn.input.model_selection)
                     .prompt_effort,
                 seen.cloned().unwrap_or_default(),
                 events.attachments_used(&native),
                 turn.input.runtime_policy.cwd.clone(),
+                (live.cwd.clone(), live.launch_settings.clone()),
             )
         };
         if skills::has_mention(&input.message.text) {
@@ -77,8 +79,12 @@ impl Shared {
         }
         let uuid = self.adapter.host.env.uuids.v4();
         let wanted = input.model_selection.as_ref();
+        let (live_cwd, launch) = routed_in;
         let next = wanted
-            .map(|selection| self.adapter.catalog.compile(selection))
+            .map(|selection| {
+                let catalog = self.models_for(live_cwd.as_deref(), launch.as_ref());
+                catalog.compile(selection)
+            })
             .filter(|next| {
                 current.query_identity != next.query_identity
                     && current.can_become(next)
