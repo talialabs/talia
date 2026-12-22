@@ -1,10 +1,10 @@
 //! Refreshing, settings changes and the config stream.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use futures_util::StreamExt;
+use futures_util::{FutureExt as _, StreamExt};
 use serde_json::{Value, json};
 use talia_app::{ClientSession, ConfigPart, RpcError, RpcRequest, Unary, Want};
 use talia_claude::ClaudeModels;
@@ -12,10 +12,11 @@ use talia_claude::catalog::Catalog;
 use talia_claude::models::Place;
 use talia_claude::online::ManifestSource;
 use talia_claude::settings::{Instance, Places, parse_instance, set};
-use talia_contracts::ProviderInstanceId;
-use talia_kernel::{Cause, DriverFactory, DriverList, ProviderStatus, cause};
+use talia_contracts::{ProviderInstanceId, SecretReference};
+use talia_kernel::{Cause, DriverFactory, DriverList, ProviderStatus, SecretReader, cause};
 use talia_prims::ManualClock;
-use talia_provider::{McpSessions, ProviderAdapter};
+use talia_provider::{McpSessions, ProviderAdapter, Secret};
+use tokio::sync::Semaphore;
 use talia_providers::{Config, Providers, REFRESH, Refresh, Source, Timeouts};
 
 use crate::machine::Machine;
@@ -419,4 +420,101 @@ async fn every_entry_says_whether_its_agent_looks_into_the_checkout() {
         assert_eq!(flag(&list, "kiro"), false);
         assert_eq!(flag(&list, "claudeAgent"), true);
     }
+}
+
+/// A vault that hands out what the test last put there.
+struct Rotating(Mutex<&'static str>);
+
+#[async_trait]
+impl SecretReader for Rotating {
+    async fn read(&self, references: &[SecretReference], _: bool) -> Vec<Option<Secret>> {
+        let held = *self.0.lock().unwrap();
+        references.iter().map(|_| Some(Secret::new(held))).collect()
+    }
+    async fn invalidate(&self, _: Option<&[SecretReference]>) {}
+    fn label(&self, provider: &str) -> String {
+        provider.to_owned()
+    }
+}
+
+/// What each check was made with; a check waits for a permit of `gate`.
+struct Noted {
+    seen: Mutex<Vec<String>>,
+    gate: Semaphore,
+}
+
+struct Noting(Arc<Noted>, String);
+
+#[async_trait]
+impl ProviderStatus for Noting {
+    fn pending(&self, now: i64) -> Value {
+        Silent.pending(now)
+    }
+    async fn check(&self, now: i64) -> Value {
+        self.0.seen.lock().unwrap().push(self.1.clone());
+        self.0.gate.acquire().await.unwrap().forget();
+        self.pending(now)
+    }
+}
+
+struct NotingDriver(Arc<Noted>);
+
+impl DriverFactory for NotingDriver {
+    fn driver(&self) -> &'static str {
+        "kiro"
+    }
+    fn adapter(
+        &self,
+        instance: &ProviderInstanceId,
+        config: &Value,
+    ) -> Result<Arc<dyn ProviderAdapter>, Cause> {
+        SilentDriver.adapter(instance, config)
+    }
+    fn status(
+        &self,
+        _instance: &ProviderInstanceId,
+        config: &Value,
+    ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
+        let value = config["environment"][0]["value"].as_str();
+        let value = value.unwrap_or_default().to_owned();
+        Ok(Some(Arc::new(Noting(Arc::clone(&self.0), value))))
+    }
+}
+
+#[tokio::test]
+async fn reloading_secrets_does_not_share_the_check_that_runs() {
+    let machine = Machine::new();
+    machine.configure(|instances| {
+        let entry = json!({"driver": "kiro", "environment": [
+            {"name": "KEY", "value": "", "sensitive": true,
+             "secret": {"provider": "vault", "reference": "key"}},
+        ]});
+        instances.insert("named".to_owned(), entry);
+    });
+    let noted = Arc::new(Noted {
+        seen: Mutex::default(),
+        gate: Semaphore::new(0),
+    });
+    let vault = Arc::new(Rotating(Mutex::new("one")));
+    let settings = Arc::clone(&machine.settings);
+    let drivers = DriverList(vec![Arc::new(NotingDriver(Arc::clone(&noted)))]);
+    let providers = Providers::new(
+        machine.host(Timeouts::default()),
+        Arc::new(move || Arc::clone(&settings.lock().unwrap())),
+        Arc::new(move || drivers.clone()),
+        || Arc::new(ManualClock::at(NOW)) as Arc<dyn talia_prims::Clock>,
+        Want::ready(Arc::clone(&vault) as Arc<dyn SecretReader>),
+    );
+
+    let mut first = std::pin::pin!(providers.refresh(Some("named")));
+    assert!(first.as_mut().now_or_never().is_none());
+    *vault.0.lock().unwrap() = "two";
+    let payload = json!({"instanceId": "named", "reloadSecrets": true});
+    let mut reload = std::pin::pin!(refresh(&providers, payload));
+    assert!(reload.as_mut().now_or_never().is_none());
+    noted.gate.add_permits(2);
+    let (_, answer) = tokio::join!(first, reload);
+    answer.unwrap();
+
+    assert_eq!(*noted.seen.lock().unwrap(), ["one", "two"]);
 }

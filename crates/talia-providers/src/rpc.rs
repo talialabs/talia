@@ -50,7 +50,8 @@ impl Unary for Refresh {
             return Ok(json!({"providers": []}));
         }
         let folder = instance.zip(payload["cwd"].as_str());
-        if flag("reloadSecrets") && folder.is_none() {
+        let reload = flag("reloadSecrets") && folder.is_none();
+        if reload {
             providers_now.forget_secrets(instance).await;
         }
         let refresh = async {
@@ -62,6 +63,7 @@ impl Unary for Refresh {
                     let fresh = flag("fresh");
                     providers_now.refresh_folder(instance, cwd, fresh).await
                 }
+                None if reload => providers_now.refresh_reloaded(instance).await,
                 None => providers_now.refresh(instance).await,
             }
         };

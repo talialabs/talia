@@ -568,14 +568,22 @@ impl Providers {
     }
 
     /// Checks these. The ones that name secrets are read together first; the
-    /// others do not wait for a vault.
-    async fn check_each(&self, slots: Vec<&Arc<Slot>>) {
+    /// others do not wait for a vault. `anew` shares no check of the former.
+    async fn check_each(&self, slots: Vec<&Arc<Slot>>, anew: bool) {
         let (named, plain): (Vec<_>, Vec<_>) = slots
             .into_iter()
             .partition(|slot| !slot.secrets().is_empty());
         let named = async {
             self.read_together(&named).await;
-            join_all(named.iter().map(|slot| self.check(slot))).await;
+            join_all(named.iter().map(|slot| async move {
+                if anew {
+                    let _checking = slot.checking.lock().await;
+                    self.check_now(slot).await;
+                } else {
+                    self.check(slot).await;
+                }
+            }))
+            .await;
         };
         tokio::join!(
             join_all(plain.into_iter().map(|slot| self.check(slot))),
@@ -662,13 +670,23 @@ impl Providers {
     /// Checks one instance, or all at once, and returns the list. An unknown
     /// instance leaves it as it is.
     pub async fn refresh(&self, instance: Option<&str>) -> Vec<Value> {
+        self.check_wanted(instance, false).await
+    }
+
+    /// [`Providers::refresh`] after its secrets were forgotten: a check of one
+    /// that names secrets is not shared, as the one that runs may hold the old.
+    pub(crate) async fn refresh_reloaded(&self, instance: Option<&str>) -> Vec<Value> {
+        self.check_wanted(instance, true).await
+    }
+
+    async fn check_wanted(&self, instance: Option<&str>, reloaded: bool) -> Vec<Value> {
         let slots = self.slots();
         let written = self.host.models.manifest().updated_at.clone();
         let wanted: Vec<_> = slots
             .iter()
             .filter(|slot| instance.is_none_or(|id| slot.instance.id.as_str() == id))
             .collect();
-        self.check_each(wanted).await;
+        self.check_each(wanted, reloaded).await;
         if instance.is_none() {
             *lock(&self.probed) = written;
         }
@@ -942,7 +960,7 @@ impl Providers {
             .iter()
             .filter(|slot| slot.checks.load(Ordering::Acquire) == 0)
             .collect();
-        self.check_each(fresh).await;
+        self.check_each(fresh, false).await;
         self.vaults_changed().await;
     }
 
