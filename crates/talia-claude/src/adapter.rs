@@ -75,6 +75,7 @@ impl DriverFactory for ClaudeFactory {
             host: self.host.clone(),
             running_skills: Mutex::default(),
             missing: Mutex::default(),
+            memory: talia_claude_events::Memory::default(),
         }))))
     }
 }
@@ -93,6 +94,8 @@ pub(crate) struct Adapter {
     /// fails into a new session. Kept here because an idle session closes
     /// before the message is sent again (`missingNativeThreads`).
     pub missing: Mutex<HashSet<String>>,
+    /// What its sessions' events know beyond their own end.
+    pub memory: talia_claude_events::Memory,
 }
 
 impl Adapter {

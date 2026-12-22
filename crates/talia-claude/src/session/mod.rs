@@ -157,6 +157,7 @@ pub(crate) fn open(
         models: Arc::clone(&offered) as _,
         lookup: Arc::clone(&files) as _,
         random: Arc::clone(&adapter.host.random),
+        memory: adapter.memory.clone(),
     });
     let (out, mut waiting) = mpsc::unbounded_channel();
     // Upstream's queue has no limit; the forwarder gives the consumer its

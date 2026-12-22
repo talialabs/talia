@@ -1107,3 +1107,54 @@ async fn a_conversation_claude_lost_stays_lost_for_the_next_session() {
     let error = format!("{:?}", resumed.err().expect("no session resumes it"));
     assert!(error.contains("has no conversation"), "{error}");
 }
+
+/// What upstream keeps for the whole adapter is still known after the session
+/// closed for being idle: a notice it gave, and the models' counts, without
+/// which the helper models of the next turn are not counted.
+#[tokio::test]
+async fn a_later_provider_session_knows_what_the_last_one_was_told() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u",
+        "permissionMode": "default", "claude_code_version": "2.1.332"});
+    let counts = |input: u64, output: u64| {
+        json!({"inputTokens": input, "outputTokens": output, "cacheReadInputTokens": 0,
+            "cacheCreationInputTokens": 0, "webSearchRequests": 0, "costUSD": 0,
+            "contextWindow": 200_000, "maxOutputTokens": 32_000})
+    };
+    let result = |main: u64, helper: u64| {
+        json!({"type": "result", "subtype": "success", "is_error": false, "uuid": "r",
+            "result": "OK", "num_turns": 1,
+            "usage": {"input_tokens": 100, "output_tokens": 10},
+            "modelUsage": {"claude-sonnet-4-6": counts(main, main / 10),
+                "claude-haiku-4-5": counts(helper, helper / 10)}})
+    };
+    let play = |main, helper| {
+        let script = Script::new().initialize().expect_user();
+        script.send(init.clone()).send(result(main, helper))
+    };
+    scripts.push(play(100, 1000));
+    let setup = Setup {
+        policy: json!({"runtimeMode": "auto", "interactionMode": "default"}),
+        ..Setup::default()
+    };
+    let mut session = Session::open(temp.path(), setup, scripts.clone()).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    let row = json!({"type": "user", "uuid": "1", "parentUuid": null,
+        "message": {"role": "user", "content": "Hello"}});
+    let mut session = session.restart(Some(&[row])).await.unwrap();
+    scripts.push(play(200, 1700));
+    session.start(&json!({"text": "Again"})).await;
+    session.terminal().await;
+    let events = session.all_events();
+    let notices = events.iter().map(ToString::to_string);
+    let told = notices.filter(|it| it.contains("\"message\":\"Asking about each action"));
+    assert_eq!(told.count(), 1);
+    let turns = events.iter().rev();
+    let usage = turns
+        .map(|event| &event["providerTurn"]["turnTokenUsage"])
+        .find(|usage| usage.is_object())
+        .unwrap();
+    assert_eq!(usage["otherUsage"]["inputTokens"], 700, "{usage}");
+}
