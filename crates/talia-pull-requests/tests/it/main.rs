@@ -8,4 +8,5 @@ mod discovery;
 mod fake;
 mod github;
 mod links;
+mod settlement;
 mod summary;
