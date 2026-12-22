@@ -1,7 +1,7 @@
 //! What an open tool call shows: the command and what it printed, or what a tool was given and what
 //! it answered (the web app's `ShellCommandBlock`, `CommandOutputPanel` and `V2ItemInspector`).
 
-use rune::{Color, El, ScrollSpec, Span, Tx, col, hex, row, text};
+use rune::{Color, El, ScrollSpec, Span, TextStyle, Tx, col, hex, row, text};
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
 use talia_native_client::thread::{Tool, ToolKind};
 
@@ -36,13 +36,16 @@ pub fn body(look: &Look, id: &str, tool: &Tool, aside: &Aside) -> El {
     }
 }
 
+/// Commands and what they print, at the web's 12.5 points.
+const CODE: TextStyle = TextStyle::new(12.5, 400.0).mono().lh(17.5);
+
 fn boxed(look: &Look) -> El {
     col().radius(8.0).fill(look.code)
 }
 
 fn mono(look: &Look, words: &str) -> El {
     text(words)
-        .font(TINY.mono().lh(18.0))
+        .font(CODE)
         .color(look.text)
         .wrap_anywhere()
         .selectable(true)
@@ -64,15 +67,11 @@ fn command(look: &Look, id: &str, tool: &Tool, whole: bool, detail: Option<&Deta
     let exit = tool.exit_code.filter(|code| *code != 0);
     let prompt = row()
         .px(12.0)
-        .py(10.0)
+        .py(6.0)
         .gap(8.0)
-        .child(text("$").font(TINY.mono().lh(18.0)).color(look.muted))
+        .child(text("$").font(CODE).color(look.muted))
         .child(col().grow(1.0).min_w(0.0).child(mono(look, shown)))
-        .children(exit.map(|exit| {
-            text(format!("exit {exit}"))
-                .font(TINY.mono().lh(18.0))
-                .color(look.failed)
-        }));
+        .children(exit.map(|exit| text(format!("exit {exit}")).font(CODE).color(look.failed)));
     let more = long.then(|| {
         let key = format!("{WHOLE}{id}");
         let words = if whole { "Show less" } else { "Show more" };
@@ -147,11 +146,7 @@ fn call(look: &Look, tool: &Tool, detail: Option<&Detail>) -> El {
     let args = args.iter().map(|(name, value)| {
         row()
             .gap(8.0)
-            .child(
-                text(name.as_str())
-                    .font(TINY.mono().lh(18.0))
-                    .color(look.muted),
-            )
+            .child(text(name.as_str()).font(CODE).color(look.muted))
             .child(col().grow(1.0).min_w(0.0).child(mono(look, value)))
     });
     let output = match fetched {
@@ -290,7 +285,7 @@ fn styled(look: &Look, words: &Styled) -> El {
         .collect();
     text(words.text.as_str())
         .spans(spans)
-        .font(TINY.mono().lh(18.0))
+        .font(CODE)
         .wrap_anywhere()
         .selectable(true)
 }

@@ -37,14 +37,25 @@ pub fn view(row: &Row, shown: &Shown) -> El {
                 (Some(since), None) => format!("Working for {}", took(*since, shown.now)),
                 (None, None) => "Working".to_owned(),
             };
-            col().py(10.0).role("status").child(
+            working(look, words)
+        }
+    }
+}
+
+/// The line at the head of a running turn.
+fn working(look: &Look, words: String) -> El {
+    col().pt(20.0).pb(8.0).role("status").child(
+        row()
+            .h(32.0)
+            .items_center()
+            .border_sides([0.0, 0.0, 1.0, 0.0], look.line)
+            .child(
                 text(words)
                     .font(SMALL_MEDIUM)
                     .color(look.muted)
                     .font_features([(*b"tnum", 1)]),
-            )
-        }
-    }
+            ),
+    )
 }
 
 fn earlier(look: &Look, older: Older) -> El {

@@ -226,7 +226,7 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
         let (request, decision) = (request.clone(), one.decision);
         let button = Button::new(one.label.as_str())
             .variant(variant)
-            .control_size(ControlSize::Small)
+            .control_size(ControlSize::Large)
             .disabled(off)
             .on_press(move |app: &mut App| decide(app, &request, decision));
         match &one.warning {
@@ -253,7 +253,7 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             "Review diff"
         };
         Button::new(words)
-            .control_size(ControlSize::Small)
+            .control_size(ControlSize::Large)
             .pressed(card.diff)
             .on_press(move |app: &mut App| {
                 if let Some(main) = app.main_mut() {
@@ -279,7 +279,7 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
 
     let session = buttons.session.as_ref().map(|one| {
         Button::new(one.label.as_str())
-            .control_size(ControlSize::Small)
+            .control_size(ControlSize::Large)
             .pressed(card.always)
             .disabled(off)
             .leading(icon(&icons::GUARDED, 13.0).color(look.muted))
@@ -290,7 +290,7 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
     let others = (!buttons.more.is_empty()).then(|| {
         Button::new("More")
             .variant(ButtonVariant::Ghost)
-            .control_size(ControlSize::Small)
+            .control_size(ControlSize::Large)
             .expanded(card.more)
             .disabled(off)
             .on_press(changes(request, |card| card.more = !card.more))

@@ -525,20 +525,18 @@ impl Main {
     /// When the open thread's running turn began, unless it waits for the user.
     #[must_use]
     pub fn works_since(&self) -> Option<Millis> {
-        match self.rows.last()?.row {
-            Row::Working {
-                since,
-                paused: None,
-            } => since,
+        let turn = |entry: &Entry| match entry.row {
+            Row::Working { since, paused } => Some(since.filter(|_| paused.is_none())),
             _ => None,
-        }
+        };
+        self.rows.iter().rev().find_map(turn)?
     }
 
     #[must_use]
     pub fn is_running(&self) -> bool {
         let listed = self.thread_row().is_some_and(|row| row.state.is_running());
-        listed
-            || matches!(self.rows.last(), Some(entry) if matches!(entry.row, Row::Working { .. }))
+        let working = |entry: &Entry| matches!(entry.row, Row::Working { .. });
+        listed || self.rows.iter().rev().any(working)
     }
 
     pub fn open_thread(&mut self, id: &str) {

@@ -91,10 +91,21 @@ pub fn rows(thread: &ThreadView, open: &HashSet<String>, asks: bool) -> Vec<Row>
         segment_rows(&mut rows, segment, run, latest, continued, open);
     }
     if let Some(run) = latest.filter(|run| run.status == RunStatus::Running) {
-        rows.push(Row::Working {
-            since: run.started,
-            paused: paused_since(thread, asks),
+        // It heads the turn: under the message that began it, above the work, as in the web app.
+        let of_turn =
+            |row: &Row| matches!(row, Row::Item(item) if item.run.as_ref() == Some(&run.id));
+        let at = rows.iter().position(of_turn).map(|first| {
+            let began =
+                matches!(&rows[first], Row::Item(item) if matches!(item.kind, Kind::User { .. }));
+            first + usize::from(began)
         });
+        rows.insert(
+            at.unwrap_or(rows.len()),
+            Row::Working {
+                since: run.started,
+                paused: paused_since(thread, asks),
+            },
+        );
     }
     rows
 }
@@ -282,11 +293,11 @@ mod tests {
             ["Worked for 1.6s", "first words", "tool", "answer"]
         );
 
-        // A turn that still runs shows everything it does.
+        // A turn that still runs shows everything it does, under how long it has been at it.
         thread = self::thread(thread.items[..4].to_vec(), &[("a", RunStatus::Running)]);
         assert_eq!(
             shown(&thread, &[]),
-            ["ask", "first words", "tool", "answer", "working"]
+            ["ask", "working", "first words", "tool", "answer"]
         );
     }
 
@@ -354,8 +365,9 @@ mod tests {
         ];
         let running = thread(items.clone(), &[("a", RunStatus::Running)]);
         let paused = rows(&running, &HashSet::new(), false);
+        // Under the message that began the turn, above its work.
         assert_eq!(
-            paused.last(),
+            paused.get(1),
             Some(&Row::Working {
                 since: Some(0),
                 paused: Some(300)
