@@ -1,10 +1,11 @@
 //! Runs an app-server. It leads a process group of its own, which `close` ends
-//! with SIGTERM and, two seconds later, SIGKILL. It ends by itself when talia is
-//! gone, because its stdin closes then. The commands it runs lead groups of
-//! their own, so what is left of them is found by a marker in their environment.
+//! with SIGTERM and, two seconds later, SIGKILL. The commands it runs lead groups
+//! of their own, so what is left of them is found by a marker in their
+//! environment. When talia itself is killed, a small shell in the group does the
+//! same (`watch.sh`).
 
 use std::collections::BTreeMap;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
@@ -14,8 +15,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use rustix::process::{Pid, Signal, kill_process, kill_process_group};
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
-use tokio::process::ChildStderr;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::process::{Child, ChildStderr};
 use tokio::sync::watch;
 
 use crate::error::Error;
@@ -25,6 +26,9 @@ pub type Env = BTreeMap<OsString, OsString>;
 
 /// The environment variable that marks an app-server and everything it starts.
 pub const PROCESS_MARKER: &str = "TALIA_CODEX_APP_SERVER";
+
+/// What ends an app-server that talia can no longer end.
+const WATCH: &str = include_str!("watch.sh");
 
 /// `CODEX_APP_SERVER_FORCE_KILL_AFTER`
 const KILL_AFTER: Duration = Duration::from_secs(2);
@@ -74,6 +78,36 @@ fn pid_of(raw: u32) -> Option<Pid> {
     i32::try_from(raw).ok().and_then(Pid::from_raw)
 }
 
+/// Starts the shell that ends the group and what carries the marker once the pipe
+/// to it closes without a line, as it does when talia is killed. Where there is
+/// no `/proc` it could find nothing.
+///
+/// It is started after the app-server, whose group it joins. A talia that is
+/// killed in between leaves an app-server that was asked for nothing yet, and
+/// ends with its stdin.
+fn watch(group: u32, command: &Command) -> Option<Child> {
+    if !cfg!(target_os = "linux") || command.marker.is_empty() {
+        return None;
+    }
+    let mut shell = tokio::process::Command::new("/bin/sh");
+    shell
+        .args(["-c", WATCH, "talia-codex-watch"])
+        .arg(group.to_string())
+        .arg(format!("{PROCESS_MARKER}={}", command.marker))
+        // Not the marker itself: it would then be one of those it looks for.
+        .env_clear()
+        .envs(command.env.get_key_value(OsStr::new("PATH")))
+        .current_dir("/")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(i32::try_from(group).ok()?);
+    let started = shell.spawn();
+    started
+        .inspect_err(|error| tracing::warn!(%error, "Codex would outlive a crash of the server"))
+        .ok()
+}
+
 /// Starts the command.
 pub fn spawn(command: &Command) -> Result<Connection, Error> {
     // Of the arguments only the first: the others can name what is not to be shown.
@@ -104,6 +138,8 @@ pub fn spawn(command: &Command) -> Result<Connection, Error> {
     else {
         return Err(failed(io::Error::other("a pipe is missing")));
     };
+    // The app-server was not waited for, so its number is still its own.
+    let watcher = pid.and_then(|pid| watch(pid, command));
 
     let tail = Arc::new(Mutex::new(String::new()));
     let (drained_tx, drained) = watch::channel(false);
@@ -138,8 +174,18 @@ pub fn spawn(command: &Command) -> Result<Connection, Error> {
             *exited = true;
         }
         let _ = exit_tx.send(Some(status));
-        let _ = tokio::task::spawn_blocking(move || kill_marked(&marker)).await;
+        let left = tokio::task::spawn_blocking(move || kill_marked(&marker)).await;
         let _ = swept_tx.send(true);
+        // It was killed with the group, unless that failed. Then it still looks
+        // if nobody did here.
+        if let Some(mut watcher) = watcher {
+            if let Some(mut pipe) = watcher.stdin.take()
+                && left.is_ok()
+            {
+                let _ = pipe.write_all(b"done\n").await;
+            }
+            let _ = watcher.wait().await;
+        }
     });
 
     Ok(Connection {
