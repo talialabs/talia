@@ -36,6 +36,10 @@ const DRIVER_ORDER: [&str; 7] = [
     "kiro",
 ];
 
+/// The drivers whose agent looks into the checkout by itself. The app takes an
+/// entry without `investigatesCheckout` for one of them, so every entry says.
+const INVESTIGATES_CHECKOUT: [&str; 2] = ["codex", CLAUDE];
+
 /// Who answers for an instance.
 enum Answers {
     Status(Arc<dyn ProviderStatus>),
@@ -153,6 +157,15 @@ fn with_limits(mut snapshot: Value, limits: Option<&Limits>) -> Value {
         }
     }
     encoded(snapshot)
+}
+
+/// An instance with where its limits come from.
+pub struct Usage {
+    pub snapshot: Value,
+    /// [`Published::readings`]
+    pub readings: Vec<(Limits, bool)>,
+    /// `isAwaitingFirstCheck`
+    pub awaiting_first_check: bool,
 }
 
 pub struct Providers {
@@ -342,6 +355,9 @@ impl Providers {
         snapshot["instanceId"] = instance.id.as_str().into();
         snapshot["driver"] = instance.driver().into();
         snapshot["checkedAt"] = crate::iso(now).into();
+        // Here for all, whatever a driver's status says (`withLivePresentation`).
+        let investigates = INVESTIGATES_CHECKOUT.contains(&instance.driver());
+        snapshot["investigatesCheckout"] = investigates.into();
         if let Some(name) = instance.display_name() {
             snapshot["displayName"] = name.into();
         }
@@ -396,6 +412,22 @@ impl Providers {
             }
         };
         slots.iter().map(shown).collect()
+    }
+
+    /// The same list with where its limits come from.
+    pub fn usage(&self) -> Vec<Usage> {
+        let of = |slot: &Arc<Slot>| {
+            // Held over both, so that the readings are of the limits shown.
+            let usage = lock(&slot.usage);
+            let awaits = matches!(slot.answers, Answers::Status(_))
+                && slot.checks.load(Ordering::Acquire) == 0;
+            Usage {
+                snapshot: slot.shown(),
+                readings: usage.readings(slot.instance.driver()),
+                awaiting_first_check: awaits,
+            }
+        };
+        self.slots().iter().map(of).collect()
     }
 
     /// Tells the revision of the list each time it changes.

@@ -117,7 +117,10 @@ impl Feature for CheckpointsFeature {
             sink: app.needs::<dyn EventSink>(),
             dispatcher: app.needs::<dyn Dispatcher>(),
             delegation: app.wants::<dyn DelegationHooks>(),
-            refreshes: Refreshes::new(app.wants::<dyn VcsStatusRefresh>()),
+            refreshes: Refreshes::new(
+                app.wants::<dyn VcsStatusRefresh>(),
+                app.wants::<dyn ProjectFolders>(),
+            ),
         };
         let refreshes = services.refreshes.clone();
         app.on_stop(move || {
