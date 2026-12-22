@@ -1,82 +1,106 @@
 //! `POST /api/preview/open`: who may put a page in a thread's browser, and
-//! what may be opened (`preview/http.test.ts`).
+//! what may be opened. The answers are upstream's route's own
+//! (`tests/upstream/open_route.record.ts`).
 
 use http_body_util::{BodyExt as _, Full};
 use hyper::body::Bytes;
+use hyper::header::{AUTHORIZATION, CONTENT_TYPE};
 use hyper_util::client::legacy::Client;
 use hyper_util::rt::TokioExecutor;
 use serde_json::{Value, json};
 
 use crate::support::Server;
 
+const RECORDED: &str = include_str!("../fixtures/open_route.json");
+
+/// The status, the answer's type and its body.
 async fn post(
     server: &Server,
-    ticket: &str,
-    content_type: &str,
+    query: &str,
+    headers: &[(hyper::header::HeaderName, &str)],
     body: String,
-) -> anyhow::Result<(u16, String)> {
-    let request = hyper::Request::post(format!(
-        "http://{}/api/preview/open?wsTicket={ticket}",
-        server.address
-    ))
-    .header("content-type", content_type)
-    .body(Full::new(Bytes::from(body)))?;
+) -> anyhow::Result<(u16, Value, String)> {
+    let mut request =
+        hyper::Request::post(format!("http://{}/api/preview/open{query}", server.address));
+    for (name, value) in headers {
+        request = request.header(name, *value);
+    }
     let client = Client::builder(TokioExecutor::new()).build_http();
-    let response = client.request(request).await?;
+    let response = client
+        .request(request.body(Full::new(Bytes::from(body)))?)
+        .await?;
     let status = response.status().as_u16();
+    let answered = response.headers().get(CONTENT_TYPE);
+    let answered = answered.map(|value| value.to_str()).transpose()?;
+    let answered = json!(answered);
     let body = response.into_body().collect().await?.to_bytes();
-    Ok((status, String::from_utf8(body.to_vec())?))
+    Ok((status, answered, String::from_utf8(body.to_vec())?))
 }
 
-async fn open(server: &Server, ticket: &str, url: &str) -> anyhow::Result<(u16, String)> {
-    let body = json!({ "threadId": "t1", "url": url }).to_string();
-    post(server, ticket, "application/json", body).await
+/// The body with the one thing that differs every time taken out.
+fn without_trace(body: &str) -> anyhow::Result<String> {
+    let Some(start) = body.find(r#""traceId":""#) else {
+        return Ok(body.to_owned());
+    };
+    let from = start + r#""traceId":""#.len();
+    let length = body[from..]
+        .find('"')
+        .ok_or_else(|| anyhow::anyhow!("an open string in {body}"))?;
+    Ok(format!("{}-{}", &body[..from], &body[from + length..]))
 }
 
 #[tokio::test]
-async fn opens_web_pages_for_sessions_that_may_operate_the_preview() -> anyhow::Result<()> {
+async fn answers_as_upstream_for_every_recorded_request() -> anyhow::Result<()> {
     let server = Server::start(None).await?;
-    let long = format!("http://localhost/{}", "a".repeat(2048));
-    for refused in [
-        "file:///etc/passwd",
-        "javascript:alert(1)",
-        "data:text/html,x",
-        "example.com",
-        " ",
-        "",
-        &long,
-    ] {
-        let (status, body) = open(&server, "operator", refused).await?;
-        assert_eq!((status, body.as_str()), (400, ""), "{refused}");
+    let cases: Vec<Value> = serde_json::from_str(RECORDED)?;
+    assert!(cases.len() > 10);
+    for case in cases {
+        let name = &case["name"];
+        let token = match case["scope"].as_str() {
+            Some("orchestration:read") => "Bearer reader",
+            _ => "Bearer operator",
+        };
+        let mut headers = vec![(AUTHORIZATION, token)];
+        if let Some(content_type) = case["contentType"].as_str() {
+            headers.push((CONTENT_TYPE, content_type));
+        }
+        let padding = usize::try_from(case["padding"].as_u64().unwrap_or(0))?;
+        let body = case["body"].as_str().unwrap_or_default().to_owned() + &" ".repeat(padding);
+        let (status, answered, answer) = post(&server, "", &headers, body).await?;
+        assert_eq!(
+            (json!(status), answered, without_trace(&answer)?),
+            (
+                case["status"].clone(),
+                case["answerType"].clone(),
+                case["answer"].as_str().unwrap_or_default().to_owned()
+            ),
+            "{name}"
+        );
     }
-    for body in [
-        "[\"t1\",\"http://localhost/\"]",
-        "{\"url\":\"http://a\"}",
-        "{",
-    ] {
-        let (status, _) = post(&server, "operator", "application/json", body.into()).await?;
-        assert_eq!(status, 400, "{body}");
-    }
-    let asked = json!({ "threadId": "t1", "url": "http://localhost/" }).to_string();
-    let (status, _) = post(&server, "operator", "text/plain", asked).await?;
-    assert_eq!(status, 415);
+    server.stop().await
+}
 
-    let url = "http://localhost:1/login/device?code=AB&next=/";
-    assert_eq!(open(&server, "nobody", url).await?.0, 401);
-    let (status, body) = open(&server, "reader", url).await?;
-    let body: Value = serde_json::from_str(&body)?;
-    assert_eq!(
-        (status, &body["_tag"], &body["requiredScope"]),
-        (
-            403,
-            &json!("EnvironmentScopeRequiredError"),
-            &json!("preview:operate")
-        )
-    );
+#[tokio::test]
+async fn only_a_session_that_may_operate_the_preview_opens_a_tab() -> anyhow::Result<()> {
+    let server = Server::start(None).await?;
+    let url = "http://localhost:1/";
+    let body = json!({ "threadId": "t1", "url": format!("  {url} ") }).to_string();
+    let as_json = (CONTENT_TYPE, "application/json");
+    // A ticket is for sockets.
+    let ticket = post(
+        &server,
+        "?wsTicket=operator",
+        std::slice::from_ref(&as_json),
+        body.clone(),
+    )
+    .await?;
+    assert_eq!(ticket.0, 401);
+    let reader = [as_json.clone(), (AUTHORIZATION, "Bearer reader")];
+    assert_eq!(post(&server, "", &reader, body.clone()).await?.0, 403);
     assert_eq!(server.tab().await?, Value::Null);
 
-    let (status, body) = open(&server, "operator", &format!("  {url} ")).await?;
-    assert_eq!((status, body.as_str()), (200, r#"{"target":"app"}"#));
+    let operator = [as_json, (AUTHORIZATION, "Bearer operator")];
+    assert_eq!(post(&server, "", &operator, body).await?.0, 200);
     let tab = server.tab().await?;
     assert_eq!(
         (&tab["runtime"], &tab["reveal"], &tab["navStatus"]["url"]),
