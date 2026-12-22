@@ -240,6 +240,48 @@ pub trait ProviderSnapshots: Send + Sync {
 pub trait ThreadShells: Send + Sync {
     /// In no particular order. Deleted threads are left out.
     async fn thread_shells(&self, ids: &[ThreadId]) -> Result<Vec<ThreadShell>, Cause>;
+
+    /// The rows of the active threads among these as the wire carries them,
+    /// in the order listed, and the application sequence they were read at.
+    async fn listed_rows(&self, ids: &[ThreadId]) -> Result<(Vec<serde_json::Value>, i64), Cause> {
+        let _ = ids;
+        Err(cause("no thread rows"))
+    }
+}
+
+/// A thread an agent's search found (`ThreadSearchHit`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ThreadHit {
+    pub thread_id: ThreadId,
+    pub project_id: ProjectId,
+    pub title: String,
+    pub source: ThreadHitSource,
+}
+
+/// Where the query was found, with what a message hit adds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ThreadHitSource {
+    /// The title, branch, pull request or project name.
+    Title,
+    Message {
+        from_user: bool,
+        snippet: String,
+        message_created_at: Option<String>,
+    },
+}
+
+/// Threads by title, then message text (`ThreadSearch.searchThreads`, what
+/// `t3_thread_search` answers). `talia-search`.
+#[async_trait]
+pub trait ThreadSearch: Send + Sync {
+    /// `query` is trimmed, 2 to 200 UTF-16 units, and `limit` 1 to 50 (50
+    /// when absent): the caller has checked them.
+    async fn search_threads(
+        &self,
+        query: &str,
+        limit: Option<u64>,
+        project_id: Option<&ProjectId>,
+    ) -> Result<Vec<ThreadHit>, Cause>;
 }
 
 /// The git status clients see of a folder

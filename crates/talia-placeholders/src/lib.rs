@@ -61,7 +61,6 @@ fn values() -> Vec<(&'static str, Value)> {
             "orchestration.getOlderSettledThreads",
             json!({ "snapshotSequence": 0, "threads": [], "counts": [] }),
         ),
-        ("orchestration.searchThreads", json!({ "matches": [] })),
         ("orchestration.getThreadTitles", json!({})),
         ("sourceControl.starred", json!(false)),
         // No worktree spans several repositories here, and none is made with the

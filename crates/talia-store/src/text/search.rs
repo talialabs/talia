@@ -31,6 +31,17 @@ pub fn readable_search_text(text: &str) -> Option<String> {
     (decoded || base != text).then_some(plain)
 }
 
+/// A message's text as it reads, for thread search: quotes and links read out
+/// (`plainSearchText`). The column holds it only when it says something else
+/// than the text does.
+pub fn plain_search_text(text: &str) -> String {
+    let base = citations::to_plain_text(text);
+    if !base.contains('[') || !base.contains("](") {
+        return base.into_owned();
+    }
+    strip_links(&base).0
+}
+
 /// Resolves inline links and images with a delimiter stack, treating code
 /// spans as opaque. Returns the text and whether a label was decoded.
 fn strip_links(base: &str) -> (String, bool) {
