@@ -10,6 +10,7 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::Bytes;
+use hyper::header::HeaderValue;
 use hyper::{Request, StatusCode};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::Client;
@@ -31,6 +32,7 @@ const RESOURCE: &str = "https://api.openai.com/v1";
 const KEYS_LAST_MS: i64 = 10 * 60 * 1000;
 /// For an answer without a limit of its own. Upstream waits for ever.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(60);
+const CATALOG_TIMEOUT: Duration = Duration::from_secs(15);
 const KEYS_TIMEOUT: Duration = Duration::from_secs(5);
 const TOLERANCE_S: f64 = 5.0;
 const MAX_ANSWER: usize = 1024 * 1024;
@@ -208,10 +210,34 @@ impl OAuth {
     }
 
     async fn send(&self, url: &str, form: Option<String>) -> Result<Answer, NoAnswer> {
+        self.send_as(None, url, form).await
+    }
+
+    /// The models that the account of `token` can use (`chatGptModels`).
+    pub async fn catalog(&self, token: &str) -> Option<Value> {
+        let url = format!("{}/models", self.place.resource);
+        let asked = self.send_as(Some(token), &url, None);
+        let answer = timeout(&*self.clock, CATALOG_TIMEOUT, asked).await?.ok()?;
+        let answer = Some(answer).filter(|answer| answer.status == StatusCode::OK)?;
+        serde_json::from_slice(&answer.body).ok()
+    }
+
+    async fn send_as(
+        &self,
+        token: Option<&str>,
+        url: &str,
+        form: Option<String>,
+    ) -> Result<Answer, NoAnswer> {
         let pool = self.pool.as_ref().ok_or(NoAnswer)?;
-        let request = Request::builder()
+        let mut request = Request::builder()
             .uri(url)
             .header("accept", "application/json");
+        if let Some(token) = token {
+            let value = HeaderValue::try_from(format!("Bearer {token}"));
+            let mut value = value.map_err(|_| NoAnswer)?;
+            value.set_sensitive(true);
+            request = request.header("authorization", value);
+        }
         let request = match form {
             None => request.body(Full::default()),
             Some(form) => request

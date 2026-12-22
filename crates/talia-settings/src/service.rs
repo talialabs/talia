@@ -606,6 +606,27 @@ impl SettingsService {
         Ok(())
     }
 
+    /// Adds, replaces or removes (`None`) one server of a project's own
+    /// (`updateProjectMcpServer`), on the settings as they are then.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::update`].
+    pub async fn update_project_mcp_server(
+        self: &Arc<Self>,
+        project: &str,
+        name: &str,
+        server: Option<Value>,
+    ) -> Result<(), ServerSettingsError> {
+        let (project, name) = (project.to_owned(), name.to_owned());
+        self.change(move |current| {
+            let change = patch::project_mcp_server(current, &project, &name, server);
+            Ok(patch::apply(current, &change))
+        })
+        .await?;
+        Ok(())
+    }
+
     /// Drops the entry of a deleted project, keeping what says how its
     /// worktrees are cleaned up.
     ///

@@ -173,3 +173,29 @@ impl Accounts {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use talia_claude_cli::Env;
+
+    use super::*;
+
+    fn instance(home: &Path, method: &str) -> Instance {
+        let entry = json!({"config": {"agentId": "shared", "authMethodId": method}});
+        Instance::read(&entry, &Env::default(), home).unwrap()
+    }
+
+    #[test]
+    fn a_confirmed_sign_in_holds_for_the_settings_it_was_made_with() {
+        let folder = tempfile::tempdir().unwrap();
+        let record = Record::new(folder.path(), "one", &instance(folder.path(), "web"));
+        assert!(!record.confirmed());
+        record.keep(true);
+        assert!(record.confirmed());
+
+        let other = Record::new(folder.path(), "one", &instance(folder.path(), "key"));
+        assert!(!other.confirmed());
+        // It was forgotten, also for the settings from before.
+        assert!(!record.confirmed());
+    }
+}

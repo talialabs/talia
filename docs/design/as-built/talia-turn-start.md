@@ -58,6 +58,11 @@ thread's branch out again before anything else is read, runs the project's setup
 script there, and then starts from the beginning. `/compact` does not bring a
 worktree back. `talia-server/tests/it/launches.rs` compares this with upstream.
 
+A message `/logout` never reaches the agent of an instance whose sign-in takes it
+(Antigravity): `checks.rs` asks the kernel's `SignInGate::prompt_command`
+(`talia-sign-ins`), and the run ends with the card "Provider signed out". Only a
+person's message does this, not an agent's or a schedule's.
+
 ## What is missing without an error
 
 - History always goes into the prompt; `inject_history` (Codex) is not used.
@@ -69,7 +74,7 @@ worktree back. `talia-server/tests/it/launches.rs` compares this with upstream.
 - After a change of model the stored context usage has no window from the new
   model (`getModelContextWindow`).
 - Codex only: message references, receipts for steers carried into a restart,
-  and the check for rejected history. Antigravity only: `/logout`.
+  and the check for rejected history.
 - Turn analytics.
 
 ## Surprises

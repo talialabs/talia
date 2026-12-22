@@ -4,13 +4,8 @@
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
-use talia_app::{
-    Answer, Placeholder, Registry, RpcError, RpcRequest, RpcSink, ServerOptions, Streaming,
-};
+use talia_app::{Answer, Placeholder, Registry, RpcError, RpcRequest, RpcSink, Streaming};
 use talia_kernel::SettingsReader;
-use talia_store::StateDir;
-
-use crate::storage::compact_command;
 
 /// `guestShare.create` of a server without T3 Connect. A guest link lives on
 /// the host Connect serves, so talia has none and nothing of
@@ -92,16 +87,4 @@ pub(crate) fn register(app: &mut Registry) {
     guest_links(app);
     updates(app);
     relay_client(app);
-    let options = app.needs::<ServerOptions>();
-    let reclaim = Answer::new(move |_| {
-        let command = compact_command(&StateDir::new(&options.get().state_dir));
-        let reason = format!("Stop talia on this machine, then run: {command}");
-        Err(RpcError::Fail(
-            json!({"_tag": "DatabaseReclaimError", "reason": reason}),
-        ))
-    });
-    app.placeholder(
-        "server.reclaimDatabaseSpace",
-        Placeholder::AnswerWith(reclaim),
-    );
 }

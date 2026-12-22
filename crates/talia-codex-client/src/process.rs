@@ -76,8 +76,12 @@ fn pid_of(raw: u32) -> Option<Pid> {
 
 /// Starts the command.
 pub fn spawn(command: &Command) -> Result<Connection, Error> {
+    // Of the arguments only the first: the others can name what is not to be shown.
     let failed = |error: io::Error| Error::Spawn {
-        command: format!("{} {}", command.program, command.args.join(" ")),
+        command: { std::iter::once(&command.program).chain(command.args.first()) }
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(" "),
         cause: Arc::new(error),
     };
     let mut process = tokio::process::Command::new(&command.program);

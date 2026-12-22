@@ -14,11 +14,9 @@ use talia_prims::js;
 
 use crate::home::{HomeError, Layout};
 
-/// Whether an account with a login that the server keeps (`setupMode: "managed"`)
-/// can run. While it cannot, nobody can sign in to one either: `talia-sign-ins`
-/// reads this too.
-pub const RUNS_MANAGED: bool = false;
-/// What the person reads until it can.
+/// What the person reads of an account with a login that the server keeps
+/// (`setupMode: "managed"`) while nobody installs a Codex for it
+/// ([`Programs`](crate::managed::Programs)). Nobody can sign in to one either.
 pub const NOT_YET: &str = "This ChatGPT account cannot be used yet: talia cannot run Codex with \
      a login that it keeps itself. Accounts that are signed in with `codex login` work.";
 
@@ -91,6 +89,12 @@ pub struct Instance {
     prepared: Arc<tokio::sync::Mutex<bool>>,
 }
 
+/// The environment every Codex of the server gets.
+pub(crate) fn own_env(host: &Env, variables: &[Variable], user_home: &Path) -> Env {
+    let own = [("CODEX_INTERNAL_ORIGINATOR_OVERRIDE", "T3 Code")];
+    agent_env(host, &own, variables, user_home)
+}
+
 impl Instance {
     pub fn new(
         mut settings: CodexSettings,
@@ -98,8 +102,7 @@ impl Instance {
         host: &Env,
         user_home: &Path,
     ) -> Self {
-        let own = [("CODEX_INTERNAL_ORIGINATOR_OVERRIDE", "T3 Code")];
-        let mut env = agent_env(host, &own, variables, user_home);
+        let mut env = own_env(host, variables, user_home);
         let inherited = var(&env, "CODEX_HOME").map(js::trim).unwrap_or("");
         if settings.home_path.is_empty() {
             inherited.clone_into(&mut settings.home_path);
@@ -113,18 +116,16 @@ impl Instance {
         if let Some(args) = args.filter(|args| !js::trim(args).is_empty()) {
             args.clone_into(&mut settings.launch_args);
         }
+        Self::of(settings, env, home)
+    }
+
+    pub(crate) fn of(settings: CodexSettings, env: Env, home: Layout) -> Self {
         Self {
             settings,
             env,
             home,
             prepared: Arc::default(),
         }
-    }
-
-    /// Why this instance cannot be used yet. It would run with whatever login
-    /// `codex` has by itself, which can be another account's.
-    pub fn refused(&self) -> Option<&'static str> {
-        (self.settings.managed && !RUNS_MANAGED).then_some(NOT_YET)
     }
 
     /// Sets the home up before an app-server is started in it. Once is enough,
@@ -135,8 +136,15 @@ impl Instance {
         if *prepared {
             return Ok(Vec::new());
         }
-        let home = self.home.clone();
-        let locks = tokio::task::spawn_blocking(move || home.prepare()).await;
+        let (home, managed) = (self.home.clone(), self.settings.managed);
+        let locks = tokio::task::spawn_blocking(move || {
+            // `CODEX_HOME` is always set for these, and Codex wants it to be there.
+            if managed {
+                home.make()?;
+            }
+            home.prepare()
+        });
+        let locks = locks.await;
         let locks = locks.unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()))?;
         *prepared = locks.is_empty();
         Ok(locks)

@@ -196,6 +196,18 @@ impl Grants {
         let (files, name) = (self.0.clone(), key.to_owned());
         let removed: Result<Result<(), SecretError>, _> =
             tokio::task::spawn_blocking(move || files.remove(&name)).await;
-        matches!(removed, Ok(Ok(())))
+        // The person only reads that the sign-out failed; the log says why. A
+        // grant's name is a digest, and these errors hold nothing of its file.
+        match removed {
+            Ok(Ok(())) => true,
+            Ok(Err(cause)) => {
+                tracing::warn!(?cause, "could not remove a sign-in to an MCP server");
+                false
+            }
+            Err(cause) => {
+                tracing::warn!(%cause, "could not remove a sign-in to an MCP server");
+                false
+            }
+        }
     }
 }

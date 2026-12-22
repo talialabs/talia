@@ -6,6 +6,30 @@ use std::path::{Path, PathBuf};
 
 use crate::Format;
 
+/// `decodeURIComponent`, which refuses what is not escaped UTF-8.
+pub(crate) fn decode_component(value: &str) -> Option<String> {
+    let mut out = String::new();
+    let mut rest = value;
+    while let Some(at) = rest.find('%') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        // A character's bytes are all escaped, so one run of escapes is
+        // checked as a whole.
+        let mut run = Vec::new();
+        while let Some(escape) = rest.strip_prefix('%') {
+            let hex = escape.get(..2)?;
+            if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return None;
+            }
+            run.push(u8::from_str_radix(hex, 16).ok()?);
+            rest = &escape[2..];
+        }
+        out.push_str(std::str::from_utf8(&run).ok()?);
+    }
+    out.push_str(rest);
+    Some(out)
+}
+
 fn format_of(path: &Path) -> Option<Format> {
     Format::of(path.extension()?.to_str()?)
 }
