@@ -1,5 +1,6 @@
 //! A Stop, and the commands a turn leaves running.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -8,6 +9,9 @@ use talia_provider::InterruptTurn;
 use super::{Failed, Shared, TEN_SECONDS};
 use crate::adapter::protocol;
 use crate::events::StopTarget;
+
+/// Native threads and processes.
+type Ended = HashSet<(String, String)>;
 
 impl Shared {
     /// `interruptTurn`. `false` when Codex did not confirm it in time; the
@@ -66,15 +70,16 @@ impl Shared {
                 self.client.request("turn/interrupt", Some(params)).await?;
             }
         }
+        let mut processes = Ended::new();
         let (_, ended) = tokio::join!(
-            self.end_processes(turns),
+            self.end_processes(turns, &mut processes),
             self.until(TEN_SECONDS, |state| !state.events.is_running(turns)),
         );
         if !ended {
             tracing::warn!("Codex did not confirm a Stop in time");
             return Ok(false);
         }
-        self.end_processes(turns).await?;
+        self.end_processes(turns, &mut processes).await?;
         Ok(true)
     }
 
@@ -83,7 +88,7 @@ impl Shared {
             () = self.ended.cancelled() => return,
             () = self.becomes(|state| !state.events.is_running(turns)) => {}
         }
-        match self.end_processes(turns).await {
+        match self.end_processes(turns, &mut Ended::new()).await {
             Ok(()) => self.update(|state, now| state.events.stopped(turns, now)),
             Err(error) => {
                 tracing::warn!(%error, "a late Stop left something running");
@@ -92,13 +97,20 @@ impl Shared {
         }
     }
 
-    /// Ends the commands of these turns, which outlive the interrupt.
-    async fn end_processes(&self, turns: &[String]) -> Result<(), Failed> {
+    /// Ends the commands of these turns, which outlive the interrupt. `ended`
+    /// are those that did already.
+    async fn end_processes(&self, turns: &[String], ended: &mut Ended) -> Result<(), Failed> {
         let processes = self.lock().events.processes(turns);
         let mut failed = Ok(());
         for (thread, process) in processes {
-            if let Err(error) = self.end_process(&thread, &process).await {
-                failed = Err(error);
+            if ended.contains(&(thread.clone(), process.clone())) {
+                continue;
+            }
+            match self.end_process(&thread, &process).await {
+                Ok(()) => {
+                    ended.insert((thread, process));
+                }
+                Err(error) => failed = Err(error),
             }
         }
         failed

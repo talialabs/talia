@@ -145,6 +145,10 @@ impl Shared {
         }
         self.send_waiting_titles().await;
         let answer = resumed?;
+        if answer["thread"]["id"] == native {
+            let mut state = self.lock();
+            state.events.resumed_with(native, &answer["model"]);
+        }
         let native = &answer["thread"];
         let mut thread = input.provider_thread.clone();
         thread.provider_session_id = Some(self.session_id.clone());

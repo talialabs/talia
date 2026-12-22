@@ -11,6 +11,9 @@
 //   PARITY FAIL     the turn fails
 //   anything else   one final answer
 //
+// `PARITY WAIT` in any of them holds the turn back until the scenario creates
+// `$PARITY_CODEX_LOG.go`.
+//
 // Threads are kept in CODEX_HOME so that they can be resumed. Each request the
 // server makes is written to PARITY_CODEX_LOG.
 import { randomUUID } from "node:crypto";
@@ -18,6 +21,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
 
 const VERSION = "0.177.0";
 const args = process.argv.slice(2);
@@ -245,6 +249,7 @@ class Turn {
     if (input.length > 0) this.user(input, this.params.clientUserMessageId ?? null);
     const text = input.find((it) => it.type === "text")?.text ?? "";
     const does = (word) => text.includes(`PARITY ${word}`);
+    if (does("WAIT")) while (!existsSync(`${LOG}.go`)) await delay(20);
     if (does("RUN")) {
       this.say("I'll print a line.", "commentary");
       const item = this.command("printf parity");
@@ -291,6 +296,7 @@ class Turn {
           threadId: this.threadId,
           turnId: this.id,
           itemId: randomUUID(),
+          isBlocking: true,
           questions: [
             {
               id: "color",

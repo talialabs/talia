@@ -20,9 +20,13 @@ export default {
       runtimeMode: "full-access",
       interactionMode: "default",
       workspaceStrategy: { type: "root" },
-      initialMessage: { messageId: t.id("message-1"), text: "PARITY RUN a command", attachments: [] },
+      initialMessage: { messageId: t.id("message-1"), text: "PARITY RUN a command, PARITY WAIT", attachments: [] },
     });
+    // Subscribe while codex has the prompt and has said nothing yet.
+    await t.codexReceived((entry) => entry.method === "turn/start", "the first turn");
+    await t.settle();
     const thread = await watchThread(t, threadId);
+    t.releaseCodex();
     await turnEnds(thread, "completed", 1);
     await t.settle();
 

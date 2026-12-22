@@ -3,7 +3,7 @@
 import { writeFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { claudeLog, stateRecords } from "./state.mjs";
+import { claudeLog, codexLog, stateRecords } from "./state.mjs";
 import { openClient } from "./client.mjs";
 import { freePort, startServer } from "./server.mjs";
 
@@ -212,6 +212,7 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
 
     /** Lets the turn that asked to be held back (`PARITY WAIT`) begin. */
     releaseClaude: () => writeFileSync(`${sandbox.claudeLog}.go`, ""),
+    releaseCodex: () => writeFileSync(`${sandbox.codexLog}.go`, ""),
 
     /**
      * How a `claude` for a thread starts from now on: it `hangs` while it
@@ -225,6 +226,15 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
       const deadline = Date.now() + 30_000;
       while (!claudeLog(sandbox).some(predicate)) {
         if (Date.now() > deadline) throw new Error(`${what} never reached claude`);
+        await delay(25);
+      }
+    },
+
+    /** Until the scripted `codex` has logged a matching entry. */
+    async codexReceived(predicate, what = "a request to codex") {
+      const deadline = Date.now() + 30_000;
+      while (!codexLog(sandbox).some(predicate)) {
+        if (Date.now() > deadline) throw new Error(`${what} never reached codex`);
         await delay(25);
       }
     },

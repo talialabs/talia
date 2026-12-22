@@ -291,6 +291,12 @@ impl Events {
         }
     }
 
+    /// A resume applies new settings without a word of them.
+    pub fn resumed_with(&mut self, thread: &str, model: &Value) {
+        self.rerouted_threads.remove(thread);
+        self.reports_model(thread, model);
+    }
+
     /// The model a finished turn ran on, if Codex said so.
     fn executed_model(&mut self, thread: &str, turn: &str) -> Option<String> {
         if let Some(model) = self.rerouted_turns.remove(turn) {
