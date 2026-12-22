@@ -1,0 +1,56 @@
+# The native app
+
+A desktop client for talia's server, in Rust on [Rune](https://github.com/anomalyco/rune). It speaks the web app's WebSocket RPC and needs nothing new from the server. `native/` is a workspace of its own: no check of the server compiles Rune.
+
+| Where | What |
+| --- | --- |
+| `crates/client` | pairing, the session file, the socket with acks and reconnecting, and the shell stream and one thread's stream folded into a `View`. Knows nothing of drawing. Runs on a thread of its own |
+| `crates/app` | `app.rs` is the state and everything that changes it; `sidebar`, `thread` + `rows`, `composer` and `pairing` draw it; `look.rs` has colours and type; `scenes.rs` has made-up data |
+| `crates/testing` | starts the real server with the fake claude under a temporary home |
+
+**How news arrives.** The client publishes immutable `Arc` views and wakes the window. `app::poll` takes them and says whether something drawn changed. Every row carries a version that moves only if its item did, `memo` skips the others, and only rows in sight are built. One timer (`TIME`) wakes the window when an age or a running second changes. Otherwise it draws nothing.
+
+## A new screen or card
+
+1. **Client:** read the wire type into a plain struct in `shell.rs` or `thread.rs` (unknown kinds must not break the rest), with a unit test. A thing to do is an `Action`, sent in `client.rs`. What can go wrong comes back as an `Event`.
+2. **State:** a field in `app::Main`, an `enum` if it has steps (like `Phase`), and a method per thing the user can do. Nothing there waits. Drafts and folds live here, not in the view.
+3. **View:** a function `(&App, &Main, dark) -> El` in its own file. Handlers only call the methods of step 2. Give everything pressable a `key`, `role` and `label`: the tests and screen readers find it by them.
+4. **Scene:** one entry in `scenes::ALL`; `Server::Scripted` collects the actions. Look at the picture, light and dark.
+5. **Tests:** `tests/it/window.rs` for what a press does; `tests/it/server.rs` only if the path to the real server is new.
+
+## Working with little CPU
+
+- Run cargo inside `native/` (two jobs, no debug info), always behind `../scripts/heavy`. Client only: `cargo test -p talia-native-client --lib` never compiles Rune.
+- `scripts/pictures <folder> <scene>` builds and draws one scene. `scripts/server-programs` builds the server for the tests with a server.
+- Rune's `docs/api-index.md` and `docs/kit-api-index.md` list every method. Search there first: guessed names from CSS or GPUI are usually wrong. `bin/kit-gallery` shows its components.
+- The macOS app comes from GitHub: workflow "Native app", artifact `talia-mac-arm64`. It is not signed: unpack `talia.zip`, run `xattr -dr com.apple.quarantine talia.app`, open it. In the web UI's settings make a pairing link and paste it. A server elsewhere needs `ssh -L`, there is no TLS yet.
+
+## Numbers
+
+NUMBERS
+
+## OpenCode's desktop app
+
+Also on Rune. Not usable as a dependency: its views are tied to its own HTTP client, session model, theme and translations, and it pins another commit of Rune. Nothing was copied. We took ideas: virtual rows, folded turns, a streamed tail, explicit states. What we would have wanted to share (Markdown, text area, highlighting, diffs) is in Rune's own `rune-kit-core`, which we use.
+
+## What to know about Rune before deciding on it
+
+- **No stable interface.** No releases, 2956 commits in the week before 2026-12-22, and its README says to pin a commit. Every update is a piece of work with pictures compared. Its documentation is complete and mostly right.
+- **Selecting text** across messages works, with rows out of sight too (tested without a window; copying stops at 10,000 rows or 4 MiB). Its Markdown must be told not to be a group of its own (`rows::markdown`).
+- **Input fields** are good: growing, undo, composing letters (tested without a window). Setting a new `TextEdit` loses the keyboard, use `replace_text`. `on_edit` must always return a field, hence `App::nowhere`.
+- **Accessibility:** roles and names are set and Rune passes them to the system. Nobody has tried VoiceOver.
+- **Not tried on a Mac by a person:** the keyboard's input methods, the clipboard, the trackpad, the space for the window's buttons (a fixed 80 points), a second screen.
+- **Open upstream and relevant:** a hidden macOS window keeps a full-size drawable (#11441), a 120 Hz window beside a 60 Hz main screen animates at 60 (#11542).
+
+## Missing, in pieces for one worker each
+
+1. Cards for approvals and questions, with their answers (today the sidebar only says that one waits).
+2. A new thread: project picker, branch or worktree, first message.
+3. Model, effort and access in the message field (`subscribeServerConfig`), kept per thread.
+4. Pictures and files: paste, drop, show; links to files open in the editor.
+5. Changed files and diffs per turn, with Rune's `DiffView`.
+6. The sidebar's rest: search, settle, rename, archive, groups, keyboard.
+7. Several servers and TLS, the session in the Keychain, a list of paired machines.
+8. What makes it a Mac app: menu, notifications, badge, signing, updates.
+
+Small things known: sending is refused while offline and the text stays in the field, a plan is text without buttons, a subagent is one row, the socket is not compressed.
