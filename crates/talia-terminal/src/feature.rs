@@ -20,6 +20,8 @@ pub(crate) struct Services {
     pub terminals: Terminals,
     pub settings: Arc<dyn SettingsReader>,
     pub home: PathBuf,
+    /// The server's own.
+    pub path: Option<String>,
     pub reads: Want<dyn Reads>,
     /// Without it no terminal opens in a worktree that is gone.
     pub worktrees: Want<dyn WorktreeRestore>,
@@ -50,11 +52,15 @@ impl Needs {
         let logs = self.options.get().state_dir.join("logs").join("terminals");
         let mut config = Config::new(logs, self.environment);
         config.server_version = crate::SERVER_VERSION.into();
+        config.data_dir = Some(self.options.get().base_dir.clone());
         let home = config.home.clone();
+        let path = config.base_env.get(std::ffi::OsStr::new("PATH"));
+        let path = path.and_then(|path| path.to_str()).map(str::to_owned);
         Services {
             terminals: Terminals::new(self.env.get().as_ref().clone(), config),
             settings: Arc::clone(self.settings.get()),
             home,
+            path,
             reads: self.reads,
             worktrees: self.worktrees,
         }

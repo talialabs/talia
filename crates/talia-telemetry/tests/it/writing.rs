@@ -97,6 +97,7 @@ impl Writer {
 
 fn question(id: &str, prompt: &str, schema: &'static str) -> Result<TextQuestion> {
     Ok(TextQuestion {
+        project: None,
         instance: Value::Null,
         selection: serde_json::from_value(json!({"instanceId": id, "model": "small-1"}))?,
         cwd: "/nowhere".to_owned(),

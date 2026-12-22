@@ -151,7 +151,9 @@ pub(super) fn of_forgejo(
         detail: detail.clone(),
         reason: match error {
             ForgejoError::Missing => Some("missing-tool"),
-            ForgejoError::SignedOut | ForgejoError::NoLogin => Some("unauthenticated"),
+            ForgejoError::SignedOut | ForgejoError::Unauthenticated(_) | ForgejoError::NoLogin => {
+                Some("unauthenticated")
+            }
             ForgejoError::NotFound => Some("not-found"),
             _ => None,
         },
