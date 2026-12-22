@@ -1,0 +1,2117 @@
+[
+ {
+  "name": "two pages of files",
+  "method": "filesViewed",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestFilesViewed($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){files(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{path viewerViewedState}}}}}",
+      "operationName": "PullRequestFilesViewed",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "files": {
+          "pageInfo": {
+           "hasNextPage": true,
+           "endCursor": "c1"
+          },
+          "nodes": [
+           {
+            "path": "src/a.rs",
+            "viewerViewedState": "VIEWED"
+           },
+           {
+            "path": "src/b.rs",
+            "viewerViewedState": "DISMISSED"
+           },
+           {
+            "path": "",
+            "viewerViewedState": "VIEWED"
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestFilesViewed($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){files(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{path viewerViewedState}}}}}",
+      "operationName": "PullRequestFilesViewed",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "after": "c1"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "files": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": [
+           {
+            "path": "src/c.rs",
+            "viewerViewedState": "UNVIEWED"
+           },
+           {
+            "path": "docs/d.md",
+            "viewerViewedState": "SOMETHING_NEW"
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "files": [
+     {
+      "path": "src/a.rs",
+      "state": "viewed"
+     },
+     {
+      "path": "src/b.rs",
+      "state": "dismissed"
+     },
+     {
+      "path": "src/c.rs",
+      "state": "unviewed"
+     },
+     {
+      "path": "docs/d.md",
+      "state": "unviewed"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "more pages than are read",
+  "method": "filesViewed",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestFilesViewed($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){files(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{path viewerViewedState}}}}}",
+      "operationName": "PullRequestFilesViewed",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "files": {
+          "pageInfo": {
+           "hasNextPage": true,
+           "endCursor": "c1"
+          },
+          "nodes": [
+           {
+            "path": "src/1.rs",
+            "viewerViewedState": "VIEWED"
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestFilesViewed($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){files(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{path viewerViewedState}}}}}",
+      "operationName": "PullRequestFilesViewed",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "after": "c1"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "files": {
+          "pageInfo": {
+           "hasNextPage": true,
+           "endCursor": "c2"
+          },
+          "nodes": [
+           {
+            "path": "src/2.rs",
+            "viewerViewedState": "VIEWED"
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestFilesViewed($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){files(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{path viewerViewedState}}}}}",
+      "operationName": "PullRequestFilesViewed",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "after": "c2"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "files": {
+          "pageInfo": {
+           "hasNextPage": true,
+           "endCursor": "c3"
+          },
+          "nodes": [
+           {
+            "path": "src/3.rs",
+            "viewerViewedState": "VIEWED"
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestFilesViewed($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){files(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{path viewerViewedState}}}}}",
+      "operationName": "PullRequestFilesViewed",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "after": "c3"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "files": {
+          "pageInfo": {
+           "hasNextPage": true,
+           "endCursor": "c4"
+          },
+          "nodes": [
+           {
+            "path": "src/4.rs",
+            "viewerViewedState": "VIEWED"
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestFilesViewed($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){files(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{path viewerViewedState}}}}}",
+      "operationName": "PullRequestFilesViewed",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "after": "c4"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "files": {
+          "pageInfo": {
+           "hasNextPage": true,
+           "endCursor": "c5"
+          },
+          "nodes": [
+           {
+            "path": "src/5.rs",
+            "viewerViewedState": "VIEWED"
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "files": [
+     {
+      "path": "src/1.rs",
+      "state": "viewed"
+     },
+     {
+      "path": "src/2.rs",
+      "state": "viewed"
+     },
+     {
+      "path": "src/3.rs",
+      "state": "viewed"
+     },
+     {
+      "path": "src/4.rs",
+      "state": "viewed"
+     },
+     {
+      "path": "src/5.rs",
+      "state": "viewed"
+     }
+    ],
+    "truncated": true
+   }
+  }
+ },
+ {
+  "name": "a cursor handed back unchanged",
+  "method": "filesViewed",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestFilesViewed($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){files(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{path viewerViewedState}}}}}",
+      "operationName": "PullRequestFilesViewed",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "files": {
+          "pageInfo": {
+           "hasNextPage": true,
+           "endCursor": "c1"
+          },
+          "nodes": [
+           {
+            "path": "src/a.rs",
+            "viewerViewedState": "VIEWED"
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestFilesViewed($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){files(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{path viewerViewedState}}}}}",
+      "operationName": "PullRequestFilesViewed",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "after": "c1"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "files": {
+          "pageInfo": {
+           "hasNextPage": true,
+           "endCursor": "c1"
+          },
+          "nodes": [
+           {
+            "path": "src/a.rs",
+            "viewerViewedState": "VIEWED"
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "files": [
+     {
+      "path": "src/a.rs",
+      "state": "viewed"
+     }
+    ],
+    "truncated": true
+   }
+  }
+ },
+ {
+  "name": "a pull request that is gone",
+  "method": "filesViewed",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestFilesViewed($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){files(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{path viewerViewedState}}}}}",
+      "operationName": "PullRequestFilesViewed",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": null
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "files": [],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "one file ticked",
+  "method": "setFilesViewed",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "files": [
+    {
+     "path": "src/a.rs",
+     "viewed": true
+    }
+   ]
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestNodeId($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){id}}}",
+      "operationName": "PullRequestNodeId",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "id": "PR_7"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "mutation SetFileViewed($_0_pullRequestId:ID!$_0_path:String!$_0_viewed:Boolean!){_0_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_0_pullRequestId path:$_0_path})@include(if:$_0_viewed){clientMutationId}_0_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_0_pullRequestId path:$_0_path})@skip(if:$_0_viewed){clientMutationId}}",
+      "operationName": "SetFileViewed",
+      "variables": {
+       "_0_pullRequestId": "PR_7",
+       "_0_path": "src/a.rs",
+       "_0_viewed": true
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "_0_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_0_unmarkFileAsViewed": {
+        "clientMutationId": null
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": null
+  }
+ },
+ {
+  "name": "ticked and unticked together",
+  "method": "setFilesViewed",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "files": [
+    {
+     "path": "src/a.rs",
+     "viewed": true
+    },
+    {
+     "path": "src/b.rs",
+     "viewed": false,
+     "revision": "abc"
+    },
+    {
+     "path": "src/a.rs",
+     "viewed": false
+    }
+   ]
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestNodeId($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){id}}}",
+      "operationName": "PullRequestNodeId",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "id": "PR_7"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "mutation SetFileViewed($_0_pullRequestId:ID!$_0_path:String!$_0_viewed:Boolean!$_1_pullRequestId:ID!$_1_path:String!$_1_viewed:Boolean!$_2_pullRequestId:ID!$_2_path:String!$_2_viewed:Boolean!){_0_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_0_pullRequestId path:$_0_path})@include(if:$_0_viewed){clientMutationId}_0_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_0_pullRequestId path:$_0_path})@skip(if:$_0_viewed){clientMutationId}_1_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_1_pullRequestId path:$_1_path})@include(if:$_1_viewed){clientMutationId}_1_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_1_pullRequestId path:$_1_path})@skip(if:$_1_viewed){clientMutationId}_2_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_2_pullRequestId path:$_2_path})@include(if:$_2_viewed){clientMutationId}_2_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_2_pullRequestId path:$_2_path})@skip(if:$_2_viewed){clientMutationId}}",
+      "operationName": "SetFileViewed",
+      "variables": {
+       "_0_pullRequestId": "PR_7",
+       "_0_path": "src/a.rs",
+       "_0_viewed": true,
+       "_1_pullRequestId": "PR_7",
+       "_1_path": "src/b.rs",
+       "_1_viewed": false,
+       "_2_pullRequestId": "PR_7",
+       "_2_path": "src/a.rs",
+       "_2_viewed": false
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "_0_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_0_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_1_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_1_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_2_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_2_unmarkFileAsViewed": {
+        "clientMutationId": null
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": null
+  }
+ },
+ {
+  "name": "nothing to write",
+  "method": "setFilesViewed",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "files": []
+  },
+  "exchanges": [],
+  "answer": {
+   "ok": null
+  }
+ },
+ {
+  "name": "more files than one request takes",
+  "method": "setFilesViewed",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "files": [
+    {
+     "path": "f/0",
+     "viewed": true
+    },
+    {
+     "path": "f/1",
+     "viewed": false
+    },
+    {
+     "path": "f/2",
+     "viewed": true
+    },
+    {
+     "path": "f/3",
+     "viewed": false
+    },
+    {
+     "path": "f/4",
+     "viewed": true
+    },
+    {
+     "path": "f/5",
+     "viewed": false
+    },
+    {
+     "path": "f/6",
+     "viewed": true
+    },
+    {
+     "path": "f/7",
+     "viewed": false
+    },
+    {
+     "path": "f/8",
+     "viewed": true
+    },
+    {
+     "path": "f/9",
+     "viewed": false
+    },
+    {
+     "path": "f/10",
+     "viewed": true
+    },
+    {
+     "path": "f/11",
+     "viewed": false
+    },
+    {
+     "path": "f/12",
+     "viewed": true
+    },
+    {
+     "path": "f/13",
+     "viewed": false
+    },
+    {
+     "path": "f/14",
+     "viewed": true
+    },
+    {
+     "path": "f/15",
+     "viewed": false
+    },
+    {
+     "path": "f/16",
+     "viewed": true
+    },
+    {
+     "path": "f/17",
+     "viewed": false
+    },
+    {
+     "path": "f/18",
+     "viewed": true
+    },
+    {
+     "path": "f/19",
+     "viewed": false
+    },
+    {
+     "path": "f/20",
+     "viewed": true
+    },
+    {
+     "path": "f/21",
+     "viewed": false
+    },
+    {
+     "path": "f/22",
+     "viewed": true
+    },
+    {
+     "path": "f/23",
+     "viewed": false
+    },
+    {
+     "path": "f/24",
+     "viewed": true
+    },
+    {
+     "path": "f/25",
+     "viewed": false
+    },
+    {
+     "path": "f/26",
+     "viewed": true
+    },
+    {
+     "path": "f/27",
+     "viewed": false
+    },
+    {
+     "path": "f/28",
+     "viewed": true
+    },
+    {
+     "path": "f/29",
+     "viewed": false
+    },
+    {
+     "path": "f/30",
+     "viewed": true
+    },
+    {
+     "path": "f/31",
+     "viewed": false
+    },
+    {
+     "path": "f/32",
+     "viewed": true
+    },
+    {
+     "path": "f/33",
+     "viewed": false
+    },
+    {
+     "path": "f/34",
+     "viewed": true
+    },
+    {
+     "path": "f/35",
+     "viewed": false
+    },
+    {
+     "path": "f/36",
+     "viewed": true
+    },
+    {
+     "path": "f/37",
+     "viewed": false
+    },
+    {
+     "path": "f/38",
+     "viewed": true
+    },
+    {
+     "path": "f/39",
+     "viewed": false
+    },
+    {
+     "path": "f/40",
+     "viewed": true
+    },
+    {
+     "path": "f/41",
+     "viewed": false
+    },
+    {
+     "path": "f/42",
+     "viewed": true
+    },
+    {
+     "path": "f/43",
+     "viewed": false
+    },
+    {
+     "path": "f/44",
+     "viewed": true
+    },
+    {
+     "path": "f/45",
+     "viewed": false
+    },
+    {
+     "path": "f/46",
+     "viewed": true
+    },
+    {
+     "path": "f/47",
+     "viewed": false
+    },
+    {
+     "path": "f/48",
+     "viewed": true
+    },
+    {
+     "path": "f/49",
+     "viewed": false
+    },
+    {
+     "path": "f/50",
+     "viewed": true
+    },
+    {
+     "path": "f/51",
+     "viewed": false
+    },
+    {
+     "path": "f/52",
+     "viewed": true
+    },
+    {
+     "path": "f/53",
+     "viewed": false
+    },
+    {
+     "path": "f/54",
+     "viewed": true
+    },
+    {
+     "path": "f/55",
+     "viewed": false
+    },
+    {
+     "path": "f/56",
+     "viewed": true
+    },
+    {
+     "path": "f/57",
+     "viewed": false
+    },
+    {
+     "path": "f/58",
+     "viewed": true
+    },
+    {
+     "path": "f/59",
+     "viewed": false
+    },
+    {
+     "path": "f/60",
+     "viewed": true
+    },
+    {
+     "path": "f/61",
+     "viewed": false
+    },
+    {
+     "path": "f/62",
+     "viewed": true
+    },
+    {
+     "path": "f/63",
+     "viewed": false
+    },
+    {
+     "path": "f/64",
+     "viewed": true
+    },
+    {
+     "path": "f/65",
+     "viewed": false
+    },
+    {
+     "path": "f/66",
+     "viewed": true
+    },
+    {
+     "path": "f/67",
+     "viewed": false
+    },
+    {
+     "path": "f/68",
+     "viewed": true
+    },
+    {
+     "path": "f/69",
+     "viewed": false
+    },
+    {
+     "path": "f/70",
+     "viewed": true
+    },
+    {
+     "path": "f/71",
+     "viewed": false
+    },
+    {
+     "path": "f/72",
+     "viewed": true
+    },
+    {
+     "path": "f/73",
+     "viewed": false
+    },
+    {
+     "path": "f/74",
+     "viewed": true
+    },
+    {
+     "path": "f/75",
+     "viewed": false
+    },
+    {
+     "path": "f/76",
+     "viewed": true
+    },
+    {
+     "path": "f/77",
+     "viewed": false
+    },
+    {
+     "path": "f/78",
+     "viewed": true
+    },
+    {
+     "path": "f/79",
+     "viewed": false
+    },
+    {
+     "path": "f/80",
+     "viewed": true
+    },
+    {
+     "path": "f/81",
+     "viewed": false
+    },
+    {
+     "path": "f/82",
+     "viewed": true
+    },
+    {
+     "path": "f/83",
+     "viewed": false
+    },
+    {
+     "path": "f/84",
+     "viewed": true
+    },
+    {
+     "path": "f/85",
+     "viewed": false
+    },
+    {
+     "path": "f/86",
+     "viewed": true
+    },
+    {
+     "path": "f/87",
+     "viewed": false
+    },
+    {
+     "path": "f/88",
+     "viewed": true
+    },
+    {
+     "path": "f/89",
+     "viewed": false
+    },
+    {
+     "path": "f/90",
+     "viewed": true
+    },
+    {
+     "path": "f/91",
+     "viewed": false
+    },
+    {
+     "path": "f/92",
+     "viewed": true
+    },
+    {
+     "path": "f/93",
+     "viewed": false
+    },
+    {
+     "path": "f/94",
+     "viewed": true
+    },
+    {
+     "path": "f/95",
+     "viewed": false
+    },
+    {
+     "path": "f/96",
+     "viewed": true
+    },
+    {
+     "path": "f/97",
+     "viewed": false
+    },
+    {
+     "path": "f/98",
+     "viewed": true
+    },
+    {
+     "path": "f/99",
+     "viewed": false
+    },
+    {
+     "path": "f/100",
+     "viewed": true
+    }
+   ]
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestNodeId($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){id}}}",
+      "operationName": "PullRequestNodeId",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "id": "PR_7"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "mutation SetFileViewed($_0_pullRequestId:ID!$_0_path:String!$_0_viewed:Boolean!$_1_pullRequestId:ID!$_1_path:String!$_1_viewed:Boolean!$_2_pullRequestId:ID!$_2_path:String!$_2_viewed:Boolean!$_3_pullRequestId:ID!$_3_path:String!$_3_viewed:Boolean!$_4_pullRequestId:ID!$_4_path:String!$_4_viewed:Boolean!$_5_pullRequestId:ID!$_5_path:String!$_5_viewed:Boolean!$_6_pullRequestId:ID!$_6_path:String!$_6_viewed:Boolean!$_7_pullRequestId:ID!$_7_path:String!$_7_viewed:Boolean!$_8_pullRequestId:ID!$_8_path:String!$_8_viewed:Boolean!$_9_pullRequestId:ID!$_9_path:String!$_9_viewed:Boolean!$_10_pullRequestId:ID!$_10_path:String!$_10_viewed:Boolean!$_11_pullRequestId:ID!$_11_path:String!$_11_viewed:Boolean!$_12_pullRequestId:ID!$_12_path:String!$_12_viewed:Boolean!$_13_pullRequestId:ID!$_13_path:String!$_13_viewed:Boolean!$_14_pullRequestId:ID!$_14_path:String!$_14_viewed:Boolean!$_15_pullRequestId:ID!$_15_path:String!$_15_viewed:Boolean!$_16_pullRequestId:ID!$_16_path:String!$_16_viewed:Boolean!$_17_pullRequestId:ID!$_17_path:String!$_17_viewed:Boolean!$_18_pullRequestId:ID!$_18_path:String!$_18_viewed:Boolean!$_19_pullRequestId:ID!$_19_path:String!$_19_viewed:Boolean!$_20_pullRequestId:ID!$_20_path:String!$_20_viewed:Boolean!$_21_pullRequestId:ID!$_21_path:String!$_21_viewed:Boolean!$_22_pullRequestId:ID!$_22_path:String!$_22_viewed:Boolean!$_23_pullRequestId:ID!$_23_path:String!$_23_viewed:Boolean!$_24_pullRequestId:ID!$_24_path:String!$_24_viewed:Boolean!$_25_pullRequestId:ID!$_25_path:String!$_25_viewed:Boolean!$_26_pullRequestId:ID!$_26_path:String!$_26_viewed:Boolean!$_27_pullRequestId:ID!$_27_path:String!$_27_viewed:Boolean!$_28_pullRequestId:ID!$_28_path:String!$_28_viewed:Boolean!$_29_pullRequestId:ID!$_29_path:String!$_29_viewed:Boolean!$_30_pullRequestId:ID!$_30_path:String!$_30_viewed:Boolean!$_31_pullRequestId:ID!$_31_path:String!$_31_viewed:Boolean!$_32_pullRequestId:ID!$_32_path:String!$_32_viewed:Boolean!$_33_pullRequestId:ID!$_33_path:String!$_33_viewed:Boolean!$_34_pullRequestId:ID!$_34_path:String!$_34_viewed:Boolean!$_35_pullRequestId:ID!$_35_path:String!$_35_viewed:Boolean!$_36_pullRequestId:ID!$_36_path:String!$_36_viewed:Boolean!$_37_pullRequestId:ID!$_37_path:String!$_37_viewed:Boolean!$_38_pullRequestId:ID!$_38_path:String!$_38_viewed:Boolean!$_39_pullRequestId:ID!$_39_path:String!$_39_viewed:Boolean!$_40_pullRequestId:ID!$_40_path:String!$_40_viewed:Boolean!$_41_pullRequestId:ID!$_41_path:String!$_41_viewed:Boolean!$_42_pullRequestId:ID!$_42_path:String!$_42_viewed:Boolean!$_43_pullRequestId:ID!$_43_path:String!$_43_viewed:Boolean!$_44_pullRequestId:ID!$_44_path:String!$_44_viewed:Boolean!$_45_pullRequestId:ID!$_45_path:String!$_45_viewed:Boolean!$_46_pullRequestId:ID!$_46_path:String!$_46_viewed:Boolean!$_47_pullRequestId:ID!$_47_path:String!$_47_viewed:Boolean!$_48_pullRequestId:ID!$_48_path:String!$_48_viewed:Boolean!$_49_pullRequestId:ID!$_49_path:String!$_49_viewed:Boolean!$_50_pullRequestId:ID!$_50_path:String!$_50_viewed:Boolean!$_51_pullRequestId:ID!$_51_path:String!$_51_viewed:Boolean!$_52_pullRequestId:ID!$_52_path:String!$_52_viewed:Boolean!$_53_pullRequestId:ID!$_53_path:String!$_53_viewed:Boolean!$_54_pullRequestId:ID!$_54_path:String!$_54_viewed:Boolean!$_55_pullRequestId:ID!$_55_path:String!$_55_viewed:Boolean!$_56_pullRequestId:ID!$_56_path:String!$_56_viewed:Boolean!$_57_pullRequestId:ID!$_57_path:String!$_57_viewed:Boolean!$_58_pullRequestId:ID!$_58_path:String!$_58_viewed:Boolean!$_59_pullRequestId:ID!$_59_path:String!$_59_viewed:Boolean!$_60_pullRequestId:ID!$_60_path:String!$_60_viewed:Boolean!$_61_pullRequestId:ID!$_61_path:String!$_61_viewed:Boolean!$_62_pullRequestId:ID!$_62_path:String!$_62_viewed:Boolean!$_63_pullRequestId:ID!$_63_path:String!$_63_viewed:Boolean!$_64_pullRequestId:ID!$_64_path:String!$_64_viewed:Boolean!$_65_pullRequestId:ID!$_65_path:String!$_65_viewed:Boolean!$_66_pullRequestId:ID!$_66_path:String!$_66_viewed:Boolean!$_67_pullRequestId:ID!$_67_path:String!$_67_viewed:Boolean!$_68_pullRequestId:ID!$_68_path:String!$_68_viewed:Boolean!$_69_pullRequestId:ID!$_69_path:String!$_69_viewed:Boolean!$_70_pullRequestId:ID!$_70_path:String!$_70_viewed:Boolean!$_71_pullRequestId:ID!$_71_path:String!$_71_viewed:Boolean!$_72_pullRequestId:ID!$_72_path:String!$_72_viewed:Boolean!$_73_pullRequestId:ID!$_73_path:String!$_73_viewed:Boolean!$_74_pullRequestId:ID!$_74_path:String!$_74_viewed:Boolean!$_75_pullRequestId:ID!$_75_path:String!$_75_viewed:Boolean!$_76_pullRequestId:ID!$_76_path:String!$_76_viewed:Boolean!$_77_pullRequestId:ID!$_77_path:String!$_77_viewed:Boolean!$_78_pullRequestId:ID!$_78_path:String!$_78_viewed:Boolean!$_79_pullRequestId:ID!$_79_path:String!$_79_viewed:Boolean!$_80_pullRequestId:ID!$_80_path:String!$_80_viewed:Boolean!$_81_pullRequestId:ID!$_81_path:String!$_81_viewed:Boolean!$_82_pullRequestId:ID!$_82_path:String!$_82_viewed:Boolean!$_83_pullRequestId:ID!$_83_path:String!$_83_viewed:Boolean!$_84_pullRequestId:ID!$_84_path:String!$_84_viewed:Boolean!$_85_pullRequestId:ID!$_85_path:String!$_85_viewed:Boolean!$_86_pullRequestId:ID!$_86_path:String!$_86_viewed:Boolean!$_87_pullRequestId:ID!$_87_path:String!$_87_viewed:Boolean!$_88_pullRequestId:ID!$_88_path:String!$_88_viewed:Boolean!$_89_pullRequestId:ID!$_89_path:String!$_89_viewed:Boolean!$_90_pullRequestId:ID!$_90_path:String!$_90_viewed:Boolean!$_91_pullRequestId:ID!$_91_path:String!$_91_viewed:Boolean!$_92_pullRequestId:ID!$_92_path:String!$_92_viewed:Boolean!$_93_pullRequestId:ID!$_93_path:String!$_93_viewed:Boolean!$_94_pullRequestId:ID!$_94_path:String!$_94_viewed:Boolean!$_95_pullRequestId:ID!$_95_path:String!$_95_viewed:Boolean!$_96_pullRequestId:ID!$_96_path:String!$_96_viewed:Boolean!$_97_pullRequestId:ID!$_97_path:String!$_97_viewed:Boolean!$_98_pullRequestId:ID!$_98_path:String!$_98_viewed:Boolean!$_99_pullRequestId:ID!$_99_path:String!$_99_viewed:Boolean!){_0_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_0_pullRequestId path:$_0_path})@include(if:$_0_viewed){clientMutationId}_0_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_0_pullRequestId path:$_0_path})@skip(if:$_0_viewed){clientMutationId}_1_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_1_pullRequestId path:$_1_path})@include(if:$_1_viewed){clientMutationId}_1_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_1_pullRequestId path:$_1_path})@skip(if:$_1_viewed){clientMutationId}_2_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_2_pullRequestId path:$_2_path})@include(if:$_2_viewed){clientMutationId}_2_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_2_pullRequestId path:$_2_path})@skip(if:$_2_viewed){clientMutationId}_3_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_3_pullRequestId path:$_3_path})@include(if:$_3_viewed){clientMutationId}_3_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_3_pullRequestId path:$_3_path})@skip(if:$_3_viewed){clientMutationId}_4_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_4_pullRequestId path:$_4_path})@include(if:$_4_viewed){clientMutationId}_4_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_4_pullRequestId path:$_4_path})@skip(if:$_4_viewed){clientMutationId}_5_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_5_pullRequestId path:$_5_path})@include(if:$_5_viewed){clientMutationId}_5_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_5_pullRequestId path:$_5_path})@skip(if:$_5_viewed){clientMutationId}_6_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_6_pullRequestId path:$_6_path})@include(if:$_6_viewed){clientMutationId}_6_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_6_pullRequestId path:$_6_path})@skip(if:$_6_viewed){clientMutationId}_7_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_7_pullRequestId path:$_7_path})@include(if:$_7_viewed){clientMutationId}_7_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_7_pullRequestId path:$_7_path})@skip(if:$_7_viewed){clientMutationId}_8_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_8_pullRequestId path:$_8_path})@include(if:$_8_viewed){clientMutationId}_8_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_8_pullRequestId path:$_8_path})@skip(if:$_8_viewed){clientMutationId}_9_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_9_pullRequestId path:$_9_path})@include(if:$_9_viewed){clientMutationId}_9_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_9_pullRequestId path:$_9_path})@skip(if:$_9_viewed){clientMutationId}_10_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_10_pullRequestId path:$_10_path})@include(if:$_10_viewed){clientMutationId}_10_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_10_pullRequestId path:$_10_path})@skip(if:$_10_viewed){clientMutationId}_11_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_11_pullRequestId path:$_11_path})@include(if:$_11_viewed){clientMutationId}_11_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_11_pullRequestId path:$_11_path})@skip(if:$_11_viewed){clientMutationId}_12_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_12_pullRequestId path:$_12_path})@include(if:$_12_viewed){clientMutationId}_12_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_12_pullRequestId path:$_12_path})@skip(if:$_12_viewed){clientMutationId}_13_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_13_pullRequestId path:$_13_path})@include(if:$_13_viewed){clientMutationId}_13_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_13_pullRequestId path:$_13_path})@skip(if:$_13_viewed){clientMutationId}_14_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_14_pullRequestId path:$_14_path})@include(if:$_14_viewed){clientMutationId}_14_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_14_pullRequestId path:$_14_path})@skip(if:$_14_viewed){clientMutationId}_15_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_15_pullRequestId path:$_15_path})@include(if:$_15_viewed){clientMutationId}_15_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_15_pullRequestId path:$_15_path})@skip(if:$_15_viewed){clientMutationId}_16_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_16_pullRequestId path:$_16_path})@include(if:$_16_viewed){clientMutationId}_16_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_16_pullRequestId path:$_16_path})@skip(if:$_16_viewed){clientMutationId}_17_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_17_pullRequestId path:$_17_path})@include(if:$_17_viewed){clientMutationId}_17_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_17_pullRequestId path:$_17_path})@skip(if:$_17_viewed){clientMutationId}_18_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_18_pullRequestId path:$_18_path})@include(if:$_18_viewed){clientMutationId}_18_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_18_pullRequestId path:$_18_path})@skip(if:$_18_viewed){clientMutationId}_19_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_19_pullRequestId path:$_19_path})@include(if:$_19_viewed){clientMutationId}_19_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_19_pullRequestId path:$_19_path})@skip(if:$_19_viewed){clientMutationId}_20_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_20_pullRequestId path:$_20_path})@include(if:$_20_viewed){clientMutationId}_20_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_20_pullRequestId path:$_20_path})@skip(if:$_20_viewed){clientMutationId}_21_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_21_pullRequestId path:$_21_path})@include(if:$_21_viewed){clientMutationId}_21_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_21_pullRequestId path:$_21_path})@skip(if:$_21_viewed){clientMutationId}_22_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_22_pullRequestId path:$_22_path})@include(if:$_22_viewed){clientMutationId}_22_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_22_pullRequestId path:$_22_path})@skip(if:$_22_viewed){clientMutationId}_23_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_23_pullRequestId path:$_23_path})@include(if:$_23_viewed){clientMutationId}_23_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_23_pullRequestId path:$_23_path})@skip(if:$_23_viewed){clientMutationId}_24_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_24_pullRequestId path:$_24_path})@include(if:$_24_viewed){clientMutationId}_24_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_24_pullRequestId path:$_24_path})@skip(if:$_24_viewed){clientMutationId}_25_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_25_pullRequestId path:$_25_path})@include(if:$_25_viewed){clientMutationId}_25_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_25_pullRequestId path:$_25_path})@skip(if:$_25_viewed){clientMutationId}_26_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_26_pullRequestId path:$_26_path})@include(if:$_26_viewed){clientMutationId}_26_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_26_pullRequestId path:$_26_path})@skip(if:$_26_viewed){clientMutationId}_27_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_27_pullRequestId path:$_27_path})@include(if:$_27_viewed){clientMutationId}_27_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_27_pullRequestId path:$_27_path})@skip(if:$_27_viewed){clientMutationId}_28_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_28_pullRequestId path:$_28_path})@include(if:$_28_viewed){clientMutationId}_28_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_28_pullRequestId path:$_28_path})@skip(if:$_28_viewed){clientMutationId}_29_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_29_pullRequestId path:$_29_path})@include(if:$_29_viewed){clientMutationId}_29_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_29_pullRequestId path:$_29_path})@skip(if:$_29_viewed){clientMutationId}_30_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_30_pullRequestId path:$_30_path})@include(if:$_30_viewed){clientMutationId}_30_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_30_pullRequestId path:$_30_path})@skip(if:$_30_viewed){clientMutationId}_31_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_31_pullRequestId path:$_31_path})@include(if:$_31_viewed){clientMutationId}_31_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_31_pullRequestId path:$_31_path})@skip(if:$_31_viewed){clientMutationId}_32_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_32_pullRequestId path:$_32_path})@include(if:$_32_viewed){clientMutationId}_32_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_32_pullRequestId path:$_32_path})@skip(if:$_32_viewed){clientMutationId}_33_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_33_pullRequestId path:$_33_path})@include(if:$_33_viewed){clientMutationId}_33_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_33_pullRequestId path:$_33_path})@skip(if:$_33_viewed){clientMutationId}_34_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_34_pullRequestId path:$_34_path})@include(if:$_34_viewed){clientMutationId}_34_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_34_pullRequestId path:$_34_path})@skip(if:$_34_viewed){clientMutationId}_35_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_35_pullRequestId path:$_35_path})@include(if:$_35_viewed){clientMutationId}_35_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_35_pullRequestId path:$_35_path})@skip(if:$_35_viewed){clientMutationId}_36_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_36_pullRequestId path:$_36_path})@include(if:$_36_viewed){clientMutationId}_36_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_36_pullRequestId path:$_36_path})@skip(if:$_36_viewed){clientMutationId}_37_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_37_pullRequestId path:$_37_path})@include(if:$_37_viewed){clientMutationId}_37_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_37_pullRequestId path:$_37_path})@skip(if:$_37_viewed){clientMutationId}_38_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_38_pullRequestId path:$_38_path})@include(if:$_38_viewed){clientMutationId}_38_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_38_pullRequestId path:$_38_path})@skip(if:$_38_viewed){clientMutationId}_39_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_39_pullRequestId path:$_39_path})@include(if:$_39_viewed){clientMutationId}_39_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_39_pullRequestId path:$_39_path})@skip(if:$_39_viewed){clientMutationId}_40_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_40_pullRequestId path:$_40_path})@include(if:$_40_viewed){clientMutationId}_40_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_40_pullRequestId path:$_40_path})@skip(if:$_40_viewed){clientMutationId}_41_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_41_pullRequestId path:$_41_path})@include(if:$_41_viewed){clientMutationId}_41_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_41_pullRequestId path:$_41_path})@skip(if:$_41_viewed){clientMutationId}_42_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_42_pullRequestId path:$_42_path})@include(if:$_42_viewed){clientMutationId}_42_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_42_pullRequestId path:$_42_path})@skip(if:$_42_viewed){clientMutationId}_43_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_43_pullRequestId path:$_43_path})@include(if:$_43_viewed){clientMutationId}_43_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_43_pullRequestId path:$_43_path})@skip(if:$_43_viewed){clientMutationId}_44_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_44_pullRequestId path:$_44_path})@include(if:$_44_viewed){clientMutationId}_44_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_44_pullRequestId path:$_44_path})@skip(if:$_44_viewed){clientMutationId}_45_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_45_pullRequestId path:$_45_path})@include(if:$_45_viewed){clientMutationId}_45_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_45_pullRequestId path:$_45_path})@skip(if:$_45_viewed){clientMutationId}_46_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_46_pullRequestId path:$_46_path})@include(if:$_46_viewed){clientMutationId}_46_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_46_pullRequestId path:$_46_path})@skip(if:$_46_viewed){clientMutationId}_47_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_47_pullRequestId path:$_47_path})@include(if:$_47_viewed){clientMutationId}_47_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_47_pullRequestId path:$_47_path})@skip(if:$_47_viewed){clientMutationId}_48_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_48_pullRequestId path:$_48_path})@include(if:$_48_viewed){clientMutationId}_48_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_48_pullRequestId path:$_48_path})@skip(if:$_48_viewed){clientMutationId}_49_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_49_pullRequestId path:$_49_path})@include(if:$_49_viewed){clientMutationId}_49_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_49_pullRequestId path:$_49_path})@skip(if:$_49_viewed){clientMutationId}_50_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_50_pullRequestId path:$_50_path})@include(if:$_50_viewed){clientMutationId}_50_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_50_pullRequestId path:$_50_path})@skip(if:$_50_viewed){clientMutationId}_51_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_51_pullRequestId path:$_51_path})@include(if:$_51_viewed){clientMutationId}_51_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_51_pullRequestId path:$_51_path})@skip(if:$_51_viewed){clientMutationId}_52_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_52_pullRequestId path:$_52_path})@include(if:$_52_viewed){clientMutationId}_52_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_52_pullRequestId path:$_52_path})@skip(if:$_52_viewed){clientMutationId}_53_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_53_pullRequestId path:$_53_path})@include(if:$_53_viewed){clientMutationId}_53_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_53_pullRequestId path:$_53_path})@skip(if:$_53_viewed){clientMutationId}_54_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_54_pullRequestId path:$_54_path})@include(if:$_54_viewed){clientMutationId}_54_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_54_pullRequestId path:$_54_path})@skip(if:$_54_viewed){clientMutationId}_55_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_55_pullRequestId path:$_55_path})@include(if:$_55_viewed){clientMutationId}_55_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_55_pullRequestId path:$_55_path})@skip(if:$_55_viewed){clientMutationId}_56_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_56_pullRequestId path:$_56_path})@include(if:$_56_viewed){clientMutationId}_56_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_56_pullRequestId path:$_56_path})@skip(if:$_56_viewed){clientMutationId}_57_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_57_pullRequestId path:$_57_path})@include(if:$_57_viewed){clientMutationId}_57_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_57_pullRequestId path:$_57_path})@skip(if:$_57_viewed){clientMutationId}_58_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_58_pullRequestId path:$_58_path})@include(if:$_58_viewed){clientMutationId}_58_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_58_pullRequestId path:$_58_path})@skip(if:$_58_viewed){clientMutationId}_59_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_59_pullRequestId path:$_59_path})@include(if:$_59_viewed){clientMutationId}_59_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_59_pullRequestId path:$_59_path})@skip(if:$_59_viewed){clientMutationId}_60_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_60_pullRequestId path:$_60_path})@include(if:$_60_viewed){clientMutationId}_60_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_60_pullRequestId path:$_60_path})@skip(if:$_60_viewed){clientMutationId}_61_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_61_pullRequestId path:$_61_path})@include(if:$_61_viewed){clientMutationId}_61_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_61_pullRequestId path:$_61_path})@skip(if:$_61_viewed){clientMutationId}_62_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_62_pullRequestId path:$_62_path})@include(if:$_62_viewed){clientMutationId}_62_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_62_pullRequestId path:$_62_path})@skip(if:$_62_viewed){clientMutationId}_63_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_63_pullRequestId path:$_63_path})@include(if:$_63_viewed){clientMutationId}_63_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_63_pullRequestId path:$_63_path})@skip(if:$_63_viewed){clientMutationId}_64_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_64_pullRequestId path:$_64_path})@include(if:$_64_viewed){clientMutationId}_64_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_64_pullRequestId path:$_64_path})@skip(if:$_64_viewed){clientMutationId}_65_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_65_pullRequestId path:$_65_path})@include(if:$_65_viewed){clientMutationId}_65_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_65_pullRequestId path:$_65_path})@skip(if:$_65_viewed){clientMutationId}_66_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_66_pullRequestId path:$_66_path})@include(if:$_66_viewed){clientMutationId}_66_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_66_pullRequestId path:$_66_path})@skip(if:$_66_viewed){clientMutationId}_67_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_67_pullRequestId path:$_67_path})@include(if:$_67_viewed){clientMutationId}_67_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_67_pullRequestId path:$_67_path})@skip(if:$_67_viewed){clientMutationId}_68_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_68_pullRequestId path:$_68_path})@include(if:$_68_viewed){clientMutationId}_68_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_68_pullRequestId path:$_68_path})@skip(if:$_68_viewed){clientMutationId}_69_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_69_pullRequestId path:$_69_path})@include(if:$_69_viewed){clientMutationId}_69_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_69_pullRequestId path:$_69_path})@skip(if:$_69_viewed){clientMutationId}_70_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_70_pullRequestId path:$_70_path})@include(if:$_70_viewed){clientMutationId}_70_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_70_pullRequestId path:$_70_path})@skip(if:$_70_viewed){clientMutationId}_71_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_71_pullRequestId path:$_71_path})@include(if:$_71_viewed){clientMutationId}_71_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_71_pullRequestId path:$_71_path})@skip(if:$_71_viewed){clientMutationId}_72_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_72_pullRequestId path:$_72_path})@include(if:$_72_viewed){clientMutationId}_72_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_72_pullRequestId path:$_72_path})@skip(if:$_72_viewed){clientMutationId}_73_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_73_pullRequestId path:$_73_path})@include(if:$_73_viewed){clientMutationId}_73_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_73_pullRequestId path:$_73_path})@skip(if:$_73_viewed){clientMutationId}_74_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_74_pullRequestId path:$_74_path})@include(if:$_74_viewed){clientMutationId}_74_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_74_pullRequestId path:$_74_path})@skip(if:$_74_viewed){clientMutationId}_75_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_75_pullRequestId path:$_75_path})@include(if:$_75_viewed){clientMutationId}_75_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_75_pullRequestId path:$_75_path})@skip(if:$_75_viewed){clientMutationId}_76_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_76_pullRequestId path:$_76_path})@include(if:$_76_viewed){clientMutationId}_76_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_76_pullRequestId path:$_76_path})@skip(if:$_76_viewed){clientMutationId}_77_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_77_pullRequestId path:$_77_path})@include(if:$_77_viewed){clientMutationId}_77_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_77_pullRequestId path:$_77_path})@skip(if:$_77_viewed){clientMutationId}_78_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_78_pullRequestId path:$_78_path})@include(if:$_78_viewed){clientMutationId}_78_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_78_pullRequestId path:$_78_path})@skip(if:$_78_viewed){clientMutationId}_79_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_79_pullRequestId path:$_79_path})@include(if:$_79_viewed){clientMutationId}_79_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_79_pullRequestId path:$_79_path})@skip(if:$_79_viewed){clientMutationId}_80_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_80_pullRequestId path:$_80_path})@include(if:$_80_viewed){clientMutationId}_80_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_80_pullRequestId path:$_80_path})@skip(if:$_80_viewed){clientMutationId}_81_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_81_pullRequestId path:$_81_path})@include(if:$_81_viewed){clientMutationId}_81_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_81_pullRequestId path:$_81_path})@skip(if:$_81_viewed){clientMutationId}_82_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_82_pullRequestId path:$_82_path})@include(if:$_82_viewed){clientMutationId}_82_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_82_pullRequestId path:$_82_path})@skip(if:$_82_viewed){clientMutationId}_83_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_83_pullRequestId path:$_83_path})@include(if:$_83_viewed){clientMutationId}_83_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_83_pullRequestId path:$_83_path})@skip(if:$_83_viewed){clientMutationId}_84_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_84_pullRequestId path:$_84_path})@include(if:$_84_viewed){clientMutationId}_84_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_84_pullRequestId path:$_84_path})@skip(if:$_84_viewed){clientMutationId}_85_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_85_pullRequestId path:$_85_path})@include(if:$_85_viewed){clientMutationId}_85_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_85_pullRequestId path:$_85_path})@skip(if:$_85_viewed){clientMutationId}_86_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_86_pullRequestId path:$_86_path})@include(if:$_86_viewed){clientMutationId}_86_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_86_pullRequestId path:$_86_path})@skip(if:$_86_viewed){clientMutationId}_87_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_87_pullRequestId path:$_87_path})@include(if:$_87_viewed){clientMutationId}_87_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_87_pullRequestId path:$_87_path})@skip(if:$_87_viewed){clientMutationId}_88_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_88_pullRequestId path:$_88_path})@include(if:$_88_viewed){clientMutationId}_88_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_88_pullRequestId path:$_88_path})@skip(if:$_88_viewed){clientMutationId}_89_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_89_pullRequestId path:$_89_path})@include(if:$_89_viewed){clientMutationId}_89_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_89_pullRequestId path:$_89_path})@skip(if:$_89_viewed){clientMutationId}_90_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_90_pullRequestId path:$_90_path})@include(if:$_90_viewed){clientMutationId}_90_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_90_pullRequestId path:$_90_path})@skip(if:$_90_viewed){clientMutationId}_91_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_91_pullRequestId path:$_91_path})@include(if:$_91_viewed){clientMutationId}_91_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_91_pullRequestId path:$_91_path})@skip(if:$_91_viewed){clientMutationId}_92_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_92_pullRequestId path:$_92_path})@include(if:$_92_viewed){clientMutationId}_92_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_92_pullRequestId path:$_92_path})@skip(if:$_92_viewed){clientMutationId}_93_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_93_pullRequestId path:$_93_path})@include(if:$_93_viewed){clientMutationId}_93_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_93_pullRequestId path:$_93_path})@skip(if:$_93_viewed){clientMutationId}_94_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_94_pullRequestId path:$_94_path})@include(if:$_94_viewed){clientMutationId}_94_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_94_pullRequestId path:$_94_path})@skip(if:$_94_viewed){clientMutationId}_95_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_95_pullRequestId path:$_95_path})@include(if:$_95_viewed){clientMutationId}_95_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_95_pullRequestId path:$_95_path})@skip(if:$_95_viewed){clientMutationId}_96_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_96_pullRequestId path:$_96_path})@include(if:$_96_viewed){clientMutationId}_96_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_96_pullRequestId path:$_96_path})@skip(if:$_96_viewed){clientMutationId}_97_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_97_pullRequestId path:$_97_path})@include(if:$_97_viewed){clientMutationId}_97_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_97_pullRequestId path:$_97_path})@skip(if:$_97_viewed){clientMutationId}_98_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_98_pullRequestId path:$_98_path})@include(if:$_98_viewed){clientMutationId}_98_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_98_pullRequestId path:$_98_path})@skip(if:$_98_viewed){clientMutationId}_99_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_99_pullRequestId path:$_99_path})@include(if:$_99_viewed){clientMutationId}_99_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_99_pullRequestId path:$_99_path})@skip(if:$_99_viewed){clientMutationId}}",
+      "operationName": "SetFileViewed",
+      "variables": {
+       "_0_pullRequestId": "PR_7",
+       "_0_path": "f/0",
+       "_0_viewed": true,
+       "_1_pullRequestId": "PR_7",
+       "_1_path": "f/1",
+       "_1_viewed": false,
+       "_2_pullRequestId": "PR_7",
+       "_2_path": "f/2",
+       "_2_viewed": true,
+       "_3_pullRequestId": "PR_7",
+       "_3_path": "f/3",
+       "_3_viewed": false,
+       "_4_pullRequestId": "PR_7",
+       "_4_path": "f/4",
+       "_4_viewed": true,
+       "_5_pullRequestId": "PR_7",
+       "_5_path": "f/5",
+       "_5_viewed": false,
+       "_6_pullRequestId": "PR_7",
+       "_6_path": "f/6",
+       "_6_viewed": true,
+       "_7_pullRequestId": "PR_7",
+       "_7_path": "f/7",
+       "_7_viewed": false,
+       "_8_pullRequestId": "PR_7",
+       "_8_path": "f/8",
+       "_8_viewed": true,
+       "_9_pullRequestId": "PR_7",
+       "_9_path": "f/9",
+       "_9_viewed": false,
+       "_10_pullRequestId": "PR_7",
+       "_10_path": "f/10",
+       "_10_viewed": true,
+       "_11_pullRequestId": "PR_7",
+       "_11_path": "f/11",
+       "_11_viewed": false,
+       "_12_pullRequestId": "PR_7",
+       "_12_path": "f/12",
+       "_12_viewed": true,
+       "_13_pullRequestId": "PR_7",
+       "_13_path": "f/13",
+       "_13_viewed": false,
+       "_14_pullRequestId": "PR_7",
+       "_14_path": "f/14",
+       "_14_viewed": true,
+       "_15_pullRequestId": "PR_7",
+       "_15_path": "f/15",
+       "_15_viewed": false,
+       "_16_pullRequestId": "PR_7",
+       "_16_path": "f/16",
+       "_16_viewed": true,
+       "_17_pullRequestId": "PR_7",
+       "_17_path": "f/17",
+       "_17_viewed": false,
+       "_18_pullRequestId": "PR_7",
+       "_18_path": "f/18",
+       "_18_viewed": true,
+       "_19_pullRequestId": "PR_7",
+       "_19_path": "f/19",
+       "_19_viewed": false,
+       "_20_pullRequestId": "PR_7",
+       "_20_path": "f/20",
+       "_20_viewed": true,
+       "_21_pullRequestId": "PR_7",
+       "_21_path": "f/21",
+       "_21_viewed": false,
+       "_22_pullRequestId": "PR_7",
+       "_22_path": "f/22",
+       "_22_viewed": true,
+       "_23_pullRequestId": "PR_7",
+       "_23_path": "f/23",
+       "_23_viewed": false,
+       "_24_pullRequestId": "PR_7",
+       "_24_path": "f/24",
+       "_24_viewed": true,
+       "_25_pullRequestId": "PR_7",
+       "_25_path": "f/25",
+       "_25_viewed": false,
+       "_26_pullRequestId": "PR_7",
+       "_26_path": "f/26",
+       "_26_viewed": true,
+       "_27_pullRequestId": "PR_7",
+       "_27_path": "f/27",
+       "_27_viewed": false,
+       "_28_pullRequestId": "PR_7",
+       "_28_path": "f/28",
+       "_28_viewed": true,
+       "_29_pullRequestId": "PR_7",
+       "_29_path": "f/29",
+       "_29_viewed": false,
+       "_30_pullRequestId": "PR_7",
+       "_30_path": "f/30",
+       "_30_viewed": true,
+       "_31_pullRequestId": "PR_7",
+       "_31_path": "f/31",
+       "_31_viewed": false,
+       "_32_pullRequestId": "PR_7",
+       "_32_path": "f/32",
+       "_32_viewed": true,
+       "_33_pullRequestId": "PR_7",
+       "_33_path": "f/33",
+       "_33_viewed": false,
+       "_34_pullRequestId": "PR_7",
+       "_34_path": "f/34",
+       "_34_viewed": true,
+       "_35_pullRequestId": "PR_7",
+       "_35_path": "f/35",
+       "_35_viewed": false,
+       "_36_pullRequestId": "PR_7",
+       "_36_path": "f/36",
+       "_36_viewed": true,
+       "_37_pullRequestId": "PR_7",
+       "_37_path": "f/37",
+       "_37_viewed": false,
+       "_38_pullRequestId": "PR_7",
+       "_38_path": "f/38",
+       "_38_viewed": true,
+       "_39_pullRequestId": "PR_7",
+       "_39_path": "f/39",
+       "_39_viewed": false,
+       "_40_pullRequestId": "PR_7",
+       "_40_path": "f/40",
+       "_40_viewed": true,
+       "_41_pullRequestId": "PR_7",
+       "_41_path": "f/41",
+       "_41_viewed": false,
+       "_42_pullRequestId": "PR_7",
+       "_42_path": "f/42",
+       "_42_viewed": true,
+       "_43_pullRequestId": "PR_7",
+       "_43_path": "f/43",
+       "_43_viewed": false,
+       "_44_pullRequestId": "PR_7",
+       "_44_path": "f/44",
+       "_44_viewed": true,
+       "_45_pullRequestId": "PR_7",
+       "_45_path": "f/45",
+       "_45_viewed": false,
+       "_46_pullRequestId": "PR_7",
+       "_46_path": "f/46",
+       "_46_viewed": true,
+       "_47_pullRequestId": "PR_7",
+       "_47_path": "f/47",
+       "_47_viewed": false,
+       "_48_pullRequestId": "PR_7",
+       "_48_path": "f/48",
+       "_48_viewed": true,
+       "_49_pullRequestId": "PR_7",
+       "_49_path": "f/49",
+       "_49_viewed": false,
+       "_50_pullRequestId": "PR_7",
+       "_50_path": "f/50",
+       "_50_viewed": true,
+       "_51_pullRequestId": "PR_7",
+       "_51_path": "f/51",
+       "_51_viewed": false,
+       "_52_pullRequestId": "PR_7",
+       "_52_path": "f/52",
+       "_52_viewed": true,
+       "_53_pullRequestId": "PR_7",
+       "_53_path": "f/53",
+       "_53_viewed": false,
+       "_54_pullRequestId": "PR_7",
+       "_54_path": "f/54",
+       "_54_viewed": true,
+       "_55_pullRequestId": "PR_7",
+       "_55_path": "f/55",
+       "_55_viewed": false,
+       "_56_pullRequestId": "PR_7",
+       "_56_path": "f/56",
+       "_56_viewed": true,
+       "_57_pullRequestId": "PR_7",
+       "_57_path": "f/57",
+       "_57_viewed": false,
+       "_58_pullRequestId": "PR_7",
+       "_58_path": "f/58",
+       "_58_viewed": true,
+       "_59_pullRequestId": "PR_7",
+       "_59_path": "f/59",
+       "_59_viewed": false,
+       "_60_pullRequestId": "PR_7",
+       "_60_path": "f/60",
+       "_60_viewed": true,
+       "_61_pullRequestId": "PR_7",
+       "_61_path": "f/61",
+       "_61_viewed": false,
+       "_62_pullRequestId": "PR_7",
+       "_62_path": "f/62",
+       "_62_viewed": true,
+       "_63_pullRequestId": "PR_7",
+       "_63_path": "f/63",
+       "_63_viewed": false,
+       "_64_pullRequestId": "PR_7",
+       "_64_path": "f/64",
+       "_64_viewed": true,
+       "_65_pullRequestId": "PR_7",
+       "_65_path": "f/65",
+       "_65_viewed": false,
+       "_66_pullRequestId": "PR_7",
+       "_66_path": "f/66",
+       "_66_viewed": true,
+       "_67_pullRequestId": "PR_7",
+       "_67_path": "f/67",
+       "_67_viewed": false,
+       "_68_pullRequestId": "PR_7",
+       "_68_path": "f/68",
+       "_68_viewed": true,
+       "_69_pullRequestId": "PR_7",
+       "_69_path": "f/69",
+       "_69_viewed": false,
+       "_70_pullRequestId": "PR_7",
+       "_70_path": "f/70",
+       "_70_viewed": true,
+       "_71_pullRequestId": "PR_7",
+       "_71_path": "f/71",
+       "_71_viewed": false,
+       "_72_pullRequestId": "PR_7",
+       "_72_path": "f/72",
+       "_72_viewed": true,
+       "_73_pullRequestId": "PR_7",
+       "_73_path": "f/73",
+       "_73_viewed": false,
+       "_74_pullRequestId": "PR_7",
+       "_74_path": "f/74",
+       "_74_viewed": true,
+       "_75_pullRequestId": "PR_7",
+       "_75_path": "f/75",
+       "_75_viewed": false,
+       "_76_pullRequestId": "PR_7",
+       "_76_path": "f/76",
+       "_76_viewed": true,
+       "_77_pullRequestId": "PR_7",
+       "_77_path": "f/77",
+       "_77_viewed": false,
+       "_78_pullRequestId": "PR_7",
+       "_78_path": "f/78",
+       "_78_viewed": true,
+       "_79_pullRequestId": "PR_7",
+       "_79_path": "f/79",
+       "_79_viewed": false,
+       "_80_pullRequestId": "PR_7",
+       "_80_path": "f/80",
+       "_80_viewed": true,
+       "_81_pullRequestId": "PR_7",
+       "_81_path": "f/81",
+       "_81_viewed": false,
+       "_82_pullRequestId": "PR_7",
+       "_82_path": "f/82",
+       "_82_viewed": true,
+       "_83_pullRequestId": "PR_7",
+       "_83_path": "f/83",
+       "_83_viewed": false,
+       "_84_pullRequestId": "PR_7",
+       "_84_path": "f/84",
+       "_84_viewed": true,
+       "_85_pullRequestId": "PR_7",
+       "_85_path": "f/85",
+       "_85_viewed": false,
+       "_86_pullRequestId": "PR_7",
+       "_86_path": "f/86",
+       "_86_viewed": true,
+       "_87_pullRequestId": "PR_7",
+       "_87_path": "f/87",
+       "_87_viewed": false,
+       "_88_pullRequestId": "PR_7",
+       "_88_path": "f/88",
+       "_88_viewed": true,
+       "_89_pullRequestId": "PR_7",
+       "_89_path": "f/89",
+       "_89_viewed": false,
+       "_90_pullRequestId": "PR_7",
+       "_90_path": "f/90",
+       "_90_viewed": true,
+       "_91_pullRequestId": "PR_7",
+       "_91_path": "f/91",
+       "_91_viewed": false,
+       "_92_pullRequestId": "PR_7",
+       "_92_path": "f/92",
+       "_92_viewed": true,
+       "_93_pullRequestId": "PR_7",
+       "_93_path": "f/93",
+       "_93_viewed": false,
+       "_94_pullRequestId": "PR_7",
+       "_94_path": "f/94",
+       "_94_viewed": true,
+       "_95_pullRequestId": "PR_7",
+       "_95_path": "f/95",
+       "_95_viewed": false,
+       "_96_pullRequestId": "PR_7",
+       "_96_path": "f/96",
+       "_96_viewed": true,
+       "_97_pullRequestId": "PR_7",
+       "_97_path": "f/97",
+       "_97_viewed": false,
+       "_98_pullRequestId": "PR_7",
+       "_98_path": "f/98",
+       "_98_viewed": true,
+       "_99_pullRequestId": "PR_7",
+       "_99_path": "f/99",
+       "_99_viewed": false
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "_0_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_0_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_1_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_1_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_2_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_2_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_3_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_3_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_4_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_4_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_5_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_5_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_6_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_6_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_7_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_7_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_8_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_8_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_9_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_9_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_10_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_10_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_11_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_11_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_12_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_12_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_13_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_13_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_14_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_14_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_15_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_15_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_16_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_16_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_17_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_17_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_18_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_18_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_19_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_19_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_20_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_20_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_21_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_21_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_22_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_22_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_23_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_23_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_24_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_24_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_25_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_25_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_26_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_26_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_27_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_27_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_28_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_28_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_29_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_29_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_30_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_30_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_31_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_31_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_32_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_32_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_33_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_33_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_34_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_34_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_35_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_35_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_36_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_36_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_37_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_37_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_38_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_38_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_39_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_39_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_40_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_40_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_41_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_41_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_42_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_42_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_43_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_43_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_44_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_44_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_45_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_45_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_46_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_46_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_47_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_47_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_48_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_48_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_49_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_49_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_50_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_50_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_51_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_51_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_52_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_52_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_53_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_53_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_54_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_54_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_55_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_55_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_56_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_56_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_57_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_57_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_58_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_58_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_59_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_59_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_60_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_60_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_61_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_61_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_62_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_62_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_63_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_63_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_64_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_64_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_65_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_65_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_66_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_66_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_67_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_67_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_68_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_68_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_69_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_69_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_70_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_70_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_71_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_71_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_72_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_72_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_73_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_73_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_74_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_74_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_75_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_75_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_76_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_76_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_77_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_77_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_78_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_78_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_79_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_79_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_80_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_80_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_81_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_81_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_82_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_82_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_83_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_83_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_84_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_84_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_85_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_85_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_86_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_86_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_87_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_87_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_88_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_88_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_89_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_89_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_90_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_90_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_91_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_91_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_92_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_92_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_93_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_93_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_94_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_94_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_95_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_95_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_96_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_96_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_97_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_97_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_98_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_98_unmarkFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_99_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_99_unmarkFileAsViewed": {
+        "clientMutationId": null
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "mutation SetFileViewed($_0_pullRequestId:ID!$_0_path:String!$_0_viewed:Boolean!){_0_markFileAsViewed:markFileAsViewed(input:{pullRequestId:$_0_pullRequestId path:$_0_path})@include(if:$_0_viewed){clientMutationId}_0_unmarkFileAsViewed:unmarkFileAsViewed(input:{pullRequestId:$_0_pullRequestId path:$_0_path})@skip(if:$_0_viewed){clientMutationId}}",
+      "operationName": "SetFileViewed",
+      "variables": {
+       "_0_pullRequestId": "PR_7",
+       "_0_path": "f/100",
+       "_0_viewed": true
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "_0_markFileAsViewed": {
+        "clientMutationId": null
+       },
+       "_0_unmarkFileAsViewed": {
+        "clientMutationId": null
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": null
+  }
+ }
+]

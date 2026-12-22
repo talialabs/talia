@@ -92,7 +92,7 @@ impl Services {
         if arguments.contains_key("outputSchema") {
             return Err(refused(
                 "invalid_request",
-                "outputSchema is not built on this server yet. Nothing was sent.",
+                "outputSchema is not built on this server yet. Nothing was sent. Send again without outputSchema and ask in the text for the answer in the form you need.",
             ));
         }
 

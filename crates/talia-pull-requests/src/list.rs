@@ -101,11 +101,13 @@ pub struct Listing {
     projects: Want<dyn ProjectShells>,
     pub(crate) clock: Arc<dyn Clock>,
     cache: Mutex<HashMap<String, (i64, Value)>>,
+    /// The line counts of listed rows, by pull request.
+    pub(crate) counts: Mutex<HashMap<String, (i64, Value)>>,
     viewers: Mutex<HashMap<String, (i64, String)>>,
     coverage: Mutex<HashMap<String, (i64, bool)>>,
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -420,6 +422,7 @@ impl Listing {
             projects,
             clock,
             cache: Mutex::default(),
+            counts: Mutex::default(),
             viewers: Mutex::default(),
             coverage: Mutex::default(),
         }
@@ -428,6 +431,7 @@ impl Listing {
     /// Forgets what has been answered.
     pub fn invalidate(&self) {
         lock(&self.cache).clear();
+        lock(&self.counts).clear();
     }
 
     /// An answer given less than `ttl` ago, or `merged_ttl` for a merged pull
@@ -441,6 +445,11 @@ impl Listing {
             ttl
         };
         (self.clock.now_millis() - at < ttl).then(|| held.clone())
+    }
+
+    /// Forgets one answer.
+    pub(crate) fn release(&self, key: &str) {
+        lock(&self.cache).remove(key);
     }
 
     pub(crate) fn hold(&self, key: String, answer: Value) {

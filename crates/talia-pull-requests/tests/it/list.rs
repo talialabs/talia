@@ -95,8 +95,19 @@ pub async fn against_recording(
             Some(match found {
                 Some(exchange) => Answer {
                     status: exchange["reply"]["status"].as_u64().unwrap_or(200) as u16,
-                    headers: Vec::new(),
-                    body: exchange["reply"]["body"].to_string(),
+                    headers: exchange["reply"]["headers"]
+                        .as_object()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|(name, value)| {
+                            Some((name.clone(), value.as_str()?.to_owned()))
+                        })
+                        .collect(),
+                    body: match &exchange["reply"]["body"] {
+                        // A patch is sent as it is.
+                        Value::String(text) => text.clone(),
+                        body => body.to_string(),
+                    },
                 },
                 None => Answer {
                     status: 418,

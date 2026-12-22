@@ -1,43 +1,59 @@
 # Running talia
 
-First import, then start, then open the page:
+talia runs Claude. Threads of Codex and other agents are there after an import, but an agent
+of theirs does not answer: "not available on this server yet". T3 Code stays as it is, and
+going back to it is just using it.
 
-    scripts/package.sh                               # once: builds ~/.local/share/talia-app
-    ~/.local/share/talia-app/talia import            # copies what T3 Code has
-    ~/.local/share/talia-app/talia serve             # prints a link, runs until Ctrl+C
+The commands below take `~/.local/share/talia-app`, the folder `scripts/package.sh` makes, as
+given. Do not build it again before the first try: that takes ten minutes or more.
 
-1. **Import first.** T3 Code can go on running, and nothing of it is changed. A home that
-   talia already uses is refused: stop talia (Ctrl+C) and add `--replace`. That puts away
-   everything made in talia since, accounts and threads too, in
-   `~/.talia/userdata.backup-<time>`, and starts again from what T3 Code has now. Without an
-   import talia starts empty.
-2. **Disk and time.** It needs one and a half times the size of `~/.t3/userdata/statev2.sqlite`
-   plus that of `~/.t3/userdata/attachments`, and says so if there is less. A database of 1 GB
-   took between 16 and 70 seconds here, depending on what else used the disk.
-3. **Read what it prints**: what was stopped in the copy, which secrets have to be entered
-   again, what was left out.
-4. **Open the page.** `serve` prints a link to `http://127.0.0.1:4773`, which works once and
-   for five minutes, on the machine talia runs on. From another computer, run this there first
-   and then open the same link:
+1. **On your laptop**, in a normal terminal and not in one of T3 Code's own (which ends when
+   T3 Code restarts), sign in to the machine talia is on, and leave this open:
 
        ssh -L 4773:127.0.0.1:4773 <machine>
 
-5. **The first click.** After an import the projects are there. Without one the page is empty
-   and "Add project" comes first: `serve <folder>` makes no project by itself.
+2. **There**, open tmux, so that talia outlives the connection:
 
-**Keep it running.** talia stops with the terminal it was started in, so start it in tmux:
-`tmux new -s talia ~/.local/share/talia-app/talia serve`. Ctrl+B and then D leaves it running,
-`tmux attach -t talia` comes back to it. A stop is orderly, and turns that ran go on at the
+       tmux new -As talia
+
+3. **Import, before the first start.** T3 Code can go on running, and nothing of it is changed:
+
+       ~/.local/share/talia-app/talia import
+
+   Read what it prints: what was stopped in the copy, which secrets have to be entered again,
+   what was left out. "Nothing was imported" is followed by the reason.
+
+4. **Start it:**
+
+       ~/.local/share/talia-app/talia serve --port 4773
+
+5. **Open the link** after `Pairing URL:` in the laptop's browser. It works once and for five
+   minutes; for a new one, press Ctrl+C and start again. Lines with `WARN methods: missing`
+   can be ignored: they name what talia cannot do yet.
+
+6. **Leave it running** with Ctrl+B and then D. After the laptop was closed, do step 1 again
+   and reload the page. `tmux attach -t talia` comes back to the server.
+
+Ctrl+C, a closed terminal and a signal all stop it in order, and turns that ran go on at the
 next start (the setting "Continue threads after restarts", on as in T3 Code).
 
-To go back, just use T3 Code: it has all it had, and there is nothing to undo.
+More on the import:
+
+- A folder that talia already uses is refused. To import again, stop talia and add `--replace`:
+  that puts away everything made in talia since, accounts and threads too, in
+  `~/.talia/userdata.backup-<time>`, and starts again from what T3 Code has now.
+- It needs one and a half times the size of `~/.t3/userdata/statev2.sqlite` plus that of
+  `~/.t3/userdata/attachments`, and says so if there is less. A database of 1 GB took between
+  16 and 70 seconds here, depending on what else used the disk.
+- Without an import talia starts empty, and "Add project" is the first click: `serve <folder>`
+  makes no project by itself.
 
 ## Opening it from elsewhere
 
 - The browser stays signed in for thirty days, over restarts too. To sign in another one,
   start talia again: each start prints a new link.
-- The port is 4773, or a free one when that is taken; the link has the real one, and `ssh -L`
-  needs it too. `--port` fixes it. A browser is signed in per port.
+- Without `--port` it is 4773, or a free one when that is taken; the link has the real one, and
+  `ssh -L` needs it too. A browser is signed in per port.
 - Only the machine itself can reach talia. `tailscale serve --https=8443 4773` in front of it
   makes it `https://<machine>.<tailnet>.ts.net:8443` for your devices; open the printed link
   with that in place of `http://127.0.0.1:4773`. (Tried with a proxy that sends the same
@@ -78,9 +94,8 @@ in what both work with:
 ## What agents get
 
 Agents run as you: talia starts the installed `claude` with your login, settings,
-hooks, plugins and MCP servers, and by default a thread has full access. So far talia
-was tried with the real `claude` only without the user's settings, hooks, plugins and
-MCP servers (`crates/talia-server/tests/web/walk --real-claude`).
+hooks, plugins and MCP servers, and by default a thread has full access. It was tried with the
+real `claude` and a made-up setup of that kind (`docs/design/first-morning.md`).
 
 They also get the environment of the shell that started talia, as with upstream's server.
 What is set there counts, above all these:

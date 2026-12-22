@@ -29,7 +29,7 @@ import { join } from "node:path";
 import { openClient } from "../../../../parity/lib/run/client.mjs";
 import { createRoot, createSandbox, removeRoot } from "../../../../parity/lib/run/sandbox.mjs";
 import { freePort, startServer } from "../../../../parity/lib/run/server.mjs";
-import { serveGitHub, writeGh } from "./github.mjs";
+import { serveGitHub, writeGh, writeNoSsh } from "./github.mjs";
 
 const here = import.meta.dirname;
 const command = "node {upstream}/apps/server/src/bin.ts serve --port {port} --host 127.0.0.1 --base-dir {base_dir} {project}";
@@ -108,6 +108,7 @@ async function record(name) {
   let closeGitHub;
   try {
     noting(sandbox, root);
+    writeNoSsh(sandbox.bin);
     if (github) {
       const socket = join(sandbox.dir, "gh.sock");
       writeGh(sandbox.bin, root, socket);

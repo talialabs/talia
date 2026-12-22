@@ -23,6 +23,7 @@ use crate::client::Client;
 use crate::server::{Home, PATIENCE, SECRET, Server, command};
 
 mod accounts;
+mod agent_tools;
 mod delegated;
 mod force_stop;
 mod forks;
@@ -33,6 +34,7 @@ mod scheduled;
 mod scratch;
 mod search;
 mod settlement;
+mod several;
 mod tool_servers;
 mod tools;
 mod wakes;
