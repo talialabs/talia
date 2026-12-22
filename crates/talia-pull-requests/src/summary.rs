@@ -1,0 +1,354 @@
+//! `pullRequests.summary` and `pullRequests.invalidate`
+//! (`PullRequestService.ts`): one pull request as the thread header and the
+//! sync of linked ones read it.
+
+use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use indexmap::IndexMap;
+use serde_json::{Value, json};
+use talia_app::Want;
+use talia_contracts_rpc::PullRequestRef;
+use talia_git::{GitDriver, Invoke};
+use talia_kernel::ProjectFolders;
+use talia_prims::{Clock, DateTimeUtc};
+
+use crate::github::{CredentialError, GitHub, GitHubError};
+use crate::remote;
+use crate::repository::{self, Locator};
+
+/// How long an answer stands in for asking again (`PullRequestReadCache`).
+const FRESH_FOR: i64 = 60_000;
+const HELD: usize = 512;
+const GIT_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Why a pull request could not be read, as far as anyone acts on it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reason {
+    /// No `gh` and no token.
+    MissingTool,
+    Unauthenticated,
+    /// Not before this many milliseconds since the epoch, where GitHub said.
+    RateLimited(Option<i64>),
+    NotFound,
+    /// The project's repository is on no host this server reads.
+    Unsupported,
+    Failed,
+}
+
+#[derive(Debug, Clone)]
+pub struct ReadFailure {
+    pub reason: Reason,
+    pub detail: String,
+    /// Upstream's name of the step, for errors that name one.
+    pub operation: &'static str,
+}
+
+impl ReadFailure {
+    fn new(reason: Reason, detail: impl Into<String>) -> Self {
+        Self {
+            reason,
+            detail: detail.into(),
+            operation: "summary",
+        }
+    }
+
+    fn unsupported() -> Self {
+        Self::new(Reason::Unsupported, "")
+    }
+
+    /// Upstream's `PullRequestError`, as it goes over the wire.
+    pub fn wire(&self) -> Value {
+        let unavailable = |reason: &str, requirement: Option<&str>| {
+            let mut error = json!({ "_tag": "PullRequestUnavailableError", "reason": reason });
+            if let Some(requirement) = requirement {
+                error["provider"] = json!("github");
+                error["requirement"] = json!(requirement);
+            }
+            error
+        };
+        match self.reason {
+            Reason::MissingTool => unavailable(
+                "cli-missing",
+                Some(
+                    "No GitHub credential on the server. Set GH_TOKEN, or install the GitHub CLI (https://cli.github.com/) and run `gh auth login`.",
+                ),
+            ),
+            Reason::Unauthenticated => unavailable(
+                "cli-unauthenticated",
+                Some(
+                    "GitHub has no working credential for this host. Run `gh auth login`, or check the account and hosts in Settings → Source control & issues.",
+                ),
+            ),
+            Reason::Unsupported => unavailable("provider-unsupported", None),
+            _ => {
+                let mut error = json!({
+                    "_tag": "PullRequestOperationError",
+                    "operation": self.operation,
+                    "detail": self.detail,
+                });
+                if self.reason == Reason::NotFound {
+                    error["reason"] = json!("not-found");
+                }
+                error
+            }
+        }
+    }
+}
+
+impl From<GitHubError> for ReadFailure {
+    fn from(error: GitHubError) -> Self {
+        let reason = match &error {
+            GitHubError::Credential(credential) => match credential {
+                CredentialError::CliMissing { .. } => Reason::MissingTool,
+                CredentialError::NotSignedIn { .. }
+                | CredentialError::HostDisabled { .. }
+                | CredentialError::SecretUnresolved { .. } => Reason::Unauthenticated,
+                CredentialError::CliFailed { .. } | CredentialError::CliTimeout { .. } => {
+                    Reason::Failed
+                }
+            },
+            GitHubError::Authentication { .. } => Reason::Unauthenticated,
+            GitHubError::RateLimit { retry_at, .. } => Reason::RateLimited(*retry_at),
+            GitHubError::Paused { retry_at, .. } => Reason::RateLimited(Some(*retry_at)),
+            GitHubError::NotFound { .. } => Reason::NotFound,
+            GitHubError::Request { .. } | GitHubError::Response { .. } => Reason::Failed,
+        };
+        Self::new(reason, error.to_string())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct Key {
+    project: String,
+    host: Option<String>,
+    repository: String,
+    number: u64,
+}
+
+struct Held {
+    value: Value,
+    at: i64,
+}
+
+type Slot = Arc<tokio::sync::Mutex<Option<Held>>>;
+
+/// The pull requests this server has read, and how it reads them.
+pub struct Summaries {
+    git: GitDriver,
+    github: GitHub,
+    projects: Want<dyn ProjectFolders>,
+    clock: Arc<dyn Clock>,
+    held: Mutex<IndexMap<Key, Slot>>,
+}
+
+impl Summaries {
+    pub fn new(
+        git: GitDriver,
+        github: GitHub,
+        projects: Want<dyn ProjectFolders>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            git,
+            github,
+            projects,
+            clock,
+            held: Mutex::default(),
+        }
+    }
+
+    /// The pull request. An answer once given is repeated until the sync or a
+    /// client reads past it: with `recover` also when the host would fail now.
+    pub async fn summary(
+        &self,
+        reference: &PullRequestRef,
+        recover: bool,
+    ) -> Result<Value, ReadFailure> {
+        let slot = self.slot(reference);
+        let mut held = slot.lock().await;
+        if let Some(held) = held.as_ref() {
+            let allow_stale = value(&reference.allow_stale) != Some(&false);
+            let merged = held.value["state"] == "merged";
+            let fresh = self.clock.now_millis().saturating_sub(held.at) < FRESH_FOR;
+            if (allow_stale && (recover || merged)) || fresh {
+                return Ok(held.value.clone());
+            }
+        }
+        let read = self.read(reference).await?;
+        if supersedes(held.as_ref().map(|held| &held.value), &read) {
+            *held = Some(Held {
+                value: read.clone(),
+                at: self.clock.now_millis(),
+            });
+        }
+        Ok(read)
+    }
+
+    /// The next read of this pull request, or of every one, asks the host.
+    pub fn invalidate(&self, reference: Option<&PullRequestRef>) {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        match reference {
+            None => held.clear(),
+            Some(reference) => {
+                let wanted = key(reference);
+                held.retain(|key, _| {
+                    key.project != wanted.project
+                        || key.repository != wanted.repository
+                        || key.number != wanted.number
+                });
+            }
+        }
+    }
+
+    fn slot(&self, reference: &PullRequestRef) -> Slot {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        if held.len() >= HELD {
+            held.shift_remove_index(0);
+        }
+        Arc::clone(held.entry(key(reference)).or_default())
+    }
+
+    async fn read(&self, reference: &PullRequestRef) -> Result<Value, ReadFailure> {
+        let repository = self.locate(reference).await?;
+        let found = self
+            .github
+            .pull_request_summary(&repository, reference.number, false)
+            .await?;
+        let observed = self.clock.now_millis();
+        Ok(wire_summary(reference, &found, observed))
+    }
+
+    /// The repository to ask, for a reference made from a project
+    /// (`requireProject`).
+    async fn locate(&self, reference: &PullRequestRef) -> Result<Locator, ReadFailure> {
+        let Some(projects) = self.projects.get() else {
+            return Err(ReadFailure::unsupported());
+        };
+        let root = projects
+            .workspace_root(&reference.project_id)
+            .await
+            .map_err(|error| ReadFailure::new(Reason::Failed, error.to_string()))?;
+        let own = match &root {
+            Some(root) => self.repository_of(Path::new(root)).await,
+            None => None,
+        };
+        let wanted = talia_prims::js::trim(&reference.repository);
+        let host = value(&reference.host).map(|host| host.to_lowercase());
+        if let Some(own) = &own
+            && own.name_with_owner().eq_ignore_ascii_case(wanted)
+            && host.as_ref().is_none_or(|host| *host == own.host)
+        {
+            return Ok(own.clone());
+        }
+        let Some(host) = host else {
+            return Err(match own {
+                None => ReadFailure::unsupported(),
+                Some(_) => ReadFailure {
+                    operation: "resolveRepository",
+                    ..ReadFailure::new(
+                        Reason::Failed,
+                        "The change request does not belong to the selected project.",
+                    )
+                },
+            });
+        };
+        // Another repository on a host this server reads.
+        let readable = host == "github.com"
+            || remote::is_github_name(&host)
+            || own.as_ref().is_some_and(|own| own.host == host);
+        let mut parts = wanted.split('/');
+        match (readable, parts.next(), parts.next(), parts.next()) {
+            (true, Some(owner), Some(name), None) => Ok(Locator {
+                host,
+                owner: owner.to_owned(),
+                name: name.to_owned(),
+            }),
+            _ => Err(ReadFailure::unsupported()),
+        }
+    }
+
+    /// The GitHub repository the remotes of a folder name.
+    async fn repository_of(&self, root: &Path) -> Option<Locator> {
+        let run = async |args: &[&str]| {
+            let invoke = Invoke::new("PullRequestService.resolveRepository", root, args)
+                .allow_failure()
+                .timeout(GIT_TIMEOUT)
+                .max_output(1024 * 1024);
+            let done = self.git.run(invoke).await.ok()?;
+            Some(done.stdout)
+        };
+        let listing = run(&["remote", "-v"]).await?;
+        let resolved = run(&["config", "--get-regexp", r"^remote\..*\.gh-resolved$"])
+            .await
+            .unwrap_or_default();
+        repository::resolve(&listing, &resolved, None, "github.com").1
+    }
+}
+
+fn key(reference: &PullRequestRef) -> Key {
+    Key {
+        project: reference.project_id.to_string(),
+        host: value(&reference.host).map(|host| host.to_lowercase()),
+        repository: reference.repository.to_lowercase(),
+        number: reference.number,
+    }
+}
+
+/// Upstream's `PullRequestSummary` (`toSummary`).
+fn wire_summary(reference: &PullRequestRef, found: &Value, observed: i64) -> Value {
+    let mut summary = json!({
+        "provider": "github",
+        "projectId": reference.project_id,
+        "repository": talia_prims::js::trim(&reference.repository),
+    });
+    let order = [
+        "number",
+        "title",
+        "url",
+        "state",
+        "headBranch",
+        "baseBranch",
+        "closedAt",
+        "mergedAt",
+        "updatedAt",
+        "observedAt",
+        "isDraft",
+        "author",
+        "additions",
+        "deletions",
+        "changedFiles",
+        "reviewDecision",
+        "checksState",
+        "mergeability",
+        "stack",
+    ];
+    for name in order {
+        if name == "observedAt" {
+            summary[name] = json!(observed);
+        } else if let Some(field) = found.get(name) {
+            summary[name] = field.clone();
+        }
+    }
+    summary
+}
+
+/// Whether a reading is at least as new as the held one (`supersedesReading`).
+fn supersedes(current: Option<&Value>, next: &Value) -> bool {
+    let Some(current) = current else {
+        return true;
+    };
+    if current["state"] == "merged" && next["state"] != "merged" {
+        return false;
+    }
+    let updated = |of: &Value| {
+        let text = of["updatedAt"].as_str().unwrap_or_default();
+        DateTimeUtc::parse(text).map(DateTimeUtc::millis)
+    };
+    updated(next) >= updated(current)
+}
+
+fn value<T>(field: &Option<Option<T>>) -> Option<&T> {
+    field.as_ref().and_then(Option::as_ref)
+}
