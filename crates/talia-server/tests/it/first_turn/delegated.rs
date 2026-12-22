@@ -41,7 +41,7 @@ async fn quiet(path: &mut Steps<'_>, watch: &mut Watch<'_>) {
 }
 
 /// The last text of each message of the agent, in order.
-fn said(items: &[Value]) -> Vec<String> {
+pub(super) fn said(items: &[Value]) -> Vec<String> {
     let mut texts: Vec<(&Value, &str)> = Vec::new();
     for item in items {
         let payload = &item["event"]["payload"];

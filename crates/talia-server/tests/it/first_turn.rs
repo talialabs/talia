@@ -26,6 +26,7 @@ mod accounts;
 mod delegated;
 mod installed;
 mod search;
+mod tools;
 mod worktree;
 
 /// Shorter than the client's patience, to say what is stored instead.
