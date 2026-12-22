@@ -24,6 +24,7 @@ preview="$TALIA_UPSTREAM/apps/server/src/preview"
 cp "$preview/snapshot.raw.js" "$here/../../data/page_state.js"
 cp "$preview/maskedText.raw.js" "$here/../../data/masked_text.js"
 cp "$preview/shrinkImage.raw.js" "$here/../../data/shrink_image.js"
+cp "$preview/recordingEncoder.raw.js" "$here/../../data/recording_encoder.js"
 
 # Upstream's own helpers for typing, without their types, and Playwright's table
 # of keys, as its keyboard reads it.

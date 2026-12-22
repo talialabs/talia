@@ -392,6 +392,31 @@ impl ServerBrowser {
         Ok(tab)
     }
 
+    /// The tab whose recording a call stops.
+    fn recording_tab(&self, request: &Request) -> Result<Arc<Tab>, HostError> {
+        let agent = request.agent_session_id.as_str();
+        let recording: Vec<Arc<Tab>> = self
+            .tabs_of(&request.thread_id)
+            .into_iter()
+            .filter(|tab| tab.control.agent_may_act(agent) && tab.recording().is_some())
+            .collect();
+        let target = request.tab_id.clone().or_else(|| {
+            self.latest(&request.thread_id, agent)
+                .map(|tab| tab.tab_id.clone())
+        });
+        let only = (!request.tab_id_explicit && recording.len() == 1).then(|| &recording[0]);
+        recording
+            .iter()
+            .find(|tab| Some(&tab.tab_id) == target.as_ref())
+            .or(only)
+            .cloned()
+            .ok_or_else(|| HostError {
+                tag: "PreviewAutomationRecordingNotActiveError".to_owned(),
+                message: "No recording is active for this thread.".to_owned(),
+                detail: None,
+            })
+    }
+
     async fn drop_session(&self, tab: &Tab) {
         self.sessions.close(&tab.thread_id, Some(&tab.tab_id));
         self.drop_tab(&(tab.thread_id.clone(), tab.tab_id.clone()))
@@ -647,6 +672,7 @@ impl ServerBrowser {
                 )
                 .await
             }
+            Operation::RecordingStart => tab.start_recording(self.profiles().frame_rate()).await,
             Operation::WaitFor => {
                 let input: act::Input = read(&request.input)?;
                 tab.wait_until(&input).await
@@ -703,6 +729,16 @@ impl ServerBrowser {
                 }
                 self.drop_session(&tab).await;
                 Ok(json!({}))
+            }
+            // Apart from the rest: a dialog or a call that waited too long
+            // must not leave the capture running.
+            Operation::RecordingStop => {
+                let tab = self.recording_tab(request)?;
+                let directory = self.config.state_dir.join("attachments");
+                tab.control
+                    .agent(agent, tab.stop_recording(&directory))
+                    .await
+                    .map_err(interrupted)?
             }
             Operation::Dialog => {
                 let tab = self.require(request).await?;
