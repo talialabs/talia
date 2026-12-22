@@ -1,6 +1,8 @@
 // One scenario played against one server: the `t` a scenario file is written
 // against, and the records it leaves to be compared.
 import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { claudeLog, codexLog, stateRecords } from "./state.mjs";
@@ -202,6 +204,19 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
     /** A comparison point of the scenario's own. */
     record: (label, value, { rows = [], unordered = false } = {}) =>
       record(label, "value", { value, rows, unordered }),
+
+    /**
+     * Rows of the server's database, for what no call tells a client, such as a
+     * hook's secret, or to wait for something no event announces.
+     */
+    database(query, ...params) {
+      const db = new DatabaseSync(join(sandbox.base, "userdata", "statev2.sqlite"), { readOnly: true, timeout: 5000 });
+      try {
+        return db.prepare(query).all(...params);
+      } finally {
+        db.close();
+      }
+    },
 
     /** What the fake `claude` has been sent so far. */
     claudeLog: () => claudeLog(sandbox),

@@ -34,6 +34,7 @@ rustix = { workspace = true, features = ["system"] }
 serde.workspace = true
 serde_json.workspace = true
 subtle.workspace = true
+talia-acp-registry = { path = "../talia-acp-registry" }
 talia-antigravity = { path = "../talia-antigravity" }
 talia-app = { path = "../talia-app" }
 talia-auth = { path = "../talia-auth" }
@@ -90,6 +91,7 @@ talia-turn-start = { path = "../talia-turn-start" }
 talia-usage = { path = "../talia-usage" }
 talia-vcs = { path = "../talia-vcs" }
 talia-web = { path = "../talia-web" }
+talia-workflows = { path = "../talia-workflows" }
 tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

@@ -285,6 +285,15 @@ pub trait ProviderSnapshots: Send + Sync {
     async fn account_changed(&self, instance: &ProviderInstanceId) {
         self.refresh(instance).await;
     }
+    /// Finds out what an instance offers in one folder first, unless that is
+    /// known (`refreshWorkspaceSnapshot`).
+    async fn refresh_folder(
+        &self,
+        _instance: &ProviderInstanceId,
+        _cwd: &str,
+    ) -> Vec<ProviderSnapshot> {
+        self.current()
+    }
 }
 
 /// Keeps sessions from opening while the credentials they would use are being
@@ -1074,7 +1083,24 @@ pub trait McpCredentials: Send + Sync {
 }
 
 /// Keeps a credential valid. It is revoked when its last lease is dropped.
-pub struct McpLease(pub Option<Box<dyn FnOnce() + Send + Sync>>);
+pub struct McpLease(
+    /// What dropping the lease runs.
+    pub Option<Box<dyn FnOnce() + Send + Sync>>,
+    /// What [`McpLease::end_routes`] runs.
+    pub Option<Box<dyn Fn() + Send + Sync>>,
+);
+
+impl McpLease {
+    /// The thread left the session that holds this lease: the routes its
+    /// credential holds through this server's gateway end, unless another
+    /// lease holds the credential too (`revokeDetached`,
+    /// `ProviderSessionManager.ts:4186`). The credential itself stays.
+    pub fn end_routes(&self) {
+        if let Some(end) = &self.1 {
+            end();
+        }
+    }
+}
 
 impl Drop for McpLease {
     fn drop(&mut self) {

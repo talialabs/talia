@@ -65,6 +65,19 @@ impl ProviderSnapshots for Snapshots {
     async fn account_changed(&self, instance: &ProviderInstanceId) {
         (self.0)().account_changed(instance.as_str()).await;
     }
+
+    async fn refresh_folder(
+        &self,
+        instance: &ProviderInstanceId,
+        cwd: &str,
+    ) -> Vec<ProviderSnapshot> {
+        let providers = (self.0)();
+        decoded(
+            providers
+                .refresh_folder(instance.as_str(), cwd, false)
+                .await,
+        )
+    }
 }
 
 /// What turns report about an account's limits, for the list.

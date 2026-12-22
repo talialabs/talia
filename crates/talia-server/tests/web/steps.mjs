@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { addCodex } from "../../../../parity/lib/run/sandbox.mjs";
@@ -59,8 +60,27 @@ const LOOKS = {
     openBranches: (page) => page.getByRole("combobox", { name: /^Branch: / }).first().click(),
     /** Shows the lines of a file above its first hunk. */
     expandAbove: (page) => page.locator("[data-expand-button]").first().click(),
+    /** The terminal is below the conversation, so both are in sight. */
+    conversationTab: async () => {},
+    showConversation: async () => {},
+    showTerminal: async () => {},
+    /** The rows of a process in the diagnostics page's lists. */
+    processRows: (page, pid) => page.getByRole("row").filter({ has: page.getByRole("cell", { name: pid, exact: true }) }),
   },
   redesign: {
+    /** The process id is part of the name's cell. */
+    processRows: (page, pid) =>
+      page.getByRole("row").filter({ has: page.getByRole("cell", { name: new RegExp(`PID ${pid}$`) }) }),
+    /**
+     * A terminal tab in front hides the conversation and what is beside it. Its tab
+     * has no name of its own, so it is remembered while it is in front.
+     */
+    conversationTab: (page) =>
+      page.getByRole("button", { name: /^Thread actions for / }).getAttribute("data-layout-pane-tab"),
+    showConversation: (page, tab) =>
+      page.locator(`button[data-layout-pane-tab="${tab}"]`).filter({ visible: true }).click(),
+    showTerminal: (page) =>
+      page.locator("button[data-layout-pane-tab]").filter({ has: page.locator("svg.lucide-square-terminal") }).click(),
     expandAbove: (page) => page.getByText("19 unmodified lines").first().click(),
     openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
     /** The panel is a pane with tabs and goes with the last of them. */
@@ -1489,6 +1509,7 @@ async function diagnostics(walk) {
   await newThread(walk);
   await send(page, "A thread with a server and a long command");
   await said(page, HELLO).waitFor();
+  const tab = await LOOKS[walk.look].conversationTab(page);
   await LOOKS[walk.look].openTerminal(page);
   const input = page.getByRole("textbox", { name: "Terminal input" });
   const type = async (line) => {
@@ -1517,6 +1538,7 @@ async function diagnostics(walk) {
     );
   await waitUntil(reached, "the server answers");
 
+  await LOOKS[walk.look].showConversation(page, tab);
   const stop = page.getByRole("button", { name: `Stop localhost:${port}` });
   await stop.waitFor({ timeout: 30_000 });
   await shoot("local-server");
@@ -1525,6 +1547,7 @@ async function diagnostics(walk) {
   await stop.click();
   await waitUntil(async () => !(await reached()), "the server is stopped");
   await stop.waitFor({ state: "detached" });
+  await LOOKS[walk.look].showTerminal(page);
 
   // The page lists each process twice: in the monitor's tree and among the
   // live processes, which another call reads. A command is ended from each.
@@ -1546,7 +1569,7 @@ async function diagnostics(walk) {
 
     const thread = page.url();
     await page.goto(`${origin}/settings/diagnostics`);
-    const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: pid, exact: true }) });
+    const row = LOOKS[walk.look].processRows(page, pid);
     const interrupt = row.getByRole("button", { name: "Send SIGINT" });
     await waitUntil(async () => (await interrupt.count()) === 2, "both lists show the command", 30_000);
     // The monitor sends every second, so the sockets are never quiet.
@@ -1558,6 +1581,7 @@ async function diagnostics(walk) {
     // tree does not make the other list do so.
     await waitUntil(async () => (await interrupt.count()) < 2, "the command has left the list", 30_000);
     await page.goto(thread);
+    await LOOKS[walk.look].showTerminal(page);
     await prompt(page);
   }
   const calls = walk.calls.lines().filter((line) => /signalProcess|stopLocalServer|ResourceTelemetry|DiscoveredLocal/.test(line));
@@ -1596,7 +1620,6 @@ const SETTINGS = [
  * harm. Any other one fails the step.
  */
 const UNANSWERED = {
-  "mcpGateway.servers": "the gateway is off, which is what the answer says",
   // Comes from a thread an earlier step left open behind the settings.
   "workspace.taskFolder": "no task folders, which is right for a plain project",
   "provider.install.subscribe": "nothing is installed from here: idle",
@@ -2371,6 +2394,148 @@ async function linkMachine(walk) {
   await closeSettings(walk);
 }
 
+/** Turns the Labs switch of workflows, which warns at the first visit. */
+async function switchWorkflows(walk) {
+  const { page, settle } = walk;
+  await openSettings(walk, "Labs");
+  const lab = page.getByRole("switch", { name: "Workflows" });
+  const understood = page.getByRole("button", { name: "I understand" });
+  await understood.or(lab).first().waitFor();
+  if (await understood.isVisible()) await understood.click();
+  await lab.click();
+  await settle();
+  await closeSettings(walk);
+}
+
+async function openWorkflows({ page }) {
+  await page.keyboard.press("ControlOrMeta+k");
+  // With a thread open there are more commands than the list draws at once.
+  await page.getByPlaceholder("Search commands, projects, and threads").fill("workflows");
+  await page.getByRole("option", { name: "Open workflows" }).click();
+}
+
+/** Back to a thread, with the sidebar the page of workflows puts away. */
+async function leaveWorkflows({ page, origin, look, settle }) {
+  // A reload on that page keeps the sidebar put away.
+  await page.goto(origin);
+  await composer(page).waitFor();
+  await settle(1_000);
+  // A sidebar put away is still there, off to the side of the window.
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  const box = await settings.boundingBox().catch(() => null);
+  if (box === null || box.x < 0) await LOOKS[look].openThreads(page);
+  await waitUntil(async () => (await settings.boundingBox())?.x >= 0, "the sidebar");
+}
+
+/** The Workflows page: turned on in Labs, a file written there, kept and deleted. */
+async function workflows(walk) {
+  const { page, settle, shoot } = walk;
+  const definitions = () => page.getByRole("button", { name: "Definitions", exact: true }).first().click();
+  const empty = () => page.getByText("No workflows yet. Make the first file here");
+  const listed = () => page.getByRole("button", { name: /^release\.ts/ });
+
+  await switchWorkflows(walk);
+  await openWorkflows(walk);
+  await page.getByText("No workflow runs yet").waitFor();
+  await shoot("workflows");
+  await definitions();
+  await empty().waitFor();
+  await page.getByRole("button", { name: "New file" }).click();
+  await page.getByRole("textbox", { name: "File name" }).fill("release.ts");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  // A new file starts from the app's template, which is saved as it is.
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByText("Saved and running").waitFor();
+  await shoot("workflow-saved");
+
+  await walk.restart();
+  await page.reload();
+  await listed().or(page.getByRole("button", { name: "Delete", exact: true })).first().waitFor();
+  await settle();
+  if (await listed().isVisible()) await listed().click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await empty().waitFor();
+  await shoot("workflow-deleted");
+
+  await leaveWorkflows(walk);
+  await switchWorkflows(walk);
+}
+
+/** Runs on the page: one paused by a step and resumed there, one stopped there. */
+async function workflowRuns(walk) {
+  const { page, origin, sandbox, shoot } = walk;
+  const marker = join(sandbox.dir, "workflow-tried");
+  rmSync(marker, { force: true });
+  const file = join(sandbox.base, "workflows", "ship.ts");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(
+    file,
+    `import { existsSync, writeFileSync } from "node:fs";
+
+const { workflow, step, title, webhook } = T3;
+
+export default workflow(
+  "ship",
+  { version: 1, payload: T3.WebhookRequest, triggers: [webhook("go")] },
+  Effect.fn(function* (request) {
+    yield* title(\`Ship \${request.body}\`);
+    yield* step("check", { returns: Schema.String }, Effect.succeed("checked"));
+    if (request.body === "slowly") yield* step("wait", { returns: Schema.Void }, Effect.sleep("30 seconds"));
+    yield* step(
+      "publish",
+      { returns: Schema.String },
+      Effect.suspend(() => {
+        if (existsSync(${JSON.stringify(marker)})) return Effect.succeed("published");
+        writeFileSync(${JSON.stringify(marker)}, "");
+        return Effect.fail(new Error("the registry said no"));
+      }),
+    );
+  }),
+);
+`,
+  );
+  await switchWorkflows(walk);
+  // The address of the hook is kept with the runs; nothing on the page shows it.
+  let token;
+  await waitUntil(() => {
+    const database = new DatabaseSync(join(sandbox.base, "userdata", "statev2.sqlite"), { readOnly: true });
+    try {
+      token = database.prepare("select token from workflow_hooks where hook_id = 'wf-ship.go'").get()?.token;
+    } finally {
+      database.close();
+    }
+    return token !== undefined;
+  }, "the workflow's hook");
+  const deliver = async (body) => {
+    const answer = await fetch(`${origin}/api/hooks/wf-ship.go/${token}`, { method: "POST", body });
+    assert.equal(answer.status, 202, "the webhook delivery");
+  };
+  // The page reads the run beside the list; the list's title is the first on it.
+  const read = (title) => page.getByText(title, { exact: true }).first().click();
+
+  await deliver("today");
+  await openWorkflows(walk);
+  await read("Ship today");
+  await page.getByText("Paused at publish").waitFor();
+  await page.getByText("the registry said no").first().waitFor();
+  await shoot("run-paused");
+  await page.getByRole("button", { name: "Resume", exact: true }).click();
+  await page.getByText("Done", { exact: true }).first().waitFor();
+  await shoot("run-done");
+
+  await deliver("slowly");
+  await read("Ship slowly");
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await page.getByText("Cancelled", { exact: true }).first().waitFor();
+  await shoot("run-cancelled");
+
+  await leaveWorkflows(walk);
+  await switchWorkflows(walk);
+  rmSync(file);
+}
+
 const IMPORTED = [
   { name: "sign in to the imported home", run: enter },
   { name: "an old long thread", run: oldThread, needs: ["sign in to the imported home"] },
@@ -2465,6 +2630,58 @@ async function pullRequestParts(walk) {
   } finally {
     fake.close();
   }
+}
+
+/** An MCP server of one tool, named after the word its variable holds. */
+const WALK_SERVER = `
+import { createInterface } from "node:readline";
+const say = (id, result) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\\n");
+for await (const line of createInterface({ input: process.stdin })) {
+  const { id, method, params } = JSON.parse(line);
+  if (method === "initialize") {
+    say(id, { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "walk", version: "1" } });
+  }
+  if (method === "tools/list") say(id, { tools: [{ name: "walk_" + process.env.WALK_WORD, inputSchema: { type: "object" } }] });
+}
+`;
+
+/** A server added on the Tools page, with a secret, whose tool the agent of a new thread has. */
+async function mcpServer(walk) {
+  const { page, origin, settle, shoot, sandbox } = walk;
+  const program = join(sandbox.dir, "walk-mcp.mjs");
+  writeFileSync(program, WALK_SERVER);
+  await page.goto(`${origin}/settings/tools`);
+  await page.getByRole("button", { name: "Add server" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("walk-tools");
+  await dialog.getByRole("textbox", { name: "Command", exact: true }).fill(process.execPath);
+  await dialog.getByRole("textbox", { name: "Arguments, one per line" }).fill(program);
+  await dialog.getByRole("button", { name: "Add variable" }).click();
+  await dialog.getByRole("textbox", { name: "Variable name" }).fill("WALK_WORD");
+  await dialog.getByLabel("Value of WALK_WORD").fill("apricot");
+  await dialog.getByRole("checkbox", { name: "Secret" }).check();
+  await shoot("mcp-server-new");
+  await dialog.getByRole("button", { name: "Add server" }).click();
+  const edit = page.getByRole("button", { name: "Edit walk-tools" });
+  await edit.waitFor();
+  await settle();
+  await shoot("mcp-server-added");
+
+  await page.goto(origin);
+  await newThread(walk);
+  await send(page, "PARITY SERVERS, what can they do?");
+  await said(page, "walk-tools has walk_apricot.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("mcp-server-tool");
+  for (const file of [sandbox.serverLog, join(sandbox.base, "userdata", "settings.json")]) {
+    assert.ok(!readFileSync(file, "utf8").includes("apricot"), `the secret is not in ${basename(file)}`);
+  }
+
+  await page.goto(`${origin}/settings/tools`);
+  await page.getByRole("button", { name: "Remove walk-tools from T3 Code" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await edit.waitFor({ state: "hidden" });
+  await page.goto(origin);
 }
 
 /**
@@ -2593,10 +2810,13 @@ const STEPS = [
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
+  { name: "a workflow file", run: workflows, needs: ["add a project"] },
+  { name: "a workflow run", run: workflowRuns, needs: ["add a project"] },
   { name: "the issues page", run: issuesPage, needs: ["a tool, a stop and an answer"] },
   { name: "the issues of GitLab", run: gitlabIssues, needs: ["add a project"] },
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
+  { name: "a tool of an added MCP server", run: mcpServer, needs: ["add a project"] },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },

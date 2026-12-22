@@ -744,6 +744,8 @@ impl CommandOutput for CommandOutputs {
 pub struct Credentials {
     given: Mutex<u32>,
     pub log: Arc<Mutex<Vec<String>>>,
+    /// While set, a preparation waits for it.
+    pub held: Mutex<Option<CancellationToken>>,
 }
 
 #[async_trait]
@@ -755,10 +757,19 @@ impl McpCredentials for Credentials {
             *given
         };
         locked(&self.log).push(format!("{number} for {thread_id} on {instance}"));
-        let log = Arc::clone(&self.log);
-        McpLease(Some(Box::new(move || {
-            locked(&log).push(format!("{number} revoked"));
-        })))
+        let held = locked(&self.held).clone();
+        if let Some(held) = held {
+            held.cancelled().await;
+        }
+        let (log, routes) = (Arc::clone(&self.log), Arc::clone(&self.log));
+        McpLease(
+            Some(Box::new(move || {
+                locked(&log).push(format!("{number} revoked"));
+            })),
+            Some(Box::new(move || {
+                locked(&routes).push(format!("{number} routes ended"));
+            })),
+        )
     }
     fn touch(&self, thread_id: &ThreadId) {
         locked(&self.log).push(format!("touch {thread_id}"));
