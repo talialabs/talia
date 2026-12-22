@@ -20,7 +20,7 @@ use talia_contracts::ServerSettings;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
     BranchHead, BranchPullRequest, BranchPullRequests, Env, ImportedWork, SettingsReader,
-    WorktreeCleanup, WorktreeRestore,
+    ThreadFolders, WorktreeCleanup, WorktreeRestore,
 };
 use talia_model::ThreadId;
 use talia_prims::clock::Sleep;
@@ -109,6 +109,7 @@ struct Around {
     meanwhile: Meanwhile,
     restores: OnceLock<Want<dyn WorktreeRestore>>,
     cleanups: OnceLock<Want<dyn WorktreeCleanup>>,
+    folders: OnceLock<Want<dyn ThreadFolders>>,
 }
 
 impl Feature for Around {
@@ -129,6 +130,7 @@ impl Feature for Around {
         app.provides::<dyn BranchPullRequests>(Arc::new(PullRequests));
         let _ = self.restores.set(app.wants());
         let _ = self.cleanups.set(app.wants());
+        let _ = self.folders.set(app.wants());
     }
 }
 
@@ -144,6 +146,7 @@ pub struct Server {
     pub store: Store,
     pub restores: Arc<dyn WorktreeRestore>,
     pub cleanup: Arc<dyn WorktreeCleanup>,
+    pub folders: Arc<dyn ThreadFolders>,
     pub app: Arc<App>,
     environment: HashMap<OsString, OsString>,
 }
@@ -201,10 +204,12 @@ impl Server {
             meanwhile: Arc::clone(&meanwhile),
             restores: OnceLock::new(),
             cleanups: OnceLock::new(),
+            folders: OnceLock::new(),
         };
         let app = assemble(&[&around, &VcsFeature::new(environment.clone())])?;
         let restores = around.restores.get().and_then(|it| it.get().cloned());
         let cleanup = around.cleanups.get().and_then(|it| it.get().cloned());
+        let folders = around.folders.get().and_then(|it| it.get().cloned());
         let text = |path: PathBuf| path.to_string_lossy().into_owned();
         Ok(Self {
             _directory: directory,
@@ -215,6 +220,7 @@ impl Server {
             store,
             restores: restores.context("nothing restores worktrees")?,
             cleanup: cleanup.context("nothing cleans worktrees up")?,
+            folders: folders.context("nothing knows the threads' folders")?,
             app: Arc::new(app),
             environment,
         })

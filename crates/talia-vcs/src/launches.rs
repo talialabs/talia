@@ -33,8 +33,8 @@ use crate::places::threads_in;
 use crate::records::{self, ProjectPlace};
 use crate::scripts::{self, Completion, End, OnLine, ScriptError, SetupScript};
 use crate::settings::{project_scripts, temporary_branch};
-use crate::tasks::{Chosen, Commands, Creation, Folder, Plan};
 use crate::setup::{Begin, Cancel};
+use crate::tasks::{Chosen, Commands, Creation, Folder, Plan};
 
 pub(crate) const SEVERAL_REPOSITORIES: &str = "Handing a thread of a project with several repositories to a worktree is not available on this server yet. Start a new worktree thread instead.";
 
@@ -243,7 +243,10 @@ impl Services {
             let mut resolves = false;
             for repository in plan.iter().flat_map(|plan| &plan.repositories) {
                 let path = Path::new(&repository.path);
-                resolves = git.has_commit(path, as_revision(base)).await.unwrap_or(true)
+                resolves = git
+                    .has_commit(path, as_revision(base))
+                    .await
+                    .unwrap_or(true)
                     || self.base_may_resolve(path, wanted).await.unwrap_or(true);
                 if resolves {
                     break;
@@ -461,6 +464,9 @@ impl WorktreeLaunches for Shared {
     }
 }
 
+/// A task folder, and the repositories where the launch made its branch.
+type MadeFolder = (Folder, Vec<String>);
+
 struct Attempt {
     services: Shared,
     thread: ThreadId,
@@ -469,8 +475,7 @@ struct Attempt {
     cancel: Cancel,
     /// Set as soon as the folder is ours, for the cleanup.
     made: Arc<Mutex<Option<MadeWorktree>>>,
-    /// The task folder, and the repositories where the launch made its branch.
-    task: Arc<Mutex<Option<(Folder, Vec<String>)>>>,
+    task: Arc<Mutex<Option<MadeFolder>>>,
     /// The terminal of the setup script.
     terminal: Mutex<Option<String>>,
     /// The script that runs beside the agent.
@@ -833,7 +838,12 @@ impl Attempt {
             let without = if details.len() == 1 { "it" } else { "them" };
             let detail = format!("{}. Continued without {without}.", details.join("; "));
             let setups = &services.setups;
-            setups.status(&self.thread, StageId::Checkout, Status::Warning, Some(&detail));
+            setups.status(
+                &self.thread,
+                StageId::Checkout,
+                Status::Warning,
+                Some(&detail),
+            );
         }
         let path = created.folder.project_path.clone();
         *lock(&self.task) = Some((created.folder, created.made_in));

@@ -13,7 +13,6 @@ use talia_contracts_rpc::{
 };
 use talia_git::{NewWorktree, RemoveWorktree, SubmoduleMode, WorktreeSettings, resolve_path};
 
-use crate::tasks;
 use crate::broadcaster::real_folder;
 use crate::error::{self, Result, VcsError};
 use crate::feature::Services;
@@ -21,6 +20,7 @@ use crate::guard::assert_checkout_idle;
 use crate::leases::CheckoutLease;
 use crate::rpc::encode;
 use crate::settings;
+use crate::tasks;
 
 impl Services {
     /// The status of a folder that changed, for its followers. Nobody waits.
@@ -162,19 +162,27 @@ impl Services {
         let named = target.to_string_lossy().into_owned();
         let found = tasks::store::find_containing(&self.store, &named);
         let found = found.await.map_err(|error| {
-            VcsError::command("TaskFolders.remove", "git worktree remove", &input.cwd, &error.detail)
+            VcsError::command(
+                "TaskFolders.remove",
+                "git worktree remove",
+                &input.cwd,
+                &error.detail,
+            )
         })?;
         // The folder itself or the project folder in it: the whole task folder
         // goes. One repository's checkout goes by itself.
         let whole = found
             .as_ref()
             .is_some_and(|it| named == it.root || named == it.project_path);
-        let hold = found.as_ref().map_or(target.clone(), |it| it.project_path.clone().into());
+        let hold = found
+            .as_ref()
+            .map_or(target.clone(), |it| it.project_path.clone().into());
         let _one = self.restores.hold(&hold).await;
         match found {
             Some(folder) if whole => {
                 let commands = tasks::Commands::Permitted;
-                self.remove_task_folder(&input.cwd, folder, commands).await?;
+                self.remove_task_folder(&input.cwd, folder, commands)
+                    .await?;
             }
             found => {
                 self.refuse_used_worktree(&input.cwd, &input.path, force)

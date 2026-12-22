@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use talia_git::{GitDriver, RemoveWorktree};
 
-use super::layout::{Cleared, Commands};
+use super::layout::{Cleared, Commands, LayoutRun};
 use super::{Folder, Operation, by_depth, store};
 use crate::at_risk::{program_to_wait_for, reason_to_keep};
 use crate::error::VcsError;
@@ -71,9 +71,8 @@ fn holds_only_links(target: &Path) -> bool {
 /// A folder that stays keeps its links.
 async fn links_gone(target: &str) -> bool {
     let target = PathBuf::from(target);
-    let removed = tokio::task::spawn_blocking(move || {
-        holds_only_links(&target) && remove_links(&target)
-    });
+    let removed =
+        tokio::task::spawn_blocking(move || holds_only_links(&target) && remove_links(&target));
     removed.await.unwrap_or(false)
 }
 
@@ -158,12 +157,7 @@ impl Services {
     /// Takes back a creation that failed or was cancelled, before any thread
     /// worked in it. `made_in` are the repositories where this attempt made
     /// `branch`.
-    pub(crate) async fn discard_created(
-        &self,
-        folder: &Folder,
-        branch: &str,
-        made_in: &[String],
-    ) {
+    pub(crate) async fn discard_created(&self, folder: &Folder, branch: &str, made_in: &[String]) {
         let git = &self.workflow.git;
         let mut kept = false;
         for (repository, worktree) in checkouts(folder) {
@@ -222,7 +216,11 @@ impl Services {
         // go: it cannot be told which to keep.
         let layout = self.layout_command(&folder, Kind::Remove, commands).await;
         if let Some(Cleared::Refused(reason)) = &layout {
-            tracing::info!(root = folder.root, reason, "the layout remove command was left out");
+            tracing::info!(
+                root = folder.root,
+                reason,
+                "the layout remove command was left out"
+            );
         }
         if let Some(Cleared::Run(command)) = layout
             && self.all_saved(&folder).await
@@ -233,15 +231,15 @@ impl Services {
                 .map(|it| it.repository_path.clone())
                 .collect();
             let never = tokio_util::sync::CancellationToken::new();
-            let ran = self.run_layout(
-                Operation::Remove,
-                &command,
-                &folder,
-                "",
-                None,
-                &repositories,
-                &never,
-            );
+            let ran = self.run_layout(LayoutRun {
+                operation: Operation::Remove,
+                command: &command,
+                folder: &folder,
+                branch: "",
+                base_branch: None,
+                repositories: &repositories,
+                cancel: &never,
+            });
             if let Err(error) = ran.await {
                 tracing::warn!(%error, "the layout remove command failed");
             }
@@ -252,9 +250,9 @@ impl Services {
         let git = &self.workflow.git;
         let mut record = folder.clone();
         let mut kept: Vec<(String, String)> = Vec::new();
-        let repositories = checkouts(&folder)
-            .into_iter()
-            .filter(|(_, worktree)| !folder.project_is_worktree || *worktree != folder.project_path);
+        let repositories = checkouts(&folder).into_iter().filter(|(_, worktree)| {
+            !folder.project_is_worktree || *worktree != folder.project_path
+        });
         for (repository, worktree) in repositories {
             if kept.iter().any(|(path, _)| holds(&worktree, path)) {
                 kept.push((worktree, "holds a repository that was kept".to_owned()));
@@ -268,7 +266,9 @@ impl Services {
                 kept.push((worktree, reason));
                 continue;
             }
-            record.repositories.retain(|it| it.worktree_path != worktree);
+            record
+                .repositories
+                .retain(|it| it.worktree_path != worktree);
             // After each one, so that a crash leaves a record like the disk.
             let saved = store::put(&self.store, &record, self.env.now().to_string()).await;
             saved.map_err(|error| refused(error.detail))?;
@@ -278,7 +278,10 @@ impl Services {
         let holds_kept = kept.iter().any(|(path, _)| holds(project, path));
         if holds_kept {
             if Path::new(project).exists() {
-                kept.push((project.to_owned(), "holds a repository that was kept".to_owned()));
+                kept.push((
+                    project.to_owned(),
+                    "holds a repository that was kept".to_owned(),
+                ));
             }
         } else if folder.project_is_worktree {
             if Path::new(project).exists()

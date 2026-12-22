@@ -215,7 +215,8 @@ async fn the_repositories_inside_a_project_are_tracked() -> Result<()> {
         let change = change.map_err(|error| anyhow!("{error}"))?;
         tracked = serde_json::to_value(change.project)?["trackedFolders"].clone();
     }
-    let found = |name: &str| json!({ "path": format!("{root}/{name}"), "name": name, "discovered": true });
+    let found =
+        |name: &str| json!({ "path": format!("{root}/{name}"), "name": name, "discovered": true });
     assert_eq!(tracked, json!([found("api"), found("web")]));
     Ok(())
 }

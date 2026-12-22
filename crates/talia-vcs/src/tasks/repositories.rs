@@ -27,7 +27,8 @@ pub(crate) fn occupied(target: &Path) -> bool {
     let Ok(found) = std::fs::symlink_metadata(target) else {
         return false;
     };
-    !found.is_dir() || std::fs::read_dir(target).map_or(true, |mut entries| entries.next().is_some())
+    !found.is_dir()
+        || std::fs::read_dir(target).map_or(true, |mut entries| entries.next().is_some())
 }
 
 /// The repository that pins a submodule owns its checkout, so it never gets a

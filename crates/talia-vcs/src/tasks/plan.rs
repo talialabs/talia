@@ -176,6 +176,8 @@ impl Services {
     /// A repository with no commit has nothing to branch from.
     async fn has_commits(&self, folder: &str) -> bool {
         let git = &self.workflow.git;
-        git.has_commit(Path::new(folder), "HEAD").await.unwrap_or(true)
+        git.has_commit(Path::new(folder), "HEAD")
+            .await
+            .unwrap_or(true)
     }
 }

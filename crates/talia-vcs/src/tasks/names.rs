@@ -61,7 +61,10 @@ mod tests {
     fn a_name_is_free_in_every_repository() {
         assert_eq!(free_branch_name("t3/a", &lists(&[])), "t3/a");
         assert_eq!(free_branch_name("t3/a", &lists(&["T3/A"])), "t3/a-2");
-        assert_eq!(free_branch_name("t3/a", &lists(&["t3/a", "t3/a-2"])), "t3/a-3");
+        assert_eq!(
+            free_branch_name("t3/a", &lists(&["t3/a", "t3/a-2"])),
+            "t3/a-3"
+        );
         assert_eq!(free_branch_name("t3/a", &lists(&["t3"])), "t3-a");
         assert_eq!(free_branch_name("Fix", &lists(&["fix/b"])), "Fix-2");
     }

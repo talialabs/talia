@@ -3,9 +3,10 @@
 
 use std::path::Path;
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, anyhow};
 use regex::Regex;
 use serde_json::{Map, Value, json};
+use talia_model::ProjectId;
 use talia_store::Query as _;
 
 use crate::fixture::Server;
@@ -170,7 +171,9 @@ impl Case {
                 .map(|it| json!({ "kind": it["kind"], "command": it["command"] }))
                 .collect();
             let payload = json!({ "projectId": PROJECT, "approvals": approvals });
-            let exit = server.call("workspace.approveLayoutCommands", payload).await;
+            let exit = server
+                .call("workspace.approveLayoutCommands", payload)
+                .await;
             return Ok(match answer(&exit) {
                 done if done["answer"].is_object() => json!({ "answer": null }),
                 refused => refused,
@@ -276,15 +279,21 @@ fn comparable(mut step: Value) -> Value {
 async fn plays(name: &str) -> Result<()> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/upstream");
     let read = |file: &str| -> Result<Value> {
-        Ok(serde_json::from_str(&std::fs::read_to_string(folder.join(file))?)?)
+        Ok(serde_json::from_str(&std::fs::read_to_string(
+            folder.join(file),
+        )?)?)
     };
     let script = read("tasks.json")?;
     let top = Regex::new(r"\{worktrees\}/talia-tasks-record-[A-Za-z0-9]{6}")?;
     let expected = read("tasks.expected.json")?;
-    let expected = top.replace_all(&expected[name].to_string(), "{worktrees}/{top}").into_owned();
+    let expected = top
+        .replace_all(&expected[name].to_string(), "{worktrees}/{top}")
+        .into_owned();
     let expected: Vec<Value> = serde_json::from_str(&expected)?;
     let mut cases = script["cases"].as_array().context("cases")?.iter();
-    let test = cases.find(|it| it["name"] == name).context("no such case")?;
+    let test = cases
+        .find(|it| it["name"] == name)
+        .context("no such case")?;
 
     let server = Server::new(json!({})).await?;
     let root = test["root"].as_str().context("a project folder")?;
@@ -337,4 +346,70 @@ async fn a_failing_hook_takes_everything_back() -> Result<()> {
 #[tokio::test]
 async fn a_layout_command_of_the_project() -> Result<()> {
     plays("a layout command of the project").await
+}
+
+#[tokio::test]
+async fn an_agent_is_given_the_worktrees_never_the_checkouts() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    for line in ["shop", "lib"] {
+        server.sh(&format!(
+            "git init -q {line} && git -C {line} commit -q --allow-empty -m first"
+        ))?;
+    }
+    let tracked = tracked_json(&server.root, &["lib".to_owned()]);
+    server.project(PROJECT, "shop", &tracked).await?;
+    let folders = &server.folders;
+    let project = ProjectId::new(PROJECT)?;
+    let checkout = format!("{}/lib", server.root);
+    let own = folders.for_thread(&project, None).await;
+    let own = own.map_err(|error| anyhow!("{error}"))?;
+    assert_eq!(own.folders[0].path, checkout);
+    assert!(own.extra_roots.contains(&checkout));
+
+    let create = json!({
+        "cwd": format!("{}/shop", server.root),
+        "refName": "main", "newRefName": "feature", "path": null,
+    });
+    let made = server.call("vcs.createWorktree", create).await;
+    let made = made["value"]["worktree"]["path"].as_str().context("made")?;
+    let inside = folders.for_thread(&project, Some(made)).await;
+    let inside = inside.map_err(|error| anyhow!("{error}"))?;
+    let lib = inside.folders.iter().find(|it| it.name == "lib");
+    let lib = &lib.context("a worktree of lib")?.path;
+    assert!(lib.starts_with(&format!("{}/worktrees/", server.base)));
+    assert!(inside.extra_roots.contains(lib));
+    assert!(!inside.extra_roots.contains(&checkout));
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_somebody_put_beside_the_worktrees_stays() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    for name in ["api", "web"] {
+        server.sh(&format!(
+            "git init -q shop/{name} && git -C shop/{name} commit -q --allow-empty -m first"
+        ))?;
+    }
+    server.project(PROJECT, "shop", &json!([])).await?;
+    let project = format!("{}/shop", server.root);
+    let create = json!({ "cwd": project, "refName": "main", "newRefName": "task", "path": null });
+    let made = server.call("vcs.createWorktree", create).await;
+    let made = made["value"]["worktree"]["path"].as_str().context("made")?;
+    server.sh(&format!("printf mine > '{made}/notes.txt'"))?;
+
+    let remove = json!({ "cwd": project, "path": made, "force": true });
+    let kept = server.call("vcs.removeWorktree", remove).await;
+    let said = kept["cause"][0]["error"]["message"]
+        .as_str()
+        .context("kept")?;
+    assert!(said.starts_with(&format!("Kept {made} (")), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(format!("{made}/notes.txt"))?,
+        "mine"
+    );
+    assert!(
+        !Path::new(&format!("{made}/api")).exists(),
+        "the clean worktree goes"
+    );
+    Ok(())
 }

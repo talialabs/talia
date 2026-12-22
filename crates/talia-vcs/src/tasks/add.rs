@@ -8,7 +8,7 @@ use talia_model::ThreadId;
 
 use super::remove::{remove_empty, unlink_for_worktree};
 use super::repositories::{is_repository, is_submodule, occupied, project_folders};
-use super::{Folder, Operation, Repository, TaskError, absolute, create, failed, store, detail_of};
+use super::{Folder, Operation, Repository, TaskError, absolute, create, detail_of, failed, store};
 use crate::feature::Services;
 use crate::records;
 
@@ -80,8 +80,7 @@ impl Services {
         // The thread's record lags a rename of its branch, so a checkout says
         // which one it is.
         let checkout = folder.project_is_worktree.then_some(&folder.project_path);
-        let checkout =
-            checkout.or_else(|| folder.repositories.first().map(|it| &it.worktree_path));
+        let checkout = checkout.or_else(|| folder.repositories.first().map(|it| &it.worktree_path));
         let branch = match checkout {
             Some(checkout) => {
                 let current = self.workflow.git.current_branch(Path::new(checkout)).await;
@@ -92,9 +91,9 @@ impl Services {
 
         let unread = failed(Operation::AddRepository, "Could not read the project");
         let project = records::project(&self.store, &folder.project_id).await;
-        let project = project.map_err(&unread)?.ok_or_else(|| {
-            refuse(format!("Project {} was not found.", folder.project_id))
-        })?;
+        let project = project
+            .map_err(&unread)?
+            .ok_or_else(|| refuse(format!("Project {} was not found.", folder.project_id)))?;
         let stored = records::tracked_folders(&self.store, &folder.project_id).await;
         let stored = stored.map_err(&unread)?.unwrap_or_default();
         let path = absolute(repository_path);
@@ -119,7 +118,11 @@ impl Services {
                 "{name} is a submodule, so it comes with its repository."
             )));
         }
-        if folder.repositories.iter().any(|it| it.repository_path == repository) {
+        if folder
+            .repositories
+            .iter()
+            .any(|it| it.repository_path == repository)
+        {
             return Err(refuse(format!(
                 "{name} already has a worktree in this thread."
             )));
@@ -146,7 +149,10 @@ impl Services {
                 Path::new(&folder.project_path),
                 relative,
             )
-            .map_err(failed(Operation::AddRepository, "Could not prepare the folder"))?,
+            .map_err(failed(
+                Operation::AddRepository,
+                "Could not prepare the folder",
+            ))?,
             _ => true,
         };
         if !opened || occupied(target) {
@@ -172,7 +178,14 @@ impl Services {
             .map_err(failed(Operation::AddRepository, "Could not list branches"))?
             .contains(&branch);
         let made = self
-            .check_out_added(&folder, &repository, &worktree, &branch, existing, start_from_origin)
+            .check_out_added(
+                &folder,
+                &repository,
+                &worktree,
+                &branch,
+                existing,
+                start_from_origin,
+            )
             .await;
         let ours = (!existing).then_some(branch.as_str());
         if let Err(error) = made {
@@ -235,7 +248,9 @@ impl Services {
             }
         };
         let settings = self.worktree_settings(repository).await;
-        git.create_worktree(&request, &settings, None).await.map(drop)
+        git.create_worktree(&request, &settings, None)
+            .await
+            .map(drop)
     }
 
     /// The project's `newWorktreesStartFromOrigin`.

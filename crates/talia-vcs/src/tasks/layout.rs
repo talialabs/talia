@@ -25,6 +25,17 @@ const REPOSITORY_SELECTORS: [&str; 6] = [
     "GIT_ALTERNATE_OBJECT_DIRECTORIES",
 ];
 
+/// One run of a layout command, and what it is told about the folder.
+pub(super) struct LayoutRun<'a> {
+    pub operation: Operation,
+    pub command: &'a str,
+    pub folder: &'a Folder,
+    pub branch: &'a str,
+    pub base_branch: Option<&'a str>,
+    pub repositories: &'a [String],
+    pub cancel: &'a tokio_util::sync::CancellationToken,
+}
+
 /// Whether the project's own commands may run for whoever asks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Commands {
@@ -95,16 +106,16 @@ impl Services {
 
     /// Runs the approved text in the project folder. One at a time per
     /// project: the commands share it.
-    pub(super) async fn run_layout(
-        &self,
-        operation: Operation,
-        command: &str,
-        folder: &Folder,
-        branch: &str,
-        base_branch: Option<&str>,
-        repositories: &[String],
-        cancel: &tokio_util::sync::CancellationToken,
-    ) -> Result<(), TaskError> {
+    pub(super) async fn run_layout(&self, run: LayoutRun<'_>) -> Result<(), TaskError> {
+        let LayoutRun {
+            operation,
+            command,
+            folder,
+            branch,
+            base_branch,
+            repositories,
+            cancel,
+        } = run;
         let failed = |detail: String| {
             TaskError::new(
                 operation,
@@ -160,7 +171,8 @@ impl Services {
             if let Some(group) = group.and_then(|id| i32::try_from(id).ok()) {
                 let group = rustix::process::Pid::from_raw(group);
                 if let Some(group) = group {
-                    let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
+                    let _ =
+                        rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
                 }
             }
             return Err(failed("it did not end in time".to_owned()));
@@ -170,7 +182,11 @@ impl Services {
             return Ok(());
         }
         let said = String::from_utf8_lossy(&tail).trim().to_owned();
-        let code = status.code().map_or("none".to_owned(), |code| code.to_string());
-        Err(failed(format!("exit code {code}. {said}").trim().to_owned()))
+        let code = status
+            .code()
+            .map_or("none".to_owned(), |code| code.to_string());
+        Err(failed(
+            format!("exit code {code}. {said}").trim().to_owned(),
+        ))
     }
 }

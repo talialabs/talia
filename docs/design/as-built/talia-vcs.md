@@ -8,9 +8,17 @@
 - `launches.rs`: the kernel's `WorktreeLaunches` for `talia-launch`: `checkWorktreeBase`, and one attempt per launch (fetch, fallback base, branch, checkout, submodules, taking it back).
 - `setup.rs`: upstream's `WorktreeSetupTracker` behind `subscribeWorktreeSetup`, `worktreeSetup.cancel` and the kernel's `WorkspaceHolds`. A finished setup is kept for 30 s.
 - `scripts/`: upstream's `ProjectSetupScriptRunner`. The project's script (with the project's settings on top) is typed into a terminal of the thread through T33's `ScriptTerminals`, wrapped for bash, zsh, fish, nushell or PowerShell, and its end is read from a marker line with the exit code. A script that is not `async` fails the launch when it fails; an `async` one runs beside the agent. A cancel closes the terminal.
-- `handoff.rs`, `tools.rs`: the kernel's `ThreadWorktrees` for the agents' `t3_worktree_handoff`, `_status` and `_list` (`WorktreeMcpService.ts`). The project's folder is only read, so uncommitted work stays in it; the worktree and branch are removed again if the thread cannot be moved. A handoff goes on when the call is dropped, since moving the thread ends the session that made it. Several repositories are refused. `tests/upstream/handoff.sh` records upstream's service over 23 scripted repositories (dirty tree, conflict, taken branch or folder, failing hook, refused move, missing remote); `tests/it/handoff.rs` compares answers, the command and what is left on disk. As upstream: when `git worktree add` itself fails half way (a failing `post-checkout` hook), the worktree and branch it made stay.
+- `handoff.rs`, `tools.rs`: the kernel's `ThreadWorktrees` for the agents' `t3_worktree_handoff`, `_status` and `_list` (`WorktreeMcpService.ts`). The project's folder is only read, so uncommitted work stays in it; the worktree and branch are removed again if the thread cannot be moved. A handoff goes on when the call is dropped, since moving the thread ends the session that made it. A handoff into several repositories is refused. `tests/upstream/handoff.sh` records upstream's service over 23 scripted repositories (dirty tree, conflict, taken branch or folder, failing hook, refused move, missing remote); `tests/it/handoff.rs` compares answers, the command and what is left on disk. As upstream: when `git worktree add` itself fails half way (a failing `post-checkout` hook), the worktree and branch it made stay.
 - `restore.rs`: the kernel's `WorktreeRestore` for `talia-turn-start` and `talia-terminal` (`restoreMissingWorktree.ts`). A worktree that is gone, or holds only `node_modules` and `.next`, is made again at its path: from the local branch, else the pushed one, else a new branch from what the project has checked out. Only below the folders for worktrees, and below those of the server the data was imported from. The need for a setup is a file in `userdata/pending-worktree-setup` until a setup worked.
 - Who may run it (`TaskFolders.ts`): nothing runs for a linked thread below full access, nor for an agent that lacks full access itself. For the latter the caller sets `WantedWorktree::asked_by` (and `run_setup_script(.., asked_by)`).
+
+## Task folders
+
+`tasks/`: upstream's `TaskFolders.ts` for a project with several repositories, those found in its folder and those added. A worktree there is one folder with a checkout of each repository on the same branch, and links to what belongs to none. `workspace.taskFolder`, `addTaskFolderRepository`, `layoutCommands`, `approveLayoutCommands`, `vcs.createWorktree` and `removeWorktree` of the project's folder, a launch with several repositories (and of a plain folder that has some), the rename of a thread's branch in all of them, and the kernel's `ThreadFolders`: an agent is told about and granted the worktrees, never the checkouts they were made from. `talia-projects` lists the repositories it finds on the project (`syncFolders`), without which the web app offers no worktree.
+
+`tests/upstream/tasks.sh` records upstream's service over six scripted cases (a plain folder, a repository with others beside it, names that are taken, a failing hook, a layout command); `tests/it/tasks.rs` compares answers, what is on disk and the branches. The walk has a step in both looks.
+
+What deletes is in `tasks/remove.rs`. It never removes a folder recursively and never passes `force` to git for a removal a person asked for: a checkout with work in it stays (the reasons above), as does anything somebody put beside the checkouts, and the message names what stayed. Upstream passes the app's `force` on.
 
 ## Proof
 
@@ -43,10 +51,10 @@ These refusals go out as `EnvironmentAuthorizationError`, not as `GitCommandErro
 
 ## Missing
 
-- A message through `t3_thread_send` to a thread whose worktree cannot be made again is accepted and its run fails; upstream refuses the message. A missing task folder is not made again.
+- A message through `t3_thread_send` to a thread whose worktree cannot be made again is accepted and its run fails; upstream refuses the message.
 - Setup scripts are compared with upstream in bash only; the wrapping for the other shells is written from its code and untested. After a script upstream also looks for new provider commands and skills in the worktree (`rescanWorkspace`); talia does not.
-- `workspace.layoutCommands` and `workspace.approveLayoutCommands`: the commands run only while a task folder is laid out.
-- Task folders (projects of several repositories): a launch into one is refused. `threads.moveWorkspace`, `pr`, `branchChanges`. What they need (`TaskFolders.ts`, 2,200 lines): a plan of which repository goes where, one worktree per repository on the same branch with everything taken back when one fails, links for folders without a repository, the `task_folders` table (`TaskFolderStore.ts`), the layout commands with their approvals, restore, rename and removal of all worktrees together, and a run's folders, checkpoints and diffs over several repositories.
+- Task folders: a missing one is not made again, a thread is not handed off into one, the storage cleanup leaves them alone, checkpoints and diffs are of the thread's own folder only, repositories are checked out one after another (upstream does four at once), and repositories checked out later by hand are not added to what the agent is told (`checkedOutSince`).
+- `threads.moveWorkspace`, `pr`, `branchChanges`.
 
 ## Surprises
 

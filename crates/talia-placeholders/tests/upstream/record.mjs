@@ -68,22 +68,5 @@ await withUpstream(async ({ connect, scrub, sandbox }) => {
     }
     answers.agentStreams[tag].push(second[tag]);
   }
-  // Last, as the answers before are those without a project.
-  const projectId = "project:recorded";
-  await client.call("projects.mutate", {
-    type: "project.create",
-    commandId: "command:recorded",
-    projectId,
-    title: "project",
-    workspaceRoot: sandbox.dirs.project,
-    createWorkspaceRootIfMissing: true,
-    defaultModelSelection: null,
-  });
-  for (const [tag, payload] of [
-    ["workspace.taskFolder", { worktreePath: "/nowhere" }],
-    ["workspace.layoutCommands", { projectId }],
-  ]) {
-    answers.calls[tag] = { payload, exit: await client.call(tag, payload) };
-  }
   writeFileSync(join(expected, "answers.json"), `${JSON.stringify(scrub(answers), null, 1)}\n`);
 });

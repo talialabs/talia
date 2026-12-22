@@ -7,15 +7,15 @@ use std::sync::Arc;
 use sha2::{Digest as _, Sha256};
 use talia_contracts_rpc::WorktreeLayoutCommandKind as Kind;
 use talia_git::{
-    GitDriver, NewWorktree, RemoteBranch, WorktreeProgress,
-    flatten_temporary_worktree_branch_name, is_temporary_worktree_branch,
+    GitDriver, NewWorktree, RemoteBranch, WorktreeProgress, flatten_temporary_worktree_branch_name,
+    is_temporary_worktree_branch,
 };
 use tokio_util::sync::CancellationToken;
 
-use super::layout::{Cleared, Commands, refused_detail};
+use super::layout::{Cleared, Commands, LayoutRun, refused_detail};
 use super::names::{collides, free_branch_name, nests_under_any};
 use super::repositories::{is_repository, occupied};
-use super::{Folder, Operation, Plan, Repository, TaskError, joined, store, detail_of};
+use super::{Folder, Operation, Plan, Repository, TaskError, detail_of, joined, store};
 use crate::feature::Services;
 
 /// UTF-8 bytes of the branch in the folder's name.
@@ -108,7 +108,10 @@ impl Services {
     async fn branches(&self, folder: &str) -> Result<Vec<String>, TaskError> {
         let listed = self.workflow.git.list_local_branch_names(Path::new(folder));
         listed.await.map_err(|error| {
-            TaskError::new(Operation::Create, format!("Could not list branches: {error}"))
+            TaskError::new(
+                Operation::Create,
+                format!("Could not list branches: {error}"),
+            )
         })
     }
 
@@ -332,10 +335,12 @@ impl Services {
                 PathBuf::from(&folder.project_path),
             );
             let tracked: Vec<PathBuf> = plan.tracked.iter().map(PathBuf::from).collect();
-            let linked = tokio::task::spawn_blocking(move || {
-                link_folder(&source, &target, &tracked)
-            });
-            linked.await.map_err(create_failed)?.map_err(create_failed)?;
+            let linked =
+                tokio::task::spawn_blocking(move || link_folder(&source, &target, &tracked));
+            linked
+                .await
+                .map_err(create_failed)?
+                .map_err(create_failed)?;
         }
         go_on()?;
 
@@ -378,7 +383,8 @@ impl Services {
                     // git keeps a worktree whose post-checkout hook failed.
                     let ours = ours && missing_in.contains(&repository.path);
                     let branch = ours.then_some(branch);
-                    self.discard_checkout(&repository.path, &worktree, branch).await;
+                    self.discard_checkout(&repository.path, &worktree, branch)
+                        .await;
                     let detail = format!(
                         "Could not create the {} worktree: {}",
                         repository.name,
@@ -464,21 +470,26 @@ impl Services {
         // Listed now: a branch that is there already is not this call's.
         let mut new_in = Vec::new();
         for repository in &checked_out_from {
-            if !self.branches(repository).await?.iter().any(|it| it == branch) {
+            if !self
+                .branches(repository)
+                .await?
+                .iter()
+                .any(|it| it == branch)
+            {
                 new_in.push((*repository).clone());
             }
         }
         let chosen: Vec<String> = plan.repositories.iter().map(|it| it.path.clone()).collect();
         let ran = self
-            .run_layout(
-                Operation::Create,
+            .run_layout(LayoutRun {
+                operation: Operation::Create,
                 command,
                 folder,
                 branch,
-                creation.base_branch.as_deref(),
-                &chosen,
-                &creation.cancel,
-            )
+                base_branch: creation.base_branch.as_deref(),
+                repositories: &chosen,
+                cancel: &creation.cancel,
+            })
             .await;
         made_in.extend(new_in);
         let mut refused = Vec::new();

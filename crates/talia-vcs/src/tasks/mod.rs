@@ -6,6 +6,7 @@
 mod add;
 pub(crate) mod approvals;
 mod create;
+mod folders;
 mod layout;
 mod names;
 mod plan;
@@ -68,7 +69,10 @@ fn joined(folder: &str, relative: &Path) -> String {
     if relative.as_os_str().is_empty() {
         folder.to_owned()
     } else {
-        Path::new(folder).join(relative).to_string_lossy().into_owned()
+        Path::new(folder)
+            .join(relative)
+            .to_string_lossy()
+            .into_owned()
     }
 }
 

@@ -19,9 +19,9 @@ use crate::broadcaster::real_folder;
 use crate::error::VcsError;
 use crate::feature::Services;
 use crate::records;
-use crate::tasks::project_folders;
 use crate::rpc::encode;
 use crate::scan::scan;
+use crate::tasks::project_folders;
 
 /// Whether `folder` is one of `roots` or inside one.
 fn is_within(folder: &str, roots: &[String]) -> bool {
