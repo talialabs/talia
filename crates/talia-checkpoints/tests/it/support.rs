@@ -11,7 +11,9 @@ use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use talia_app::{Need, RpcError, RpcRequest, Want};
-use talia_checkpoints::{CaptureEffect, Checkpoints, Diffs, Services, SharedCheckpoints};
+use talia_checkpoints::{
+    CaptureEffect, Checkpoints, Diffs, Refreshes, Services, SharedCheckpoints,
+};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::testing::{CountingUuids, FakeReads, FakeSink, id};
 use talia_kernel::{
@@ -248,6 +250,7 @@ pub struct Server {
     pub stored: Stored,
     pub sink: FakeSink,
     pub delegation: Want<dyn DelegationHooks>,
+    pub refreshes: Refreshes,
     /// Committed by another command while git works.
     pub meanwhile: Option<Change>,
     pub cancel: CancellationToken,
@@ -261,6 +264,7 @@ impl Server {
             stored: Stored(Arc::new(Mutex::new(records))),
             sink: FakeSink::default(),
             delegation: Want::absent(),
+            refreshes: Refreshes::new(Want::absent()),
             meanwhile: None,
             cancel: CancellationToken::new(),
         }
@@ -290,6 +294,7 @@ impl Server {
                 before: Mutex::new(self.meanwhile.take()),
             }) as _),
             delegation: self.delegation.clone(),
+            refreshes: self.refreshes.clone(),
         };
         let shared = Arc::new(SharedCheckpoints::from(self.checkpoints.clone()));
         let thread_id = self.stored.0.lock().unwrap().thread.id.clone();

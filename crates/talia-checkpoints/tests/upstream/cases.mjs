@@ -7,6 +7,8 @@
 //   { sh: [...], in? }      what happens in the folder
 //   { end: n, status?, stop? }  how the run is stored when the capture starts
 //   { capture: n }          the effect `checkpoint.capture`
+//   { restore: n }          puts the folder back to the checkpoint of run n
+//   { deleteStale: [n] }    drops the refs of the checkpoints of these runs
 //   { remove: name }        deletes the file or folder $ROOT/name
 //   { diffs: [...] }        calls of getTurnDiff, or of getFullThreadDiff
 //                           when there is no `fromTurnCount`
@@ -406,6 +408,87 @@ export const cases = [
       ...turn(2, ["printf 'two\\n' > two.txt"]),
       { remove: "repo" },
       { diffs: [range(0, 1), range(1, 2)] },
+    ],
+  },
+  {
+    name: "restore_an_earlier_turn",
+    setup: BASE,
+    steps: [
+      ...turn(1, EDIT),
+      ...turn(2, [
+        "printf 'two\\n' > a.txt && rm -r dir && mkdir -p later/deep && printf 'x\\n' > later/deep/x.txt",
+        "printf 'noise\\n' > kept.log",
+      ]),
+      { sh: ["printf 'by hand\\n' > hand.txt && git add hand.txt && printf 'more\\n' >> a.txt"] },
+      { restore: 1 },
+      { deleteStale: [2] },
+    ],
+  },
+  {
+    name: "restore_the_start",
+    setup: [...BASE, "printf 'not committed\\n' >> a.txt && git add a.txt && printf 'new\\n' > new.txt"],
+    steps: [
+      ...turn(1, EDIT),
+      ...turn(2, ["git add -A && git commit -qm 'by the turn' && printf 'after\\n' > after.txt"]),
+      { restore: 0 },
+      { deleteStale: [1, 2] },
+    ],
+  },
+  {
+    name: "restore_after_a_switch",
+    setup: BASE,
+    steps: [
+      ...turn(1, ["printf 'one\\n' > first.txt"]),
+      ...turn(2, ["git switch -qc other && git rm -q old.txt && git commit -qam gone"]),
+      { restore: 1 },
+    ],
+  },
+  {
+    name: "restore_below_the_repository",
+    setup: BASE,
+    cwd: "repo/dir",
+    steps: [
+      ...turn(1, ["printf 'c\\n' > c.txt"]),
+      ...turn(2, ["rm b.txt c.txt && printf 'outside\\n' > ../a.txt"]),
+      { restore: 1 },
+    ],
+  },
+  {
+    name: "restore_a_worktree",
+    setup: [...BASE, "git worktree add -q -b topic ../tree"],
+    cwd: "tree",
+    steps: [
+      ...turn(1, ["printf 'first\\n' > a.txt"]),
+      ...turn(2, ["printf 'second\\n' > a.txt && printf 'in the main one\\n' > ../repo/a.txt"]),
+      { restore: 1 },
+    ],
+  },
+  {
+    name: "restore_what_is_not_there",
+    git: false,
+    setup: ["printf 'a\\n' > a.txt"],
+    steps: [
+      ...turn(1, []),
+      { restore: 1 },
+      ...turn(2, ["git init -q . && printf 'b\\n' > b.txt"]),
+      { sh: ["git for-each-ref --format='delete %(refname)' | git update-ref --stdin", "printf 'c\\n' > c.txt"] },
+      { restore: 2 },
+      { deleteStale: [2] },
+    ],
+  },
+  {
+    // The copy of the folder before the failed rewind stays, and is what the
+    // folder goes back to when a later one fails too.
+    name: "restore_with_a_locked_index",
+    waits: true,
+    setup: BASE,
+    steps: [
+      ...turn(1, ["printf 'first\\n' > a.txt"]),
+      ...turn(2, ["printf 'second\\n' > a.txt"]),
+      { sh: ["printf 'by hand\\n' > hand.txt && : > .git/index.lock"] },
+      { restore: 1 },
+      { sh: ["rm .git/index.lock && printf 'later\\n' > hand.txt"] },
+      { restore: 1 },
     ],
   },
 ];

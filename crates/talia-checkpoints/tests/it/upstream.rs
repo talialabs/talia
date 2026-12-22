@@ -9,7 +9,7 @@ use talia_app::RpcError;
 use talia_contracts::stored;
 use talia_kernel::testing::id;
 use talia_kernel::{BaselineInput, CheckpointScopes, CommandCommit, RootScopeInput};
-use talia_model::CheckpointScope;
+use talia_model::{Checkpoint, CheckpointScope};
 
 use crate::support::{Place, Server, env, records};
 
@@ -113,6 +113,25 @@ async fn replay(name: &str) {
             let commit = commits.first().map_or(Value::Null, committed);
             assert_eq!(commit, answer["committed"], "{what}");
             compare_files(&place, &cwd, answer, &what);
+        } else if step.get("restore").is_some() || step.get("deleteStale").is_some() {
+            let answer = answers.next().unwrap();
+            let scope: CheckpointScope = serde_json::from_value(answer["scope"].clone()).unwrap();
+            let chosen: Vec<Checkpoint> =
+                serde_json::from_value(answer["checkpoints"].clone()).unwrap();
+            let error = if step.get("restore").is_some() {
+                let done = checkpoints.restore(&scope, &chosen[0]).await;
+                done.err().map(|error| messages(&error))
+            } else {
+                let done = checkpoints.delete_stale_refs(&scope, &chosen).await;
+                // What upstream wraps it in names nothing more.
+                done.err().map(|error| {
+                    let wrap = "Failed to delete stale checkpoint refs for scope";
+                    let wrap = format!("{wrap} {}.", scope.id);
+                    [vec![wrap], messages(&error)].concat()
+                })
+            };
+            assert_eq!(json!(error), answer["error"], "{what}");
+            compare_files(&place, &cwd, answer, &what);
         } else if step.get("diffs").is_some() {
             let answer = answers.next().unwrap();
             let server = Server::new(
@@ -135,6 +154,17 @@ async fn replay(name: &str) {
         }
     }
     assert!(answers.next().is_none());
+}
+
+/// The messages from the error down to what is under it.
+fn messages(error: &dyn std::error::Error) -> Vec<String> {
+    let mut chain = vec![error.to_string()];
+    let mut at = error.source();
+    while let Some(error) = at {
+        chain.push(error.to_string());
+        at = error.source();
+    }
+    chain
 }
 
 /// A long patch is recorded by its hash (`short` in the recorder).
@@ -207,6 +237,13 @@ cases!(
     no_commits,
     no_such_run,
     repeated,
+    restore_a_worktree,
+    restore_after_a_switch,
+    restore_an_earlier_turn,
+    restore_below_the_repository,
+    restore_the_start,
+    restore_what_is_not_there,
+    restore_with_a_locked_index,
     rolled_back,
     run_started_again,
     side_chat,

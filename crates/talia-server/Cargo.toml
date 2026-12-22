@@ -77,6 +77,7 @@ tracing-subscriber = { workspace = true, features = ["env-filter"] }
 url.workspace = true
 
 [dev-dependencies]
+flate2.workspace = true
 futures-util.workspace = true
 rustix = { workspace = true, features = ["process"] }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }

@@ -22,7 +22,7 @@ talia-prims = { path = "../talia-prims" }
 talia-rules = { path = "../talia-rules" }
 thiserror.workspace = true
 tokio.workspace = true
-tokio-util.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 
 [dev-dependencies]
