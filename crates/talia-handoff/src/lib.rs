@@ -103,6 +103,14 @@ impl Feature for HandoffFeature {
         app.provides::<dyn ThreadMoves>(Arc::new(moves.clone()));
         app.reactor(Arc::new(follow::Follow(moves.clone())));
         methods(app, &moves);
+        let arriving = moves.clone();
+        app.on_stop(move || {
+            let moves = arriving.clone();
+            async move {
+                moves.stop_arriving().await;
+                Ok(())
+            }
+        });
         app.on_start(Phase::StartWorkers, move |stop| {
             tokio::spawn(moves.clone().follow(stop));
             async { Ok(()) }

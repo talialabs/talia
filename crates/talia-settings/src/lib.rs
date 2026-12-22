@@ -27,12 +27,13 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use futures_util::stream::BoxStream;
+use serde_json::{Value, json};
 use talia_app::{
     ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, RpcError, RpcRequest,
     ServerOptions,
 };
 use talia_contracts::{ProjectId, ServerSettings};
-use talia_kernel::{Cause, ProjectSettings, ProjectSettingsChange, SettingsReader};
+use talia_kernel::{Cause, ProjectSettings, ProjectSettingsChange, SettingsReader, SettingsWriter};
 use talia_store::Store;
 
 use config_part::SettingsPart;
@@ -45,13 +46,6 @@ pub use schema::MissingSchema;
 pub use secret_store::{SecretError, SecretFiles};
 pub use service::{SettingsError, SettingsService};
 pub use slots::SECRET_REDACTED;
-
-/// Changes the settings from within the server, checked and stored as a
-/// client's `server.updateSettings` is.
-#[async_trait]
-pub trait SettingsWriter: Send + Sync {
-    async fn patch(&self, patch: serde_json::Value) -> Result<(), talia_app::RpcError>;
-}
 
 /// Registers [`SettingsReader`] and [`ProjectSettings`] over
 /// `<state>/settings.json`, `server.getSettings` and `server.updateSettings`;
@@ -192,10 +186,16 @@ impl SettingsReader for Lazy {
 
 #[async_trait]
 impl SettingsWriter for Lazy {
-    async fn patch(&self, patch: serde_json::Value) -> Result<(), talia_app::RpcError> {
-        let payload = serde_json::json!({ "patch": patch });
-        let change = self.get().update(&payload, SettingsClient::default());
-        change.await.map(drop)
+    async fn update(&self, patch: Value) -> Result<Arc<ServerSettings>, Cause> {
+        // The answer is read below; which form the call gives does not matter.
+        let client = SettingsClient {
+            secret_references: true,
+            http_usage_limit_sources: true,
+        };
+        let payload = json!({ "patch": patch });
+        let updated = self.get().update(&payload, client).await;
+        updated.map_err(talia_kernel::cause)?;
+        Ok(self.get().settings())
     }
 }
 

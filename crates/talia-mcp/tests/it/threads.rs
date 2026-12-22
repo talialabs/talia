@@ -112,6 +112,9 @@ impl ServerLaunches for Launches {
         input["createdBy"] = json!("agent");
         if !input["initialMessage"].is_null() {
             input["initialMessage"]["senderThreadId"] = json!(launch.sender_thread_id);
+            if let Some(schema) = &launch.output_schema {
+                input["initialMessage"]["outputSchema"] = schema.clone();
+            }
         }
         let message = &input["initialMessage"]["messageId"];
         let runs = match message.is_null() {
@@ -316,7 +319,8 @@ async fn replay(name: &str, settings: Value) -> Replay {
         sink,
         directory,
     } = stage(name, settings).await;
-    let (session, _lease) = world.sign_in("t-running").await;
+    let caller = recorded["caller"].as_str().unwrap_or("t-running");
+    let (session, _lease) = world.sign_in(caller).await;
     let namespace = session.credential_id.clone();
 
     let mut wrong = Vec::new();
@@ -395,6 +399,13 @@ async fn a_wait_on_the_callers_own_task_says_what_upstream_says() {
 #[tokio::test]
 async fn the_queue_tool_answers_as_upstreams_does() {
     replay("wire/thread-queue.json", json!({})).await;
+}
+
+#[tokio::test]
+async fn results_under_a_schema_are_upstreams() {
+    for name in ["tools", "owed", "forgotten", "not-asked"] {
+        replay(&format!("wire/output-{name}.json"), json!({})).await;
+    }
 }
 
 #[tokio::test]

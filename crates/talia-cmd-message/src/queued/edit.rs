@@ -54,12 +54,12 @@ pub(super) async fn run(
     let content = (edit.text.as_str(), files.as_slice());
     goals::ensure_supported(services, cx, command, content, &selection.instance_id).await?;
     let is_command = rules::is_slash_command(&edit.text, files);
-    let takes_the_turn = rules::is_native_maintenance_command(&edit.text, files)
-        || rules::parse_goal_command(&edit.text, files).is_some();
-    // Its schema was checked when it was sent.
-    if takes_the_turn && value(&run.output_schema).is_some() {
-        let why = "A command cannot be asked for a result. Ask for it in a message.";
-        return Err(failed(cx, command, why));
+    if let Some(schema) = value(&run.output_schema) {
+        let schema = serde_json::Value::Object(schema.clone().into_iter().collect());
+        let problem = talia_run_output::request_problem(&schema, &edit.text, !files.is_empty());
+        if let Some(why) = problem {
+            return Err(failed(cx, command, why));
+        }
     }
 
     let now = cx.now();
