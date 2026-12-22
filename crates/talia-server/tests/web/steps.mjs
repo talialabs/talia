@@ -779,7 +779,8 @@ async function storageCleanup(walk) {
   await deleteNow.click();
   await settle(800);
   await page.getByRole("button", { name: /^Last run/ }).click();
-  await page.getByText(/^Has uncommitted changes/).waitFor();
+  // The step before may have left one too: in a walk of all steps, unlike in a part of it.
+  await page.getByText(/^Has uncommitted changes/).first().waitFor();
   await page.getByText(changed, { exact: true }).scrollIntoViewIfNeeded();
   await settle();
   await shoot("cleanup-kept");
@@ -791,7 +792,7 @@ async function storageCleanup(walk) {
   await settle();
   assert.ok(existsSync(join(inUse, "README.md")), "the one in use stays");
   // The rule also runs by itself. If it did just before or after the click, the last run removed nothing.
-  const why = page.getByText("Thread was deleted", { exact: true });
+  const why = page.getByText("Thread was deleted", { exact: true }).first();
   if (await why.count()) await why.scrollIntoViewIfNeeded();
   await shoot("cleanup-removed");
   await page.getByRole("button", { name: "Close", exact: true }).click();
