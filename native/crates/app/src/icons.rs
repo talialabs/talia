@@ -17,6 +17,7 @@ macro_rules! icons {
 }
 
 icons! {
+    PIN r#"<path d="M6 2.5h4l-.5 4 2 2.25v1.25h-7V8.75L6.5 6.5zM8 10v3.5"/>"#
     FILE_ADDED r#"<path d="M9.5 2H4.75A1.25 1.25 0 0 0 3.5 3.25v9.5A1.25 1.25 0 0 0 4.75 14h6.5a1.25 1.25 0 0 0 1.25-1.25V5zM8 6.5v4M6 8.5h4"/>"#
     FILE_CHANGED r#"<path d="M9.5 2H4.75A1.25 1.25 0 0 0 3.5 3.25v9.5A1.25 1.25 0 0 0 4.75 14h6.5a1.25 1.25 0 0 0 1.25-1.25V5zM8 5.75v3.5M6.25 7.5h3.5M6.25 11.25h3.5"/>"#
     FILE_REMOVED r#"<path d="M9.5 2H4.75A1.25 1.25 0 0 0 3.5 3.25v9.5A1.25 1.25 0 0 0 4.75 14h6.5a1.25 1.25 0 0 0 1.25-1.25V5zM6 8.5h4"/>"#
@@ -33,6 +34,7 @@ icons! {
     PICTURE r#"<rect x="2.25" y="3" width="11.5" height="10" rx="1.75"/><circle cx="6" cy="6.5" r="1"/><path d="M3 12l3.5-3.25L9 11l2-1.75 2.5 2.25"/>"#
     STOP r#"<rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/>"#
     CHEVRON r#"<path d="M6.25 4.25L10 8l-3.75 3.75"/>"#
+    CHEVRON_LEFT r#"<path d="M9.75 4.25L6 8l3.75 3.75"/>"#
     CHEVRON_DOWN r#"<path d="M4.25 6.25L8 10l3.75-3.75"/>"#
     TERMINAL r#"<rect x="2" y="3" width="12" height="10" rx="1.75"/><path d="M4.75 6.25L6.75 8l-2 1.75M8.5 10h2.5"/>"#
     PENCIL r#"<path d="M10.75 2.75l2.5 2.5-7.5 7.5-3.25.75.75-3.25zM9.25 4.25l2.5 2.5"/>"#
@@ -54,6 +56,9 @@ icons! {
     DONE r#"<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M8 1a7 7 0 1 1 0 14A7 7 0 1 1 8 1zM11.2 5.3L7.1 9.6 4.8 7.4 3.65 8.6l3.5 3.35 5.25-5.5z"/>"#
     FAILED r#"<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M8 1a7 7 0 1 1 0 14A7 7 0 1 1 8 1zM7.1 4h1.8v5H7.1zM7.1 10.2h1.8V12H7.1z"/>"#
     CLAUDE r#"<path d="M8 1.75v12.5M1.75 8h12.5M3.6 3.6l8.8 8.8M12.4 3.6l-8.8 8.8" stroke-width="1.5"/>"#
+    FOLDER_TREE r#"<path d="M3 2.5v8.75a1 1 0 0 0 1 1h3M3 6h4M9.5 4h3.5v4H9.5zM9.5 10.25h3.5v3.5H9.5z"/>"#
+    CHEVRONS_OUT r#"<path d="M5 6l3-3 3 3M5 10l3 3 3-3"/>"#
+    CHEVRONS_IN r#"<path d="M5 3l3 3 3-3M5 13l3-3 3 3"/>"#
     FOLDER r#"<path d="M2.25 4.5a1.25 1.25 0 0 1 1.25-1.25h3l1.5 1.75h4.5a1.25 1.25 0 0 1 1.25 1.25v5.25a1.25 1.25 0 0 1-1.25 1.25h-9a1.25 1.25 0 0 1-1.25-1.25z"/>"#
     GAUGE r#"<path d="M3 11.75a5.75 5.75 0 1 1 10 0M8 8.75l2.5-2.5"/>"#
     INFO r#"<circle cx="8" cy="8" r="6"/><path d="M8 7.25v3.5M8 5.25v.01"/>"#
@@ -74,6 +79,7 @@ icons! {
     CLOSE r#"<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>"#
     WARNING r#"<path d="M8 3l5.75 10H2.25zM8 7v2.5M8 11.4v.1"/>"#
     QUESTION r#"<path d="M13.75 7.75a5.5 5.5 0 0 1-8 4.9L2.5 13.5l.85-3.1a5.5 5.5 0 1 1 10.4-2.65zM6.6 6.2a1.55 1.55 0 1 1 2.2 1.75c-.55.25-.8.6-.8 1.15M8 10.8v.1"/>"#
+    FOLDER_PLUS r#"<path d="M2.25 4.5a1.25 1.25 0 0 1 1.25-1.25h3l1.5 1.75h4.5a1.25 1.25 0 0 1 1.25 1.25v5.25a1.25 1.25 0 0 1-1.25 1.25h-9a1.25 1.25 0 0 1-1.25-1.25zM8 7.25v3.5M6.25 9h3.5"/>"#
     FILE r#"<path d="M9.25 2.25H4.5a1 1 0 0 0-1 1v9.5a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V5.5zM9 2.5V6h3.25"/>"#
     TIMER r#"<circle cx="8" cy="9" r="4.75"/><path d="M8 9V6.5M6.25 2h3.5M8 2v2.25"/>"#
     TRENDING r#"<path d="M2 11.5l4.25-4.25 2.5 2.5L14 4.5M10 4.5h4v4"/>"#

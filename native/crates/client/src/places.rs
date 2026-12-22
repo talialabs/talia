@@ -3,6 +3,7 @@
 
 pub mod files;
 pub mod link;
+pub mod projects;
 mod search;
 pub mod trigger;
 
