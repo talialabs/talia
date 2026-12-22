@@ -357,6 +357,12 @@ impl World {
         )
     }
 
+    /// [`Self::with_tools`] with `more` beside the services.
+    pub fn with_more(state_dir: &Path, services: &dyn Feature, more: &dyn Feature) -> Self {
+        let tools = &[services, more, &AgentToolsFeature];
+        Self::of(true, false, state_dir, false, tools)
+    }
+
     /// [`Self::with_tools`] with `services` bringing the settings too.
     pub fn with_settings(state_dir: &Path, services: &[&dyn Feature]) -> Self {
         let tools = &[services, &[&AgentToolsFeature as &dyn Feature]].concat();

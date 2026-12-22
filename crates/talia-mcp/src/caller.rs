@@ -1,6 +1,6 @@
 //! Who calls a tool (`McpInvocationContext.ts`): the agent of a thread here,
 //! or a client signed in from outside: another environment through its link,
-//! or e.g. `t3 thread`. Nothing here signs the latter in (no OAuth approval).
+//! an agent a person approved (`talia-peers` holds that sign-in), or `t3 thread`.
 
 use std::sync::Arc;
 

@@ -38,6 +38,7 @@ pub(crate) struct Flag {
 pub(crate) struct Positional {
     pub name: &'static str,
     pub description: &'static str,
+    pub optional: bool,
 }
 
 /// A command: a group of commands, or one that runs.
@@ -112,7 +113,7 @@ const LEVELS: &[&str] = &[
 ];
 
 /// Rows of two columns, the second four after the longest of the first.
-fn columns(out: &mut String, title: &str, rows: &[(String, &str)]) {
+fn columns<T: std::fmt::Display>(out: &mut String, title: &str, rows: &[(String, T)]) {
     let width = rows.iter().map(|(left, _)| left.len()).max().unwrap_or(0) + 4;
     let _ = writeln!(out, "\n{title}");
     for (left, right) in rows {
@@ -133,7 +134,11 @@ fn help(program: &str, path: &[&Spec]) -> String {
     if spec.commands.is_empty() {
         usage.push_str(" [flags]");
         for argument in spec.arguments {
-            let _ = write!(usage, " <{}>", argument.name);
+            let _ = if argument.optional {
+                write!(usage, " [<{}>]", argument.name)
+            } else {
+                write!(usage, " <{}>", argument.name)
+            };
         }
     } else {
         usage.push_str(" <subcommand> [flags]");
@@ -143,7 +148,13 @@ fn help(program: &str, path: &[&Spec]) -> String {
         let rows: Vec<_> = spec
             .arguments
             .iter()
-            .map(|argument| (format!("{} string", argument.name), argument.description))
+            .map(|argument| {
+                let optional = if argument.optional { " (optional)" } else { "" };
+                (
+                    format!("{} string", argument.name),
+                    format!("{}{optional}", argument.description),
+                )
+            })
             .collect();
         columns(&mut out, "ARGUMENTS", &rows);
     }
@@ -384,6 +395,7 @@ pub(crate) fn read(program: &str, root: &'static Spec, arguments: &[String]) -> 
     }
     if errors.is_empty()
         && let Some(missing) = spec.arguments.get(line.arguments.len())
+        && !missing.optional
     {
         errors.push(format!("Missing required argument: {}", missing.name));
     }
@@ -407,6 +419,7 @@ mod tests {
         arguments: &[Positional {
             name: "thread",
             description: "Thread id.",
+            optional: false,
         }],
         flags: &[
             Flag {
