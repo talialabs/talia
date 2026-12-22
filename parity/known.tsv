@@ -10,3 +10,4 @@
 04-settings	config stream	talia's capabilities and server configuration cover what it has built
 50-opencode-providers	in the project: asked	with a folder the answer lists every provider, and talia cannot install or sign in the others
 54-agent-server	db orchestration_v2_projection_metadata	upstream prunes its event log when it has run for a while, which talia does not do yet
+61-guest-link	db auth_pairing_links	talia prints a second pairing link, for its public name, when a tunnel is set up

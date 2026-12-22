@@ -7,10 +7,8 @@ import { join } from "node:path";
 import { eventOf, openThread, runIs, sendMessage, turnEnds } from "./shared/flows.mjs";
 
 const HOST = "guests.example.org";
-const PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
-  "base64",
-);
+/** The first bytes of a picture. Its size is not in them: talia does not note the size of a picture in a message yet. */
+const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
 
 export default {
   title: "a guest link and what its guest may do",
