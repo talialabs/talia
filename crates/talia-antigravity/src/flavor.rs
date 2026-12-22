@@ -133,9 +133,10 @@ pub fn sign_in_method(configured: &str, initialized: &Value) -> String {
 }
 
 /// What every session of the adapter says it can do for `agy`.
-pub(crate) fn client_capabilities() -> Value {
+/// `reads` for a thread's session: only there does `agy` ask for files.
+pub(crate) fn client_capabilities(reads: bool) -> Value {
     json!({
-        "fs": {"readTextFile": true, "writeTextFile": false},
+        "fs": {"readTextFile": reads, "writeTextFile": false},
         "terminal": false,
         "session": {"notices": {}, "compaction": {}},
         "elicitation": {"form": {}},
@@ -245,7 +246,7 @@ impl Flavor for Antigravity {
             auth_method: Some(self.instance.auth_method.clone()),
             authenticate_eagerly: true,
             client_info: client_info(),
-            client_capabilities: client_capabilities(),
+            client_capabilities: client_capabilities(true),
         })
     }
 

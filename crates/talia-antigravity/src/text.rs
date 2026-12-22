@@ -241,7 +241,7 @@ impl Writing {
         let launch = Launch {
             command,
             client_info: client_info(),
-            client_capabilities: client_capabilities(),
+            client_capabilities: client_capabilities(false),
             auth_method: Some(instance.auth_method.clone()),
             authenticate_eagerly: true,
             prefer_resume: true,
