@@ -107,6 +107,11 @@ fn may_hide_in(proc: &Path, process: &Path, folder: &Path) -> bool {
             Some(parent) if parent > 1 => at = proc.join(parent.to_string()),
             _ => break,
         }
+        // The files of a session (`sshfs`, editors): it starts in the user's
+        // home, or where its command says.
+        if name_of(process) == "sftp-server" && is_ssh_session(proc, &at) {
+            return false;
+        }
         if std::fs::read_link(at.join("cwd")).is_ok() {
             // Were it in the folder, it would have been found itself.
             return false;
@@ -407,24 +412,32 @@ mod tests {
     #[test]
     fn an_ssh_session_keeps_no_worktree() {
         // The part of `user` with this name, and the hidden one that it started.
-        let found = |user: u32, parent: &str, name: &str| {
+        let session = |user: u32, parent: &str, name: &str| {
             let machine = machine();
             machine.run((7, 1), parent, 5, None);
             machine.run((8, 7), name, 5, None);
-            let parent = machine.root.path().join("proc/7");
-            let status = format!("Name:\t{parent:?}\nUid:\t{user}\t{user}\t{user}\t{user}\n");
-            std::fs::write(parent.join("status"), status).expect("written");
+            let root = machine.root.path().join("proc/7");
+            let status = format!("Name:\t{parent}\nUid:\t{user}\t{user}\t{user}\t{user}\n");
+            std::fs::write(root.join("status"), status).expect("written");
             // Others' programs are skipped, which here only a missing folder is.
-            std::fs::remove_file(parent.join("cwd")).expect("removed");
-            machine.found()
+            std::fs::remove_file(root.join("cwd")).expect("removed");
+            machine
         };
+        let found = |user, parent, name| session(user, parent, name).found();
         for name in SSH_SERVERS {
             assert_eq!(found(0, name, name), None);
             // A name alone proves nothing.
             assert_eq!(found(1000, name, name), Some((8, true)));
             assert_eq!(found(0, "cron", name), Some((8, true)));
             assert_eq!(found(0, name, "node"), Some((8, true)));
+
+            let machine = session(0, name, name);
+            machine.run((9, 8), "sftp-server", 5, None);
+            assert_eq!(machine.found(), None);
+            machine.run((10, 8), "node", 5, None);
+            assert_eq!(machine.found(), Some((10, true)));
         }
+        assert_eq!(found(0, "sshd", "sftp-server"), Some((8, true)));
     }
 
     #[test]
