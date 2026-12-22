@@ -25,6 +25,7 @@ use talia_kernel::{
     CheckpointScopes, Dispatcher, Env, EventSink, Reads, RunExecutor, SessionEventStore, Sessions,
     SettingsReader,
 };
+use talia_provider::AppContextNotes;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
@@ -55,6 +56,7 @@ impl Feature for RunFeature {
             sessions: app.needs::<dyn Sessions>(),
             settings: app.needs::<dyn SettingsReader>(),
             checkpoints: app.wants::<dyn CheckpointScopes>(),
+            app_notes: app.wants::<dyn AppContextNotes>(),
             tasks: TaskTracker::new(),
             stopping: CancellationToken::new(),
         });
