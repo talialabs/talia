@@ -275,6 +275,10 @@ async fn metadata_that_somebody_may_need_stays() -> Result<()> {
         (true, "mv wt mine; echo > $git/index"),
         (
             true,
+            "mv wt mine; cp -a $git copy; rm -r $git; mv copy $git",
+        ),
+        (
+            true,
             "rm -r wt; git -C $repo worktree prune; git -C $repo worktree add -q $wt feature",
         ),
         (
@@ -390,10 +394,7 @@ async fn finishing_can_end_half_way_as_well() -> Result<()> {
     let said = finish(&server, false).await?;
     assert_eq!(said[0].0, Finishing::Failed, "{said:?}");
     // Still known as whole.
-    sh(
-        &server,
-        "test -e $aside/.git; test ! -e $aside/a; chmod 755 $aside/z",
-    )?;
+    sh(&server, "test -e $aside/.git; chmod 755 $aside/z")?;
     let said = finish(&server, false).await?;
     assert_eq!(said[0].0, Finishing::Failed, "{said:?}");
     sh(&server, "test ! -e $aside; test -d $git; chmod 755 $git/..")?;

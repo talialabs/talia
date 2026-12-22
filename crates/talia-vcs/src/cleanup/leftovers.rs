@@ -81,10 +81,13 @@ impl Leftovers {
 
     /// Only a missing file is empty: one that cannot be read may hold notes.
     async fn read(&self) -> io::Result<Vec<Note>> {
+        let failed = |error: io::Error| {
+            io::Error::new(error.kind(), format!("{}: {error}", self.file.display()))
+        };
         match tokio::fs::read(&self.file).await {
-            Ok(text) => Ok(serde_json::from_slice(&text)?),
+            Ok(text) => serde_json::from_slice(&text).map_err(|error| failed(error.into())),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(Vec::new()),
-            Err(error) => Err(error),
+            Err(error) => Err(failed(error)),
         }
     }
 

@@ -21,7 +21,6 @@ user's rules. It deletes only this server's own things, and all rules are off un
 - `TALIA_CLEANUP_DRY_RUN=1`: nothing of all this is deleted; the log and the report ("Would be removed: ...")
   say what would be, and why. The log names the repository and each ref (`undo snapshots go`), and the folder
   (`would remove a folder nobody needs`); a real run logs the same.
-- Folders below `worktrees/` that no thread ever had are reported and never removed, as upstream.
 
 ## What guards a deletion
 
@@ -105,11 +104,12 @@ enough, in a folder that is no link and really inside the home, and the setting 
   deleted that branch since; nothing is fetched there.
 - As upstream, a tag in a submodule that names no commit (a file, a folder) is not looked at and goes with it.
 - As upstream, nobody looks whether another clone borrows a submodule's objects (`git clone --shared`); it breaks.
-- Upstream reports unused folders also in the folders that the settings name and in `scratch`; talia only those in
-  `<home>/worktrees`.
-- Not built: git metadata left over by a failed removal, correcting a thread's stored branch, provider logs
-  of deleted threads (talia writes none), and registered worktrees deeper inside a plain folder in the report of unused
-  folders.
+- Every sweep first finishes removals of earlier ones that ended half-way (`cleanup/leftovers.rs` of `talia-vcs`), also
+  when all rules are off by now, as upstream does for git's metadata (`retryLeftovers`). Upstream does nothing about files
+  that a killed removal had moved.
+- Folders that no thread uses are reported as upstream does, in `<home>/worktrees`, in the folders that the settings name
+  or named, and in `scratch`. Nothing removes them.
+- Not built: correcting a thread's stored branch, and provider logs of deleted threads (talia writes none).
 
 ## Proof
 
