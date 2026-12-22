@@ -6,8 +6,8 @@ use std::sync::{Arc, LazyLock};
 
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_kernel::{
-    Env, OrchestrationRegistry, Reads, ScriptTerminals, SettingsReader, TerminalActivity,
-    WorktreeRestore,
+    Env, FolderLeases, OrchestrationRegistry, Reads, ScriptTerminals, SettingsReader,
+    TerminalActivity, WorktreeRestore,
 };
 
 use crate::browser;
@@ -49,6 +49,7 @@ struct Needs {
     settings: Need<dyn SettingsReader>,
     reads: Want<dyn Reads>,
     worktrees: Want<dyn WorktreeRestore>,
+    leases: Want<dyn FolderLeases>,
 }
 
 impl Needs {
@@ -66,8 +67,9 @@ impl Needs {
         let home = config.home.clone();
         let path = config.base_env.get(std::ffi::OsStr::new("PATH"));
         let path = path.and_then(|path| path.to_str()).map(str::to_owned);
+        let env = self.env.get().as_ref().clone();
         Services {
-            terminals: Terminals::new(self.env.get().as_ref().clone(), config),
+            terminals: Terminals::new(env, config, self.leases.get().cloned()),
             settings: Arc::clone(self.settings.get()),
             home,
             path,
@@ -105,6 +107,7 @@ impl Feature for TerminalFeature {
             settings: app.needs(),
             reads: app.wants(),
             worktrees: app.wants(),
+            leases: app.wants(),
         };
         let build: Box<dyn FnOnce() -> Services + Send> = Box::new(move || needs.build());
         let services = Shared(Arc::new(LazyLock::new(build)));
