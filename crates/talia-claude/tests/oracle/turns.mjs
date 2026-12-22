@@ -68,6 +68,15 @@ const summary = (event) => {
 const settled = (events) =>
   events.filter((event, at) => !(event.endsWith(" launch") && events[at + 1]?.endsWith(" resume")));
 
+/** What a person is asked, and what became of it. */
+const isCard = (event) =>
+  event.type === "runtime_request.updated" ||
+  /^(approval|user_input)_request$/.test(event.turnItem?.type ?? event.node?.kind);
+const timeless = (value) =>
+  JSON.parse(JSON.stringify(value), (_, item) =>
+    typeof item === "string" && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(item) ? "<time>" : item,
+  );
+
 /** The innermost reason: what upstream wraps differs from case to case. */
 const reason = (error) => {
   let at = error;
@@ -107,8 +116,10 @@ const play = (scenario, dir, steps, outcome, state) =>
       idAllocator: yield* IdAllocator.IdAllocatorV2,
       queryRunner: yield* Adapter.ClaudeAgentSdkQueryRunner,
     });
-    // The harness cannot start a resume turn, nor open a thread by resuming it.
+    // The harness cannot start a resume turn, steer with attachments, nor open a
+    // thread by resuming it.
     let resumesTurn = false;
+    let steered;
     const patched = {
       ...adapter,
       openSession: (input) =>
@@ -116,6 +127,12 @@ const play = (scenario, dir, steps, outcome, state) =>
           Effect.map((session) => ({
             ...session,
             startTurn: (turn) => session.startTurn(resumesTurn ? { ...turn, resume: true } : turn),
+            steerTurn: (steer) =>
+              session.steerTurn(
+                steered === undefined
+                  ? steer
+                  : { ...steer, message: { ...steer.message, attachments: steered } },
+              ),
             ensureThread: (thread) =>
               state.thread === undefined
                 ? session.ensureThread(thread)
@@ -148,12 +165,34 @@ const play = (scenario, dir, steps, outcome, state) =>
         const events = harness.events().slice(seen);
         seen += events.length;
         const error = result && Result.isFailure(result) ? { error: reason(result.failure) } : {};
-        outcome.push({ events: settled(events.map(summary)), ...error });
+        const cards = timeless(events.filter(isCard));
+        const usage = events.flatMap((event) => event.providerTurn?.turnTokenUsage ?? []);
+        outcome.push({
+          events: settled(events.map(summary)),
+          ...error,
+          ...(cards.length > 0 && { cards }),
+          ...(usage.length > 0 && { usage }),
+        });
         state.thread = thread.currentProviderThread();
       });
     const act = (step) => {
       if (step.interrupt) {
         return turn.interrupt(step.interrupt.restart ? { requestRuntimeRestart: true } : {});
+      }
+      if (step.respond) {
+        return turn.respond({
+          requestId: harness.eventsOf("runtime_request.updated").at(-1).runtimeRequest.id,
+          ...step.respond,
+        });
+      }
+      if (step.steer) {
+        const { text, ...options } = step.steer;
+        steered = options.attachments;
+        return turn.steer(text, {
+          ...options,
+          messageId: `steer-${(state.steers += 1)}`,
+          ...(options.selection && { modelSelection: selection(options.selection) }),
+        });
       }
       throw new Error(`unknown step ${JSON.stringify(step)}`);
     };
@@ -163,13 +202,16 @@ const play = (scenario, dir, steps, outcome, state) =>
         continue;
       }
       const { text, during, ...options } = step.turn;
-      const from = harness.events().length;
+      let from = harness.events().length;
       resumesTurn = options.resume === true;
       const started = yield* Effect.result(
         thread.startTurn(text, {
           ...options,
           runOrdinal: (state.turns += 1),
           attemptId: `attempt-${state.turns}`,
+          runId: `run-${state.turns}`,
+          rootNodeId: `node-${state.turns}`,
+          messageId: `message-${state.turns}`,
           ...(options.selection && { modelSelection: selection(options.selection) }),
           ...(options.policy && { runtimePolicy: options.policy }),
         }),
@@ -181,12 +223,13 @@ const play = (scenario, dir, steps, outcome, state) =>
       turn = started.success;
       let failed;
       for (const { after, ...action } of during ?? []) {
-        yield* harness
+        if (after !== undefined) yield* harness
           .awaitMatchingEvent(
             (event) => summary(event) === after && harness.events().indexOf(event) >= from,
             after,
           )
           .pipe(Effect.timeout("20 seconds"));
+        from = harness.events().length;
         const done = yield* Effect.result(act(action));
         if (Result.isFailure(done)) failed = done;
       }
@@ -204,7 +247,7 @@ const play = (scenario, dir, steps, outcome, state) =>
 
 const run = async (scenario, dir) => {
   const outcome = [];
-  const state = { turns: 0, thread: undefined };
+  const state = { turns: 0, steers: 0, thread: undefined };
   let steps = [];
   for (const step of [...scenario.steps, undefined]) {
     if (step !== undefined && !step.restart) {
