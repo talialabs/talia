@@ -1547,7 +1547,8 @@ async function muse(walk) {
   await send(page, "PARITY good morning");
   await said(page, "Reply to: PARITY good morning").waitFor({ timeout: 30_000 });
   await send(page, "PARITY ASK first");
-  const approve = page.getByRole("button", { name: /^(Approve|Allow)/ }).first();
+  // Once: the redesigned page lists the answer for the session first, and asks again about it.
+  const approve = page.getByRole("button", { name: /^(Allow once|Approve once|Approve)$/ }).first();
   await approve.waitFor({ timeout: 30_000 });
   await settle(800);
   await shoot("muse-permission");

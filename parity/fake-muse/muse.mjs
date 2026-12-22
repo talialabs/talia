@@ -235,6 +235,8 @@ async function run(prompt) {
       retryDelayMs: 10,
       sourceRange: { first: { id: `retry-${session.turns}` } },
     });
+    // A server may join what it gets at once: the row is seen before the end.
+    await delay(200);
     end("failed", { error: { message: "The model is overloaded." } });
     return;
   } else if (prompt.includes("PARITY LIMIT")) {

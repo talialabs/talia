@@ -1,11 +1,9 @@
 // A thread of Muse Code: a streamed answer, a command with its output, the other
 // kinds of items, an approval, a question, a message taken into a running turn, a
-// Stop, a failed turn, a used-up quota, a compaction, a Muse that dies, and the
-// thread going on after the server was restarted. Also what Muse was asked to do
-// all along.
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+// Stop, and the thread going on after the server was restarted. Also what Muse
+// was asked to do all along. What goes wrong is in 67.
 import { eventOf, openThread, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";
+import { asked, MUSE } from "./shared/muse.mjs";
 
 const card = (type, seen) => (item) =>
   item.kind === "event" &&
@@ -14,25 +12,10 @@ const card = (type, seen) => (item) =>
   item.event.payload.status === "waiting" &&
   !seen.has(item.event.payload.requestId);
 
-/** What the Muses that hold a session were asked: the status checks run beside them. */
-function asked(t) {
-  const path = join(dirname(t.project), "muse.log");
-  if (!existsSync(path)) return [];
-  const entries = readFileSync(path, "utf8")
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-  const held = new Set(entries.filter((entry) => entry.start && !entry.readOnly).map((entry) => entry.pid));
-  return entries.filter((entry) => held.has(entry.pid)).map(({ pid: _pid, ...entry }) => entry);
-}
-
 export default {
   title: "turns against muse",
   priority: 2,
-  agent: "muse",
-  model: { instanceId: "muse", model: "muse-parity-1" },
-  settings: { providerInstances: { muse: { driver: "muse", enabled: true, config: {} } } },
-  racing: { "provider-session.updated": "written by the session as it opens while the run's start stores its own events" },
+  ...MUSE,
   async run(t) {
     await t.connect();
     const { threadId, thread } = await openThread(t, { runtimeMode: "approval-required" });
@@ -94,17 +77,13 @@ export default {
     await turnEnds(thread, "interrupted", 8);
     await t.settle();
 
-    await turn("fail", "PARITY FAIL now", 9, "failed");
-    await turn("limit", "PARITY LIMIT now", 10, "failed");
-    await turn("crash", "PARITY CRASH now", 11, "failed");
-    await turn("again", "PARITY hello again", 12);
     await thread.close();
 
     await t.restart();
     await t.connect("reconnect");
     const after = await watchThread(t, threadId, "thread after restart");
     await sendMessage(t, threadId, "after", "PARITY RECALL");
-    await turnEnds(after, "completed", 13);
+    await turnEnds(after, "completed", 9);
     await t.settle();
     await after.close();
     t.record("what muse was asked", asked(t));

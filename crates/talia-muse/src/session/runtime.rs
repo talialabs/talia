@@ -653,12 +653,18 @@ impl SessionRuntime for Session {
         &self.opened
     }
 
+    /// Upstream's `providerSession` stays as it was opened; only what its
+    /// start is doing is added.
     fn shown_session(&self) -> ProviderSession {
-        self.shared
+        let mut session = self.opened.clone();
+        session.startup_phase = self
+            .shared
             .shown
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+            .startup_phase
+            .clone();
+        session
     }
 
     fn features(&self) -> SessionFeatures {

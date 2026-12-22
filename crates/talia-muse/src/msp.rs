@@ -378,17 +378,20 @@ impl Connection {
             let mut read_done = read_done;
             let mut wait = Box::pin(child.wait());
             // Whichever comes first, the other is given a moment.
-            let status = tokio::select! {
-                status = &mut wait => {
-                    let _ = timeout(&*watching, DIAGNOSIS, &mut read_done).await;
-                    Some(status)
+            // As the SDK reports it: the end of stdout closes the connection,
+            // and only an exit that leaves stdout open (something Muse started
+            // holds it) is told by its code and last words.
+            let (left_open, reaped) = tokio::select! {
+                biased;
+                _ = &mut read_done => {
+                    (None, timeout(&*watching, DIAGNOSIS, &mut wait).await.is_some())
                 }
-                _ = &mut read_done => timeout(&*watching, DIAGNOSIS, &mut wait).await,
+                status = &mut wait => {
+                    let read = timeout(&*watching, DIAGNOSIS, &mut read_done).await;
+                    (read.is_none().then_some(status), true)
+                }
             };
-            let code = status
-                .as_ref()
-                .and_then(|it| it.as_ref().ok())
-                .map(how_it_ended);
+            let code = left_open.and_then(Result::ok).map(|it| how_it_ended(&it));
             let message = match code {
                 Some(code) => {
                     let _ = timeout(&*watching, DIAGNOSIS, heard).await;
@@ -405,7 +408,7 @@ impl Connection {
             };
             ending.fail_requests(&MspError::Failed("connection reached EOF".to_owned()));
             ending.report(Incoming::Failed(message));
-            if status.is_none() {
+            if !reaped {
                 let _ = wait.await;
             }
             ending.sweep();
