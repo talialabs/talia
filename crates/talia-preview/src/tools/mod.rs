@@ -1,0 +1,413 @@
+//! The tools an agent has for the preview (`mcp/toolkits/preview` and
+//! `previewControls`). Their names, descriptions and schemas are in
+//! `talia-mcp`'s catalogue.
+
+pub mod broker;
+
+use async_trait::async_trait;
+use serde_json::{Map, Value, json};
+use talia_app::Registry;
+use talia_mcp::{Tool, ToolCall, ToolError, ToolOutput, add_acting_tool, add_tool};
+use talia_prims::js;
+use talia_provider::McpCapability;
+
+use self::broker::{Ask, Failure, Operation, Scope};
+use crate::feature::{Services, Shared};
+use crate::model::Runtime;
+
+const UNAVAILABLE: &str = "PreviewAutomationUnavailableError";
+const UNAVAILABLE_MESSAGE: &str = "MCP credential does not grant the preview capability: browser preview tools are off for this thread. Do not retry them. To check a page, use a headless browser from the shell, such as Playwright, or curl. The user can turn on \"Agent browser access\" in Settings; it applies when the agent session next starts.";
+const MAX_AREA: u64 = 3840 * 2160;
+const DEFAULT_PAGE: usize = 20;
+const MAX_PAGE: usize = 50;
+const MAX_ICON_URL: usize = 4096;
+
+#[derive(Clone, Copy)]
+enum Which {
+    Status,
+    Open,
+    Navigate,
+    Resize,
+    SetAppearance,
+    Dialog,
+    Evaluate,
+    List,
+    Close,
+}
+
+struct PreviewTool {
+    services: Shared,
+    which: Which,
+}
+
+pub(crate) fn register(app: &mut Registry, services: &Shared) {
+    let tool = |which| PreviewTool {
+        services: services.clone(),
+        which,
+    };
+    for (name, which) in [
+        ("preview_status", Which::Status),
+        ("t3_preview_list", Which::List),
+    ] {
+        add_tool(app, name, tool(which));
+    }
+    for (name, which) in [
+        ("preview_open", Which::Open),
+        ("preview_navigate", Which::Navigate),
+        ("preview_resize", Which::Resize),
+        ("preview_set_appearance", Which::SetAppearance),
+        ("preview_dialog", Which::Dialog),
+        ("preview_evaluate", Which::Evaluate),
+        ("t3_preview_close", Which::Close),
+    ] {
+        add_acting_tool(app, name, tool(which));
+    }
+}
+
+fn told(failure: Failure) -> ToolError {
+    ToolError::Failure {
+        tag: failure.tag,
+        text: failure.message,
+    }
+}
+
+fn refuse(problem: &str) -> ToolError {
+    ToolError::InvalidArguments(problem.to_owned())
+}
+
+/// The named argument, with the ends trimmed as upstream's decoder trims it.
+fn trim(arguments: &mut Map<String, Value>, name: &str) {
+    if let Some(Value::String(text)) = arguments.get_mut(name) {
+        *text = js::trim(text).to_owned();
+    }
+}
+
+fn timeout_of(arguments: &Map<String, Value>) -> Option<u64> {
+    arguments.get("timeoutMs").and_then(Value::as_u64)
+}
+
+/// The rules of `preview_resize` that its schema does not say.
+fn check_resize(arguments: &Map<String, Value>) -> Result<(), ToolError> {
+    let has = |name: &str| arguments.contains_key(name);
+    let (preset, width, height) = (has("preset"), has("width"), has("height"));
+    if width != height {
+        return Err(refuse("Custom dimensions require both width and height."));
+    }
+    match arguments.get("mode").and_then(Value::as_str) {
+        Some("fill") => {
+            if preset || width || has("orientation") {
+                return Err(refuse(
+                    "Fill mode does not accept a preset, dimensions, or orientation.",
+                ));
+            }
+        }
+        Some("freeform") => {
+            if !width || preset || has("orientation") {
+                return Err(refuse(
+                    "Freeform mode requires width and height and does not accept a preset or orientation.",
+                ));
+            }
+        }
+        _ => {
+            if !preset || width {
+                return Err(refuse(
+                    "Preset mode requires a preset and does not accept custom dimensions.",
+                ));
+            }
+        }
+    }
+    let side = |name: &str| arguments.get(name).and_then(Value::as_u64);
+    if let (Some(width), Some(height)) = (side("width"), side("height"))
+        && width.saturating_mul(height) > MAX_AREA
+    {
+        return Err(refuse(
+            "Custom viewport area must not exceed 8294400 pixels.",
+        ));
+    }
+    Ok(())
+}
+
+fn check_navigate(arguments: &Map<String, Value>) -> Result<(), ToolError> {
+    if arguments.contains_key("url") == arguments.contains_key("target") {
+        return Err(refuse("Provide exactly one of url or target."));
+    }
+    Ok(())
+}
+
+fn check_open(arguments: &Map<String, Value>, tab_id: Option<&str>) -> Result<(), ToolError> {
+    if tab_id.is_some() && arguments.get("reuseExistingTab") == Some(&Value::Bool(false)) {
+        return Err(refuse(
+            "tabId cannot be combined with reuseExistingTab=false.",
+        ));
+    }
+    Ok(())
+}
+
+/// One call of a tool by one agent.
+struct Calling<'a> {
+    services: &'a Services,
+    scope: Scope,
+}
+
+impl Calling<'_> {
+    async fn invoke(
+        &self,
+        operation: Operation,
+        input: Map<String, Value>,
+        tab_id: Option<String>,
+        timeout_ms: Option<u64>,
+    ) -> Result<(Value, Option<String>), Failure> {
+        let ask = Ask {
+            timeout_ms,
+            ..Ask::new(operation, input.into(), tab_id)
+        };
+        let outcome = self.services.broker.invoke(&self.scope, ask).await;
+        Ok((outcome.result?, outcome.tab_id))
+    }
+
+    /// The page a call ended on, whose icon the app draws beside it.
+    async fn icon(
+        &self,
+        operation: Operation,
+        result: &Value,
+        target: Option<String>,
+    ) -> Option<Value> {
+        let named = result
+            .get("tabId")
+            .and_then(Value::as_str)
+            .filter(|_| operation != Operation::Evaluate);
+        let ask = Ask {
+            timeout_ms: Some(500),
+            keeps_tab: false,
+            ..Ask::new(
+                Operation::Status,
+                json!({}),
+                named.map(str::to_owned).or(target),
+            )
+        };
+        let page = self.services.broker.invoke(&self.scope, ask).await;
+        let page = page.result.ok()?;
+        let url = page.get("url")?.as_str()?;
+        let lower = url.get(..8).unwrap_or(url).to_ascii_lowercase();
+        let web = lower.starts_with("http://") || lower.starts_with("https://");
+        (web && js::utf16_len(url) <= MAX_ICON_URL)
+            .then(|| json!({ "_tag": "website", "pageUrl": url }))
+    }
+
+    /// A call whose answer is an object, with the page's icon beside.
+    async fn act(
+        &self,
+        operation: Operation,
+        input: Map<String, Value>,
+        tab_id: Option<String>,
+    ) -> Result<Value, ToolError> {
+        let timeout_ms = timeout_of(&input);
+        let (mut result, target) = self
+            .invoke(operation, input, tab_id, timeout_ms)
+            .await
+            .map_err(told)?;
+        if let Some(icon) = self.icon(operation, &result, target).await {
+            result["toolIcon"] = icon;
+        }
+        Ok(result)
+    }
+
+    async fn open(
+        &self,
+        mut input: Map<String, Value>,
+        tab_id: Option<String>,
+    ) -> Result<Value, ToolError> {
+        check_open(&input, tab_id.as_deref())?;
+        trim(&mut input, "profileId");
+        // Models often pass a dev server as both; the target knows the machine.
+        let target = input.shift_remove("target");
+        if target.is_some() {
+            input.shift_remove("url");
+        }
+        if let Some(open) = input.get("open").or_else(|| input.get("show")).cloned() {
+            input.insert("open".to_owned(), open.clone());
+            input.insert("show".to_owned(), open);
+        }
+        input.entry("reuseExistingTab").or_insert(Value::Bool(true));
+        let (opened, _) = self
+            .invoke(Operation::Open, input, tab_id, None)
+            .await
+            .map_err(told)?;
+        let (Some(target), Some(tab)) = (target, opened.get("tabId").and_then(Value::as_str))
+        else {
+            return Ok(opened);
+        };
+        let mut navigate = Map::new();
+        navigate.insert("target".to_owned(), target);
+        let (there, _) = self
+            .invoke(Operation::Navigate, navigate, Some(tab.to_owned()), None)
+            .await
+            .map_err(told)?;
+        Ok(there)
+    }
+
+    fn list(&self, input: &Map<String, Value>) -> Value {
+        let number = |name: &str| {
+            let number = input.get(name).and_then(Value::as_u64)?;
+            usize::try_from(number).ok()
+        };
+        let mut listed = self
+            .services
+            .sessions
+            .list(&self.scope.thread_id)
+            .to_value();
+        let start = number("cursor").unwrap_or(0);
+        let limit = number("limit").map_or(DEFAULT_PAGE, |limit| limit.clamp(1, MAX_PAGE));
+        let end = start.saturating_add(limit);
+        let sessions = listed["sessions"].as_array().cloned().unwrap_or_default();
+        let next = (end < sessions.len()).then_some(end);
+        let page: Vec<Value> = sessions.into_iter().skip(start).take(limit).collect();
+        listed["sessions"] = page.into();
+        listed["nextCursor"] = json!(next);
+        listed
+    }
+
+    async fn close(&self, tab_id: String) -> Result<Value, ToolError> {
+        let thread = self.scope.thread_id.as_str();
+        let server = self
+            .services
+            .sessions
+            .get(thread, &tab_id)
+            .is_some_and(|session| session.runtime == Some(Runtime::Server));
+        if server {
+            self.invoke(Operation::Close, Map::new(), Some(tab_id), None)
+                .await
+                .map_err(|failure| ToolError::returned(&failure.tag, &failure.wire))?;
+        } else {
+            self.services.sessions.close(thread, Some(&tab_id));
+        }
+        Ok(json!({}))
+    }
+}
+
+#[async_trait]
+impl Tool for PreviewTool {
+    async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError> {
+        let grant = call.caller.agent()?;
+        let services = self.services.get();
+        let scope = Scope {
+            environment_id: services.environment_id().await?,
+            thread_id: grant.thread_id.as_str().to_owned(),
+            provider_session_id: grant.credential_id.clone(),
+            provider_instance_id: grant.instance_id.as_str().to_owned(),
+        };
+        if !call.caller.may(McpCapability::Preview) {
+            return Err(match self.which {
+                Which::List | Which::Close => ToolError::returned(
+                    UNAVAILABLE,
+                    &json!({
+                        "_tag": UNAVAILABLE,
+                        "capability": "preview",
+                        "environmentId": scope.environment_id,
+                        "threadId": scope.thread_id,
+                        "providerSessionId": scope.provider_session_id,
+                        "providerInstanceId": scope.provider_instance_id,
+                    }),
+                ),
+                _ => ToolError::Failure {
+                    tag: UNAVAILABLE.to_owned(),
+                    text: UNAVAILABLE_MESSAGE.to_owned(),
+                },
+            });
+        }
+        let calling = Calling { services, scope };
+        let mut input = call.arguments;
+        let tab_id = match input.shift_remove("tabId") {
+            Some(Value::String(tab)) => Some(tab),
+            _ => None,
+        };
+        let value = match self.which {
+            Which::Status => {
+                calling
+                    .invoke(Operation::Status, input, tab_id, None)
+                    .await
+                    .map_err(told)?
+                    .0
+            }
+            Which::Open => calling.open(input, tab_id).await?,
+            Which::Navigate => {
+                check_navigate(&input)?;
+                let timeout_ms = timeout_of(&input);
+                calling
+                    .invoke(Operation::Navigate, input, tab_id, timeout_ms)
+                    .await
+                    .map_err(told)?
+                    .0
+            }
+            Which::Resize => {
+                check_resize(&input)?;
+                calling.act(Operation::Resize, input, tab_id).await?
+            }
+            Which::SetAppearance => {
+                calling
+                    .act(Operation::SetColorScheme, input, tab_id)
+                    .await?
+            }
+            Which::Dialog => {
+                calling
+                    .invoke(Operation::Dialog, input, tab_id, None)
+                    .await
+                    .map_err(told)?
+                    .0
+            }
+            Which::Evaluate => {
+                trim(&mut input, "expression");
+                let (result, target) = calling
+                    .invoke(Operation::Evaluate, input, tab_id, None)
+                    .await
+                    .map_err(told)?;
+                let mut answer = Map::new();
+                if let Some(icon) = calling.icon(Operation::Evaluate, &result, target).await {
+                    answer.insert("toolIcon".to_owned(), icon);
+                }
+                answer.insert("value".to_owned(), result);
+                answer.into()
+            }
+            Which::List => calling.list(&input),
+            Which::Close => calling.close(tab_id.unwrap_or_default()).await?,
+        };
+        Ok(value.into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn recorded() -> Value {
+        serde_json::from_str(include_str!("../../tests/fixtures/broker.json")).unwrap()
+    }
+
+    /// The rules the schemas do not say, against what upstream's decoder said.
+    #[test]
+    fn what_the_schemas_do_not_say_is_refused_in_upstreams_words() {
+        for case in recorded()["refusals"].as_array().unwrap() {
+            let input = case["input"].as_object().unwrap().clone();
+            let refused = match case["name"].as_str().unwrap() {
+                "PreviewAutomationResizeInput" => check_resize(&input),
+                "PreviewAutomationNavigateInput" => check_navigate(&input),
+                "PreviewAutomationOpenInput" => {
+                    let tab = input.get("tabId").and_then(Value::as_str);
+                    check_open(&input, tab)
+                }
+                other => panic!("no check for {other}"),
+            };
+            let said = match refused {
+                Ok(()) => None,
+                Err(ToolError::InvalidArguments(problem)) => Some(problem),
+                Err(other) => panic!("{other}"),
+            };
+            assert_eq!(said.as_deref(), case["message"].as_str(), "{case}");
+        }
+    }
+
+    #[test]
+    fn an_agent_without_browser_access_reads_upstreams_words() {
+        assert_eq!(recorded()["unavailable"]["message"], UNAVAILABLE_MESSAGE);
+    }
+}

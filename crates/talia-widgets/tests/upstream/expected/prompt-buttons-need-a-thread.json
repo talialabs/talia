@@ -1,0 +1,133 @@
+{
+ "answers": [
+  {
+   "error": {
+    "_tag": "HomeWidgetError",
+    "message": "A prompt button sends to the thread that set the widget. Set it from a thread, or use another action."
+   }
+  },
+  {
+   "error": {
+    "_tag": "HomeWidgetError",
+    "message": "A prompt button sends to the thread that set the widget. Set it from a thread, or use another action."
+   }
+  },
+  {
+   "ok": {
+    "id": "home-widget:01010101-0101-4101-8101-010101010101",
+    "title": "plain",
+    "elements": [
+     {
+      "type": "text",
+      "text": "x"
+     }
+    ],
+    "createdAt": "2026-01-02T03:04:05.006Z",
+    "updatedAt": "2026-01-02T03:04:05.006Z"
+   }
+  },
+  {
+   "error": {
+    "_tag": "HomeWidgetError",
+    "message": "A prompt button sends to the thread that set the widget. Set it from a thread, or use another action."
+   }
+  },
+  {
+   "error": {
+    "_tag": "HomeWidgetError",
+    "message": "A prompt button sends to the thread that set the widget. Set it from a thread, or use another action."
+   }
+  },
+  {
+   "ok": {
+    "id": "home-widget:02020202-0202-4202-8202-020202020202",
+    "title": "p",
+    "elements": [
+     {
+      "type": "button",
+      "label": "Refresh",
+      "action": {
+       "type": "prompt",
+       "text": "go"
+      }
+     }
+    ],
+    "threadId": "thread-3",
+    "createdAt": "2026-01-02T03:04:05.016Z",
+    "updatedAt": "2026-01-02T03:04:05.016Z"
+   }
+  },
+  {
+   "ok": {
+    "id": "home-widget:02020202-0202-4202-8202-020202020202",
+    "title": "p again",
+    "elements": [
+     {
+      "type": "button",
+      "label": "Refresh",
+      "action": {
+       "type": "prompt",
+       "text": "go"
+      }
+     }
+    ],
+    "threadId": "thread-3",
+    "createdAt": "2026-01-02T03:04:05.016Z",
+    "updatedAt": "2026-01-02T03:04:05.017Z"
+   }
+  },
+  {
+   "ok": {
+    "widgets": [
+     {
+      "id": "home-widget:02020202-0202-4202-8202-020202020202",
+      "title": "p again",
+      "elements": [
+       {
+        "type": "button",
+        "label": "Refresh",
+        "action": {
+         "type": "prompt",
+         "text": "go"
+        }
+       }
+      ],
+      "threadId": "thread-3",
+      "createdAt": "2026-01-02T03:04:05.016Z",
+      "updatedAt": "2026-01-02T03:04:05.017Z"
+     },
+     {
+      "id": "home-widget:01010101-0101-4101-8101-010101010101",
+      "title": "plain",
+      "elements": [
+       {
+        "type": "text",
+        "text": "x"
+       }
+      ],
+      "createdAt": "2026-01-02T03:04:05.006Z",
+      "updatedAt": "2026-01-02T03:04:05.006Z"
+     }
+    ]
+   }
+  }
+ ],
+ "rows": [
+  {
+   "widget_id": "home-widget:01010101-0101-4101-8101-010101010101",
+   "title": "plain",
+   "elements_json": "[{\"type\":\"text\",\"text\":\"x\"}]",
+   "thread_id": null,
+   "created_at": "2026-01-02T03:04:05.006Z",
+   "updated_at": "2026-01-02T03:04:05.006Z"
+  },
+  {
+   "widget_id": "home-widget:02020202-0202-4202-8202-020202020202",
+   "title": "p again",
+   "elements_json": "[{\"type\":\"button\",\"label\":\"Refresh\",\"action\":{\"type\":\"prompt\",\"text\":\"go\"}}]",
+   "thread_id": "thread-3",
+   "created_at": "2026-01-02T03:04:05.016Z",
+   "updated_at": "2026-01-02T03:04:05.017Z"
+  }
+ ]
+}

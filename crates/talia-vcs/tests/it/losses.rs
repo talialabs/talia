@@ -10,6 +10,7 @@ use talia_kernel::WorktreeRemoval;
 
 use crate::cleanup::{due, own, server};
 use crate::guard::removed;
+use crate::task_losses::{REMOVE_ALL, shop};
 
 /// What is done in the worktree, a file that would be lost with it, and what
 /// the user and the report are told.
@@ -142,6 +143,52 @@ async fn keep_a_worktree_from_the_user_and_from_the_cleanup() -> Result<()> {
         };
         assert_eq!(reason, *reported, "{work}");
         assert!(there(), "{work}");
+    }
+    Ok(())
+}
+
+/// Work in a task folder that only the folder has: whether it is a plain
+/// folder's, what is done there, and what would be lost.
+const TASK_FOLDER_LOSSES: &[(bool, &str, &str)] = &[
+    (false, "echo plan > plan.md", "plan.md"),
+    (
+        false,
+        "git checkout -q --detach; git commit -q --allow-empty -m only-here",
+        ".git",
+    ),
+    (
+        false,
+        "touch \"$(git rev-parse --git-dir)/MERGE_HEAD\"",
+        ".git",
+    ),
+    (
+        false,
+        "echo scratch/ >> \"$(git rev-parse --git-common-dir)/info/exclude\"; \
+         git init -q scratch; echo work > scratch/a",
+        "scratch/a",
+    ),
+    // Beside the checkouts.
+    (true, "echo notes > notes.txt", "notes.txt"),
+];
+
+/// The project's remove command takes the whole task folder, so it runs only
+/// when nothing would be lost with that.
+#[tokio::test]
+async fn keep_a_task_folder_from_the_projects_command() -> Result<()> {
+    for (plain, work, file) in TASK_FOLDER_LOSSES {
+        let shop = shop(*plain, &[("remove", REMOVE_ALL)]).await?;
+        shop.server.sh(&format!("cd '{}'; {work}", shop.made))?;
+        let exit = shop.remove().await;
+        assert_eq!(exit["_tag"], "Failure", "{work}: {exit}");
+        let there = Path::new(&shop.made).join(file).exists();
+        assert!(there, "{work}");
+        assert!(!shop.ran(), "{work}");
+    }
+    for plain in [false, true] {
+        let shop = shop(plain, &[("remove", REMOVE_ALL)]).await?;
+        let exit = shop.remove().await;
+        assert_eq!(exit["_tag"], "Success", "{exit}");
+        assert!(shop.ran() && !Path::new(&shop.made).exists());
     }
     Ok(())
 }

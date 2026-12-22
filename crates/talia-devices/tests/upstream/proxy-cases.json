@@ -1,0 +1,341 @@
+[
+ {
+  "name": "devices",
+  "method": "GET",
+  "path": "/api/devices",
+  "auth": "read",
+  "headers": {},
+  "hub": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html",
+    "set-cookie": "upstream=1",
+    "clear-site-data": "\"*\"",
+    "content-security-policy": "script-src *",
+    "x-hub": "kept",
+    "cache-control": "max-age=60"
+   },
+   "body": "<p>hub</p>"
+  }
+ },
+ {
+  "name": "query is kept but for the host",
+  "method": "GET",
+  "path": "/api/devices?x=1&hostId=local&y=a%20b+c&z&q=%2F*~",
+  "auth": "read",
+  "headers": {},
+  "hub": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html",
+    "set-cookie": "upstream=1",
+    "clear-site-data": "\"*\"",
+    "content-security-policy": "script-src *",
+    "x-hub": "kept",
+    "cache-control": "max-age=60"
+   },
+   "body": "<p>hub</p>"
+  }
+ },
+ {
+  "name": "a ticket instead of a header, and not passed on",
+  "method": "GET",
+  "path": "/api/devices?a=1&wsTicket=TICKET",
+  "auth": "ticket",
+  "headers": {},
+  "hub": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html",
+    "set-cookie": "upstream=1",
+    "clear-site-data": "\"*\"",
+    "content-security-policy": "script-src *",
+    "x-hub": "kept",
+    "cache-control": "max-age=60"
+   },
+   "body": "<p>hub</p>"
+  }
+ },
+ {
+  "name": "no credential",
+  "method": "GET",
+  "path": "/api/devices",
+  "auth": null,
+  "headers": {}
+ },
+ {
+  "name": "path not served",
+  "method": "GET",
+  "path": "/api/nope",
+  "auth": "read",
+  "headers": {}
+ },
+ {
+  "name": "path not served without a credential",
+  "method": "GET",
+  "path": "/api/nope",
+  "auth": null,
+  "headers": {}
+ },
+ {
+  "name": "the prefix alone",
+  "method": "GET",
+  "path": "",
+  "auth": "read",
+  "headers": {}
+ },
+ {
+  "name": "dot segments are resolved first",
+  "method": "GET",
+  "path": "/vendor/serve-sim/helper/%2e%2e/health",
+  "auth": "read",
+  "headers": {}
+ },
+ {
+  "name": "post to a read path",
+  "method": "POST",
+  "path": "/api/devices",
+  "auth": "operate",
+  "headers": {}
+ },
+ {
+  "name": "delete",
+  "method": "DELETE",
+  "path": "/vendor/serve-emu/api/fold",
+  "auth": "operate",
+  "headers": {}
+ },
+ {
+  "name": "get of a write only path",
+  "method": "GET",
+  "path": "/vendor/serve-emu/webrtc/offer",
+  "auth": "read",
+  "headers": {}
+ },
+ {
+  "name": "head",
+  "method": "HEAD",
+  "path": "/vendor/serve-emu/health",
+  "auth": "read",
+  "headers": {},
+  "hub": {
+   "status": 200,
+   "headers": {},
+   "body": ""
+  }
+ },
+ {
+  "name": "read fold",
+  "method": "GET",
+  "path": "/vendor/serve-emu/api/fold",
+  "auth": "read",
+  "headers": {},
+  "hub": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html",
+    "set-cookie": "upstream=1",
+    "clear-site-data": "\"*\"",
+    "content-security-policy": "script-src *",
+    "x-hub": "kept",
+    "cache-control": "max-age=60"
+   },
+   "body": "<p>hub</p>"
+  }
+ },
+ {
+  "name": "tune as a viewer",
+  "method": "POST",
+  "path": "/vendor/serve-emu/api/stream-settings",
+  "auth": "read",
+  "headers": {},
+  "body": "{}"
+ },
+ {
+  "name": "tune as an operator",
+  "method": "POST",
+  "path": "/vendor/serve-emu/api/stream-settings",
+  "auth": "operate",
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": "{\"q\":1}",
+  "hub": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html",
+    "set-cookie": "upstream=1",
+    "clear-site-data": "\"*\"",
+    "content-security-policy": "script-src *",
+    "x-hub": "kept",
+    "cache-control": "max-age=60"
+   },
+   "body": "<p>hub</p>"
+  }
+ },
+ {
+  "name": "fold as a viewer",
+  "method": "POST",
+  "path": "/vendor/serve-emu/api/fold",
+  "auth": "read",
+  "headers": {}
+ },
+ {
+  "name": "webrtc offer as a viewer",
+  "method": "POST",
+  "path": "/vendor/serve-sim/helper/udid-1/webrtc/offer",
+  "auth": "read",
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": "{\"type\":\"offer\"}",
+  "hub": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html",
+    "set-cookie": "upstream=1",
+    "clear-site-data": "\"*\"",
+    "content-security-policy": "script-src *",
+    "x-hub": "kept",
+    "cache-control": "max-age=60"
+   },
+   "body": "<p>hub</p>"
+  }
+ },
+ {
+  "name": "screenshot post without a device",
+  "method": "POST",
+  "path": "/vendor/serve-sim/api/screenshot",
+  "auth": "read",
+  "headers": {},
+  "body": "x",
+  "hub": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html",
+    "set-cookie": "upstream=1",
+    "clear-site-data": "\"*\"",
+    "content-security-policy": "script-src *",
+    "x-hub": "kept",
+    "cache-control": "max-age=60"
+   },
+   "body": "<p>hub</p>"
+  }
+ },
+ {
+  "name": "screenshot of a device",
+  "method": "POST",
+  "path": "/vendor/serve-sim/api/screenshot?device=udid-1",
+  "auth": "read",
+  "headers": {}
+ },
+ {
+  "name": "screenshot of an unknown device",
+  "method": "GET",
+  "path": "/vendor/serve-emu/api/screenshot?device=nope",
+  "auth": "read",
+  "headers": {}
+ },
+ {
+  "name": "request headers",
+  "method": "GET",
+  "path": "/api/devices",
+  "auth": "read",
+  "headers": {
+   "cookie": "a=b",
+   "dpop": "proof",
+   "accept-encoding": "br",
+   "x-forwarded-proto": "https",
+   "origin": "https://app.example",
+   "x-custom": "1",
+   "user-agent": "test",
+   "accept": "*/*",
+   "sec-websocket-protocol": "p",
+   "connection": "keep-alive"
+  },
+  "hub": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html",
+    "set-cookie": "upstream=1",
+    "clear-site-data": "\"*\"",
+    "content-security-policy": "script-src *",
+    "x-hub": "kept",
+    "cache-control": "max-age=60"
+   },
+   "body": "<p>hub</p>"
+  }
+ },
+ {
+  "name": "hub failure is passed on",
+  "method": "GET",
+  "path": "/vendor/serve-sim/api",
+  "auth": "read",
+  "headers": {},
+  "hub": {
+   "status": 500,
+   "headers": {
+    "content-type": "text/plain"
+   },
+   "body": "boom"
+  }
+ },
+ {
+  "name": "hub not reachable",
+  "method": "GET",
+  "path": "/api/devices",
+  "auth": "read",
+  "headers": {},
+  "hub": {
+   "fail": true
+  }
+ },
+ {
+  "name": "unknown host",
+  "method": "GET",
+  "path": "/api/devices?hostId=nowhere",
+  "auth": "read",
+  "headers": {}
+ },
+ {
+  "name": "input socket as a viewer",
+  "method": "GET",
+  "path": "/vendor/serve-sim/helper/ws",
+  "auth": "read",
+  "headers": {
+   "upgrade": "websocket"
+  }
+ },
+ {
+  "name": "emulator socket as a viewer",
+  "method": "GET",
+  "path": "/vendor/serve-emu/ws",
+  "auth": "read",
+  "headers": {
+   "upgrade": "websocket"
+  }
+ },
+ {
+  "name": "socket on a plain path",
+  "method": "GET",
+  "path": "/api/devices",
+  "auth": "read",
+  "headers": {
+   "upgrade": "websocket"
+  }
+ },
+ {
+  "name": "plain request on a socket path",
+  "method": "GET",
+  "path": "/vendor/serve-emu/ws",
+  "auth": "read",
+  "headers": {}
+ },
+ {
+  "name": "not running",
+  "method": "GET",
+  "path": "/api/devices",
+  "auth": "read",
+  "headers": {}
+ }
+]

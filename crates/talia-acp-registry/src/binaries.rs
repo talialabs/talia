@@ -435,18 +435,26 @@ impl Binaries {
             )));
         }
         inside(&extracted, &staged, true)?;
-        // What is left of an install that did not finish.
-        if place.root.symlink_metadata().is_ok() {
-            std::fs::remove_dir_all(&place.root).map_err(not_installed)?;
-        }
-        std::fs::rename(&extracted, &place.root).map_err(not_installed)?;
+        let root = place.root.clone();
+        // What is left of an install that did not finish goes first, which may
+        // be a large tree.
+        tokio::task::spawn_blocking(move || {
+            if root.symlink_metadata().is_ok() {
+                std::fs::remove_dir_all(&root)?;
+            }
+            std::fs::rename(&extracted, &root)
+        })
+        .await
+        .map_err(std::io::Error::other)
+        .and_then(|moved| moved)
+        .map_err(not_installed)?;
         inside(&place.root, &executable, false)
     }
 
     /// Removes the agent's binaries of every version. Packages installed beside
     /// them stay. `referenced` says whether an instance still names the agent.
     /// True when something was removed.
-    pub fn uninstall(&self, agent: &str, referenced: bool) -> Result<bool, Refusal> {
+    pub async fn uninstall(&self, agent: &str, referenced: bool) -> Result<bool, Refusal> {
         let named = !agent.is_empty()
             && agent.len() <= 128
             && agent.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
@@ -466,14 +474,22 @@ impl Binaries {
             return Ok(false);
         }
         let folder = self.tools.join(agent);
-        if !folder.exists() {
-            return Ok(false);
-        }
-        remove_platforms(&folder).map_err(|_| {
-            failed(format!(
-                "Could not remove managed binaries for ACP Registry agent {agent}."
-            ))
-        })
+        let removed = tokio::task::spawn_blocking(move || {
+            // Also the agent's own folder may be a link, which is not followed.
+            match folder.symlink_metadata() {
+                Ok(found) if found.is_dir() => remove_platforms(&folder),
+                _ => Ok(false),
+            }
+        });
+        removed
+            .await
+            .map_err(std::io::Error::other)
+            .and_then(|removed| removed)
+            .map_err(|_| {
+                failed(format!(
+                    "Could not remove managed binaries for ACP Registry agent {agent}."
+                ))
+            })
     }
 }
 

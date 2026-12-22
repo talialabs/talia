@@ -4,8 +4,10 @@
 //! manages itself (`project/ManagedProjectFolders.ts`), and what the rest of
 //! the server asks about them.
 
+mod actions;
 mod clones;
 mod delete;
+mod discovery;
 mod error;
 mod feed;
 mod folders;
@@ -37,7 +39,8 @@ use talia_auth::SessionCheck;
 use talia_contracts::{OrchestrationProjectShell, Project, RepositoryIdentity};
 use talia_kernel::{
     Cause, DeletedContent, Dispatcher, Env, EventSink, NativeHistory, OrchestrationRegistry,
-    ProjectClones, ProjectFolders, Reads, ScratchFolders, SettingsReader, SignInGate,
+    ProjectActions, ProjectClones, ProjectFolders, Reads, ScratchFolders, SettingsReader,
+    SignInGate,
 };
 use talia_model::ProjectId;
 use talia_provider::AdapterCatalog;
@@ -106,6 +109,11 @@ impl ProjectShells for Projects {
         self.identities.resolve(workspace_root).await
     }
 
+    async fn refresh_identity(&self, workspace_root: &str) {
+        self.identities.invalidate(&[workspace_root]);
+        self.identities.resolve(workspace_root).await;
+    }
+
     fn resolutions(&self) -> BoxStream<'static, String> {
         let resolved = self.identities.subscribe();
         futures_util::stream::unfold(resolved, |mut resolved| async {
@@ -159,7 +167,7 @@ pub struct ProjectsFeature;
 
 /// The folders the server manages: No project threads, new projects and the
 /// promotion of a thread's folder.
-fn register_managed(app: &mut Registry, projects: &Arc<Projects>) {
+fn register_managed(app: &mut Registry, projects: &Arc<Projects>) -> Arc<Managed> {
     let managed = Managed::new(
         Arc::clone(projects),
         app.needs::<ServerOptions>(),
@@ -196,13 +204,15 @@ fn register_managed(app: &mut Registry, projects: &Arc<Projects>) {
         rpc::create_from_thread(Arc::clone(&workspace), request)
     });
     // The first client's config names the folder.
+    let first = Arc::clone(&managed);
     app.on_start(Phase::Configure, move |_stop| {
-        let managed = Arc::clone(&managed);
+        let managed = Arc::clone(&first);
         async move {
             managed.scratch_root().await;
             Ok(())
         }
     });
+    managed
 }
 
 /// Projects cloned from a repository, with their progress.
@@ -255,8 +265,13 @@ impl Feature for ProjectsFeature {
         app.provides::<dyn ProjectFolders>(Arc::clone(&projects) as Arc<dyn ProjectFolders>);
         app.provides::<dyn ProjectShells>(Arc::clone(&projects) as Arc<dyn ProjectShells>);
         app.provides::<Projects>(Arc::clone(&projects));
-        register_managed(app, &projects);
+        let managed = register_managed(app, &projects);
         let clones = register_clones(app, &projects);
+        app.provides::<dyn ProjectActions>(Arc::new(actions::Actions {
+            projects: Arc::clone(&projects),
+            clones: Arc::clone(&clones),
+            managed,
+        }));
         app.slot::<EnvironmentCapabilities>().announce(&[
             "projectCloneTracking",
             "projectOrganization",

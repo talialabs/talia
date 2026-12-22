@@ -2,11 +2,17 @@
 
 The Usage page: `server.getUsageSummary` and `server.refreshUsageRates`
 (`usage/UsageService.ts`, `usageAggregation.ts`, `usagePricing.ts`,
-`provider/Drivers/claudeUsage.ts`). `UsageFeature::default()` is the real one;
+`provider/Drivers/claudeUsage.ts`, `codexUsage.ts`,
+`provider-pi/src/server/usage.ts`). `UsageFeature::default()` is the real one;
 `UsageFeature::new(machine, source)` takes a made-up machine and price list.
 
-- `records.rs` reads a line of Claude's transcripts, `scan.rs` keeps what was
-  read by path, size and time, so a second look only reads what changed.
+- `records.rs` reads a line of Claude's transcripts, `codex.rs` of Codex's
+  rollouts (running totals, request ledgers, forks that copy their parent),
+  `pi.rs` of Pi's sessions. `scan.rs` keeps what was read by path, size and
+  time, so a second look only reads what changed.
+- A Codex account is read from `sessions`, `archived_sessions` and its samples
+  folder; a rollout held twice is counted once. A Pi account is read where its
+  `--session-dir`, its environment or its `settings.json` say.
 - `rates.rs` is LiteLLM's price list with the lookup rules (names with and
   without a maker, `alias_of`, long-context prices, fast mode, one-hour cache
   writes) and the user's own prices. `prices.rs` fetches it once a day over
@@ -23,8 +29,9 @@ made-up home, price list and settings in ten windows and filters;
 
 ## Missing
 
-- Other agents than Claude: Codex, OpenCode, Pi and the rest are neither read
-  nor asked about.
+- OpenCode, Muse, Antigravity and Grok are neither read nor asked about.
+- A Codex request written before its thread's speed was known keeps the normal
+  price; upstream looks the speed up in Codex's history.
 - What was read is kept in memory only. Upstream saves it, so it still counts
   transcripts deleted before a restart; the first look after a start reads
   everything within the window again.

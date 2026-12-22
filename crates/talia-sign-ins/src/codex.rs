@@ -113,10 +113,7 @@ impl Login {
 
     async fn initialize(&self, operation: &'static str) -> Result<(), Refused> {
         let failed = |_| refused(operation, "Could not start Codex. Try again.");
-        let params = Some(talia_codex::initialize_params());
-        let asked = self.client.request("initialize", params).await;
-        asked.map_err(failed)?;
-        self.client.notify("initialized", None).map_err(failed)
+        initialize(&self.client).await.map_err(failed)
     }
 
     /// Until Codex says how the login `id` went.
@@ -135,7 +132,7 @@ impl Login {
     async fn with_chatgpt(&self, attempt: &Attempt) -> Result<(), Refused> {
         // Codex waits for the browser on a port of this machine, which only a
         // browser that runs here can reach.
-        let here = attempt.callback_mode == Some(CallbackMode::Server);
+        let here = attempt.callback.mode == Some(CallbackMode::Server);
         let kind = if here { "chatgpt" } else { "chatgptDeviceCode" };
         self.progress().asked = true;
         let started = self
@@ -311,6 +308,32 @@ fn prepare(home: &Layout, signs_out: bool) -> Result<(), String> {
     }
 }
 
+/// Says hello to an app-server.
+pub(crate) async fn initialize(client: &Client) -> Result<(), Error> {
+    let params = Some(talia_codex::initialize_params());
+    client.request("initialize", params).await?;
+    client.notify("initialized", None)
+}
+
+/// Starts an app-server that only answers, in the account's home.
+pub(crate) async fn connect(instance: &Instance, env: &Env) -> Result<Client, String> {
+    let prepared = instance.prepare().await;
+    prepared.map_err(|error| error.to_string())?;
+    let (sender, _) = mpsc::unbounded_channel();
+    start(instance, env, sender).map_err(|error| error.to_string())
+}
+
+fn start(
+    instance: &Instance,
+    env: &Env,
+    ended: mpsc::UnboundedSender<Value>,
+) -> Result<Client, Error> {
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
+    let command = instance.app_server(cwd, env.uuids.v4());
+    let connection = talia_codex_client::spawn(&command)?;
+    Ok(Client::open(connection, Arc::new(Ended(ended))))
+}
+
 impl CodexSignIn {
     /// Starts an app-server in the account's home.
     async fn open(&self, operation: &'static str) -> Result<Login, Refused> {
@@ -320,17 +343,15 @@ impl CodexSignIn {
         let prepared =
             prepared.unwrap_or_else(|_| Err("Could not start Codex. Try again.".to_owned()));
         prepared.map_err(|detail| refused(operation, detail))?;
-        let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
-        let command = self.instance.app_server(cwd, self.env.uuids.v4());
-        let connection = talia_codex_client::spawn(&command).map_err(|_| {
+        let (sender, ended) = mpsc::unbounded_channel();
+        let client = start(&self.instance, &self.env, sender).map_err(|_| {
             refused(
                 operation,
                 "Codex is not installed. Install Codex, then sign in.",
             )
         })?;
-        let (sender, ended) = mpsc::unbounded_channel();
         Ok(Login {
-            client: Client::open(connection, Arc::new(Ended(sender))),
+            client,
             ended: tokio::sync::Mutex::new(ended),
             progress: Mutex::default(),
         })

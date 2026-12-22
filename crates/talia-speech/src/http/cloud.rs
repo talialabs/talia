@@ -16,9 +16,6 @@ use crate::cloud::transcribe::{self, Ask};
 use crate::cloud::{self, Provider};
 use crate::upload;
 
-/// The most a recording may be, as upstream takes it.
-const UPLOAD_LIMIT: usize = 1 << 30;
-
 #[derive(Serialize)]
 struct Keys {
     openai: bool,
@@ -104,7 +101,7 @@ async fn transcribe(speech: Arc<Speech>, call: Call) -> Answered {
     let model = model(&call)?;
     require(&session, Scope::OrchestrationOperate)?;
     let invalid = || Refusal::Invalid("invalid_audio");
-    let body = call.bytes(UPLOAD_LIMIT).await.ok_or_else(invalid)?;
+    let body = call.recording().await?;
     let upload = upload::decode(&body).ok_or_else(invalid)?;
     let env = speech.env.get();
     let written = async {

@@ -20,6 +20,7 @@ hyper-rustls.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
 indexmap.workspace = true
 regex.workspace = true
+rusqlite.workspace = true
 rustix.workspace = true
 rustls.workspace = true
 serde.workspace = true
@@ -31,11 +32,13 @@ talia-claude = { path = "../talia-claude" }
 talia-claude-cli = { path = "../talia-claude-cli" }
 talia-contracts = { path = "../talia-contracts" }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+talia-git = { path = "../talia-git" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
+talia-store = { path = "../talia-store" }
 tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true

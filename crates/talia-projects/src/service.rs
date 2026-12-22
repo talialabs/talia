@@ -1,9 +1,9 @@
 //! `ProjectService` (`project/ProjectService.ts`): create, update and delete a
 //! project, each committed once per command id.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ffi::OsString;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use talia_app::{Need, ServerOptions, Want};
 use talia_contracts::{
@@ -98,7 +98,7 @@ pub struct Projects {
     /// Upstream also locks the folder a command names: a project's commands are
     /// decided and committed one at a time here, and so are all of them that
     /// name a folder.
-    project_locks: KeyedLocks<String>,
+    pub(crate) project_locks: KeyedLocks<String>,
     root_locks: KeyedLocks<String>,
     /// One command id sent for two projects must not write the settings twice.
     before_commit: Mutex<()>,
@@ -108,6 +108,10 @@ pub struct Projects {
     pub(crate) identities: Arc<Identities>,
     /// What the server was started with.
     variables: Arc<BTreeMap<OsString, OsString>>,
+    /// When each project's folder may be looked through again.
+    pub(crate) folder_syncs: std::sync::Mutex<HashMap<(String, String), i64>>,
+    /// For what goes on after a call.
+    pub(crate) this: Weak<Projects>,
 }
 
 impl Projects {
@@ -136,7 +140,9 @@ fn now(env: Need<Env>) -> Box<dyn Fn() -> i64 + Send + Sync> {
 
 impl Projects {
     pub fn new(parts: Parts) -> Arc<Self> {
-        Arc::new(Self {
+        Arc::new_cyclic(|this| Self {
+            folder_syncs: std::sync::Mutex::default(),
+            this: this.clone(),
             variables: Arc::new(parts.processes.clone()),
             identities: Identities::new(now(parts.env.clone()), parts.processes),
             store: parts.store,
@@ -172,6 +178,10 @@ impl Projects {
         (places, now)
     }
 
+    pub(crate) fn now_millis(&self) -> i64 {
+        self.env.get().clock.now_millis()
+    }
+
     fn dirs(&self) -> Folders {
         Folders::of(self.folders.get(), &self.home)
     }
@@ -200,6 +210,7 @@ impl Projects {
         let rows = self.store().read(rows::active).await;
         rows.map_err(ProjectError::unlisted)?
             .iter()
+            .inspect(|row| self.sync_folders_later(row))
             .map(|row| self.hydrated(row).map_err(ProjectError::unreadable))
             .collect()
     }
@@ -216,6 +227,7 @@ impl Projects {
         let end = cursor.saturating_add(limit);
         let mut projects = Vec::new();
         for row in rows.iter().skip(cursor).take(limit) {
+            self.sync_folders_later(row);
             let mut project = self.hydrated(row).map_err(ProjectError::unreadable)?;
             if project.repository_identity == Some(None) {
                 let known = self.identities.read(&row.workspace_root).await;
@@ -261,6 +273,7 @@ impl Projects {
             .map_err(talia_kernel::cause)?
             .iter()
             .map(|row| {
+                self.sync_folders_later(row);
                 let mut shell = row.to_shell().map_err(talia_kernel::cause)?;
                 if self.identify(&mut shell) {
                     resolved.push(row.workspace_root.clone());
@@ -362,6 +375,7 @@ impl Projects {
             .await?;
         let row = self.committed_row(id).await?;
         self.identities.invalidate(&[&row.workspace_root]);
+        self.sync_folders_later(&row);
         Ok(row)
     }
 
@@ -427,6 +441,7 @@ impl Projects {
             self.identities
                 .invalidate(&[&previous, &row.workspace_root]);
         }
+        self.sync_folders_later(&row);
         Ok(row)
     }
 
@@ -605,7 +620,7 @@ impl Projects {
     /// refusal is stored too, and the first receipt of a command id decides what
     /// a retry is told. `change` goes to the settings just before the first
     /// commit; if that fails nothing is committed.
-    async fn commit(
+    pub(crate) async fn commit(
         &self,
         command_id: &CommandId,
         project_id: &str,
