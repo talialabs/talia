@@ -55,6 +55,11 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest
+      # Workflow definitions run in Node.js, and the tests that run one need
+      # 22.18 or newer: the runner's own is older.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - run: cargo nextest run --workspace --locked --profile ci --no-tests=pass --partition count:${{ matrix.part }}/3
 
   # The walk through the web app and the comparisons with upstream. Each job builds talia itself:
