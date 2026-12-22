@@ -1,2 +1,6 @@
 # Scenarios that cannot run here: scenario<TAB>reason. The phone app's are recognised by the
 # runner and are not listed.
+file-picker-keeps-newer-file	imports modules of the web app’s source, which only the dev server serves
+long-pr-description-keeps-video-preview	imports modules of the web app’s source, which only the dev server serves
+pr-video-url-inside-inline-code	imports modules of the web app’s source, which only the dev server serves
+repository-lookup-keeps-corrected-name	imports modules of the web app’s source, which only the dev server serves

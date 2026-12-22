@@ -32,9 +32,12 @@ exit 1: something that passed no longer does. The list is grouped by cause.
   itself only beside a dev server);
 - the browser signs in with a pairing code from the server's API, not with the
   reusable development token;
-- threads a scenario starts from are made with the web app's own calls, not with
-  `t3 thread start`, which reaches a server as an agent's session and talia
-  refuses those;
+- `t3 thread start` reaches a server with an agent's session, which talia
+  refuses. There the threads a scenario starts from are made with the web app's
+  own calls, and their messages count as the user's; scenarios that run the
+  command themselves fail;
+- scenarios that import the web app's source in the browser need the dev server
+  and are not applicable (`not-applicable.tsv`);
 - before each picture, times, ids, ports and temporary folders are replaced by a
   fixed word and animations are stopped;
 - every scenario gets a server and a home of its own.
