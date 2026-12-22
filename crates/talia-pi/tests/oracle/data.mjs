@@ -13,4 +13,8 @@ fs.writeFileSync(
 
 const source = await load("packages/provider-pi/src/server/mcpExtensionSource.ts");
 fs.writeFileSync(`${crate}data/t3-mcp-extension.ts`, source.PI_T3_MCP_EXTENSION_SOURCE);
+// What the copy of a session that predicts the next message is given.
+fs.writeFileSync(`${crate}data/suggestion-guard.ts`, source.PI_T3_SUGGESTION_GUARD_EXTENSION_SOURCE);
+const suggestion = await load("packages/provider-core/src/server/promptSuggestion.ts");
+fs.writeFileSync(`${crate}data/suggestion-instruction.txt`, suggestion.PROMPT_SUGGESTION_INSTRUCTION);
 process.exit(0);

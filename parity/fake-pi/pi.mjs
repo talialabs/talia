@@ -10,6 +10,9 @@
 //   PARITY ASK       asks whether a command may run, and says what the answer was
 //   PARITY QUESTION  asks the user to pick, and says what was picked
 //   PARITY SURVEY    asks as `ask_user_question` does, and says what was answered
+//   PARITY DELEGATE  subagents of `pi-subagents`: one that answers, one whose
+//                    launch is refused, and a run that goes on in the background
+//                    until `$PARITY_SANDBOX/pi.done` is there, then starts Pi
 //   PARITY FAIL      the model reports an error
 //   PARITY CRASH     the process ends in the middle of an answer
 //   PARITY RECALL    says what the user said before in this session
@@ -18,6 +21,8 @@
 //   PARITY WAKE      leaves a call running; once `$PARITY_SANDBOX/pi.wake` is there,
 //                    starts by itself, ends the call and answers
 //   anything else    one final answer
+//
+// Asked to predict the user's next message, it says `Run the tests next.`
 //
 // A `pi` that keeps no session is asked for titles and commit messages.
 //
@@ -76,7 +81,7 @@ let compacting = false;
 const queued = [];
 
 // The session: a header line, then one entry a line.
-const sessions = join(homedir(), ".pi", "agent", "sessions", "parity");
+const sessions = valueOf("--session-dir") ?? join(homedir(), ".pi", "agent", "sessions", "parity");
 const session = { file: undefined, entries: [] };
 // A copy is named after its source: a server starts the Pi that copies (`--fork`)
 // beside a fresh one, and which of the two is up first is chance.
@@ -140,6 +145,14 @@ log({
   resumed: valueOf("--session") !== undefined,
   forked: valueOf("--fork") !== undefined,
   file: ephemeral ? undefined : basename(session.file),
+  // What a copy of a session is started with.
+  ...(valueOf("--session-dir") === undefined
+    ? {}
+    : {
+        guarded: args.some((arg) => arg.endsWith("suggestion-guard.ts")),
+        mode: process.env.T3_PI_RUNTIME_MODE,
+        cache: process.env.T3_PI_CACHE_SESSION_ID,
+      }),
 });
 
 const send = (record) => process.stdout.write(`${JSON.stringify(record)}\n`);
@@ -270,11 +283,15 @@ async function run(text) {
   const asked = session.entries.findLast((entry) => entry.message.role === "user");
   const from = text.includes("PARITY REWIND") ? (asked?.parentId ?? null) : undefined;
   remember("user", [{ type: "text", text }], from);
+  // What the run's start stores is in before anything of the turn is.
+  await delay(300);
   if (text.includes("PARITY WAIT")) {
     while (!existsSync(join(sandbox, "pi.go"))) await delay(20);
   }
 
-  if (text.includes("PARITY RUN")) {
+  if (text.startsWith("Predict the human user's next message")) {
+    say("Run the tests next.");
+  } else if (text.includes("PARITY RUN")) {
     begin();
     block("thinking", "The command is safe to run.");
     block("text", "Running the command.");
@@ -392,6 +409,8 @@ async function run(text) {
     await toolStart(id, "lookup", { query: "parity" });
     say("The lookup goes on.");
     void wake(id);
+  } else if (text.includes("PARITY DELEGATE")) {
+    await delegate(call);
   } else if (text.includes("PARITY TOOLS")) {
     say(await tools());
   } else if (ephemeral) {
@@ -407,12 +426,94 @@ async function run(text) {
   send({ type: "agent_settled", ...(aborted ? { aborted: true } : {}) });
 }
 
+const partial = (id, name, args, text, details) =>
+  send({
+    type: "tool_execution_update",
+    toolCallId: id,
+    toolName: name,
+    args,
+    partialResult: { content: [{ type: "text", text }], details },
+  });
+
+// The widget `pi-subagents` shows its background runs in.
+const widget = (runs) =>
+  send({
+    type: "extension_ui_request",
+    id: `widget-${turns}-${runs[0].state}`,
+    method: "setWidget",
+    widgetKey: "subagent-async",
+    widgetLines: [
+      `PI_SUBAGENT_ASYNC_JSON:${JSON.stringify({ kind: "pi-subagents.async-status-snapshot", version: 1, generatedAt: 2_000, runs })}`,
+    ],
+  });
+const background = (state) => [
+  {
+    id: "run-parity",
+    kind: "single",
+    state,
+    children: [{ id: "step-1", kind: "step", state, agent: "delegate", model: "anthropic/claude-parity" }],
+  },
+];
+
+async function delegate(call) {
+  const asked = { agent: "scout", task: "map the repo" };
+  const member = (said, more) => ({
+    ...asked,
+    messages: [{ role: "assistant", content: [{ type: "text", text: said }] }],
+    ...more,
+  });
+  const first = call("scout");
+  await toolStart(first, "subagent", asked);
+  await delay(150);
+  partial(first, "subagent", asked, "(running...)", { mode: "single", results: [member("scanning files", { exitCode: 0 })] });
+  await delay(150);
+  toolEnd(first, "subagent", "done", false, {
+    mode: "single",
+    results: [member("the repo has one file", { exitCode: 0, stopReason: "stop", model: "anthropic/claude-parity" })],
+  });
+  const refused = call("refused");
+  await toolStart(refused, "subagent", asked);
+  await delay(150);
+  partial(refused, "subagent", asked, "(running...)", { mode: "single", results: [member("", { exitCode: 0 })] });
+  await delay(150);
+  toolEnd(refused, "subagent", "403 Key limit exceeded.", true, {});
+  const later = call("background");
+  await toolStart(later, "subagent", { agent: "delegate", task: "review", async: true });
+  await delay(150);
+  widget(background("running"));
+  toolEnd(later, "subagent", "Async run started: run-parity", false, { asyncId: "run-parity", results: [] });
+  // The members are stored before the turn's end changes the session, which is
+  // written ahead of what still waits.
+  await delay(500);
+  say("The subagents are at work.");
+  void finish();
+}
+
+// The background run ends, and its result wakes Pi.
+async function finish() {
+  while (!existsSync(join(sandbox, "pi.done"))) await delay(20);
+  widget(background("complete"));
+  // The member is stored before the run that reads the result is made.
+  await delay(500);
+  streaming = true;
+  send({ type: "agent_start" });
+  await delay(500);
+  say("The background run is done.");
+  streaming = false;
+  send({ type: "agent_end", messages: [], willRetry: false });
+  send({ type: "agent_settled" });
+}
+
 // An extension wakes Pi when the call it left running is done.
 async function wake(id) {
   while (!existsSync(join(sandbox, "pi.wake"))) await delay(20);
   streaming = true;
   send({ type: "agent_start" });
+  // The run for this is made before the call's end is stored, and that before
+  // the answer.
+  await delay(500);
   toolEnd(id, "lookup", "found");
+  await delay(300);
   say("The lookup found it.");
   streaming = false;
   send({ type: "agent_end", messages: [], willRetry: false });

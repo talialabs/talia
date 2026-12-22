@@ -211,6 +211,10 @@ impl Shared {
             state.late_notice("notify", message, level);
             return;
         }
+        if method == "setWidget" && text(event, "widgetKey") == Some("subagent-async") {
+            state.async_widget(event);
+            return;
+        }
         let method = match method {
             "select" => "select",
             "confirm" => "confirm",

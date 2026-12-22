@@ -14,6 +14,8 @@ mod outside;
 mod prompts;
 mod pump;
 mod runtime;
+mod subagents;
+mod suggest;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
@@ -158,6 +160,8 @@ struct Turn {
     message_usage: Option<Map<String, Value>>,
     usage: Usage,
     used_subagents: bool,
+    /// It has ended, so what is still said of it comes late.
+    over: bool,
     settle_generation: u64,
     /// An extension may start compaction right after `agent_settled`.
     settle_when_idle: bool,
@@ -174,6 +178,13 @@ struct Turn {
     adopted_wake: bool,
     /// Why Pi refused that prompt, which outlasts what the work reports.
     rejected: Option<ProviderFailure>,
+    /// What the turn was started with, for what may be suggested after it.
+    input: Box<talia_provider::StartTurn>,
+    /// Pi gave the model a prompt of this turn's.
+    has_model_prompt: bool,
+    /// The steers sent, and the last one Pi gave the model.
+    steers: Vec<talia_provider::TurnMessage>,
+    last_steer: Option<talia_provider::TurnMessage>,
 }
 
 impl Turn {
@@ -231,6 +242,7 @@ struct State {
     /// how its title begins.
     follow_ups: std::collections::HashMap<String, std::collections::VecDeque<String>>,
     choices: Choices,
+    subagents: subagents::Subagents,
     leaf: Option<String>,
     /// A failed `get_entries` leaves the boundary unknown until the next one.
     leaf_stale: bool,
@@ -442,6 +454,8 @@ struct Shared {
     /// The wake a run is asked for, 0 for none. Read without the lock.
     asked: Arc<AtomicU64>,
     ended: CancellationToken,
+    /// The suggestion being asked for in each thread.
+    samplers: StdMutex<HashMap<ThreadId, CancellationToken>>,
 }
 
 impl Shared {

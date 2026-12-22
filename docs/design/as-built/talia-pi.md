@@ -4,8 +4,8 @@ Pi as a provider: `packages/provider-pi/src/server` (`driver.ts`, `adapter.ts`,
 `rpc.ts`, `status.ts`, `mcpInjection.ts`) on top of `pi --mode rpc`, one JSON
 record a line. `PiFeature` registers it. The scripted agent is `parity/fake-pi`;
 scenarios 57 (turns), 58 (title, tools, a command of an extension, work Pi
-starts by itself) and 59 (undo
-and fork), and the walk step "a thread of Pi".
+starts by itself, `ask_user_question`, subagents), 59 (undo and fork) and 60
+(a suggestion), and the walk step "a thread of Pi".
 
 ## What exists
 
@@ -26,6 +26,15 @@ and fork), and the walk step "a thread of Pi".
 - A single-select question of `ask_user_question` is read back from its call
   (`ask.rs`, compared with upstream's function), and an answer of the user's own
   words goes to the input the extension asks next.
+- The subagents of `pi-subagents` (`session/subagents.rs`): a row for each a
+  `subagent` call shows, and background runs from the `subagent-async` widget,
+  which hold the launching run open. A finished run of an idle Pi holds it five
+  seconds more, or until the thread's next turn starts (upstream also lets go
+  once that turn's run is dispatched).
+- The suggestion of the next message (`session/suggest.rs`), asked of a copy of
+  the session with a guard extension that blocks every tool (scenario
+  `60-pi-suggestion`; the rules for when and what are those of
+  `talia-claude-events`).
 - Rollback and fork (`session/fork.rs`), by forking Pi's session tree before the
   first prompt that goes, checked against the tree first; records made before a
   turn named its session file are looked for in the sibling files. The tree
@@ -52,12 +61,12 @@ and fork), and the walk step "a thread of Pi".
 
 ## What is missing
 
-- `pi-subagents`: async runs and subagent task rows.
-- Background and prepared compaction, prompt suggestions.
+- The start of a turn does not count background runs of `pi-subagents` as work
+  of its thread (upstream asks for them there alone; `has_background_work` has no
+  way to say so).
+- Background and prepared compaction.
 - A prompt that takes over Pi's own work before its run does: no test (it is a
   race against the run the server makes at once).
-- A thread moved to another folder keeps its session file as it is; upstream
-  copies it there.
 
 ## Surprises
 

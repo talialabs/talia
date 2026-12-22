@@ -2,7 +2,8 @@
 // server's tools in the extension Pi is given, a command of an extension,
 // which no model answers, and work Pi starts by itself, which gets a run of its
 // own, while the call it ends belongs to the run that began it. Then a question
-// of `ask_user_question`, answered in the user's own words.
+// of `ask_user_question`, answered in the user's own words, and the subagents
+// of `pi-subagents`.
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { eventOf, openThread, sendMessage, turnEnds } from "./shared/flows.mjs";
@@ -63,6 +64,13 @@ export default {
       answers: { [questions[0].id]: "Green, please" },
     });
     await turnEnds(thread, "completed", 6);
+    await t.settle();
+
+    await sendMessage(t, threadId, "delegate", "PARITY DELEGATE now");
+    await turnEnds(thread, "completed", 7);
+    await t.settle();
+    writeFileSync(join(dirname(t.project), "pi.done"), "");
+    await turnEnds(thread, "completed", 8);
     await t.settle();
     await thread.close();
   },
