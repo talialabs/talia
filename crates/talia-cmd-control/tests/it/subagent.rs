@@ -1,6 +1,15 @@
 //! `subagent.stop`.
 
-use crate::run::{answer, decide, matches_upstream, plan_json};
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use serde_json::Value;
+use talia_app::Want;
+use talia_kernel::{Decide, DelegationHooks, DispatchError};
+use talia_model::*;
+
+use crate::run::{answer, command_of, decide_with, matches_upstream, plan_json, services};
+use crate::stored::{Stored, parse};
 
 macro_rules! cases {
     ($($test:ident => $name:literal),* $(,)?) => {$(
@@ -23,19 +32,43 @@ cases! {
     a_task_that_works_is_left_to_its_thread => "subagent-stop-own-working",
 }
 
-/// Upstream also closes the books on the tasks' reports, which is the delegation
-/// crate's part. The rest, with the cancelled follow-up, is this one's.
+/// Stands in for the delegation crate, which also closes the books on the tasks'
+/// reports while Stop is decided: it writes what upstream recorded for that.
+struct Disposes(Mutex<Vec<Value>>);
+
+#[async_trait]
+impl DelegationHooks for Disposes {
+    async fn child_run_ended(&self, _: &ThreadId, _: &Run) -> Result<(), DispatchError> {
+        Ok(())
+    }
+
+    async fn parent_stopped(&self, cx: &mut Decide<'_>, _: &Command) -> Result<(), DispatchError> {
+        for event in self.0.lock().unwrap().drain(..) {
+            cx.emit(parse::<Event>(&event).draft);
+        }
+        Ok(())
+    }
+}
+
+/// The delegation's events, then the cancelled follow-up after them.
 async fn cancels_orphans(name: &str, cancelled: usize) {
-    let mut answer = answer(name);
-    let events = answer["plan"]["events"].as_array_mut().unwrap();
-    events.retain(|event| {
-        event["type"] != "subagent.updated" || event["payload"]["status"] != "running"
+    let answer = answer(name);
+    let events = answer["plan"]["events"].as_array().unwrap().iter();
+    let disposals = events.filter(|event| {
+        event["type"] == "run.updated"
+            || event["type"] == "subagent.updated" && event["payload"]["status"] == "running"
     });
-    let decided = decide(&answer).await;
+    let mut services = services(&answer);
+    let disposes = Disposes(Mutex::new(disposals.cloned().collect()));
+    services.delegation = Want::ready(Arc::new(disposes));
+    let command = command_of(&answer);
+    let stored = Stored::new(&answer);
+    let message = crate::message::handler(&answer);
+    let decided = decide_with(&answer, command, stored, |_| {}, message, services).await;
     let plan = decided.outcome.expect("accepted");
-    assert_eq!(plan_json(&plan), answer["plan"], "{name}");
-    let tasks = plan_json(&plan);
-    let tasks = tasks["events"].as_array().unwrap().iter();
+    let plan = plan_json(&plan);
+    assert_eq!(plan, answer["plan"], "{name}");
+    let tasks = plan["events"].as_array().unwrap().iter();
     let tasks = tasks.filter(|event| event["payload"]["status"] == "cancelled");
     assert_eq!(tasks.count(), cancelled, "{name}");
 }
