@@ -14,7 +14,7 @@ homepage = "https://talialabs.dev"
 [workspace.dependencies]
 anyhow = "1.0.105"
 async-trait = "0.1.92"
-axum = { version = "0.8.9", features = ["ws"] }
+axum = { version = "0.8.9", features = ["multipart", "ws"] }
 base64 = "0.22.1"
 # Static files are compressed with what upstream offers: zstd and brotli here,
 # gzip and deflate from flate2.
