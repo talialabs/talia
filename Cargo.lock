@@ -3084,6 +3084,8 @@ name = "talia-schedules"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "futures-util",
+ "rustix",
  "serde",
  "serde_json",
  "talia-app",
@@ -3093,11 +3095,13 @@ dependencies = [
  "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-rules",
  "talia-schema",
  "talia-store",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
  "tracing",
 ]
 
