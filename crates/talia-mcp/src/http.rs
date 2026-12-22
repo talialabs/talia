@@ -47,7 +47,8 @@ pub struct Endpoint {
     pub settings: Want<dyn SettingsReader>,
     pub tools: Need<Tools>,
     pub credentials: Arc<Credentials>,
-    /// Lets linked environments in. Without it only agents here may call.
+    /// Lets linked environments and other signed-in clients in. Without it only
+    /// agents here may call.
     pub links: Want<dyn LinkSessions>,
     pub sessions: Arc<Sessions>,
     pub loaded: Loaded,
@@ -309,21 +310,23 @@ impl Endpoint {
         };
         let answer = self.transport(&parts, body, &caller).await;
         let answer = answer.unwrap_or_else(|Refused(response)| *response);
-        match expires_at {
+        let answer = match expires_at {
             // Using a link keeps it for longer, and the other side is told.
-            Some(at) => self.while_linked(with_header(answer, linked::EXPIRES_AT, &at), &caller),
+            Some(at) => with_header(answer, linked::EXPIRES_AT, &at),
             None => answer,
-        }
+        };
+        self.while_signed_in(answer, &caller)
     }
 
-    /// Ends a stream when the link it goes to is revoked or expires: who may
-    /// read it was only checked once (`endWithSession`).
-    fn while_linked(&self, response: Response, caller: &Caller) -> Response {
+    /// Ends a stream when the session of the client it goes to is revoked or
+    /// expires: who may read it was only checked once (`endWithSession`).
+    fn while_signed_in(&self, response: Response, caller: &Caller) -> Response {
         let streams = text(response.headers(), "content-type") == Some(rpc::EVENT_STREAM);
-        let (true, Who::Link(link), Some(links)) = (streams, &caller.who, self.links.get()) else {
+        let (true, Some(client), Some(links)) = (streams, caller.outside(), self.links.get())
+        else {
             return response;
         };
-        let (links, session) = (Arc::clone(links), link.session_id.clone());
+        let (links, session) = (Arc::clone(links), client.session_id.clone());
         let ended = Box::pin(async move { links.ended(&session).await });
         response.map(|body| Body::from_stream(body.into_data_stream().take_until(ended)))
     }
@@ -344,13 +347,15 @@ impl Endpoint {
             Some(grant) => Who::Agent(grant),
             None => {
                 let session = match self.links.get() {
-                    Some(links) if !token.is_empty() => links.authenticate(parts).await.ok(),
+                    Some(links) if !token.is_empty() => links.authenticate_mcp(parts).await.ok(),
                     _ => None,
                 };
                 let session = session.ok_or_else(|| unauthorized(headers, token))?;
-                expires_at = Some(session.expires_at.to_string());
+                expires_at = session
+                    .linked
+                    .then(|| session.caller.expires_at.to_string());
                 let client = linked::client(headers, session);
-                Who::Link(Arc::new(client.ok_or_else(invalid_mode_limit)?))
+                Who::Outside(Arc::new(client.ok_or_else(invalid_mode_limit)?))
             }
         };
         let settings = self.settings.get().map(|reader| reader.current());

@@ -417,8 +417,14 @@ const init = () => {
 // the next arrives, so both servers record them in the same order.
 const beat = () => delay(Number(process.env.PARITY_BEAT_MS ?? 150));
 
+// A moved thread's history is quoted above its new message: only what is new
+// says what the turn does.
+const newlySaid = (prompt) =>
+  prompt.includes("item=thread-import:v1:") ? prompt.slice(prompt.lastIndexOf("\nUser message:\n") + 1) : prompt;
+
 async function turn(prompt) {
-  if (/PARITY WAIT\b/.test(prompt)) await released();
+  const said = newlySaid(prompt);
+  if (/PARITY WAIT\b/.test(said)) await released();
   remember("user", { role: "user", content: prompt });
   suggestion = /PARITY SUGGEST ([^\n]+)/.exec(prompt)?.[1];
   // The server is still recording that it sent the prompt.
@@ -430,10 +436,10 @@ async function turn(prompt) {
   }
   await beat();
   // A result quotes the task, which may hold a word of its own.
-  const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(prompt);
-  const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(prompt);
-  const call = /PARITY CALL (\w+) ([\s\S]*)/.exec(prompt);
-  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT|BACKGROUND|MONITOR|WAKEUP|CRON)\b/.exec(prompt)?.[1];
+  const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(said);
+  const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(said);
+  const call = /PARITY CALL (\w+) ([\s\S]*)/.exec(said);
+  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT|BACKGROUND|MONITOR|WAKEUP|CRON)\b/.exec(said)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
     const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
@@ -441,7 +447,7 @@ async function turn(prompt) {
     const none = { input_tokens: 0, output_tokens: 0 };
     await finish("", { own: { local_command: "compact", num_turns: 0, stop_reason: null, usage: none } });
   } else if (word === "COMPACT") {
-    await compact("auto", /PARITY REFUSED\b/.test(prompt) ? "too_few_groups" : undefined);
+    await compact("auto", /PARITY REFUSED\b/.test(said) ? "too_few_groups" : undefined);
     await text("Going on.");
     await finish("Going on.");
   } else if (result) {
@@ -471,7 +477,7 @@ async function turn(prompt) {
   } else if (word === "CRON") {
     await runCron();
   } else if (word === "WORKFLOW") {
-    await runWorkflow(/PARITY HOLD\b/.test(prompt));
+    await runWorkflow(/PARITY HOLD\b/.test(said));
   } else if (word === "RECALL") {
     const folder = basename(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"));
     const words = recalled(prompt).join(" and ") || "nothing";
@@ -530,7 +536,7 @@ async function turn(prompt) {
     writeFileSync(input.file_path, input.content);
     toolResult(id, "File created successfully", false);
     await beat();
-    if (/PARITY HOLD\b/.test(prompt)) {
+    if (/PARITY HOLD\b/.test(said)) {
       held = true;
       await text("Holding until interrupted.");
       return;
@@ -591,7 +597,7 @@ async function wake(reply, { own, crons } = {}) {
 }
 const taskEnded = { origin: { kind: "task-notification" } };
 
-async function said(reply, options) {
+async function answered(reply, options) {
   await text(reply);
   await finish(reply, options);
 }
@@ -604,7 +610,7 @@ async function runBackground() {
   system("background_tasks_changed", { tasks: [{ task_id: task, task_type: "local_bash", description: "Build" }] });
   toolResult(id, `Command running in background with ID: ${task}`, false, { stdout: "", stderr: "", interrupted: false, backgroundTaskId: task });
   await beat();
-  await said("The build runs.");
+  await answered("The build runs.");
   await released();
   system("background_tasks_changed", { tasks: [] });
   await delay(500);
@@ -620,7 +626,7 @@ async function runMonitor() {
   system("background_tasks_changed", { tasks: [{ task_id: task, task_type: "local_bash", description: "log lines" }] });
   toolResult(id, `Monitor started (task ${task})`, false);
   await beat();
-  await said("Watching the log.");
+  await answered("Watching the log.");
   await released();
   await wake("A line came.", { own: taskEnded });
   await released();
@@ -635,7 +641,7 @@ async function runWakeup() {
   const id = await calls("ScheduleWakeup", { delaySeconds: 60, reason: "Look again", prompt: "Look again" });
   toolResult(id, "Next wakeup scheduled.", false, { scheduledFor: Date.now() + 60_000, clampedDelaySeconds: 60 });
   await beat();
-  await said("I will look again.");
+  await answered("I will look again.");
   await released();
   await wake("Looking again.");
 }
@@ -646,7 +652,7 @@ async function runCron() {
   const id = await calls("CronCreate", { cron: crons[0].schedule, prompt: crons[0].prompt });
   toolResult(id, "Scheduled recurring job cron_1.", false);
   await beat();
-  await said("It is scheduled.", { crons });
+  await answered("It is scheduled.", { crons });
   await released();
   await wake("The build passes.", { crons });
 }

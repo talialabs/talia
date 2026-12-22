@@ -1,15 +1,15 @@
-//! What a linked environment says of a request in its headers
+//! What a signed-in client says of a request in its headers
 //! (`McpInvocationContext.ts`, `McpHttpServer.ts`). They are headers because
 //! older versions refuse arguments they do not know.
 
 use axum::http::HeaderMap;
 use serde_json::{Value, json};
-use talia_auth::LinkedCaller;
+use talia_auth::McpClient;
 use talia_contracts::OrchestrationV2LinkedSender;
 use talia_model::{ProviderInteractionMode, RuntimeMode};
 use talia_prims::js;
 
-use crate::caller::LinkClient;
+use crate::caller::OutsideClient;
 
 /// When the link's session now ends; an answer has it.
 pub(crate) const EXPIRES_AT: &str = "t3-link-expires-at";
@@ -56,21 +56,26 @@ fn label(text: &str) -> Option<String> {
 }
 
 /// `None` when the mode limit cannot be read: the call would run with more
-/// than the agent that asked has. The other headers only lose what they say.
-pub(crate) fn client(headers: &HeaderMap, session: LinkedCaller) -> Option<LinkClient> {
+/// than the agent that asked has. The other headers only lose what they say,
+/// and only a link is heard in them: they speak for a thread elsewhere.
+pub(crate) fn client(headers: &HeaderMap, signed_in: McpClient) -> Option<OutsideClient> {
     let narrowed_to = match headers.get(MODE_LIMIT) {
         Some(value) => Some(mode_limit(value.to_str().ok()?)?),
         None => None,
     };
-    Some(LinkClient {
+    let McpClient {
+        caller: session,
+        linked,
+    } = signed_in;
+    let said = |name| header(headers, name).filter(|_| linked);
+    Some(OutsideClient {
         namespace: format!("client:{}", session.session_id),
-        label: header(headers, LINK_LABEL)
-            .and_then(label)
-            .unwrap_or(session.label),
+        label: said(LINK_LABEL).and_then(label).unwrap_or(session.label),
         access: session.access,
         narrowed_to,
-        sender: header(headers, SENDER_THREAD).and_then(sender),
-        question_cursor: header(headers, QUESTION_CURSOR).map(str::to_owned),
+        sender: said(SENDER_THREAD).and_then(sender),
+        question_cursor: said(QUESTION_CURSOR).map(str::to_owned),
         session_id: session.session_id,
+        linked,
     })
 }

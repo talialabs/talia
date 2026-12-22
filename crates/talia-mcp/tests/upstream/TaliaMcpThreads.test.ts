@@ -57,6 +57,7 @@ import {
   labelOf,
   levels,
   linkedCalls,
+  outsideTokenOf,
   tokenOf as linkTokenOf,
 } from "./TaliaMcpLinkedCalls.ts";
 import { environmentId, toolHandlerServices } from "./TaliaMcpServices.ts";
@@ -1018,13 +1019,16 @@ const record = (
         Layer.provide(
           Layer.succeed(McpHttpServer.McpClientAuthenticator, {
             authenticate: (request) => {
-              const level = levels.find(
-                (one) => request.headers.authorization === `Bearer ${linkTokenOf(one)}`,
-              );
+              const bearerOf = (token: string) =>
+                request.headers.authorization === `Bearer ${token}`;
+              const link = levels.find((one) => bearerOf(linkTokenOf(one)));
+              const outside = levels.find((one) => bearerOf(outsideTokenOf(one)));
               return Effect.succeed(
-                level === undefined
-                  ? undefined
-                  : clientScope(environmentId, level),
+                link !== undefined
+                  ? clientScope(environmentId, link)
+                  : outside === undefined
+                    ? undefined
+                    : clientScope(environmentId, outside, false),
               );
             },
           }),
@@ -1049,7 +1053,8 @@ const record = (
         });
       const recorded: Array<unknown> = [];
       for (const given of calls) {
-        const token = given.as === undefined ? undefined : linkTokenOf(given.as);
+        const tokenFor = "outside" in given ? outsideTokenOf : linkTokenOf;
+        const token = given.as === undefined ? undefined : tokenFor(given.as);
         const opened = yield* post(
           {
           jsonrpc: "2.0",
