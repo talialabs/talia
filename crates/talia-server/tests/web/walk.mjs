@@ -1,4 +1,5 @@
 // See `walk`.
+import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
   copyFileSync,
@@ -6,6 +7,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -13,6 +15,7 @@ import {
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -26,6 +29,7 @@ const { values } = parseArgs({
   options: {
     binary: { type: "string" },
     dark: { type: "boolean", default: false },
+    imported: { type: "string" },
     look: { type: "string", default: "upstream" },
     only: { type: "string", multiple: true },
     out: { type: "string" },
@@ -134,6 +138,46 @@ function runs(sandbox, command) {
   });
 }
 
+/**
+ * The home `--imported` names (`crates/talia-import/tests/home/make`). Its rows
+ * name their paths, so it is used where it is, and put back afterwards.
+ */
+const made = values.imported && join(resolve(values.imported), "origin");
+function putBack() {
+  if (!made || !existsSync(`${made}.kept`)) return;
+  rmSync(made, { recursive: true, force: true, maxRetries: 3 });
+  renameSync(`${made}.kept`, made);
+}
+
+/** The made home as a server has it: upstream's own, or talia's after an import. */
+function importedSandbox(root) {
+  putBack(); // after a walk that was killed
+  execFileSync("cp", ["-a", made, `${made}.kept`]);
+  const env = JSON.parse(readFileSync(join(made, "env.json"), "utf8"));
+  let base = join(made, "base");
+  const db = new DatabaseSync(join(base, "userdata", "statev2.sqlite"), { readOnly: true });
+  const last = db
+    .prepare(
+      `SELECT json_extract(payload_json, '$.text') AS text FROM orchestration_v2_projection_turn_items
+       WHERE thread_id = 'parity-long' AND type = 'user_message' ORDER BY ordinal DESC LIMIT 1`,
+    )
+    .get().text;
+  db.close();
+  if (!isUpstream) {
+    base = join(root, "imported");
+    const talia = values.package ? join(resolve(values.package), "talia") : binary;
+    const said = execFileSync(talia, ["import", "--from", join(made, "base"), "--to", base], { env, encoding: "utf8" });
+    console.log(said.split("\n")[0]);
+  }
+  return {
+    dir: made, env, base, last,
+    project: join(made, "project"),
+    home: join(made, "home"),
+    claudeLog: env.PARITY_CLAUDE_LOG,
+    serverLog: join(root, "server.log"),
+  };
+}
+
 const root = createRoot();
 let forgetClaude;
 let browser;
@@ -143,6 +187,7 @@ const finish = async (code) => {
   await server?.stop();
   killEverything();
   forgetClaude?.();
+  putBack();
   removeRoot(root);
   process.exit(code);
 };
@@ -152,8 +197,9 @@ const calls = new Calls();
 const problems = [];
 const failed = [];
 let shoot;
+let sandbox;
 try {
-  const sandbox = createSandbox(root, "web");
+  sandbox = made ? importedSandbox(root) : createSandbox(root, "web");
   if (real) forgetClaude = useRealClaude(sandbox);
   const port = await freePort();
   server = await startServer({ command, upstream, sandbox, port });
@@ -165,13 +211,16 @@ try {
     // page open no socket to this machine.
     args: isUpstream ? ["--disable-features=LocalNetworkAccessChecks"] : [],
   });
-  /** A page in a browser of its own, which has at most the cookies of another. */
-  const open = async (cookies) => {
+  /**
+   * A page in a browser of its own, which has at most the cookies of another.
+   * `at` is where it finds the server.
+   */
+  const open = async (cookies, at = origin) => {
     const context = await browser.newContext({ viewport: { width, height }, colorScheme });
     if (cookies) await context.addCookies(cookies);
     // The app may only talk to the server under test.
     await context.route(
-      (url) => /^https?:$/.test(url.protocol) && url.origin !== origin,
+      (url) => /^https?:$/.test(url.protocol) && url.origin !== at,
       (route) => {
         problems.push(`blocked   ${new URL(route.request().url()).origin}`);
         return route.abort();
@@ -179,7 +228,7 @@ try {
     );
     // Upstream's server runs from its sources, which hold no built web app.
     if (isUpstream) {
-      await context.route(`${origin}/**`, (route) => {
+      await context.route(`${at}/**`, (route) => {
         const { pathname } = new URL(route.request().url());
         const file = join(app, pathname);
         if (pathname !== "/" && existsSync(file)) return route.fulfill({ path: file });
@@ -243,14 +292,14 @@ try {
     await delay(1_500);
   };
   const walk = {
-    kept: [], real, look: values.look, sandbox, origin, token: server.token,
+    kept: [], real, look: values.look, sandbox, origin, port, token: server.token,
     page: await open(), open, calls, settle, shoot: (...args) => shoot(...args), detail, running, commandRuns,
     restart: async () => {
       await server.stop();
       server = await startServer({ command, upstream, sandbox, port });
     },
   };
-  const steps = stepsFor({ real, small: width < 640, only: values.only });
+  const steps = stepsFor({ real, small: width < 640, only: values.only, imported: Boolean(made) });
   if (steps.length === 0) throw new Error(`no step has ${values.only} in its name`);
   for (const step of steps) {
     const unmet = (step.needs ?? []).filter((name) => failed.includes(name));
@@ -297,9 +346,9 @@ for (const problem of problems) counted.set(problem, (counted.get(problem) ?? 0)
 detail(`\nconsole and HTTP\n${[...counted].map(([line, count]) => `  ${line}${count > 1 ? `  ×${count}` : ""}`).join("\n")}`);
 writeFileSync(join(out, "calls.json"), JSON.stringify(calls.list, null, 2));
 // What reached the scripted agent.
-const claudeLog = join(root, "web", "claude.log");
-if (existsSync(claudeLog)) copyFileSync(claudeLog, join(out, "claude.log"));
-const serverLog = join(root, "web", "server.log");
+const claudeLog = sandbox?.claudeLog;
+if (claudeLog && existsSync(claudeLog)) copyFileSync(claudeLog, join(out, "claude.log"));
+const serverLog = sandbox?.serverLog ?? "";
 if (existsSync(serverLog)) {
   copyFileSync(serverLog, join(out, "server.log"));
 } else if (server) {
