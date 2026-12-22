@@ -200,8 +200,7 @@ pub fn history_index(conn: &Connection, thread_id: &ThreadId, source: bool) -> R
         projection.runs = named_all(
             conn,
             "SELECT payload_json FROM orchestration_v2_projection_runs
-             WHERE thread_id = :thread AND status IN ('rolled_back', 'queued', 'cancelled')
-             ORDER BY ordinal ASC",
+             WHERE thread_id = :thread AND status IN ('rolled_back', 'queued', 'cancelled')",
             &params,
         )?;
         projection.attempts = named_all(
@@ -270,6 +269,9 @@ fn word<T: DeserializeOwned>(text: &str) -> Result<T> {
 /// once a page has it. The few kinds a choice asks more of are read in full.
 /// SQLite then fetches neither what commands printed nor the other large items,
 /// most of a long thread's bytes, and they are not decoded.
+///
+/// Every row satisfies `inline_work_output >= 0` (it is 0 or 1); saying so lets
+/// the index of upstream's migration 139 hold every column asked here.
 pub fn item_index(conn: &Connection, thread_id: &ThreadId) -> Result<Vec<Item>> {
     let stand_ins = StandIns::new(thread_id)?;
     let mut statement = conn.prepare_cached(
@@ -282,7 +284,9 @@ pub fn item_index(conn: &Connection, thread_id: &ThreadId) -> Result<Vec<Item>> 
                THEN payload_json
            END
          FROM orchestration_v2_projection_turn_items
-         WHERE thread_id = ?1 ORDER BY ordinal ASC, turn_item_id ASC",
+           INDEXED BY orchestration_v2_projection_turn_items_window_ordinal_idx
+         WHERE thread_id = ?1 AND inline_work_output >= 0
+         ORDER BY ordinal ASC, turn_item_id ASC",
     )?;
     let mut rows = statement.query([thread_id.as_str()])?;
     let mut items = Vec::new();
