@@ -168,7 +168,7 @@ impl Flavor for Antigravity {
         // Which `agy` on PATH serves, before one is chosen.
         self.instance.probe_path(false).await;
         let (instance, cwd) = (Arc::clone(&self.instance), PathBuf::from(cwd));
-        let command =
+        let (command, lease) =
             tokio::task::spawn_blocking(move || instance.command(&cwd, &extra, Some(&log)))
                 .await
                 .map_err(|error| error.to_string())
@@ -179,6 +179,7 @@ impl Flavor for Antigravity {
                 })?;
         Ok(Start {
             command,
+            keep: lease.map(|lease| Arc::new(lease) as _),
             auth_method: Some(self.instance.auth_method.clone()),
             authenticate_eagerly: true,
             client_info: client_info(),

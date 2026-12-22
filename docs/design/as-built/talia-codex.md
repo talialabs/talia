@@ -78,9 +78,11 @@ and checks work, without another switch:
   the running Codex says of those it knows.
 - A turn names no service tier, and Codex is not told about agents of its own: they
   are off, as OpenAI refuses them with a shared subscription.
-- The program is held while a session runs from it.
-- Upstream also marks the first state of such an account in its cache, and asks each
-  project's folder for its skills with the kept login. talia does neither.
+- Whatever starts a `codex` (a session, a check, the skills of a folder, a title) gets
+  its instance from `Host::ready`: with the kept login, or not at all. A new caller has
+  to do the same, or the person's own login pays.
+- The program is held while something runs from it.
+- Upstream also marks the first state of such an account in its cache. talia does not.
 
 `tests/oracle/managed.mjs` records what upstream's provider list says of such
 accounts; `tests/it/managed.rs` compares. No real Codex has run this way.
@@ -113,7 +115,8 @@ The copy keeps the ids of the turns (upstream's recording
 itself (`importedNativeThread`) is continued in place, as upstream does.
 
 `thread/fork` has the two minutes of every request, upstream's has no limit.
-Undo does not stop running subagents yet: there are none.
+Undo first stops the subagents the thread still has at work, and what they left
+running; when Codex does not confirm that in ten seconds, nothing is undone.
 
 ## Proof
 
@@ -139,26 +142,95 @@ Undo does not stop running subagents yet: there are none.
   upstream's checkout, about 100 recorded sessions with the expected outcome.
   Replaying them through `events` is the best next proof.
 
+## Questions of MCP servers and in messages
+
+`elicitation.rs` turns an MCP server's question into a card (which app asks, its
+buttons, what each answer sends back), after `CodexMcpElicitation.ts`; the
+expectations in `tests/fixtures/elicitation.json` come from that file. Full
+access answers yes at once. A lasting yes to one of the server's own tools is
+kept in the settings (`rememberCodexMcpToolApproval`, through the port
+`SettingsWriter`), because Codex's own configuration does not have these servers;
+any other lasting yes is Codex's to keep. A completed agent message with
+`delivery: "async"` and questions is a card whose answer is sent as a message.
+Proof: parity scenario `43-codex-forms`, walk step "questions in Codex".
+
+## Subagents
+
+A subagent is a thread of Codex's own on the same app-server. `events/agent.rs`
+says what one is and which records it makes, `events/subagents.rs` when: a
+`collabAgentToolCall` (older models), a `subAgentActivity` item (newer ones) or a
+`thread/started` with a parent, in any order. What a thread says before anything
+named it waits (`Early`). Its turns go through the same `events/` code as the
+person's, with `Turn.subagent` set, into a thread of their own; its requests for
+approval are shown in the thread the person wrote in. A subagent whose model
+nobody named is asked for (`Action::ReadModel`, one `thread/read`).
+Stop and undo end them all, also those that start meanwhile. One that ends after
+its turn asks for a new one (`ProviderContinuation`), as Codex tells nobody.
+
+Proof: parity scenarios `45-codex-subagents` (one, one inside another with a
+request, one spoken to again, before and after a restart, Stop),
+`46-codex-late-subagent`, `47-codex-undo-subagent`; walk step "a subagent of
+Codex". Not covered by any: several at once in one `wait`, a subagent that fails,
+`resumeAgent` and `closeAgent` of older models.
+
+## The provider list, short texts and `/compact`
+
+- `status.rs` checks an instance: account, limits, models, skills, and what the
+  user's Codex configuration sets as defaults (service tier, Daybreak).
+  `routes.rs` decides whether the login's quota is what gets spent: with another
+  endpoint configured, no limits are read. After a ChatGPT login the models are
+  listed again once the app-server has renewed `models_cache.json`.
+- `catalog.rs` holds what upstream ships about Codex versions and models
+  (`data/catalog.json`): the rating of the installed version, which models are
+  old, which need a newer Codex.
+- The limits alone and the skills of one folder each start an app-server for the
+  one question; upstream keeps one warm for 30 seconds.
+- `text.rs` writes titles, branch names and commit messages with one run of
+  `codex exec`, with every MCP server, plugin and hook of the user off.
+- `/compact` is `thread/compact/start`; Codex makes a turn of its own for it.
+
+Proof: parity scenario `44-codex-provider`, walk step "a shorter context in
+Codex".
+
 ## What is missing
 
-- Subagents and collaboration items, goals, `/compact`, `/feedback`; the list of
-  slash commands is empty. Titles written by Codex. Prompt suggestions.
-- A form of an MCP server: accepted from its defaults in full access, otherwise
-  cancelled, without a card. Asynchronous agent messages with questions are shown
-  as messages only. The old `execCommandApproval` and `applyPatchApproval`
+- Goals, `/feedback`, prompt suggestions (`thread/sample`).
+- A question of an MCP server that needs text from a person is cancelled, as
+  upstream does. `talia-mcp` asks for no approval of its own, so upstream's
+  branch that lets such a card answer the elicitation is left out. The old `execCommandApproval` and `applyPatchApproval`
   requests are answered with "method not found".
-- Usage limits and version advice in the provider list, the skills of one folder, the configured defaults
-  of service tier and Cyber Access, installing (`canInstall` is false).
+- Whether there is a newer Codex, installing and updating it (`canInstall` is
+  false), and refusing to run a version that is rated broken. Newer manifests are
+  not fetched. Redeeming a reset credit. A `codex login` in a terminal is noticed
+  at the next check only. A check stops Codex at once, even while it still
+  fetches plugins.
 - A second try for a turn refused because Codex is overloaded, or because the
   thread is just closing. Reading the config again after servers were removed.
   Giving the context back after a compaction by Codex before 0.171. MCP apps.
   Audio as audio. Embeds of generated images are simplified.
 
-Order the coordinator set for what is left: the recorded sessions (see Proof),
-then rollback, fork, imported threads and history; cards for MCP forms and
-asynchronous questions; limits, version advice, titles, a folder's skills and
-`/compact`; subagents, goals, `/feedback` and the second try. Number new parity
-scenarios from 31.
+Order the coordinator set for what is left: goals, `/feedback`, prompt
+suggestions and the second try, then the rest and the recorded sessions (see
+Proof). The next parity scenario of Codex is 48.
+
+Where to begin, in `CodexAdapter.ts` of the pin:
+
+- Goals: 1181–1262, 6300–6385, 7980–8100 (what holds a turn open), 9500–9640,
+  9955–9990. `talia-rules` has `parse_goal_command` and
+  `goal_command_stops_active_run`. Add `goal` and `feedback` to `commands()` in
+  `status.rs`, then drop the filter in scenario 44 and the line about
+  `slashCommands` in `parity/ignored.tsv`.
+- Prompt suggestions: `samplePromptSuggestion`. The stand-in for Codex does not
+  answer `thread/sample`, and `codexRecords` in `parity/lib/run/state.mjs`
+  leaves the calls out.
+- The second try: 8636–8800 (`serverOverloaded`, `turnContinuations`); the
+  context after an old compaction: 8812–8825.
+- Old approvals: 7526–7668. Reading the config again: 2751–2770 and 9181–9200.
+  `thread/inject_items`: 10046. Archiving threads: about 10290.
+
+Not compared with upstream: several subagents in one `wait`, a subagent that
+fails, `resumeAgent` and `closeAgent`. The label of the account that a turn's
+limits belong to (`usageAuthLabel`) is not kept.
 
 ## Deliberate differences
 

@@ -42,6 +42,7 @@ use talia_app::{
     Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcRequest,
     ServerOptions, Want,
 };
+use talia_documents::DocumentText;
 use talia_kernel::{Env, FileAssets, ProjectFavicons, Reads, SettingsReader};
 use talia_prims::{Random, SystemRandom};
 use tokio::sync::OnceCell;
@@ -99,9 +100,16 @@ struct Web {
     favicons: Want<dyn ProjectFavicons>,
     files: Want<dyn FileAssets>,
     reads: Want<dyn Reads>,
+    documents: std::sync::OnceLock<DocumentText>,
 }
 
 impl Web {
+    /// The extractor of attached documents' text.
+    fn documents(&self) -> &DocumentText {
+        self.documents
+            .get_or_init(|| DocumentText::new(self.env.get().clock.clone()))
+    }
+
     fn attachments_dir(&self) -> PathBuf {
         self.options.get().state_dir.join("attachments")
     }
@@ -283,6 +291,7 @@ impl Feature for WebFeature {
             favicons: app.wants::<dyn ProjectFavicons>(),
             files: app.wants::<dyn FileAssets>(),
             reads: app.wants::<dyn Reads>(),
+            documents: std::sync::OnceLock::new(),
         });
 
         let handler = web.clone();

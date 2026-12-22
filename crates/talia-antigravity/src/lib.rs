@@ -12,7 +12,7 @@ pub mod launch;
 pub mod links;
 pub mod managed;
 pub mod normalize;
-mod on_path;
+pub mod on_path;
 pub mod probe;
 mod profile_mcp;
 pub mod prompt;

@@ -7,7 +7,8 @@ use std::sync::{Arc, OnceLock};
 use serde_json::Value;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_kernel::{
-    Cause, DriverFactory, DriverList, Env, ImportedWork, ProviderStatus, RateLimitReports,
+    Cause, DriverFactory, DriverList, Env, ImportedWork, ProviderStatus, RateLimitReports, Reads,
+    SettingsReader, SettingsWriter, TextGenerator,
 };
 use talia_model::ProviderInstanceId;
 use talia_provider::{Continuations, McpSessions, ProviderAdapter};
@@ -34,6 +35,9 @@ impl Feature for CodexFeature {
             imported: app.wants::<dyn ImportedWork>(),
             programs: app.wants::<dyn Programs>(),
             logins: app.wants::<dyn Logins>(),
+            settings: app.wants::<dyn SettingsReader>(),
+            reads: app.wants::<dyn Reads>(),
+            settings_writer: app.wants::<dyn SettingsWriter>(),
             factory: OnceLock::new(),
         };
         app.slot::<DriverList>().0.push(Arc::new(driver));
@@ -49,18 +53,21 @@ struct Driver {
     imported: Want<dyn ImportedWork>,
     programs: Want<dyn Programs>,
     logins: Want<dyn Logins>,
-    factory: OnceLock<CodexFactory>,
+    settings: Want<dyn SettingsReader>,
+    reads: Want<dyn Reads>,
+    settings_writer: Want<dyn SettingsWriter>,
+    factory: OnceLock<Arc<CodexFactory>>,
 }
 
 impl Driver {
-    fn factory(&self) -> &CodexFactory {
+    fn factory(&self) -> &Arc<CodexFactory> {
         self.factory.get_or_init(|| {
             let (programs, logins) = (self.programs.get(), self.logins.get());
             let managed = programs.zip(logins).map(|(programs, logins)| Managed {
                 programs: Arc::clone(programs),
                 logins: Arc::clone(logins),
             });
-            CodexFactory::new(Host {
+            Arc::new(CodexFactory::new(Host {
                 env: (**self.env.get()).clone(),
                 process_env: std::env::vars_os().collect(),
                 home: std::env::home_dir().unwrap_or_default(),
@@ -71,8 +78,11 @@ impl Driver {
                 imported: self.imported.get().cloned(),
                 managed,
                 state_dir: self.options.get().state_dir.clone(),
+                settings: self.settings.get().cloned(),
+                reads: self.reads.get().cloned(),
+                settings_writer: self.settings_writer.get().cloned(),
                 spawn: Arc::new(talia_codex_client::spawn),
-            })
+            }))
         })
     }
 }
@@ -96,5 +106,9 @@ impl DriverFactory for Driver {
         config: &Value,
     ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
         self.factory().status(instance, config)
+    }
+
+    fn text_generator(&self) -> Option<Arc<dyn TextGenerator>> {
+        Some(Arc::clone(self.factory()) as Arc<dyn TextGenerator>)
     }
 }

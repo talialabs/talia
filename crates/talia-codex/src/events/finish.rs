@@ -183,12 +183,12 @@ impl Events {
         turn.change_kinds.clear();
         let retry = turn.retry.take();
         if let Some(retry) = &retry
-            && status != "failed"
+            && (status != "failed" || turn.subagent.is_some())
         {
-            let status = if completed {
-                TurnItemStatus::Completed
-            } else {
-                TurnItemStatus::Interrupted
+            let status = match status {
+                "completed" => TurnItemStatus::Completed,
+                "failed" => TurnItemStatus::Failed,
+                _ => TurnItemStatus::Interrupted,
             };
             step.row(retry_row(turn, retry, status, ended), None);
         }
@@ -246,6 +246,10 @@ impl Events {
             record["model"] = json!(model);
         }
         step.turn(&turn.thread, record);
+        self.child_ended(id, status, ended, now, step);
+        let Some(turn) = self.turns.get_mut(id) else {
+            return;
+        };
         if !completed {
             items::end_commands(turn, status, ended, |_| true, step);
         }
@@ -254,24 +258,51 @@ impl Events {
         items::end_searches(turn, unfinished, ended, step);
         items::end_file_changes(turn, unfinished, ended, step);
         items::end_tools(turn, unfinished, ended, !completed, step);
+        if turn.subagent.is_some() {
+            self.leave(id, completed, step);
+            self.end_waiting_runs(step);
+            return;
+        }
         let failed = (status == "failed").then(|| {
             let snapshot = self.limits.as_ref();
             describe(turn, &ending, retry.as_ref(), snapshot, &self.zone, ended)
         });
+        let reason = turn.hook_stop.clone();
+        let status = if completed {
+            TerminalStatus::Completed { reason }
+        } else {
+            TerminalStatus::Interrupted { reason }
+        };
+        let end = terminal(turn, status, ending.prompt_dropped);
+        // `emitOrDeferRootTerminal`: a failure leaves the subagents at work. A
+        // Stop ends them too, and the run has to hear of that before its end.
+        let has_children = self.has_active_children(id);
         match failed {
-            Some(failure) => self.fail(id, failure, now, step),
-            None => {
-                let reason = turn.hook_stop.clone();
-                let status = if completed {
-                    TerminalStatus::Completed { reason }
-                } else {
-                    TerminalStatus::Interrupted { reason }
-                };
-                step.events
-                    .push(terminal(turn, status, ending.prompt_dropped));
+            Some(mut failure) => {
+                failure.child_turns_continue = has_children;
+                self.fail(id, failure, now, step);
             }
+            None if !completed && has_children => self.deferred.push((id.to_owned(), end)),
+            None => step.events.push(end),
         }
         self.leave(id, completed, step);
+    }
+
+    fn has_active_children(&self, id: &str) -> bool {
+        let root = [id.to_owned()];
+        let mut turns = self.turns.values();
+        turns.any(|turn| turn.phase == Phase::Active && self.descends(turn, &root))
+    }
+
+    /// `flushReadyRootTerminals`.
+    fn end_waiting_runs(&mut self, step: &mut Step) {
+        for (id, end) in std::mem::take(&mut self.deferred) {
+            if self.has_active_children(&id) {
+                self.deferred.push((id, end));
+            } else {
+                step.events.push(end);
+            }
+        }
     }
 
     /// Keeps a finished turn as long as something of it goes on.
@@ -290,7 +321,17 @@ impl Events {
         } else if turn.interrupting {
             turn.phase = Phase::Over;
         } else {
-            self.turns.shift_remove(id);
+            self.forget(id);
+        }
+    }
+
+    /// Lets go of a turn. One whose subagents go on is kept for what they ask.
+    pub(super) fn forget(&mut self, id: &str) {
+        let Some(turn) = self.turns.shift_remove(id) else {
+            return;
+        };
+        if self.owns_subagents(id) {
+            self.ended.insert(id.to_owned(), turn);
         }
     }
 
@@ -401,16 +442,43 @@ impl Events {
         restart: bool,
     ) -> Vec<StopTarget> {
         let mut targets = Vec::new();
-        for (id, it) in &mut self.turns {
+        for it in self.turns.values_mut() {
             let active = it.phase == Phase::Active;
             let left = restart && it.phase == Phase::Settled && it.provider_thread.id == *thread;
             if (active && it.id == *turn) || left {
-                it.interrupting = true;
+                targets.push(StopTarget::of(it));
+            }
+        }
+        let roots: Vec<String> = targets.iter().map(|it| it.turn.clone()).collect();
+        targets.extend(self.stopping_children(&roots));
+        targets
+    }
+
+    /// Marks the turns of the subagents of these turns as being stopped,
+    /// those that are not yet.
+    pub fn stopping_children(&mut self, roots: &[String]) -> Vec<StopTarget> {
+        self.stop_where(|events, turn| events.descends(turn, roots))
+    }
+
+    /// The same for all subagents of a thread, whichever turn started them.
+    pub fn stopping_children_of(&mut self, thread: &ProviderThreadId) -> Vec<StopTarget> {
+        self.stop_where(|events, turn| {
+            turn.phase == Phase::Active && events.descends_from(turn, thread)
+        })
+    }
+
+    fn stop_where(&mut self, is_one: impl Fn(&Self, &Turn) -> bool) -> Vec<StopTarget> {
+        let found: Vec<String> = { self.turns.iter() }
+            .filter(|(_, turn)| turn.phase != Phase::Over && !turn.interrupting)
+            .filter(|(_, turn)| is_one(self, turn))
+            .map(|(id, _)| id.clone())
+            .collect();
+        let mut targets = Vec::new();
+        for id in found {
+            if let Some(turn) = self.turns.get_mut(&id) {
                 targets.push(StopTarget {
-                    turn: id.clone(),
-                    native_thread: it.native_thread.clone(),
-                    active,
-                    queued: it.queued,
+                    child: true,
+                    ..StopTarget::of(turn)
                 });
             }
         }
@@ -457,7 +525,7 @@ impl Events {
             };
             turn.interrupting = false;
             if turn.phase == Phase::Over {
-                self.turns.shift_remove(id);
+                self.forget(id);
             } else {
                 self.release(id);
             }
@@ -483,17 +551,24 @@ impl Events {
 
     /// Whether anything runs, in a turn or after one.
     pub fn is_busy(&self, thread: Option<&ProviderThreadId>) -> bool {
+        if thread.is_none() && self.has_running_subagent() {
+            return true;
+        }
         self.turns
             .values()
             .any(|turn| thread.is_none_or(|thread| turn.provider_thread.id == *thread))
     }
 
-    /// Whether a turn left something running on the thread.
+    /// Whether a turn left something running on the thread, or has a subagent
+    /// that works.
     pub fn has_background_work(&self, thread: &ProviderThreadId) -> bool {
         self.turns.values().any(|turn| {
-            turn.phase == Phase::Settled
-                && turn.provider_thread.id == *thread
-                && turn.has_background_work()
+            let left = turn.phase == Phase::Settled && turn.has_background_work();
+            if turn.provider_thread.id == *thread {
+                return left;
+            }
+            let works = turn.phase == Phase::Active || left;
+            works && self.descends_from(turn, thread)
         })
     }
 }
@@ -507,6 +582,21 @@ pub(crate) struct StopTarget {
     pub active: bool,
     /// Codex has not begun it.
     pub queued: bool,
+    /// It is a subagent's.
+    pub child: bool,
+}
+
+impl StopTarget {
+    fn of(turn: &mut Turn) -> Self {
+        turn.interrupting = true;
+        Self {
+            turn: turn.native.clone(),
+            native_thread: turn.native_thread.clone(),
+            active: turn.phase == Phase::Active,
+            queued: turn.queued,
+            child: false,
+        }
+    }
 }
 
 /// The failure of `makeRootTerminalEvent`.

@@ -61,6 +61,25 @@ impl Shared {
         started
     }
 
+    /// `compactThread`: Codex starts a turn of its own for it.
+    pub(super) async fn compact(self: &Arc<Self>, turn: StartTurn) -> Result<(), Failed> {
+        let native = required_native_id(&turn.provider_thread)?.to_owned();
+        self.adopt(&native, &turn.thread_id);
+        let turn = Arc::new(turn);
+        {
+            let mut state = self.lock();
+            state.events.prepare_turn(&native, &turn, false);
+            state.events.turn_sent(&native);
+        }
+        let params = json!({ "threadId": native });
+        let started = self.request("thread/compact/start", params).await;
+        if started.is_err() {
+            self.lock().events.turn_refused(&native, &turn);
+        }
+        started?;
+        Ok(())
+    }
+
     /// `startNativeTurn`.
     async fn send(
         self: &Arc<Self>,

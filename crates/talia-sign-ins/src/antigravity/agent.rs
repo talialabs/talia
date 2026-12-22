@@ -14,6 +14,7 @@ use talia_acp::runtime::Runtime;
 use talia_antigravity::catalog::Catalog;
 use talia_antigravity::launch::Instance;
 use talia_antigravity::links::{GOOGLE, Heard, Printed};
+use talia_antigravity::managed::Lease;
 use talia_antigravity::probe::{self, Look};
 use talia_antigravity::{session_files, version};
 use talia_claude_cli::transport::Connection;
@@ -61,7 +62,7 @@ struct Disposable {
 
 impl Agy {
     /// How to run `agy acp` in `folder`.
-    async fn command(&self, folder: &Path) -> Result<Command, Refused> {
+    async fn command(&self, folder: &Path) -> Result<(Command, Option<Lease>), Refused> {
         // Which `agy` on PATH serves, before one is chosen.
         self.instance.probe_path(false).await;
         let (instance, folder) = (Arc::clone(&self.instance), folder.to_owned());
@@ -76,7 +77,7 @@ impl Agy {
     /// code that the page at its end shows.
     async fn login(&self, attempt: &Attempt) -> Result<(), Failure> {
         let folder = setup_folder("login")?;
-        let mut command = self.command(folder.path()).await?;
+        let (mut command, _lease) = self.command(folder.path()).await?;
         command.args.push("--login".to_owned());
         // Without a display it prints the link only, instead of opening a
         // browser on this machine.
@@ -148,7 +149,7 @@ impl Agy {
     /// goes there.
     async fn start(&self, link: Option<LinkTo>) -> Result<Disposable, Failure> {
         let folder = setup_folder("setup")?;
-        let command = self.command(folder.path()).await?;
+        let (command, _lease) = self.command(folder.path()).await?;
         let mut spawner = Arc::clone(&self.spawner);
         if let Some(link) = link {
             spawner = Arc::new(Heard { spawner, link });

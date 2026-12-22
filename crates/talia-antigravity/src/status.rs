@@ -41,6 +41,9 @@ pub struct Status {
 pub struct Found {
     version: Option<(PathBuf, Option<std::time::SystemTime>, String)>,
     probed_at: Option<i64>,
+    /// The activations of the server's own release when the account was last
+    /// looked at.
+    looked_at: u64,
 }
 
 struct Checked {
@@ -88,20 +91,21 @@ impl Status {
         Some(text.to_owned())
     }
 
-    async fn look(&self) -> Result<(), AcpError> {
+    /// `renewed`: what is known may be out of date, so it is learnt again.
+    async fn look(&self, renewed: bool) -> Result<(), AcpError> {
         let folder = self.instance.profile.join("talia-probe");
         let (instance, cwd) = (Arc::clone(&self.instance), folder.clone());
         let command = tokio::task::spawn_blocking(move || {
-            let mut command = instance.command(&cwd, &[], None)?;
+            let (mut command, lease) = instance.command(&cwd, &[], None)?;
             // Without a display the agent says that nobody is signed in,
             // instead of opening a browser on this machine.
             for name in ["DISPLAY", "WAYLAND_DISPLAY"] {
                 command.env.remove(std::ffi::OsStr::new(name));
             }
             std::fs::create_dir_all(&cwd).map_err(|error| error.to_string())?;
-            Ok::<_, String>(command)
+            Ok::<_, String>((command, lease))
         });
-        let command = command
+        let (command, _lease) = command
             .await
             .map_err(|error| error.to_string())
             .and_then(|command| command)
@@ -114,7 +118,7 @@ impl Status {
         let runtime = Runtime::start(&*self.spawner, launch, Arc::clone(&self.clock), look).await?;
         let opened = runtime.open(None, None).await;
         // A sign-in or a session may have told in the meantime.
-        if opened.is_ok() && self.catalog.known().signed_in.is_none() {
+        if opened.is_ok() && (renewed || self.catalog.known().signed_in.is_none()) {
             probe::learn(&runtime, &self.catalog).await;
         }
         runtime.kill();
@@ -152,18 +156,25 @@ impl Status {
             );
             return failed(true, found, error);
         }
+        // A release the server has just put into use may offer other models.
+        let activations = self.runtimes.activations();
+        let renewed =
+            self.instance.binary.is_empty() && self.catalog.known().signed_in != Some(false) && {
+                let mut found = self.found.lock().unwrap_or_else(PoisonError::into_inner);
+                std::mem::replace(&mut found.looked_at, activations) != activations
+            };
         // After a sign-in or a sign-out it is known.
-        if self.catalog.known().signed_in.is_none() {
+        if renewed || self.catalog.known().signed_in.is_none() {
             let due = {
                 let mut found = self.found.lock().unwrap_or_else(PoisonError::into_inner);
-                let due = found.probed_at.is_none_or(|at| now - at >= PROBE_AGAIN_MS);
+                let due = renewed || found.probed_at.is_none_or(|at| now - at >= PROBE_AGAIN_MS);
                 if due {
                     found.probed_at = Some(now);
                 }
                 due
             };
             if due {
-                let look = clock::timeout(&*self.clock, PROBE, self.look());
+                let look = clock::timeout(&*self.clock, PROBE, self.look(renewed));
                 match self.catalog.look(look).await {
                     // The check after the sign-in or the sign-out may look.
                     None => {

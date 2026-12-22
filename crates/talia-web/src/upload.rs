@@ -201,7 +201,11 @@ pub(crate) async fn receive(web: &Web, token: &str, headers: &HeaderMap, body: A
     let stored = write_and_publish(&directory, &part, &target, claims.size_bytes, body).await;
     let _ = tokio::fs::remove_file(&part).await;
     match stored {
-        Ok(Stored::Done) => Reply::empty(StatusCode::NO_CONTENT),
+        Ok(Stored::Done) => {
+            // The text of a document is ready before a message names it.
+            web.documents().ensure(&target).await;
+            Reply::empty(StatusCode::NO_CONTENT)
+        }
         Ok(Stored::Short(received)) => Reply::text(
             StatusCode::BAD_REQUEST,
             format!("Body was {received} bytes, expected {}.", claims.size_bytes),

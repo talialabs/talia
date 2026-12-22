@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_acp::testing::{Agent, Reply, soon};
+use talia_acp_registry::accounts::Record;
 use talia_acp_registry::settings::Instance;
 use talia_acp_registry::status::{Cache, Status};
 use talia_claude_cli::Env;
@@ -17,6 +18,7 @@ fn status(folder: &std::path::Path, agent: &Agent, clock: &ManualClock) -> Arc<S
     let entry = json!({"config": {"source": "local", "commandPath": program}});
     let instance = Instance::read(&entry, &Env::default(), folder).unwrap();
     Arc::new(Status {
+        record: Record::new(folder, "mine", &instance),
         agents: talia_acp_registry::agents::Shared::absent(),
         id: "mine".to_owned(),
         instance: Arc::new(instance),

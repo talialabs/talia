@@ -14,7 +14,8 @@ use talia_codex_client::Env;
 use talia_model::ProviderInstanceId;
 
 use crate::home::Layout;
-use crate::settings::{CodexSettings, Instance, own_env};
+use crate::host::Host;
+use crate::settings::{CodexSettings, Instance, NOT_YET, own_env};
 
 /// The Codex that the server has for these accounts.
 #[derive(Clone)]
@@ -64,20 +65,33 @@ pub struct Managed {
 /// An instance that can run now.
 pub(crate) struct Ready {
     pub instance: Instance,
+    /// See [`Login::key`]. Empty for an account of Codex itself.
     pub key: String,
+    /// The program is not removed while somebody has this.
     pub held: Arc<dyn Any + Send + Sync>,
 }
 
-impl Managed {
-    /// `resolve` of `makeCodexManagedRuntime`.
+impl Host {
+    /// `instance` as a `codex` may be started for it now. Whatever starts one
+    /// asks here first: an account whose login the server keeps would else run
+    /// with the login that Codex has by itself, which is another account's
+    /// (`resolve` of `makeCodexManagedRuntime`).
     pub(crate) async fn ready(
         &self,
         id: &ProviderInstanceId,
         instance: &Instance,
     ) -> Result<Ready, String> {
-        let program = self.programs.acquire().await;
+        if !instance.settings.managed {
+            return Ok(Ready {
+                instance: instance.clone(),
+                key: String::new(),
+                held: Arc::new(()),
+            });
+        }
+        let managed = self.managed.as_ref().ok_or(NOT_YET)?;
+        let program = managed.programs.acquire().await;
         let program = program.ok_or("Set up managed Codex before starting a session.")?;
-        let login = self.logins.login(id).await?;
+        let login = managed.logins.login(id).await?;
         Ok(Ready {
             instance: instance.with_login(&program.path, &login),
             key: login.key,
@@ -168,10 +182,6 @@ impl Instance {
         for name in LEADS_ELSEWHERE {
             env.remove(std::ffi::OsStr::new(name));
         }
-        let settings = CodexSettings {
-            custom_models: Vec::new(),
-            ..settings
-        };
         Self::of(settings, env, home)
     }
 

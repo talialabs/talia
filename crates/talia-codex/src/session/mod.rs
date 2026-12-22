@@ -22,11 +22,12 @@ use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 use talia_codex_client::{Client, Handler, codes};
 use talia_contracts::McpStartupFailureSignIn;
-use talia_kernel::cause;
+use talia_kernel::{RecordFilter, cause};
 use talia_model::*;
 use talia_prims::clock::timeout;
 use talia_provider::{
-    AdapterError, AdapterEvent, ContinuationRequest, OpenAdapterSession, OpenSession,
+    AdapterError, AdapterEvent, ContinuationDelivery, ContinuationRequest, OpenAdapterSession,
+    OpenSession,
 };
 use tokio::sync::{Notify, mpsc, watch};
 use tokio_util::sync::CancellationToken;
@@ -38,6 +39,7 @@ use crate::params::{Compaction, Config};
 
 /// The version of the server upstream is pinned to.
 const SERVER_VERSION: &str = "0.1.17";
+const FIVE_SECONDS: Duration = Duration::from_secs(5);
 const TEN_SECONDS: Duration = Duration::from_secs(10);
 const INITIALIZE: Duration = Duration::from_secs(30);
 /// An app-server that needs longer for an answer is given up.
@@ -100,6 +102,8 @@ struct State {
     waiting_titles: HashMap<String, String>,
     /// The notes each thread was sent last.
     context: HashMap<String, Map<String, Value>>,
+    /// Native threads that are loaded, and whether with this server's tools.
+    loads: HashMap<String, bool>,
     /// Who waits for a person.
     requests: HashMap<RuntimeRequestId, Waiting>,
     /// What a person allowed for the rest of the session, by native thread and
@@ -112,7 +116,7 @@ struct State {
 struct Shared {
     adapter: Arc<Adapter>,
     /// Keeps the program that the server installed, if this is one.
-    _program: Option<Arc<dyn std::any::Any + Send + Sync>>,
+    _program: Arc<dyn std::any::Any + Send + Sync>,
     client: Client,
     session: ProviderSession,
     session_id: ProviderSessionId,
@@ -157,14 +161,9 @@ pub(crate) async fn open(
         "updatedAt": now,
         "lastError": null,
     }))?;
-    let ready = match &adapter.host.managed {
-        Some(managed) if adapter.shares() => {
-            let ready = managed.ready(&adapter.id, &adapter.instance).await;
-            Some(ready.map_err(|detail| failed(Failed::Refused(detail)))?)
-        }
-        _ => None,
-    };
-    let instance = ready.as_ref().map_or(&adapter.instance, |it| &it.instance);
+    let ready = adapter.host.ready(&adapter.id, &adapter.instance).await;
+    let ready = ready.map_err(|detail| failed(Failed::Refused(detail)))?;
+    let instance = &ready.instance;
     instance.prepare().await.map_err(|it| failed(it.into()))?;
     let marker = adapter.host.env.uuids.v4();
     let command = instance.app_server(cwd.into(), marker);
@@ -187,7 +186,7 @@ pub(crate) async fn open(
         session.clone(),
     );
     let shared = Arc::new_cyclic(|weak| Shared {
-        _program: ready.map(|ready| ready.held),
+        _program: ready.held,
         client: Client::open(connection, Arc::new(Listener(Weak::clone(weak)))),
         session,
         session_id: input.provider_session_id.clone(),
@@ -199,6 +198,7 @@ pub(crate) async fn open(
             titles: HashMap::new(),
             waiting_titles: HashMap::new(),
             context: HashMap::new(),
+            loads: HashMap::new(),
             requests: HashMap::new(),
             allowed: HashMap::new(),
             closings: HashMap::new(),
@@ -273,8 +273,9 @@ struct Listener(Weak<Shared>);
 impl Handler for Listener {
     async fn notification(&self, method: &str, params: Value) {
         if let Some(shared) = self.0.upgrade() {
+            let before = shared.turns_before(method, &params).await;
             shared.update(|state, now| {
-                let step = state.events.notification(method, &params, now);
+                let step = state.events.notification(method, &params, before, now);
                 if method == "thread/closed" {
                     state.closed(params["threadId"].as_str().unwrap_or_default());
                 }
@@ -351,6 +352,7 @@ impl Shared {
                 detail,
                 notification,
             } => self.adapter.host.continuations.offer(ContinuationRequest {
+                delivery: ContinuationDelivery::MessageText,
                 thread_id: thread,
                 provider_thread_id: provider_thread,
                 driver: self.adapter.driver.clone(),
@@ -404,6 +406,18 @@ impl Shared {
                     }
                 });
             }
+            Action::ReadModel { native_thread } => {
+                let shared = Arc::clone(self);
+                tokio::spawn(async move {
+                    let clock = Arc::clone(&shared.adapter.host.env.clock);
+                    let read = shared.model_of(&native_thread);
+                    if let Some(Ok(read)) = timeout(&*clock, FIVE_SECONDS, read).await {
+                        shared.update(|state, now| {
+                            state.events.model_read(&native_thread, &read, now)
+                        });
+                    }
+                });
+            }
             Action::McpServer {
                 thread,
                 name,
@@ -423,6 +437,52 @@ impl Shared {
                         host.mcp.failed_to_start(&thread, id, &name, sign_in);
                     }
                 }
+            }
+        }
+    }
+
+    /// What a subagent runs on, for one that was started without a word of it.
+    async fn model_of(&self, native: &str) -> Result<Value, talia_codex_client::Error> {
+        let params = json!({ "threadId": native, "includeTurns": false });
+        if let Ok(answer) = self.client.request("thread/read", Some(params)).await {
+            let thread = &answer["thread"];
+            let model = thread["model"].as_str().unwrap_or_default();
+            if thread["id"] == native && !model.trim().is_empty() {
+                let mut read = json!({ "thread": thread, "model": model });
+                if let Some(effort) = thread.get("reasoningEffort") {
+                    read["reasoningEffort"] = effort.clone();
+                }
+                return Ok(read);
+            }
+        }
+        let params = json!({ "threadId": native, "excludeTurns": true });
+        self.client.request("thread/resume", Some(params)).await
+    }
+
+    /// `readLatestProviderTurnOrdinal`: how many turns an agent had that Codex
+    /// speaks of for the first time since this session began.
+    async fn turns_before(&self, method: &str, params: &Value) -> i64 {
+        let unknown = self.lock().events.unknown_agent(method, params);
+        let (Some((thread, provider_thread)), Some(reads)) = (unknown, &self.adapter.host.reads)
+        else {
+            return 0;
+        };
+        let filter = RecordFilter {
+            provider_turn_thread_ids: Some(vec![provider_thread.clone()]),
+            latest_provider_turn_only: true,
+            ..RecordFilter::default()
+        };
+        let fields = [RecordField::ProviderTurns];
+        match reads.thread_records(&thread, &fields, filter).await {
+            Ok(records) => {
+                let turns = records.provider_turns.iter();
+                let own = turns.filter(|turn| turn.provider_thread_id == provider_thread);
+                let latest = own.map(|turn| turn.ordinal).max();
+                latest.and_then(|it| i64::try_from(it).ok()).unwrap_or(0)
+            }
+            Err(error) => {
+                tracing::warn!(%error, "cannot read the turns of a subagent");
+                0
             }
         }
     }

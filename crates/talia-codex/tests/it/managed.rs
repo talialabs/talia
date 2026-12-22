@@ -2,6 +2,8 @@
 //! (`tests/fixtures/managed.json`, written by `tests/oracle/managed.mjs`).
 
 use std::collections::BTreeSet;
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex};
 
 use async_trait::async_trait;
@@ -9,7 +11,7 @@ use serde_json::{Value, json};
 use talia_codex::Host;
 use talia_codex::managed::{Account, Login, Logins, Managed, Program, Programs};
 use talia_codex_client::{Command, Error};
-use talia_kernel::DriverFactory;
+use talia_kernel::{DriverFactory, TextGenerator, TextQuestion};
 use talia_model::{ModelSelection, ProviderInstanceId, ProviderThread};
 use talia_provider::{
     McpSession, McpSessions, McpTools, OpenSession, Secret, StartTurn, TurnMessage,
@@ -25,6 +27,8 @@ struct Server {
     version: Option<String>,
     login: Value,
     catalog: Option<Value>,
+    /// Instead of `/opt/codex`.
+    path: Option<PathBuf>,
     /// How often somebody has the program now.
     held: Arc<()>,
 }
@@ -33,7 +37,7 @@ struct Server {
 impl Programs for Server {
     async fn acquire(&self) -> Option<Program> {
         Some(Program {
-            path: "/opt/codex".into(),
+            path: self.path.clone().unwrap_or_else(|| "/opt/codex".into()),
             version: self.version.clone()?,
             held: Arc::clone(&self.held) as _,
         })
@@ -161,8 +165,14 @@ async fn the_models_are_those_of_the_account() {
             // Its own login is not what counts.
             let account = json!({ "account": null, "requiresOpenaiAuth": true });
             codex.answers("account/read", account).await;
-            for _ in 0..3 {
+            for _ in 0..4 {
                 let request = codex.request().await;
+                if request["method"] == "config/read" {
+                    let config = json!({ "model_provider": "openai_token_sharing" });
+                    let answer = json!({ "id": request["id"], "result": { "config": config } });
+                    codex.say(answer).await;
+                    continue;
+                }
                 let data = if request["method"] == "model/list" {
                     json!([
                         {
@@ -269,6 +279,124 @@ async fn a_session_runs_the_servers_codex_with_the_kept_login() {
     let error = format!("{error:?}");
     assert!(error.contains("Sign in with ChatGPT"), "{error}");
     assert!(started.unwrap().lock().unwrap().is_empty());
+}
+
+fn question(config: &Value) -> TextQuestion {
+    let selection = json!({
+        "instanceId": "codex-work",
+        "model": "mine",
+        "options": [{ "id": "serviceTier", "value": "priority" }],
+    });
+    TextQuestion {
+        instance: config.clone(),
+        selection: from(selection),
+        cwd: "/".to_owned(),
+        prompt: "Name it".to_owned(),
+        attachments: Vec::new(),
+        schema: r#"{"properties":{"title":{}}}"#,
+        for_title: true,
+    }
+}
+
+/// Codex by itself has the login of the person, whose account would pay.
+#[tokio::test]
+async fn nothing_runs_with_another_login() {
+    let config = json!({ "config": {
+        "setupMode": "managed", "binaryPath": "/own/codex", "customModels": ["mine"],
+    } });
+    let signed_in = RECORDED["statuses"][0]["login"].clone();
+    let version = || Some("0.156.1".to_owned());
+    let not_installed = Server {
+        login: signed_in.clone(),
+        ..Server::default()
+    };
+    let signed_out = Server {
+        version: version(),
+        ..Server::default()
+    };
+    let ready = Server {
+        version: version(),
+        login: signed_in,
+        ..Server::default()
+    };
+    for (server, starts) in [
+        // Nobody can install one.
+        (None, 0),
+        (Some(not_installed), 0),
+        (Some(signed_out), 0),
+        // The check, the skills of a folder, a title and a session.
+        (Some(ready), 4),
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        let mut started = None;
+        let (factory, _) = factory_with(home.path(), 0, |host| {
+            let is_there = server.is_some();
+            started = Some(cannot_start(host, server.unwrap_or_default()));
+            if !is_there {
+                host.managed = None;
+            }
+        });
+        let id = from(json!("codex-work"));
+        let status = factory.status(&id, &config).unwrap().unwrap();
+        let machine = status.check(0).await;
+        assert!(status.limits(0).await.is_none());
+        assert!(status.folder("/", &machine).await.is_none());
+        assert!(factory.ask(&question(&config)).await.is_err());
+        if let Ok(adapter) = factory.adapter(&id, &config) {
+            assert!(adapter.open_session(open()).await.is_err());
+        }
+        let started = started.unwrap();
+        let started = started.lock().unwrap();
+        assert_eq!(started.len(), starts);
+        for command in &*started {
+            assert_eq!(command.program, "/opt/codex");
+            let provider = r#"model_provider="openai_token_sharing""#;
+            assert!(
+                command.args.iter().any(|arg| arg == provider),
+                "{command:?}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_title_is_written_with_the_kept_login() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("codex");
+    let script = r#"#!/bin/sh
+printf '%s\n' "$@" > "$0.$1"
+[ "$1" = exec ] || { echo '[]'; exit; }
+while [ "$1" != --output-last-message ]; do shift; done
+echo '{"title":"Named"}' > "$2"
+"#;
+    std::fs::write(&path, script).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let (factory, _) = factory_with(home.path(), 0, |host| {
+        let server = Arc::new(Server {
+            version: Some("0.156.1".to_owned()),
+            login: RECORDED["statuses"][0]["login"].clone(),
+            path: Some(path.clone()),
+            ..Server::default()
+        });
+        host.managed = Some(Managed {
+            programs: Arc::clone(&server) as _,
+            logins: server,
+        });
+        host.process_env
+            .insert("PATH".into(), "/usr/bin:/bin".into());
+        host.spawn = Arc::new(talia_codex_client::spawn);
+    });
+    let config = json!({ "config": { "setupMode": "managed", "customModels": ["mine"] } });
+    let answer = factory.ask(&question(&config)).await;
+    assert_eq!(answer, Ok(json!({ "title": "Named" })));
+    let args = std::fs::read_to_string(path.with_extension("exec")).unwrap();
+    let args: Vec<&str> = args.lines().collect();
+    assert!(args.contains(&r#"model_provider="openai_token_sharing""#));
+    // The list of the account does not have the person's own models, yet they
+    // are asked for by their name.
+    assert!(args.contains(&"mine"));
+    // OpenAI refuses a tier with a shared subscription.
+    assert!(!args.iter().any(|arg| arg.contains("service_tier")));
 }
 
 /// The program can be removed when the session is over, not before.

@@ -14,10 +14,11 @@ use crate::managed::Probed;
 use crate::version;
 
 /// How long one question may take.
-const PROBE: Duration = Duration::from_secs(5);
+pub const PROBE: Duration = Duration::from_secs(5);
 
 /// `parseAntigravityCliVersion`: the whole answer is the version.
-fn cli_version(output: &str) -> Option<&str> {
+#[must_use]
+pub fn cli_version(output: &str) -> Option<&str> {
     regex!(
         VERSION,
         r"^(?:v|agy_acp_server_)?([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)$"

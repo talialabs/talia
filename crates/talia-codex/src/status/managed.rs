@@ -4,7 +4,7 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{Status, descriptors};
+use super::{Status, descriptors, iso};
 use crate::managed::{Account, Managed, Program};
 
 #[derive(Deserialize)]
@@ -117,7 +117,7 @@ impl Status {
             let text = "Signed in with ChatGPT, but token sharing is disabled. Sign in again and enable token sharing, or use another provider.";
             return is_out(text, not_shared(Some(&account)));
         }
-        let mut snapshot = match self.ask_managed(managed, &account).await {
+        let mut snapshot = match self.ask_managed(managed, &account, &iso(now)).await {
             Some(mut snapshot) => {
                 if snapshot["version"].is_null() {
                     snapshot["version"] = json!(program.version);
@@ -141,9 +141,8 @@ impl Status {
                 }
             }
         };
-        let checked = talia_prims::datetime::DateTimeUtc::from_millis(now);
         snapshot["usageLimits"] = json!({
-            "checkedAt": checked.map(|at| at.format_iso()).unwrap_or_default(),
+            "checkedAt": iso(now),
             "windows": [],
             "unavailable": {
                 "reason": "unsupported",
@@ -170,15 +169,20 @@ impl Status {
 
     /// `None` if the login or the list of models could not be had, or are no
     /// longer those of `account`.
-    async fn ask_managed(&self, managed: &Managed, account: &Account) -> Option<Value> {
-        let ready = managed.ready(&self.id, &self.instance).await;
+    async fn ask_managed(
+        &self,
+        managed: &Managed,
+        account: &Account,
+        checked_at: &str,
+    ) -> Option<Value> {
+        let ready = self.host.ready(&self.id, &self.instance).await;
         let ready = ready
             .inspect_err(|error| tracing::info!(%error, "Codex could not be checked"))
             .ok()?;
         if account.key != ready.key {
             return None;
         }
-        let found = self.probe_with(&ready.instance).await;
+        let found = self.probe_with(&ready.instance, checked_at).await;
         // `None` too if somebody else has signed in meanwhile.
         let catalog = managed.logins.catalog(&self.id, &ready.key).await?;
         let mut snapshot = self.snapshot(found);
