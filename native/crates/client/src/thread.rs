@@ -11,7 +11,7 @@ use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::time::{Millis, optional};
 use crate::wire::{
     Attempt, ContextUsage, DeltaTarget, HistoryPage, ProviderThread, ProviderTurn, Run,
-    RuntimeRequest, TextDelta, ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
+    RuntimeRequest, Sent, TextDelta, ThreadItem, ThreadSnapshot, TurnItem, VisibleItem,
 };
 
 /// A thread as it is now. Everything that did not change since the last one is the same `Arc`.
@@ -26,8 +26,17 @@ pub struct ThreadView {
     pub loaded: bool,
     /// Why there is nothing to show.
     pub problem: Option<String>,
+    /// Messages that wait for the running turn to end, the next first.
+    pub queued: Arc<[Queued]>,
     /// How full the agent's context is, once it has said.
     pub context: Option<ContextUsage>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Queued {
+    pub run: String,
+    pub text: String,
+    pub attachments: usize,
 }
 
 /// The turns before those that are loaded.
@@ -121,6 +130,10 @@ pub struct Tool {
     pub args: Vec<(String, String)>,
     /// The server left something out that an open row asks for.
     pub omitted: bool,
+    /// What the agent says a command does. See [`crate::titles`].
+    pub description: String,
+    /// The user refused the call.
+    pub declined: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -205,6 +218,9 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
     let text = |field: &mut Option<String>| field.take().unwrap_or_default();
     let streaming = item.streaming;
     let omitted = item.output_omitted == Some(true) || item.result_omitted == Some(true);
+    let declined = item.tool_non_execution_kind.as_deref() == Some("declined");
+    let description = item.description.take().unwrap_or_default();
+    let description = description.trim().to_owned();
     let tool = |kind, title: &str, subject, output, lines, exit_code| {
         Some(Kind::Tool(Tool {
             kind,
@@ -215,6 +231,8 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             exit_code,
             args: Vec::new(),
             omitted,
+            description: description.clone(),
+            declined,
         }))
     };
     match item.kind.as_str() {
@@ -292,6 +310,8 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
                 args: arguments(&item.input),
                 // A long input is sent as a summary of it.
                 omitted: omitted || item.input.get("truncated").is_some(),
+                description: String::new(),
+                declined,
             }))
         }
         "todo_list" => {
@@ -465,6 +485,8 @@ pub struct ThreadFold {
     agents: Vec<ProviderThread>,
     turns: Vec<ProviderTurn>,
     requests: HashMap<String, RuntimeRequest>,
+    /// The user's messages: their text and how many pictures, by id.
+    said: HashMap<String, (String, usize)>,
     cursor: Option<String>,
     older: Older,
     problem: Option<String>,
@@ -478,6 +500,7 @@ impl ThreadFold {
             sequence: None,
             entries: Vec::new(),
             runs: Vec::new(),
+            said: HashMap::new(),
             attempts: Vec::new(),
             agents: Vec::new(),
             turns: Vec::new(),
@@ -568,6 +591,10 @@ impl ThreadFold {
         self.sequence = Some(snapshot_sequence);
         self.problem = None;
         self.runs = projection.runs;
+        self.said.clear();
+        for message in projection.messages {
+            self.hear(message);
+        }
         self.attempts = projection.attempts;
         self.agents = projection.provider_threads;
         self.turns = projection.provider_turns;
@@ -723,6 +750,11 @@ impl ThreadFold {
                 }
                 Ok(true)
             }
+            "message.updated" => {
+                let message = read::<Sent>(payload)?;
+                self.hear(message);
+                Ok(true)
+            }
             "provider-thread.updated" => {
                 let agent = read::<ProviderThread>(payload)?;
                 match self.agents.iter().position(|old| old.id == agent.id) {
@@ -868,6 +900,28 @@ impl ThreadFold {
             })
     }
 
+    /// What the user wrote for the runs that wait, as the web lists them.
+    fn queued(&self) -> Arc<[Queued]> {
+        let waiting = self.runs.iter().filter(|run| run.status == "queued");
+        let listed = waiting.filter_map(|run| {
+            let id = run.user_message_id.as_ref()?;
+            let (text, attachments) = self.said.get(id)?;
+            Some(Queued {
+                run: run.id.clone(),
+                text: text.clone(),
+                attachments: *attachments,
+            })
+        });
+        listed.collect()
+    }
+
+    fn hear(&mut self, message: Sent) {
+        if message.role == "user" {
+            let said = (message.text, message.attachments.len());
+            self.said.insert(message.id, said);
+        }
+    }
+
     #[must_use]
     pub fn view(&self) -> ThreadView {
         let items = self.entries.iter().filter_map(|entry| {
@@ -878,6 +932,7 @@ impl ThreadFold {
             id: self.id.clone(),
             items: items.collect(),
             runs: self.runs.iter().map(run_times).collect(),
+            queued: self.queued(),
             older: self.older,
             loaded: self.sequence.is_some() || !self.entries.is_empty(),
             problem: self.problem.clone(),

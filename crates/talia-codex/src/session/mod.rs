@@ -5,7 +5,9 @@
 //! [`Shared::update`], which sends the events in the order they arose and then
 //! does what they ask for.
 
+mod fork;
 mod requests;
+mod rollback;
 mod runtime;
 mod stop;
 mod threads;
@@ -50,6 +52,9 @@ enum Failed {
     Adapter(Box<AdapterError>),
     #[error(transparent)]
     Home(#[from] crate::home::HomeError),
+    /// Found here, or in what Codex answered.
+    #[error("{0}")]
+    Refused(String),
     #[error("Codex app-server was retired and accepts no new work.")]
     Retired,
     #[error("Codex app-server did not answer {0} within 2 minutes.")]
@@ -341,6 +346,7 @@ impl Shared {
                 driver: self.adapter.driver.clone(),
                 detail: Some(detail),
                 notification,
+                current: Arc::new(|| true),
                 retire: Arc::new(|| {}),
             }),
             Action::SettleCommands {
@@ -398,6 +404,8 @@ impl Shared {
                 match failed {
                     None => host.mcp.started(&thread, id, &name),
                     Some(needs_sign_in) => {
+                        let needs_sign_in =
+                            needs_sign_in || host.mcp.gateway_sign_in_required(&thread, &name);
                         let sign_in = needs_sign_in.then(|| McpStartupFailureSignIn {
                             thread_id: thread.clone(),
                             provider_thread_id: provider_thread,
@@ -462,7 +470,16 @@ impl Shared {
 
     async fn initialize(&self) -> Result<(), Failed> {
         let clock = &self.adapter.host.env.clock;
-        let answer = self.client.request("initialize", Some(initialize_params()));
+        let mut params = initialize_params();
+        // `CODEX_CLIENT_CAPABILITIES`
+        params["capabilities"] = json!({
+            "experimentalApi": true,
+            "optOutNotificationMethods": ["turn/diff/updated"],
+            "extensions": {
+                "io.modelcontextprotocol/ui": { "mimeTypes": ["text/html;profile=mcp-app"] },
+            },
+        });
+        let answer = self.client.request("initialize", Some(params));
         let Some(answer) = timeout(&**clock, INITIALIZE, answer).await else {
             return Err(Failed::Initialize);
         };
@@ -518,21 +535,16 @@ impl Shared {
     }
 }
 
-/// `buildCodexInitializeParams` and `CODEX_CLIENT_CAPABILITIES`.
-pub(crate) fn initialize_params() -> Value {
+/// How this server introduces itself to an app-server that runs no threads:
+/// `buildCodexInitializeParams`.
+pub fn initialize_params() -> Value {
     json!({
         "clientInfo": {
             "name": "T3 Code",
             "title": "T3 Code",
             "version": SERVER_VERSION,
         },
-        "capabilities": {
-            "experimentalApi": true,
-            "optOutNotificationMethods": ["turn/diff/updated"],
-            "extensions": {
-                "io.modelcontextprotocol/ui": { "mimeTypes": ["text/html;profile=mcp-app"] },
-            },
-        },
+        "capabilities": { "experimentalApi": true },
     })
 }
 

@@ -2305,3 +2305,15 @@ pub trait ProjectClones: Send + Sync {
     /// Why no thread may start in the project yet: its repository is not there.
     fn refusal(&self, project_id: &ProjectId) -> Option<&'static str>;
 }
+
+/// `PullRequestService` as the agents' tools ask it: a method of the web app's
+/// `pullRequests.*` by name, with that method's payload, answered or refused as
+/// there. Implemented by `talia-pull-requests`.
+#[async_trait]
+pub trait PullRequestActions: Send + Sync {
+    async fn pull_requests(
+        &self,
+        method: &str,
+        input: serde_json::Value,
+    ) -> Result<serde_json::Value, serde_json::Value>;
+}

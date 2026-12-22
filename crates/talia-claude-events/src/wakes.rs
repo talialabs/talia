@@ -391,7 +391,7 @@ impl ClaudeEvents {
         if is_result {
             frame.buffered_at = Some(now);
         }
-        let monitor_event = opens && self.runs_monitor(&native);
+        let monitor_event = opens && !self.scheduled_start && self.runs_monitor(&native);
         let process = self.live_process();
         let work = self.work(&native);
         let wakes = &mut work.wakes;

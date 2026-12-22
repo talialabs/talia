@@ -12,6 +12,9 @@ and what it stands on. What is special about one agent is a `Flavor`:
   `cancel`, options and modes, and models that a session lists beside its options
   (`session/set_model`). HTTP MCP servers go only to an agent that says it takes them,
   unless the flavor says it does. An agent that does not stop in time is killed.
+- `v2.rs`: version 2 of the protocol, turned into version 1 and back, so that the
+  rest knows one shape. A prompt of version 2 is only acknowledged, and its turn
+  ends when the agent says it is idle (`runtime.rs`).
 - `update.rs`, `model.rs`, `item.rs`, `activity.rs`, `diff.rs`, `grep.rs`: what the
   agent's updates mean, and the timeline items they become.
 - `permission.rs`, `policy.rs`, `form.rs`: what the user is asked, what the thread's
@@ -24,9 +27,14 @@ and what it stands on. What is special about one agent is a `Flavor`:
   agent's repeated history (`history.rs`). A mode or model the agent changed by
   the end of a turn is taken over by the thread's selection (`selection.rs`).
 - Subagents (`session/subagents.rs`): a call that the flavor reads as one is a thread
-  and a task of its own instead of a tool row. They are idle when the reply ends
-  (for a flavor whose replies end with a usage report) or the turn does, and
+  and a task of its own instead of a tool row. They are idle when the turn ends, and
   interrupted after Stop.
+- After the prompt (`session/background.rs`), for a flavor that says it
+  `works_after_prompt`: the turn stays open while a command or a subagent works or a
+  reply is not over, then ends 3 s after the last word (2 min while a reply is open); a
+  command that is silent for 30 min is no longer waited for. What the agent says or asks
+  with no turn is held and asks for one (`Continuations`). The flavor's records say which
+  subagents still work, sleep or were killed, also for those of earlier turns.
 - `Flavor`: how the agent is started, which mode a policy means, how a model is
   chosen, what a message sent into a turn does, and a `Rewrite` that puts the
   agent's updates into the general form before they are read.
@@ -39,22 +47,24 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
 
 ## What differs from upstream
 
-- A permission or a question without a live turn is cancelled at once. Upstream holds it
-  for a turn that it asks the server to begin ("work after the end of a turn"), which
-  talia does not have. After Stop, and for another session than the open one, both cancel.
-  Upstream cancels for another session only with agents that wake on such requests; here
-  every agent's are cancelled, as long as `agy` is the only one.
+- After Stop, and for another session than the open one, a permission or a question is
+  cancelled. Upstream cancels for another session only with agents that wake on such
+  requests; here every agent's are cancelled, as long as `agy` is the only one.
+- A turn the agent asked for is refused when Stop or a lost process came between, but the
+  check and the creation of its run are two steps (upstream holds a lock over both): in
+  between, an empty run appears.
 - A line longer than 16 MiB ends the agent. Upstream has that limit for `agy`, here all
   agents have it.
 
 ## What is missing
 
-- The protocol's second generation. Upstream offers it, talia offers 1.
-- **Work after the end of a turn**: no turn that the agent begins by itself, no held
-  back end while something runs in the background.
-- **Subagents beyond their launch**: what one does is not in its thread (upstream also
-  writes its result there as an answer), and none stays at work after the turn.
-  Talia's ingestion does not unsettle a settled subagent thread whose work is resumed.
+- Of version 2: work the agent begins by itself (`state_update` "running" outside
+  a turn), the parts of a tool call sent one by one, its terminals.
+- Of work after the prompt, what only other agents than `agy` have: monitors and
+  background tasks named by the agent, work states of the second protocol.
+- **Subagents' words**: what one does is not in its thread (upstream also writes its
+  result there as an answer). Talia's ingestion does not unsettle a settled subagent
+  thread whose work is resumed.
 - No watch for an agent that has gone silent, no notice of a retry, of a model other
   than the chosen one, or of an MCP server the agent cannot reach.
 - `terminal/*` is not offered. Prompt suggestions are not asked for. A question that
@@ -78,6 +88,9 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
   limit around it drops the kill.
 - A task that reads an agent holds its connection, so dropping a start or a session
   kills nothing by itself: `Runtime` kills on drop.
+- The agent's records are read off the async threads, while the next message must wait
+  (a reply's end is told after what it says of the subagents). So a listener can hand the
+  reading loop something to do before it reads on (`wire::Later`).
 - A prompt is counted and written under one lock with the check that its turn still
   runs, or a message can be taken as sent after the turn ended.
 - A start can be given up at any point (Stop while the agent starts or reopens). The
@@ -96,4 +109,4 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
 
 `tests/it`: the texts of the prompts, and the session against a scripted agent in memory
 (`testing`, a feature that other agents' tests can use too). `talia-antigravity`'s tests
-(updates, items, policies, subagents) and `parity/run` 19 to 23.
+(updates, items, policies, subagents, held turns) and `parity/run` 19 to 25.

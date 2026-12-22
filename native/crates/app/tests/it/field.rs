@@ -1,0 +1,184 @@
+//! The message field: several lines, pictures, and what it does while a turn runs.
+
+use rune::{Key, KeyEvent, Mods, Runtime};
+use talia_native::app::App;
+use talia_native_client::Action;
+use talia_native_client::send::Picture;
+
+use crate::window::{actions, main_of};
+use crate::{FRAME, enter, scene, settle};
+
+fn command(key: Key) -> KeyEvent {
+    let mut event = KeyEvent::from(key);
+    event.mods = Mods {
+        cmd: true,
+        ..Mods::NONE
+    };
+    event
+}
+
+fn type_in(runtime: &mut Runtime<App>, text: &str) {
+    for letter in text.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+}
+
+fn sent(runtime: &Runtime<App>) -> &talia_native_client::send::Outgoing {
+    match actions(runtime).last() {
+        Some(Action::Send { message, .. }) => message,
+        last => panic!("nothing was sent: {last:?}"),
+    }
+}
+
+fn png() -> Picture {
+    Picture::new("pasted.png", b"\x89PNG\r\n\x1a\n".to_vec()).expect("a picture")
+}
+
+#[test]
+fn shift_return_begins_a_line_and_return_sends_all_of_them() {
+    let mut runtime = scene("tools");
+    runtime.click("message");
+    type_in(&mut runtime, "one");
+    let mut shift = KeyEvent::from(Key::Enter);
+    shift.mods = Mods {
+        shift: true,
+        ..Mods::NONE
+    };
+    runtime.key(shift);
+    enter(&mut runtime, "two");
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime).text, "one\ntwo");
+    assert!(!sent(&runtime).queue);
+}
+
+#[test]
+fn while_a_turn_runs_return_steers_and_command_return_queues() {
+    let mut runtime = scene("streaming");
+    runtime.click("message");
+    enter(&mut runtime, "Now");
+    settle(&mut runtime);
+    assert!(!sent(&runtime).queue);
+    type_in(&mut runtime, "Later");
+    runtime.key(command(Key::Enter));
+    settle(&mut runtime);
+    assert!(sent(&runtime).queue);
+    assert_eq!(sent(&runtime).text, "Later");
+}
+
+#[test]
+fn a_pasted_picture_goes_with_the_next_message() {
+    let mut runtime = scene("tools");
+    runtime.state.clipboard = || Some(png());
+    runtime.click("message");
+    runtime.key(command(Key::Text("v".into())));
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).pictures().len(), 1);
+    assert!(runtime.find("remove-picture").is_some());
+    // With a picture there is something to send, and no words are needed.
+    runtime.click("send");
+    settle(&mut runtime);
+    assert_eq!(sent(&runtime).pictures.len(), 1);
+    assert!(main_of(&runtime).pictures().is_empty());
+}
+
+#[test]
+fn a_dropped_file_is_attached_if_it_is_a_picture() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let picture = folder.path().join("lamp.png");
+    let notes = folder.path().join("notes.txt");
+    std::fs::write(&picture, &png().bytes).expect("a file");
+    std::fs::write(&notes, "no picture").expect("a file");
+    let mut runtime = scene("tools");
+    let main = runtime.state.main_mut().expect("the main screen");
+    main.attach_files(&[picture, notes]);
+    settle(&mut runtime);
+    assert_eq!(main_of(&runtime).pictures().len(), 1);
+    assert_eq!(main_of(&runtime).pictures()[0].name, "lamp.png");
+    assert!(main_of(&runtime).notice.is_some());
+    runtime.click("remove-picture");
+    settle(&mut runtime);
+    assert!(main_of(&runtime).pictures().is_empty());
+}
+
+#[test]
+fn a_queued_message_can_be_taken_away_or_steered() {
+    let mut runtime = scene("field");
+    for _ in 0..3 {
+        runtime.frame(FRAME);
+    }
+    runtime.click("steer-queued");
+    settle(&mut runtime);
+    let last = actions(&runtime).last();
+    assert!(
+        matches!(last, Some(Action::Queued { run, into: Some(into), .. }) if run == "r2" && into == "r1"),
+        "{last:?}"
+    );
+    runtime.click("remove-queued");
+    settle(&mut runtime);
+    let last = actions(&runtime).last();
+    assert!(
+        matches!(last, Some(Action::Queued { run, into: None, .. }) if run == "r2"),
+        "{last:?}"
+    );
+}
+
+#[test]
+fn model_effort_and_access_are_chosen_for_the_next_message() {
+    let mut runtime = scene("tools");
+    runtime.click("model");
+    settle(&mut runtime);
+    runtime.click("model:claude-sonnet-5-5");
+    settle(&mut runtime);
+    assert!(
+        runtime.find("model:claude-sonnet-5-5").is_none(),
+        "the list closed"
+    );
+    runtime.click("effort");
+    settle(&mut runtime);
+    runtime.click("option:effort:High");
+    settle(&mut runtime);
+    runtime.click("access");
+    settle(&mut runtime);
+    runtime.click("access:approval-required");
+    settle(&mut runtime);
+    runtime.click("message");
+    enter(&mut runtime, "Go");
+    settle(&mut runtime);
+    let message = sent(&runtime);
+    assert_eq!(message.access, Some("approval-required"));
+    let model = message.model.as_ref().expect("a model");
+    assert_eq!(model["model"], "claude-sonnet-5-5");
+    assert_eq!(model["options"][0]["value"], "high");
+}
+
+#[test]
+fn escape_closes_a_list_and_a_branch_is_switched_at_once() {
+    let mut runtime = scene("tools");
+    runtime.click("access");
+    settle(&mut runtime);
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("access:full-access").is_none());
+    runtime.click("branch");
+    settle(&mut runtime);
+    assert!(
+        matches!(actions(&runtime).last(), Some(Action::Branches { cwd }) if cwd == "/work/lighthouse")
+    );
+    // One that is checked out elsewhere is not offered.
+    assert!(runtime.find("branch:feat/tide-tables").is_none());
+    runtime.click("branch:main");
+    settle(&mut runtime);
+    assert!(
+        matches!(actions(&runtime).last(), Some(Action::Switch { branch, .. }) if branch == "main")
+    );
+}
+
+#[test]
+fn the_branch_is_in_the_card_and_under_the_field_without_it() {
+    let mut runtime = scene("tools");
+    let height = |runtime: &Runtime<App>, key| runtime.find(key).expect(key).1;
+    assert!(height(&runtime, "branch") < height(&runtime, "message"));
+    runtime.click("details-toggle");
+    settle(&mut runtime);
+    assert!(height(&runtime, "branch") > height(&runtime, "message"));
+}

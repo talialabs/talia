@@ -19,6 +19,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_providers::ProvidersFeature),
         // Its credentials end after the sessions that hold them.
         Box::new(talia_mcp::McpFeature::default()),
+        Box::new(talia_mcp::McpSignInFeature::default()),
         Box::new(talia_mcp::AgentToolsFeature),
         Box::new(talia_sessions::SessionsFeature),
         Box::new(talia_sign_ins::SignInsFeature),
@@ -47,6 +48,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_web::WebFeature::new()),
         Box::new(talia_config::ConfigFeature::new()),
         Box::new(talia_files::FilesFeature),
+        Box::new(talia_editors::EditorsFeature::default()),
         Box::new(talia_vcs::VcsFeature::default()),
         Box::new(talia_terminal::TerminalFeature::default()),
         Box::new(talia_git_actions::GitActionsFeature::default()),

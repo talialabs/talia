@@ -1,6 +1,6 @@
 // One scenario played against one server: the `t` a scenario file is written
 // against, and the records it leaves to be compared.
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
@@ -220,6 +220,7 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
 
     /** What the fake `claude` has been sent so far. */
     claudeLog: () => claudeLog(sandbox),
+    codexLog: () => codexLog(sandbox),
 
     /**
      * For the one thing no event announces: that a server has finished what
@@ -230,6 +231,16 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
     /** Lets the turn that asked to be held back (`PARITY WAIT`) begin. */
     releaseClaude: () => writeFileSync(`${sandbox.claudeLog}.go`, ""),
     releaseCodex: () => writeFileSync(`${sandbox.codexLog}.go`, ""),
+    /** Lets the fake `agy` take the step it holds back. */
+    releaseAgy: (step) => writeFileSync(`${sandbox.claudeLog}.${step}`, ""),
+    /** Keeps the fake `agy` from reopening a session while `held`. */
+    holdAgyResume: (held) => {
+      const flag = `${sandbox.claudeLog}.hold-resume`;
+      if (held) writeFileSync(flag, "");
+      else rmSync(flag, { force: true });
+    },
+    /** How the login ends that a scripted `codex` waits for: `ok`, or what went wrong. */
+    endCodexLogin: (outcome) => writeFileSync(`${sandbox.codexLog}.login`, outcome),
 
     /**
      * How a `claude` for a thread starts from now on: it `hangs` while it

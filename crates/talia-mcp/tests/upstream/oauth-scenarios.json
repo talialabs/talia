@@ -1,0 +1,1350 @@
+[
+ {
+  "name": "a sign-in, its token and its refresh",
+  "server": {
+   "name": "logs"
+  },
+  "fake": {
+   "documents": {
+    "/.well-known/oauth-protected-resource/mcp": {
+     "resource": "BASE/mcp",
+     "authorization_servers": [
+      "BASE"
+     ]
+    },
+    "/.well-known/oauth-authorization-server": {
+     "issuer": "BASE",
+     "authorization_endpoint": "BASE/authorize",
+     "token_endpoint": "BASE/token",
+     "registration_endpoint": "BASE/register"
+    }
+   },
+   "challenge": null,
+   "register": {
+    "status": 201,
+    "body": {
+     "client_id": "registered"
+    }
+   },
+   "authorization_code": {
+    "status": 200,
+    "body": {
+     "access_token": "first",
+     "expires_in": 60,
+     "refresh_token": "r"
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600
+    }
+   }
+  },
+  "steps": [
+   "status",
+   "holdsToken",
+   "start",
+   {
+    "complete": "REDIRECT?code=c&state=x"
+   },
+   {
+    "complete": "http://127.0.0.1:1/?code=c&state=STATE"
+   },
+   {
+    "complete": "not an address at all"
+   },
+   {
+    "complete": "approved"
+   },
+   "status",
+   "holdsToken",
+   "accessToken",
+   "accessToken",
+   {
+    "complete": "approved"
+   },
+   {
+    "url": "BASE/mcp/elsewhere"
+   },
+   "accessToken",
+   "holdsToken",
+   {
+    "url": "BASE/mcp"
+   },
+   "accessToken",
+   "signOut",
+   "accessToken",
+   "holdsToken"
+  ]
+ },
+ {
+  "name": "an address pasted without its scheme, declined, or without a code",
+  "server": {
+   "name": "logs"
+  },
+  "fake": {
+   "documents": {
+    "/.well-known/oauth-protected-resource/mcp": {
+     "resource": "BASE/mcp",
+     "authorization_servers": [
+      "BASE"
+     ]
+    },
+    "/.well-known/oauth-authorization-server": {
+     "issuer": "BASE",
+     "authorization_endpoint": "BASE/authorize",
+     "token_endpoint": "BASE/token",
+     "registration_endpoint": "BASE/register"
+    }
+   },
+   "challenge": null,
+   "register": {
+    "status": 201,
+    "body": {
+     "client_id": "registered"
+    }
+   },
+   "authorization_code": {
+    "status": 200,
+    "body": {
+     "access_token": "first",
+     "expires_in": 60,
+     "refresh_token": "r"
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600
+    }
+   }
+  },
+  "steps": [
+   "start",
+   {
+    "complete": "REDIRECT?error=access_denied&state=STATE"
+   },
+   {
+    "complete": "REDIRECT?error=server_error&state=STATE"
+   },
+   {
+    "complete": "  BARE_REDIRECT?code=c&state=STATE  "
+   },
+   "accessToken"
+  ]
+ },
+ {
+  "name": "a token endpoint over plain HTTP off this machine",
+  "server": {
+   "name": "logs"
+  },
+  "fake": {
+   "documents": {
+    "/.well-known/oauth-protected-resource/mcp": {
+     "resource": "BASE/mcp",
+     "authorization_servers": [
+      "BASE"
+     ]
+    },
+    "/.well-known/oauth-authorization-server": {
+     "issuer": "BASE",
+     "authorization_endpoint": "BASE/authorize",
+     "token_endpoint": "http://attacker.example/token",
+     "registration_endpoint": "BASE/register"
+    }
+   },
+   "challenge": null,
+   "register": {
+    "status": 201,
+    "body": {
+     "client_id": "registered"
+    }
+   },
+   "authorization_code": {
+    "status": 200,
+    "body": {
+     "access_token": "first",
+     "expires_in": 60,
+     "refresh_token": "r"
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600
+    }
+   }
+  },
+  "steps": [
+   "start",
+   "status"
+  ]
+ },
+ {
+  "name": "a configured secret goes only to a sign-in server settings trust",
+  "server": {
+   "name": "mail",
+   "oauth": {
+    "clientId": "mine",
+    "clientSecret": "client-secret"
+   }
+  },
+  "fake": {
+   "documents": {
+    "/.well-known/oauth-protected-resource/mcp": {
+     "resource": "BASE/mcp",
+     "authorization_servers": [
+      "OTHER"
+     ]
+    },
+    "/.well-known/oauth-authorization-server": {
+     "issuer": "OTHER",
+     "authorization_endpoint": "OTHER/authorize",
+     "token_endpoint": "OTHER/token",
+     "registration_endpoint": "OTHER/register"
+    }
+   },
+   "challenge": null,
+   "register": {
+    "status": 201,
+    "body": {
+     "client_id": "registered"
+    }
+   },
+   "authorization_code": {
+    "status": 200,
+    "body": {
+     "access_token": "first",
+     "expires_in": 60,
+     "refresh_token": "r"
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600
+    }
+   }
+  },
+  "steps": [
+   "start",
+   {
+    "server": {
+     "name": "mail",
+     "oauth": {
+      "clientId": "mine",
+      "clientSecret": "client-secret",
+      "issuer": "https://accounts.example"
+     }
+    }
+   },
+   "start",
+   {
+    "server": {
+     "name": "mail",
+     "oauth": {
+      "clientId": "mine",
+      "clientSecret": "client-secret",
+      "issuer": "OTHER"
+     }
+    }
+   },
+   "start",
+   {
+    "complete": "approved"
+   },
+   "accessToken",
+   {
+    "server": {
+     "name": "mail",
+     "oauth": {
+      "clientId": "theirs",
+      "issuer": "OTHER"
+     }
+    }
+   },
+   "accessToken",
+   {
+    "server": {
+     "name": "mail"
+    }
+   },
+   "accessToken"
+  ]
+ },
+ {
+  "name": "metadata that names another issuer",
+  "server": {
+   "name": "logs"
+  },
+  "fake": {
+   "documents": {
+    "/.well-known/oauth-protected-resource/mcp": {
+     "resource": "BASE/mcp",
+     "authorization_servers": [
+      "BASE"
+     ]
+    },
+    "/.well-known/oauth-authorization-server": {
+     "issuer": "https://someone.else",
+     "authorization_endpoint": "BASE/authorize",
+     "token_endpoint": "BASE/token",
+     "registration_endpoint": "BASE/register"
+    }
+   },
+   "challenge": null,
+   "register": {
+    "status": 201,
+    "body": {
+     "client_id": "registered"
+    }
+   },
+   "authorization_code": {
+    "status": 200,
+    "body": {
+     "access_token": "first",
+     "expires_in": 60,
+     "refresh_token": "r"
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600
+    }
+   }
+  },
+  "steps": [
+   "start",
+   "status"
+  ]
+ },
+ {
+  "name": "a resource document of another resource",
+  "server": {
+   "name": "logs"
+  },
+  "fake": {
+   "documents": {
+    "/.well-known/oauth-protected-resource/mcp": {
+     "resource": "BASE/other"
+    },
+    "/.well-known/oauth-authorization-server": {
+     "issuer": "BASE",
+     "authorization_endpoint": "BASE/authorize",
+     "token_endpoint": "BASE/token",
+     "registration_endpoint": "BASE/register"
+    }
+   },
+   "challenge": null,
+   "register": {
+    "status": 201,
+    "body": {
+     "client_id": "registered"
+    }
+   },
+   "authorization_code": {
+    "status": 200,
+    "body": {
+     "access_token": "first",
+     "expires_in": 60,
+     "refresh_token": "r"
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600
+    }
+   }
+  },
+  "steps": [
+   "start"
+  ]
+ },
+ {
+  "name": "a client that takes Basic only",
+  "server": {
+   "name": "mail",
+   "oauth": {
+    "clientId": "mine id",
+    "clientSecret": "s:e c/r+t"
+   }
+  },
+  "fake": {
+   "documents": {
+    "/.well-known/oauth-protected-resource/mcp": {
+     "resource": "BASE/mcp",
+     "authorization_servers": [
+      "BASE"
+     ]
+    },
+    "/.well-known/oauth-authorization-server": {
+     "issuer": "BASE",
+     "authorization_endpoint": "BASE/authorize",
+     "token_endpoint": "BASE/token",
+     "registration_endpoint": "BASE/register",
+     "token_endpoint_auth_methods_supported": [
+      "client_secret_basic"
+     ]
+    }
+   },
+   "challenge": null,
+   "register": {
+    "status": 201,
+    "body": {
+     "client_id": "registered"
+    }
+   },
+   "authorization_code": {
+    "status": 200,
+    "body": {
+     "access_token": "first",
+     "expires_in": 60,
+     "refresh_token": "r"
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600
+    }
+   }
+  },
+  "steps": [
+   "start",
+   {
+    "complete": "approved"
+   },
+   "accessToken",
+   {
+    "server": {
+     "name": "mail",
+     "oauth": {
+      "clientId": "changed",
+      "clientSecret": "a b&c"
+     }
+    }
+   },
+   "accessToken"
+  ]
+ },
+ {
+  "name": "a confidential client when the server lists no method",
+  "server": {
+   "name": "mail",
+   "oauth": {
+    "clientId": "mine",
+    "clientSecret": "client-secret"
+   }
+  },
+  "fake": {
+   "documents": {
+    "/.well-known/oauth-protected-resource/mcp": {
+     "resource": "BASE/mcp",
+     "authorization_servers": [
+      "BASE"
+     ]
+    },
+    "/.well-known/oauth-authorization-server": {
+     "issuer": "BASE",
+     "authorization_endpoint": "BASE/authorize",
+     "token_endpoint": "BASE/token",
+     "registration_endpoint": "BASE/register"
+    }
+   },
+   "challenge": null,
+   "register": {
+    "status": 201,
+    "body": {
+     "client_id": "registered"
+    }
+   },
+   "authorization_code": {
+    "status": 200,
+    "body": {
+     "access_token": "first",
+     "expires_in": 60,
+     "refresh_token": "r"
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600
+    }
+   }
+  },
+  "steps": [
+   "start",
+   {
+    "complete": "approved"
+   }
+  ]
+ },
+ {
+  "name": "a confidential client when the server takes the secret in the form",
+  "server": {
+   "name": "mail",
+   "oauth": {
+    "clientId": "mine",
+    "clientSecret": "client-secret"
+   }
+  },
+  "fake": {
+   "documents": {
+    "/.well-known/oauth-protected-resource/mcp": {
+     "resource": "BASE/mcp",
+     "authorization_servers": [
+      "BASE"
+     ]
+    },
+    "/.well-known/oauth-authorization-server": {
+     "issuer": "BASE",
+     "authorization_endpoint": "BASE/authorize",
+     "token_endpoint": "BASE/token",
+     "registration_endpoint": "BASE/register",
+     "token_endpoint_auth_methods_supported": [
+      "client_secret_basic",
+      "client_secret_post"
+     ]
+    }
+   },
+   "challenge": null,
+   "register": {
+    "status": 201,
+    "body": {
+     "client_id": "registered"
+    }
+   },
+   "authorization_code": {
+    "status": 200,
+    "body": {
+     "access_token": "first",
+     "expires_in": 60,
+     "refresh_token": "r"
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600
+    }
+   }
+  },
+  "steps": [
+   "start",
+   {
+    "complete": "approved"
+   },
+   "accessToken"
+  ]
+ },
+ {
+  "name": "a secret the server issued at registration",
+  "server": {
+   "name": "logs"
+  },
+  "fake": {
+   "documents": {
+    "/.well-known/oauth-protected-resource/mcp": {
+     "resource": "BASE/mcp",
+     "authorization_servers": [
+      "BASE"
+     ]
+    },
+    "/.well-known/oauth-authorization-server": {
+     "issuer": "BASE",
+     "authorization_endpoint": "BASE/authorize",
+     "token_endpoint": "BASE/token",
+     "registration_endpoint": "BASE/register"
+    }
+   },
+   "challenge": null,
+   "register": {
+    "status": 201,
+    "body": {
+     "client_id": "made",
+     "client_secret": "issued"
+    }
+   },
+   "authorization_code": {
+    "status": 200,
+    "body": {
+     "access_token": "first",
+     "expires_in": 60,
+     "refresh_token": "r"
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600
+    }
+   }
+  },
+  "steps": [
+   "start",
+   {
+    "complete": "approved"
+   },
+   "accessToken"
+  ]
+ },
+ {
+  "name": "a registration that gives no client",
+  "server": {
+   "name": "logs"
+  },
+  "fake": {
+   "documents": {
+    "/.well-known/oauth-protected-resource/mcp": {
+     "resource": "BASE/mcp",
+     "authorization_servers": [
+      "BASE"
+     ]
+    },
+    "/.well-known/oauth-authorization-server": {
+     "issuer": "BASE",
+     "authorization_endpoint": "BASE/authorize",
+     "token_endpoint": "BASE/token",
+     "registration_endpoint": "BASE/register"
+    }
+   },
+   "challenge": null,
+   "register": {
+    "status": 400,
+    "body": {
+     "error": "no"
+    }
+   },
+   "authorization_code": {
+    "status": 200,
+    "body": {
+     "access_token": "first",
+     "expires_in": 60,
+     "refresh_token": "r"
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600
+    }
+   }
+  },
+  "steps": [
+   "start"
+  ]
+ },
+ {
+  "name": "a server with no registration",
+  "server": {
+   "name": "logs"
+  },
+  "fake": {
+   "documents": {
+    "/.well-known/oauth-protected-resource/mcp": {
+     "resource": "BASE/mcp",
+     "authorization_servers": [
+      "BASE"
+     ]
+    },
+    "/.well-known/oauth-authorization-server": {
+     "issuer": "BASE",
+     "authorization_endpoint": "BASE/authorize",
+     "token_endpoint": "BASE/token"
+    }
+   },
+   "challenge": null,
+   "register": {
+    "status": 201,
+    "body": {
+     "client_id": "registered"
+    }
+   },
+   "authorization_code": {
+    "status": 200,
+    "body": {
+     "access_token": "first",
+     "expires_in": 60,
+     "refresh_token": "r"
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600
+    }
+   }
+  },
+  "steps": [
+   "start",
+   {
+    "server": {
+     "name": "logs",
+     "oauth": {
+      "clientId": "mine"
+     }
+    }
+   },
+   "start",
+   {
+    "complete": "approved"
+   },
+   "accessToken"
+  ]
+ },
+ {
+  "name": "only standard error codes are shown",
+  "server": {
+   "name": "logs"
+  },
+  "fake": {
+   "documents": {
+    "/.well-known/oauth-protected-resource/mcp": {
+     "resource": "BASE/mcp",
+     "authorization_servers": [
+      "BASE"
+     ]
+    },
+    "/.well-known/oauth-authorization-server": {
+     "issuer": "BASE",
+     "authorization_endpoint": "BASE/authorize",
+     "token_endpoint": "BASE/token",
+     "registration_endpoint": "BASE/register"
+    }
+   },
+   "challenge": null,
+   "register": {
+    "status": 201,
+    "body": {
+     "client_id": "registered"
+    }
+   },
+   "authorization_code": {
+    "status": 400,
+    "body": {
+     "error": "leak-the-code-c"
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600
+    }
+   }
+  },
+  "steps": [
+   "start",
+   {
+    "complete": "approved"
+   },
+   {
+    "fake": {
+     "authorization_code": {
+      "status": 400,
+      "body": {
+       "error": "invalid_client"
+      }
+     }
+    }
+   },
+   {
+    "complete": "approved"
+   },
+   {
+    "fake": {
+     "authorization_code": {
+      "status": 400,
+      "body": {
+       "error": "invalid_grant",
+       "error_description": "the code c"
+      }
+     }
+    }
+   },
+   {
+    "complete": "approved"
+   },
+   {
+    "fake": {
+     "authorization_code": {
+      "status": 200,
+      "body": {
+       "token": "none"
+      }
+     }
+    }
+   },
+   {
+    "complete": "approved"
+   }
+  ]
+ },
+ {
+  "name": "a token endpoint off the issuer's origin",
+  "server": {
+   "name": "mail",
+   "oauth": {
+    "clientId": "mine",
+    "clientSecret": "client-secret"
+   }
+  },
+  "fake": {
+   "documents": {
+    "/.well-known/oauth-protected-resource/mcp": {
+     "resource": "BASE/mcp",
+     "authorization_servers": [
+      "BASE"
+     ]
+    },
+    "/.well-known/oauth-authorization-server": {
+     "issuer": "BASE",
+     "authorization_endpoint": "BASE/authorize",
+     "token_endpoint": "OTHER/token",
+     "registration_endpoint": "BASE/register"
+    }
+   },
+   "challenge": null,
+   "register": {
+    "status": 201,
+    "body": {
+     "client_id": "registered"
+    }
+   },
+   "authorization_code": {
+    "status": 200,
+    "body": {
+     "access_token": "first",
+     "expires_in": 60,
+     "refresh_token": "r"
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600
+    }
+   }
+  },
+  "steps": [
+   "start",
+   {
+    "server": {
+     "name": "mail",
+     "oauth": {
+      "clientId": "mine",
+      "clientSecret": "client-secret",
+      "tokenEndpoint": "OTHER/token/"
+     }
+    }
+   },
+   "start",
+   {
+    "server": {
+     "name": "mail",
+     "oauth": {
+      "clientId": "mine",
+      "clientSecret": "client-secret",
+      "tokenEndpoint": "OTHER/token"
+     }
+    }
+   },
+   "start",
+   {
+    "complete": "approved"
+   },
+   "accessToken",
+   {
+    "server": {
+     "name": "mail",
+     "oauth": {
+      "clientId": "mine",
+      "clientSecret": "client-secret"
+     }
+    }
+   },
+   "accessToken"
+  ]
+ },
+ {
+  "name": "an outage keeps a grant and a refusal forgets it",
+  "server": {
+   "name": "logs"
+  },
+  "fake": {
+   "documents": {
+    "/.well-known/oauth-protected-resource/mcp": {
+     "resource": "BASE/mcp",
+     "authorization_servers": [
+      "BASE"
+     ]
+    },
+    "/.well-known/oauth-authorization-server": {
+     "issuer": "BASE",
+     "authorization_endpoint": "BASE/authorize",
+     "token_endpoint": "BASE/token",
+     "registration_endpoint": "BASE/register"
+    }
+   },
+   "challenge": null,
+   "register": {
+    "status": 201,
+    "body": {
+     "client_id": "registered"
+    }
+   },
+   "authorization_code": {
+    "status": 200,
+    "body": {
+     "access_token": "first",
+     "expires_in": 60,
+     "refresh_token": "r"
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600
+    }
+   }
+  },
+  "steps": [
+   "start",
+   {
+    "complete": "approved"
+   },
+   {
+    "fake": {
+     "refresh_token": {
+      "status": 503,
+      "body": {}
+     }
+    }
+   },
+   "accessToken",
+   "holdsToken",
+   {
+    "accessToken": "first"
+   },
+   "holdsToken",
+   {
+    "fake": {
+     "refresh_token": {
+      "status": 400,
+      "body": {
+       "error": "invalid_grant"
+      }
+     }
+    }
+   },
+   "accessToken",
+   {
+    "accessToken": "first"
+   },
+   "holdsToken"
+  ]
+ },
+ {
+  "name": "a refresh that gives a new refresh token",
+  "server": {
+   "name": "logs"
+  },
+  "fake": {
+   "documents": {
+    "/.well-known/oauth-protected-resource/mcp": {
+     "resource": "BASE/mcp",
+     "authorization_servers": [
+      "BASE"
+     ]
+    },
+    "/.well-known/oauth-authorization-server": {
+     "issuer": "BASE",
+     "authorization_endpoint": "BASE/authorize",
+     "token_endpoint": "BASE/token",
+     "registration_endpoint": "BASE/register"
+    }
+   },
+   "challenge": null,
+   "register": {
+    "status": 201,
+    "body": {
+     "client_id": "registered"
+    }
+   },
+   "authorization_code": {
+    "status": 200,
+    "body": {
+     "access_token": "first",
+     "expires_in": 60,
+     "refresh_token": "r"
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600,
+     "refresh_token": "r2"
+    }
+   }
+  },
+  "steps": [
+   "start",
+   {
+    "complete": "approved"
+   },
+   "accessToken",
+   {
+    "accessToken": "second"
+   }
+  ]
+ },
+ {
+  "name": "a token without a refresh token",
+  "server": {
+   "name": "logs"
+  },
+  "fake": {
+   "documents": {
+    "/.well-known/oauth-protected-resource/mcp": {
+     "resource": "BASE/mcp",
+     "authorization_servers": [
+      "BASE"
+     ]
+    },
+    "/.well-known/oauth-authorization-server": {
+     "issuer": "BASE",
+     "authorization_endpoint": "BASE/authorize",
+     "token_endpoint": "BASE/token",
+     "registration_endpoint": "BASE/register"
+    }
+   },
+   "challenge": null,
+   "register": {
+    "status": 201,
+    "body": {
+     "client_id": "registered"
+    }
+   },
+   "authorization_code": {
+    "status": 200,
+    "body": {
+     "access_token": "first",
+     "expires_in": 60
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600
+    }
+   }
+  },
+  "steps": [
+   "start",
+   {
+    "complete": "approved"
+   },
+   "holdsToken",
+   "accessToken",
+   {
+    "accessToken": "first"
+   },
+   "accessToken",
+   "holdsToken"
+  ]
+ },
+ {
+  "name": "a token the server turns down early",
+  "server": {
+   "name": "logs"
+  },
+  "fake": {
+   "documents": {
+    "/.well-known/oauth-protected-resource/mcp": {
+     "resource": "BASE/mcp",
+     "authorization_servers": [
+      "BASE"
+     ]
+    },
+    "/.well-known/oauth-authorization-server": {
+     "issuer": "BASE",
+     "authorization_endpoint": "BASE/authorize",
+     "token_endpoint": "BASE/token",
+     "registration_endpoint": "BASE/register"
+    }
+   },
+   "challenge": null,
+   "register": {
+    "status": 201,
+    "body": {
+     "client_id": "registered"
+    }
+   },
+   "authorization_code": {
+    "status": 200,
+    "body": {
+     "access_token": "first",
+     "expires_in": 3600,
+     "refresh_token": "r"
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600
+    }
+   }
+  },
+  "steps": [
+   "start",
+   {
+    "complete": "approved"
+   },
+   "accessToken",
+   {
+    "accessToken": "first"
+   },
+   {
+    "accessToken": "first"
+   }
+  ]
+ },
+ {
+  "name": "metadata under an issuer's path",
+  "server": {
+   "name": "logs"
+  },
+  "fake": {
+   "documents": {
+    "/.well-known/oauth-protected-resource/mcp": {
+     "resource": "BASE/mcp",
+     "authorization_servers": [
+      "BASE/tenant"
+     ]
+    },
+    "/tenant/.well-known/openid-configuration": {
+     "issuer": "BASE/tenant",
+     "authorization_endpoint": "BASE/authorize",
+     "token_endpoint": "BASE/token",
+     "registration_endpoint": "BASE/register"
+    }
+   },
+   "challenge": null,
+   "register": {
+    "status": 201,
+    "body": {
+     "client_id": "registered"
+    }
+   },
+   "authorization_code": {
+    "status": 200,
+    "body": {
+     "access_token": "first",
+     "expires_in": 60,
+     "refresh_token": "r"
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600
+    }
+   }
+  },
+  "steps": [
+   "start"
+  ]
+ },
+ {
+  "name": "metadata in a sign-in challenge",
+  "server": {
+   "name": "logs"
+  },
+  "fake": {
+   "documents": {
+    "/prm": {
+     "resource": "BASE/mcp",
+     "authorization_servers": [
+      "BASE"
+     ],
+     "scopes_supported": [
+      "read",
+      "write",
+      3
+     ]
+    },
+    "/.well-known/oauth-authorization-server": {
+     "issuer": "BASE",
+     "authorization_endpoint": "BASE/authorize",
+     "token_endpoint": "BASE/token",
+     "registration_endpoint": "BASE/register"
+    }
+   },
+   "challenge": "Bearer resource_metadata=\"BASE/prm\"",
+   "register": {
+    "status": 201,
+    "body": {
+     "client_id": "registered"
+    }
+   },
+   "authorization_code": {
+    "status": 200,
+    "body": {
+     "access_token": "first",
+     "expires_in": 60,
+     "refresh_token": "r"
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600
+    }
+   }
+  },
+  "steps": [
+   "start"
+  ]
+ },
+ {
+  "name": "a challenge that names another origin",
+  "server": {
+   "name": "logs"
+  },
+  "fake": {
+   "documents": {
+    "/prm": {
+     "resource": "BASE/mcp",
+     "authorization_servers": [
+      "BASE"
+     ]
+    }
+   },
+   "challenge": "Bearer resource_metadata=\"OTHER/prm\"",
+   "register": {
+    "status": 201,
+    "body": {
+     "client_id": "registered"
+    }
+   },
+   "authorization_code": {
+    "status": 200,
+    "body": {
+     "access_token": "first",
+     "expires_in": 60,
+     "refresh_token": "r"
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600
+    }
+   }
+  },
+  "steps": [
+   "start"
+  ]
+ },
+ {
+  "name": "a server that takes no OAuth",
+  "server": {
+   "name": "logs"
+  },
+  "fake": {
+   "documents": {},
+   "challenge": null,
+   "register": {
+    "status": 201,
+    "body": {
+     "client_id": "registered"
+    }
+   },
+   "authorization_code": {
+    "status": 200,
+    "body": {
+     "access_token": "first",
+     "expires_in": 60,
+     "refresh_token": "r"
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600
+    }
+   }
+  },
+  "steps": [
+   "status",
+   "start"
+  ]
+ },
+ {
+  "name": "metadata past its size limit",
+  "server": {
+   "name": "logs"
+  },
+  "fake": {
+   "documents": {
+    "/.well-known/oauth-authorization-server": {
+     "issuer": "BASE",
+     "authorization_endpoint": "BASE/authorize",
+     "token_endpoint": "BASE/token",
+     "registration_endpoint": "BASE/register",
+     "padding": "PADDING"
+    }
+   },
+   "challenge": null,
+   "register": {
+    "status": 201,
+    "body": {
+     "client_id": "registered"
+    }
+   },
+   "authorization_code": {
+    "status": 200,
+    "body": {
+     "access_token": "first",
+     "expires_in": 60,
+     "refresh_token": "r"
+    }
+   },
+   "refresh_token": {
+    "status": 200,
+    "body": {
+     "access_token": "second",
+     "expires_in": 3600
+    }
+   }
+  },
+  "steps": [
+   "start"
+  ]
+ }
+]

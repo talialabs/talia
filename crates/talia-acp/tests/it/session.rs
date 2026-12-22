@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use talia_acp::flavor::Outliving;
 use talia_acp::testing::{
     Agent, Plain, Reply, Session, open_input, settle, soon, stored_thread, usual,
 };
@@ -187,13 +188,22 @@ async fn a_session_of_another_folder_is_not_resumed() {
     assert_eq!(agent.count("session/resume"), 0);
 }
 
+/// The methods the agent heard before the prompt of a turn that carries on.
+async fn methods_of_a_continuation(flavor: Plain) -> Vec<String> {
+    methods_before(Some("run-0"), flavor).await
+}
+
 /// The methods the agent heard from the handshake of the turn's prompt on.
 async fn before_the_prompt(continues: Option<&str>, cancels: bool) -> Vec<String> {
-    let agent = Agent::new(usual());
     let flavor = Plain {
         cancels_resumed_work: cancels,
         ..Plain::default()
     };
+    methods_before(continues, flavor).await
+}
+
+async fn methods_before(continues: Option<&str>, flavor: Plain) -> Vec<String> {
+    let agent = Agent::new(usual());
     let input = open_input("full-access", Some("old"));
     let mut session = Session::open(&agent, flavor, input).await.unwrap();
     let mut turn = session.next_turn("carry on");
@@ -215,6 +225,34 @@ async fn resumed_work_is_cancelled_before_it_is_continued() {
     for (continues, cancels) in [(None, true), (Some("run-0"), false)] {
         let methods = before_the_prompt(continues, cancels).await;
         assert!(!methods.iter().any(|it| it == "session/cancel"));
+    }
+}
+
+/// A cancel would end a subagent that still works; one that only waits to be
+/// woken is not at work.
+#[tokio::test]
+async fn resumed_work_is_left_to_a_subagent_that_still_works() {
+    let child = |parked| Outliving {
+        task: "call".to_owned(),
+        session: "child".to_owned(),
+        title: "Reader".to_owned(),
+        prompt: "Read".to_owned(),
+        parked,
+    };
+    for (outliving, cancels) in [
+        (vec![child(false)], false),
+        (vec![child(true), child(false)], false),
+        (vec![child(true), child(true)], true),
+        (Vec::new(), true),
+    ] {
+        let flavor = Plain {
+            cancels_resumed_work: true,
+            outliving: outliving.clone(),
+            ..Plain::default()
+        };
+        let methods = methods_of_a_continuation(flavor).await;
+        let cancelled = methods.iter().any(|it| it == "session/cancel");
+        assert_eq!(cancelled, cancels, "{outliving:?}");
     }
 }
 
@@ -584,4 +622,72 @@ async fn a_mode_the_agent_changed_is_taken_over_by_the_thread() {
         to: "code".to_owned(),
     };
     assert_eq!(changed, Some(vec![change]));
+}
+
+/// An agent of version 2 of the protocol.
+fn second_version() -> Agent {
+    let script = usual();
+    Agent::new(move |method, params| match method {
+        "initialize" => Reply::Result(json!({
+            "protocolVersion": 2,
+            "info": {"name": "v2", "version": "1"},
+            "capabilities": {"session": {}},
+        })),
+        "session/new" => Reply::Result(json!({
+            "sessionId": "native-1",
+            "configOptions": [{
+                "configId": "mode", "category": "mode", "name": "Mode", "type": "select",
+                "currentValue": "code", "options": [{"value": "code", "name": "Code"}],
+            }],
+        })),
+        _ => script(method, params),
+    })
+}
+
+async fn ended_by(agent: Agent, state: Value) -> TerminalStatus {
+    let (mut session, prompt) = running(&agent, Plain::default(), "full-access").await;
+    // The prompt is only acknowledged; the turn goes on.
+    agent.reply(&prompt, json!({}));
+    settle().await;
+    let before = session.rest().await;
+    let over = |event: &AdapterEvent| matches!(event, AdapterEvent::TurnTerminal { .. });
+    assert!(!before.iter().any(over));
+    agent.update(0, "native-1", state);
+    session.terminal().await
+}
+
+#[tokio::test]
+async fn a_turn_of_version_2_ends_when_the_agent_goes_idle() {
+    let idle = json!({"sessionUpdate": "state_update", "state": "idle", "stopReason": "end_turn"});
+    let status = ended_by(second_version(), idle).await;
+    assert!(
+        matches!(status, TerminalStatus::Completed { .. }),
+        "{status:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_turn_of_version_2_that_goes_idle_with_an_error_fails_with_it() {
+    let idle = json!({
+        "sessionUpdate": "state_update", "state": "idle", "stopReason": "error",
+        "error": {"code": -32603, "message": "The model is gone."},
+    });
+    let status = ended_by(second_version(), idle).await;
+    let TerminalStatus::Failed(failed) = status else {
+        panic!("{status:?}");
+    };
+    assert_eq!(failed.failure.message.as_str(), "The model is gone.");
+}
+
+#[tokio::test]
+async fn a_permission_request_of_version_2_names_its_command() {
+    let agent = second_version();
+    let (_session, _prompt) = running(&agent, Plain::default(), "full-access").await;
+    let asked = json!({
+        "sessionId": "native-1", "title": "Run ls",
+        "subject": {"type": "command", "toolCallId": "c1", "command": "ls"},
+        "options": [{"optionId": "yes", "kind": "allow_once", "name": "Allow"}],
+    });
+    let answer = agent.ask(0, "session/request_permission", asked).await;
+    assert_eq!(answer["result"]["outcome"]["optionId"], "yes");
 }

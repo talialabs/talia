@@ -8,12 +8,13 @@ use serde_json::{Value, json};
 use talia_claude_cli::{Command, Spawner};
 use talia_prims::Clock;
 use talia_prims::js::{trim, utf16_len};
-use tokio::sync::watch;
+use tokio::sync::{oneshot, watch};
 
-use crate::error::{AUTH_REQUIRED, AcpError, INVALID_PARAMS};
+use crate::error::{AUTH_REQUIRED, AcpError, INTERNAL_ERROR, INVALID_PARAMS};
 use crate::js::{Object, object, text, trimmed};
 use crate::update::mode_of_config;
-use crate::wire::{self, Peer, Wire};
+use crate::v2;
+use crate::wire::{self, Later, Peer, Wire};
 
 /// How long an agent has to start and open its session.
 const STARTUP: Duration = Duration::from_secs(90);
@@ -26,8 +27,9 @@ const CLOSE: Duration = Duration::from_secs(10);
 /// Who hears what the agent does in its sessions. Called from the reading
 /// task, so in order, and none may wait.
 pub trait Listener: Send + Sync {
-    /// The parameters of a `session/update`.
-    fn update(&self, runtime: &Arc<Runtime>, params: Object);
+    /// The parameters of a `session/update`. What is returned is done before
+    /// the agent's next message is read.
+    fn update(&self, runtime: &Arc<Runtime>, params: Object) -> Option<Later>;
     /// A request of the agent, to be answered through [`Runtime::respond`].
     fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, params: Object);
     /// The process is gone.
@@ -61,6 +63,8 @@ struct Settings {
     models: Option<Value>,
     /// HTTP MCP servers are sent only to an agent that says it takes them.
     drop_unadvertised_http: bool,
+    /// The agent speaks version 2 of the protocol.
+    v2: bool,
     /// Counts updates of the agent, so that an answer does not undo one.
     revision: u64,
 }
@@ -72,6 +76,9 @@ pub struct Runtime {
     clock: Arc<dyn Clock>,
     /// How many prompts the agent works on.
     prompts: watch::Sender<usize>,
+    /// Version 2: the number of the prompt whose turn the agent works on, and
+    /// who waits for the turn to go idle.
+    ending: Mutex<Option<(i64, oneshot::Sender<Value>)>>,
 }
 
 struct Ears {
@@ -86,12 +93,32 @@ impl Ears {
 }
 
 impl Peer for Ears {
-    fn notification(&self, method: &str, params: Value) {
-        if let (Some(runtime), "session/update", Value::Object(params)) =
+    fn notification(&self, method: &str, params: Value) -> Option<Later> {
+        let (Some(runtime), "session/update", Value::Object(mut params)) =
             (self.runtime(), method, params)
-        {
-            runtime.observe(&params);
-            self.listener.update(&runtime, params);
+        else {
+            return None;
+        };
+        let v2 = runtime.settings().v2;
+        if v2 {
+            v2::update(&mut params);
+        }
+        runtime.observe(&params);
+        let ended = v2.then(|| runtime.idle(&params)).flatten();
+        let later = self.listener.update(&runtime, params);
+        // Only now: what came before the end is part of the turn.
+        let Some((sender, answer)) = ended else {
+            return later;
+        };
+        match later {
+            Some(later) => Some(Box::pin(async move {
+                later.await;
+                let _ = sender.send(answer);
+            })),
+            None => {
+                let _ = sender.send(answer);
+                None
+            }
         }
     }
 
@@ -100,7 +127,12 @@ impl Peer for Ears {
             return;
         };
         match params {
-            Value::Object(params) => self.listener.request(&runtime, id, method, params),
+            Value::Object(mut params) => {
+                if method == "session/request_permission" && runtime.settings().v2 {
+                    v2::permission(&mut params, &id);
+                }
+                self.listener.request(&runtime, id, method, params);
+            }
             _ => runtime.respond(id, Err(AcpError::request(INVALID_PARAMS, "Invalid params"))),
         }
     }
@@ -181,6 +213,7 @@ impl Runtime {
             settings: Mutex::default(),
             clock,
             prompts: watch::Sender::new(0),
+            ending: Mutex::default(),
         });
         let _ = ears.runtime.set(Arc::downgrade(&runtime));
         let greeted = runtime.within_startup("initialize", runtime.greet()).await;
@@ -219,7 +252,14 @@ impl Runtime {
             "clientInfo": client_info,
         });
         let answer = self.wire.request("initialize", params).await?;
-        self.settings().initialized = answer;
+        {
+            let mut settings = self.settings();
+            settings.v2 = v2::greeted(&answer);
+            settings.initialized = match settings.v2 {
+                true => v2::initialized(&answer),
+                false => answer,
+            };
+        }
         if self.launch.authenticate_eagerly {
             self.authenticate().await?;
         }
@@ -243,7 +283,7 @@ impl Runtime {
     async fn authenticate(&self) -> Result<(), AcpError> {
         if let Some(method) = self.auth_method() {
             let params = json!({"methodId": method});
-            self.wire.request("authenticate", params).await?;
+            self.request("authenticate", params).await?;
         }
         Ok(())
     }
@@ -275,6 +315,13 @@ impl Runtime {
         self.activate(method, id, meta).await
     }
 
+    /// Opens a new session and signs in nowhere, for a session nobody sees: a
+    /// sign-in the agent asks for could open a browser.
+    pub async fn open_unsigned(&self) -> Result<String, AcpError> {
+        let opened = self.activate("session/new", None, None);
+        self.within_startup("session/new", opened).await
+    }
+
     /// Opens a copy of a session, which stays as it is.
     pub async fn fork(&self, source: &str, meta: Option<Value>) -> Result<String, AcpError> {
         let forked = self.activate("session/fork", Some(source), meta.as_ref());
@@ -291,9 +338,7 @@ impl Runtime {
 
     /// Tells the agent that its session is not used any more.
     pub async fn close_session(&self) {
-        let closed = self
-            .wire
-            .request("session/close", json!({"sessionId": self.session()}));
+        let closed = self.request("session/close", json!({"sessionId": self.session()}));
         let _ = talia_prims::clock::timeout(&*self.clock, CLOSE, closed).await;
     }
 
@@ -333,7 +378,7 @@ impl Runtime {
             settings.models = None;
             settings.revision
         };
-        let answer = self.wire.request(method, Value::Object(params)).await?;
+        let answer = self.request(method, Value::Object(params)).await?;
         let session = match reopened {
             Some(id) => id.to_owned(),
             None => answer["sessionId"].as_str().unwrap_or_default().to_owned(),
@@ -386,7 +431,7 @@ impl Runtime {
             settings.session.clone()
         };
         let params = json!({"sessionId": session, "modelId": model});
-        self.wire.request("session/set_model", params).await?;
+        self.request("session/set_model", params).await?;
         if let Some(models) = &mut self.settings().models {
             models["currentModelId"] = json!(model);
         }
@@ -507,7 +552,6 @@ impl Runtime {
         }
         params.insert("value".to_owned(), value.clone());
         let answer = self
-            .wire
             .request("session/set_config_option", Value::Object(params))
             .await?;
         let mut settings = self.settings();
@@ -539,13 +583,16 @@ impl Runtime {
             return self.set_config_option(&option, &json!(mode)).await;
         }
         let params = json!({"sessionId": session, "modeId": mode});
-        self.wire.request("session/set_mode", params).await?;
+        self.request("session/set_mode", params).await?;
         self.settings().mode = Some(mode.to_owned());
         Ok(())
     }
 
-    /// Sends a prompt; the answer comes when the agent is done with it.
-    /// Sends a prompt. The number is for [`Runtime::waits_for`].
+    /// Sends a prompt; the answer comes when the agent is done with it. The
+    /// number is for [`Runtime::waits_for`].
+    ///
+    /// Version 2 only acknowledges a prompt and takes one at a time: the answer
+    /// is then what the agent says when it goes idle.
     pub fn prompt(
         self: &Arc<Self>,
         prompt: Vec<Value>,
@@ -555,10 +602,50 @@ impl Runtime {
     ) {
         let params = json!({"sessionId": self.session(), "prompt": prompt});
         self.prompts.send_modify(|count| *count += 1);
-        let (id, answer) = self.wire.numbered("session/prompt", params);
+        let v2 = self.settings().v2;
+        let (busy, idle) = match v2 {
+            true => {
+                let (sender, idle) = oneshot::channel();
+                let mut ending = self.ending();
+                let busy = ending.is_some();
+                if !busy {
+                    // Before the prompt is sent, so that its end is not missed.
+                    *ending = Some((0, sender));
+                }
+                (busy, Some(idle))
+            }
+            false => (false, None),
+        };
+        let (id, answer) = match busy {
+            true => (0, None),
+            false => {
+                let (id, answer) = self.wire.numbered("session/prompt", params);
+                (id, Some(answer))
+            }
+        };
+        if let Some((number, _)) = self.ending().as_mut().filter(|(number, _)| *number == 0) {
+            *number = id;
+        }
         let runtime = Arc::clone(self);
         let answer = async move {
-            let answer = answer.await;
+            let answer = match (answer, idle) {
+                (None, _) => Err(AcpError::request(
+                    INTERNAL_ERROR,
+                    "The ACP session already has an active prompt.",
+                )),
+                (Some(answer), None) => answer.await,
+                (Some(answer), Some(idle)) => match answer.await {
+                    Ok(_) => tokio::select! {
+                        biased;
+                        ended = idle => ended.map_err(|_| AcpError::Ended),
+                        () = runtime.gone() => Err(AcpError::Ended),
+                    },
+                    Err(error) => {
+                        runtime.ending().take();
+                        Err(error)
+                    }
+                },
+            };
             runtime
                 .prompts
                 .send_modify(|count| *count = count.saturating_sub(1));
@@ -567,10 +654,39 @@ impl Runtime {
         (id, answer)
     }
 
+    fn ending(&self) -> MutexGuard<'_, Option<(i64, oneshot::Sender<Value>)>> {
+        self.ending.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Who waits for the turn this update says is over, and what to tell them.
+    fn idle(&self, params: &Object) -> Option<(oneshot::Sender<Value>, Value)> {
+        let update = object(params.get("update"))?;
+        let ours = self.settings().session.as_deref() == text(params, "sessionId");
+        let idle = text(update, "sessionUpdate") == Some("state_update")
+            && text(update, "state") == Some("idle");
+        if !ours || !idle {
+            return None;
+        }
+        let (_, sender) = self.ending().take()?;
+        let mut answer = Object::new();
+        let reason = text(update, "stopReason").unwrap_or("end_turn");
+        answer.insert("stopReason".to_owned(), json!(reason));
+        for key in ["usage", "error", "_meta"] {
+            if let Some(value) = update.get(key) {
+                answer.insert(key.to_owned(), value.clone());
+            }
+        }
+        Some((sender, Value::Object(answer)))
+    }
+
     /// Whether the agent still has to answer this prompt.
     #[must_use]
     pub fn waits_for(&self, prompt: i64) -> bool {
         self.wire.waits_for(prompt)
+            || self
+                .ending()
+                .as_ref()
+                .is_some_and(|(number, _)| *number == prompt)
     }
 
     /// Whether the agent has a prompt it has not answered.
@@ -600,12 +716,28 @@ impl Runtime {
         })
     }
 
+    /// A request by its name and in the words of version 1, whichever the
+    /// agent speaks.
     pub fn request(
         &self,
         method: &str,
         params: Value,
     ) -> impl Future<Output = Result<Value, AcpError>> + Send + use<> {
-        self.wire.request(method, params)
+        let v2 = self.settings().v2;
+        let (sent, params) = match v2 {
+            true => v2::request(method, params),
+            false => (method, params),
+        };
+        let answer = self.wire.request(sent, params);
+        let method = method.to_owned();
+        async move {
+            let answer = answer.await?;
+            Ok(if v2 {
+                v2::answer(&method, answer)
+            } else {
+                answer
+            })
+        }
     }
 
     pub fn respond(&self, id: Value, answer: Result<Value, AcpError>) {

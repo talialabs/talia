@@ -5,7 +5,9 @@
 //!
 //! Nothing here is logged: a link, a code and a password pass through.
 
+use std::collections::BTreeMap;
 use std::panic::AssertUnwindSafe;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -63,6 +65,15 @@ pub enum CallbackKind {
     Code,
 }
 
+/// Something to type in, such as an API key.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Field {
+    pub name: &'static str,
+    pub label: &'static str,
+    /// Not to be shown while it is typed.
+    pub secret: bool,
+}
+
 /// `ProviderAuthInteraction`: what the client asks the person for. No `Debug`,
 /// as a link is worth as much as the login it starts.
 #[derive(Clone, PartialEq, Serialize)]
@@ -86,12 +97,25 @@ pub enum Interaction {
         url: String,
         user_code: String,
     },
+    Credentials {
+        id: String,
+        fields: Vec<Field>,
+    },
 }
 
 impl Interaction {
-    fn url(&self) -> &str {
+    fn id(&self) -> &str {
         match self {
-            Self::Browser { url, .. } | Self::DeviceCode { url, .. } => url,
+            Self::Browser { id, .. }
+            | Self::DeviceCode { id, .. }
+            | Self::Credentials { id, .. } => id,
+        }
+    }
+
+    fn url(&self) -> Option<&str> {
+        match self {
+            Self::Browser { url, .. } | Self::DeviceCode { url, .. } => Some(url),
+            Self::Credentials { .. } => None,
         }
     }
 
@@ -170,14 +194,37 @@ pub trait SignIn: Send + Sync {
 /// Ends the sessions that run on the credentials that are about to change.
 pub type StopSessions = BoxFuture<'static, Result<(), Refused>>;
 
+/// What the person gives back. No `Debug`, as it is not to be logged.
+pub enum Given {
+    /// The address or code they pasted.
+    Pasted(String),
+    /// The fields of [`Interaction::Credentials`], by name.
+    Credentials(BTreeMap<String, String>),
+}
+
 /// An answer of the person.
 pub struct Reply {
-    /// The address or code they pasted. Not to be logged.
-    pub text: String,
+    pub given: Given,
     answer: oneshot::Sender<Result<(), Refused>>,
 }
 
 impl Reply {
+    /// What was pasted; nothing if they gave something else.
+    pub fn pasted(&self) -> &str {
+        match &self.given {
+            Given::Pasted(text) => text,
+            Given::Credentials(_) => "",
+        }
+    }
+
+    /// One of the fields.
+    pub fn field(&self, name: &str) -> &str {
+        match &self.given {
+            Given::Credentials(values) => values.get(name).map_or("", String::as_str),
+            Given::Pasted(_) => "",
+        }
+    }
+
     /// Tells the client that asked. It is shown the state as it is now.
     pub fn answer(self, result: Result<(), Refused>) {
         let _ = self.answer.send(result);
@@ -217,6 +264,8 @@ pub struct Attempt {
     /// Ends when nothing of the attempt runs any more.
     ended: CancellationToken,
     replies: Mutex<Option<mpsc::Sender<Reply>>>,
+    /// An answer to an interaction is being looked at.
+    responding: AtomicBool,
 }
 
 impl Attempt {
@@ -305,7 +354,7 @@ impl Shared {
     }
 
     fn wire(&self, state: &State) -> Value {
-        let url = state.interaction.as_ref().map(Interaction::url);
+        let url = state.interaction.as_ref().and_then(Interaction::url);
         let mut wire = json!({
             "instanceId": self.instance,
             "phase": state.phase,
@@ -570,6 +619,7 @@ impl Flow {
             stopped: CancellationToken::new(),
             ended: CancellationToken::new(),
             replies: Mutex::default(),
+            responding: AtomicBool::new(false),
         });
         shared.operation = Operation::SigningIn;
         shared.active = Some(Arc::clone(&attempt));
@@ -627,26 +677,58 @@ impl Flow {
                 && interaction.is_some_and(Interaction::takes_callback)
         };
         let nothing = || refused("complete", "This sign-in does not accept a redirect URL.");
-        let replies = lock(&attempt.replies).clone();
-        let replies = replies.filter(|_| takes).ok_or_else(nothing)?;
-        let (answer, answered) = oneshot::channel();
-        // Both fail when the attempt has moved on in between.
-        let sent = replies.send(Reply { text, answer }).await;
-        sent.map_err(|_| nothing())?;
-        drop(replies);
+        let given = takes.then_some(Given::Pasted(text)).ok_or_else(nothing)?;
+        let answered = hand_over(&attempt, given).await.ok_or_else(nothing)?;
+        // It fails when the attempt has moved on in between.
         answered.await.unwrap_or_else(|_| Err(nothing()))?;
         Ok(self.state())
     }
 
-    /// Refuses an answer to an interaction: no sign-in built so far asks for
-    /// one that is not pasted.
-    pub async fn respond(&self, client: &str, id: &str) -> Result<Value, Refused> {
-        let _deciding = self.inner.deciding.lock().await;
-        self.attempt(client, id)?;
-        Err(refused(
-            "respond",
-            "This sign-in interaction is no longer available.",
-        ))
+    /// Hands over what the person entered for `interaction`. `given` is `None`
+    /// for an answer that no sign-in here asks for.
+    pub async fn respond(
+        &self,
+        client: &str,
+        id: &str,
+        interaction: &str,
+        given: Option<Given>,
+    ) -> Result<Value, Refused> {
+        let gone = || {
+            refused(
+                "respond",
+                "This sign-in interaction is no longer available.",
+            )
+        };
+        let deciding = self.inner.deciding.lock().await;
+        let attempt = self.attempt(client, id)?;
+        let given = {
+            let shared = self.shared();
+            let asked = shared.state.interaction.as_ref();
+            let asked = asked.filter(|asked| asked.id() == interaction);
+            given.filter(|given| {
+                matches!(
+                    (asked, given),
+                    (Some(Interaction::Credentials { .. }), Given::Credentials(_))
+                )
+            })
+        };
+        let given = given.ok_or_else(gone)?;
+        if attempt.responding.swap(true, Ordering::Relaxed) {
+            return Err(refused(
+                "respond",
+                "A sign-in response is already in progress.",
+            ));
+        }
+        let handed = hand_over(&attempt, given).await;
+        // The attempt may be given up while the answer is looked at.
+        drop(deciding);
+        let answer = match handed {
+            Some(answered) => answered.await.unwrap_or_else(|_| Err(gone())),
+            None => Err(gone()),
+        };
+        attempt.responding.store(false, Ordering::Relaxed);
+        answer?;
+        Ok(self.state())
     }
 
     /// Gives an attempt up and waits until nothing of it runs.
@@ -747,6 +829,17 @@ impl Flow {
         changes.close();
         async move { changes.wait().await }
     }
+}
+
+/// Gives the attempt an answer to look at. `None`: it takes no more.
+async fn hand_over(
+    attempt: &Attempt,
+    given: Given,
+) -> Option<oneshot::Receiver<Result<(), Refused>>> {
+    let replies = lock(&attempt.replies).clone()?;
+    let (answer, answered) = oneshot::channel();
+    replies.send(Reply { given, answer }).await.ok()?;
+    Some(answered)
 }
 
 /// Epoch milliseconds as `Date.toISOString` writes them.
