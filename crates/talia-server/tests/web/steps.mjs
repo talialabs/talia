@@ -662,6 +662,50 @@ async function attachedDocument(walk) {
   assert.equal(readFileSync(text, "utf8"), "Hello from a document");
 }
 
+/** This machine is one network with the server, so a file past the usual cap of 50 MB goes. */
+async function largeDocument(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  await newThread(walk);
+  const path = join(sandbox.tmp, "large.bin");
+  const size = 50 * 1024 * 1024 + 1;
+  writeFileSync(path, Buffer.alloc(size, 7));
+  await page.locator("input[type=file]").first().setInputFiles(path);
+  await settle(1500);
+  await shoot("large-attached");
+  const asked = "Keep this large file.";
+  await send(page, asked);
+  await said(page, HELLO).waitFor({ timeout: 60_000 });
+  await settle();
+  await shoot("large-sent");
+  const attachments = join(sandbox.base, "userdata", "attachments");
+  const stored = readdirSync(attachments).filter((name) => statSync(join(attachments, name)).size === size);
+  assert.ok(stored.length > 0, `the file is kept: ${readdirSync(attachments)}`);
+  rmSync(path);
+}
+
+/** A theme published beside the server brings its background image. */
+async function themeBackground(walk) {
+  const { page, sandbox, origin, settle, shoot } = walk;
+  const themes = join(sandbox.base, "userdata", "themes");
+  const colors = { background: "#1d2433" };
+  const variants = { light: { background: "#f4f1ea" }, dark: colors };
+  const theme = { version: 1, name: "Shop", appearance: "dark", canvas: "#1d2433", accent: "#e8913a", variants };
+  mkdirSync(themes, { recursive: true });
+  writeFileSync(join(themes, "shop.png"), PICTURE);
+  writeFileSync(join(themes, "shop.json"), JSON.stringify(theme));
+  await page.goto(`${origin}/settings/appearance`);
+  await page.locator('[data-theme-library-card="shop"]').click();
+  const image = () =>
+    page.evaluate(() => document.documentElement.style.getPropertyValue("--theme-background-image"));
+  await waitUntil(async () => (await image()).startsWith('url("blob:'), "the theme's background is shown");
+  await settle();
+  await shoot("theme-background");
+  rmSync(join(themes, "shop.json"));
+  rmSync(join(themes, "shop.png"));
+  await waitUntil(async () => (await image()) === "", "the theme is gone again");
+  await page.goto(origin);
+}
+
 /** A file of the project is found by its name and named in the message. */
 async function mention(walk) {
   const { page, settle, shoot } = walk;
@@ -1095,6 +1139,66 @@ async function renamedBranch(walk) {
   await shoot("branch-followed");
 }
 
+/** A pull request the agent opens in a turn shows on the thread as soon as the turn ends. */
+async function pullRequestAfterTurn(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const git = (folder, ...args) => execFileSync("git", args, { cwd: folder, env: sandbox.env, encoding: "utf8" }).trim();
+  const github = join(sandbox.dir, "github-after-turn");
+  mkdirSync(github);
+  const bare = join(github, "app.git");
+  git(sandbox.project, "init", "-q", "--bare", bare);
+  const socket = join(github, "api.sock");
+  if (git(sandbox.project, "remote").includes("origin")) git(sandbox.project, "remote", "remove", "origin");
+  const folder = await inNewWorktree(walk, "Hello before a pull request", HELLO);
+  writeGh(sandbox.bin, github, socket);
+  // Whatever host git asks for, it gets the repository above.
+  writeFileSync(join(sandbox.bin, "ssh"), `#!/bin/sh\nfor last; do :; done\nexec \${last%% *} '${bare}'\n`, { mode: 0o755 });
+  git(sandbox.project, "remote", "add", "origin", "git@github.com:Acme/App.git");
+  git(sandbox.project, "push", "-q", "origin", "HEAD:main");
+  git(sandbox.project, "remote", "set-head", "origin", "main");
+  // The pull request of the branch, once the agent has opened it.
+  let opened = null;
+  const fake = await servePage(socket, (name, body) => {
+    if (name === "PullRequestsByHead" && opened !== null) {
+      const found = {};
+      for (const [key, head] of Object.entries(body.variables)) {
+        const alias = /^(_\d+_)head$/.exec(key)?.[1];
+        const nodes = head === opened.headRefName ? [opened] : [];
+        if (alias !== undefined) found[`${alias}repository`] = { pullRequests: { nodes } };
+      }
+      return { data: { rateLimit: { cost: 1 }, ...found } };
+    }
+    if (!/^GET \/repos\/acme\/app$/i.test(name)) return undefined;
+    const urls = { html_url: "https://github.com/Acme/App", ssh_url: "git@github.com:Acme/App.git" };
+    return { id: 1, full_name: "Acme/App", default_branch: "main", ...urls };
+  });
+  try {
+    // Upstream asks `gh` for its socket once, as it starts.
+    await walk.restart();
+    await page.reload();
+    await said(page, HELLO).waitFor();
+    await settle();
+    // The row of the pull request in the thread's panel, by its number.
+    const row = page.getByText(/^#9/).first();
+    assert.equal(await row.count(), 0, "no pull request yet");
+    // What `git push` and `gh pr create` would have done while the agent works.
+    // The branch gets no upstream, so that only asking again can find it.
+    git(folder, "push", "-q", "origin", "HEAD");
+    const branch = git(folder, "branch", "--show-current");
+    const sha = git(folder, "rev-parse", "HEAD");
+    opened = node({ number: 9, repo: "Acme/App", title: "Opened by the agent", head: branch, base: "main", sha });
+    await send(page, "PARITY WRITE a file for the pull request");
+    await said(page, "Wrote parity.txt.").waitFor();
+    await settle();
+    await row.waitFor({ timeout: 15_000 });
+    await settle();
+    await shoot("pull-request-after-the-turn");
+  } finally {
+    fake.close();
+    git(sandbox.project, "remote", "remove", "origin");
+  }
+}
+
 /** The panel's header counts what the whole branch changes, also once it is committed. */
 async function branchTotals(walk) {
   const { page, sandbox, shoot } = walk;
@@ -1275,6 +1379,26 @@ async function review(walk) {
   await shoot("review");
   await LOOKS[walk.look].closePanel(page);
   await remember(walk, "review");
+}
+
+/** A changed file that is not UTF-8 reads as what it says, not as replacement characters. */
+async function legacyEncoding(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const file = join(sandbox.project, "legacy.txt");
+  // "中文内容" in GB18030.
+  writeFileSync(file, Buffer.from("d6d0cec4c4dac8dd0a", "hex"));
+  rmSync(join(sandbox.project, "parity.txt"), { force: true });
+  await newThread(walk);
+  await send(page, "PARITY WRITE a file");
+  await said(page, "Wrote parity.txt.").waitFor();
+  await page.getByRole("button", { name: /^Changes / }).click();
+  const panel = page.getByRole("region", { name: /^Workspace panel/ });
+  await panel.getByRole("button", { name: "Expand legacy.txt" }).click();
+  await panel.getByText("中文内容").first().waitFor();
+  await settle(800);
+  await shoot("legacy-encoding");
+  await LOOKS[walk.look].closePanel(page);
+  rmSync(file);
 }
 
 /** What the agent wrote is committed from the git menu, with a typed message. */
@@ -5692,6 +5816,8 @@ const STEPS = [
   { name: "a question of an MCP server", run: elicitation, needs: ["add a project"] },
   { name: "a picture with a message", run: image, needs: ["add a project"] },
   { name: "a document with a message", run: attachedDocument, needs: ["add a project"] },
+  { name: "a file larger than the usual cap", run: largeDocument, needs: ["add a project"] },
+  { name: "the background of a published theme", run: themeBackground, needs: ["add a project"] },
   { name: "a file by name", run: mention, needs: ["add a project"] },
   { name: "changed files of a turn", run: changes, needs: ["add a project"] },
   { name: "two threads at once", run: twoThreads, needs: ["add a project"] },
@@ -5709,6 +5835,7 @@ const STEPS = [
   { name: "an agent's own server turned on again", run: agentServerBack, needs: ["add a project"] },
   { name: "a branch made in a worktree", run: renamedBranch, needs: ["add a project"] },
   { name: "the totals of a branch", run: branchTotals, needs: ["add a project"] },
+  { name: "a pull request after a turn", run: pullRequestAfterTurn, needs: ["add a project"] },
   { name: "a thread deleted with its worktree", run: deleteWithWorktree, needs: ["add a project"] },
   { name: "worktrees that a rule cleans up", run: storageCleanup, needs: ["add a project"] },
   { name: "a terminal", run: terminal, needs: ["add a project"] },
@@ -5716,6 +5843,7 @@ const STEPS = [
   { name: "the panel for phones and simulators", run: devices, needs: ["add a project"] },
   { name: "a phone opened in the panel", run: phone, needs: ["sign in"] },
   { name: "a review of the changes", run: review, needs: ["add a project"] },
+  { name: "a changed file that is not UTF-8", run: legacyEncoding, needs: ["add a project"] },
   { name: "a commit from the git menu", run: commit, needs: ["add a project"] },
   { name: "a task handed to another thread", run: delegate, needs: ["add a project"] },
   { name: "a task in a worktree of its own", run: branchOff, needs: ["add a project"] },

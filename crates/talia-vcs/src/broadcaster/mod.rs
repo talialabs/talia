@@ -21,6 +21,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use talia_contracts_rpc::{VcsRefreshStatusResult, VcsStatusRemoteResult};
+use talia_kernel::CheckedOut;
 use talia_prims::Clock;
 use tokio::sync::{mpsc, watch};
 
@@ -135,6 +136,22 @@ impl Drop for Hold {
         state.trim();
     }
 }
+
+/// How the remote part is read.
+#[derive(Clone, Copy, Default)]
+struct Reading {
+    fetch: bool,
+    /// Reads what the poller compares to tell whether anything moved.
+    as_poll: bool,
+    /// Asks the forge again where it last said there is no pull request.
+    ask_again: bool,
+}
+
+const AFTER_RUN: Reading = Reading {
+    fetch: false,
+    as_poll: false,
+    ask_again: true,
+};
 
 struct RemoteRead {
     /// `None` when the branch changed while it was read.
@@ -285,16 +302,16 @@ impl Inner {
         self.state().folder(cwd).remote.clone()
     }
 
-    async fn read_remote(
-        &self,
-        cwd: &str,
-        refresh_upstream: bool,
-        as_poll: bool,
-    ) -> Result<RemoteRead> {
+    async fn read_remote(&self, cwd: &str, reading: Reading) -> Result<RemoteRead> {
+        let Reading {
+            fetch,
+            as_poll,
+            ask_again,
+        } = reading;
         let branch = self.workflow.current_branch(cwd).await?;
         let previous = self.cached_remote(cwd);
         let poll = if as_poll {
-            self.workflow.status_poll(cwd, refresh_upstream).await?
+            self.workflow.status_poll(cwd, fetch).await?
         } else {
             None
         };
@@ -304,7 +321,7 @@ impl Inner {
             .filter(|details| details.branch == branch);
         let mut value = self
             .workflow
-            .remote_status(cwd, refresh_upstream && !as_poll, known)
+            .remote_status(cwd, fetch && !as_poll, known, ask_again)
             .await?;
         if let Some(value) = &mut value {
             let latest = self.cached_remote(cwd);
@@ -412,7 +429,7 @@ impl Inner {
         self.workflow.git.invalidate_status(Path::new(cwd)).await?;
         self.workflow.forget_pull_request(cwd);
         self.refresh_local(cwd).await?;
-        let read = self.read_remote(cwd, false, false).await?;
+        let read = self.read_remote(cwd, Reading::default()).await?;
         self.state().folder(cwd).set_remote(read.remote);
         Ok(())
     }
@@ -426,9 +443,12 @@ impl Inner {
             demand,
             inputs,
         } = refresh;
-        let read = self
-            .read_remote(cwd, refresh_upstream, inputs.is_some())
-            .await?;
+        let reading = Reading {
+            fetch: refresh_upstream,
+            as_poll: inputs.is_some(),
+            ask_again: false,
+        };
+        let read = self.read_remote(cwd, reading).await?;
         if refresh_upstream
             && self
                 .maybe_auto_pull(cwd, read.remote.as_ref(), &demand)
@@ -474,7 +494,11 @@ impl Inner {
         let refresh_upstream = !self.policy.fetch_interval().is_zero();
         self.workflow.git.invalidate_status(Path::new(cwd)).await?;
         self.workflow.forget_pull_request(cwd);
-        let read = self.read_remote(cwd, refresh_upstream, false).await?;
+        let reading = Reading {
+            fetch: refresh_upstream,
+            ..Reading::default()
+        };
+        let read = self.read_remote(cwd, reading).await?;
         if refresh_upstream {
             let demand = [as_named.to_owned()];
             let pulled = self
@@ -679,12 +703,12 @@ impl Broadcaster {
         }
     }
 
-    /// For the end of a run: the local part, how far the branch is from its
-    /// upstream without a fetch, and its pull request.
-    pub async fn refresh_local_status(&self, cwd: &str) -> Result<()> {
+    /// The local part, and how far the branch is from its upstream without a
+    /// fetch. Says what is checked out.
+    pub async fn refresh_local_status(&self, cwd: &str) -> Result<CheckedOut> {
         let inner = &self.0;
         let cwd = &real_folder(cwd).await;
-        inner.refresh_local(cwd).await?;
+        let local = inner.refresh_local(cwd).await?;
         let followed = |remote: Option<CachedRemote>| remote.and_then(|remote| remote.value);
         if followed(inner.cached_remote(cwd)).is_some_and(|remote| remote.has_upstream)
             && let Some(now) = inner.workflow.upstream_divergence(cwd).await?
@@ -706,27 +730,34 @@ impl Broadcaster {
                 }));
             }
         }
-        // A run may have opened the pull request.
-        if followed(inner.cached_remote(cwd)).is_some()
-            && let Some(pr) = inner.workflow.pull_request_after_run(cwd).await?
+        Ok(CheckedOut {
+            ref_name: local.branch().map(str::to_owned),
+            is_default_ref: local.value.is_default_ref,
+        })
+    }
+
+    /// The remote part again without a fetch, asking the forge also where it
+    /// last said there is no pull request: a run may just have opened one. Only
+    /// for a folder whose status was read, and was a repository.
+    pub async fn refresh_pull_request_status(&self, cwd: &str) -> Result<()> {
+        let inner = &self.0;
+        let cwd = &real_folder(cwd).await;
+        let _hold = inner.hold_remote_read(cwd);
+        let _lock = inner.remote_locks.lock(cwd).await;
         {
             let mut state = inner.state();
-            let read = state.next();
             let folder = state.folder(cwd);
-            if let Some(remote) = &folder.remote
-                && let Some(value) = &remote.value
-                && value.pr != pr
-            {
-                let mut value = VcsStatusRemoteResult::clone(value);
-                value.pr = pr;
-                let branch = remote.branch.clone();
-                folder.set_remote(Some(CachedRemote {
-                    branch,
-                    value: Some(Arc::new(value)),
-                    read,
-                }));
+            let unread = folder.local.is_none() && folder.remote.is_none();
+            let none = folder
+                .remote
+                .as_ref()
+                .is_some_and(|read| read.value.is_none());
+            if unread || none {
+                return Ok(());
             }
         }
+        let read = inner.read_remote(cwd, AFTER_RUN).await?;
+        inner.state().folder(cwd).set_remote(read.remote);
         Ok(())
     }
 

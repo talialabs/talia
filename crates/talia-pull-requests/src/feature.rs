@@ -46,10 +46,11 @@ use crate::list::Listing;
 use talia_kernel::{
     BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause,
     CheckoutPullRequest, CloneProgress, CloneSource, CloneUrls, Dispatcher, Env, EventFilter,
-    EventSink, ForgeFailure, ForgeLogins, NamedPullRequest, OpenPullRequest, OrchestrationRegistry,
-    ProjectFolders, PublishedHead, PullRequestActions, PullRequestCheckout, PullRequestCreation,
-    PullRequestMerge, PullRequestReference, PullRequestSummary, Reactor, Reads, RepositoryCloner,
-    ReviewGuideModel, SettingsReader, SettlementPullRequests, SignInStore, cause,
+    EventSink, ForgeFailure, ForgeLogins, HostMedia, HostMediaAnswer, HostMediaRequest,
+    HostMediaUrl, NamedPullRequest, OpenPullRequest, OrchestrationRegistry, ProjectFolders,
+    PublishedHead, PullRequestActions, PullRequestCheckout, PullRequestCreation, PullRequestMerge,
+    PullRequestReference, PullRequestSummary, Reactor, Reads, RepositoryCloner, ReviewGuideModel,
+    SettingsReader, SettlementPullRequests, SignInStore, cause,
 };
 use talia_model::{EventBody, Run, RunStatus, StoredEvent};
 
@@ -63,6 +64,7 @@ use crate::github::{
 };
 use crate::links::{self, PullRequestCommands};
 use crate::live::Live;
+use crate::media::{self, Fetcher};
 use crate::settlement::Settlement;
 use crate::sign_in::SignIn;
 use crate::summary::{ReadFailure, Summaries};
@@ -221,6 +223,7 @@ struct Services {
     sign_in: Arc<SignIn>,
     listing: Listing,
     live: Arc<Live>,
+    media: Arc<Fetcher>,
     settings: Arc<dyn SettingsReader>,
     guides: Arc<Guides>,
     shells: Want<dyn ProjectShells>,
@@ -525,6 +528,7 @@ impl Needs {
         .with_gitlab(glab_env)
         .with_sign_in(Arc::clone(&sign_in));
         let live = Arc::new(Live::new(Arc::clone(&env.clock), env.uuids.v4()));
+        let media = Arc::new(media::of(github.clone(), Arc::clone(&env.clock)));
         let settlement = Settlement::new(
             Arc::clone(&summaries),
             Arc::clone(&branches),
@@ -542,10 +546,30 @@ impl Needs {
             sign_in,
             listing,
             live,
+            media,
             settings: Arc::clone(self.settings.get()),
             guides,
             shells: self.shells,
         }
+    }
+}
+
+#[async_trait]
+impl HostMedia for Shared {
+    fn claim(&self, url: &str) -> Option<HostMediaUrl> {
+        media::claimed(&self.0.settings.current(), url)
+    }
+
+    async fn fetch(&self, mut request: HostMediaRequest) -> Result<Option<HostMediaAnswer>, Cause> {
+        // A client that does not name the repository means the checkout's.
+        if request.repository.is_none() {
+            let key = self.0.settlement.repository_key(&request.cwd).await;
+            let ours = key
+                .as_deref()
+                .and_then(|key| key.strip_prefix("github.com/"));
+            request.repository = ours.map(str::to_owned);
+        }
+        self.0.media.fetch(&request).await
     }
 }
 
@@ -612,6 +636,15 @@ impl SettlementPullRequests for Shared {
 
 #[async_trait]
 impl PullRequestCreation for Shared {
+    async fn pushed(&self, project: &str) {
+        // The push can have opened or moved a pull request of any repository,
+        // so listings are read again too, and everyone who shows one.
+        let (_, projects) = self.0.listing.turn_ended(project).await;
+        self.0.listing.invalidate();
+        self.0.summaries.invalidate_projects(&projects);
+        self.refresh(None, "turn-pushed");
+    }
+
     async fn published_head(
         &self,
         cwd: &str,
@@ -1391,6 +1424,7 @@ impl Feature for PullRequestsFeature {
         app.provides::<dyn PullRequestCheckout>(Arc::new(services.clone()));
         app.provides::<dyn PullRequestActions>(Arc::new(services.clone()));
         app.provides::<dyn RepositoryCloner>(Arc::new(services.clone()));
+        app.provides::<dyn HostMedia>(Arc::new(services.clone()));
         app.provides::<dyn ForgeLogins>(Arc::new(services.clone()));
         register_methods(app, &services);
         // The list, a pull request, its conversation and diff, and acting on

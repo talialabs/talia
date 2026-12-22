@@ -4,12 +4,42 @@ use std::collections::HashMap;
 
 use serde_json::{Value, json};
 use talia_native_client::limits::{self, Account, Card, Low, Reading};
-use talia_native_client::settings::{self, Config};
+use talia_native_client::settings::{self, Appearance, Config};
 use talia_native_client::time::Millis;
 use talia_native_client::wire::ModelSelection;
-use talia_native_client::{Follow, News};
+use talia_native_client::{Call, Follow, News};
 
-use super::Main;
+use super::{App, Main};
+
+/// A section of the settings page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Appearance,
+    Providers,
+    Threads,
+}
+
+impl Page {
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Appearance => "Appearance",
+            Self::Providers => "Providers",
+            Self::Threads => "Threads",
+        }
+    }
+}
+
+/// A list of the settings page that can be open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Choice {
+    Model,
+    Effort,
+    Fallback,
+    FallbackEffort,
+    Access,
+    Workspace,
+}
 
 /// A thread counts as recent for this long, when a provider to switch to is chosen.
 const RECENT: Millis = 30 * 24 * 60 * 60 * 1000;
@@ -24,6 +54,13 @@ pub struct State {
     pub limits_open: bool,
     /// The low-usage notices put away, with the reset of the window each was about.
     dismissed: HashMap<String, Option<Millis>>,
+    /// The section of the settings page that is shown, while it is open.
+    page: Option<Page>,
+    choosing: Option<Choice>,
+    /// The provider whose state the page shows.
+    provider: Option<String>,
+    /// Why the last change was not made.
+    problem: Option<String>,
 }
 
 impl State {
@@ -43,7 +80,92 @@ impl State {
     }
 }
 
+impl App {
+    #[must_use]
+    pub fn appearance(&self) -> Appearance {
+        Appearance::of(self.dark)
+    }
+
+    /// Light, dark or as the system is, from now on and at the next start.
+    pub fn set_appearance(&mut self, appearance: Appearance) {
+        self.dark = appearance.dark();
+        if let Err(error) = self.store.keep_appearance(appearance)
+            && let Some(main) = self.main_mut()
+        {
+            main.settings.problem = Some(format!("Appearance not saved: {error}"));
+        }
+    }
+}
+
 impl Main {
+    #[must_use]
+    pub fn settings_page(&self) -> Option<Page> {
+        self.settings.page
+    }
+
+    pub fn open_settings(&mut self, page: Page) {
+        self.settings.page = Some(page);
+        self.settings.choosing = None;
+        self.settings.problem = None;
+        self.close_menu();
+    }
+
+    pub fn close_settings(&mut self) {
+        self.settings.page = None;
+        self.settings.choosing = None;
+    }
+
+    #[must_use]
+    pub fn choosing(&self) -> Option<Choice> {
+        self.settings.choosing
+    }
+
+    pub fn toggle_choice(&mut self, choice: Choice) {
+        self.settings.choosing = (self.settings.choosing != Some(choice)).then_some(choice);
+    }
+
+    pub fn close_choice(&mut self) {
+        self.settings.choosing = None;
+    }
+
+    #[must_use]
+    pub fn settings_problem(&self) -> Option<&str> {
+        self.settings.problem.as_deref()
+    }
+
+    #[must_use]
+    pub fn server_config(&self) -> &Config {
+        &self.settings.config
+    }
+
+    #[must_use]
+    pub fn shown_provider(&self) -> Option<&str> {
+        self.settings.provider.as_deref()
+    }
+
+    pub fn show_provider(&mut self, instance: &str) {
+        self.settings.provider = Some(instance.to_owned());
+    }
+
+    /// Changes settings of the server; the web app hears of it from the server.
+    pub fn change_settings(&mut self, payload: Value) {
+        self.settings.problem = None;
+        let call = Call::change(settings::UPDATE, payload);
+        self.call(call, |main, answer| match answer {
+            Ok(settings) => {
+                if main.settings.config.saved(settings) {
+                    main.settings.reread();
+                }
+            }
+            Err(refusal) => main.settings.problem = Some(refusal.text),
+        });
+    }
+
+    pub fn enable_provider(&mut self, instance: &str, driver: &str, on: bool) {
+        let payload = settings::enable(&self.settings.config, instance, driver, on);
+        self.change_settings(payload);
+    }
+
     /// Follows the server's configuration from now on: every new connection asks again.
     pub fn watch_config(&mut self) {
         let follow = Follow::always(settings::SUBSCRIBE, settings::subscribe());
