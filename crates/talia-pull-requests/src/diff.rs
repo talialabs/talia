@@ -48,6 +48,9 @@ fn told(detail: &str) -> Value {
 impl Listing {
     /// Upstream's `pullRequests.diff`, or its error.
     pub async fn diff(&self, input: &Value) -> Result<Value, Value> {
+        if let Some((glab, repository)) = self.on_gitlab(input).await {
+            return self.gitlab_diff(glab, &repository, input).await;
+        }
         let mut input = input.clone();
         if let Some(wanted) = input["commit"].as_str() {
             let wanted = wanted.to_lowercase();
@@ -332,7 +335,7 @@ fn files_patch(files: &[Value]) -> Map<String, Value> {
 }
 
 /// A path as Git writes it in a patch header.
-fn quoted(path: &str) -> String {
+pub(crate) fn quoted(path: &str) -> String {
     if !path
         .chars()
         .any(|c| c == '"' || c == '\\' || c.is_ascii_control())

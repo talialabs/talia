@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use talia_model::*;
 use tokio::sync::mpsc;
 
+use crate::apps::McpApps;
 use crate::error::AdapterError;
 use crate::event::AdapterEvent;
 use crate::input::*;
@@ -78,6 +79,10 @@ pub trait SessionRuntime: Send + Sync {
         SessionFeatures::default()
     }
     fn idle_timeout_ms(&self) -> Option<u64> {
+        None
+    }
+    /// None when the agent cannot serve MCP apps.
+    fn mcp_apps(&self) -> Option<&dyn McpApps> {
         None
     }
 
@@ -174,6 +179,16 @@ pub trait SessionRuntime: Send + Sync {
     /// archived again.
     fn is_thread_archived(&self, _thread: &ProviderThread) -> bool {
         false
+    }
+
+    /// Sends the logs of a thread to those who make the agent, and answers with
+    /// what they call it. `None`: this agent has no such thing.
+    async fn upload_feedback(
+        &self,
+        _thread: &ProviderThread,
+        _reason: Option<String>,
+    ) -> Option<Result<String, AdapterError>> {
+        None
     }
 
     /// Ends the process and waits for it. Upstream does this by closing the

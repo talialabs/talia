@@ -100,7 +100,9 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   `parity/scenarios/24-workflow-files.mjs` and `25-workflow.mjs`.
 - **What agents did, from their transcript files.** The threads of a workflow's
   agents show their calls, thinking and replies, a forked skill its work and
-  report, and a subagent the effort nobody named. `talia-claude-events`
+  report, and a subagent the effort nobody named. A subagent of an earlier
+  session that gets a message is tied to the call that started it, and one no
+  line named a model for gets it from its file. `talia-claude-events`
   (`transcript.rs`) reads them through `Lookup`: every second while something
   runs and once when it ends. The files are found and read only in
   `workflow_files.rs`, inside `projects` of Claude's configuration directory,
@@ -109,12 +111,15 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
 - **Claude in Chrome.** A session with the server's browser tools sets
   `CLAUDE_CODE_ENABLE_CFC` when a browser of the server's user has the
   extension and nothing says otherwise (`chrome.rs`, which only looks).
+- **A `claude` that was updated** while a CLI runs: another model than it
+  started with goes to a new CLI, which knows it, unless background work runs.
 - `session/fork.rs`: `forkThread`. The transcript is copied up to the turn that is
   forked (`Transcripts::fork_session`) and the copy is resumed like any other
   session; the CLI's own `--fork-session` is not used. A live CLI of the source
   thread is closed first, because the file must be whole.
 - `session/history.rs`: where a cut-off turn is taken up (`claudeResumeSessionAt`)
   and when the CLI must not repeat the last request by itself.
+- **MCP apps** (`apps.rs`, `session/apps.rs`). With a CLI that names the three app capabilities, the result of a successful call of a user's MCP tool in the main conversation is held until the tool's `ui://` document is read and stored as an `-html` attachment, 20 s at most; `talia-claude-events` puts the reference in the result (`app_captured`). The session serves `McpApps`: listing, calling (never past a deny rule) and reading, on the live CLI only. `tests/oracle/apps.mjs` compares the rules, the stored file and the reference with upstream.
 - `tests/oracle/regenerate.sh` makes all expectations again. `upstream.mjs` can
   export upstream's private functions in memory (`exposing`).
 
@@ -132,19 +137,14 @@ comes from reading the code; none of it was run.
 3. **Compaction ahead of time** (`prepareCompaction`, `applyPreparedCompaction`,
    "Before the cache expires"): both are beta settings and do nothing. The
    default, "When you return", works.
-4. **MCP apps** are not captured: a tool's widget shows as its text.
-5. **MCP gateway, sign-in to a server, the Stop hook for delegated tasks**
-   (`talia-mcp.md`).
-6. **Agent feedback:** the setting does nothing for Claude.
-7. **Questions of the server's own tools** (`findApprovalRequest`,
+4. **Signing an MCP server in through Claude itself, the Stop hook for
+   delegated tasks** (`talia-mcp.md`).
+5. **Agent feedback:** the setting does nothing for Claude.
+6. **Questions of the server's own tools** (`findApprovalRequest`,
    `pushHooks`): upstream's MCP server asks a person through an elicitation
    before a push that runs hooks; `talia-mcp` never asks, so there is nothing to
    recognise.
-8. **A subagent from before a restart** that Claude resumes is not tied to the
-   call that launched it (`recoverResumedClaudeSubagent`), and one whose lines
-   never named a model keeps none (`transcriptModel`).
-9. A CLI program that was updated is not noticed.
-10. After a refusal moved the thread to another model, the next one is compared
+8. After a refusal moved the thread to another model, the next one is compared
     with the thread's selection, not with the model that runs.
 
 ## A CLI that is slow to start

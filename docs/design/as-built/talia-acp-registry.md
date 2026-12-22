@@ -27,14 +27,28 @@ own (`source: "local"`). The protocol and the sessions are
 - `index.rs`: the registry's index (entries that do not hold to upstream's schema
   are left out), the download this computer takes, and the search.
   `catalog.rs`: the index fetched when a search finds it older than five minutes,
-  kept in `<base>/caches/acp-registry/registry.json` for a day without network.
+  or the check of an installed agent older than fifteen (one that did not answer
+  is left alone for a minute), kept in
+  `<base>/caches/acp-registry/registry.json` for a day without network. Who has
+  an index to hand does not wait for the next one.
   `fetch.rs`: HTTPS only, redirects followed; plain HTTP from this computer alone.
   `rpc.rs`: `server.searchAcpRegistry`, `server.prepareAcpRegistryAgent`,
   `server.uninstallAcpRegistryManagedBinary` (refused while the settings name the
   agent).
+  `sessions.rs`: the sessions an agent keeps of its own:
+  `server.listAcpRegistrySessions`, `importAcpRegistrySession` and
+  `deleteAcpRegistrySession`. Each starts the agent, greets it, asks one thing
+  and ends it: no session, no sign-in. An answer of more than 256 sessions is
+  carried in pages of talia's own for 10 minutes. An import makes a thread in
+  the project's folder that is bound to the session and then asks
+  `talia_kernel::NativeHistory` for its history; a thread left without one is
+  repaired by the next import. A session with a thread cannot be deleted.
   `refusal.rs`: the error on the wire.
 - `agents.rs`: what an instance of a registry agent has, installing it and
   starting it (a command of the user's own takes the package's program's place).
+  `antigravity-acp` gets a `TMPDIR` of its own below
+  `<base>/caches/acp-registry/run` at every launch, removed with its process
+  (`spawner.rs`).
   One install, look or removal of an agent at a time, however long it takes
   (upstream's `withInstallPermit`); the lock file of a binary install is for
   other servers.
@@ -62,10 +76,17 @@ own (`source: "local"`). The protocol and the sessions are
 ## What is missing
 
 - Old npm versions are not pruned (upstream prunes when no other server shares
-  the folder). A newer version in the registry is seen when the index is fetched
-  again, not by the status check itself.
-- Sessions made outside talia (list, import, delete), sign-out, sign-in through a
-  web page, providers the agent lets a person set.
+  the folder).
+- Installed agents are not put on the `PATH` of talia's terminals (upstream's
+  `terminal/Manager.ts`), so their own sign-in commands are not found there.
+- The temporary folders of launches are not swept at the server's start, so a
+  server that was killed leaves them.
+- Sign-in and sign-out (`provider.auth.*` is `talia-sign-ins`', which knows its
+  drivers by name), the sign-in through a web page
+  (`acceptAcpRegistryUrlAuth`, `logoutAcpRegistry`), providers the agent lets a
+  person set.
+- The history of an imported session until something provides `NativeHistory`:
+  the import then makes the thread and says that the history did not come.
 - The stdio bridge to the MCP server (`acp-mcp-bridge`): an agent that takes no
   MCP over HTTP gets no talia tools.
 - Reading the options of every model, not only of the current one.
@@ -83,6 +104,10 @@ own (`source: "local"`). The protocol and the sessions are
   5 s for commands that may never come, so "ready" takes at least that long.
 
 ## Checked by
+
+Upstream's own browser scenarios of the session list and import
+(`parity/scenarios-upstream/run … acp-session-list-keeps-empty-cursor` and its
+neighbours). The walk step lists a session and deletes it.
 
 `tests/it`: what the crate makes of sessions, commands, ways to sign in and of a
 whole entry, search answers and refusals of an index, against upstream's own functions

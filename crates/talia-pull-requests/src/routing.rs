@@ -4,7 +4,7 @@
 
 use serde_json::{Value, json};
 
-use crate::github::{Context, GitHubError, GraphQlRequest, RestRequest};
+use crate::github::{Context, Credential, GitHubError, GraphQlRequest, RestRequest, keeping};
 use crate::list::{Listing, lock};
 use crate::summary::ReadFailure;
 use crate::summary::Reason;
@@ -40,14 +40,47 @@ fn failed(failure: ReadFailure) -> Value {
     error
 }
 
+/// The credential a request was verified under, and the host it is for.
+pub struct Route {
+    host: String,
+    credential: Credential,
+}
+
+impl Route {
+    /// Runs the request's work under that credential and no other.
+    pub async fn keep<F: Future>(self, work: F) -> F::Output {
+        keeping(&self.host, self.credential, work).await
+    }
+}
+
 impl Listing {
-    /// The account of the credential that reads `repository`, or the host's.
+    /// The credential that `repository`'s work is kept to, or the host's.
+    async fn kept_credential(
+        &self,
+        host: &str,
+        repository: Option<&str>,
+    ) -> Result<Credential, GitHubError> {
+        match (repository, &self.sign_in) {
+            (Some(repository), Some(sign_in)) => sign_in.credential_for(host, repository).await,
+            _ => self.github.credential(host, repository).await,
+        }
+    }
+
+    /// The account of that credential.
     async fn identity(
         &self,
         host: &str,
         repository: Option<&str>,
     ) -> Result<Identity, ReadFailure> {
-        let credential = self.github.credential(host, repository).await?;
+        let credential = self.kept_credential(host, repository).await?;
+        self.identity_of(host, &credential).await
+    }
+
+    async fn identity_of(
+        &self,
+        host: &str,
+        credential: &Credential,
+    ) -> Result<Identity, ReadFailure> {
         let now = self.clock.now_millis();
         if let Some((at, identity)) = lock(&self.identities).get(&credential.fingerprint)
             && now - at < HELD_MS
@@ -57,7 +90,7 @@ impl Listing {
         // Pinned, so that an account switch cannot put one account's name
         // under another's token.
         let context = Context {
-            pinned: Some(&credential),
+            pinned: Some(credential),
             ..Context::new(host, "getRoutingIdentity").interactive(true)
         };
         let user = match self.github.rest(&context, RestRequest::get("user")).await {
@@ -95,7 +128,7 @@ impl Listing {
         if held.len() >= HELD {
             held.shift_remove_index(0);
         }
-        held.insert(credential.fingerprint, (now, identity.clone()));
+        held.insert(credential.fingerprint.clone(), (now, identity.clone()));
         Ok(identity)
     }
 
@@ -137,10 +170,12 @@ impl Listing {
     }
 
     /// What another server's client asks here to be done as one account:
-    /// refused unless this server signs in as that account.
-    pub async fn verify_route(&self, input: &Value) -> Result<(), Value> {
+    /// refused unless this server signs in as that account
+    /// (`withRoutingCredential`). Answers the credential that was checked,
+    /// which the whole operation is to be kept to.
+    pub async fn verify_route(&self, input: &Value) -> Result<Option<Route>, Value> {
         let Some(expected) = input["expectedAccountId"].as_str() else {
-            return Ok(());
+            return Ok(None);
         };
         let rejected = || {
             unverified("The signed-in account could not be verified before starting the operation.")
@@ -150,11 +185,17 @@ impl Listing {
         if host.as_deref() != Some(repository.host.to_lowercase().as_str()) {
             return Err(rejected());
         }
-        let identity = self
-            .identity(&repository.host, Some(&repository.name))
+        let credential = self
+            .kept_credential(&repository.host, Some(&repository.name))
             .await;
-        match identity {
-            Ok(identity) if identity.account_id == talia_prims::js::trim(expected) => Ok(()),
+        let credential = credential.map_err(|_| rejected())?;
+        match self.identity_of(&repository.host, &credential).await {
+            Ok(identity) if identity.account_id == talia_prims::js::trim(expected) => {
+                Ok(Some(Route {
+                    host: repository.host,
+                    credential,
+                }))
+            }
             _ => Err(rejected()),
         }
     }

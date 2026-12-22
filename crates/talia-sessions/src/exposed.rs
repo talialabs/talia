@@ -145,6 +145,9 @@ impl SessionRuntime for Exposed {
     fn idle_timeout_ms(&self) -> Option<u64> {
         self.runtime().idle_timeout_ms()
     }
+    fn mcp_apps(&self) -> Option<&dyn McpApps> {
+        self.runtime().mcp_apps()
+    }
 
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
         self.attach(&input.thread_id).await;
@@ -248,6 +251,13 @@ impl SessionRuntime for Exposed {
         input: AwaitTasks,
     ) -> Result<Result<Vec<String>, UnmatchedTasks>, AdapterError> {
         self.runtime().await_background_tasks(input).await
+    }
+    async fn upload_feedback(
+        &self,
+        thread: &ProviderThread,
+        reason: Option<String>,
+    ) -> Option<Result<String, AdapterError>> {
+        self.runtime().upload_feedback(thread, reason).await
     }
     async fn native_turn_kept(
         &self,

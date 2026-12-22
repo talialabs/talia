@@ -1,0 +1,566 @@
+//! GitLab over `glab` (`GitLabCli.ts`): the login is `glab`'s own. Merge
+//! requests of a branch, and opening one.
+
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::path::Path;
+use std::process::Stdio;
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::Value;
+use talia_git::GitDriver;
+use talia_kernel::{CloneUrls, PublishedHead};
+use talia_prims::{Clock, DateTimeUtc};
+use tokio::io::AsyncWriteExt as _;
+use tokio::process::Command;
+
+use crate::github::{HeadPullRequest, State, Wanted};
+
+const TIMEOUT: Duration = Duration::from_secs(30);
+/// GitLab allows ~1M-character descriptions, and `glab`'s escaping grows them.
+const MAX_BYTES: usize = 8_000_000;
+/// The login of `glab`'s default host, which it would send to whichever host a
+/// command resolves to.
+const TOKEN_VARIABLES: [&str; 3] = ["GITLAB_TOKEN", "GITLAB_ACCESS_TOKEN", "OAUTH_TOKEN"];
+
+/// Why `glab` failed. What it printed goes nowhere else.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum GlabError {
+    #[error("GitLab CLI (`glab`) is required but not available on PATH.")]
+    Missing,
+    #[error("GitLab CLI is not authenticated. Run `glab auth login` and retry.")]
+    SignedOut,
+    #[error("Merge request not found.")]
+    NotFound,
+    #[error("GitLab CLI command failed.")]
+    Failed,
+    #[error("GitLab CLI returned a response that could not be read.")]
+    Unreadable,
+}
+
+impl GlabError {
+    pub(crate) fn tag(self) -> &'static str {
+        match self {
+            Self::Missing => "GitLabCliUnavailableError",
+            Self::SignedOut => "GitLabCliAuthenticationError",
+            Self::NotFound => "GitLabMergeRequestNotFoundError",
+            Self::Failed => "GitLabCliCommandError",
+            Self::Unreadable => "GitLabMergeRequestListDecodeError",
+        }
+    }
+
+    fn said(stderr: &str) -> Self {
+        let said = stderr.to_lowercase();
+        if said.contains("glab auth login") || said.contains("invalid_grant") {
+            Self::SignedOut
+        } else if said.contains("not found") || said.contains("(http 404)") {
+            Self::NotFound
+        } else {
+            Self::Failed
+        }
+    }
+}
+
+/// `host` or `host:port` of a host named as a URL.
+fn host_of(value: &str) -> String {
+    let lower = talia_prims::js::trim(value).to_lowercase();
+    let bare = lower
+        .split_once("://")
+        .map_or(lower.as_str(), |(_, rest)| rest);
+    bare.split('/').next().unwrap_or_default().to_owned()
+}
+
+/// The host a reference names when it is a URL, port and all, which `glab`
+/// goes to whatever the checkout's remotes say (`callerNamedHost`).
+fn host_named(reference: &str) -> Option<String> {
+    let lower = reference.to_lowercase();
+    let url = lower.starts_with("http://") || lower.starts_with("https://");
+    url.then(|| host_of(reference))
+}
+
+/// The host of a remote URL, without a port or login.
+fn remote_host(url: &str) -> Option<String> {
+    if let Some((_, rest)) = url.split_once("://") {
+        let authority = rest.split('/').next()?;
+        let host = authority.rsplit('@').next()?.split(':').next()?;
+        return (!host.is_empty()).then(|| host.to_lowercase());
+    }
+    let (login, _) = url.split_once(':')?;
+    if login.contains('/') {
+        return None;
+    }
+    let host = login.rsplit('@').next()?;
+    (!host.is_empty()).then(|| host.to_lowercase())
+}
+
+/// `feature` of `owner:feature`.
+fn branch_of(selector: &str) -> (Option<&str>, &str) {
+    let selector = talia_prims::js::trim(selector);
+    match selector.split_once(':') {
+        Some((owner, branch)) if !owner.is_empty() && !branch.trim().is_empty() => {
+            (Some(owner), branch.trim())
+        }
+        _ => (None, selector),
+    }
+}
+
+pub(crate) fn encoded(path: &str) -> String {
+    url::form_urlencoded::byte_serialize(path.as_bytes()).collect::<String>()
+}
+
+fn non_empty(value: &Value) -> Option<&str> {
+    let value = talia_prims::js::trim(value.as_str()?);
+    (!value.is_empty()).then_some(value)
+}
+
+fn project_path(project: &Value) -> Option<String> {
+    let namespace = &project["namespace"];
+    non_empty(&project["path_with_namespace"])
+        .or_else(|| non_empty(&project["pathWithNamespace"]))
+        .or_else(|| non_empty(&namespace["full_path"]))
+        .or_else(|| non_empty(&namespace["fullPath"]))
+        .or_else(|| non_empty(&namespace["path"]))
+        .map(str::to_owned)
+}
+
+/// One merge request of `glab`'s JSON; `None` for one that cannot be used.
+/// The second value is a fork's source project that is named only by its id.
+fn merge_request(raw: &Value) -> Option<(HeadPullRequest, Option<i64>)> {
+    let number = raw["iid"].as_i64().filter(|number| *number > 0)?;
+    let source = project_path(&raw["source_project"]);
+    let target = project_path(&raw["target_project"]);
+    let ids = (
+        raw["source_project_id"].as_i64(),
+        raw["target_project_id"].as_i64(),
+    );
+    let cross = match (ids, &source, &target) {
+        ((Some(source), Some(target)), ..) => Some(source != target),
+        (_, Some(source), Some(target)) => Some(!source.eq_ignore_ascii_case(target)),
+        _ => None,
+    };
+    let state = match raw["state"].as_str().map(|s| s.trim().to_lowercase()) {
+        Some(state) if state == "merged" => State::Merged,
+        Some(state) if state == "closed" => State::Closed,
+        _ => State::Open,
+    };
+    let owner = source
+        .as_deref()
+        .and_then(|path| path.split('/').next())
+        .map(str::to_owned);
+    let unresolved = ids.0.filter(|_| cross == Some(true) && source.is_none());
+    let found = HeadPullRequest {
+        number,
+        title: non_empty(&raw["title"])?.to_owned(),
+        url: non_empty(&raw["web_url"])?.to_owned(),
+        base_ref: non_empty(&raw["target_branch"])?.to_owned(),
+        head_ref: non_empty(&raw["source_branch"])?.to_owned(),
+        head_sha: non_empty(&raw["sha"]).map(str::to_owned),
+        state,
+        is_draft: raw["draft"] == true || raw["work_in_progress"] == true,
+        updated_at: raw["updated_at"]
+            .as_str()
+            .and_then(DateTimeUtc::parse)
+            .map(DateTimeUtc::millis),
+        closed_at: raw["closed_at"].as_str().map(str::to_owned),
+        merged_at: raw["merged_at"].as_str().map(str::to_owned),
+        is_cross_repository: cross,
+        head_repository: source,
+        head_owner: owner,
+    };
+    Some((found, unresolved))
+}
+
+/// A project's path and where it is cloned from. As upstream, its page is the
+/// HTTPS address.
+fn cloned_from(project: &Value) -> Result<(String, CloneUrls), GlabError> {
+    let text = |key: &str| {
+        let text = non_empty(&project[key]).map(str::to_owned);
+        text.ok_or(GlabError::Unreadable)
+    };
+    let urls = CloneUrls {
+        https: text("web_url")?,
+        ssh: text("ssh_url_to_repo")?,
+    };
+    Ok((text("path_with_namespace")?, urls))
+}
+
+impl HeadPullRequest {
+    /// Says where a head is that is in the project at `path`.
+    fn name_head(&mut self, path: Option<String>) {
+        if let Some(path) = path {
+            self.head_owner = path.split('/').next().map(str::to_owned);
+            self.head_repository = Some(path);
+        }
+    }
+}
+
+pub(crate) struct Glab {
+    env: HashMap<String, String>,
+    git: GitDriver,
+    clock: Arc<dyn Clock>,
+}
+
+impl Glab {
+    pub(crate) fn new(env: HashMap<String, String>, git: GitDriver, clock: Arc<dyn Clock>) -> Self {
+        Self { env, git, clock }
+    }
+
+    /// Whether the environment's token would reach another host than its own:
+    /// one of those named, else one of the checkout's remotes.
+    async fn withholds_token(&self, cwd: &str, named: &[&str]) -> bool {
+        let set = |name: &str| {
+            self.env
+                .get(name)
+                .is_some_and(|value| !value.trim().is_empty())
+        };
+        if !TOKEN_VARIABLES.iter().any(|name| set(name)) {
+            return false;
+        }
+        let default = self
+            .env
+            .get("GITLAB_HOST")
+            .map(String::as_str)
+            .filter(|host| !host.trim().is_empty())
+            .unwrap_or("gitlab.com");
+        let default = host_of(default);
+        if !named.is_empty() {
+            return named.iter().any(|host| host_of(host) != default);
+        }
+        // A remote's port is SSH's or the web's, and says nothing about the API.
+        let default = default.split(':').next().unwrap_or_default();
+        match self.git.list_remotes(Path::new(cwd)).await {
+            Ok(remotes) => remotes
+                .iter()
+                .filter_map(|remote| remote_host(&remote.url))
+                .any(|host| host != default),
+            Err(_) => true,
+        }
+    }
+
+    /// What `glab` printed, run in `cwd`.
+    async fn run(
+        &self,
+        cwd: &str,
+        args: &[&str],
+        stdin: Option<&str>,
+    ) -> Result<String, GlabError> {
+        self.execute(cwd, None, args, stdin).await
+    }
+
+    /// `glab` of `host`, when the caller knows which it means. For a command
+    /// about no merge request, whose "not found" is only a failed command.
+    async fn execute(
+        &self,
+        cwd: &str,
+        host: Option<&str>,
+        args: &[&str],
+        stdin: Option<&str>,
+    ) -> Result<String, GlabError> {
+        let done = self.spawn(cwd, host, None, args, stdin).await;
+        done.map_err(|error| match error {
+            GlabError::NotFound => GlabError::Failed,
+            error => error,
+        })
+    }
+
+    /// A command about the merge request `reference` names, which as a URL
+    /// carries a host of its own.
+    async fn about(&self, cwd: &str, reference: &str, args: &[&str]) -> Result<String, GlabError> {
+        let named = host_named(reference);
+        self.spawn(cwd, None, named.as_deref(), args, None).await
+    }
+
+    async fn spawn(
+        &self,
+        cwd: &str,
+        host: Option<&str>,
+        named: Option<&str>,
+        args: &[&str],
+        stdin: Option<&str>,
+    ) -> Result<String, GlabError> {
+        let mut command = Command::new("glab");
+        command
+            .args(args)
+            .current_dir(cwd)
+            .env_clear()
+            .envs(&self.env)
+            .stdin(match stdin {
+                Some(_) => Stdio::piped(),
+                None => Stdio::null(),
+            })
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        // `PATH` of the server's environment is where `glab` is looked for.
+        if let Some(path) = self.env.get("PATH") {
+            command.env("PATH", OsString::from(path));
+        }
+        if let Some(host) = host {
+            command.env("GITLAB_HOST", host);
+        }
+        let named: Vec<&str> = host.into_iter().chain(named).collect();
+        if self.withholds_token(cwd, &named).await {
+            for name in TOKEN_VARIABLES {
+                command.env(name, "");
+            }
+        }
+        let mut child = command.spawn().map_err(|error| match error.kind() {
+            std::io::ErrorKind::NotFound => GlabError::Missing,
+            _ => GlabError::Failed,
+        })?;
+        let input = child.stdin.take();
+        let written = async {
+            if let (Some(mut input), Some(text)) = (input, stdin) {
+                // A command that failed early need not read it all.
+                let _ = input.write_all(text.as_bytes()).await;
+            }
+        };
+        let exchange = async { tokio::join!(written, child.wait_with_output()).1 };
+        let output = talia_prims::timeout(self.clock.as_ref(), TIMEOUT, exchange)
+            .await
+            .ok_or(GlabError::Failed)?
+            .map_err(|_| GlabError::Failed)?;
+        if !output.status.success() {
+            return Err(GlabError::said(&String::from_utf8_lossy(&output.stderr)));
+        }
+        if output.stdout.len() > MAX_BYTES {
+            return Err(GlabError::Unreadable);
+        }
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    }
+
+    async fn json(&self, cwd: &str, args: &[&str]) -> Result<Value, GlabError> {
+        let printed = self.run(cwd, args, None).await?;
+        serde_json::from_str(&printed).map_err(|_| GlabError::Unreadable)
+    }
+
+    /// What GitLab says at `path` of `host`'s API.
+    pub(crate) async fn api(&self, cwd: &str, host: &str, path: &str) -> Result<Value, GlabError> {
+        let args = ["api", path];
+        let printed = self.execute(cwd, Some(host), &args, None).await?;
+        serde_json::from_str(&printed).map_err(|_| GlabError::Unreadable)
+    }
+
+    /// What `host`'s GraphQL answers `query`. The document goes over standard
+    /// input, which keeps it out of the process list.
+    pub(crate) async fn graphql(
+        &self,
+        cwd: &str,
+        host: &str,
+        query: &str,
+        variables: Value,
+    ) -> Result<Value, GlabError> {
+        let args = [
+            "api",
+            "graphql",
+            "--method",
+            "POST",
+            "--input",
+            "-",
+            "--header",
+            "Content-Type: application/json",
+        ];
+        let body = serde_json::json!({ "query": query, "variables": variables }).to_string();
+        let body = Some(body.as_str());
+        let printed = self.execute(cwd, Some(host), &args, body).await?;
+        serde_json::from_str(&printed).map_err(|_| GlabError::Unreadable)
+    }
+
+    /// The path of the project a merge request names only by its id.
+    async fn source_path(&self, cwd: &str, id: i64) -> Option<String> {
+        let project = self.json(cwd, &["api", &format!("projects/{id}")]).await;
+        project.ok().as_ref().and_then(project_path)
+    }
+
+    /// The merge request `reference` names, a number or its URL
+    /// (`getMergeRequest`).
+    pub(crate) async fn merge_request_named(
+        &self,
+        cwd: &str,
+        reference: &str,
+    ) -> Result<HeadPullRequest, GlabError> {
+        let args = ["mr", "view", "--output", "json", "--", reference];
+        let printed = self.about(cwd, reference, &args).await?;
+        let raw = serde_json::from_str(&printed).map_err(|_| GlabError::Unreadable)?;
+        let (mut request, source) = merge_request(&raw).ok_or(GlabError::Unreadable)?;
+        if let Some(id) = source {
+            request.name_head(self.source_path(cwd, id).await);
+        }
+        Ok(request)
+    }
+
+    /// Where a project is cloned from (`getRepositoryCloneUrls`).
+    pub(crate) async fn clone_urls(
+        &self,
+        cwd: &str,
+        repository: &str,
+    ) -> Result<CloneUrls, GlabError> {
+        let path = format!("projects/{}", encoded(repository));
+        let project = self.json(cwd, &["api", &path]).await?;
+        Ok(cloned_from(&project)?.1)
+    }
+
+    /// Checks a merge request's branch out in `cwd` (`checkoutMergeRequest`).
+    pub(crate) async fn check_out(&self, cwd: &str, reference: &str) -> Result<(), GlabError> {
+        let args = ["mr", "checkout", "--", reference];
+        self.about(cwd, reference, &args).await.map(drop)
+    }
+
+    /// The merge requests whose source branch is `selector`'s
+    /// (`listMergeRequests`).
+    pub(crate) async fn merge_requests(
+        &self,
+        cwd: &str,
+        selector: &str,
+        wanted: Wanted,
+        limit: u32,
+    ) -> Result<Vec<HeadPullRequest>, GlabError> {
+        let (_, branch) = branch_of(selector);
+        let per_page = limit.to_string();
+        let mut args = vec!["mr", "list", "--source-branch", branch];
+        if wanted == Wanted::All {
+            args.push("--all");
+        }
+        args.extend(["--per-page", &per_page, "--output", "json"]);
+        let printed = self.run(cwd, &args, None).await?;
+        if printed.is_empty() {
+            return Ok(Vec::new());
+        }
+        let listed: Vec<Value> =
+            serde_json::from_str(&printed).map_err(|_| GlabError::Unreadable)?;
+        let mut found = Vec::new();
+        let mut paths: HashMap<i64, Option<String>> = HashMap::new();
+        for (mut request, source_id) in listed.iter().filter_map(merge_request) {
+            if let Some(id) = source_id {
+                let path = match paths.get(&id) {
+                    Some(known) => known.clone(),
+                    None => {
+                        let read = self.source_path(cwd, id).await;
+                        paths.insert(id, read.clone());
+                        read
+                    }
+                };
+                request.name_head(path);
+            }
+            found.push(request);
+        }
+        found.truncate(limit as usize);
+        Ok(found)
+    }
+
+    pub(crate) async fn default_branch(&self, cwd: &str) -> Result<Option<String>, GlabError> {
+        let project = self.json(cwd, &["api", "projects/:fullpath"]).await?;
+        Ok(non_empty(&project["default_branch"]).map(str::to_owned))
+    }
+
+    /// Makes a project at `path`, in the group it names when it names one
+    /// (`createRepository`). Answers the path GitLab gave it.
+    pub(crate) async fn create_repository(
+        &self,
+        cwd: &str,
+        path: &str,
+        visibility: &str,
+    ) -> Result<(String, CloneUrls), GlabError> {
+        let parts: Vec<&str> = path
+            .split('/')
+            .map(talia_prims::js::trim)
+            .filter(|part| !part.is_empty())
+            .collect();
+        let Some((name, groups)) = parts.split_last() else {
+            return Err(GlabError::Failed);
+        };
+        let mut args = vec!["api", "--method", "POST", "projects"];
+        let fields = [
+            format!("path={name}"),
+            format!("name={name}"),
+            format!("visibility={visibility}"),
+        ];
+        let mut namespace = None;
+        if !groups.is_empty() {
+            let group = format!("namespaces/{}", encoded(&groups.join("/")));
+            let found = self.json(cwd, &["api", &group]).await?;
+            let id = found["id"].as_i64().ok_or(GlabError::Unreadable)?;
+            namespace = Some(format!("namespace_id={id}"));
+        }
+        for field in fields.iter().chain(&namespace) {
+            args.extend(["--raw-field", field.as_str()]);
+        }
+        cloned_from(&self.json(cwd, &args).await?)
+    }
+
+    /// Opens a merge request (`createMergeRequest`). The description goes in
+    /// on stdin: a confined `glab` cannot open the server's files.
+    pub(crate) async fn create(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: &str,
+        title: &str,
+        body: &str,
+        draft: bool,
+    ) -> Result<(), GlabError> {
+        let mut project = ":fullpath".to_owned();
+        let mut target = None;
+        if let Some(owner) = head.owner.as_deref().filter(|_| head.cross_repository) {
+            let own = self.json(cwd, &["api", "projects/:fullpath"]).await?;
+            let id = own["id"].as_i64().ok_or(GlabError::Unreadable)?;
+            let name = non_empty(&own["path"]).ok_or(GlabError::Unreadable)?;
+            let source = head
+                .repository
+                .clone()
+                .unwrap_or_else(|| format!("{owner}/{name}"));
+            project = encoded(&source);
+            target = Some(format!("target_project_id={id}"));
+        }
+        let path = format!("projects/{project}/merge_requests");
+        let source_branch = format!("source_branch={}", head.head_branch);
+        let target_branch = format!("target_branch={base}");
+        // The endpoint has no draft attribute: GitLab reads the mark off the title.
+        let start = title.trim_start().to_lowercase();
+        let marked = ["[draft]", "(draft)", "draft:"]
+            .iter()
+            .any(|mark| start.starts_with(mark));
+        let title = match draft && !marked {
+            true => format!("title=Draft: {title}"),
+            false => format!("title={title}"),
+        };
+        let mut args = vec![
+            "api",
+            "--method",
+            "POST",
+            &path,
+            "--raw-field",
+            &source_branch,
+            "--raw-field",
+            &target_branch,
+        ];
+        if let Some(target) = &target {
+            args.extend(["--raw-field", target.as_str()]);
+        }
+        args.extend(["--raw-field", &title, "--field", "description=@-"]);
+        self.run(cwd, &args, Some(body)).await.map(drop)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_host_is_read_from_a_remote() {
+        for url in [
+            "git@GitLab.example.com:group/app.git",
+            "https://user@gitlab.example.com:8443/group/app.git",
+            "ssh://git@gitlab.example.com/group/app",
+        ] {
+            assert_eq!(
+                remote_host(url).as_deref(),
+                Some("gitlab.example.com"),
+                "{url}"
+            );
+        }
+        assert_eq!(remote_host("/srv/repos/app.git"), None);
+        assert_eq!(host_of("https://GitLab.com/"), "gitlab.com");
+    }
+}

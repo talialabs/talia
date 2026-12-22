@@ -26,7 +26,7 @@ use talia_git::{
     GitDriver, InWorktree, Invoke, LocalStatusOptions, NewWorktree, Refresh, Refreshed, Worktree,
     sanitize_branch_fragment,
 };
-use talia_kernel::{ImportedWork, NamedPullRequest, PullRequestCheckout};
+use talia_kernel::{ForgeFailure, ImportedWork, NamedPullRequest, PullRequestCheckout};
 use talia_model::ThreadId;
 use talia_vcs::GitActionHost;
 use tokio_util::sync::CancellationToken;
@@ -171,7 +171,7 @@ async fn canonical(path: &str) -> PathBuf {
     real.unwrap_or_else(|_| PathBuf::from(path))
 }
 
-/// GitHub's own ref of a pull request, on the remote that has it.
+/// The forge's own ref of a pull request, on the remote that has it.
 struct HeadRef {
     name: String,
     /// `None` for the checkout's primary remote.
@@ -200,7 +200,7 @@ impl Checkouts {
     async fn provider(&self, cwd: &Path, reference: &str) -> Done<&dyn PullRequestCheckout> {
         let forge = self.requests(cwd).forge_of(reference).await?;
         match &self.github {
-            Some(github) if forge.is_github() => Ok(github.as_ref()),
+            Some(github) if forge.is_github() || forge.kind() == "gitlab" => Ok(github.as_ref()),
             _ => Err(forge.no_login(cwd, "getChangeRequest", reference, self.gh)),
         }
     }
@@ -209,7 +209,17 @@ impl Checkouts {
         let cwd = Path::new(&self.cwd);
         let provider = self.provider(cwd, reference).await?;
         let found = provider.pull_request(&self.cwd, reference).await;
-        found.map_err(|failure| forge_failed(cwd, failure))
+        match found {
+            Ok(found) => Ok(found),
+            Err(failure) => Err(self.refused_by(cwd, reference, failure).await),
+        }
+    }
+
+    /// A refusal, named after the forge that answers for `reference`.
+    async fn refused_by(&self, cwd: &Path, reference: &str, failure: ForgeFailure) -> Failed {
+        let forge = self.requests(cwd).forge_of(reference).await;
+        let kind = forge.map_or_else(|_| "github".to_owned(), |forge| forge.kind().to_owned());
+        forge_failed(cwd, &kind, failure)
     }
 
     /// The remote of the repository the pull request comes from, added when
@@ -224,8 +234,11 @@ impl Checkouts {
         let provider = self.provider(cwd, &pull.url).await?;
         let urls = provider
             .clone_urls(&folder, &host_of(&pull.url), repository)
-            .await
-            .map_err(|failure| forge_failed(cwd, failure))?;
+            .await;
+        let urls = match urls {
+            Ok(urls) => urls,
+            Err(failure) => return Err(self.refused_by(cwd, &pull.url, failure).await),
+        };
         // Like `origin`: whoever fetches over SSH may have no password to give.
         let origin = provider.remote_url(&folder, "origin").await;
         let url = match origin.is_some_and(|url| provider.is_ssh(&url)) {
@@ -270,7 +283,11 @@ impl Checkouts {
         let requests = self.requests(cwd);
         let own = requests.forge().await?;
         let owner = requests.forge_of(&pull.url).await?;
-        let name = format!("refs/pull/{}/head", pull.number);
+        let name = if owner.kind() == "gitlab" {
+            format!("refs/merge-requests/{}/head", pull.number)
+        } else {
+            format!("refs/pull/{}/head", pull.number)
+        };
         if owner.is_same_kind(&own) {
             return Ok(HeadRef { name, remote: None });
         }
@@ -279,8 +296,11 @@ impl Checkouts {
         let repository = repository_of(&pull.url);
         let urls = provider
             .clone_urls(&folder, &host_of(&pull.url), &repository)
-            .await
-            .map_err(|failure| forge_failed(cwd, failure))?;
+            .await;
+        let urls = match urls {
+            Ok(urls) => urls,
+            Err(failure) => return Err(self.refused_by(cwd, &pull.url, failure).await),
+        };
         let owner = repository.split('/').next().unwrap_or_default();
         let preferred = if owner.is_empty() {
             "pull-request"
@@ -344,10 +364,22 @@ fn host_of(url: &str) -> String {
     }
 }
 
-/// `owner/name` of a pull request's URL, in lower case.
+/// The URL of the repository a pull request or merge request is in.
+fn repository_url_of(url: &str) -> Option<&str> {
+    let split = url.rsplit_once("/-/merge_requests/");
+    split
+        .or_else(|| url.rsplit_once("/pull/"))
+        .map(|(url, _)| url)
+}
+
+/// `owner/name` of a pull request's URL, in lower case; a GitLab project can
+/// be in groups of groups, and its path ends at `/-/`.
 fn repository_of(url: &str) -> String {
     let path = Url::parse(url).map(|url| url.path().to_lowercase());
     let path = path.unwrap_or_default();
+    if let Some((project, _)) = path.split_once("/-/") {
+        return project.trim_start_matches('/').to_owned();
+    }
     let parts: Vec<&str> = path.split('/').skip(1).take(2).collect();
     parts.join("/")
 }
@@ -453,10 +485,13 @@ impl Preparation {
             return Err(self.refused(cwd, &detail, None));
         }
         let provider = self.checkouts.provider(cwd, &self.reference).await?;
-        provider
+        let done = provider
             .check_out(&self.checkouts.cwd, &self.reference)
-            .await
-            .map_err(|failure| forge_failed(cwd, failure))?;
+            .await;
+        if let Err(failure) = done {
+            let checkouts = &self.checkouts;
+            return Err(checkouts.refused_by(cwd, &self.reference, failure).await);
+        }
         let options = LocalStatusOptions::default();
         let status = self.git().status_details_local(cwd, options).await?;
         let branch = status.branch.unwrap_or_else(|| pull.head.clone());
@@ -887,7 +922,7 @@ impl Preparation {
         let provider = self.checkouts.provider(cwd, &pull.url).await?;
         let remote = self.git().primary_remote_name(cwd).await?;
         let url = provider.remote_url(&self.checkouts.cwd, &remote).await;
-        let theirs = pull.url.rsplit_once("/pull/").map(|(url, _)| url);
+        let theirs = repository_url_of(&pull.url);
         let same = match (url, theirs) {
             (Some(ours), Some(theirs)) => {
                 provider.repository_key(&ours) == provider.repository_key(theirs)
@@ -908,7 +943,21 @@ impl Preparation {
 mod tests {
     use talia_kernel::NamedPullRequest;
 
-    use super::{normalized, repository_of, worktree_branch};
+    use super::{normalized, repository_of, repository_url_of, worktree_branch};
+
+    #[test]
+    fn a_requests_repository_is_read_off_its_url() {
+        for url in [
+            "https://gitlab.com/group/sub/app/-/merge_requests/4",
+            "https://github.com/group/sub/app/pull/4",
+        ] {
+            let repository = repository_url_of(url).expect("a repository");
+            assert!(
+                repository.ends_with("/group/sub/app"),
+                "{url}: {repository}"
+            );
+        }
+    }
 
     #[test]
     fn references() {

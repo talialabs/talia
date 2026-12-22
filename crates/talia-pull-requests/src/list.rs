@@ -17,8 +17,12 @@ use talia_shell::ProjectShells;
 use crate::detail::Refusals;
 use crate::github::rows::{self, ListRow, Slice};
 use crate::github::{Context, GitHub, GitHubError, GraphQlRequest, RestRequest};
+use crate::gitlab::Glab;
+use crate::gitlab_page::Listed;
 use crate::routing::Identity;
+use crate::sign_in::SignIn;
 use crate::summary::{ReadFailure, Reason};
+use crate::watch::Fingerprint;
 use crate::{remote, repository};
 
 const DEFAULT_LIMIT: usize = 99;
@@ -113,6 +117,10 @@ pub struct Listing {
     viewers: Mutex<HashMap<String, (i64, String)>>,
     coverage: Mutex<HashMap<String, (i64, bool)>>,
     pub(crate) refused: Refusals,
+    /// What reads the projects on GitLab.
+    glab: Option<Glab>,
+    /// Knows what the app's sign-in reaches.
+    pub(crate) sign_in: Option<Arc<SignIn>>,
     /// Whose each credential is, by its fingerprint.
     pub(crate) identities: Mutex<IndexMap<String, (i64, Identity)>>,
 }
@@ -168,7 +176,7 @@ fn strings(value: Option<&Value>) -> Vec<&str> {
 }
 
 /// `@me` in an author filter names the viewer.
-fn author_filter<'a>(author: &'a str, viewer: &'a str) -> &'a str {
+pub(crate) fn author_filter<'a>(author: &'a str, viewer: &'a str) -> &'a str {
     let author = talia_prims::js::trim(author);
     let me = author.eq_ignore_ascii_case("me") || author.eq_ignore_ascii_case("@me");
     if me && !viewer.trim().is_empty() {
@@ -415,6 +423,27 @@ fn entry(repository: &Repository, row: &ListRow, viewer: &str, observed: i64) ->
     Value::Object(fields)
 }
 
+/// The repositories read over GitHub's API, and how many are on each host that
+/// is not.
+fn partition(found: Vec<(String, Repository)>) -> (Vec<Repository>, Vec<(String, String, usize)>) {
+    let mut supported = Vec::new();
+    let mut unimplemented: Vec<(String, String, usize)> = Vec::new();
+    for (kind, repository) in found {
+        let host = repository.host.as_str();
+        let github = kind == "github"
+            || (kind == "unknown" && (host == "github.com" || remote::is_github_name(host)));
+        if github {
+            supported.push(repository);
+        } else {
+            match unimplemented.iter_mut().find(|(each, ..)| each == host) {
+                Some((_, _, count)) => *count += 1,
+                None => unimplemented.push((repository.host, kind, 1)),
+            }
+        }
+    }
+    (supported, unimplemented)
+}
+
 fn server_error(error: &GitHubError) -> bool {
     matches!(error, GitHubError::Response { status, .. } if *status >= 500)
 }
@@ -436,10 +465,43 @@ impl Listing {
             viewers: Mutex::default(),
             coverage: Mutex::default(),
             refused: Refusals::default(),
+            glab: None,
+            sign_in: None,
             identities: Mutex::default(),
             flights: Mutex::default(),
             seen: Mutex::default(),
         }
+    }
+
+    /// Keeps verified work to the app's sign-in only where it reaches.
+    #[must_use]
+    pub fn with_sign_in(mut self, sign_in: Arc<SignIn>) -> Self {
+        self.sign_in = Some(sign_in);
+        self
+    }
+
+    /// Also lists and shows the projects on GitLab, over a `glab` run with
+    /// `env`.
+    pub fn with_gitlab(mut self, env: HashMap<String, String>) -> Self {
+        let glab = Glab::new(env, self.git.clone(), Arc::clone(&self.clock));
+        self.glab = Some(glab);
+        self
+    }
+
+    /// The reader of GitLab and the project's repository there, when `input`
+    /// names a merge request of a GitLab project.
+    pub(crate) async fn on_gitlab(&self, input: &Value) -> Option<(&Glab, Repository)> {
+        let glab = self.glab.as_ref()?;
+        let of_project = json!({ "projectId": input["projectId"].as_str()? });
+        let found = self.found(&of_project).await.ok()?;
+        let wanted = talia_prims::js::trim(input["repository"].as_str().unwrap_or_default());
+        let host = input["host"].as_str().map(str::to_lowercase);
+        let (_, own) = found.into_iter().find(|(kind, repository)| {
+            kind == "gitlab"
+                && repository.name.eq_ignore_ascii_case(wanted)
+                && host.as_ref().is_none_or(|host| *host == repository.host)
+        })?;
+        Some((glab, own))
     }
 
     /// Forgets what has been answered.
@@ -484,6 +546,46 @@ impl Listing {
         Arc::clone(flights.entry(key).or_default())
     }
 
+    /// A cheap read of whether anything a watch reports may have changed, or
+    /// `None` where it cannot say.
+    pub(crate) async fn watch_fingerprint(
+        &self,
+        input: &Value,
+    ) -> Result<Option<Fingerprint>, ReadFailure> {
+        // GitLab has no cheap read of what changed.
+        if self.on_gitlab(input).await.is_some() {
+            return Ok(None);
+        }
+        let repository = self.addressed(input).await;
+        let repository = repository.map_err(|error| ReadFailure::of_wire(&error))?;
+        let Some((owner, name)) = repository.name.split_once('/') else {
+            return Ok(None);
+        };
+        let request = GraphQlRequest {
+            query: include_str!("github/queries/watch_fingerprint.graphql")
+                .trim_end()
+                .to_owned(),
+            operation_name: "PullRequestWatchFingerprint".to_owned(),
+            variables: json!({
+                "owner": owner,
+                "name": name,
+                "number": input["number"],
+                "mergeQueue": repository.host == "github.com",
+            }),
+            max_bytes: None,
+            timeout: None,
+        };
+        let context = Context::new(&repository.host, "getPullRequestWatchFingerprint");
+        let answer = self.github.graphql(&context, request).await;
+        let data = answer.and_then(crate::github::GraphQlAnswer::strict);
+        let data = match data {
+            Ok(data) => data,
+            Err(GitHubError::NotFound { .. }) => return Ok(None),
+            Err(error) => return Err(ReadFailure::from(error)),
+        };
+        Ok(fingerprint(&data["repository"]["pullRequest"]))
+    }
+
     /// Upstream's `pullRequests.list`, or its error.
     pub async fn list(&self, input: &Value) -> Result<Value, Value> {
         let key = format!("list {input}");
@@ -507,7 +609,21 @@ impl Listing {
             query: talia_prims::js::trim(text(raw, "query").unwrap_or_default()).to_owned(),
             filters: raw.get("filters").filter(|f| !f.is_null()).cloned(),
         };
-        let (supported, unimplemented) = self.repositories(raw).await?;
+        let found = self.found(raw).await?;
+        let lab: Vec<Repository> = found
+            .iter()
+            .filter(|(kind, _)| kind == "gitlab" && self.glab.is_some())
+            .map(|(_, repository)| repository.clone())
+            .collect();
+        let (supported, mut unimplemented) = partition(found);
+        unimplemented.retain(|(_, kind, _)| kind != "gitlab" || self.glab.is_none());
+        let lab = match &self.glab {
+            // A list that carries on has had the whole of these.
+            Some(glab) if cursors.is_none() && !lab.is_empty() => {
+                self.gitlab_list(glab, &lab, raw, input.limit).await
+            }
+            _ => Listed::default(),
+        };
 
         let mut hosts: Vec<&str> = Vec::new();
         for repository in &supported {
@@ -576,7 +692,10 @@ impl Listing {
                 }
             }
         }
-        if readable.is_empty() {
+        known.extend(lab.viewers);
+        providers.extend(lab.providers);
+        errors.extend(lab.errors);
+        if readable.is_empty() && !lab.read {
             let answer = json!({
                 "viewers": known,
                 "providers": providers,
@@ -628,8 +747,8 @@ impl Listing {
                 next.insert(repository.key(), cursor.clone());
             }
         }
-        let mut entries = Vec::new();
-        let mut truncated = false;
+        let mut entries = lab.entries;
+        let mut truncated = lab.truncated;
         for batch in batches {
             if let Some(cursor) = batch.next_cursor {
                 next.insert(batch.key, json!(cursor));
@@ -675,6 +794,12 @@ impl Listing {
         &self,
         input: &Value,
     ) -> Result<(Vec<Repository>, Vec<(String, String, usize)>), Value> {
+        Ok(partition(self.found(input).await?))
+    }
+
+    /// The repositories of the projects the input names, each once, with the
+    /// kind of forge it is on.
+    async fn found(&self, input: &Value) -> Result<Vec<(String, Repository)>, Value> {
         let unread = || {
             json!({
                 "_tag": "PullRequestOperationError",
@@ -688,8 +813,7 @@ impl Listing {
         let among = input.get("projectIds").and_then(Value::as_array);
         let host_wanted = text(input, "host").map(str::to_lowercase);
 
-        let mut supported: Vec<Repository> = Vec::new();
-        let mut unimplemented: Vec<(String, String, usize)> = Vec::new();
+        let mut found: Vec<(String, Repository)> = Vec::new();
         let mut seen = HashSet::new();
         for shell in shells {
             let Ok(shell) = serde_json::to_value(&shell) else {
@@ -703,15 +827,12 @@ impl Listing {
             {
                 continue;
             }
-            let found = self.repository_of(&shell).await;
-            let Some((kind, host, name)) = found else {
+            let Some((kind, host, name)) = self.repository_of(&shell).await else {
                 continue;
             };
             if host_wanted.as_ref().is_some_and(|wanted| *wanted != host) {
                 continue;
             }
-            let readable = kind == "github"
-                || (kind == "unknown" && (host == "github.com" || remote::is_github_name(&host)));
             let repository = Repository {
                 project_id: id.to_owned(),
                 title: text(&shell, "title").unwrap_or_default().to_owned(),
@@ -719,22 +840,11 @@ impl Listing {
                 host,
                 name,
             };
-            if !seen.insert(repository.key()) {
-                continue;
-            }
-            if readable {
-                supported.push(repository);
-            } else {
-                match unimplemented
-                    .iter_mut()
-                    .find(|(host, ..)| *host == repository.host)
-                {
-                    Some((_, _, count)) => *count += 1,
-                    None => unimplemented.push((repository.host, kind, 1)),
-                }
+            if seen.insert(repository.key()) {
+                found.push((kind, repository));
             }
         }
-        Ok((supported, unimplemented))
+        Ok(found)
     }
 
     /// The kind of forge, the host and the name of a project's repository.
@@ -1474,6 +1584,54 @@ where
         rows,
         raw,
         truncated,
+    })
+}
+
+/// `toPullRequestWatchFingerprint`.
+fn fingerprint(pr: &Value) -> Option<Fingerprint> {
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    let count = |value: &Value| value.as_u64().unwrap_or_default().to_string();
+    let newest = |connection: &Value| {
+        let nodes = connection["nodes"].as_array().into_iter().flatten();
+        nodes
+            .filter_map(|node| node["lastEditedAt"].as_str())
+            .max()
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let states = |counts: &Value| {
+        let mut shown: Vec<String> = counts
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|each| each["count"].as_u64().unwrap_or_default() > 0)
+            .map(|each| format!("{}:{}", text(&each["state"]), count(&each["count"])))
+            .collect();
+        shown.sort();
+        shown.join(",")
+    };
+    if pr.is_null() {
+        return None;
+    }
+    let contexts = &pr["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"];
+    Some(Fingerprint {
+        status: [
+            text(&pr["state"]),
+            text(&pr["mergeable"]),
+            text(&pr["headRefOid"]),
+            states(&contexts["checkRunCountsByState"]),
+            states(&contexts["statusContextCountsByState"]),
+            count(&pr["mergeQueueRemovals"]["filteredCount"]),
+        ]
+        .join(" "),
+        remarks: [
+            count(&pr["comments"]["totalCount"]),
+            newest(&pr["comments"]),
+            count(&pr["reviews"]["totalCount"]),
+            newest(&pr["reviews"]),
+            count(&pr["reviewThreads"]["totalCount"]),
+        ]
+        .join(" "),
     })
 }
 

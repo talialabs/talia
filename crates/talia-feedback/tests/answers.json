@@ -1,0 +1,3801 @@
+{
+ "seed": [
+  {
+   "id": "seed:thread",
+   "threadId": "t-running",
+   "occurredAt": "2026-01-01T00:00:00.000Z",
+   "type": "thread.created",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "t-running",
+    "projectId": "project:one",
+    "title": "Feedback thread",
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "activeProviderThreadId": "provider-thread:t-running:1",
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "t-running"
+    },
+    "forkedFrom": null,
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "id": "seed:provider-thread",
+   "threadId": "t-running",
+   "occurredAt": "2026-01-01T00:00:00.000Z",
+   "type": "provider-thread.updated",
+   "payload": {
+    "id": "provider-thread:t-running:1",
+    "driver": "codex",
+    "providerInstanceId": "codex",
+    "providerSessionId": "session:t-running",
+    "appThreadId": "t-running",
+    "ownerNodeId": null,
+    "nativeThreadRef": {
+     "driver": "codex",
+     "nativeId": "native-1",
+     "strength": "strong"
+    },
+    "nativeConversationHeadRef": null,
+    "status": "idle",
+    "firstRunOrdinal": 1,
+    "lastRunOrdinal": 1,
+    "handoffIds": [],
+    "forkedFrom": null,
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "id": "seed:run",
+   "threadId": "t-running",
+   "occurredAt": "2026-01-01T00:00:00.000Z",
+   "type": "run.created",
+   "payload": {
+    "id": "run:t-running:1",
+    "threadId": "t-running",
+    "ordinal": 1,
+    "providerInstanceId": "codex",
+    "modelSelection": {
+     "instanceId": "codex",
+     "model": "gpt-5.4"
+    },
+    "providerThreadId": "provider-thread:t-running:1",
+    "userMessageId": "message:t-running:1",
+    "rootNodeId": "node:t-running:root",
+    "activeAttemptId": "attempt:t-running:1",
+    "status": "running",
+    "requestedAt": "2026-01-01T00:00:00.000Z",
+    "startedAt": "2026-01-01T00:00:00.000Z",
+    "completedAt": null,
+    "checkpointId": null,
+    "contextHandoffId": null
+   }
+  },
+  {
+   "id": "seed:node",
+   "threadId": "t-running",
+   "occurredAt": "2026-01-01T00:00:00.000Z",
+   "type": "node.updated",
+   "payload": {
+    "id": "node:t-running:root",
+    "threadId": "t-running",
+    "runId": "run:t-running:1",
+    "parentNodeId": null,
+    "rootNodeId": "node:t-running:root",
+    "kind": "root_turn",
+    "status": "running",
+    "countsForRun": true,
+    "providerThreadId": "provider-thread:t-running:1",
+    "providerTurnId": "provider-turn:t-running:1",
+    "nativeItemRef": null,
+    "runtimeRequestId": null,
+    "checkpointScopeId": null,
+    "startedAt": "2026-01-01T00:00:00.000Z",
+    "completedAt": null
+   }
+  },
+  {
+   "id": "seed:attempt",
+   "threadId": "t-running",
+   "occurredAt": "2026-01-01T00:00:00.000Z",
+   "type": "run-attempt.created",
+   "payload": {
+    "id": "attempt:t-running:1",
+    "runId": "run:t-running:1",
+    "attemptOrdinal": 1,
+    "rootNodeId": "node:t-running:root",
+    "providerInstanceId": "codex",
+    "providerThreadId": "provider-thread:t-running:1",
+    "providerTurnId": "provider-turn:t-running:1",
+    "reason": "initial",
+    "status": "running",
+    "startedAt": "2026-01-01T00:00:00.000Z",
+    "completedAt": null
+   }
+  },
+  {
+   "id": "seed:turn",
+   "threadId": "t-running",
+   "occurredAt": "2026-01-01T00:00:00.000Z",
+   "type": "provider-turn.updated",
+   "payload": {
+    "id": "provider-turn:t-running:1",
+    "providerThreadId": "provider-thread:t-running:1",
+    "nodeId": "node:t-running:root",
+    "runAttemptId": "attempt:t-running:1",
+    "nativeTurnRef": {
+     "driver": "codex",
+     "nativeId": "turn-1",
+     "strength": "strong"
+    },
+    "ordinal": 1,
+    "status": "running",
+    "startedAt": "2026-01-01T00:00:00.000Z",
+    "completedAt": null
+   }
+  }
+ ],
+ "steps": [
+  {
+   "label": "auto",
+   "mode": "auto",
+   "events": [],
+   "lastReport": null
+  },
+  {
+   "label": "declined: the card",
+   "record": {
+    "type": "feedback_request.record",
+    "commandId": "feedback-request:declined:pending",
+    "threadId": "t-running",
+    "runId": "run:t-running:1",
+    "nodeId": "node:t-running:root",
+    "turnItemId": "turn-item:feedback-request:declined",
+    "preview": {
+     "kind": "bug",
+     "subject": "t3_thread_read",
+     "expected": "The thread.",
+     "actual": "Nothing — an “empty” page.",
+     "workaround": "",
+     "trace": {
+      "turns": 2,
+      "textTurns": 0,
+      "truncated": false,
+      "entries": [
+       {
+        "turn": 1,
+        "type": "user",
+        "length": 12
+       },
+       {
+        "turn": 1,
+        "type": "tool",
+        "tool": "t3_thread_read",
+        "outcome": "error",
+        "durationMs": 1500
+       }
+      ]
+     }
+    },
+    "conversationTrace": {
+     "turns": 2,
+     "textTurns": 1,
+     "truncated": false,
+     "entries": [
+      {
+       "turn": 1,
+       "type": "user",
+       "length": 12,
+       "text": "Look at this"
+      },
+      {
+       "turn": 1,
+       "type": "tool",
+       "tool": "t3_thread_read",
+       "outcome": "error",
+       "durationMs": 1500
+      }
+     ]
+    },
+    "feedbackStatus": "pending"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:declined:pending",
+     "payload": {
+      "id": "turn-item:feedback-request:declined",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000001,
+      "status": "waiting",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": null,
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 0,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "conversationTrace": {
+       "turns": 2,
+       "textTurns": 1,
+       "truncated": false,
+       "entries": [
+        {
+         "turn": 1,
+         "type": "user",
+         "length": 12,
+         "text": "Look at this"
+        },
+        {
+         "turn": 1,
+         "type": "tool",
+         "tool": "t3_thread_read",
+         "outcome": "error",
+         "durationMs": 1500
+        }
+       ]
+      },
+      "feedbackStatus": "pending"
+     }
+    }
+   ],
+   "lastReport": null
+  },
+  {
+   "label": "declined: decline",
+   "answer": {
+    "threadId": "t-running",
+    "turnItemId": "turn-item:feedback-request:declined",
+    "answer": "decline"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:declined:declined",
+     "payload": {
+      "id": "turn-item:feedback-request:declined",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000001,
+      "status": "cancelled",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": "<at>",
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 0,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "feedbackStatus": "declined"
+     }
+    }
+   ],
+   "lastReport": null
+  },
+  {
+   "label": "declined: send",
+   "answer": {
+    "threadId": "t-running",
+    "turnItemId": "turn-item:feedback-request:declined",
+    "answer": "send"
+   },
+   "error": {
+    "_tag": "AgentFeedbackRequestError",
+    "reason": "already_answered"
+   },
+   "events": [],
+   "lastReport": null
+  },
+  {
+   "label": "declined: the card",
+   "record": {
+    "type": "feedback_request.record",
+    "commandId": "again:declined",
+    "threadId": "t-running",
+    "runId": "run:t-running:1",
+    "nodeId": "node:t-running:root",
+    "turnItemId": "turn-item:feedback-request:declined",
+    "preview": {
+     "kind": "bug",
+     "subject": "t3_thread_read",
+     "expected": "The thread.",
+     "actual": "Nothing — an “empty” page.",
+     "workaround": "",
+     "trace": {
+      "turns": 2,
+      "textTurns": 0,
+      "truncated": false,
+      "entries": [
+       {
+        "turn": 1,
+        "type": "user",
+        "length": 12
+       },
+       {
+        "turn": 1,
+        "type": "tool",
+        "tool": "t3_thread_read",
+        "outcome": "error",
+        "durationMs": 1500
+       }
+      ]
+     }
+    },
+    "conversationTrace": {
+     "turns": 2,
+     "textTurns": 1,
+     "truncated": false,
+     "entries": [
+      {
+       "turn": 1,
+       "type": "user",
+       "length": 12,
+       "text": "Look at this"
+      },
+      {
+       "turn": 1,
+       "type": "tool",
+       "tool": "t3_thread_read",
+       "outcome": "error",
+       "durationMs": 1500
+      }
+     ]
+    },
+    "feedbackStatus": "pending"
+   },
+   "error": "Command produced no domain events.",
+   "events": [],
+   "lastReport": null
+  },
+  {
+   "label": "declined: the card",
+   "record": {
+    "type": "feedback_request.record",
+    "commandId": "late:declined",
+    "threadId": "t-running",
+    "runId": "run:t-running:1",
+    "nodeId": "node:t-running:root",
+    "turnItemId": "turn-item:feedback-request:declined",
+    "preview": {
+     "kind": "bug",
+     "subject": "t3_thread_read",
+     "expected": "The thread.",
+     "actual": "Nothing — an “empty” page.",
+     "workaround": "",
+     "trace": {
+      "turns": 2,
+      "textTurns": 0,
+      "truncated": false,
+      "entries": [
+       {
+        "turn": 1,
+        "type": "user",
+        "length": 12
+       },
+       {
+        "turn": 1,
+        "type": "tool",
+        "tool": "t3_thread_read",
+        "outcome": "error",
+        "durationMs": 1500
+       }
+      ]
+     }
+    },
+    "conversationTrace": {
+     "turns": 2,
+     "textTurns": 1,
+     "truncated": false,
+     "entries": [
+      {
+       "turn": 1,
+       "type": "user",
+       "length": 12,
+       "text": "Look at this"
+      },
+      {
+       "turn": 1,
+       "type": "tool",
+       "tool": "t3_thread_read",
+       "outcome": "error",
+       "durationMs": 1500
+      }
+     ]
+    },
+    "feedbackStatus": "sent"
+   },
+   "error": "Command produced no domain events.",
+   "events": [],
+   "lastReport": null
+  },
+  {
+   "label": "outline: the card",
+   "record": {
+    "type": "feedback_request.record",
+    "commandId": "feedback-request:outline:pending",
+    "threadId": "t-running",
+    "runId": "run:t-running:1",
+    "nodeId": "node:t-running:root",
+    "turnItemId": "turn-item:feedback-request:outline",
+    "preview": {
+     "kind": "bug",
+     "subject": "t3_thread_read",
+     "expected": "The thread.",
+     "actual": "Nothing — an “empty” page.",
+     "workaround": "",
+     "trace": {
+      "turns": 2,
+      "textTurns": 0,
+      "truncated": false,
+      "entries": [
+       {
+        "turn": 1,
+        "type": "user",
+        "length": 12
+       },
+       {
+        "turn": 1,
+        "type": "tool",
+        "tool": "t3_thread_read",
+        "outcome": "error",
+        "durationMs": 1500
+       }
+      ]
+     }
+    },
+    "conversationTrace": {
+     "turns": 2,
+     "textTurns": 1,
+     "truncated": false,
+     "entries": [
+      {
+       "turn": 1,
+       "type": "user",
+       "length": 12,
+       "text": "Look at this"
+      },
+      {
+       "turn": 1,
+       "type": "tool",
+       "tool": "t3_thread_read",
+       "outcome": "error",
+       "durationMs": 1500
+      }
+     ]
+    },
+    "feedbackStatus": "pending"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:outline:pending",
+     "payload": {
+      "id": "turn-item:feedback-request:outline",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000002,
+      "status": "waiting",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": null,
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 0,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "conversationTrace": {
+       "turns": 2,
+       "textTurns": 1,
+       "truncated": false,
+       "entries": [
+        {
+         "turn": 1,
+         "type": "user",
+         "length": 12,
+         "text": "Look at this"
+        },
+        {
+         "turn": 1,
+         "type": "tool",
+         "tool": "t3_thread_read",
+         "outcome": "error",
+         "durationMs": 1500
+        }
+       ]
+      },
+      "feedbackStatus": "pending"
+     }
+    }
+   ],
+   "lastReport": null
+  },
+  {
+   "label": "outline: the card",
+   "record": {
+    "type": "feedback_request.record",
+    "commandId": "again:outline",
+    "threadId": "t-running",
+    "runId": "run:t-running:1",
+    "nodeId": "node:t-running:root",
+    "turnItemId": "turn-item:feedback-request:outline",
+    "preview": {
+     "kind": "bug",
+     "subject": "other",
+     "expected": "The thread.",
+     "actual": "Nothing — an “empty” page.",
+     "workaround": "",
+     "trace": {
+      "turns": 2,
+      "textTurns": 0,
+      "truncated": false,
+      "entries": [
+       {
+        "turn": 1,
+        "type": "user",
+        "length": 12
+       },
+       {
+        "turn": 1,
+        "type": "tool",
+        "tool": "t3_thread_read",
+        "outcome": "error",
+        "durationMs": 1500
+       }
+      ]
+     }
+    },
+    "conversationTrace": {
+     "turns": 2,
+     "textTurns": 1,
+     "truncated": false,
+     "entries": [
+      {
+       "turn": 1,
+       "type": "user",
+       "length": 12,
+       "text": "Look at this"
+      },
+      {
+       "turn": 1,
+       "type": "tool",
+       "tool": "t3_thread_read",
+       "outcome": "error",
+       "durationMs": 1500
+      }
+     ]
+    },
+    "feedbackStatus": "pending"
+   },
+   "error": "Command produced no domain events.",
+   "events": [],
+   "lastReport": null
+  },
+  {
+   "label": "outline: send",
+   "answer": {
+    "threadId": "t-running",
+    "turnItemId": "turn-item:feedback-request:outline",
+    "answer": "send"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:outline:cancelled",
+     "payload": {
+      "id": "turn-item:feedback-request:outline",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000002,
+      "status": "cancelled",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": "<at>",
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 0,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "feedbackStatus": "cancelled"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "outline",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":0,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "outline: decline",
+   "answer": {
+    "threadId": "t-running",
+    "turnItemId": "turn-item:feedback-request:outline",
+    "answer": "decline"
+   },
+   "error": {
+    "_tag": "AgentFeedbackRequestError",
+    "reason": "already_answered"
+   },
+   "events": [],
+   "lastReport": {
+    "id": "outline",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":0,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "conversation: the card",
+   "record": {
+    "type": "feedback_request.record",
+    "commandId": "feedback-request:conversation:pending",
+    "threadId": "t-running",
+    "runId": "run:t-running:1",
+    "nodeId": "node:t-running:root",
+    "turnItemId": "turn-item:feedback-request:conversation",
+    "preview": {
+     "kind": "bug",
+     "subject": "t3_thread_read",
+     "expected": "The thread.",
+     "actual": "Nothing — an “empty” page.",
+     "workaround": "",
+     "trace": {
+      "turns": 2,
+      "textTurns": 0,
+      "truncated": false,
+      "entries": [
+       {
+        "turn": 1,
+        "type": "user",
+        "length": 12
+       },
+       {
+        "turn": 1,
+        "type": "tool",
+        "tool": "t3_thread_read",
+        "outcome": "error",
+        "durationMs": 1500
+       }
+      ]
+     }
+    },
+    "conversationTrace": {
+     "turns": 2,
+     "textTurns": 1,
+     "truncated": false,
+     "entries": [
+      {
+       "turn": 1,
+       "type": "user",
+       "length": 12,
+       "text": "Look at this"
+      },
+      {
+       "turn": 1,
+       "type": "tool",
+       "tool": "t3_thread_read",
+       "outcome": "error",
+       "durationMs": 1500
+      }
+     ]
+    },
+    "feedbackStatus": "pending"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:conversation:pending",
+     "payload": {
+      "id": "turn-item:feedback-request:conversation",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000003,
+      "status": "waiting",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": null,
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 0,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "conversationTrace": {
+       "turns": 2,
+       "textTurns": 1,
+       "truncated": false,
+       "entries": [
+        {
+         "turn": 1,
+         "type": "user",
+         "length": 12,
+         "text": "Look at this"
+        },
+        {
+         "turn": 1,
+         "type": "tool",
+         "tool": "t3_thread_read",
+         "outcome": "error",
+         "durationMs": 1500
+        }
+       ]
+      },
+      "feedbackStatus": "pending"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "outline",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":0,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "conversation: send",
+   "answer": {
+    "threadId": "t-running",
+    "turnItemId": "turn-item:feedback-request:conversation",
+    "answer": "send",
+    "includeConversation": true
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:conversation:cancelled",
+     "payload": {
+      "id": "turn-item:feedback-request:conversation",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000003,
+      "status": "cancelled",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": "<at>",
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 0,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "feedbackStatus": "cancelled"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "conversation",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":1,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12,\"text\":\"Look at this\"},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "without-conversation: the card",
+   "record": {
+    "type": "feedback_request.record",
+    "commandId": "feedback-request:without-conversation:pending",
+    "threadId": "t-running",
+    "runId": "run:t-running:1",
+    "nodeId": "node:t-running:root",
+    "turnItemId": "turn-item:feedback-request:without-conversation",
+    "preview": {
+     "kind": "bug",
+     "subject": "t3_thread_read",
+     "expected": "The thread.",
+     "actual": "Nothing — an “empty” page.",
+     "workaround": "",
+     "trace": {
+      "turns": 2,
+      "textTurns": 0,
+      "truncated": false,
+      "entries": [
+       {
+        "turn": 1,
+        "type": "user",
+        "length": 12
+       },
+       {
+        "turn": 1,
+        "type": "tool",
+        "tool": "t3_thread_read",
+        "outcome": "error",
+        "durationMs": 1500
+       }
+      ]
+     }
+    },
+    "feedbackStatus": "pending"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:without-conversation:pending",
+     "payload": {
+      "id": "turn-item:feedback-request:without-conversation",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000004,
+      "status": "waiting",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": null,
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 0,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "feedbackStatus": "pending"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "conversation",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":1,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12,\"text\":\"Look at this\"},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "without-conversation: send",
+   "answer": {
+    "threadId": "t-running",
+    "turnItemId": "turn-item:feedback-request:without-conversation",
+    "answer": "send",
+    "includeConversation": true
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:without-conversation:cancelled",
+     "payload": {
+      "id": "turn-item:feedback-request:without-conversation",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000004,
+      "status": "cancelled",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": "<at>",
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 0,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "feedbackStatus": "cancelled"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "without-conversation",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":0,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "no-trace: the card",
+   "record": {
+    "type": "feedback_request.record",
+    "commandId": "feedback-request:no-trace:pending",
+    "threadId": "t-running",
+    "runId": "run:t-running:1",
+    "nodeId": "node:t-running:root",
+    "turnItemId": "turn-item:feedback-request:no-trace",
+    "preview": {
+     "kind": "bug",
+     "subject": "t3_thread_read",
+     "expected": "The thread.",
+     "actual": "Nothing — an “empty” page.",
+     "workaround": "",
+     "trace": null
+    },
+    "feedbackStatus": "pending"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:no-trace:pending",
+     "payload": {
+      "id": "turn-item:feedback-request:no-trace",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000005,
+      "status": "waiting",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": null,
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": null
+      },
+      "feedbackStatus": "pending"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "without-conversation",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":0,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "no-trace: send",
+   "answer": {
+    "threadId": "t-running",
+    "turnItemId": "turn-item:feedback-request:no-trace",
+    "answer": "send",
+    "includeConversation": false
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:no-trace:cancelled",
+     "payload": {
+      "id": "turn-item:feedback-request:no-trace",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000005,
+      "status": "cancelled",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": "<at>",
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": null
+      },
+      "feedbackStatus": "cancelled"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "no-trace",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": null,
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "on request",
+   "mode": "on-request",
+   "events": [],
+   "lastReport": {
+    "id": "no-trace",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": null,
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "on-request: the card",
+   "record": {
+    "type": "feedback_request.record",
+    "commandId": "feedback-request:on-request:pending",
+    "threadId": "t-running",
+    "runId": "run:t-running:1",
+    "nodeId": "node:t-running:root",
+    "turnItemId": "turn-item:feedback-request:on-request",
+    "preview": {
+     "kind": "bug",
+     "subject": "t3_thread_read",
+     "expected": "The thread.",
+     "actual": "Nothing — an “empty” page.",
+     "workaround": "",
+     "trace": {
+      "turns": 2,
+      "textTurns": 0,
+      "truncated": false,
+      "entries": [
+       {
+        "turn": 1,
+        "type": "user",
+        "length": 12
+       },
+       {
+        "turn": 1,
+        "type": "tool",
+        "tool": "t3_thread_read",
+        "outcome": "error",
+        "durationMs": 1500
+       }
+      ]
+     }
+    },
+    "conversationTrace": {
+     "turns": 2,
+     "textTurns": 1,
+     "truncated": false,
+     "entries": [
+      {
+       "turn": 1,
+       "type": "user",
+       "length": 12,
+       "text": "Look at this"
+      },
+      {
+       "turn": 1,
+       "type": "tool",
+       "tool": "t3_thread_read",
+       "outcome": "error",
+       "durationMs": 1500
+      }
+     ]
+    },
+    "feedbackStatus": "pending"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:on-request:pending",
+     "payload": {
+      "id": "turn-item:feedback-request:on-request",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000006,
+      "status": "waiting",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": null,
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 0,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "conversationTrace": {
+       "turns": 2,
+       "textTurns": 1,
+       "truncated": false,
+       "entries": [
+        {
+         "turn": 1,
+         "type": "user",
+         "length": 12,
+         "text": "Look at this"
+        },
+        {
+         "turn": 1,
+         "type": "tool",
+         "tool": "t3_thread_read",
+         "outcome": "error",
+         "durationMs": 1500
+        }
+       ]
+      },
+      "feedbackStatus": "pending"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "no-trace",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": null,
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "on-request: send",
+   "answer": {
+    "threadId": "t-running",
+    "turnItemId": "turn-item:feedback-request:on-request",
+    "answer": "send"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:on-request:cancelled",
+     "payload": {
+      "id": "turn-item:feedback-request:on-request",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000006,
+      "status": "cancelled",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": "<at>",
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 0,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "feedbackStatus": "cancelled"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "on-request",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":0,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "off",
+   "mode": "off",
+   "events": [],
+   "lastReport": {
+    "id": "on-request",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":0,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "off: the card",
+   "record": {
+    "type": "feedback_request.record",
+    "commandId": "feedback-request:off:pending",
+    "threadId": "t-running",
+    "runId": "run:t-running:1",
+    "nodeId": "node:t-running:root",
+    "turnItemId": "turn-item:feedback-request:off",
+    "preview": {
+     "kind": "bug",
+     "subject": "t3_thread_read",
+     "expected": "The thread.",
+     "actual": "Nothing — an “empty” page.",
+     "workaround": "",
+     "trace": {
+      "turns": 2,
+      "textTurns": 0,
+      "truncated": false,
+      "entries": [
+       {
+        "turn": 1,
+        "type": "user",
+        "length": 12
+       },
+       {
+        "turn": 1,
+        "type": "tool",
+        "tool": "t3_thread_read",
+        "outcome": "error",
+        "durationMs": 1500
+       }
+      ]
+     }
+    },
+    "conversationTrace": {
+     "turns": 2,
+     "textTurns": 1,
+     "truncated": false,
+     "entries": [
+      {
+       "turn": 1,
+       "type": "user",
+       "length": 12,
+       "text": "Look at this"
+      },
+      {
+       "turn": 1,
+       "type": "tool",
+       "tool": "t3_thread_read",
+       "outcome": "error",
+       "durationMs": 1500
+      }
+     ]
+    },
+    "feedbackStatus": "pending"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:off:pending",
+     "payload": {
+      "id": "turn-item:feedback-request:off",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000007,
+      "status": "waiting",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": null,
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 0,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "conversationTrace": {
+       "turns": 2,
+       "textTurns": 1,
+       "truncated": false,
+       "entries": [
+        {
+         "turn": 1,
+         "type": "user",
+         "length": 12,
+         "text": "Look at this"
+        },
+        {
+         "turn": 1,
+         "type": "tool",
+         "tool": "t3_thread_read",
+         "outcome": "error",
+         "durationMs": 1500
+        }
+       ]
+      },
+      "feedbackStatus": "pending"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "on-request",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":0,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "off: send",
+   "answer": {
+    "threadId": "t-running",
+    "turnItemId": "turn-item:feedback-request:off",
+    "answer": "send"
+   },
+   "error": {
+    "_tag": "AgentFeedbackRequestError",
+    "reason": "feedback_off"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:off:cancelled",
+     "payload": {
+      "id": "turn-item:feedback-request:off",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000007,
+      "status": "cancelled",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": "<at>",
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 0,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "feedbackStatus": "cancelled"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "on-request",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":0,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "off: send",
+   "answer": {
+    "threadId": "t-running",
+    "turnItemId": "turn-item:feedback-request:off",
+    "answer": "send"
+   },
+   "error": {
+    "_tag": "AgentFeedbackRequestError",
+    "reason": "already_answered"
+   },
+   "events": [],
+   "lastReport": {
+    "id": "on-request",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":0,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "off-declined: the card",
+   "record": {
+    "type": "feedback_request.record",
+    "commandId": "feedback-request:off-declined:pending",
+    "threadId": "t-running",
+    "runId": "run:t-running:1",
+    "nodeId": "node:t-running:root",
+    "turnItemId": "turn-item:feedback-request:off-declined",
+    "preview": {
+     "kind": "bug",
+     "subject": "t3_thread_read",
+     "expected": "The thread.",
+     "actual": "Nothing — an “empty” page.",
+     "workaround": "",
+     "trace": {
+      "turns": 2,
+      "textTurns": 0,
+      "truncated": false,
+      "entries": [
+       {
+        "turn": 1,
+        "type": "user",
+        "length": 12
+       },
+       {
+        "turn": 1,
+        "type": "tool",
+        "tool": "t3_thread_read",
+        "outcome": "error",
+        "durationMs": 1500
+       }
+      ]
+     }
+    },
+    "conversationTrace": {
+     "turns": 2,
+     "textTurns": 1,
+     "truncated": false,
+     "entries": [
+      {
+       "turn": 1,
+       "type": "user",
+       "length": 12,
+       "text": "Look at this"
+      },
+      {
+       "turn": 1,
+       "type": "tool",
+       "tool": "t3_thread_read",
+       "outcome": "error",
+       "durationMs": 1500
+      }
+     ]
+    },
+    "feedbackStatus": "pending"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:off-declined:pending",
+     "payload": {
+      "id": "turn-item:feedback-request:off-declined",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000008,
+      "status": "waiting",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": null,
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 0,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "conversationTrace": {
+       "turns": 2,
+       "textTurns": 1,
+       "truncated": false,
+       "entries": [
+        {
+         "turn": 1,
+         "type": "user",
+         "length": 12,
+         "text": "Look at this"
+        },
+        {
+         "turn": 1,
+         "type": "tool",
+         "tool": "t3_thread_read",
+         "outcome": "error",
+         "durationMs": 1500
+        }
+       ]
+      },
+      "feedbackStatus": "pending"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "on-request",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":0,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "off-declined: decline",
+   "answer": {
+    "threadId": "t-running",
+    "turnItemId": "turn-item:feedback-request:off-declined",
+    "answer": "decline"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:off-declined:declined",
+     "payload": {
+      "id": "turn-item:feedback-request:off-declined",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000008,
+      "status": "cancelled",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": "<at>",
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 0,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "feedbackStatus": "declined"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "on-request",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":0,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "auto again",
+   "mode": "auto",
+   "events": [],
+   "lastReport": {
+    "id": "on-request",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":0,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "was-sent: the card",
+   "record": {
+    "type": "feedback_request.record",
+    "commandId": "feedback-request:was-sent:pending",
+    "threadId": "t-running",
+    "runId": "run:t-running:1",
+    "nodeId": "node:t-running:root",
+    "turnItemId": "turn-item:feedback-request:was-sent",
+    "preview": {
+     "kind": "bug",
+     "subject": "t3_thread_read",
+     "expected": "The thread.",
+     "actual": "Nothing — an “empty” page.",
+     "workaround": "",
+     "trace": {
+      "turns": 2,
+      "textTurns": 0,
+      "truncated": false,
+      "entries": [
+       {
+        "turn": 1,
+        "type": "user",
+        "length": 12
+       },
+       {
+        "turn": 1,
+        "type": "tool",
+        "tool": "t3_thread_read",
+        "outcome": "error",
+        "durationMs": 1500
+       }
+      ]
+     }
+    },
+    "conversationTrace": {
+     "turns": 2,
+     "textTurns": 1,
+     "truncated": false,
+     "entries": [
+      {
+       "turn": 1,
+       "type": "user",
+       "length": 12,
+       "text": "Look at this"
+      },
+      {
+       "turn": 1,
+       "type": "tool",
+       "tool": "t3_thread_read",
+       "outcome": "error",
+       "durationMs": 1500
+      }
+     ]
+    },
+    "feedbackStatus": "pending"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:was-sent:pending",
+     "payload": {
+      "id": "turn-item:feedback-request:was-sent",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000009,
+      "status": "waiting",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": null,
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 0,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "conversationTrace": {
+       "turns": 2,
+       "textTurns": 1,
+       "truncated": false,
+       "entries": [
+        {
+         "turn": 1,
+         "type": "user",
+         "length": 12,
+         "text": "Look at this"
+        },
+        {
+         "turn": 1,
+         "type": "tool",
+         "tool": "t3_thread_read",
+         "outcome": "error",
+         "durationMs": 1500
+        }
+       ]
+      },
+      "feedbackStatus": "pending"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "on-request",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":0,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "was-sent: stored",
+   "report": {
+    "id": "was-sent",
+    "sent": 1,
+    "trace": {
+     "turns": 2,
+     "textTurns": 1,
+     "truncated": false,
+     "entries": [
+      {
+       "turn": 1,
+       "type": "user",
+       "length": 12,
+       "text": "Look at this"
+      },
+      {
+       "turn": 1,
+       "type": "tool",
+       "tool": "t3_thread_read",
+       "outcome": "error",
+       "durationMs": 1500
+      }
+     ]
+    }
+   },
+   "events": [],
+   "lastReport": {
+    "id": "was-sent",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "s",
+    "expected": "e",
+    "actual": "a",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":1,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12,\"text\":\"Look at this\"},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 1,
+    "error_code": null
+   }
+  },
+  {
+   "label": "was-sent: decline",
+   "answer": {
+    "threadId": "t-running",
+    "turnItemId": "turn-item:feedback-request:was-sent",
+    "answer": "decline"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:was-sent:sent",
+     "payload": {
+      "id": "turn-item:feedback-request:was-sent",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000009,
+      "status": "completed",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": "<at>",
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 1,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12,
+          "text": "Look at this"
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "feedbackStatus": "sent"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "was-sent",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "s",
+    "expected": "e",
+    "actual": "a",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":1,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12,\"text\":\"Look at this\"},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 1,
+    "error_code": null
+   }
+  },
+  {
+   "label": "was-sent-bare: the card",
+   "record": {
+    "type": "feedback_request.record",
+    "commandId": "feedback-request:was-sent-bare:pending",
+    "threadId": "t-running",
+    "runId": "run:t-running:1",
+    "nodeId": "node:t-running:root",
+    "turnItemId": "turn-item:feedback-request:was-sent-bare",
+    "preview": {
+     "kind": "bug",
+     "subject": "t3_thread_read",
+     "expected": "The thread.",
+     "actual": "Nothing — an “empty” page.",
+     "workaround": "",
+     "trace": {
+      "turns": 2,
+      "textTurns": 0,
+      "truncated": false,
+      "entries": [
+       {
+        "turn": 1,
+        "type": "user",
+        "length": 12
+       },
+       {
+        "turn": 1,
+        "type": "tool",
+        "tool": "t3_thread_read",
+        "outcome": "error",
+        "durationMs": 1500
+       }
+      ]
+     }
+    },
+    "conversationTrace": {
+     "turns": 2,
+     "textTurns": 1,
+     "truncated": false,
+     "entries": [
+      {
+       "turn": 1,
+       "type": "user",
+       "length": 12,
+       "text": "Look at this"
+      },
+      {
+       "turn": 1,
+       "type": "tool",
+       "tool": "t3_thread_read",
+       "outcome": "error",
+       "durationMs": 1500
+      }
+     ]
+    },
+    "feedbackStatus": "pending"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:was-sent-bare:pending",
+     "payload": {
+      "id": "turn-item:feedback-request:was-sent-bare",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000010,
+      "status": "waiting",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": null,
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 0,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "conversationTrace": {
+       "turns": 2,
+       "textTurns": 1,
+       "truncated": false,
+       "entries": [
+        {
+         "turn": 1,
+         "type": "user",
+         "length": 12,
+         "text": "Look at this"
+        },
+        {
+         "turn": 1,
+         "type": "tool",
+         "tool": "t3_thread_read",
+         "outcome": "error",
+         "durationMs": 1500
+        }
+       ]
+      },
+      "feedbackStatus": "pending"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "was-sent",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "s",
+    "expected": "e",
+    "actual": "a",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":1,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12,\"text\":\"Look at this\"},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 1,
+    "error_code": null
+   }
+  },
+  {
+   "label": "was-sent-bare: stored",
+   "report": {
+    "id": "was-sent-bare",
+    "sent": 1,
+    "trace": null
+   },
+   "events": [],
+   "lastReport": {
+    "id": "was-sent-bare",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "s",
+    "expected": "e",
+    "actual": "a",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": null,
+    "source": "mcp",
+    "sent": 1,
+    "error_code": null
+   }
+  },
+  {
+   "label": "was-sent-bare: send",
+   "answer": {
+    "threadId": "t-running",
+    "turnItemId": "turn-item:feedback-request:was-sent-bare",
+    "answer": "send"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:was-sent-bare:sent",
+     "payload": {
+      "id": "turn-item:feedback-request:was-sent-bare",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000010,
+      "status": "completed",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": "<at>",
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": null
+      },
+      "feedbackStatus": "sent"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "was-sent-bare",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "s",
+    "expected": "e",
+    "actual": "a",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": null,
+    "source": "mcp",
+    "sent": 1,
+    "error_code": null
+   }
+  },
+  {
+   "label": "was-refused: the card",
+   "record": {
+    "type": "feedback_request.record",
+    "commandId": "feedback-request:was-refused:pending",
+    "threadId": "t-running",
+    "runId": "run:t-running:1",
+    "nodeId": "node:t-running:root",
+    "turnItemId": "turn-item:feedback-request:was-refused",
+    "preview": {
+     "kind": "bug",
+     "subject": "t3_thread_read",
+     "expected": "The thread.",
+     "actual": "Nothing — an “empty” page.",
+     "workaround": "",
+     "trace": {
+      "turns": 2,
+      "textTurns": 0,
+      "truncated": false,
+      "entries": [
+       {
+        "turn": 1,
+        "type": "user",
+        "length": 12
+       },
+       {
+        "turn": 1,
+        "type": "tool",
+        "tool": "t3_thread_read",
+        "outcome": "error",
+        "durationMs": 1500
+       }
+      ]
+     }
+    },
+    "conversationTrace": {
+     "turns": 2,
+     "textTurns": 1,
+     "truncated": false,
+     "entries": [
+      {
+       "turn": 1,
+       "type": "user",
+       "length": 12,
+       "text": "Look at this"
+      },
+      {
+       "turn": 1,
+       "type": "tool",
+       "tool": "t3_thread_read",
+       "outcome": "error",
+       "durationMs": 1500
+      }
+     ]
+    },
+    "feedbackStatus": "pending"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:was-refused:pending",
+     "payload": {
+      "id": "turn-item:feedback-request:was-refused",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000011,
+      "status": "waiting",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": null,
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 0,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "conversationTrace": {
+       "turns": 2,
+       "textTurns": 1,
+       "truncated": false,
+       "entries": [
+        {
+         "turn": 1,
+         "type": "user",
+         "length": 12,
+         "text": "Look at this"
+        },
+        {
+         "turn": 1,
+         "type": "tool",
+         "tool": "t3_thread_read",
+         "outcome": "error",
+         "durationMs": 1500
+        }
+       ]
+      },
+      "feedbackStatus": "pending"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "was-sent-bare",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "s",
+    "expected": "e",
+    "actual": "a",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": null,
+    "source": "mcp",
+    "sent": 1,
+    "error_code": null
+   }
+  },
+  {
+   "label": "was-refused: stored",
+   "report": {
+    "id": "was-refused",
+    "sent": 0,
+    "trace": {
+     "turns": 2,
+     "textTurns": 1,
+     "truncated": false,
+     "entries": [
+      {
+       "turn": 1,
+       "type": "user",
+       "length": 12,
+       "text": "Look at this"
+      },
+      {
+       "turn": 1,
+       "type": "tool",
+       "tool": "t3_thread_read",
+       "outcome": "error",
+       "durationMs": 1500
+      }
+     ]
+    }
+   },
+   "events": [],
+   "lastReport": {
+    "id": "was-refused",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "s",
+    "expected": "e",
+    "actual": "a",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":1,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12,\"text\":\"Look at this\"},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "was-refused: send",
+   "answer": {
+    "threadId": "t-running",
+    "turnItemId": "turn-item:feedback-request:was-refused",
+    "answer": "send"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:was-refused:cancelled",
+     "payload": {
+      "id": "turn-item:feedback-request:was-refused",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000011,
+      "status": "cancelled",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": "<at>",
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 0,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "feedbackStatus": "cancelled"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "was-refused",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "s",
+    "expected": "e",
+    "actual": "a",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":1,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12,\"text\":\"Look at this\"},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "nothing: send",
+   "answer": {
+    "threadId": "t-running",
+    "turnItemId": "turn-item:feedback-request:nothing",
+    "answer": "send"
+   },
+   "error": {
+    "_tag": "AgentFeedbackRequestError",
+    "reason": "not_found"
+   },
+   "events": [],
+   "lastReport": {
+    "id": "was-refused",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "s",
+    "expected": "e",
+    "actual": "a",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":1,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12,\"text\":\"Look at this\"},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "another thread",
+   "answer": {
+    "threadId": "t-none",
+    "turnItemId": "turn-item:feedback-request:off",
+    "answer": "send"
+   },
+   "error": {
+    "_tag": "AgentFeedbackRequestError",
+    "reason": "load_failed"
+   },
+   "events": [],
+   "lastReport": {
+    "id": "was-refused",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "s",
+    "expected": "e",
+    "actual": "a",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":1,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12,\"text\":\"Look at this\"},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "wrong-node: the card",
+   "record": {
+    "type": "feedback_request.record",
+    "commandId": "feedback-request:wrong-node:pending",
+    "threadId": "t-running",
+    "runId": "run:t-running:1",
+    "nodeId": "node:t-running:other",
+    "turnItemId": "turn-item:feedback-request:wrong-node",
+    "preview": {
+     "kind": "bug",
+     "subject": "t3_thread_read",
+     "expected": "The thread.",
+     "actual": "Nothing — an “empty” page.",
+     "workaround": "",
+     "trace": {
+      "turns": 2,
+      "textTurns": 0,
+      "truncated": false,
+      "entries": [
+       {
+        "turn": 1,
+        "type": "user",
+        "length": 12
+       },
+       {
+        "turn": 1,
+        "type": "tool",
+        "tool": "t3_thread_read",
+        "outcome": "error",
+        "durationMs": 1500
+       }
+      ]
+     }
+    },
+    "conversationTrace": {
+     "turns": 2,
+     "textTurns": 1,
+     "truncated": false,
+     "entries": [
+      {
+       "turn": 1,
+       "type": "user",
+       "length": 12,
+       "text": "Look at this"
+      },
+      {
+       "turn": 1,
+       "type": "tool",
+       "tool": "t3_thread_read",
+       "outcome": "error",
+       "durationMs": 1500
+      }
+     ]
+    },
+    "feedbackStatus": "pending"
+   },
+   "error": "Node node:t-running:other is not the root of run run:t-running:1.",
+   "events": [],
+   "lastReport": {
+    "id": "was-refused",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "s",
+    "expected": "e",
+    "actual": "a",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":1,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12,\"text\":\"Look at this\"},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "wrong-run: the card",
+   "record": {
+    "type": "feedback_request.record",
+    "commandId": "feedback-request:wrong-run:pending",
+    "threadId": "t-running",
+    "runId": "run:t-running:none",
+    "nodeId": "node:t-running:root",
+    "turnItemId": "turn-item:feedback-request:wrong-run",
+    "preview": {
+     "kind": "bug",
+     "subject": "t3_thread_read",
+     "expected": "The thread.",
+     "actual": "Nothing — an “empty” page.",
+     "workaround": "",
+     "trace": {
+      "turns": 2,
+      "textTurns": 0,
+      "truncated": false,
+      "entries": [
+       {
+        "turn": 1,
+        "type": "user",
+        "length": 12
+       },
+       {
+        "turn": 1,
+        "type": "tool",
+        "tool": "t3_thread_read",
+        "outcome": "error",
+        "durationMs": 1500
+       }
+      ]
+     }
+    },
+    "conversationTrace": {
+     "turns": 2,
+     "textTurns": 1,
+     "truncated": false,
+     "entries": [
+      {
+       "turn": 1,
+       "type": "user",
+       "length": 12,
+       "text": "Look at this"
+      },
+      {
+       "turn": 1,
+       "type": "tool",
+       "tool": "t3_thread_read",
+       "outcome": "error",
+       "durationMs": 1500
+      }
+     ]
+    },
+    "feedbackStatus": "pending"
+   },
+   "error": "Run run:t-running:none does not exist.",
+   "events": [],
+   "lastReport": {
+    "id": "was-refused",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "s",
+    "expected": "e",
+    "actual": "a",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":1,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12,\"text\":\"Look at this\"},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "two-runs: the card",
+   "record": {
+    "type": "feedback_request.record",
+    "commandId": "feedback-request:two-runs:pending",
+    "threadId": "t-running",
+    "runId": "run:t-running:1",
+    "nodeId": "node:t-running:root",
+    "turnItemId": "turn-item:feedback-request:two-runs",
+    "preview": {
+     "kind": "bug",
+     "subject": "t3_thread_read",
+     "expected": "The thread.",
+     "actual": "Nothing — an “empty” page.",
+     "workaround": "",
+     "trace": {
+      "turns": 2,
+      "textTurns": 0,
+      "truncated": false,
+      "entries": [
+       {
+        "turn": 1,
+        "type": "user",
+        "length": 12
+       },
+       {
+        "turn": 1,
+        "type": "tool",
+        "tool": "t3_thread_read",
+        "outcome": "error",
+        "durationMs": 1500
+       }
+      ]
+     }
+    },
+    "conversationTrace": {
+     "turns": 2,
+     "textTurns": 1,
+     "truncated": false,
+     "entries": [
+      {
+       "turn": 1,
+       "type": "user",
+       "length": 12,
+       "text": "Look at this"
+      },
+      {
+       "turn": 1,
+       "type": "tool",
+       "tool": "t3_thread_read",
+       "outcome": "error",
+       "durationMs": 1500
+      }
+     ]
+    },
+    "feedbackStatus": "pending"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:two-runs:pending",
+     "payload": {
+      "id": "turn-item:feedback-request:two-runs",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000012,
+      "status": "waiting",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": null,
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 0,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "conversationTrace": {
+       "turns": 2,
+       "textTurns": 1,
+       "truncated": false,
+       "entries": [
+        {
+         "turn": 1,
+         "type": "user",
+         "length": 12,
+         "text": "Look at this"
+        },
+        {
+         "turn": 1,
+         "type": "tool",
+         "tool": "t3_thread_read",
+         "outcome": "error",
+         "durationMs": 1500
+        }
+       ]
+      },
+      "feedbackStatus": "pending"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "was-refused",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "s",
+    "expected": "e",
+    "actual": "a",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":1,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12,\"text\":\"Look at this\"},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "two-runs: the card",
+   "record": {
+    "type": "feedback_request.record",
+    "commandId": "other:two-runs",
+    "threadId": "t-running",
+    "runId": "run:t-running:none",
+    "nodeId": "node:t-running:root",
+    "turnItemId": "turn-item:feedback-request:two-runs",
+    "preview": {
+     "kind": "bug",
+     "subject": "t3_thread_read",
+     "expected": "The thread.",
+     "actual": "Nothing — an “empty” page.",
+     "workaround": "",
+     "trace": {
+      "turns": 2,
+      "textTurns": 0,
+      "truncated": false,
+      "entries": [
+       {
+        "turn": 1,
+        "type": "user",
+        "length": 12
+       },
+       {
+        "turn": 1,
+        "type": "tool",
+        "tool": "t3_thread_read",
+        "outcome": "error",
+        "durationMs": 1500
+       }
+      ]
+     }
+    },
+    "conversationTrace": {
+     "turns": 2,
+     "textTurns": 1,
+     "truncated": false,
+     "entries": [
+      {
+       "turn": 1,
+       "type": "user",
+       "length": 12,
+       "text": "Look at this"
+      },
+      {
+       "turn": 1,
+       "type": "tool",
+       "tool": "t3_thread_read",
+       "outcome": "error",
+       "durationMs": 1500
+      }
+     ]
+    },
+    "feedbackStatus": "pending"
+   },
+   "error": "Turn item turn-item:feedback-request:two-runs is not a feedback report of run run:t-running:none.",
+   "events": [],
+   "lastReport": {
+    "id": "was-refused",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "s",
+    "expected": "e",
+    "actual": "a",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":1,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12,\"text\":\"Look at this\"},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "restarted: the card",
+   "record": {
+    "type": "feedback_request.record",
+    "commandId": "feedback-request:restarted:pending",
+    "threadId": "t-running",
+    "runId": "run:t-running:1",
+    "nodeId": "node:t-running:root",
+    "turnItemId": "turn-item:feedback-request:restarted",
+    "preview": {
+     "kind": "bug",
+     "subject": "t3_thread_read",
+     "expected": "The thread.",
+     "actual": "Nothing — an “empty” page.",
+     "workaround": "",
+     "trace": {
+      "turns": 2,
+      "textTurns": 0,
+      "truncated": false,
+      "entries": [
+       {
+        "turn": 1,
+        "type": "user",
+        "length": 12
+       },
+       {
+        "turn": 1,
+        "type": "tool",
+        "tool": "t3_thread_read",
+        "outcome": "error",
+        "durationMs": 1500
+       }
+      ]
+     }
+    },
+    "conversationTrace": {
+     "turns": 2,
+     "textTurns": 1,
+     "truncated": false,
+     "entries": [
+      {
+       "turn": 1,
+       "type": "user",
+       "length": 12,
+       "text": "Look at this"
+      },
+      {
+       "turn": 1,
+       "type": "tool",
+       "tool": "t3_thread_read",
+       "outcome": "error",
+       "durationMs": 1500
+      }
+     ]
+    },
+    "feedbackStatus": "pending"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:restarted:pending",
+     "payload": {
+      "id": "turn-item:feedback-request:restarted",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000013,
+      "status": "waiting",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": null,
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 0,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "conversationTrace": {
+       "turns": 2,
+       "textTurns": 1,
+       "truncated": false,
+       "entries": [
+        {
+         "turn": 1,
+         "type": "user",
+         "length": 12,
+         "text": "Look at this"
+        },
+        {
+         "turn": 1,
+         "type": "tool",
+         "tool": "t3_thread_read",
+         "outcome": "error",
+         "durationMs": 1500
+        }
+       ]
+      },
+      "feedbackStatus": "pending"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "was-refused",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "s",
+    "expected": "e",
+    "actual": "a",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":1,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12,\"text\":\"Look at this\"},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "a new root",
+   "event": {
+    "id": "seed:restart",
+    "threadId": "t-running",
+    "runId": "run:t-running:1",
+    "occurredAt": "2026-01-01T00:00:00.000Z",
+    "type": "run.updated",
+    "payload": {
+     "id": "run:t-running:1",
+     "threadId": "t-running",
+     "ordinal": 1,
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "providerThreadId": "provider-thread:t-running:1",
+     "userMessageId": "message:t-running:1",
+     "rootNodeId": "node:t-running:next",
+     "activeAttemptId": "attempt:t-running:1",
+     "status": "running",
+     "requestedAt": "2026-01-01T00:00:00.000Z",
+     "startedAt": "2026-01-01T00:00:00.000Z",
+     "completedAt": null,
+     "checkpointId": null,
+     "contextHandoffId": null
+    }
+   },
+   "events": [],
+   "lastReport": {
+    "id": "was-refused",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "s",
+    "expected": "e",
+    "actual": "a",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":1,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12,\"text\":\"Look at this\"},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "restarted: decline",
+   "answer": {
+    "threadId": "t-running",
+    "turnItemId": "turn-item:feedback-request:restarted",
+    "answer": "decline"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:restarted:declined",
+     "payload": {
+      "id": "turn-item:feedback-request:restarted",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000013,
+      "status": "cancelled",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": "<at>",
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 0,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "feedbackStatus": "declined"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "was-refused",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "s",
+    "expected": "e",
+    "actual": "a",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":1,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12,\"text\":\"Look at this\"},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "the run ends",
+   "event": {
+    "id": "seed:end",
+    "threadId": "t-running",
+    "runId": "run:t-running:1",
+    "occurredAt": "2026-01-01T00:00:00.000Z",
+    "type": "run.updated",
+    "payload": {
+     "id": "run:t-running:1",
+     "threadId": "t-running",
+     "ordinal": 1,
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "providerThreadId": "provider-thread:t-running:1",
+     "userMessageId": "message:t-running:1",
+     "rootNodeId": "node:t-running:root",
+     "activeAttemptId": "attempt:t-running:1",
+     "status": "completed",
+     "requestedAt": "2026-01-01T00:00:00.000Z",
+     "startedAt": "2026-01-01T00:00:00.000Z",
+     "completedAt": "2026-01-01T00:00:00.000Z",
+     "checkpointId": null,
+     "contextHandoffId": null
+    }
+   },
+   "events": [],
+   "lastReport": {
+    "id": "was-refused",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "s",
+    "expected": "e",
+    "actual": "a",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":1,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12,\"text\":\"Look at this\"},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "two-runs: send",
+   "answer": {
+    "threadId": "t-running",
+    "turnItemId": "turn-item:feedback-request:two-runs",
+    "answer": "send"
+   },
+   "events": [
+    {
+     "type": "turn-item.updated",
+     "commandId": "feedback-request:two-runs:cancelled",
+     "payload": {
+      "id": "turn-item:feedback-request:two-runs",
+      "threadId": "t-running",
+      "runId": "run:t-running:1",
+      "nodeId": "node:t-running:root",
+      "providerThreadId": "provider-thread:t-running:1",
+      "providerTurnId": "provider-turn:t-running:1",
+      "nativeItemRef": null,
+      "parentItemId": null,
+      "ordinal": 1000012,
+      "status": "cancelled",
+      "title": "Feedback for the T3 team",
+      "startedAt": "<at>",
+      "completedAt": "<at>",
+      "updatedAt": "<at>",
+      "type": "feedback_request",
+      "preview": {
+       "kind": "bug",
+       "subject": "t3_thread_read",
+       "expected": "The thread.",
+       "actual": "Nothing — an “empty” page.",
+       "workaround": "",
+       "trace": {
+        "turns": 2,
+        "textTurns": 0,
+        "truncated": false,
+        "entries": [
+         {
+          "turn": 1,
+          "type": "user",
+          "length": 12
+         },
+         {
+          "turn": 1,
+          "type": "tool",
+          "tool": "t3_thread_read",
+          "outcome": "error",
+          "durationMs": 1500
+         }
+        ]
+       }
+      },
+      "feedbackStatus": "cancelled"
+     }
+    }
+   ],
+   "lastReport": {
+    "id": "two-runs",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":0,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "after: the card",
+   "record": {
+    "type": "feedback_request.record",
+    "commandId": "feedback-request:after:pending",
+    "threadId": "t-running",
+    "runId": "run:t-running:1",
+    "nodeId": "node:t-running:next",
+    "turnItemId": "turn-item:feedback-request:after",
+    "preview": {
+     "kind": "bug",
+     "subject": "t3_thread_read",
+     "expected": "The thread.",
+     "actual": "Nothing — an “empty” page.",
+     "workaround": "",
+     "trace": {
+      "turns": 2,
+      "textTurns": 0,
+      "truncated": false,
+      "entries": [
+       {
+        "turn": 1,
+        "type": "user",
+        "length": 12
+       },
+       {
+        "turn": 1,
+        "type": "tool",
+        "tool": "t3_thread_read",
+        "outcome": "error",
+        "durationMs": 1500
+       }
+      ]
+     }
+    },
+    "conversationTrace": {
+     "turns": 2,
+     "textTurns": 1,
+     "truncated": false,
+     "entries": [
+      {
+       "turn": 1,
+       "type": "user",
+       "length": 12,
+       "text": "Look at this"
+      },
+      {
+       "turn": 1,
+       "type": "tool",
+       "tool": "t3_thread_read",
+       "outcome": "error",
+       "durationMs": 1500
+      }
+     ]
+    },
+    "feedbackStatus": "pending"
+   },
+   "error": "Node node:t-running:next is not the root of run run:t-running:1.",
+   "events": [],
+   "lastReport": {
+    "id": "two-runs",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":0,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "not a report's id",
+   "record": {
+    "type": "feedback_request.record",
+    "commandId": "odd",
+    "threadId": "t-running",
+    "runId": "run:t-running:1",
+    "nodeId": "node:t-running:next",
+    "turnItemId": "turn-item:odd",
+    "preview": {
+     "kind": "bug",
+     "subject": "t3_thread_read",
+     "expected": "The thread.",
+     "actual": "Nothing — an “empty” page.",
+     "workaround": "",
+     "trace": {
+      "turns": 2,
+      "textTurns": 0,
+      "truncated": false,
+      "entries": [
+       {
+        "turn": 1,
+        "type": "user",
+        "length": 12
+       },
+       {
+        "turn": 1,
+        "type": "tool",
+        "tool": "t3_thread_read",
+        "outcome": "error",
+        "durationMs": 1500
+       }
+      ]
+     }
+    },
+    "conversationTrace": {
+     "turns": 2,
+     "textTurns": 1,
+     "truncated": false,
+     "entries": [
+      {
+       "turn": 1,
+       "type": "user",
+       "length": 12,
+       "text": "Look at this"
+      },
+      {
+       "turn": 1,
+       "type": "tool",
+       "tool": "t3_thread_read",
+       "outcome": "error",
+       "durationMs": 1500
+      }
+     ]
+    },
+    "feedbackStatus": "pending"
+   },
+   "error": "Node node:t-running:next is not the root of run run:t-running:1.",
+   "events": [],
+   "lastReport": {
+    "id": "two-runs",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":0,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  },
+  {
+   "label": "an answer to it",
+   "answer": {
+    "threadId": "t-running",
+    "turnItemId": "turn-item:odd",
+    "answer": "decline"
+   },
+   "error": {
+    "_tag": "AgentFeedbackRequestError",
+    "reason": "not_found"
+   },
+   "events": [],
+   "lastReport": {
+    "id": "two-runs",
+    "thread_id": "t-running",
+    "run_id": "run:t-running:1",
+    "created_at": "<at>",
+    "kind": "bug",
+    "subject": "t3_thread_read",
+    "expected": "The thread.",
+    "actual": "Nothing — an “empty” page.",
+    "workaround": "",
+    "user_requested": 1,
+    "trace": "{\"turns\":2,\"textTurns\":0,\"truncated\":false,\"entries\":[{\"turn\":1,\"type\":\"user\",\"length\":12},{\"turn\":1,\"type\":\"tool\",\"tool\":\"t3_thread_read\",\"outcome\":\"error\",\"durationMs\":1500}]}",
+    "source": "mcp",
+    "sent": 0,
+    "error_code": null
+   }
+  }
+ ]
+}

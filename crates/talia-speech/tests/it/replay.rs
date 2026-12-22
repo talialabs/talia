@@ -46,15 +46,8 @@ fn here(value: &mut Value) {
     }
 }
 
-/// Upstream's steps that need a provider, which `cloud` has, or a sign-in.
-const LATER: [&str; 6] = [
-    "synthesis openrouter",
-    "dictation catalog",
-    "sign in bad callback",
-    "sign in status unknown",
-    "sign in code unknown",
-    "sign in callback without a sign in",
-];
+/// Upstream's steps that need a provider, which `cloud` has.
+const LATER: [&str; 2] = ["synthesis openrouter", "dictation catalog"];
 
 #[tokio::test]
 async fn answers_as_upstream_where_nothing_is_installed() -> anyhow::Result<()> {
@@ -170,5 +163,20 @@ async fn says_that_no_engine_runs() -> anyhow::Result<()> {
     app.add(&SpeechFeature::default());
     let announced = &app.slot::<EnvironmentCapabilities>().0;
     assert_eq!(announced["voiceTranscription"], false);
+    Ok(())
+}
+
+/// Upstream's own answer when its rule engine fails: nothing to say but TeX.
+#[tokio::test]
+async fn leaves_each_formula_to_be_read_as_tex() -> anyhow::Result<()> {
+    let server = Server::new()?;
+    let formulas = r#"{"formulas":[{"tex":"x^2","display":false},{"tex":"y","display":true}],"language":"en"}"#;
+    let body = Some(("application/json", formulas.as_bytes().to_vec()));
+    let path = "/api/voice/synthesis/math";
+    let (status, _, body) = server.call("POST", path, Some("full"), body).await?;
+    assert_eq!(
+        (status, String::from_utf8(body)?.as_str()),
+        (200, r#"{"words":[null,null]}"#)
+    );
     Ok(())
 }

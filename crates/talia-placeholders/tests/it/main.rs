@@ -2,7 +2,7 @@
 //! to show (`tests/upstream/record.sh`).
 
 use serde_json::{Value, json};
-use talia_app::{App, RpcError, RpcRequest};
+use talia_app::{App, RpcRequest};
 use talia_placeholders::PlaceholdersFeature;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -21,8 +21,6 @@ fn allowed(method: &str, mut theirs: Value) -> Value {
     match method {
         // The recording turns update checks off, to stay offline.
         "server.getSettings" => theirs["enableProviderUpdateChecks"] = json!(true),
-        // On purpose: true, so that the app does not ask to star upstream.
-        "sourceControl.starred" => theirs = json!(true),
         // The recorder's own session; sign-in replaces the whole answer.
         "subscribeAuthAccess" => theirs[0]["payload"]["clientSessions"] = json!([]),
         _ => {}
@@ -85,17 +83,6 @@ async fn streams_start_as_an_empty_upstream_and_stay_open() {
         stop.cancel();
         assert!(running.await.expect("joined").is_err(), "{method}");
     }
-}
-
-/// The app shows what these say, so they say it in the form it reads.
-#[tokio::test]
-async fn what_cannot_be_done_is_refused_in_a_sentence() {
-    let app = app();
-    let request = RpcRequest::local("agentSessions.import", json!({}));
-    let Err(RpcError::Die(sentence)) = app.rpc.call(request).await else {
-        panic!("a defect");
-    };
-    assert!(sentence.contains("talia import"), "{sentence}");
 }
 
 #[tokio::test]

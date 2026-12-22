@@ -187,6 +187,8 @@ pub(crate) struct TurnState {
     /// When a continuation without such a line ends.
     pub wake_deadline: Option<Timestamp>,
     pub steered: bool,
+    /// The model the CLI moved to in this turn.
+    pub switched_model: Option<String>,
     pub goal_checked: bool,
     /// The echo mode of its process, kept for when that is gone.
     pub last_echo: Option<EchoMode>,
@@ -262,6 +264,7 @@ impl TurnState {
             wake_started: false,
             wake_deadline: None,
             steered: false,
+            switched_model: None,
             goal_checked: false,
             last_echo: None,
             app_context: None,

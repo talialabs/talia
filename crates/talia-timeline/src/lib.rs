@@ -31,4 +31,6 @@ pub use read::{
 pub use records::thread as thread_record;
 pub use response::{Response, WireOptions, bounded_snapshot, full_snapshot};
 pub use text::grapheme_prefix;
-pub use tool_output::{compact_dynamic_output, tool_attachment_id};
+pub use tool_output::{
+    claude_tool_name, compact_dynamic_output, mcp_app_of_tool, tool_attachment_id,
+};
