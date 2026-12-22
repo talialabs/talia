@@ -62,11 +62,9 @@ async fn a_service_waits_for_its_address() {
     }
 }
 
-/// The part of systemd that an install asks for. A server it starts runs until
-/// it is told to stop, or for as long as a test may take.
+/// The part of systemd that an install asks for.
 const SYSTEMCTL: &str = r#"#!/bin/sh
 here=$(dirname "$0")
-unit="$here/units/talia.service"
 case "$2 $3" in
   "show --property=UnitPath") echo "UnitPath=$here/units" ;;
   "show talia.service")
@@ -76,12 +74,24 @@ case "$2 $3" in
       echo "ActiveState=inactive"
     fi ;;
   "restart talia.service")
-    eval "exec timeout 60 $(sed -n 's/^ExecStart=//p' "$unit")" > "$here/output" 2>&1 < /dev/null &
-    timeout=$!
-    while ! pgrep -P "$timeout" > "$here/pid"; do sleep 0.05; done ;;
+    sh -c "echo \$\$ > '$here/pid'; exec $(sed -n 's/^ExecStart=//p' "$here/units/talia.service")" \
+      > "$here/output" 2>&1 < /dev/null &
+    while [ ! -s "$here/pid" ]; do sleep 0.05; done ;;
   "stop talia.service") kill "$(cat "$here/pid")"; rm "$here/pid" ;;
 esac
 "#;
+
+/// Ends a server that the script started and a test left.
+struct Started(std::path::PathBuf);
+
+impl Drop for Started {
+    fn drop(&mut self) {
+        let pid = std::fs::read_to_string(&self.0).unwrap_or_default();
+        if let Some(pid) = pid.trim().parse().ok().and_then(Pid::from_raw) {
+            let _ = kill_process(pid, Signal::KILL);
+        }
+    }
+}
 
 /// What `talia service install` says to run for a way in gives one, from the
 /// server of the service.
@@ -104,6 +114,7 @@ async fn the_command_that_an_install_names_gives_a_way_in() {
         let runs = std::fs::Permissions::from_mode(0o755);
         std::fs::set_permissions(&program, runs).expect("it runs");
     }
+    let _started = Started(bin.join("pid"));
     let shell = |line: &str| {
         let output = Command::new("/bin/sh")
             .args(["-c", line])
