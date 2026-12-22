@@ -24,7 +24,7 @@ use crate::private_network::{self, Rule};
 use crate::runtime_state::Published;
 use crate::serving;
 use crate::test_session::TestSession;
-use crate::tracefile::Traces;
+use crate::tracefile::{Recorder, Traces};
 use crate::ws::{self, Socket};
 use crate::{features::features, watch as intervals};
 
@@ -191,6 +191,7 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
         None => joined(opening.await)?,
     };
     let running = Running {
+        recorder: options.recorder,
         server: Arc::new(server),
         store,
         env,
@@ -349,6 +350,8 @@ struct Running {
     headless: bool,
     service: bool,
     private_network_only: bool,
+    /// The log's way into the trace file.
+    recorder: Recorder,
 }
 
 type Start = (Phase, &'static str, StartHook);
@@ -383,6 +386,9 @@ impl Running {
             .inspect_err(|error| tracing::warn!(%error, "could not open the trace file"))
             .ok()
             .map(Arc::new);
+        if let Some(traces) = &traces {
+            self.recorder.attach(traces);
+        }
         let socket = Socket {
             methods: Arc::new(
                 methods::router(rpc, Arc::clone(&sessions), Arc::clone(&self.log), traces)

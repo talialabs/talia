@@ -3,6 +3,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use talia_server::TraceLines;
 use talia_server::logfile::LogFile;
 use talia_server::login_path;
 use talia_server::options::{Command, Options, Surroundings, USAGE, parse};
@@ -22,7 +23,12 @@ const PANIC: &str = "panic";
 /// What the program writes to its log: to the terminal at `level`, unless
 /// `quiet`, and to `file` from info up, whatever the terminal shows. Finer
 /// levels would put whole requests of libraries into it.
-fn log(level: Level, file: Option<LogFile>, quiet: bool) -> impl Subscriber + Send + Sync {
+fn log(
+    level: Level,
+    file: Option<LogFile>,
+    trace: Option<TraceLines>,
+    quiet: bool,
+) -> impl Subscriber + Send + Sync {
     let filter = EnvFilter::builder()
         .with_default_directive(level.into())
         .from_env_lossy();
@@ -37,7 +43,8 @@ fn log(level: Level, file: Option<LogFile>, quiet: bool) -> impl Subscriber + Se
             .with_ansi(false)
             .with_filter(LevelFilter::INFO)
     });
-    registry().with(terminal).with(file)
+    let trace = trace.map(|trace| trace.with_filter(LevelFilter::INFO));
+    registry().with(terminal).with(file).with(trace)
 }
 
 /// Starts the log, with the file in `state_dir` if it can be had.
@@ -50,7 +57,13 @@ fn start_log(options: &Options, version: &str) {
     // A service's output goes to the system's journal, which others can read and
     // where no secret is cut out. It gets only what cannot go to the file.
     let quiet = options.service && file.is_some();
-    log(options.log_level, file, quiet).init();
+    log(
+        options.log_level,
+        file,
+        Some(options.recorder.layer()),
+        quiet,
+    )
+    .init();
     if let Some(error) = failed {
         tracing::warn!(%error, "there is no log file, only this terminal");
     }
@@ -90,7 +103,7 @@ fn main() -> ExitCode {
     }
     // Before anything else reads the environment.
     if let Err(error) =
-        tracing::subscriber::with_default(log(Level::INFO, None, false), leave_agent)
+        tracing::subscriber::with_default(log(Level::INFO, None, None, false), leave_agent)
     {
         eprintln!(
             "Could not start again outside the T3 Code agent whose shell this is: {error}. \
@@ -146,8 +159,10 @@ fn main() -> ExitCode {
     talia_memory::give_back_freed();
     // Before anything looks for a program: the program runs again with what the
     // login shell adds to `PATH`.
-    let read =
-        tracing::subscriber::with_default(log(options.log_level, None, false), login_path::take_up);
+    let read = tracing::subscriber::with_default(
+        log(options.log_level, None, None, false),
+        login_path::take_up,
+    );
     start_log(&options, &version);
     if let Err(error) = read {
         tracing::warn!(%error, "the login shell's PATH was not taken up");
