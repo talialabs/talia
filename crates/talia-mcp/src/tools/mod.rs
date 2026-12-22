@@ -4,6 +4,7 @@
 mod access;
 mod background;
 mod capabilities;
+mod environment;
 mod forge;
 mod handoff;
 mod html;
@@ -67,6 +68,7 @@ impl Feature for AgentToolsFeature {
         pending::register(app, &services);
         projects::register(app, &services);
         handoff::register(app, &services);
+        environment::register(app, &services);
         routed::register(app, &services);
 
         let tasks = app.wants::<dyn DelegatedTasks>();

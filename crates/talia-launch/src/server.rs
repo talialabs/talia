@@ -29,6 +29,7 @@ impl ServerLaunches for Launcher {
             link: LinkedLaunch::default(),
             tool_overrides: None,
             title_renamed: true,
+            output_schema: None,
         };
         let launched = self.launch_as(input, Some(server)).await.map_err(told)?;
         launched["threadId"]
@@ -43,6 +44,7 @@ impl ServerLaunches for Launcher {
             sender_thread_id,
             tool_overrides,
             link,
+            output_schema,
         } = launch;
         let server = ServerFields {
             created_by: Actor::Agent,
@@ -51,6 +53,7 @@ impl ServerLaunches for Launcher {
             link,
             tool_overrides,
             title_renamed: input.generate_title.flatten() != Some(true),
+            output_schema,
         };
         let launched = self.launch_as(input, Some(server)).await;
         launched.map_err(refused)

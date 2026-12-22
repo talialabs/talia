@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use talia_model::Thread;
+use talia_model::{ProjectId, Thread};
 
 use super::run::Repo;
 use super::{Extra, MAX_BUNDLE_BYTES, lfs, no_submodules, temporary_ref};
@@ -246,6 +246,16 @@ struct Main<'a> {
     remote: Option<&'a str>,
 }
 
+/// The path and name of each listed folder.
+fn named(listed: &[serde_json::Value], path: &str) -> Vec<(String, String)> {
+    let folders = listed.iter().filter_map(|folder| {
+        let path = folder[path].as_str()?;
+        let name = folder["name"].as_str().unwrap_or(path);
+        Some((path.to_owned(), name.to_owned()))
+    });
+    folders.collect()
+}
+
 /// A repository besides the packed one, whose uncommitted work would stay.
 async fn require_clean(repo: &Repo, folder: &str, name: &str, packed: &str) -> Result<(), Refusal> {
     let folder = Path::new(folder);
@@ -351,8 +361,12 @@ async fn pack_extra(
 }
 
 impl Moves {
-    /// The folders of the thread's task folder, which hold other repositories.
-    async fn task_repositories(&self, path: &str) -> Result<Vec<(String, String)>, Refusal> {
+    /// The folders of the thread's task folder, which hold other repositories;
+    /// `None` outside a task folder.
+    async fn task_repositories(
+        &self,
+        path: &str,
+    ) -> Result<Option<Vec<(String, String)>>, Refusal> {
         let path = path.to_owned();
         let store = self.services.store.get();
         let found = store
@@ -370,18 +384,59 @@ impl Moves {
             .await
             .map_err(|error| Refusal::refused(error.to_string()))?;
         let Some(json) = found else {
-            return Ok(Vec::new());
+            return Ok(None);
         };
         let listed: Vec<serde_json::Value> = serde_json::from_str(&json)
             .map_err(|_| Refusal::refused("The task folder could not be read."))?;
-        Ok(listed
-            .iter()
-            .filter_map(|repository| {
-                let path = repository["worktreePath"].as_str()?;
-                let name = repository["name"].as_str().unwrap_or(path);
-                Some((path.to_owned(), name.to_owned()))
+        Ok(Some(named(&listed, "worktreePath")))
+    }
+
+    /// The further folders of a project whose own folder is `cwd`
+    /// (`projectFolders`): those added, and repositories inside it.
+    async fn project_folders(
+        &self,
+        project: &ProjectId,
+        cwd: &str,
+    ) -> Result<Vec<(String, String)>, Refusal> {
+        let (project, cwd) = (project.to_string(), cwd.to_owned());
+        let store = self.services.store.get();
+        let folders = store
+            .read(move |conn| {
+                let mut statement = conn.prepare(
+                    "SELECT tracked_folders_json FROM projection_projects
+                     WHERE project_id = ?1 AND workspace_root = ?2",
+                )?;
+                let mut rows = statement.query_map([project, cwd.clone()], |row| {
+                    row.get::<_, Option<String>>(0)
+                })?;
+                let Some(json) = rows.next().transpose()? else {
+                    return Ok(None);
+                };
+                Ok::<_, talia_store::Error>(Some((json, cwd)))
             })
-            .collect())
+            .await
+            .map_err(|error| Refusal::refused(error.to_string()))?;
+        let Some((json, root)) = folders else {
+            return Ok(Vec::new());
+        };
+        let listed: Vec<serde_json::Value> = match &json {
+            Some(json) => serde_json::from_str(json)
+                .map_err(|_| Refusal::refused("The project's folders could not be read."))?,
+            None => Vec::new(),
+        };
+        let mut folders = named(&listed, "path");
+        // Those just cloned into the folder are not listed yet.
+        if let Ok(mut inside) = tokio::fs::read_dir(&root).await {
+            while let Ok(Some(entry)) = inside.next_entry().await {
+                let path = entry.path();
+                if entry.file_type().await.is_ok_and(|it| it.is_dir()) && path.join(".git").is_dir()
+                {
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    folders.push((path.to_string_lossy().into_owned(), name));
+                }
+            }
+        }
+        Ok(folders)
     }
 
     pub async fn pack(&self, request: PackRequest<'_>) -> Result<Package, Refusal> {
@@ -397,10 +452,21 @@ impl Moves {
         let top_name = repo.path(cwd, &["rev-parse", "--show-toplevel"]).await?;
         let top = Path::new(&top_name);
         let tip = repo.out(top, &["rev-parse", "HEAD"]).await?;
-        if !request.confirming
-            && let Some(worktree) = &request.thread.worktree_path
-        {
-            for (path, name) in self.task_repositories(worktree.as_str()).await? {
+        // A retry confirming an import skips them: the attempt that sent it
+        // already found them clean.
+        if !request.confirming {
+            let tasks = match &request.thread.worktree_path {
+                Some(worktree) => self.task_repositories(worktree.as_str()).await?,
+                None => None,
+            };
+            let folders = match tasks {
+                Some(folders) => folders,
+                None => {
+                    let project = &request.thread.project_id;
+                    self.project_folders(project, request.cwd).await?
+                }
+            };
+            for (path, name) in folders {
                 require_clean(&repo, &path, &name, &top_name).await?;
             }
         }
