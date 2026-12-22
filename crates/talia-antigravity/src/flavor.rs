@@ -134,6 +134,10 @@ fn family<'a>(listed: &[&'a str], model: &str) -> Option<&'a str> {
 
 #[async_trait]
 impl Flavor for Antigravity {
+    fn background_tasks_end_with_process(&self) -> bool {
+        true
+    }
+
     fn driver(&self) -> &'static str {
         DRIVER
     }

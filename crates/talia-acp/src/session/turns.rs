@@ -1519,7 +1519,11 @@ impl SessionRuntime for AcpSession {
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
             compact: self.shared.adapter.flavor.compacts(),
-            background_tasks_end_with_process: true,
+            background_tasks_end_with_process: self
+                .shared
+                .adapter
+                .flavor
+                .background_tasks_end_with_process(),
             can_resume_after_restart: self
                 .shared
                 .runtime()
