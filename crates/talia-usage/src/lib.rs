@@ -293,6 +293,27 @@ fn volume(folder: &Path) -> String {
     )
 }
 
+/// How long the settings say to keep usage history, as they are now.
+fn retention(settings: &Want<dyn SettingsReader>) -> Option<Kept> {
+    let settings = settings.get()?.current();
+    Some(settings.usage_history_retention_days.clone())
+}
+
+/// Forgets what was written before `cutoff`, unless the user has changed how
+/// long to keep it since the request `asked`. Compared with the library held,
+/// as another request may have held it for a whole scan.
+fn forget_unless_changed(
+    library: &Mutex<Library>,
+    cutoff: i64,
+    asked: Option<&Kept>,
+    now: impl FnOnce() -> Option<Kept>,
+) {
+    let mut library = library.lock().unwrap_or_else(PoisonError::into_inner);
+    if now().as_ref() == asked {
+        library.forget(cutoff);
+    }
+}
+
 /// Everything a reading needs, off the runtime.
 struct Reading {
     window: Window,
@@ -302,6 +323,8 @@ struct Reading {
     host_id: TrimmedNonEmptyString,
     /// Saved usage of deleted transcripts written to before it is not kept.
     cutoff: i64,
+    /// How long history was to be kept when the request came.
+    kept: Option<Kept>,
     /// Where what was read is saved.
     state_dir: PathBuf,
 }
@@ -406,7 +429,9 @@ impl Reading {
             })
     }
 
-    fn read(&self, library: &mut Library, provisional: bool) -> Vec<Read> {
+    /// `keep_since` is what may be forgotten now; it is `0` once the user has
+    /// changed how long to keep it.
+    fn read(&self, library: &mut Library, provisional: bool, keep_since: i64) -> Vec<Read> {
         if !library.loaded {
             store::load(&self.state_dir, library);
             library.loaded = true;
@@ -426,7 +451,7 @@ impl Reading {
         let mut found = match remembered_conversations {
             Some(found) => found,
             None if conversations.is_empty() => Vec::new(),
-            None => library.conversations(&conversations, self.since, self.cutoff),
+            None => library.conversations(&conversations, self.since, keep_since),
         }
         .into_iter();
         sources
@@ -1003,9 +1028,12 @@ impl Usage {
         let wanted = !reading.folders.is_empty();
         let read = {
             let (reading, library) = (Arc::clone(reading), Arc::clone(&self.library));
+            let settings = self.settings.clone();
             tokio::task::spawn_blocking(move || {
                 let mut library = library.lock().unwrap_or_else(PoisonError::into_inner);
-                reading.read(&mut library, provisional)
+                let unchanged = retention(&settings) == reading.kept;
+                let keep_since = if unchanged { reading.cutoff } else { 0 };
+                reading.read(&mut library, provisional, keep_since)
             })
         };
         let listed = async {
@@ -1082,6 +1110,7 @@ impl Usage {
         let reading = Arc::new(Reading {
             window,
             cutoff,
+            kept,
             since: start - SLACK,
             rules,
             host_id: self.host_id().await?,
@@ -1107,20 +1136,14 @@ impl Usage {
             ..
         } = answer;
 
-        // Unless the user changed how long to keep it meanwhile.
-        let still = self
-            .settings
-            .get()
-            .map(|settings| settings.current().usage_history_retention_days.clone());
         let library = Arc::clone(&self.library);
-        let forget = (still == kept).then_some(cutoff);
-        let state_dir = reading.state_dir.clone();
+        let settings = self.settings.clone();
+        let asked = Arc::clone(&reading);
         tokio::task::spawn_blocking(move || {
+            let kept = asked.kept.as_ref();
+            forget_unless_changed(&library, asked.cutoff, kept, || retention(&settings));
             let mut library = library.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some(cutoff) = forget {
-                library.forget(cutoff);
-            }
-            store::save(&state_dir, &mut library);
+            store::save(&asked.state_dir, &mut library);
         })
         .await
         .map_err(die)?;
@@ -1204,5 +1227,40 @@ impl Feature for UsageFeature {
             let usage = Arc::clone(&usage);
             async move { usage.refresh().await }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scan::{Saved, Transcript};
+
+    /// Another request can hold the library for a whole cold scan, so a
+    /// setting read before it was to be had is too old to delete by.
+    #[test]
+    fn the_retention_is_compared_with_the_library_held() {
+        let library = Mutex::new(Library::default());
+        let file = (Provider::Claude, PathBuf::from("/a.jsonl"));
+        let held = Saved {
+            size: 1,
+            modified: 1,
+            read: Arc::new(Transcript {
+                records: Vec::new(),
+                malformed: Vec::new(),
+            }),
+        };
+        library
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .files
+            .insert(file.clone(), held);
+        let kept = Kept::Integer(92);
+        let now = || {
+            assert!(library.try_lock().is_err(), "compared too early");
+            Some(Kept::Unlimited(lit::Unlimited))
+        };
+        forget_unless_changed(&library, 10, Some(&kept), now);
+        let library = library.lock().unwrap_or_else(PoisonError::into_inner);
+        assert!(library.files.contains_key(&file));
     }
 }
