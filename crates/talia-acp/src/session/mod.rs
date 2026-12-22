@@ -13,6 +13,7 @@ mod requests;
 mod selection;
 mod subagents;
 mod text;
+mod transcripts;
 mod turn;
 mod turns;
 mod updates;
@@ -161,6 +162,8 @@ struct State {
     turn: Option<Turn>,
     /// What the agent does beside and between the turns.
     background: background::Background,
+    /// What is followed of the records of the subagents.
+    transcripts: transcripts::Followers,
     /// Cancelled when the running turn is over.
     turn_over: CancellationToken,
     usage: HashMap<String, Value>,
@@ -229,6 +232,16 @@ impl<F: FnOnce()> Drop for Undo<F> {
 struct Ear(Weak<Shared>);
 
 impl Listener for Ear {
+    fn sign_in_method(&self, configured: &str, initialized: &Value) -> String {
+        match self.0.upgrade() {
+            Some(shared) => shared
+                .adapter
+                .flavor
+                .sign_in_method(configured, initialized),
+            None => configured.to_owned(),
+        }
+    }
+
     fn update(&self, runtime: &Arc<Runtime>, mut params: Object) -> Option<Later> {
         let shared = self.0.upgrade()?;
         let kept = shared
@@ -343,7 +356,11 @@ impl Shared {
         let result = {
             let mut state = self.lock();
             let mut out = Vec::new();
-            let result = change(&mut state, &mut out, self.adapter.host.env.now());
+            let now = self.adapter.host.env.now();
+            let result = change(&mut state, &mut out, now);
+            if self.adapter.flavor.follows_subagents() {
+                state.follow_subagents(now.epoch_millis());
+            }
             for event in out {
                 state.send(event);
             }
@@ -411,7 +428,8 @@ async fn timer(shared: Weak<Shared>, changed: Arc<Notify>, ended: CancellationTo
                 let text = state.turn.as_ref().and_then(Turn::text_due);
                 let text = text.map(|due| due.epoch_millis());
                 let other = state.next_background_due(&shared.adapter.flavor);
-                [text, other].into_iter().flatten().min()
+                let records = state.transcripts.due();
+                [text, other, records].into_iter().flatten().min()
             };
             let clock = &shared.adapter.host.env.clock;
             due.map(|due| {

@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use talia_acp::error::{AUTH_REQUIRED, AcpError, INTERNAL_ERROR, INVALID_PARAMS};
 use talia_acp::flavor::{
     Card, ChildrenAtWork, ChildrenQuery, Flavor, Form, Outliving, Rewrite, Start, SteerBoundary,
-    SubagentReport,
+    SubagentReport, SubagentTranscript, TranscriptQuery,
 };
 use talia_acp::js::{Object, object, text, trimmed};
 use talia_acp::mcp::own_tool;
@@ -29,8 +29,11 @@ use crate::launch::Instance;
 use crate::links::SIGN_IN;
 use crate::normalize::{self, Reports};
 use crate::steer::ReplyBoundary;
+use crate::storage;
 use crate::subagents;
-use crate::{at_work, files, probe, profile_mcp, prompt, questions, session_files, version};
+use crate::{
+    at_work, files, probe, profile_mcp, prompt, questions, session_files, transcript, version,
+};
 
 pub const DRIVER: &str = "antigravity";
 
@@ -118,8 +121,29 @@ fn is_own_request(request: &Object) -> bool {
         .is_some_and(|found| is_own_tool(&found[1], input))
 }
 
+/// `agy` 1.5.29 dropped `oauth-business`; its Google sign-in offers Gemini
+/// Enterprise itself (`antigravityAuthMethodId`).
+#[must_use]
+pub fn sign_in_method(configured: &str, initialized: &Value) -> String {
+    let offered = initialized["authMethods"].as_array();
+    let gone = configured == "oauth-business"
+        && offered.is_some_and(|all| !all.iter().any(|method| method["id"] == configured));
+    let method = if gone { "oauth-personal" } else { configured };
+    method.to_owned()
+}
+
+/// What every session of the adapter says it can do for `agy`.
+pub(crate) fn client_capabilities() -> Value {
+    json!({
+        "fs": {"readTextFile": true, "writeTextFile": false},
+        "terminal": false,
+        "session": {"notices": {}, "compaction": {}},
+        "elicitation": {"form": {}},
+    })
+}
+
 /// The listed model an id of an older release belongs to.
-fn family<'a>(listed: &[&'a str], model: &str) -> Option<&'a str> {
+pub(crate) fn family<'a>(listed: &[&'a str], model: &str) -> Option<&'a str> {
     let of = |family: &&&str| {
         model
             .strip_prefix(**family)
@@ -130,6 +154,36 @@ fn family<'a>(listed: &[&'a str], model: &str) -> Option<&'a str> {
         .filter(of)
         .max_by_key(|family| family.len())
         .copied()
+}
+
+/// A child transcript can still name the thinking level in its model id
+/// (`subagentModelSelection`).
+fn child_selection(
+    instance: &ProviderInstanceId,
+    models: &[Value],
+    model: &str,
+) -> Option<ModelSelection> {
+    let listed: Vec<&str> = models.iter().filter_map(|it| it["slug"].as_str()).collect();
+    if listed.contains(&model) {
+        return None;
+    }
+    let family = family(&listed, model)?;
+    let level = model.get(family.len() + 1..)?;
+    let offers = |option: &&Value| {
+        let choices = option["options"].as_array();
+        option["type"] == "select"
+            && option["role"] == "reasoning"
+            && choices.is_some_and(|all| all.iter().any(|it| it["id"] == level))
+    };
+    let described = models.iter().find(|it| it["slug"] == family)?;
+    let options = described["capabilities"]["optionDescriptors"].as_array()?;
+    let thinking = options.iter().find(offers)?["id"].clone();
+    serde_json::from_value(json!({
+        "instanceId": instance,
+        "model": family,
+        "options": [{"id": thinking, "value": level}],
+    }))
+    .ok()
 }
 
 #[async_trait]
@@ -155,6 +209,10 @@ impl Flavor for Antigravity {
 
     fn idle_timeout_ms(&self) -> Option<u64> {
         Some(IDLE_MS)
+    }
+
+    fn sign_in_method(&self, configured: &str, initialized: &Value) -> String {
+        sign_in_method(configured, initialized)
     }
 
     async fn start(&self, session: &OpenSession, cwd: &str) -> Result<Start, AcpError> {
@@ -183,12 +241,7 @@ impl Flavor for Antigravity {
             auth_method: Some(self.instance.auth_method.clone()),
             authenticate_eagerly: true,
             client_info: client_info(),
-            client_capabilities: json!({
-                "fs": {"readTextFile": true, "writeTextFile": false},
-                "terminal": false,
-                "session": {"notices": {}, "compaction": {}},
-                "elicitation": {"form": {}},
-            }),
+            client_capabilities: client_capabilities(),
         })
     }
 
@@ -410,6 +463,31 @@ impl Flavor for Antigravity {
         normalize::call(call)
     }
 
+    fn failure_code(&self, error: &AcpError) -> Option<(&'static str, bool)> {
+        storage::storage_full(error).then_some((storage::CODE, false))
+    }
+
+    fn awaits_background_tasks(&self) -> bool {
+        true
+    }
+
+    fn follows_subagents(&self) -> bool {
+        true
+    }
+
+    async fn subagent_transcript(&self, query: TranscriptQuery) -> SubagentTranscript {
+        let profile = self.instance.profile.clone();
+        let models = self.catalog.known().models;
+        let read = move || {
+            let mut found = transcript::subagent_transcript(&profile, &query);
+            let model = found.model.as_deref();
+            found.model_selection =
+                model.and_then(|model| child_selection(&query.instance, &models, model));
+            found
+        };
+        tokio::task::spawn_blocking(read).await.unwrap_or_default()
+    }
+
     fn subagent(&self, call: &ToolCall) -> Option<SubagentReport> {
         subagents::report(call)
     }
@@ -432,6 +510,9 @@ impl Flavor for Antigravity {
         if self.requires_sign_in(error) {
             self.catalog.signed_out();
             return Some(SIGN_IN.to_owned());
+        }
+        if storage::storage_full(error) {
+            return Some(storage::MESSAGE.to_owned());
         }
         match error {
             AcpError::Spawn { detail, .. } => Some(detail.clone()),

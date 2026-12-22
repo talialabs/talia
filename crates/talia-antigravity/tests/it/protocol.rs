@@ -12,6 +12,7 @@ use talia_acp::prompt::linking_instructions;
 use talia_antigravity::catalog::Catalog;
 use talia_antigravity::edit::{self, Patch};
 use talia_antigravity::flavor::Antigravity;
+use talia_antigravity::flavor::sign_in_method;
 use talia_antigravity::launch::Instance;
 use talia_antigravity::normalize::{self, Reports};
 
@@ -123,6 +124,15 @@ fn tool_calls_read_as_upstream_reads_them() {
     for (at, case) in cases("calls").iter().enumerate() {
         let normal = normalize::call(call(&case["input"]));
         assert_eq!(shown(&normal), case["output"], "case {at}");
+    }
+}
+
+#[test]
+fn a_way_to_sign_in_that_is_gone_is_not_asked_for() {
+    for case in cases("signIns") {
+        let method = case["method"].as_str().expect("a method");
+        let asked = sign_in_method(method, &case["initialized"]);
+        assert_eq!(asked, case["output"], "{case}");
     }
 }
 

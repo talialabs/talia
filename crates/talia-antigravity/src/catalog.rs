@@ -56,7 +56,7 @@ impl Drop for Setup {
     }
 }
 
-fn thinking(options: &[Value]) -> Option<&Value> {
+pub(crate) fn thinking(options: &[Value]) -> Option<&Value> {
     let of = |option: &&Value| option["category"] == "thought_level" && option["type"] == "select";
     options.iter().find(of)
 }

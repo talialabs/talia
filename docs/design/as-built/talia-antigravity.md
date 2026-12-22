@@ -35,6 +35,15 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
   does not wait: it shows the last reading and the list is restated when the next ends, at most
   every five minutes, at once for another account or a person who asks. `usage_probe.rs` alone
   opens the login.
+- `skills/`: the skills the composer offers, from the folders `agy` reads them in
+  (`AntigravitySkills.ts`), beside its built-in ones that it lists as commands.
+- `transcript.rs`: what a subagent thought, did and answered, from the transcript `agy` keeps of
+  it, and which transcript belongs to which call. `talia-acp` follows it while the subagent
+  works and reads it once more, a few times if the closing reply is late, when it is over.
+- `text.rs`: titles and other short texts, asked in a session of their own in an empty folder
+  that may use no tool and is removed afterwards. Not for a profile with global hooks or MCP
+  servers.
+- `storage.rs`: an `agy` that left with status 2 and logged a full disk or database says so.
 - `status.rs`: its place in the provider list. `catalog.rs`: models, modes and commands
   learnt from sessions, kept in `<profile>/talia-catalog.json`.
 
@@ -51,21 +60,18 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
   them each time (upstream throttles what the web app asks by itself).
 - `agy usage` runs without `DISPLAY`, so that no browser can open on the server's machine.
 - A version that is too old is refused in the provider list, not when a session starts.
+- The follower of a subagent's record is one for all its runs; a reply that a parked worker
+  wrote between turns is read when it is seen to have ended.
 - MCP servers of the profile and its plugins: their names are not given again
   (`profile_mcp.rs`), but the first prompt does not wait for them.
 
 ## What is missing
 
-The history of the Usage page (`talia-usage`), the list of skills, titles written by Antigravity, the text for
-a full disk, titles of its swarm tools, a business login that falls back to a personal one.
-An imported thread and undo have not been tried.
-
-Upstream's wait for a background command that ends while the reply is written
-(`awaitBackgroundTasks`) is not built. The parent's inbox is read into memory whole;
+(The history of the Usage page is `talia-usage`'s.)
+An imported thread and undo have not been tried. The parent's inbox is read into memory whole;
 upstream reads it as a stream.
 
-**The words of subagents are not shown** (upstream reads their transcripts,
-`AntigravityChildWork.ts`). Nor is there a watch for a silent `agy` or a note of a retry.
+Nor is there a watch for a silent `agy` or a note of a retry.
 
 As upstream, a record that cannot be read counts in different ways: a cut-off stop notice,
 transcript or roster keeps a child at work, but a cut-off subagent record or child's inbox
@@ -89,5 +95,5 @@ the shapes of the rest come from upstream's code and tests, and `parity/fake-agy
 ## Checked by
 
 `tests/it` against upstream's own functions (`tests/oracle/regenerate.sh`), `parity/run`
-19 to 23 and 33 to 36, and the step "a thread on Antigravity" of `crates/talia-server/tests/web/walk`.
+19 to 23, 33 to 36 and 59 (23 compares a worker's transcript, 59 a title), and the step "a thread on Antigravity" of `crates/talia-server/tests/web/walk`.
 A test with real processes checks that nothing survives the agent.

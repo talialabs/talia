@@ -1,0 +1,301 @@
+[
+ {
+  "name": "no config folder",
+  "files": {},
+  "available": true
+ },
+ {
+  "name": "hooks.json: empty",
+  "files": {
+   "hooks.json": ""
+  },
+  "available": true
+ },
+ {
+  "name": "hooks.json: blank",
+  "files": {
+   "hooks.json": " \n\t "
+  },
+  "available": true
+ },
+ {
+  "name": "hooks.json: an empty object",
+  "files": {
+   "hooks.json": "{}"
+  },
+  "available": true
+ },
+ {
+  "name": "hooks.json: an empty part",
+  "files": {
+   "hooks.json": "{\"hooks\":{}}"
+  },
+  "available": true
+ },
+ {
+  "name": "hooks.json: a part",
+  "files": {
+   "hooks.json": "{\"hooks\":{\"one\":{}}}"
+  },
+  "available": false
+ },
+ {
+  "name": "hooks.json: a part that is null",
+  "files": {
+   "hooks.json": "{\"hooks\":null}"
+  },
+  "available": false
+ },
+ {
+  "name": "hooks.json: null beside something",
+  "files": {
+   "hooks.json": "{\"hooks\":null,\"other\":1}"
+  },
+  "available": false
+ },
+ {
+  "name": "hooks.json: a part that is a list",
+  "files": {
+   "hooks.json": "{\"hooks\":[]}"
+  },
+  "available": false
+ },
+ {
+  "name": "hooks.json: a part that is a word",
+  "files": {
+   "hooks.json": "{\"hooks\":\"no\"}"
+  },
+  "available": false
+ },
+ {
+  "name": "hooks.json: something else",
+  "files": {
+   "hooks.json": "{\"mcpServers\":{}}"
+  },
+  "available": false
+ },
+ {
+  "name": "hooks.json: an empty part beside something",
+  "files": {
+   "hooks.json": "{\"hooks\":{},\"version\":2}"
+  },
+  "available": true
+ },
+ {
+  "name": "hooks.json: a list",
+  "files": {
+   "hooks.json": "[]"
+  },
+  "available": false
+ },
+ {
+  "name": "hooks.json: a word",
+  "files": {
+   "hooks.json": "\"no\""
+  },
+  "available": false
+ },
+ {
+  "name": "hooks.json: nothing",
+  "files": {
+   "hooks.json": "null"
+  },
+  "available": false
+ },
+ {
+  "name": "hooks.json: not JSON",
+  "files": {
+   "hooks.json": "{"
+  },
+  "available": false
+ },
+ {
+  "name": "hooks.json: a comment",
+  "files": {
+   "hooks.json": "{} // none"
+  },
+  "available": false
+ },
+ {
+  "name": "hooks.json: too long",
+  "files": {
+   "hooks.json": {
+    "before": "{}",
+    "spaces": 64000
+   }
+  },
+  "available": false
+ },
+ {
+  "name": "hooks.json: as long as it may be",
+  "files": {
+   "hooks.json": {
+    "before": "{}",
+    "spaces": 63998
+   }
+  },
+  "available": true
+ },
+ {
+  "name": "hooks.json: a folder",
+  "files": {
+   "hooks.json": null
+  },
+  "available": false
+ },
+ {
+  "name": "mcp_config.json: empty",
+  "files": {
+   "mcp_config.json": ""
+  },
+  "available": true
+ },
+ {
+  "name": "mcp_config.json: blank",
+  "files": {
+   "mcp_config.json": " \n\t "
+  },
+  "available": true
+ },
+ {
+  "name": "mcp_config.json: an empty object",
+  "files": {
+   "mcp_config.json": "{}"
+  },
+  "available": true
+ },
+ {
+  "name": "mcp_config.json: an empty part",
+  "files": {
+   "mcp_config.json": "{\"mcpServers\":{}}"
+  },
+  "available": true
+ },
+ {
+  "name": "mcp_config.json: a part",
+  "files": {
+   "mcp_config.json": "{\"mcpServers\":{\"one\":{}}}"
+  },
+  "available": false
+ },
+ {
+  "name": "mcp_config.json: a part that is null",
+  "files": {
+   "mcp_config.json": "{\"mcpServers\":null}"
+  },
+  "available": false
+ },
+ {
+  "name": "mcp_config.json: null beside something",
+  "files": {
+   "mcp_config.json": "{\"mcpServers\":null,\"other\":1}"
+  },
+  "available": false
+ },
+ {
+  "name": "mcp_config.json: a part that is a list",
+  "files": {
+   "mcp_config.json": "{\"mcpServers\":[]}"
+  },
+  "available": false
+ },
+ {
+  "name": "mcp_config.json: a part that is a word",
+  "files": {
+   "mcp_config.json": "{\"mcpServers\":\"no\"}"
+  },
+  "available": false
+ },
+ {
+  "name": "mcp_config.json: something else",
+  "files": {
+   "mcp_config.json": "{\"hooks\":{}}"
+  },
+  "available": false
+ },
+ {
+  "name": "mcp_config.json: an empty part beside something",
+  "files": {
+   "mcp_config.json": "{\"mcpServers\":{},\"version\":2}"
+  },
+  "available": true
+ },
+ {
+  "name": "mcp_config.json: a list",
+  "files": {
+   "mcp_config.json": "[]"
+  },
+  "available": false
+ },
+ {
+  "name": "mcp_config.json: a word",
+  "files": {
+   "mcp_config.json": "\"no\""
+  },
+  "available": false
+ },
+ {
+  "name": "mcp_config.json: nothing",
+  "files": {
+   "mcp_config.json": "null"
+  },
+  "available": false
+ },
+ {
+  "name": "mcp_config.json: not JSON",
+  "files": {
+   "mcp_config.json": "{"
+  },
+  "available": false
+ },
+ {
+  "name": "mcp_config.json: a comment",
+  "files": {
+   "mcp_config.json": "{} // none"
+  },
+  "available": false
+ },
+ {
+  "name": "mcp_config.json: too long",
+  "files": {
+   "mcp_config.json": {
+    "before": "{}",
+    "spaces": 64000
+   }
+  },
+  "available": false
+ },
+ {
+  "name": "mcp_config.json: as long as it may be",
+  "files": {
+   "mcp_config.json": {
+    "before": "{}",
+    "spaces": 63998
+   }
+  },
+  "available": true
+ },
+ {
+  "name": "mcp_config.json: a folder",
+  "files": {
+   "mcp_config.json": null
+  },
+  "available": false
+ },
+ {
+  "name": "hooks beside an empty list of servers",
+  "files": {
+   "hooks.json": "{\"hooks\":{\"a\":1}}",
+   "mcp_config.json": ""
+  },
+  "available": false
+ },
+ {
+  "name": "servers beside no hooks",
+  "files": {
+   "hooks.json": "{}",
+   "mcp_config.json": "{\"mcpServers\":{\"a\":{}}}"
+  },
+  "available": false
+ }
+]

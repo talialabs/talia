@@ -82,7 +82,7 @@ fn quoted(text: &str) -> String {
 }
 
 /// `quoteColonPlainScalars`: `key: a: b`, which Claude takes and YAML does not.
-fn quote_colons(block: &str) -> String {
+pub fn quote_colons(block: &str) -> String {
     static LINE: LazyLock<Regex> =
         LazyLock::new(|| regex(r"(?m)^([A-Za-z0-9_-]+:[ \t]+)([^\r\n]*)"));
     static COMMENT: LazyLock<Regex> = LazyLock::new(|| regex(r"[ \t]#"));

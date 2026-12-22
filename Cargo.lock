@@ -2506,6 +2506,7 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+ "yaml-rust2",
 ]
 
 [[package]]

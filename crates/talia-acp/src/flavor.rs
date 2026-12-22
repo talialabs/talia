@@ -169,6 +169,69 @@ pub struct ChildrenAtWork {
     pub workers: HashMap<String, Vec<String>>,
 }
 
+/// What a subagent's own record is asked for by (`readSubagentTranscript`).
+#[derive(Debug, Clone)]
+pub struct TranscriptQuery {
+    /// The native session that started it.
+    pub session: String,
+    /// The call that started it.
+    pub task: String,
+    /// Its own native session, where the agent said one.
+    pub child_session: Option<String>,
+    pub title: Option<String>,
+    pub prompt: String,
+    /// The provider instance the agent runs as.
+    pub instance: ProviderInstanceId,
+    /// The session's other subagents, whose launches it must not be taken for.
+    pub siblings: Vec<SiblingLaunch>,
+    /// It is over, so whatever still runs in the record was cut off.
+    pub finalize: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct SiblingLaunch {
+    pub task: String,
+    pub title: Option<String>,
+    pub prompt: String,
+}
+
+/// What a subagent said and did, as far as its record tells.
+#[derive(Debug, Clone, Default)]
+pub struct SubagentTranscript {
+    /// In the order they are read. One with a known id replaces what it said.
+    pub entries: Vec<TranscriptEntry>,
+    /// The model it runs on, as the agent names it.
+    pub model: Option<String>,
+    /// The same as a choice of the catalogue, where the name alone is not one.
+    pub model_selection: Option<ModelSelection>,
+}
+
+#[derive(Debug, Clone)]
+pub struct TranscriptEntry {
+    pub id: String,
+    /// Which transcript it is from, where one call runs several subagents.
+    pub child: Option<String>,
+    pub created_at: Option<Timestamp>,
+    pub content: EntryContent,
+}
+
+#[derive(Debug, Clone)]
+pub enum EntryContent {
+    Reasoning {
+        title: String,
+        text: String,
+        running: bool,
+    },
+    Assistant(String),
+    User(String),
+    Error(String),
+    Tool {
+        call: Box<ToolCall>,
+        /// It was cut off, which the protocol has no status for.
+        interrupted: bool,
+    },
+}
+
 #[async_trait]
 pub trait Flavor: Send + Sync {
     fn driver(&self) -> &'static str;
@@ -226,6 +289,11 @@ pub trait Flavor: Send + Sync {
     /// Whether the call is a command that is given up when nothing is heard of
     /// it for [`COMMAND_HOLD`] (`postSettleCommandHold`).
     fn holds_as_command(&self, _call: &ToolCall) -> bool {
+        false
+    }
+    /// Whether the agent can say which of those commands it waits for
+    /// (`awaitBackgroundTasks`). A turn is held for the others no longer.
+    fn awaits_background_tasks(&self) -> bool {
         false
     }
     /// Which of the subagents that may outlive the prompt still work.
@@ -379,6 +447,15 @@ pub trait Flavor: Send + Sync {
     fn subagent(&self, _call: &ToolCall) -> Option<SubagentReport> {
         None
     }
+    /// Whether the agent keeps records of its subagents that their threads
+    /// are written from.
+    fn follows_subagents(&self) -> bool {
+        false
+    }
+    /// What such a record holds now. Nothing where it cannot be read.
+    async fn subagent_transcript(&self, _query: TranscriptQuery) -> SubagentTranscript {
+        SubagentTranscript::default()
+    }
     /// Whether every reply ends with `usage_update`
     /// (`replyEndsWithUsageUpdate`).
     fn reply_ends_with_usage(&self) -> bool {
@@ -395,8 +472,17 @@ pub trait Flavor: Send + Sync {
         None
     }
 
+    /// The way to sign in of [`crate::runtime::Listener::sign_in_method`].
+    fn sign_in_method(&self, configured: &str, _initialized: &Value) -> String {
+        configured.to_owned()
+    }
+
     /// A failure in words for the user.
     fn failure(&self, _error: &AcpError) -> Option<String> {
+        None
+    }
+    /// The code of such a failure, and whether trying again can help.
+    fn failure_code(&self, _error: &AcpError) -> Option<(&'static str, bool)> {
         None
     }
     fn requires_sign_in(&self, error: &AcpError) -> bool {

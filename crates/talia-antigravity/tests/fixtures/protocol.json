@@ -571,6 +571,134 @@
    }
   }
  ],
+ "signIns": [
+  {
+   "method": "oauth-personal",
+   "initialized": {
+    "protocolVersion": 1
+   },
+   "output": "oauth-personal"
+  },
+  {
+   "method": "oauth-personal",
+   "initialized": {
+    "protocolVersion": 1,
+    "authMethods": []
+   },
+   "output": "oauth-personal"
+  },
+  {
+   "method": "oauth-personal",
+   "initialized": {
+    "protocolVersion": 1,
+    "authMethods": [
+     {
+      "id": "oauth-personal"
+     }
+    ]
+   },
+   "output": "oauth-personal"
+  },
+  {
+   "method": "oauth-personal",
+   "initialized": {
+    "protocolVersion": 1,
+    "authMethods": [
+     {
+      "id": "oauth-business"
+     },
+     {
+      "id": "oauth-personal"
+     }
+    ]
+   },
+   "output": "oauth-personal"
+  },
+  {
+   "method": "oauth-business",
+   "initialized": {
+    "protocolVersion": 1
+   },
+   "output": "oauth-business"
+  },
+  {
+   "method": "oauth-business",
+   "initialized": {
+    "protocolVersion": 1,
+    "authMethods": []
+   },
+   "output": "oauth-personal"
+  },
+  {
+   "method": "oauth-business",
+   "initialized": {
+    "protocolVersion": 1,
+    "authMethods": [
+     {
+      "id": "oauth-personal"
+     }
+    ]
+   },
+   "output": "oauth-personal"
+  },
+  {
+   "method": "oauth-business",
+   "initialized": {
+    "protocolVersion": 1,
+    "authMethods": [
+     {
+      "id": "oauth-business"
+     },
+     {
+      "id": "oauth-personal"
+     }
+    ]
+   },
+   "output": "oauth-business"
+  },
+  {
+   "method": "api-key",
+   "initialized": {
+    "protocolVersion": 1
+   },
+   "output": "api-key"
+  },
+  {
+   "method": "api-key",
+   "initialized": {
+    "protocolVersion": 1,
+    "authMethods": []
+   },
+   "output": "api-key"
+  },
+  {
+   "method": "api-key",
+   "initialized": {
+    "protocolVersion": 1,
+    "authMethods": [
+     {
+      "id": "oauth-personal"
+     }
+    ]
+   },
+   "output": "api-key"
+  },
+  {
+   "method": "api-key",
+   "initialized": {
+    "protocolVersion": 1,
+    "authMethods": [
+     {
+      "id": "oauth-business"
+     },
+     {
+      "id": "oauth-personal"
+     }
+    ]
+   },
+   "output": "api-key"
+  }
+ ],
  "calls": [
   {
    "input": {
@@ -1222,6 +1350,1252 @@
     },
     "status": "pending",
     "kind": "edit"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "add",
+      "name": " @reviewer "
+     }
+    },
+    "title": "Running swarm",
+    "kind": "other",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "add",
+      "name": " @reviewer "
+     },
+     "kind": "other",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "add"
+       }
+      }
+     }
+    },
+    "title": "Add swarm worker @reviewer",
+    "kind": "other",
+    "status": "in_progress"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": " ADD ",
+      "name": "w",
+      "n": 3
+     }
+    },
+    "title": "Running swarm",
+    "kind": "other",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": " ADD ",
+      "name": "w",
+      "n": 3
+     },
+     "kind": "other",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "ADD"
+       }
+      }
+     }
+    },
+    "title": "Add 3 swarm workers (@w-1..3)",
+    "kind": "other",
+    "status": "in_progress"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "add",
+      "tasks": [
+       "a",
+       "b"
+      ]
+     }
+    },
+    "title": "Running swarm",
+    "kind": "other",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "add",
+      "tasks": [
+       "a",
+       "b"
+      ]
+     },
+     "kind": "other",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "add"
+       }
+      }
+     }
+    },
+    "title": "Add 2 swarm workers",
+    "kind": "other",
+    "status": "in_progress"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "add",
+      "n": 1.9
+     }
+    },
+    "title": "Running swarm",
+    "kind": "other",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "add",
+      "n": 1.9
+     },
+     "kind": "other",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "add"
+       }
+      }
+     }
+    },
+    "title": "Add swarm worker",
+    "kind": "other",
+    "status": "in_progress"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "add"
+     }
+    },
+    "title": "Running swarm",
+    "kind": "other",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "add"
+     },
+     "kind": "other",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "add"
+       }
+      }
+     }
+    },
+    "title": "Add swarm worker",
+    "kind": "other",
+    "status": "in_progress"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "kill",
+      "name": "@w"
+     }
+    },
+    "title": "Running swarm",
+    "kind": "other",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "kill",
+      "name": "@w"
+     },
+     "kind": "other",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "kill"
+       }
+      }
+     }
+    },
+    "title": "Stop swarm worker @w",
+    "kind": "other",
+    "status": "in_progress"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "kill"
+     }
+    },
+    "title": "Running swarm",
+    "kind": "other",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "kill"
+     },
+     "kind": "other",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "kill"
+       }
+      }
+     }
+    },
+    "title": "Stop swarm worker",
+    "kind": "other",
+    "status": "in_progress"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "status"
+     }
+    },
+    "title": "Running swarm",
+    "kind": "other",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "status"
+     },
+     "kind": "other",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "status"
+       }
+      }
+     }
+    },
+    "title": "Check swarm status",
+    "kind": "other",
+    "status": "in_progress"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "models"
+     }
+    },
+    "title": "Running swarm",
+    "kind": "other",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "models"
+     },
+     "kind": "other",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "models"
+       }
+      }
+     }
+    },
+    "title": "List swarm models",
+    "kind": "other",
+    "status": "in_progress"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "model",
+      "name": "w",
+      "model": " m-2 "
+     }
+    },
+    "title": "Running swarm",
+    "kind": "other",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "model",
+      "name": "w",
+      "model": " m-2 "
+     },
+     "kind": "other",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "model"
+       }
+      }
+     }
+    },
+    "title": "Switch @w model to m-2",
+    "kind": "other",
+    "status": "in_progress"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "model",
+      "name": "w"
+     }
+    },
+    "title": "Running swarm",
+    "kind": "other",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "model",
+      "name": "w"
+     },
+     "kind": "other",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "model"
+       }
+      }
+     }
+    },
+    "title": "Switch swarm model for @w",
+    "kind": "other",
+    "status": "in_progress"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "model",
+      "model": "m-2"
+     }
+    },
+    "title": "Running swarm",
+    "kind": "other",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "model",
+      "model": "m-2"
+     },
+     "kind": "other",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "model"
+       }
+      }
+     }
+    },
+    "title": "Switch swarm model to m-2",
+    "kind": "other",
+    "status": "in_progress"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "model"
+     }
+    },
+    "title": "Running swarm",
+    "kind": "other",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "model"
+     },
+     "kind": "other",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "model"
+       }
+      }
+     }
+    },
+    "title": "Switch swarm model",
+    "kind": "other",
+    "status": "in_progress"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "title",
+      "title": " Review "
+     }
+    },
+    "title": "Running swarm",
+    "kind": "other",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "title",
+      "title": " Review "
+     },
+     "kind": "other",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "title"
+       }
+      }
+     }
+    },
+    "title": "Set swarm title \"Review\"",
+    "kind": "other",
+    "status": "in_progress"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "title"
+     }
+    },
+    "title": "Running swarm",
+    "kind": "other",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "title"
+     },
+     "kind": "other",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "title"
+       }
+      }
+     }
+    },
+    "title": "Set swarm title",
+    "kind": "other",
+    "status": "in_progress"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "channel",
+      "op": "open",
+      "channel": "#notes"
+     }
+    },
+    "title": "Running swarm",
+    "kind": "other",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "channel",
+      "op": "open",
+      "channel": "#notes"
+     },
+     "kind": "other",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "channel"
+       }
+      }
+     }
+    },
+    "title": "Swarm channel open #notes",
+    "kind": "other",
+    "status": "in_progress"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "channel",
+      "op": "list"
+     }
+    },
+    "title": "Running swarm",
+    "kind": "other",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "channel",
+      "op": "list"
+     },
+     "kind": "other",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "channel"
+       }
+      }
+     }
+    },
+    "title": "Swarm channel list",
+    "kind": "other",
+    "status": "in_progress"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "channel"
+     }
+    },
+    "title": "Running swarm",
+    "kind": "other",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "channel"
+     },
+     "kind": "other",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "channel"
+       }
+      }
+     }
+    },
+    "title": "Manage swarm channels",
+    "kind": "other",
+    "status": "in_progress"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "join",
+      "swarm": "s-1"
+     }
+    },
+    "title": "Running swarm",
+    "kind": "other",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "join",
+      "swarm": "s-1"
+     },
+     "kind": "other",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "join"
+       }
+      }
+     }
+    },
+    "title": "Join swarm s-1",
+    "kind": "other",
+    "status": "in_progress"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "join"
+     }
+    },
+    "title": "Running swarm",
+    "kind": "other",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "join"
+     },
+     "kind": "other",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "join"
+       }
+      }
+     }
+    },
+    "title": "Join swarm",
+    "kind": "other",
+    "status": "in_progress"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": ""
+     }
+    },
+    "title": "Running swarm",
+    "kind": "other",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": ""
+     },
+     "kind": "other",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": ""
+       }
+      }
+     }
+    },
+    "title": "Run swarm",
+    "kind": "other",
+    "status": "in_progress"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {}
+    },
+    "title": "Running swarm",
+    "kind": "other",
+    "status": "in_progress"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {},
+     "kind": "other",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm"
+       }
+      }
+     }
+    },
+    "title": "Run swarm",
+    "kind": "other",
+    "status": "in_progress"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {}
+    },
+    "title": "Run post_message?"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {},
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "post_message"
+       }
+      }
+     }
+    },
+    "title": "Post to swarm board",
+    "kind": "other"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {}
+    },
+    "title": "Run read_board"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {},
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "read_board"
+       }
+      }
+     }
+    },
+    "title": "Read swarm board",
+    "kind": "other"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "channel": "main"
+     }
+    },
+    "title": "Run post_message?"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "channel": "main"
+     },
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "post_message"
+       }
+      }
+     }
+    },
+    "title": "Post to swarm board",
+    "kind": "other"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "channel": "main"
+     }
+    },
+    "title": "Run read_board"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "channel": "main"
+     },
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "read_board"
+       }
+      }
+     }
+    },
+    "title": "Read swarm board",
+    "kind": "other"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "channel": " #notes "
+     }
+    },
+    "title": "Run post_message?"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "channel": " #notes "
+     },
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "post_message"
+       }
+      }
+     }
+    },
+    "title": "Post to #notes",
+    "kind": "other"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "channel": " #notes "
+     }
+    },
+    "title": "Run read_board"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "channel": " #notes "
+     },
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "read_board"
+       }
+      }
+     }
+    },
+    "title": "Read #notes",
+    "kind": "other"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "status": true
+     }
+    },
+    "title": "Run post_message?"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "status": true
+     },
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "post_message"
+       }
+      }
+     }
+    },
+    "title": "Post to swarm board",
+    "kind": "other"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "status": true
+     }
+    },
+    "title": "Run read_board"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "status": true
+     },
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "read_board"
+       }
+      }
+     }
+    },
+    "title": "Read swarm status",
+    "kind": "other"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "channel": "*"
+     }
+    },
+    "title": "Run post_message?"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "channel": "*"
+     },
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "post_message"
+       }
+      }
+     }
+    },
+    "title": "Post to #*",
+    "kind": "other"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "channel": "*"
+     }
+    },
+    "title": "Run read_board"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "channel": "*"
+     },
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "read_board"
+       }
+      }
+     }
+    },
+    "title": "Read swarm board",
+    "kind": "other"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {},
+    "title": " Running swarm_wait ",
+    "kind": "think"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "kind": "think",
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm_wait"
+       }
+      }
+     }
+    },
+    "title": "Wait for swarm board",
+    "kind": "think"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "status"
+     }
+    },
+    "title": "Running swarm",
+    "kind": "read"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {
+      "action": "status"
+     },
+     "kind": "read"
+    },
+    "title": "Running swarm",
+    "kind": "read"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {},
+     "meta": {
+      "other": 1,
+      "antigravity": {
+       "kept": 2
+      }
+     }
+    },
+    "title": "Running read_board",
+    "kind": "read"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "rawInput": {},
+     "meta": {
+      "other": 1,
+      "antigravity": {
+       "kept": 2,
+       "swarm": {
+        "tool": "read_board"
+       }
+      }
+     },
+     "kind": "read"
+    },
+    "title": "Read swarm board",
+    "kind": "other"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "add"
+       }
+      }
+     }
+    },
+    "title": "Add a worker"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "add"
+       }
+      }
+     }
+    },
+    "title": "Add a worker"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "post_message"
+       }
+      }
+     },
+     "rawInput": {
+      "action": "add"
+     }
+    },
+    "title": "Run swarm?"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "post_message",
+        "action": "add"
+       }
+      }
+     },
+     "rawInput": {
+      "action": "add"
+     }
+    },
+    "title": "Post to swarm board",
+    "kind": "other"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "meta": {
+      "is_mcp_tool_call": true
+     },
+     "rawInput": {
+      "action": "status"
+     }
+    },
+    "title": "Run swarm"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "meta": {
+      "is_mcp_tool_call": true
+     },
+     "rawInput": {
+      "action": "status"
+     }
+    },
+    "title": "Run swarm"
+   }
+  },
+  {
+   "input": {
+    "toolCallId": "c1",
+    "data": {
+     "_meta": {
+      "antigravity": {
+       "swarm": {
+        "action": "kill"
+       }
+      }
+     },
+     "rawInput": {
+      "action": "status",
+      "name": "w"
+     }
+    },
+    "title": "Running swarm"
+   },
+   "output": {
+    "toolCallId": "c1",
+    "data": {
+     "_meta": {
+      "antigravity": {
+       "swarm": {
+        "action": "kill"
+       }
+      }
+     },
+     "rawInput": {
+      "action": "status",
+      "name": "w"
+     },
+     "meta": {
+      "antigravity": {
+       "swarm": {
+        "tool": "swarm",
+        "action": "kill"
+       }
+      }
+     }
+    },
+    "title": "Stop swarm worker @w",
+    "kind": "other"
    }
   }
  ],

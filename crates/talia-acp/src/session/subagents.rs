@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use talia_model::*;
 
 use super::emit::Emit;
+use super::transcripts::{Learned, may_reply_late};
 use super::turn::{Ending, Turn};
 use crate::flavor::{SubagentReport, SubagentStatus};
 use crate::model::CallStatus;
@@ -25,6 +26,8 @@ pub(crate) struct Subagent {
     pub epoch: u32,
     /// The sessions of its call's workers, where they were learnt.
     pub workers: Option<Vec<String>>,
+    /// The model of the catalogue it runs on, where its record showed one.
+    selection: Option<ModelSelection>,
     /// The subagent as it was last written.
     record: Value,
 }
@@ -36,6 +39,71 @@ impl Subagent {
 
     pub fn session(&self) -> Option<&str> {
         self.report.session.as_deref()
+    }
+
+    pub(super) fn is_working(&self) -> bool {
+        !is_over(self.report.status)
+    }
+
+    pub(super) fn may_reply_late(&self) -> bool {
+        may_reply_late(self.report.status)
+    }
+
+    pub(super) fn title(&self) -> Option<&str> {
+        self.report.title.as_deref()
+    }
+
+    pub(super) fn prompt(&self) -> &str {
+        &self.report.prompt
+    }
+
+    pub(super) fn thread(&self) -> &ThreadId {
+        &self.thread
+    }
+
+    pub(super) fn provider_thread(&self) -> Option<&ProviderThreadId> {
+        self.provider_thread.as_ref()
+    }
+
+    /// The thread that started it.
+    pub(super) fn parent(&self) -> &Value {
+        &self.record["threadId"]
+    }
+
+    /// Takes in what its record says of it; whether that changes anything.
+    pub(super) fn learn(&mut self, learned: &Learned) -> bool {
+        let mut changed = false;
+        if let Some(model) = &learned.model
+            && (self.report.model.as_ref() != Some(model) || self.selection != learned.selection)
+        {
+            self.report.model = Some(model.clone());
+            self.selection.clone_from(&learned.selection);
+            changed = true;
+        }
+        if let Some(reply) = &learned.reply
+            && self.report.result.is_none()
+        {
+            self.report.result = Some(reply.clone());
+            changed = true;
+        }
+        changed
+    }
+
+    /// Writes what was learnt into its record alone, which `tell` sends for a
+    /// subagent no turn shows.
+    pub(super) fn write_again(&mut self, emit: &mut Emit<'_>, tell: bool) {
+        let Value::Object(record) = &mut self.record else {
+            return;
+        };
+        record.insert("model".to_owned(), json!(self.report.model));
+        record.insert("result".to_owned(), json!(self.report.result));
+        if let Some(selection) = &self.selection {
+            record.insert("modelSelection".to_owned(), json!(selection));
+        }
+        record.insert("updatedAt".to_owned(), json!(emit.now));
+        if tell {
+            emit.session_subagent(self.record.clone());
+        }
     }
 
     /// Says that it sleeps or no longer does. The run that started it may be
@@ -124,6 +192,7 @@ impl Turn {
                     parked: false,
                     epoch: 0,
                     workers: None,
+                    selection: None,
                     record: Value::Null,
                 };
                 (subagent, true)
@@ -147,6 +216,23 @@ impl Turn {
         subagent.record = self.subagent_records(emit, &subagent);
         self.subagents
             .insert(subagent.report.task.clone(), subagent);
+    }
+
+    /// What a subagent's own record says of it. False when the turn does not
+    /// show it.
+    pub(super) fn teach_subagent(
+        &mut self,
+        emit: &mut Emit<'_>,
+        task: &str,
+        learned: &Learned,
+    ) -> bool {
+        let Some(mut subagent) = self.subagents.get(task).cloned() else {
+            return false;
+        };
+        if subagent.learn(learned) {
+            self.keep_subagent(emit, subagent);
+        }
+        true
     }
 
     /// Takes a subagent that slept up again in this turn.
@@ -354,6 +440,9 @@ impl Turn {
         });
         if subagent.parked {
             task["parked"] = json!(true);
+        }
+        if let Some(selection) = &subagent.selection {
+            task["modelSelection"] = json!(selection);
         }
         let in_turn = json!({
             "id": node,

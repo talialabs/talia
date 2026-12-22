@@ -79,6 +79,7 @@ pub(super) async fn open(
         policy: policy_of(&input.runtime_policy),
         turn: None,
         background: Default::default(),
+        transcripts: Default::default(),
         turn_over: CancellationToken::new(),
         usage: HashMap::new(),
         metadata: HashMap::new(),

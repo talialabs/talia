@@ -66,7 +66,7 @@ impl Feature for Server {
 
 /// A home with a profile, the folder that `agy` answers from, and the driver's
 /// entry for it.
-struct World {
+pub(crate) struct World {
     folder: tempfile::TempDir,
     clock: ManualClock,
     config: Value,
@@ -76,7 +76,7 @@ struct World {
 }
 
 impl World {
-    fn new(case: &Value, usage_access: bool) -> Self {
+    pub(crate) fn new(case: &Value, usage_access: bool) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let root = folder.path();
         let state = root.join("userdata");
@@ -125,7 +125,9 @@ impl World {
         environment.extend(empty.map(|name| (name, String::new())));
         for (name, value) in case["env"].as_object().unwrap() {
             environment.retain(|(known, _)| known != name);
-            environment.push((name, value.as_str().unwrap().to_owned()));
+            let value = value.as_str().unwrap();
+            let value = value.replace("{root}", &root.display().to_string());
+            environment.push((name, value));
         }
         let environment: Vec<Value> = environment
             .iter()
@@ -177,17 +179,24 @@ impl World {
         }
     }
 
-    fn path(&self, part: &str) -> PathBuf {
+    pub(crate) fn path(&self, part: &str) -> PathBuf {
         self.folder.path().join(part)
     }
 
+    pub(crate) fn status(&self) -> &dyn ProviderStatus {
+        &*self.status
+    }
+
+    /// The instance's profile, `GEMINI_HOME`.
+    pub(crate) fn profile(&self) -> PathBuf {
+        let folders = self.path("userdata/providers/antigravity");
+        let mut folders = std::fs::read_dir(folders).unwrap();
+        folders.next().unwrap().unwrap().path()
+    }
+
     fn login(&self, name: &str, text: &str) {
-        let key = std::fs::read_dir(self.path("userdata/providers/antigravity"))
-            .unwrap()
-            .next()
-            .unwrap()
-            .unwrap();
-        std::fs::write(key.path().join("antigravity-acp").join(name), text).unwrap();
+        let file = self.profile().join("antigravity-acp").join(name);
+        std::fs::write(file, text).unwrap();
     }
 
     fn runs(&self) -> usize {
@@ -195,7 +204,7 @@ impl World {
         runs.lines().count()
     }
 
-    async fn check(&self) -> Value {
+    pub(crate) async fn check(&self) -> Value {
         self.status.check(NOW).await
     }
 

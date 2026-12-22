@@ -1,0 +1,629 @@
+[
+ {
+  "name": "what a file says of itself",
+  "files": {
+   "home/.gemini/config/skills/plain/SKILL.md": "---\nname: plain\ndescription: About plain.\n---\nBody.\n",
+   "home/.gemini/config/skills/by-folder/SKILL.md": "---\ndescription: No name.\n---\nBody.\n",
+   "home/.gemini/config/skills/colon/SKILL.md": "---\nname: colon\ndescription: Use when: a test fails # note\n---\nBody.\n",
+   "home/.gemini/config/skills/quoted/SKILL.md": "---\nname: \"quoted\"\ndescription: 'With: a colon'\n---\nBody.\n",
+   "home/.gemini/config/skills/block/SKILL.md": "---\nname: block\ndescription: |\n  Two\n  lines.\n\n---\nBody.\n",
+   "home/.gemini/config/skills/folded/SKILL.md": "---\nname: folded\ndescription: >-\n  One\n  line.\n---\nBody.\n",
+   "home/.gemini/config/skills/number/SKILL.md": "---\nname: 1.50\ndescription: 0x1F\n---\nBody.\n",
+   "home/.gemini/config/skills/boolean/SKILL.md": "---\nname: true\ndescription: no\n---\nBody.\n",
+   "home/.gemini/config/skills/nothing/SKILL.md": "---\nname: ~\ndescription: null\n---\nBody.\n",
+   "home/.gemini/config/skills/quoted-null/SKILL.md": "---\nname: \"null\"\n---\nBody.\n",
+   "home/.gemini/config/skills/listed-description/SKILL.md": "---\nname: listed\ndescription:\n  - a\n---\nBody.\n",
+   "home/.gemini/config/skills/mapped-name/SKILL.md": "---\nname:\n  first: a\n---\nBody.\n",
+   "home/.gemini/config/skills/spaced/SKILL.md": "---\nname: \" spaced \"\n---\nBody.\n",
+   "home/.gemini/config/skills/twice/SKILL.md": "---\nname: a\nname: b\n---\nBody.\n",
+   "home/.gemini/config/skills/broken/SKILL.md": "---\nname: [unclosed\n---\nBody.\n",
+   "home/.gemini/config/skills/a-list/SKILL.md": "---\n- one\n- two\n---\nBody.\n",
+   "home/.gemini/config/skills/a-word/SKILL.md": "---\njust words\n---\nBody.\n",
+   "home/.gemini/config/skills/empty/SKILL.md": "---\n---\n",
+   "home/.gemini/config/skills/unclosed/SKILL.md": "---\nname: unclosed\n",
+   "home/.gemini/config/skills/none/SKILL.md": "No frontmatter.",
+   "home/.gemini/config/skills/late/SKILL.md": "Intro --- name: x\n---\nrest",
+   "home/.gemini/config/skills/alias/SKILL.md": "---\nx: &a anchored\nname: *a\n---\nBody.\n",
+   "home/.gemini/config/skills/more/SKILL.md": "---\nname: more\nlicense: MIT\nmetadata:\n  version: 1\n---\nBody.\n",
+   "home/.gemini/config/skills/cr/SKILL.md": "---\r\nname: cr\r\ndescription: Windows.\r\n---\r\n",
+   "home/.gemini/config/skills/other-case/Skill.md": "---\nname: other-case\ndescription: About other-case.\n---\nBody.\n",
+   "home/.gemini/config/skills/upper-end/SKILL.MD": "---\nname: upper-end\ndescription: About upper-end.\n---\nBody.\n",
+   "home/.gemini/config/skills/readme/README.md": "---\nname: readme\ndescription: About readme.\n---\nBody.\n"
+  },
+  "links": {},
+  "commands": [],
+  "version": "1.6.1",
+  "expected": [
+   {
+    "name": "1.50",
+    "description": "0x1F",
+    "path": "{root}/home/.gemini/config/skills/number/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "anchored",
+    "path": "{root}/home/.gemini/config/skills/alias/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "block",
+    "description": "Two\nlines.",
+    "path": "{root}/home/.gemini/config/skills/block/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "colon",
+    "description": "Use when: a test fails",
+    "path": "{root}/home/.gemini/config/skills/colon/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "cr",
+    "description": "Windows.",
+    "path": "{root}/home/.gemini/config/skills/cr/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "folded",
+    "description": "One line.",
+    "path": "{root}/home/.gemini/config/skills/folded/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "more",
+    "path": "{root}/home/.gemini/config/skills/more/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "null",
+    "path": "{root}/home/.gemini/config/skills/quoted-null/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "other-case",
+    "description": "About other-case.",
+    "path": "{root}/home/.gemini/config/skills/other-case/Skill.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "plain",
+    "description": "About plain.",
+    "path": "{root}/home/.gemini/config/skills/plain/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "quoted",
+    "description": "With: a colon",
+    "path": "{root}/home/.gemini/config/skills/quoted/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "SKILL",
+    "description": "No name.",
+    "path": "{root}/home/.gemini/config/skills/by-folder/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "true",
+    "description": "no",
+    "path": "{root}/home/.gemini/config/skills/boolean/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "x",
+    "path": "{root}/home/.gemini/config/skills/late/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "name": "the places and their order",
+  "files": {
+   "home/.gemini/config/skills/shared/SKILL.md": "---\nname: shared\ndescription: From the config folder.\n---\nBody.\n",
+   "checkout/.gemini/skills/shared/SKILL.md": "---\nname: shared\ndescription: From the project.\n---\nBody.\n",
+   "checkout/.gemini/skills/project/SKILL.md": "---\nname: project\ndescription: About project.\n---\nBody.\n",
+   "home/.gemini/antigravity-cli/skills/cli/SKILL.md": "---\nname: cli\ndescription: About cli.\n---\nBody.\n",
+   "home/.gemini/antigravity-cli/skills/project/SKILL.md": "---\nname: project\ndescription: Too late.\n---\nBody.\n",
+   "checkout/.agents/skills/SKILL.md": "---\nname: not-a-skill-here\ndescription: About not-a-skill-here.\n---\nBody.\n",
+   "checkout/.agents/skills/agents/SKILL.md": "---\nname: agents\ndescription: About agents.\n---\nBody.\n",
+   "checkout/.agent/skills/agent/SKILL.md": "---\nname: agent\ndescription: About agent.\n---\nBody.\n",
+   "home/.agents/skills/ignored/SKILL.md": "---\nname: ignored\ndescription: About ignored.\n---\nBody.\n"
+  },
+  "links": {},
+  "commands": [],
+  "version": "1.6.1",
+  "expected": [
+   {
+    "name": "agent",
+    "description": "About agent.",
+    "path": "{root}/checkout/.agent/skills/agent/SKILL.md",
+    "scope": "project",
+    "enabled": true
+   },
+   {
+    "name": "agents",
+    "description": "About agents.",
+    "path": "{root}/checkout/.agents/skills/agents/SKILL.md",
+    "scope": "project",
+    "enabled": true
+   },
+   {
+    "name": "cli",
+    "description": "About cli.",
+    "path": "{root}/home/.gemini/antigravity-cli/skills/cli/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "project",
+    "description": "About project.",
+    "path": "{root}/checkout/.gemini/skills/project/SKILL.md",
+    "scope": "project",
+    "enabled": true
+   },
+   {
+    "name": "shared",
+    "description": "From the config folder.",
+    "path": "{root}/home/.gemini/config/skills/shared/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "name": "folders of folders, names and order",
+  "files": {
+   "home/.gemini/config/skills/group/SKILL.md": "---\nname: group\ndescription: About group.\n---\nBody.\n",
+   "home/.gemini/config/skills/group/inner/SKILL.md": "---\nname: inner-of-a-skill\ndescription: About inner-of-a-skill.\n---\nBody.\n",
+   "home/.gemini/config/skills/collection/one/SKILL.md": "---\nname: one\ndescription: About one.\n---\nBody.\n",
+   "home/.gemini/config/skills/collection/deeper/two/SKILL.md": "---\nname: two\ndescription: About two.\n---\nBody.\n",
+   "home/.gemini/config/skills/b (x)/SKILL.md": "---\nname: same\ndescription: About same.\n---\nBody.\n",
+   "home/.gemini/config/skills/b x/SKILL.md": "---\nname: same\ndescription: Second.\n---\nBody.\n",
+   "home/.gemini/config/skills/Zeta/SKILL.md": "---\nname: Zeta\ndescription: About Zeta.\n---\nBody.\n",
+   "home/.gemini/config/skills/alpha/SKILL.md": "---\nname: alpha\ndescription: About alpha.\n---\nBody.\n",
+   "home/.gemini/config/skills/Éclair/SKILL.md": "---\nname: Éclair\ndescription: About Éclair.\n---\nBody.\n",
+   "home/.gemini/config/skills/loose.md": "---\nname: loose\ndescription: About loose.\n---\nBody.\n"
+  },
+  "links": {},
+  "commands": [],
+  "version": "1.6.1",
+  "expected": [
+   {
+    "name": "alpha",
+    "description": "About alpha.",
+    "path": "{root}/home/.gemini/config/skills/alpha/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "Éclair",
+    "description": "About Éclair.",
+    "path": "{root}/home/.gemini/config/skills/Éclair/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "group",
+    "description": "About group.",
+    "path": "{root}/home/.gemini/config/skills/group/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "same",
+    "description": "About same.",
+    "path": "{root}/home/.gemini/config/skills/b (x)/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "Zeta",
+    "description": "About Zeta.",
+    "path": "{root}/home/.gemini/config/skills/Zeta/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "name": "the profile's own folders",
+  "files": {
+   "home/.gemini/config/skills/global/SKILL.md": "---\nname: global\ndescription: About global.\n---\nBody.\n",
+   "home/.gemini/antigravity-cli/skills/global-cli/SKILL.md": "---\nname: global-cli\ndescription: About global-cli.\n---\nBody.\n",
+   "profile/config/skills/own/SKILL.md": "---\nname: own\ndescription: About own.\n---\nBody.\n",
+   "profile/antigravity-cli/skills/.keep/x": ""
+  },
+  "links": {},
+  "commands": [],
+  "version": "1.6.1",
+  "expected": [
+   {
+    "name": "own",
+    "description": "About own.",
+    "path": "{root}/profile/config/skills/own/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "name": "an empty folder of the profile",
+  "files": {
+   "home/.gemini/config/skills/global/SKILL.md": "---\nname: global\ndescription: About global.\n---\nBody.\n",
+   "profile/config/skills/": null
+  },
+  "links": {},
+  "commands": [],
+  "version": "1.6.1",
+  "expected": [
+   {
+    "name": "global",
+    "description": "About global.",
+    "path": "{root}/home/.gemini/config/skills/global/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "name": "links in the profile",
+  "files": {
+   "home/.gemini/config/skills/global/SKILL.md": "---\nname: global\ndescription: About global.\n---\nBody.\n",
+   "elsewhere/mine/SKILL.md": "---\nname: mine\ndescription: About mine.\n---\nBody.\n",
+   "home/.gemini/antigravity-cli/skills/global-cli/SKILL.md": "---\nname: global-cli\ndescription: About global-cli.\n---\nBody.\n"
+  },
+  "links": {
+   "profile/config/skills": "{root}/elsewhere",
+   "profile/antigravity-cli/skills": "{root}/home/.gemini/antigravity-cli/skills"
+  },
+  "commands": [],
+  "version": "1.6.1",
+  "expected": [
+   {
+    "name": "global",
+    "description": "About global.",
+    "path": "{root}/home/.gemini/config/skills/global/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "global-cli",
+    "description": "About global-cli.",
+    "path": "{root}/home/.gemini/antigravity-cli/skills/global-cli/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "mine",
+    "description": "About mine.",
+    "path": "{root}/elsewhere/mine/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "name": "links among the skills",
+  "files": {
+   "elsewhere/linked/SKILL.md": "---\nname: linked\ndescription: About linked.\n---\nBody.\n",
+   "elsewhere/file.md": "---\nname: by-file\ndescription: About by-file.\n---\nBody.\n",
+   "home/.gemini/config/skills/": null
+  },
+  "links": {
+   "home/.gemini/config/skills/linked": "{root}/elsewhere/linked",
+   "home/.gemini/config/skills/file/SKILL.md": "{root}/elsewhere/file.md",
+   "home/.gemini/config/skills/gone": "{root}/nowhere",
+   "home/.gemini/config/skills/round": "{root}/home/.gemini/config/skills/round"
+  },
+  "commands": [],
+  "version": "1.6.1",
+  "expected": [
+   {
+    "name": "by-file",
+    "description": "About by-file.",
+    "path": "{root}/home/.gemini/config/skills/file/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "linked",
+    "description": "About linked.",
+    "path": "{root}/home/.gemini/config/skills/linked/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "name": "what a skills.json names",
+  "files": {
+   "checkout/.agents/skills.json": "{\"entries\":[{\"path\":\"tools/all\"},{\"path\":\"tools/some\",\"include_only\":[\"a\",\"b\"],\"exclude\":[\"b\"]},{\"path\":\"tools/file/pick/SKILL.md\"},{\"path\":\"~/pack\"}],\"inherits\":[{\"path\":\"tools/more.json\",\"exclude\":[\"no\"]}]}",
+   "checkout/.agent/skills.json": "[1]",
+   "checkout/tools/more.json": "{\"inherits\":[{\"path\":\"more.json\"},{\"path\":\"back.json\"}],\"entries\":[{\"path\":\"inherited\"}]}",
+   "checkout/tools/back.json": "{\"inherits\":[{\"path\":\"more.json\"}],\"entries\":null}",
+   "checkout/tools/inherited/yes/SKILL.md": "---\nname: yes\ndescription: About yes.\n---\nBody.\n",
+   "checkout/tools/inherited/no/SKILL.md": "---\nname: no\ndescription: About no.\n---\nBody.\n",
+   "checkout/tools/all/x/SKILL.md": "---\nname: x\ndescription: About x.\n---\nBody.\n",
+   "checkout/tools/some/a/SKILL.md": "---\nname: a\ndescription: About a.\n---\nBody.\n",
+   "checkout/tools/some/b/SKILL.md": "---\nname: b\ndescription: About b.\n---\nBody.\n",
+   "checkout/tools/some/c/SKILL.md": "---\nname: c\ndescription: About c.\n---\nBody.\n",
+   "checkout/tools/file/pick/SKILL.md": "---\nname: picked\ndescription: About picked.\n---\nBody.\n",
+   "home/pack/home-skill/SKILL.md": "---\nname: home-skill\ndescription: About home-skill.\n---\nBody.\n",
+   "home/.gemini/config/skills.json": "{\"entries\":[{\"path\":\"~/pack\"},{\"path\":\"~other\"},{\"path\":\"rel\"}]}",
+   "home/.gemini/config/rel/beside/SKILL.md": "---\nname: beside\ndescription: About beside.\n---\nBody.\n",
+   "home/.gemini/config/~other/tilde/SKILL.md": "---\nname: tilde\ndescription: About tilde.\n---\nBody.\n",
+   "profile/config/skills.json": "{\"inherits\":[{\"path\":\"{root}/home/.gemini/config/skills.json\"}]}"
+  },
+  "links": {},
+  "commands": [],
+  "version": "1.6.1",
+  "expected": [
+   {
+    "name": "a",
+    "description": "About a.",
+    "path": "{root}/checkout/tools/some/a/SKILL.md",
+    "scope": "project",
+    "enabled": true
+   },
+   {
+    "name": "beside",
+    "description": "About beside.",
+    "path": "{root}/home/.gemini/config/rel/beside/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "home-skill",
+    "description": "About home-skill.",
+    "path": "{root}/home/pack/home-skill/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "picked",
+    "description": "About picked.",
+    "path": "{root}/checkout/tools/file/pick/SKILL.md",
+    "scope": "project",
+    "enabled": true
+   },
+   {
+    "name": "tilde",
+    "description": "About tilde.",
+    "path": "{root}/home/.gemini/config/~other/tilde/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "x",
+    "description": "About x.",
+    "path": "{root}/checkout/tools/all/x/SKILL.md",
+    "scope": "project",
+    "enabled": true
+   },
+   {
+    "name": "yes",
+    "description": "About yes.",
+    "path": "{root}/checkout/tools/inherited/yes/SKILL.md",
+    "scope": "project",
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "name": "an agy that takes no tilde",
+  "files": {
+   "home/.gemini/config/skills.json": "{\"entries\":[{\"path\":\"~/pack\"}]}",
+   "home/pack/home-skill/SKILL.md": "---\nname: home-skill\ndescription: About home-skill.\n---\nBody.\n",
+   "home/.gemini/config/~/pack/kept/SKILL.md": "---\nname: kept\ndescription: About kept.\n---\nBody.\n"
+  },
+  "links": {},
+  "commands": [],
+  "version": "1.5.29",
+  "expected": [
+   {
+    "name": "kept",
+    "description": "About kept.",
+    "path": "{root}/home/.gemini/config/~/pack/kept/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "name": "plugins",
+  "files": {
+   "profile/config/config.json": "{\"plugins\":{\"off\":{\"enabled\":false},\"forced\":{\"enabled\":true}}}",
+   "profile/config/plugins/plain/plugin.json": "﻿{\"name\":\"plain\",\"skills\":\"extra\"}",
+   "profile/config/plugins/plain/skills/base/SKILL.md": "---\nname: base\ndescription: About base.\n---\nBody.\n",
+   "profile/config/plugins/plain/extra/added/SKILL.md": "---\nname: added\ndescription: About added.\n---\nBody.\n",
+   "profile/config/plugins/first/.antigravity-plugin/plugin.json": "{\"skills\":[\"a\",\"b/SKILL.md\"]}",
+   "profile/config/plugins/first/plugin.json": "{\"skills\":[\"ignored\"]}",
+   "profile/config/plugins/first/a/SKILL.md": "---\nname: first-a\ndescription: About first-a.\n---\nBody.\n",
+   "profile/config/plugins/first/b/SKILL.md": "---\nname: first-b\ndescription: About first-b.\n---\nBody.\n",
+   "profile/config/plugins/first/ignored/SKILL.md": "---\nname: ignored\ndescription: About ignored.\n---\nBody.\n",
+   "profile/config/plugins/second/.gemini-plugin/plugin.json": "{",
+   "profile/config/plugins/second/skills/never/SKILL.md": "---\nname: never\ndescription: About never.\n---\nBody.\n",
+   "profile/config/plugins/off/plugin.json": "{}",
+   "profile/config/plugins/off/skills/off/SKILL.md": "---\nname: off-skill\ndescription: About off-skill.\n---\nBody.\n",
+   "profile/config/plugins/quiet/plugin.json": "{\"disabled\":true}",
+   "profile/config/plugins/quiet/skills/quiet/SKILL.md": "---\nname: quiet-skill\ndescription: About quiet-skill.\n---\nBody.\n",
+   "profile/config/plugins/forced/plugin.json": "{\"disabled\":true,\"skills\":null}",
+   "profile/config/plugins/forced/skills/forced/SKILL.md": "---\nname: forced-skill\ndescription: About forced-skill.\n---\nBody.\n",
+   "profile/config/plugins/spec/plugin.json": "{\"$schema\":\"https://agent-plugins.org/schemas/1/plugin.json\",\"skills\":\"extra\"}",
+   "profile/config/plugins/spec/skills/spec/SKILL.md": "---\nname: spec-skill\ndescription: About spec-skill.\n---\nBody.\n",
+   "profile/config/plugins/spec/extra/unread/SKILL.md": "---\nname: unread\ndescription: About unread.\n---\nBody.\n",
+   "profile/config/plugins/nameless/skills/nameless/SKILL.md": "---\nname: nameless-skill\ndescription: About nameless-skill.\n---\nBody.\n"
+  },
+  "links": {},
+  "commands": [],
+  "version": "1.6.1",
+  "expected": [
+   {
+    "name": "added",
+    "description": "About added.",
+    "path": "{root}/profile/config/plugins/plain/extra/added/SKILL.md",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "plain:added"
+   },
+   {
+    "name": "base",
+    "description": "About base.",
+    "path": "{root}/profile/config/plugins/plain/skills/base/SKILL.md",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "plain:base"
+   },
+   {
+    "name": "first-a",
+    "description": "About first-a.",
+    "path": "{root}/profile/config/plugins/first/a/SKILL.md",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "first:first-a"
+   },
+   {
+    "name": "first-b",
+    "description": "About first-b.",
+    "path": "{root}/profile/config/plugins/first/b/SKILL.md",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "first:first-b"
+   },
+   {
+    "name": "forced-skill",
+    "description": "About forced-skill.",
+    "path": "{root}/profile/config/plugins/forced/skills/forced/SKILL.md",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "forced:forced-skill"
+   },
+   {
+    "name": "spec-skill",
+    "description": "About spec-skill.",
+    "path": "{root}/profile/config/plugins/spec/skills/spec/SKILL.md",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "spec:spec-skill"
+   }
+  ]
+ },
+ {
+  "name": "settings of the plugins that do not read",
+  "files": {
+   "profile/config/config.json": "{\"plugins\":{\"off\":{\"enabled\":false},\"other\":{\"enabled\":\"no\"}}}",
+   "profile/config/plugins/off/plugin.json": "{}",
+   "profile/config/plugins/off/skills/off/SKILL.md": "---\nname: off-skill\ndescription: About off-skill.\n---\nBody.\n"
+  },
+  "links": {},
+  "commands": [],
+  "version": "1.6.1",
+  "expected": [
+   {
+    "name": "off-skill",
+    "description": "About off-skill.",
+    "path": "{root}/profile/config/plugins/off/skills/off/SKILL.md",
+    "scope": "user",
+    "enabled": true,
+    "displayName": "off:off-skill"
+   }
+  ]
+ },
+ {
+  "name": "what agy brings along",
+  "files": {
+   "profile/antigravity-acp/builtin/skills/offered/SKILL.md": "---\nname: offered\ndescription: About offered.\n---\nBody.\n",
+   "profile/antigravity-acp/builtin/skills/dormant/SKILL.md": "---\nname: dormant\ndescription: About dormant.\n---\nBody.\n",
+   "profile/antigravity-acp/builtin/skills/mine/SKILL.md": "---\nname: mine\ndescription: Built in.\n---\nBody.\n",
+   "home/.gemini/config/skills/mine/SKILL.md": "---\nname: mine\ndescription: The user's.\n---\nBody.\n"
+  },
+  "links": {},
+  "commands": [
+   "offered",
+   "other"
+  ],
+  "version": "1.6.1",
+  "expected": [
+   {
+    "name": "mine",
+    "description": "The user's.",
+    "path": "{root}/home/.gemini/config/skills/mine/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   },
+   {
+    "name": "offered",
+    "description": "About offered.",
+    "path": "{root}/profile/antigravity-acp/builtin/skills/offered/SKILL.md",
+    "scope": "system",
+    "enabled": true
+   }
+  ]
+ },
+ {
+  "name": "too long a frontmatter",
+  "files": {
+   "home/.gemini/config/skills/long/SKILL.md": {
+    "before": "---\nname: long\ndescription: ",
+    "letter": "a",
+    "times": 1000001,
+    "after": "\n---\n"
+   }
+  },
+  "links": {},
+  "commands": [],
+  "version": "1.6.1",
+  "expected": null
+ },
+ {
+  "name": "too long a list of places",
+  "files": {
+   "checkout/.agents/skills.json": {
+    "before": "{\"entries\":[]}",
+    "letter": " ",
+    "times": 1000001,
+    "after": ""
+   }
+  },
+  "links": {},
+  "commands": [],
+  "version": "1.6.1",
+  "expected": null
+ },
+ {
+  "name": "a long body costs nothing",
+  "files": {
+   "home/.gemini/config/skills/long-body/SKILL.md": {
+    "before": "---\nname: long-body\n---\n",
+    "letter": "a",
+    "times": 1000001,
+    "after": ""
+   }
+  },
+  "links": {},
+  "commands": [],
+  "version": "1.6.1",
+  "expected": [
+   {
+    "name": "long-body",
+    "path": "{root}/home/.gemini/config/skills/long-body/SKILL.md",
+    "scope": "user",
+    "enabled": true
+   }
+  ]
+ }
+]

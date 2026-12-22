@@ -11,9 +11,10 @@ use talia_contracts::OrchestrationV2ProviderThreadStatus as ProviderThreadStatus
 use talia_model::*;
 use talia_provider::failure::{FailureInput, UserFacing, provider_failure};
 use talia_provider::{
-    AdapterError, AdapterEvent, AppContext, Disposition, EnsureThread, ForkThread, InterruptTurn,
-    RequestResponse, ResumeThread, RollbackThread, RuntimePolicy, SessionFeatures, SessionRuntime,
-    StartTurn, SteerTurn, TerminalStatus, ThreadSnapshot, TurnFailure, TurnMessage,
+    AdapterError, AdapterEvent, AppContext, AwaitTasks, Disposition, EnsureThread, ForkThread,
+    InterruptTurn, RequestResponse, ResumeThread, RollbackThread, RuntimePolicy, SessionFeatures,
+    SessionRuntime, StartTurn, SteerTurn, TerminalStatus, ThreadSnapshot, TurnFailure, TurnMessage,
+    UnmatchedTasks,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -250,6 +251,7 @@ impl Shared {
     fn failure(&self, error: &AcpError) -> ProviderFailure {
         let class = Some(FailureClass::ProviderError);
         let text = self.adapter.flavor.failure(error).map(UserFacing);
+        let code = self.adapter.flavor.failure_code(error);
         let cause: &(dyn std::error::Error + 'static) = match &text {
             Some(text) => text,
             None => error,
@@ -257,6 +259,8 @@ impl Shared {
         provider_failure(FailureInput {
             cause: Some(cause),
             class,
+            code: code.map(|(code, _)| code),
+            retryable: code.map(|(_, retryable)| retryable),
             ..FailureInput::default()
         })
     }
@@ -1385,6 +1389,8 @@ impl SessionRuntime for AcpSession {
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
             compact: self.shared.adapter.flavor.compacts(),
+            await_background_tasks: self.shared.adapter.flavor.awaits_background_tasks(),
+            holds_turn_for_background_wait: self.shared.adapter.flavor.awaits_background_tasks(),
             background_tasks_end_with_process: true,
             can_resume_after_restart: self
                 .shared
@@ -1396,6 +1402,13 @@ impl SessionRuntime for AcpSession {
 
     fn idle_timeout_ms(&self) -> Option<u64> {
         self.shared.adapter.flavor.idle_timeout_ms()
+    }
+
+    async fn await_background_tasks(
+        &self,
+        input: AwaitTasks,
+    ) -> Result<Result<Vec<String>, UnmatchedTasks>, AdapterError> {
+        Ok(Ok(self.shared.await_commands(&input)))
     }
 
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {

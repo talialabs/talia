@@ -11,12 +11,12 @@ use std::time::Duration;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 use talia_model::*;
-use talia_provider::{AdapterEvent, ContinuationDelivery, ContinuationRequest};
+use talia_provider::{AdapterEvent, AwaitTasks, ContinuationDelivery, ContinuationRequest};
 
 use super::emit::Emit;
 use super::subagents::Subagent;
 use super::turn::{Ending, Turn, status_name};
-use super::{Shared, State};
+use super::{Shared, State, native_id};
 use crate::flavor::{
     COMMAND_HOLD, ChildrenAtWork, ChildrenQuery, Flavor, Outliving, SharedFlavor, SubagentReport,
     SubagentStatus,
@@ -107,6 +107,20 @@ pub(super) struct Background {
     /// The turns that ended with a command they waited for no more, which
     /// still runs (`detachedUnawaitedTools`). Their rows are kept up.
     released: Vec<Turn>,
+}
+
+impl Background {
+    /// The subagents that are idle, with their native session and task.
+    pub(super) fn idle_subagents(&self) -> impl Iterator<Item = (&str, &str, &Subagent)> {
+        self.idle.iter().flat_map(|(session, idle)| {
+            idle.iter()
+                .map(move |(task, subagent)| (session.as_str(), task.as_str(), subagent))
+        })
+    }
+
+    pub(super) fn idle_subagent(&mut self, session: &str, task: &str) -> Option<&mut Subagent> {
+        self.idle.get_mut(session)?.get_mut(task)
+    }
 }
 
 /// What an update leaves to be done, with the state unlocked.
@@ -383,6 +397,46 @@ impl State {
         self.forget_background(out, now);
         self.background.stopped = true;
         self.background.route = None;
+    }
+
+    /// The turn waits, or no longer waits, for the commands that run. A call
+    /// names no task, so any id stands for all of them. Returns the ids that
+    /// changed something.
+    fn await_commands(
+        &mut self,
+        flavor: &SharedFlavor,
+        session: &str,
+        input: &AwaitTasks,
+        now: i64,
+    ) -> Vec<String> {
+        let Some(turn) = self.turn.as_mut().filter(|turn| turn.session == session) else {
+            return Vec::new();
+        };
+        let running: Vec<String> = turn
+            .tools
+            .values()
+            .filter(|call| status_name(call.status) == "running" && flavor.outlives_prompt(call))
+            .map(|call| call.id.clone())
+            .filter(|id| input.awaited || !turn.held.given_up.contains(id))
+            .collect();
+        if running.is_empty() {
+            return Vec::new();
+        }
+        if input.awaited {
+            for id in &running {
+                turn.held.given_up.remove(id);
+            }
+        } else {
+            turn.held.given_up.extend(running);
+            self.rearm(flavor, now);
+        }
+        let mut matched = Vec::new();
+        for id in &input.task_ids {
+            if !matched.contains(id) {
+                matched.push(id.clone());
+            }
+        }
+        matched
     }
 
     /// Keeps a turn that ended, for as long as a command it gave up runs.
@@ -790,6 +844,18 @@ fn ask_about<'a>(
 }
 
 impl Shared {
+    /// `awaitBackgroundTasks`
+    pub(super) fn await_commands(&self, input: &AwaitTasks) -> Vec<String> {
+        let flavor = &self.adapter.flavor;
+        let native = native_id(&input.provider_thread);
+        let Some(session) = native.filter(|_| flavor.awaits_background_tasks()) else {
+            return Vec::new();
+        };
+        self.update(|state, _, now| {
+            state.await_commands(flavor, session, input, now.epoch_millis())
+        })
+    }
+
     /// `reconcileOutlivingSubagents`: asks the agent's records which subagents
     /// still work.
     pub(super) async fn reconcile(self: &Arc<Self>, allow_idle: bool) {
@@ -984,6 +1050,7 @@ impl Shared {
         if due.parked {
             self.watch_parked().await;
         }
+        self.read_transcripts().await;
         if let Some((id, armed)) = due.finalize {
             self.finalize_held(&id, armed).await;
         }

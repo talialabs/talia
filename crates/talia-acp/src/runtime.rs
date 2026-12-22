@@ -34,6 +34,11 @@ pub trait Listener: Send + Sync {
     fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, params: Object);
     /// The process is gone.
     fn closed(&self, runtime: &Arc<Runtime>, error: &AcpError);
+    /// The way to sign in that is asked for, where one is configured and the
+    /// agent may no longer offer it. `initialized` is its answer to the greeting.
+    fn sign_in_method(&self, configured: &str, _initialized: &Value) -> String {
+        configured.to_owned()
+    }
 }
 
 /// What the agent is told when it starts.
@@ -73,6 +78,7 @@ pub struct Runtime {
     wire: Wire,
     launch: Launch,
     settings: Mutex<Settings>,
+    listener: Arc<dyn Listener>,
     clock: Arc<dyn Clock>,
     /// How many prompts the agent works on.
     prompts: watch::Sender<usize>,
@@ -202,7 +208,7 @@ impl Runtime {
     ) -> Result<Arc<Self>, AcpError> {
         let ears = Arc::new(Ears {
             runtime: std::sync::OnceLock::new(),
-            listener,
+            listener: Arc::clone(&listener),
         });
         let peer = Arc::clone(&ears);
         let heard_by = Arc::clone(&clock);
@@ -211,6 +217,7 @@ impl Runtime {
             wire,
             launch,
             settings: Mutex::default(),
+            listener,
             clock,
             prompts: watch::Sender::new(0),
             ending: Mutex::default(),
@@ -269,10 +276,11 @@ impl Runtime {
     /// The configured way to sign in, or else the first one the agent can do
     /// by itself (`selectAcpAgentAuthMethod`).
     fn auth_method(&self) -> Option<String> {
-        if self.launch.auth_method.is_some() {
-            return self.launch.auth_method.clone();
-        }
         let settings = self.settings();
+        if let Some(configured) = &self.launch.auth_method {
+            let initialized = &settings.initialized;
+            return Some(self.listener.sign_in_method(configured, initialized));
+        }
         let offered = settings.initialized["authMethods"].as_array()?;
         let own = offered
             .iter()

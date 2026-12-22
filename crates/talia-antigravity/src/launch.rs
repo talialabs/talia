@@ -92,7 +92,8 @@ pub struct Instance {
     gcp_project: String,
     gcp_location: String,
     env: Env,
-    home: PathBuf,
+    /// The home `agy` sees.
+    pub(crate) home: PathBuf,
     pub profile: PathBuf,
     /// The runtime the server installs, where it can.
     runtime: Option<Runtime>,
