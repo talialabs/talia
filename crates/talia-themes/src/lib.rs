@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::stream::{self, BoxStream, StreamExt as _};
-use notify::{RecursiveMode, Watcher as _};
+use notify::{EventKind, RecursiveMode, Watcher as _};
 use serde_json::{Map, Value, json};
 use talia_app::{
     ClientSession, ConfigPart, ConfigParts, EnvironmentCapabilities, Feature, Need, Phase,
@@ -312,9 +312,12 @@ async fn watch_folder(themes: Arc<Themes>, stop: tokio_util::sync::CancellationT
     }
     themes.refresh().await;
     let (sender, mut changed) = mpsc::channel(1);
-    let watcher = notify::recommended_watcher(move |_| {
-        // One that waits already is enough.
-        let _ = sender.try_send(());
+    let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+        // Reading the folder is not a change of it, and would be read again for ever.
+        if !matches!(&event, Ok(event) if matches!(event.kind, EventKind::Access(_))) {
+            // One that waits already is enough.
+            let _ = sender.try_send(());
+        }
     });
     let watched = watcher.and_then(|mut watcher| {
         watcher.watch(&folder, RecursiveMode::NonRecursive)?;
