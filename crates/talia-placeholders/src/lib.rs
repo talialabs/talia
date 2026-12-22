@@ -63,7 +63,8 @@ fn values() -> Vec<(&'static str, Value)> {
             json!({ "snapshotSequence": 0, "threads": [], "counts": [] }),
         ),
         ("orchestration.getThreadTitles", json!({})),
-        ("sourceControl.starred", json!(false)),
+        // "Star us" is upstream's own wish, and the button behind it is not built.
+        ("sourceControl.starred", json!(true)),
         // No worktree spans several repositories here, and none is made with the
         // commands of a `t3.json`: this hides the settings to approve those.
         ("workspace.taskFolder", json!({ "taskFolder": null })),

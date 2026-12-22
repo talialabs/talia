@@ -20,7 +20,7 @@ pub mod title;
 
 use std::sync::{Arc, OnceLock};
 
-use talia_app::{Feature, Registry};
+use talia_app::{EnvironmentCapabilities, Feature, Registry};
 use talia_kernel::{
     CommandGate, OrchestrationRegistry, RunPreparations, ScratchFolders, ServerLaunches,
 };
@@ -38,6 +38,11 @@ impl Feature for LaunchFeature {
     }
 
     fn register(&self, app: &mut Registry) {
+        app.slot::<EnvironmentCapabilities>().announce(&[
+            "requiredWorktreeBootstrap",
+            "worktreeLaunchWithoutBaseRef",
+            "threadTitleRegeneration",
+        ]);
         let services = Services {
             dispatcher: app.needs(),
             sink: app.needs(),
