@@ -741,15 +741,6 @@
     []
    ]
   },
-  "scheduledTasks.subscribe": {
-   "payload": {},
-   "items": [
-    {
-     "tasks": [],
-     "timeZone": "UTC"
-    }
-   ]
-  },
   "orchestration.subscribePromptSuggestion": {
    "payload": {
     "threadId": "thread:none"

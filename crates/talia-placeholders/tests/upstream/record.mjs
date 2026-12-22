@@ -53,7 +53,6 @@ const streams = {
   "orchestration.subscribeShell": { requestCompletionMarker: true },
   subscribeAuthAccess: {},
   subscribeProjectClones: {},
-  "scheduledTasks.subscribe": {},
   "orchestration.subscribePromptSuggestion": { threadId: "thread:none" },
   subscribeDiscoveredLocalServers: {},
 };
