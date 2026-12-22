@@ -283,6 +283,26 @@ fn names(expected: &str, head: &str) -> bool {
     }
 }
 
+/// What a merge of a stack took in, for the result's note.
+fn covered(stack: &Value, auto: bool) -> String {
+    let heads = stack["expectedStackHeads"].as_array().into_iter().flatten();
+    let heads: Vec<String> = heads
+        .map(|layer| {
+            let head = layer["headSha"].as_str().unwrap_or_default();
+            format!("#{} at {head}", layer["number"])
+        })
+        .collect();
+    let asked = if auto {
+        "Auto-merge was enabled for these PRs of the stack"
+    } else {
+        "The merge was asked for these PRs of the stack"
+    };
+    format!(
+        "{asked}, bottom first: {}. The heads below this PR's are those read just before, not ones you named.",
+        heads.join(", ")
+    )
+}
+
 /// The message of a `PullRequestError` as upstream's classes write it.
 pub(super) fn message_of(error: &Value) -> String {
     let text = |key: &str| error[key].as_str();
@@ -1512,6 +1532,7 @@ impl ForgeTool {
         if let Some(method) = id_argument(input, "method") {
             asked["mergeMethod"] = method.into();
         }
+        let covered = stack.as_ref().map(|stack| covered(stack, auto));
         if let (Some(asked), Some(Value::Object(stack))) = (asked.as_object_mut(), stack) {
             asked.extend(stack);
         }
@@ -1542,12 +1563,21 @@ impl ForgeTool {
                 );
             }
         }
+        if let Some(covered) = covered {
+            let note = match result.get("note").and_then(Value::as_str) {
+                Some(note) => format!("{note} {covered}"),
+                None => covered,
+            };
+            result.insert("note".to_owned(), note.into());
+        }
         Ok(Value::Object(result))
     }
 
     /// What merges a pull request together with the open ones below it
     /// (`stackMergeScope`): the stack and the head of every layer that would
-    /// land, which the host refuses to merge past if one moved.
+    /// land. The merge is refused if one differs from this read. Only the
+    /// target's head can be one the caller saw (`expectedHeadSha`); those below
+    /// are talia's own read, as upstream's, so the result names them.
     async fn stack_scope(
         &self,
         located: &Located,
@@ -1555,8 +1585,10 @@ impl ForgeTool {
     ) -> Result<Value, ToolError> {
         let read = || self.ask("freshStack", located.reference.clone());
         let mut stack = read().await?;
+        let expected = id_argument(input, "expectedHeadSha");
         if stack.is_null() {
-            let linked = self.ask("linkStack", located.reference.clone()).await?;
+            let link = located.with(json!({ "expectedHeadSha": expected }));
+            let linked = self.ask("linkStack", link).await?;
             if !linked.is_null() {
                 stack = read().await?;
             }
@@ -1568,18 +1600,20 @@ impl ForgeTool {
                 "PR #{number} has no open PR below it to stack with, or this host has no native stacks. Merge it without stack."
             )));
         };
-        let expected = id_argument(input, "expectedHeadSha");
         let mut heads = Vec::new();
+        let (mut draft, mut moved) = (false, false);
         for layer in &layers[..=end] {
             if layer["state"] == "merged" {
                 continue;
             }
+            draft |= layer["isDraft"] == true;
             let read = layer["headSha"].as_str();
             let head = match expected {
-                Some(expected) if layer["number"] == number => Some(
-                    read.filter(|head| names(expected, head))
-                        .unwrap_or(expected),
-                ),
+                Some(expected) if layer["number"] == number => {
+                    let named = read.filter(|head| names(expected, head));
+                    moved = named.is_none();
+                    Some(named.unwrap_or(expected))
+                }
                 _ => read,
             };
             let Some(head) = head else {
@@ -1589,6 +1623,14 @@ impl ForgeTool {
                 )));
             };
             heads.push(json!({ "number": layer["number"], "headSha": head }));
+        }
+        // GitHub's list of stacks, which the merge is checked against, leaves
+        // drafts out. A moved head is for the merge to refuse, which says so
+        // first.
+        if draft && !moved {
+            return Err(forge(
+                "Pull request operation runAction failed: This operation is not supported for this stack.",
+            ));
         }
         Ok(json!({ "stackNumber": stack["number"], "expectedStackHeads": heads }))
     }

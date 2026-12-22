@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::act::{Refused, Target, refused};
+use crate::act::{Refused, Target, is_head_sha, moved, refused};
 use crate::around::{failure, stack_of};
 use crate::github::{Context, GitHubError, GraphQlRequest, Method, RestRequest};
 use crate::list::{Listing, Repository};
@@ -19,11 +19,31 @@ const MERGE_WAIT_MS: i64 = 5 * 60_000;
 const UNREADABLE: &str = "GitHub returned an unreadable stack operation response.";
 const CHANGED: &str = "The stack changed. Refresh it before trying again.";
 const UNSUPPORTED: &str = "This operation is not supported for this stack.";
+const RUNNING: &str = "The merge is still running on GitHub. Check its status there before submitting another request.";
+/// For a merge that was sent and whose end talia cannot tell: asked again, it
+/// would go by the heads of then.
+const MAY_RUN: &str = "The merge may still be running on GitHub. Check its status there before submitting another request.";
+
+/// Whether GitHub certainly did not do a write that failed like this.
+fn not_taken(error: &GitHubError) -> bool {
+    match error {
+        GitHubError::Request { .. } => false,
+        GitHubError::Response { status, .. } => *status < 500 && *status != 408,
+        GitHubError::Credential(_)
+        | GitHubError::Authentication { .. }
+        | GitHubError::RateLimit { .. }
+        | GitHubError::NotFound { .. }
+        | GitHubError::Paused { .. } => true,
+    }
+}
 
 /// Why a pull request was not put into a stack.
 enum Unlinked {
     Host(GitHubError),
     Said(String),
+    /// The head is not the one the caller named: the refusal the action would
+    /// give.
+    Moved(String),
 }
 
 impl From<GitHubError> for Unlinked {
@@ -76,7 +96,8 @@ impl Listing {
 
     /// Joins the pull request to a native stack with the open ones below it,
     /// which its base branch chain names, or reads the one it is in. Null when
-    /// nothing is below it, or the host has no stacks.
+    /// nothing is below it, or the host has no stacks. With `expectedHeadSha`,
+    /// a pull request whose head is another is not stacked.
     pub async fn link_stack(&self, input: &Value) -> Result<Value, Value> {
         let repository = match self.addressed(input).await {
             Ok(repository) => repository,
@@ -84,7 +105,8 @@ impl Listing {
             Err(error) => return Err(error),
         };
         let number = input["number"].as_u64().unwrap_or_default();
-        match self.linked(&repository, number).await {
+        let expected = input["expectedHeadSha"].as_str();
+        match self.linked(&repository, number, expected).await {
             Ok(Some(mut stack)) => {
                 // Host replies carry only the API url; this is the page.
                 stack["url"] = json!(format!(
@@ -96,6 +118,7 @@ impl Listing {
             // 404 means this host has no stacks.
             Ok(None) | Err(Unlinked::Host(GitHubError::NotFound { .. })) => Ok(Value::Null),
             Err(Unlinked::Host(error)) => Err(failure("linkStack", error)),
+            Err(Unlinked::Moved(detail)) => Err(Refused::say("runAction", detail).0),
             Err(Unlinked::Said(detail)) => Err(json!({
                 "_tag": "PullRequestOperationError",
                 "operation": "linkStack",
@@ -108,6 +131,7 @@ impl Listing {
         &self,
         repository: &Repository,
         number: u64,
+        expected: Option<&str>,
     ) -> Result<Option<Value>, Unlinked> {
         if let Some(own) = self.stack_holding(repository, number).await? {
             return Ok(Some(own));
@@ -115,7 +139,15 @@ impl Listing {
         let endpoint = format!("repos/{}", repository.name);
         let owner = repository.name.split('/').next().unwrap_or_default();
         let own = self.link_read(repository, format!("{endpoint}/pulls/{number}"));
-        let mut current = below_of(&own.await?).ok_or_else(unreadable_link)?;
+        let own = own.await?;
+        let mut current = below_of(&own).ok_or_else(unreadable_link)?;
+        // Before anything is written: a merge of the stack refused for a head
+        // that moved must not leave a new stack behind.
+        if let (Some(expected), Some(head)) = (expected, own["head"]["sha"].as_str())
+            && !is_head_sha(head, expected)
+        {
+            return Err(Unlinked::Moved(moved(Some(head), expected)));
+        }
         // Top first; reversed into the host's bottom-to-top order when sent.
         let mut above = vec![number];
         let bottom_first = |above: &[u64]| {
@@ -124,13 +156,21 @@ impl Listing {
         };
         while current.base != current.default_branch {
             let head = encode_component(&format!("{owner}:{}", current.base));
-            let path = format!("{endpoint}/pulls?state=open&head={head}&per_page=1");
+            // Two are asked for: with one of them taken on GitHub's order, a
+            // merge of the stack could land a pull request nobody meant.
+            let path = format!("{endpoint}/pulls?state=open&head={head}&per_page=2");
             let found = self.link_read(repository, path).await?;
             let found = found.as_array().ok_or_else(unreadable_link)?;
-            let Some(first) = found.first() else {
-                break;
+            let below = match found.as_slice() {
+                [] => break,
+                [only] => below_of(only).ok_or_else(unreadable_link)?,
+                [one, other, ..] => {
+                    return Err(Unlinked::Said(format!(
+                        "PR #{} and PR #{} are both open from {}, so it is not clear which one PR #{number} sits on, and it was not stacked.",
+                        one["number"], other["number"], current.base,
+                    )));
+                }
             };
-            let below = below_of(first).ok_or_else(unreadable_link)?;
             if let Some(stack) = self.stack_holding(repository, below.number).await? {
                 let layers = stack["layers"].as_array();
                 let top = layers.and_then(|layers| layers.last()?["number"].as_u64());
@@ -230,8 +270,9 @@ impl Listing {
         }
     }
 
-    /// Checks the stack is the one the caller saw, to the head of every layer
-    /// that would land.
+    /// Checks the stack is as the caller named it, to the head of every layer
+    /// that would land. What a caller saw is the caller's: the agents' tool
+    /// names its own read of the lower layers (`stack_scope`).
     async fn pin_stack<'a>(
         &self,
         target: &Target<'_>,
@@ -322,15 +363,15 @@ impl Listing {
         target: &Target<'_>,
         request: RestRequest,
     ) -> Result<Value, Refused> {
-        let context =
-            Context::new(&target.repository.host, "runGitHubStackAction").interactive(true);
-        let sent = self.github.rest(&context, request).await;
+        let sent = self.github.rest(&stack_context(target), request).await;
         let response = sent.map_err(refused("runAction"))?;
         response
             .json()
             .ok_or_else(|| Refused::say("runAction", UNREADABLE))
     }
 
+    /// Once the request may have reached GitHub, only its own refusal is told
+    /// as one: every other failure says that the merge may be running.
     async fn merge_stack(&self, target: &Target<'_>, input: &Value) -> Result<(), Refused> {
         let pinned = self.pin_stack(target, input).await?;
         let path = format!(
@@ -343,22 +384,30 @@ impl Listing {
             "merge_action": "default",
             "sha": pinned.head,
         }));
-        let mut answer = merge_answer(&self.stack_rest(target, request).await?)?;
+        let unsure = || Refused::say("runAction", MAY_RUN);
+        let sent = self.github.rest(&stack_context(target), request).await;
+        let response = sent.map_err(|error| match not_taken(&error) {
+            true => refused("runAction")(error),
+            false => unsure(),
+        })?;
+        let answer = response.json().and_then(|body| merge_answer(&body).ok());
+        let mut answer = answer.ok_or_else(unsure)?;
         let deadline = self.clock.now_millis() + MERGE_WAIT_MS;
         let mut wait = 1_000;
         while answer.0 == "pending" && self.clock.now_millis() < deadline {
-            let uuid = answer.1.filter(|uuid| !uuid.is_empty());
-            let uuid = uuid.ok_or_else(|| Refused::say("runAction", UNREADABLE))?;
+            let uuid = answer
+                .1
+                .filter(|uuid| !uuid.is_empty())
+                .ok_or_else(unsure)?;
             self.clock.sleep(Duration::from_millis(wait)).await;
             wait = (wait * 2).min(10_000);
             let poll = format!("{path}/{}", encode_component(&uuid));
-            answer = merge_answer(&self.stack_rest(target, RestRequest::get(poll)).await?)?;
+            let read = self.stack_rest(target, RestRequest::get(poll)).await;
+            let read = read.and_then(|body| merge_answer(&body));
+            answer = read.map_err(|_| unsure())?;
         }
         match answer.0.as_str() {
-            "pending" => Err(Refused::say(
-                "runAction",
-                "The merge is still running on GitHub. Check its status there before submitting another request.",
-            )),
+            "pending" => Err(Refused::say("runAction", RUNNING)),
             "failed" => Err(Refused::say(
                 "runAction",
                 "GitHub refused the stack merge. Check the stack's branch rules and merge requirements.",
@@ -397,6 +446,10 @@ impl Listing {
             Err(error) => Err(refused(target.operation)(error)),
         }
     }
+}
+
+fn stack_context<'a>(target: &'a Target<'_>) -> Context<'a> {
+    Context::new(&target.repository.host, "runGitHubStackAction").interactive(true)
 }
 
 /// `{status, details: {uuid?, message?}}` of a merge that was asked for.

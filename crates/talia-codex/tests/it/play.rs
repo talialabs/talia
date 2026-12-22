@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use talia_codex::StoppedCommands;
 use talia_contracts::OrchestrationV2TurnItemStatus as TurnItemStatus;
 use talia_model::{ProviderThread, ProviderTurnId, TurnItem};
 use talia_prims::ManualClock;
@@ -41,6 +42,11 @@ pub async fn soon<T>(work: impl Future<Output = T>) -> T {
 
 impl Play {
     pub async fn new() -> Self {
+        Self::told_of(Arc::default()).await
+    }
+
+    /// One that is told of stopped commands through `stopped`.
+    pub async fn told_of(stopped: Arc<StoppedCommands>) -> Self {
         let clock = Arc::new(ManualClock::at(0));
         let continuations = Arc::<Continuations>::default();
         let mcp = Arc::<McpSessions>::default();
@@ -49,6 +55,7 @@ impl Play {
             host.env.clock = clock.clone();
             host.continuations = Arc::clone(&continuations);
         });
+        let factory = factory.with_stopped_commands(stopped);
         let mut codex = codexes.remove(0);
         let session = opened(&factory, "codex", &json!({}), &mut codex).await;
         let (thread, ()) = tokio::join!(

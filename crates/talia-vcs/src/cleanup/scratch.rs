@@ -55,7 +55,7 @@ impl Services {
 
     /// Everything that keeps the folder, or how much removing it frees.
     async fn unneeded_scratch(&self, real: &Path, request: &UnneededWorktree) -> Result<u64, Stop> {
-        self.users_of(real, request).await?;
+        self.users_of(real, &request.path, request).await?;
         let folder = real.to_owned();
         let looked = tokio::task::spawn_blocking(move || own_file(&folder)).await;
         if let Some(file) = looked.map_err(failed)?.map_err(failed)? {
@@ -83,8 +83,7 @@ impl Services {
         self.unneeded_scratch(&real, request).await?;
         // That took its time. From here on no turn starts in it, and everything
         // is looked at again.
-        let _lease = self.leases.undo(&request.path).await;
-        let _one = self.restores.hold(Path::new(&request.path)).await;
+        let _lease = self.leases.undo(&request.path, true).await;
         if let Some(reason) = (request.kept_since)().await {
             return Err(Stop::Kept(reason));
         }

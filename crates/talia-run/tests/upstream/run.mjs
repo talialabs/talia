@@ -21,7 +21,7 @@
 //          returned.
 //
 // Left out on purpose, because talia does not have them yet: the usage
-// checkpoints (every thread counts as looked at), media sizes, analytics.
+// checkpoints (every thread counts as looked at), analytics.
 import * as NodeFS from "node:fs";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -56,6 +56,7 @@ import * as SqlitePersistence from "./src/persistence/Sqlite.ts";
 import * as PreviewAgentActivity from "./src/preview/PreviewAgentActivity.ts";
 import * as ProviderInstanceRegistry from "./src/provider/ProviderInstanceRegistry.ts";
 import * as ServerSettings from "./src/serverSettings.ts";
+import { UsageLimitResetFallback } from "./src/usage/UsageLimitSources.ts";
 import * as GitVcsDriver from "./src/vcs/GitVcsDriver.ts";
 
 const domainEvent = Schema.toCodecJson(OrchestrationV2DomainEventJson);
@@ -64,6 +65,20 @@ const encodeDomainEvent = Schema.encodeSync(domainEvent);
 const adapterEvent = Schema.toCodecJson(ProviderAdapter.ProviderAdapterEvent);
 const decodeAdapterEvent = Schema.decodeUnknownSync(adapterEvent);
 const encodeAdapterEvent = Schema.encodeSync(adapterEvent);
+
+const HUB = "https://hub.example";
+// A picture of 640 x 480, for as long as this script runs.
+await import("@t3tools/shared/markdownPipeline");
+const PICTURES = "/tmp/talia-run-picture";
+const PICTURE = `${PICTURES}/one.png`;
+NodeFS.mkdirSync(PICTURES);
+process.on("exit", () => NodeFS.rmSync(PICTURES, { recursive: true }));
+const header = Buffer.alloc(33);
+header.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+header.write("IHDR", 12);
+header.writeUInt32BE(640, 16);
+header.writeUInt32BE(480, 20);
+NodeFS.writeFileSync(PICTURE, header);
 
 const at = (millis) => new Date(millis).toISOString();
 const driver = "claudeAgent";
@@ -436,6 +451,16 @@ const childCreated = {
     updatedAt: at(START),
   },
 };
+const childSettled = (millis) =>
+  domain(
+    "thread.settled",
+    { ...childCreated.appThread, settledOverride: "settled", settledAt: at(millis), updatedAt: at(millis) },
+    { threadId: childThread },
+  );
+const childBesideRename = {
+  ...childCreated,
+  appThread: { ...childCreated.appThread, worktreePath: "/nowhere", branch: "talia/temporary" },
+};
 const childCommand = (millis, status) => {
   const { emit } = command("child-tool", 101, millis, status)[1];
   return {
@@ -495,6 +520,17 @@ const paragraph = "First paragraph.\n\nSecond ";
 const scenarios = [
   // --- a plain answer
   { name: "text", steps: [...begins, ...says("answer", 101, "Hello.", START, false), ...ends(START)] },
+  {
+    name: "text-with-a-picture",
+    reads: true,
+    steps: [
+      ...begins,
+      ...says("answer", 101, `Here:\n\n![A shot](${PICTURE})`, START, true),
+      ...says("answer", 101, `Here:\n\n![A shot](${PICTURE})`, START, false),
+      ...says("other", 102, "And ![a file that is gone](/tmp/talia-run-picture/two.png)", START, false),
+      ...ends(START),
+    ],
+  },
   {
     name: "text-streamed",
     steps: [
@@ -680,6 +716,26 @@ const scenarios = [
     ],
   },
   {
+    name: "limit-behind-a-hub",
+    hub: at(90_000),
+    steps: [...begins, { emit: failed({ failure: { ...spent, resetAt: null } }) }],
+  },
+  {
+    name: "limit-a-hub-does-not-know",
+    hub: null,
+    steps: [...begins, { emit: failed({ failure: spent }) }],
+  },
+  {
+    name: "limit-behind-a-hub-with-a-time",
+    hub: at(90_000),
+    steps: [...begins, { emit: failed({ failure: { ...spent, resetAt: at(60_000) } }) }],
+  },
+  {
+    name: "limit-behind-a-hub-outside-a-turn",
+    hub: at(90_000),
+    steps: [...begins, ...ends(START), { outside: failed({ failure: spent }) }],
+  },
+  {
     name: "limit-of-the-account",
     steps: [...begins, { emit: failed({ failure: { ...spent, resetAt: at(60_000) } }) }],
   },
@@ -813,6 +869,25 @@ const scenarios = [
       { advance: 4000 },
     ],
   },
+  // --- a native subagent's thread (added last: the ids of events count up)
+  // Resumed by its parent, a settled thread is back in work, unless it was
+  // settled after the work started.
+  ...[
+    ["resumed-subagent", START],
+    ["resumed-subagent-settled-since", START + 1],
+  ].map(([name, settledAt]) => ({
+    name,
+    steps: [
+      ...begins,
+      ...delegates,
+      { emit: subagent(START, "completed") },
+      { store: [childSettled(settledAt)] },
+      { emit: subagent(START, "running") },
+      ...ends(START),
+    ],
+  })),
+  // The branch was renamed while the thread for it was made.
+  { name: "subagent-branch-renamed", steps: [...begins, { emit: childBesideRename }, ...ends(START)] },
 ];
 
 // --- Playing them ------------------------------------------------------------
@@ -985,6 +1060,10 @@ const play = (scenario, state) =>
     };
     // Promises (the database, a held start) and fibers both need their turn.
     const settle = Effect.gen(function* () {
+      // Pictures are read from the disk, in real time.
+      if (scenario.reads) {
+        yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 300)));
+      }
       for (let round = 0; round < 5; round += 1) {
         yield* TestClock.adjust(Duration.zero);
         yield* Effect.promise(() => new Promise((resolve) => setImmediate(resolve)));
@@ -1074,13 +1153,27 @@ const layerOf = (scenario, state) => {
     Layer.provide(
       Layer.mergeAll(
         shared,
+        Layer.succeed(UsageLimitResetFallback, {
+          resetAt: (...asked) =>
+            Effect.sync(() => {
+              state.log.push({ hub: asked });
+              return scenario.hub ?? null;
+            }),
+        }),
         Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
           getInstance: (instanceId) =>
             Effect.succeed({
-              snapshot: { refreshUsage: () => Effect.sync(() => void state.usageReads.push(instanceId)) },
+              snapshot: {
+                refreshUsage: () => Effect.sync(() => void state.usageReads.push(instanceId)),
+                getSnapshot: Effect.succeed({
+                  auth: scenario.hub === undefined ? {} : { endpoint: HUB },
+                }),
+              },
             }),
         }),
-        Layer.mock(GitVcsDriver.GitVcsDriver)({}),
+        Layer.mock(GitVcsDriver.GitVcsDriver)({
+          resolveBranchName: () => Effect.succeed("talia/renamed"),
+        }),
       ),
     ),
   );

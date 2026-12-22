@@ -6,18 +6,20 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use talia_app::{Need, Want};
 use talia_contracts::{
+    OrchestrationV2AppThreadSettledOverride as SettledOverride,
     OrchestrationV2ExecutionNodeKind as NodeKind, OrchestrationV2NotificationSource as Source,
     OrchestrationV2ProviderFailureClass as FailureClass,
     OrchestrationV2RuntimeRequestKind as RequestKind,
     OrchestrationV2RuntimeRequestKindVariant1 as OtherRequestKind,
     OrchestrationV2RuntimeRequestResponseCapability as ResponseCapability,
     OrchestrationV2RuntimeRequestStatus as RequestStatus,
-    OrchestrationV2SubagentOrigin as SubagentOrigin, OrchestrationV2TurnItemStatus as ItemStatus,
+    OrchestrationV2SubagentOrigin as SubagentOrigin,
+    OrchestrationV2SubagentStatus as SubagentStatus, OrchestrationV2TurnItemStatus as ItemStatus,
     ProviderOptionSelection, ProviderOptionSelectionValue as OptionValue, lit,
 };
 use talia_kernel::{
-    Cause, Dispatcher, Env, EventSink, Guard, ProviderSnapshots, ReadError, Reads, RecordFilter,
-    SessionEventStore, SinkError, Write, cause,
+    Cause, Dispatcher, Env, EventSink, Guard, HubResets, ProviderSnapshots, ReadError, Reads,
+    RecordFilter, SessionEventStore, SinkError, VcsStatusRefresh, Write, cause,
 };
 use talia_model::*;
 use talia_provider::failure::{FailurePlace, failure_item};
@@ -33,6 +35,8 @@ pub(crate) struct Ingestor {
     pub dispatcher: Need<dyn Dispatcher>,
     pub env: Need<Env>,
     pub snapshots: Want<dyn ProviderSnapshots>,
+    pub hub_resets: Want<dyn HubResets>,
+    pub vcs: Want<dyn VcsStatusRefresh>,
 }
 
 /// Whose turn the events belong to.
@@ -206,9 +210,26 @@ impl Ingestor {
         event: &AdapterEvent,
         condition: While,
     ) -> Result<Vec<Arc<StoredEvent>>, IngestError> {
-        let stored = self.publish(origin, event, condition).await?;
-        if !stored.is_empty()
-            && ran_out(event)
+        let mut stored = self.publish(origin, event, condition).await?;
+        if stored.is_empty() {
+            return Ok(stored);
+        }
+        match event {
+            AdapterEvent::SubagentUpdated { subagent, .. } => {
+                let written = self.unsettle_resumed(origin, subagent).await;
+                stored.extend(written.map_err(|cause| IngestError::Publish { count: 1, cause })?);
+            }
+            AdapterEvent::AppThreadCreated { thread, .. } => {
+                match self.recheck_branch(origin, &stored).await {
+                    Ok(synced) => stored.extend(synced),
+                    Err(error) => {
+                        tracing::warn!(thread = %thread.id, %error, "could not check the branch of a subagent's thread again");
+                    }
+                }
+            }
+            _ => {}
+        }
+        if ran_out(event)
             && let Some(snapshots) = self.snapshots.get()
         {
             // At once: until the next check the list would show what it had.
@@ -216,6 +237,114 @@ impl Ingestor {
             tokio::spawn(async move { snapshots.refresh_usage(&instance).await });
         }
         Ok(stored)
+    }
+
+    /// A native subagent's thread has no runs, so no run's start takes it out of
+    /// the settled list when the parent takes the subagent up again
+    /// (`unsettleResumedSubagentThread`).
+    async fn unsettle_resumed(
+        &self,
+        origin: &Reporter<'_>,
+        subagent: &Subagent,
+    ) -> Result<Vec<Arc<StoredEvent>>, SinkError> {
+        let active = matches!(
+            subagent.status,
+            SubagentStatus::Pending | SubagentStatus::Running | SubagentStatus::Waiting
+        );
+        let (SubagentOrigin::ProviderNative, Some(child), Some(started), true) = (
+            &subagent.origin,
+            &subagent.child_thread_id,
+            subagent.started_at,
+            active,
+        ) else {
+            return Ok(Vec::new());
+        };
+        // Settled after the work started means the user settled it during the work.
+        let settled = async || {
+            let thread = self.reads.get().find_thread(child).await;
+            let thread = thread.map_err(|error| SinkError::Write {
+                event_count: 1,
+                cause: Some(cause(error)),
+            })?;
+            Ok::<_, SinkError>(thread.filter(|thread| {
+                thread.settled_override == Some(SettledOverride::Settled)
+                    && thread.settled_at.is_some_and(|at| at <= started)
+            }))
+        };
+        if settled().await?.is_none() {
+            return Ok(Vec::new());
+        }
+        let _lock = self.dispatcher.get().lock_thread(child).await;
+        let Some(thread) = settled().await? else {
+            return Ok(Vec::new());
+        };
+        let now = self.env.get().now();
+        let thread = Thread {
+            settled_override: None,
+            settled_at: None,
+            unsettled_at: Some(Some(now)),
+            updated_at: now,
+            ..thread
+        };
+        let body = EventBody::ThreadUnsettled(Box::new(thread));
+        self.append(origin, child, now, body).await
+    }
+
+    /// Git renames a branch before it looks for the threads on it. A thread
+    /// made meanwhile has the old name although `HEAD` has the new one.
+    async fn recheck_branch(
+        &self,
+        origin: &Reporter<'_>,
+        stored: &[Arc<StoredEvent>],
+    ) -> Result<Vec<Arc<StoredEvent>>, SinkError> {
+        let child = stored.iter().find_map(|stored| match &stored.event.body {
+            EventBody::ThreadCreated(thread) => Some(thread),
+            _ => None,
+        });
+        let (Some(child), Some(vcs)) = (child, self.vcs.get()) else {
+            return Ok(Vec::new());
+        };
+        let (Some(path), Some(branch)) = (&child.worktree_path, &child.branch) else {
+            return Ok(Vec::new());
+        };
+        let Some(head) = vcs.checked_out_branch(path).await else {
+            return Ok(Vec::new());
+        };
+        if head == **branch {
+            return Ok(Vec::new());
+        }
+        let now = self.env.get().now();
+        let thread = Thread {
+            branch: head.as_str().try_into().ok(),
+            updated_at: now,
+            ..(**child).clone()
+        };
+        let body = EventBody::ThreadMetadataUpdated(Box::new(thread));
+        self.append(origin, &child.id, now, body).await
+    }
+
+    /// Stores one event about a thread, outside the turn's guard.
+    async fn append(
+        &self,
+        origin: &Reporter<'_>,
+        thread: &ThreadId,
+        at: Timestamp,
+        body: EventBody,
+    ) -> Result<Vec<Arc<StoredEvent>>, SinkError> {
+        let turn = origin.turn;
+        let draft = EventDraft::new(thread.clone(), at, body).instance(origin.instance.clone());
+        let draft = EventDraft {
+            run_id: turn.map(|turn| turn.run.clone()),
+            node_id: turn.map(|turn| turn.node.clone()),
+            driver: Some(origin.driver.clone()),
+            ..draft
+        };
+        let write = Write {
+            events: vec![draft.with_id(self.env.get().event_id())],
+            ..Write::default()
+        };
+        let written = self.sink.get().write(write).await?;
+        Ok(written.events)
     }
 
     async fn publish(
@@ -507,7 +636,7 @@ impl Ingestor {
                     };
                     let item = failure_item(
                         place,
-                        failed.failure.clone(),
+                        self.with_hub_reset(origin, &failed.failure).await,
                         failed.retry.clone(),
                         failed.retry_started_at,
                         at,

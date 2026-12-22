@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { connect, createServer } from "node:net";
+import { networkInterfaces } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
@@ -28,6 +29,7 @@ import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actio
 import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github.mjs";
 import { LINEAR, serveLinear } from "../../../talia-issues/tests/upstream/page-linear.mjs";
 import { GITLAB, glabRuns, writeGlab } from "../../../talia-issues/tests/upstream/page-gitlab.mjs";
+import { FORGEJO, gtRuns, writeGt } from "../../../talia-issues/tests/upstream/page-forgejo.mjs";
 import { PAGE, replies, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
 import { PUBLISH, publishing, writeSignedInGh } from "../../../talia-pull-requests/tests/upstream/page-publish.mjs";
 import { MERGE, mergeRuns, writeMergeGlab } from "../../../talia-pull-requests/tests/upstream/page-merge.mjs";
@@ -68,6 +70,8 @@ const LOOKS = {
       await page.getByRole("option", { name: "New worktree" }).click();
     },
     openTerminal: (page) => page.getByRole("button", { name: "Toggle terminal drawer" }).click(),
+    /** A page opened for the thread shows at once, in a window of its own. */
+    showOpenedPage: async () => {},
     /** The panel beside the conversation offers a browser. */
     openBrowser: async (page) => {
       await page.getByRole("button", { name: "Toggle right panel" }).click();
@@ -126,6 +130,7 @@ const LOOKS = {
     expandAbove: (page) => page.locator("[data-expand-button]").first().click(),
     /** The folder, in the editor of the server's machine. */
     openInEditor: (page) => page.getByRole("button", { name: "Open in VS Code" }).first().click(),
+    chooseEditor: (page) => page.getByRole("button", { name: "Choose editor" }).first().click(),
     /** What a settings page shows: the settings are a page of their own. */
     settingsShown: (page) => page.locator("body"),
     /** An issue's page has the box for a comment at its end. */
@@ -195,6 +200,11 @@ const LOOKS = {
     signedIn: (page) => LOOKS.redesign.signInPart(page).getByRole("button", { name: "Done" }).click({ timeout: 30_000 }),
     /** The panel does not show the button for a new thread; the shortcut works there. */
     openInEditor: (page) => page.keyboard.press("ControlOrMeta+o"),
+    /** The editors of another machine are in the menu of its row in the thread's card. */
+    chooseEditor: async (page) => {
+      await page.getByRole("button", { name: "network machine" }).first().click();
+      await page.getByRole("menuitem", { name: "Open in…" }).click();
+    },
     /** The settings are a dialog over the thread, whose card may still be loading behind it. */
     settingsShown: (page) => page.locator('[role="dialog"], [role="alertdialog"]'),
     /** The box for a comment on an issue opens from a button that floats over its page. */
@@ -240,6 +250,8 @@ const LOOKS = {
       await page.getByRole("button", { name: "New tab" }).last().click();
       await page.getByRole("listitem").getByRole("button", { name: /^Terminal/ }).click();
     },
+    /** A page opened for the thread waits in a tab. */
+    showOpenedPage: (page, title) => page.getByText(title, { exact: true }).filter({ visible: true }).click(),
     openBrowser: async (page) => {
       await page.getByRole("button", { name: "New tab" }).last().click();
       await page.getByRole("listitem").getByRole("button", { name: /^Browser/ }).click();
@@ -509,12 +521,24 @@ async function longThread(walk) {
 }
 
 /**
+ * Brings the list of threads to the front and answers its button for a new one. A
+ * reload can keep the sidebar put away: it is still there, off to the side of the window.
+ */
+async function showThreads({ page, look }) {
+  const button = page.getByRole("navigation", { name: "Threads" }).getByRole("button", { name: "New thread" });
+  await button.waitFor();
+  if ((await button.boundingBox()).x < 0) await LOOKS[look].openThreads(page);
+  await waitUntil(async () => (await button.boundingBox())?.x >= 0, "the sidebar");
+  return button;
+}
+
+/**
  * Opens a new thread of Claude in the walk's own project, whatever is open now and
  * whatever projects and agents the steps before left behind.
  */
-async function newThread(walk) {
+async function newThread(walk, { account = "Claude" } = {}) {
   const { page, sandbox } = walk;
-  await page.getByRole("navigation", { name: "Threads" }).getByRole("button", { name: "New thread" }).click();
+  await (await showThreads(walk)).click();
   // With more projects than one the button asks for one, or takes one by itself.
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   if (!(await page.getByRole("option", { name: /^No project/ }).isVisible())) {
@@ -529,7 +553,7 @@ async function newThread(walk) {
   await LOOKS[walk.look].draftOf(page, sandbox.title ?? basename(sandbox.project)).waitFor();
   await composer(page).waitFor();
   // A draft keeps the agent of the thread before it.
-  await pickAccount(walk, "Claude");
+  if (account) await pickAccount(walk, account);
 }
 
 async function choose({ page }, access) {
@@ -649,6 +673,50 @@ async function attachedDocument(walk) {
   assert.equal(readFileSync(text, "utf8"), "Hello from a document");
 }
 
+/** This machine is one network with the server, so a file past the usual cap of 50 MB goes. */
+async function largeDocument(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  await newThread(walk);
+  const path = join(sandbox.tmp, "large.bin");
+  const size = 50 * 1024 * 1024 + 1;
+  writeFileSync(path, Buffer.alloc(size, 7));
+  await page.locator("input[type=file]").first().setInputFiles(path);
+  await settle(1500);
+  await shoot("large-attached");
+  const asked = "Keep this large file.";
+  await send(page, asked);
+  await said(page, HELLO).waitFor({ timeout: 60_000 });
+  await settle();
+  await shoot("large-sent");
+  const attachments = join(sandbox.base, "userdata", "attachments");
+  const stored = readdirSync(attachments).filter((name) => statSync(join(attachments, name)).size === size);
+  assert.ok(stored.length > 0, `the file is kept: ${readdirSync(attachments)}`);
+  rmSync(path);
+}
+
+/** A theme published beside the server brings its background image. */
+async function themeBackground(walk) {
+  const { page, sandbox, origin, settle, shoot } = walk;
+  const themes = join(sandbox.base, "userdata", "themes");
+  const colors = { background: "#1d2433" };
+  const variants = { light: { background: "#f4f1ea" }, dark: colors };
+  const theme = { version: 1, name: "Shop", appearance: "dark", canvas: "#1d2433", accent: "#e8913a", variants };
+  mkdirSync(themes, { recursive: true });
+  writeFileSync(join(themes, "shop.png"), PICTURE);
+  writeFileSync(join(themes, "shop.json"), JSON.stringify(theme));
+  await page.goto(`${origin}/settings/appearance`);
+  await page.locator('[data-theme-library-card="shop"]').click();
+  const image = () =>
+    page.evaluate(() => document.documentElement.style.getPropertyValue("--theme-background-image"));
+  await waitUntil(async () => (await image()).startsWith('url("blob:'), "the theme's background is shown");
+  await settle();
+  await shoot("theme-background");
+  rmSync(join(themes, "shop.json"));
+  rmSync(join(themes, "shop.png"));
+  await waitUntil(async () => (await image()) === "", "the theme is gone again");
+  await page.goto(origin);
+}
+
 /** A file of the project is found by its name and named in the message. */
 async function mention(walk) {
   const { page, settle, shoot } = walk;
@@ -688,6 +756,29 @@ async function changes(walk) {
   await panel.getByText(/^\s*parity\s*$/).first().waitFor();
   await shoot("changed-file");
   await LOOKS[walk.look].closePanel(page);
+}
+
+/**
+ * The app asks about the folder while a message is typed, and the server makes the turn's first
+ * checkpoint ready then. What changes after that and before the message is sent is not the turn's.
+ */
+async function changedWhileTyping(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const [written, byHand] = ["parity.txt", "by-hand.txt"].map((name) => join(sandbox.project, name));
+  rmSync(written, { force: true });
+  await newThread(walk);
+  await composer(page).click();
+  await composer(page).pressSequentially("PARITY ");
+  await delay(1_000);
+  writeFileSync(byHand, "by hand\n");
+  await composer(page).pressSequentially("WRITE a file");
+  await page.getByRole("button", { name: "Submit message" }).click();
+  await said(page, "Wrote parity.txt.").waitFor();
+  await settle();
+  await page.getByRole("button", { name: /^Worked for/ }).last().click();
+  await page.getByRole("button", { name: "Changed 1 file" }).click();
+  await shoot("its-own-change");
+  rmSync(byHand);
 }
 
 async function openSettings(walk, name) {
@@ -827,18 +918,20 @@ async function remember({ page, kept }, name) {
 }
 
 /** Takes the last message back, and the files of its turn too if `button` says so. */
-async function takeBack(walk, button, picture) {
+async function takeBack(walk, button, picture, { prompt = /PARITY WRITE a file to take back/, notice } = {}) {
   const { page, settle, shoot } = walk;
   await page.getByRole("button", { name: "Edit from here" }).last().click();
   const dialog = page.getByRole("alertdialog", { name: "Edit from here?" });
   await dialog.waitFor();
   await shoot(`${picture}-question`);
   await dialog.getByRole("button", { name: button }).click();
+  // It is gone again after a few seconds.
+  if (notice) await page.getByText(notice).first().waitFor();
   await dialog.waitFor({ state: "hidden" });
   await said(page, "Wrote parity.txt.").waitFor({ state: "hidden" });
   await settle();
   await shoot(picture);
-  assert.match(await composer(page).innerText(), /PARITY WRITE a file to take back/, "the prompt is back in the composer");
+  assert.match(await composer(page).innerText(), prompt, "the prompt is back in the composer");
   await empty(page);
 }
 
@@ -861,6 +954,30 @@ async function inNewWorktree(walk, text, answer) {
   const made = worktrees(walk).filter((folder) => !before.includes(folder));
   assert.equal(made.length, 1, "one worktree more");
   return made[0];
+}
+
+/** A worktree that could not be made is tried again, and the message goes out then. */
+async function retriedWorktree(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  // git fails a new worktree with what this hook answers.
+  const hook = join(sandbox.project, ".git/hooks/post-checkout");
+  mkdirSync(dirname(hook), { recursive: true });
+  writeFileSync(hook, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  try {
+    await newThread(walk);
+    await LOOKS[walk.look].chooseNewWorktree(page);
+    await send(page, "PARITY AGENT");
+    const retry = page.getByRole("button", { name: "Retry", exact: true }).first();
+    await retry.waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("worktree-failed");
+    rmSync(hook);
+    await retry.click();
+    await said(page, "The agent found one file.").waitFor({ timeout: 30_000 });
+    await settle();
+  } finally {
+    rmSync(hook, { force: true });
+  }
 }
 
 /**
@@ -1058,6 +1175,66 @@ async function renamedBranch(walk) {
   await shoot("branch-followed");
 }
 
+/** A pull request the agent opens in a turn shows on the thread as soon as the turn ends. */
+async function pullRequestAfterTurn(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const git = (folder, ...args) => execFileSync("git", args, { cwd: folder, env: sandbox.env, encoding: "utf8" }).trim();
+  const github = join(sandbox.dir, "github-after-turn");
+  mkdirSync(github);
+  const bare = join(github, "app.git");
+  git(sandbox.project, "init", "-q", "--bare", bare);
+  const socket = join(github, "api.sock");
+  if (git(sandbox.project, "remote").includes("origin")) git(sandbox.project, "remote", "remove", "origin");
+  const folder = await inNewWorktree(walk, "Hello before a pull request", HELLO);
+  writeGh(sandbox.bin, github, socket);
+  // Whatever host git asks for, it gets the repository above.
+  writeFileSync(join(sandbox.bin, "ssh"), `#!/bin/sh\nfor last; do :; done\nexec \${last%% *} '${bare}'\n`, { mode: 0o755 });
+  git(sandbox.project, "remote", "add", "origin", "git@github.com:Acme/App.git");
+  git(sandbox.project, "push", "-q", "origin", "HEAD:main");
+  git(sandbox.project, "remote", "set-head", "origin", "main");
+  // The pull request of the branch, once the agent has opened it.
+  let opened = null;
+  const fake = await servePage(socket, (name, body) => {
+    if (name === "PullRequestsByHead" && opened !== null) {
+      const found = {};
+      for (const [key, head] of Object.entries(body.variables)) {
+        const alias = /^(_\d+_)head$/.exec(key)?.[1];
+        const nodes = head === opened.headRefName ? [opened] : [];
+        if (alias !== undefined) found[`${alias}repository`] = { pullRequests: { nodes } };
+      }
+      return { data: { rateLimit: { cost: 1 }, ...found } };
+    }
+    if (!/^GET \/repos\/acme\/app$/i.test(name)) return undefined;
+    const urls = { html_url: "https://github.com/Acme/App", ssh_url: "git@github.com:Acme/App.git" };
+    return { id: 1, full_name: "Acme/App", default_branch: "main", ...urls };
+  });
+  try {
+    // Upstream asks `gh` for its socket once, as it starts.
+    await walk.restart();
+    await page.reload();
+    await said(page, HELLO).waitFor();
+    await settle();
+    // The row of the pull request in the thread's panel, by its number.
+    const row = page.getByText(/^#9/).first();
+    assert.equal(await row.count(), 0, "no pull request yet");
+    // What `git push` and `gh pr create` would have done while the agent works.
+    // The branch gets no upstream, so that only asking again can find it.
+    git(folder, "push", "-q", "origin", "HEAD");
+    const branch = git(folder, "branch", "--show-current");
+    const sha = git(folder, "rev-parse", "HEAD");
+    opened = node({ number: 9, repo: "Acme/App", title: "Opened by the agent", head: branch, base: "main", sha });
+    await send(page, "PARITY WRITE a file for the pull request");
+    await said(page, "Wrote parity.txt.").waitFor();
+    await settle();
+    await row.waitFor({ timeout: 15_000 });
+    await settle();
+    await shoot("pull-request-after-the-turn");
+  } finally {
+    fake.close();
+    git(sandbox.project, "remote", "remove", "origin");
+  }
+}
+
 /** The panel's header counts what the whole branch changes, also once it is committed. */
 async function branchTotals(walk) {
   const { page, sandbox, shoot } = walk;
@@ -1238,6 +1415,26 @@ async function review(walk) {
   await shoot("review");
   await LOOKS[walk.look].closePanel(page);
   await remember(walk, "review");
+}
+
+/** A changed file that is not UTF-8 reads as what it says, not as replacement characters. */
+async function legacyEncoding(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const file = join(sandbox.project, "legacy.txt");
+  // "中文内容" in GB18030.
+  writeFileSync(file, Buffer.from("d6d0cec4c4dac8dd0a", "hex"));
+  rmSync(join(sandbox.project, "parity.txt"), { force: true });
+  await newThread(walk);
+  await send(page, "PARITY WRITE a file");
+  await said(page, "Wrote parity.txt.").waitFor();
+  await page.getByRole("button", { name: /^Changes / }).click();
+  const panel = page.getByRole("region", { name: /^Workspace panel/ });
+  await panel.getByRole("button", { name: "Expand legacy.txt" }).click();
+  await panel.getByText("中文内容").first().waitFor();
+  await settle(800);
+  await shoot("legacy-encoding");
+  await LOOKS[walk.look].closePanel(page);
+  rmSync(file);
 }
 
 /** What the agent wrote is committed from the git menu, with a typed message. */
@@ -1738,6 +1935,75 @@ async function pi(walk) {
   await shoot("pi-answered");
 }
 
+/** Muse Code is turned on, says what it found, runs, asks, is stopped and resumes. */
+async function muse(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  addAgent(sandbox, "muse");
+  const file = join(sandbox.base, "userdata", "settings.json");
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  settings.providerInstances = {
+    ...settings.providerInstances,
+    muse: { driver: "muse", enabled: true, config: {} },
+  };
+  writeFileSync(file, JSON.stringify(settings));
+  await walk.restart();
+  await page.goto(`${origin}/settings/providers`);
+  await LOOKS[walk.look].chooseProvider(page, "Muse Code");
+  await page.getByText(/1\.4\.4-R2/).first().waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("muse-settings");
+  await page.goto(origin);
+  await composer(page).waitFor();
+  await settle();
+  // The draft is drawn anew when the providers arrive, which closes an open menu: once more then.
+  const twice = (act) => act().catch(act);
+  await twice(() => newThread(walk));
+  await twice(async () => {
+    const picker = await modelMenu(page);
+    await picker.getByRole("button", { name: "Muse Code", exact: true }).click();
+    await picker.getByRole("option", { name: /^Muse Parity 1/ }).first().waitFor();
+    await shoot("muse-models");
+    await picker.getByRole("option", { name: /^Muse Parity 1/ }).first().click();
+    // The menu stays open for the options of the model.
+    await page.keyboard.press("Escape");
+    await picker.waitFor({ state: "hidden" });
+  });
+  // Chosen in the draft: an open thread does not show it in every look.
+  await choose(walk, "Supervised");
+
+  await send(page, "PARITY RUN a command");
+  await said(page, "The command printed parity.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("muse-command");
+  await send(page, "PARITY HOLD please");
+  await said(page, "Holding until interrupted.").waitFor();
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await said(page, "Run interrupted").waitFor();
+  await settle();
+  await shoot("muse-stopped");
+  await send(page, "PARITY FAIL now");
+  await said(page, "The model is overloaded.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("muse-failed");
+
+  const address = page.url();
+  await walk.restart();
+  await page.goto(address);
+  await said(page, "The command printed parity.").waitFor();
+  await send(page, "PARITY good morning");
+  await said(page, "Reply to: PARITY good morning").waitFor({ timeout: 30_000 });
+  await send(page, "PARITY ASK first");
+  // Once: the redesigned page lists the answer for the session first, and asks again about it.
+  const approve = page.getByRole("button", { name: /^(Allow once|Approve once|Approve)$/ }).first();
+  await approve.waitFor({ timeout: 30_000 });
+  await settle(800);
+  await shoot("muse-permission");
+  await approve.click();
+  await said(page, "The command was allowed.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("muse-allowed");
+}
+
 /** A second Claude account beside the default one: the same program, another config folder. */
 async function addAccount(walk) {
   const { page, sandbox, settle } = walk;
@@ -2008,8 +2274,8 @@ async function antigravity(walk) {
 }
 
 /**
- * Antigravity installed from its settings, on a machine that has no `agy`, and
- * removed again. The release comes from a server on this machine.
+ * Antigravity installed from its settings, on a machine that has no `agy`,
+ * updated when a newer release is out, and removed again. The release comes from a server on this machine.
  */
 async function installAntigravity(walk) {
   const { open, settle, shoot, another, look } = walk;
@@ -2018,7 +2284,11 @@ async function installAntigravity(walk) {
     const its = await another("installer", {
       env: { TALIA_ANTIGRAVITY_RELEASES: releases.base },
       // Added and not turned on: the list shows no Antigravity before that.
-      settings: { providerInstances: { antigravity: { driver: "antigravity" } } },
+      // Update checks, which a walk's server has off, ask only that server.
+      settings: {
+        providerInstances: { antigravity: { driver: "antigravity" } },
+        enableProviderUpdateChecks: true,
+      },
     });
     const page = await open(undefined, its.origin);
     await page.goto(`${its.origin}/pair#token=${its.token}`);
@@ -2036,6 +2306,19 @@ async function installAntigravity(walk) {
     await page.getByText(/v?1\.6\.1/).first().waitFor({ timeout: 30_000 });
     await settle();
     await shoot("antigravity-on", page);
+    // A newer release is out: the provider says so, and its button installs it.
+    releases.publish("1.6.2");
+    await its.restart();
+    await page.goto(`${its.origin}/settings/providers`);
+    await LOOKS[look].chooseProvider(page, "Antigravity");
+    const offered = page.getByRole("button", { name: "Update now" }).first();
+    await offered.waitFor({ timeout: 60_000 });
+    await shoot("antigravity-update-offered", page);
+    await offered.click();
+    await page.getByText(/v?1\.6\.2/).first().waitFor({ timeout: 90_000 });
+    await offered.waitFor({ state: "detached", timeout: 60_000 });
+    await settle();
+    await shoot("antigravity-updated", page);
     await page.getByRole("button", { name: "Remove downloaded runtime", exact: true }).click();
     await page.getByRole("alertdialog").getByRole("button").last().click();
     await install.waitFor({ timeout: 30_000 });
@@ -2085,6 +2368,19 @@ async function antigravityLogin(walk) {
   await enter("https://antigravity.google/oauth-callback?state=parity-state&code=4/good");
   await look.signedIn(page);
   await setup.getByText("Signed in.", { exact: true }).waitFor({ timeout: 30_000 });
+
+  // What the account has left, once its usage may be read: `agy usage`.
+  await page.getByRole("switch", { name: "Usage access for Antigravity" }).click();
+  await page.goto(`${origin}/usage`);
+  await page.getByText("Limits", { exact: true }).first().click();
+  // The page first asks about the agents that nobody has answered for.
+  const weekly = page.getByText("Weekly", { exact: true }).first();
+  const deny = page.getByRole("button", { name: "Don't allow", exact: true });
+  await weekly.or(deny).first().waitFor({ timeout: 30_000 });
+  if (await deny.isVisible()) await deny.click();
+  await weekly.waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("antigravity-limits");
   await page.goto(origin);
   await settle();
 }
@@ -2480,6 +2776,72 @@ async function diagnostics(walk) {
   const calls = walk.calls.lines().filter((line) => /signalProcess|stopLocalServer|ResourceTelemetry|DiscoveredLocal/.test(line));
   assert.deepEqual(calls.filter((line) => /^(FAILS|missing)/.test(line)), [], "every one of the calls is answered");
   assert.ok(calls.some((line) => line.includes("server.signalProcess")), "the page signaled through the server");
+}
+
+/**
+ * A machine short of memory: the sidebar warns, names the agent that uses the
+ * most and marks its thread. The server reads the machine's load from made-up
+ * files; the agent's processes are its real ones.
+ */
+async function memoryWarning(walk) {
+  const { page, settle, shoot, sandbox } = walk;
+  const machine = join(sandbox.dir, "short-of-memory");
+  mkdirSync(join(machine, "proc/pressure"), { recursive: true });
+  const stalls = (full) => `some avg10=${full} avg60=${full}\nfull avg10=${full} avg60=${full}\n`;
+  writeFileSync(join(machine, "proc/meminfo"), "MemTotal: 16777216 kB\nMemAvailable: 524288 kB\n");
+  writeFileSync(join(machine, "proc/pressure/memory"), stalls("50.00"));
+  writeFileSync(join(machine, "proc/pressure/cpu"), stalls("0.00"));
+  writeFileSync(join(machine, "proc/pressure/io"), stalls("0.00"));
+  // Whatever agent the draft has: run alone, the menu may hold only one.
+  await newThread(walk, { account: null });
+  sandbox.env.TALIA_PRESSURE_ROOT = machine;
+  try {
+    await walk.restart();
+    await page.reload();
+    await settle();
+    await send(page, "A thread on a machine short of memory");
+    await said(page, HELLO).waitFor();
+    // The thread's row: its agent uses the most.
+    const mark = page.getByRole("img", { name: /^Using .+ while this machine is low on memory/ });
+    await mark.first().waitFor({ timeout: 30_000 });
+    // The redesigned look keeps a second sidebar footer out of sight.
+    const warning = page.getByRole("button", { name: / is low on memory$/ });
+    await warning.filter({ visible: true }).first().click();
+    await page.getByText("Agents keep waiting while the system frees up memory").waitFor();
+    await page.getByRole("listitem").filter({ hasText: /\d (KB|MB|GB)/ }).first().waitFor();
+    await settle(500, 1_000);
+    await shoot("memory-warning");
+    await page.getByRole("button", { name: "For 1 hour" }).click();
+    await waitUntil(async () => (await warning.count()) === 0, "the warning is dismissed");
+  } finally {
+    delete sandbox.env.TALIA_PRESSURE_ROOT;
+    await walk.restart();
+  }
+}
+
+/**
+ * What the server warns of is listed on the diagnostics page: here a key
+ * binding that cannot be read, in a file that changes while the server runs.
+ */
+async function loggedWarning(walk) {
+  const { page, origin, settle, shoot, sandbox } = walk;
+  const file = join(sandbox.base, "userdata", "keybindings.json");
+  const before = existsSync(file) ? readFileSync(file, "utf8") : "[]";
+  writeFileSync(file, JSON.stringify([{ key: "mod+nothing+at+all", command: "no.such.command" }]));
+  const warning = page.getByText(/ignoring invalid keybinding entry/).first();
+  try {
+    // The server notices the change a moment later, and the page asks once.
+    await waitUntil(async () => {
+      await page.goto(`${origin}/settings/diagnostics`);
+      return warning.waitFor({ timeout: 12_000 }).then(() => true, () => false);
+    }, "the warning is listed", 60_000);
+    await warning.scrollIntoViewIfNeeded();
+    await settle(500, 1_000);
+    await shoot("logged-warning");
+  } finally {
+    writeFileSync(file, before);
+    await page.goto(origin);
+  }
 }
 
 /** What a phone shows one after the other: a changed file, the threads, the settings. */
@@ -3182,7 +3544,10 @@ async function fx(walk) {
 
   await send(page, "PARITY SUB please");
   await said(page, "The subagent read two files.").waitFor({ timeout: 30_000 });
-  await page.getByRole("button", { name: /^Worked for/ }).last().click();
+  // A turn is folded once it ends; until then the last fold is the turn before.
+  const folds = page.getByRole("button", { name: /^Worked for/ });
+  await waitUntil(async () => (await folds.count()) === 2, "the turn with the subagent is over");
+  await folds.last().click();
   await said(page, "Two files read.").waitFor();
   await settle();
   await shoot("fx-subagent");
@@ -3844,6 +4209,54 @@ async function gitlabIssues(walk) {
 }
 
 /**
+ * The issues of a project on Forgejo, over `gt`: the list, one issue and a
+ * comment on it.
+ */
+async function forgejoIssues(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const log = join(sandbox.dir, "gt.log");
+  writeGt(sandbox.bin, log);
+  writeNoSsh(sandbox.bin);
+  if (git("remote").includes("origin")) git("remote", "remove", "origin");
+  git("remote", "add", "origin", FORGEJO.remote);
+  try {
+    // The server reads where the repository is from as it starts.
+    await walk.restart();
+    const before = walk.calls.list.length;
+    await page.goto(`${origin}/issues`);
+    await page.getByText(FORGEJO.row, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("forgejo-issues");
+    await page.getByText(FORGEJO.row, { exact: true }).first().click();
+    await page.getByText(FORGEJO.body, { exact: true }).first().waitFor();
+    await page.getByText(FORGEJO.remark, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("forgejo-issue");
+    await LOOKS[walk.look].openIssueComment(page);
+    await page.getByPlaceholder("Leave a comment").fill(FORGEJO.said);
+    await page.getByRole("button", { name: "Comment", exact: true }).last().click();
+    const posted = "POST repos/acme/app/issues/7/comments";
+    await waitUntil(() => gtRuns(log).includes(posted), "the comment reaches Forgejo");
+    await settle();
+    // The page may read again the issue of another host that a step before
+    // left open, which this repository no longer has.
+    const failed = walk.calls.list
+      .slice(before)
+      .filter(({ method, payload }) => method !== "issues.detail" || !["github", "gitlab"].includes(payload.tracker))
+      .filter(({ method, status }) => method.startsWith("issues.") && (status === "FAILS" || status === "missing"))
+      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+    assert.deepEqual(failed, [], "every call of the page is answered");
+    // As after GitLab: an open issue is left closed, and the page with it.
+    await LOOKS[walk.look].closePanel(page);
+    await page.goto(origin);
+  } finally {
+    git("remote", "remove", "origin");
+    rmSync(join(sandbox.bin, "gt"));
+  }
+}
+
+/**
  * Linear: a key is entered in the settings, the project is bound to a team, its
  * issues list on the issues page, and the key is taken away again.
  */
@@ -3994,6 +4407,8 @@ async function watchedPullRequest(walk) {
     await said(page, HELLO).waitFor();
     await settle();
     await shoot("pull-request-watch-woke");
+    // In the redesign the panel stays beside whatever thread or page comes after.
+    await LOOKS[walk.look].closePanel(page);
   } finally {
     fake.close();
     git("remote", "remove", "origin");
@@ -4346,7 +4761,6 @@ async function openWorkflows({ page, look }) {
 /** Back to a thread, with the sidebar the page of workflows puts away. */
 async function leaveWorkflows(walk) {
   const { page, origin, look, settle } = walk;
-  // A reload on that page keeps the sidebar put away.
   await page.goto(origin);
   await settle(1_000);
   // A page that a step before left in front stays there; a new thread goes before it.
@@ -4355,11 +4769,8 @@ async function leaveWorkflows(walk) {
   await LOOKS[look].closeWorkflows(page);
   await composer(page).waitFor();
   await settle(1_000);
-  // A sidebar put away is still there, off to the side of the window.
-  const settings = page.getByRole("button", { name: "Settings", exact: true });
-  const box = await settings.boundingBox().catch(() => null);
-  if (box === null || box.x < 0) await LOOKS[look].openThreads(page);
-  await waitUntil(async () => (await settings.boundingBox())?.x >= 0, "the sidebar");
+  // The steps after go on with the sidebar, which a reload on that page keeps put away.
+  await showThreads(walk);
 }
 
 /** The Workflows page: turned on in Labs, a file written there, kept and deleted. */
@@ -4547,6 +4958,8 @@ const IMPORTED = [
   { name: "undo in a worktree that T3 Code uses too", run: undoInOldWorktree, needs: ["an old long thread"] },
   { name: "a new thread in a worktree of the imported home", run: worktree, needs: ["an old long thread"] },
   { name: "undo with files in a worktree of its own", run: undo, needs: ["an old long thread"] },
+  { name: "a warning of the server on the diagnostics page", run: loggedWarning, needs: ["add a project"], ours: true },
+  { name: "the warning that memory runs short", run: memoryWarning, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["an old long thread"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["an old long thread"] },
 ];
@@ -5117,11 +5530,94 @@ async function taskFolder(walk) {
   const branch = git(join(folder, "api"), "branch", "--show-current");
   assert.equal(git(join(folder, "web"), "branch", "--show-current"), branch, "one branch for both");
 
+  await repositoryChanges(walk, folder);
+  await repositoryFromTheMiddle(walk, shop, folder);
+
   await deleteThread(walk);
   await answerWorktreeToo(walk, /^(Confirm|Delete)/);
   await waitUntil(() => !existsSync(folder), "the worktrees are gone");
   for (const name of ["api", "web"]) {
     assert.equal(git(join(shop, name), "worktree", "list").includes(folder), false, "for git too");
+  }
+}
+
+/**
+ * What a turn changed in the repositories of the thread's folder, each by its
+ * name. When the turn is taken back they keep it (upstream takes it back there
+ * too), and the app names them.
+ */
+async function repositoryChanges(walk, folder) {
+  const { page, settle, shoot } = walk;
+  // Work of one's own since the last turn counts with the next, as in one repository.
+  writeFileSync(join(folder, "web", "mine.txt"), "my own words\n");
+  await send(page, "PARITY WRITE in api a file");
+  await said(page, "Wrote parity.txt.").waitFor();
+  await settle();
+  assert.equal(readFileSync(join(folder, "api", "parity.txt"), "utf8"), "parity\n", "the agent wrote in the repository");
+  await page.getByRole("button", { name: /^Worked for/ }).last().click();
+  await page.getByRole("button", { name: "Changed 1 file" }).click();
+  await page.getByRole("button", { name: "Open diff" }).click();
+  const panel = page.getByRole("region", { name: "Workspace panel" });
+  await panel.getByText("Tool call").click();
+  await page.getByRole("menuitemradio", { name: "Latest turn" }).click();
+  await panel.getByRole("button", { name: /^Repository: / }).click();
+  await page.getByRole("menuitemradio", { name: /^web\b/ }).waitFor();
+  await page.getByRole("menuitemradio", { name: /^api\b/ }).click();
+  await panel.getByText("mine.txt").waitFor({ state: "hidden" });
+  await panel.getByRole("button", { name: /^Expand (api\/)?parity\.txt$/ }).click();
+  await panel.getByText(/^\s*parity\s*$/).first().waitFor();
+  await settle(800);
+  await shoot("task-folder-changes");
+  await LOOKS[walk.look].closePanel(page);
+
+  writeFileSync(join(folder, "api", "api.txt"), "my own words\n");
+  await takeBack(walk, "Revert repositories too", "task-folder-undone", {
+    prompt: /PARITY WRITE in api a file/,
+    notice: /\bapi\b.* had no snapshot from before these turns/,
+  });
+  assert.ok(existsSync(join(folder, "api", "parity.txt")), "the repository keeps the agent's file");
+  assert.equal(readFileSync(join(folder, "api", "api.txt"), "utf8"), "my own words\n", "and what was written since");
+  assert.equal(readFileSync(join(folder, "web", "mine.txt"), "utf8"), "my own words\n");
+  // The next turn has something to change again.
+  rmSync(join(folder, "api", "parity.txt"));
+}
+
+/**
+ * A repository that was checked out in the folder while the agent worked is named
+ * too, though nobody knows it from before.
+ */
+async function repositoryFromTheMiddle(walk, shop, folder) {
+  const { page, sandbox, settle, shoot } = walk;
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: sandbox.env });
+  await send(page, "PARITY WRITE in api a file, then PARITY HOLD");
+  await said(page, "Holding until interrupted.").waitFor();
+  const [tools, late] = [join(shop, "tools"), join(folder, "tools")];
+  mkdirSync(tools);
+  git(tools, "init", "--quiet");
+  git(tools, "commit", "--quiet", "--allow-empty", "-m", "One");
+  git(tools, "worktree", "add", "--quiet", "-b", "late", late);
+  writeFileSync(join(late, "work.txt"), "of the turn\n");
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await said(page, "Run interrupted").waitFor();
+  await settle();
+
+  await page.getByRole("button", { name: "Edit from here" }).last().click();
+  const dialog = page.getByRole("alertdialog", { name: "Edit from here?" });
+  await dialog.getByRole("button", { name: "Revert repositories too" }).click();
+  await page.getByText("Some repositories were not rewound").first().waitFor();
+  await page.getByText(/\btools\b.* had no snapshot from before these turns, so they keep the changes\./).first().waitFor();
+  // Until it has slid in.
+  await settle(500);
+  await shoot("task-folder-not-rewound");
+  assert.ok(existsSync(join(folder, "api", "parity.txt")), "the other repository keeps its file");
+  assert.equal(readFileSync(join(late, "work.txt"), "utf8"), "of the turn\n", "the named one keeps its work");
+  await settle();
+  await empty(page);
+  git(tools, "worktree", "remove", "--force", late);
+  // Their worktrees do not go with the thread while they hold work.
+  for (const name of ["api", "web"]) {
+    git(join(folder, name), "checkout", "--quiet", ".");
+    git(join(folder, name), "clean", "--quiet", "--force");
   }
 }
 
@@ -5135,15 +5631,52 @@ const PREVIEWED = `<!doctype html><title>a page to preview</title>
  * A page of a local server in the panel beside the conversation: the server's
  * own browser draws it, and what is done in the panel happens on the page.
  */
-async function preview(walk) {
-  const { page, sandbox, shoot } = walk;
-  // The server looks for its browser in its home, at the version it pins
-  // (`talia-preview/src/chrome`).
+/** Puts a browser where the server looks for its own, at the version it pins (`talia-preview/src/chrome`). */
+function installServerBrowser({ sandbox, headlessShell }) {
   const system = process.arch === "arm64" ? "linux-arm64" : "linux64";
   const installed = join(sandbox.base, "tools", "chrome-headless-shell", system, "159.0.8154.112");
   mkdirSync(installed, { recursive: true });
   const link = join(installed, "chrome-headless-shell");
-  if (!existsSync(link)) symlinkSync(walk.headlessShell, link);
+  if (!existsSync(link)) symlinkSync(headlessShell, link);
+}
+
+/**
+ * A link that a program in the terminal hands to `BROWSER`, as `gh auth login`
+ * does on a server, shows in the thread's browser.
+ */
+async function terminalLink(walk) {
+  const { page, shoot } = walk;
+  installServerBrowser(walk);
+  const heard = [];
+  const site = createHttpServer((request, response) => {
+    heard.push(request.url);
+    response.writeHead(200, { "content-type": "text/html" });
+    response.end(PREVIEWED);
+  });
+  await new Promise((resolve) => site.listen(0, "127.0.0.1", resolve));
+  try {
+    await newThread(walk);
+    await send(page, "A thread that opens a link");
+    await said(page, HELLO).waitFor();
+    await LOOKS[walk.look].openTerminal(page);
+    await prompt(page);
+    await page.getByRole("textbox", { name: "Terminal input" }).focus();
+    await page.keyboard.type(`"$BROWSER" http://127.0.0.1:${site.address().port}/sign-in`);
+    await page.keyboard.press("Enter");
+    await waitUntil(() => heard.includes("/sign-in"), "the server's browser asks for the page", 30_000);
+    await LOOKS[walk.look].showOpenedPage(page, "a page to preview");
+    await page.getByLabel("Browser page").locator("..").locator("canvas").waitFor();
+    await delay(500);
+    await shoot("link-from-terminal");
+  } finally {
+    site.closeAllConnections();
+    site.close();
+  }
+}
+
+async function preview(walk) {
+  const { page, shoot } = walk;
+  installServerBrowser(walk);
 
   const heard = [];
   const site = createHttpServer((request, response) => {
@@ -5283,6 +5816,54 @@ server.on("upgrade", (request, socket) => {
 });
 server.listen(port, "127.0.0.1", () => console.log("  Local: http://localhost:" + port + "/?token=hub-token"));
 `;
+
+/**
+ * SSH hosts saved in the settings of a server of its own, whose `ssh` is a script: one that
+ * cannot be reached says so and is saved all the same, one that is that machine is not kept.
+ */
+async function savedHosts(walk) {
+  const other = await walk.another("saved hosts");
+  const { base, bin } = other.sandbox;
+  // With `-G` it is asked what a name stands for; anything else connects, and fails.
+  writeFileSync(
+    join(bin, "ssh"),
+    `#!/bin/sh
+for last; do :; done
+case " $* " in
+  *" -G "*)
+    case $last in me) echo "hostname 127.0.0.1" ;; *) echo "hostname 192.0.2.7" ;; esac
+    echo "port 22"
+    exit 0 ;;
+esac
+echo "ssh: Could not resolve hostname $last" >&2
+exit 255
+`,
+    { mode: 0o755 },
+  );
+  const page = await walk.open(undefined, other.origin);
+  const theirs = { ...walk, page, origin: other.origin, token: other.token, sandbox: other.sandbox };
+  await signIn(theirs);
+  await page.goto(`${other.origin}/settings/devices`);
+  const editor = page.getByRole("dialog", { name: "Add device host" });
+  const save = async (name, target, verdict) => {
+    await page.getByRole("button", { name: "Add source" }).click();
+    await page.getByRole("menuitem", { name: "Machine over SSH" }).click();
+    await editor.getByLabel("Name").fill(name);
+    await editor.getByLabel("SSH target").fill(target);
+    await editor.getByRole("button", { name: "Test connection" }).click();
+    await editor.getByText(verdict).first().waitFor();
+    await editor.getByRole("button", { name: "Save host" }).click();
+    await editor.waitFor({ state: "hidden" });
+  };
+  await save("Build Mac", "nobody@far.invalid", "Show error");
+  await page.getByText("Build Mac").first().waitFor();
+  await save("This one", "me", "Already available locally");
+  await walk.shoot("devices-saved-hosts", page);
+  const settings = () => readFileSync(join(base, "userdata", "settings.json"), "utf8");
+  assert.match(settings(), /nobody@far\.invalid/);
+  assert.doesNotMatch(settings(), /This one/);
+  await page.getByText("This one").waitFor({ state: "hidden" });
+}
 
 /**
  * A phone on a server of its own, whose device tools are scripts and whose
@@ -5485,7 +6066,23 @@ async function textGenerator(walk) {
     assert.ok(asked.filter((url) => url === "/v1/chat/completions").length >= 2, `asked ${asked}`);
 
     await page.goto(`${origin}/settings/providers`);
+    // Off and on again, then another name: each is a change of the one there is.
+    const enabled = (checked) => page.getByRole("switch", { name: "Enable Walk API", checked });
+    await enabled(true).click();
+    await enabled(false).click();
+    await enabled(true).waitFor();
     await page.getByRole("button", { name: "More actions for Walk API" }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    const edit = page.getByRole("dialog", { name: /^Edit / });
+    await edit.getByLabel("Name (optional)").fill("Walk API two");
+    await edit.getByRole("button", { name: "Save and continue" }).click();
+    await edit.getByText("Walk API two is connected", { exact: false }).waitFor();
+    await edit.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("switch", { name: "Enable Walk API two" }).waitFor();
+    await settle();
+    await shoot("text-generator-edited");
+
+    await page.getByRole("button", { name: "More actions for Walk API two" }).click();
     await page.getByRole("menuitem", { name: "Remove" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove", exact: true }).click();
     await page.getByText("No text generators yet").waitFor();
@@ -5494,6 +6091,80 @@ async function textGenerator(walk) {
     api.closeAllConnections();
     api.close();
   }
+}
+
+/** An address of this machine that another on its network would use, or nothing. */
+function lanAddress() {
+  const virtual = /^(docker|br-|veth|virbr|vmnet|vboxnet|podman|cni|flannel|cali|tunl|kube-ipvs|lxcbr|lxdbr|ve-|vb-|vz-|tailscale)/;
+  return Object.entries(networkInterfaces())
+    .filter(([name]) => !virtual.test(name))
+    .flatMap(([, entries]) => entries)
+    .find(({ family, internal, address }) => {
+      return family === "IPv4" && !internal && /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(address);
+    })?.address;
+}
+
+/** What the server has said, whole, over the socket of `page`. */
+function heard(page) {
+  const messages = [];
+  page.on("websocket", (socket) => {
+    let parts = "";
+    socket.on("framereceived", ({ payload }) => {
+      const frame = String(payload);
+      // A frame that starts with this character is a part of a longer one.
+      if (frame.startsWith("\u001e")) parts += frame.slice(1);
+      else {
+        messages.push(parts + frame);
+        parts = "";
+      }
+    });
+  });
+  return (text) => messages.some((message) => message.includes(text));
+}
+
+/**
+ * The app on another device of a machine: it offers to open folders over SSH.
+ * Under CI the machine also listens on its network, and tells the address it is
+ * reached at; elsewhere the walk opens nothing to the network.
+ */
+async function otherDevices(walk) {
+  const lan = process.env.GITHUB_ACTIONS ? lanAddress() : undefined;
+  if (process.env.GITHUB_ACTIONS) assert.ok(lan, "the runner has an address on a private network");
+  const tailnet = "walk-box.tail0000.ts.net";
+  const other = await walk.another("network machine", {
+    ...(lan ? { host: "0.0.0.0" } : {}),
+    prepare: ({ bin }) => {
+      const status = JSON.stringify({ BackendState: "Running", Self: { DNSName: `${tailnet}.`, TailscaleIPs: [] } });
+      const prefs = JSON.stringify({ RunSSH: true, WantRunning: true });
+      const script = `#!/bin/sh\nif [ "$1" = debug ]; then echo '${prefs}'; else echo '${status}'; fi\n`;
+      writeFileSync(join(bin, "tailscale"), script, { mode: 0o755 });
+    },
+  });
+  // A name of this machine that the app does not take for the one it runs on.
+  const { port } = new URL(other.origin);
+  const origin = `http://network-machine.localhost:${port}`;
+  const page = await walk.open(undefined, origin);
+  const said = heard(page);
+  const there = { ...walk, page, origin, token: other.token, sandbox: other.sandbox };
+  there.shoot = (name) => walk.shoot(`there-${name}`, page);
+  await signIn(there);
+  await addProject({ ...there, sandbox: { project: other.sandbox.project } });
+  await composer(page).waitFor();
+  await there.settle();
+  await waitUntil(() => said(tailnet), "the name to reach it over SSH is told");
+  if (lan) await waitUntil(() => said(`"httpBaseUrl":"http://${lan}:${port}/"`), "the address on the network is told");
+  await LOOKS[walk.look].chooseEditor(page);
+  await page.getByText("Opens over SSH. Needs your key on network machine").waitFor();
+  await there.shoot("open-in-editor-from-another-device");
+  // The redesigned look has a menu in a menu.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  if (lan) {
+    await openSettings(there, "Sharing & access");
+    await page.getByText("Remote access is already configured.", { exact: false }).waitFor();
+    await there.shoot("access-of-a-network-machine");
+  }
+  await page.context().close();
 }
 
 const STEPS = [
@@ -5509,8 +6180,11 @@ const STEPS = [
   { name: "a question of an MCP server", run: elicitation, needs: ["add a project"] },
   { name: "a picture with a message", run: image, needs: ["add a project"] },
   { name: "a document with a message", run: attachedDocument, needs: ["add a project"] },
+  { name: "a file larger than the usual cap", run: largeDocument, needs: ["add a project"] },
+  { name: "the background of a published theme", run: themeBackground, needs: ["add a project"] },
   { name: "a file by name", run: mention, needs: ["add a project"] },
   { name: "changed files of a turn", run: changes, needs: ["add a project"] },
+  { name: "a file changed while a message is typed", run: changedWhileTyping, needs: ["add a project"] },
   { name: "two threads at once", run: twoThreads, needs: ["add a project"] },
   { name: "a message into a running turn", run: steer, needs: ["add a project"] },
   { name: "a queued message", run: queue, needs: ["add a project"] },
@@ -5518,6 +6192,7 @@ const STEPS = [
   { name: "a setting kept", run: settings, needs: ["add a project"] },
   { name: "undo, with and without files", run: undo, needs: ["add a project"] },
   { name: "a new worktree", run: worktree, needs: ["add a project"] },
+  { name: "a worktree retried", run: retriedWorktree, needs: ["add a project"] },
   { name: "a first start in a folder", run: firstStart },
   { name: "a worktree location of one's own", run: worktreeLocation, needs: ["add a project"] },
   { name: "the machine stays awake while an agent works", run: staysAwake, needs: ["add a project"] },
@@ -5525,13 +6200,17 @@ const STEPS = [
   { name: "an agent's own server turned on again", run: agentServerBack, needs: ["add a project"] },
   { name: "a branch made in a worktree", run: renamedBranch, needs: ["add a project"] },
   { name: "the totals of a branch", run: branchTotals, needs: ["add a project"] },
+  { name: "a pull request after a turn", run: pullRequestAfterTurn, needs: ["add a project"] },
   { name: "a thread deleted with its worktree", run: deleteWithWorktree, needs: ["add a project"] },
   { name: "worktrees that a rule cleans up", run: storageCleanup, needs: ["add a project"] },
   { name: "a terminal", run: terminal, needs: ["add a project"] },
   { name: "a page in the preview panel", run: preview, needs: ["add a project"] },
+  { name: "a link from a terminal", run: terminalLink, needs: ["add a project"] },
   { name: "the panel for phones and simulators", run: devices, needs: ["add a project"] },
   { name: "a phone opened in the panel", run: phone, needs: ["sign in"] },
+  { name: "device hosts saved in the settings", run: savedHosts, needs: ["sign in"] },
   { name: "a review of the changes", run: review, needs: ["add a project"] },
+  { name: "a changed file that is not UTF-8", run: legacyEncoding, needs: ["add a project"] },
   { name: "a commit from the git menu", run: commit, needs: ["add a project"] },
   { name: "a task handed to another thread", run: delegate, needs: ["add a project"] },
   { name: "a task in a worktree of its own", run: branchOff, needs: ["add a project"] },
@@ -5545,6 +6224,8 @@ const STEPS = [
   { name: "a wakeup Claude scheduled", run: claudeWakeup, needs: ["add a project"] },
   { name: "a message found by its words", run: find, needs: ["add a project"] },
   { name: "a server in a terminal, and the diagnostics page", run: diagnostics, needs: ["add a project"], ours: true },
+  { name: "a warning of the server on the diagnostics page", run: loggedWarning, needs: ["add a project"], ours: true },
+  { name: "the warning that memory runs short", run: memoryWarning, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
   { name: "publishing a project", run: publishProject, needs: ["add a project"] },
@@ -5555,6 +6236,8 @@ const STEPS = [
   { name: "a watched pull request", run: watchedPullRequest, needs: ["add a project"] },
   { name: "a subagent stopped", run: stoppedSubagent, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
+  // Upstream's server runs from its sources, which hold no built web app for a second page.
+  { name: "a machine that other devices reach", run: otherDevices, ours: true },
   { name: "a thread moved to another machine", run: moveThread, needs: ["add a project"] },
   { name: "a workflow file", run: workflows, needs: ["add a project"] },
   { name: "a workflow run", run: workflowRuns, needs: ["add a project"] },
@@ -5562,6 +6245,7 @@ const STEPS = [
   { name: "a task started by a webhook", run: webhookTask, needs: ["add a project"] },
   { name: "the issues page", run: issuesPage, needs: ["a tool, a stop and an answer"] },
   { name: "the issues of GitLab", run: gitlabIssues, needs: ["add a project"] },
+  { name: "the issues of Forgejo", run: forgejoIssues, needs: ["add a project"] },
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
   { name: "a review guide of a pull request", run: reviewGuide, needs: ["add a project"] },
@@ -5581,6 +6265,7 @@ const STEPS = [
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
   { name: "a thread of OpenCode", run: openCode, needs: ["add a project"] },
   { name: "a thread of Pi", run: pi, needs: ["add a project"] },
+  { name: "a thread of Muse", run: muse, needs: ["add a project"] },
   { name: "Antigravity installed from its settings", run: installAntigravity, ours: true },
   { name: "Claude Code installed by its own script", run: installClaude, ours: true },
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },

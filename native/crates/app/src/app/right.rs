@@ -138,10 +138,17 @@ impl Main {
     }
 
     /// The tab that is shown is another one: what it needs from the server is asked for.
-    fn shown_surface(&mut self) {}
+    fn shown_surface(&mut self) {
+        self.follow_diff();
+        self.load_shown_file();
+    }
 
     /// A tab has gone.
-    fn closed_surface(&mut self, _surface: &Surface) {}
+    fn closed_surface(&mut self, surface: &Surface) {
+        if let Surface::File(path) = surface {
+            self.forget_file(path);
+        }
+    }
 
     /// Dragged to `share` of the two columns together.
     pub fn resize_panel(&mut self, share: f32) {

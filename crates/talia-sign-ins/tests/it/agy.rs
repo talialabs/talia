@@ -336,6 +336,7 @@ async fn a_business_account(file: &str, before: &str) {
             browser,
         )
     });
+    let logins = world.catalog.logins();
     world.start().await;
     let waiting = world.phase(&["waiting"]).await;
     assert_eq!(waiting["authorizationUrl"], link);
@@ -351,6 +352,8 @@ async fn a_business_account(file: &str, before: &str) {
     let over = world.over().await;
     assert_eq!(over["message"], "Signed in with Google.", "{over}");
     assert!(!world.told.contains(CODE));
+    // Whatever was read of an account before may be another one's.
+    assert!(world.catalog.logins() > logins);
 }
 
 #[tokio::test]

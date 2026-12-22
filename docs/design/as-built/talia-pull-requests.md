@@ -72,7 +72,24 @@ it asked GitHub and answered; `cargo test` replays that against a fake GitHub. T
 
 `stack.rs` puts a pull request into a native GitHub stack (`linkStack`) and merges, arms or
 disarms one as a whole (`runAction` with `stackNumber`). Layers that have landed are left out,
-the others must have the heads the caller saw, and GitHub gets one request for all of them.
+the others must have the heads the caller named, and GitHub gets one request for all of them.
+More careful than upstream: two open pull requests of the branch below stop the linking; a
+merge that was sent and fails in any way but GitHub's own refusal says that it may still be
+running; writes and `linkStack` run in a task of their own, so that a caller who gives up does
+not leave readers with what was held before.
+
+## Pictures and films (`media.rs`)
+
+`gitHubMediaFetch.ts`, behind `talia_kernel::HostMedia`. A login goes only to
+`https` addresses of `github.com` and its `www`, `raw` and `media` hosts, without
+a port; a redirect is followed by hand, at most three times, and each hop is
+decided for itself. A private attachment is asked for through GitHub's markdown
+renderer, a file kept by Git LFS from `media.githubusercontent.com/media/…`. A
+host has ten seconds to connect, five minutes to begin its answer and as long
+between two pieces of it; the whole has no limit. Proof:
+`tests/upstream/media.mjs` records upstream's requests and `media_tests.rs`
+compares talia's, the `authorization` header included. **Not tried against
+GitHub itself.**
 
 ## Review guides (`guides/`)
 

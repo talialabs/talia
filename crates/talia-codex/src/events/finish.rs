@@ -605,9 +605,12 @@ impl Events {
         if thread.is_none() && (self.has_running_subagent() || !self.continuing.is_empty()) {
             return true;
         }
-        self.turns
-            .values()
-            .any(|turn| thread.is_none_or(|thread| turn.provider_thread.id == *thread))
+        self.turns.values().any(|turn| {
+            // A turn kept only to route a late end of a command whose outcome
+            // nobody told is not pending work.
+            let works = turn.phase == Phase::Active || turn.has_background_work();
+            works && thread.is_none_or(|thread| turn.provider_thread.id == *thread)
+        })
     }
 
     /// Whether a turn left something running on the thread, or has a subagent

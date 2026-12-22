@@ -1,6 +1,6 @@
 //! The driver as the server sees it: `ClaudeDriver.ts` and `makeClaudeAdapter`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use async_trait::async_trait;
@@ -76,6 +76,8 @@ impl DriverFactory for ClaudeFactory {
             instance: Arc::new(home),
             host: self.host.clone(),
             running_skills: Mutex::default(),
+            missing: Mutex::default(),
+            memory: talia_claude_events::Memory::default(),
         }))))
     }
 }
@@ -90,6 +92,12 @@ pub(crate) struct Adapter {
     /// The skills each running turn began with, so that a queued message can be
     /// checked without the disk (`runningTurnSkills`).
     running_skills: Mutex<HashMap<ProviderThreadId, (ProviderTurnId, Arc<Skills>)>>,
+    /// Native threads Claude Code said it does not have, so that resuming one
+    /// fails into a new session. Kept here because an idle session closes
+    /// before the message is sent again (`missingNativeThreads`).
+    pub missing: Mutex<HashSet<String>>,
+    /// What its sessions' events know beyond their own end.
+    pub memory: talia_claude_events::Memory,
 }
 
 impl Adapter {

@@ -110,6 +110,30 @@ case("no_commits", ["git init -q", "echo first > a.txt", "echo log > x.log",
 case("detached_head", ["git init -q", *BASE, "git checkout -q --detach"], [
     op("detectRepository"), op("resolveCleanHead"), *turn(CHANGE),
 ])
+# A checkpoint made ready while a message is typed: the files changed after that
+# are in it, also an edit of the same size and time. Then the index and HEAD change
+# under a prepared one. The first capture comes after the first preparation, as
+# upstream takes its own kept index rather than the prepared one from the second on.
+case("prepared_draft", ["git init -q", *BASE, "printf 'u\\n' > untracked.txt",
+                        "git config core.trustctime false",
+                        "touch -d @1700000000 a.txt && git update-index --refresh -q",
+                        "touch -d @1700000000 .git/index"], [
+    op("prepareCheckpoint"),
+    sh("printf 'one\\ntwo\\nTHREE\\n' > a.txt && touch -d @1700000000 a.txt",
+       "rm dir/b.txt", "printf 'new\\n' > new.txt"),
+    capture(ONE),
+    SNAPSHOT,
+    op("prepareCheckpoint"),
+    sh("printf 'staged\\n' > s.txt && git add s.txt", "rm s.txt", "echo x >> a.txt"),
+    capture(TWO, ONE),
+    SNAPSHOT,
+    *diffs(),
+    op("prepareCheckpoint"),
+    sh("git add -A && git commit -qm later", "echo y >> a.txt"),
+    capture(THREE, TWO),
+    SNAPSHOT,
+    *diffs(TWO, THREE),
+])
 case("renames", ["git init -q", "seq 1 200 > long.txt", "seq 300 400 > other.txt",
                  "git add -A && git commit -qm base"],
      turn(["git mv long.txt moved.txt", "mkdir d && mv other.txt d/other.txt"]))
@@ -440,6 +464,20 @@ case("worktree_remove", MAIN, [
     sh("echo new > \"$WT0/untracked.txt\" && git -C \"$WT0\" checkout -q a.txt"),
     remove("$WT0"),
     remove("$ROOT/alias", allowUntracked=True),
+    WT,
+])
+# git-annex leaves a symlink to the admin directory where git wrote `.git`.
+ANNEXED = 'd=$(sed "s/^gitdir: //" "{0}/.git") && rm "{0}/.git" && ln -s "$d" "{0}/.git"'
+case("worktree_annexed", MAIN, [
+    create("main", "kept"),
+    create("main", "removed"),
+    sh(ANNEXED.format("$WT0"), ANNEXED.format("$WT1"), "echo new > \"$WT0/untracked.txt\""),
+    remove("$WT0"),
+    # A kept worktree has its link again.
+    sh("test -L \"$WT0/.git\" && git branch still-a-link"),
+    remove("$WT1"),
+    remove("$WT0", force=True),
+    op("listWorktreePaths"),
     WT,
 ])
 case("worktree_force_remove", MAIN, [
