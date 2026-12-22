@@ -20,6 +20,10 @@ and what it stands on. What is special about one agent is a `Flavor`; the first 
   configuring (`open.rs`), turns, steering, Stop, fork (`turns.rs`), one turn's
   record (`turn.rs`), text streams (`text.rs`), requests (`requests.rs`), the
   agent's repeated history (`history.rs`).
+- Subagents (`session/subagents.rs`): a call that the flavor reads as one is a thread
+  and a task of its own instead of a tool row. They are idle when the reply ends
+  (for a flavor whose replies end with a usage report) or the turn does, and
+  interrupted after Stop.
 - `Flavor`: how the agent is started, which mode a policy means, how a model is
   chosen, what a message sent into a turn does, and a `Rewrite` that puts the
   agent's updates into the general form before they are read.
@@ -45,8 +49,9 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
 - The protocol's second generation. Upstream offers it, talia offers 1.
 - **Work after the end of a turn**: no turn that the agent begins by itself, no held
   back end while something runs in the background.
-- **Subagents**: their calls are left out of the thread, they are not shown as
-  threads or tasks.
+- **Subagents beyond their launch**: what one does is not in its thread (upstream also
+  writes its result there as an answer), and none stays at work after the turn.
+  Talia's ingestion does not unsettle a settled subagent thread whose work is resumed.
 - No watch for an agent that has gone silent, no notice of a retry, of a model other
   than the chosen one, or of an MCP server the agent cannot reach.
 - `terminal/*` is not offered. Prompt suggestions are not asked for. A question that
@@ -89,4 +94,4 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
 
 `tests/it`: the texts of the prompts, and the session against a scripted agent in memory
 (`testing`, a feature that other agents' tests can use too). `talia-antigravity`'s tests
-(updates, items, policies) and `parity/run` 19 to 22.
+(updates, items, policies, subagents) and `parity/run` 19 to 23.

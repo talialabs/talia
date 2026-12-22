@@ -2354,6 +2354,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-provider",
+ "talia-rules",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -2935,6 +2936,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-issues"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "axum",
+ "futures-util",
+ "indexmap",
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-contracts-rpc",
+ "talia-fold",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-pull-requests",
+ "talia-shell",
+ "talia-store",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+ "yaml-rust2",
+]
+
+[[package]]
 name = "talia-json"
 version = "0.1.0"
 dependencies = [
@@ -3505,6 +3537,7 @@ dependencies = [
  "talia-git-actions",
  "talia-host",
  "talia-import",
+ "talia-issues",
  "talia-json",
  "talia-kernel",
  "talia-launch",

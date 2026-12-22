@@ -11,6 +11,7 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
 - `flavor.rs`: sign-in, model and thinking level, modes for a policy, errors in words.
   `steer.rs`, `questions.rs`, `prompt.rs`: a message into a turn, the agent's questions,
   files with a message.
+- `subagents.rs`: which calls start a subagent or a swarm worker, and what they say of it.
 - `normalize.rs`, `edit.rs`, `bounds.rs`, `files.rs`: the agent's reports in the general
   form: titles of its tools, edits as diffs, `update_steps` as the plan, long output cut.
 - `session_files.rs`: the folder `agy` recorded for a session, read from its database, so
@@ -38,6 +39,10 @@ Usage limits, account name, the list of skills, titles written by Antigravity, t
 a full disk, titles of its swarm tools, a business login that falls back to a personal one.
 An imported thread and undo have not been tried.
 
+**The files of subagents are not read** (upstream `AntigravityChildWork.ts`). So their
+words are not shown, a turn is not held open while one works, and the cancel before a
+resumed session's first prompt stops a detached worker that upstream would spare.
+
 A command that `agy` starts in a session of its own with a cleared environment carries
 no mark and lives on. So does any `setsid` child of `agy` after a crash of talia itself:
 no later start looks for the mark of an earlier one.
@@ -55,5 +60,5 @@ the shapes of the rest come from upstream's code and tests, and `parity/fake-agy
 ## Checked by
 
 `tests/it` against upstream's own functions (`tests/oracle/regenerate.sh`), `parity/run`
-19 to 22, and the step "a thread on Antigravity" of `crates/talia-server/tests/web/walk`.
+19 to 23, and the step "a thread on Antigravity" of `crates/talia-server/tests/web/walk`.
 A test with real processes checks that nothing survives the agent.

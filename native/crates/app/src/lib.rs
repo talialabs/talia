@@ -26,6 +26,15 @@ use app::{App, Screen};
 
 pub const SIZE: (f32, f32) = (1360.0, 860.0);
 
+/// Sans and mono, as the web app's `--font-sans` and `--font-mono` resolve: on a Mac the system's
+/// fonts, elsewhere Inter (the one built into Rune has the widths of the web app's files) and what
+/// Linux has for code. Words of other widths move everything beside them (`native/looks`).
+const FAMILIES: (&str, &str) = if cfg!(target_os = "macos") {
+    ("system-ui", "ui-monospace")
+} else {
+    ("Inter", "Liberation Mono, ui-monospace")
+};
+
 /// The app as it starts for the user.
 #[must_use]
 pub fn host() -> Host<App> {
@@ -38,11 +47,15 @@ pub fn host_with(store: Store, clock: fn() -> Millis) -> Host<App> {
     let spec = AppSpec {
         min_size: Some((640.0, 420.0)),
         scenes: scenes::ALL,
+        families: FAMILIES,
         setup: Some(app::setup),
         poll: Some(app::poll),
         ..AppSpec::new("talia", SIZE, || unreachable!("the state is given"), view)
     };
     let host = Host::new_with(spec, move || App::new(store, clock)).titlebar(Titlebar::new(44.0));
+    // A picture of a real server waits until the server has said what there is.
+    #[cfg(feature = "tooling")]
+    let host = host.settle_ready(std::time::Duration::from_secs(20), loaded);
     let handle = host.handle();
     // Reading the session and connecting wait until there is something to look at.
     host.on_ready(move |_| {
@@ -50,6 +63,14 @@ pub fn host_with(store: Store, clock: fn() -> Millis) -> Host<App> {
             tx.instant();
             app.resume();
         });
+    })
+}
+
+#[cfg(feature = "tooling")]
+fn loaded(app: &App) -> bool {
+    app.main().is_none_or(|main| {
+        !matches!(main.server, app::Server::Live(_))
+            || main.view.shell.loaded && main.thread().is_some()
     })
 }
 

@@ -8,6 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { addCodex } from "../../../../parity/lib/run/sandbox.mjs";
 import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
+import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github.mjs";
 import { PAGE, replies, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
 
 /** What the guard of the real `claude` lets through (`real-claude.mjs`). */
@@ -1417,6 +1418,10 @@ async function everySettingsPage(walk) {
   mkdirSync(join(sandbox.dir, "claude-other"), { recursive: true });
   writeFileSync(join(sandbox.dir, "claude-other", ".claude.json"), server("other-server"));
   const logged = () => readFileSync(sandbox.serverLog, "utf8");
+  // A fresh load: what a step before had open would be read again after the
+  // restart below, from a GitHub that step has closed.
+  await page.goto(origin);
+  await settle();
   // From before the restart, after which the server names every missing call anew.
   const before = logged().length;
   // With Codex, whether or not the step of Codex came before.
@@ -1792,6 +1797,62 @@ async function pullRequestsPage(walk) {
       .filter(({ payload }) => !JSON.stringify(payload).includes("acme/walk"))
       .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
     assert.deepEqual(calls, [], "every call of the page is answered");
+  } finally {
+    fake.close();
+  }
+}
+
+/**
+ * The issues of a project on GitHub: the list, one issue, a comment on it, and
+ * a thread linked to it from there.
+ */
+async function issuesPage(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const github = join(sandbox.dir, "github-issues");
+  mkdirSync(github);
+  const socket = join(github, "api.sock");
+  writeGh(sandbox.bin, github, socket);
+  writeNoSsh(sandbox.bin);
+  if (git("remote").includes("origin")) git("remote", "remove", "origin");
+  git("remote", "add", "origin", "git@github.com:Acme/App.git");
+  const fake = await servePage(socket, issues);
+  try {
+    // Upstream asks `gh` for its socket once, as it starts.
+    await walk.restart();
+    await page.goto(`${origin}/issues`);
+    await page.getByText(ISSUES.row, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("issues-list");
+    await page.getByText(ISSUES.row, { exact: true }).first().click();
+    await page.getByText(ISSUES.remark, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("issue");
+    await page.getByPlaceholder("Leave a comment").fill(ISSUES.said);
+    await page.getByRole("button", { name: "Comment", exact: true }).last().click();
+    await waitUntil(() => fake.asked.includes("POST /repos/Acme/App/issues/7/comments"), "the comment reaches GitHub");
+    await page.getByRole("button", { name: "Link to thread" }).click();
+    await page.getByRole("dialog").getByRole("option").first().click();
+    await page.getByRole("button", { name: "Linked from 1 thread" }).waitFor();
+    await settle();
+    await shoot("issue-linked");
+    // Unlinked again, from beside the thread: the app reads a linked issue
+    // wherever it shows the thread, and this GitHub closes with the step.
+    const linked = /^Issue #7:/;
+    await page.getByLabel(linked).first().hover();
+    await page.getByRole("link", { name: linked }).first().click();
+    await page.getByRole("button", { name: "Unlink from thread" }).click();
+    await page.getByRole("button", { name: "Link to thread" }).waitFor();
+    await page.getByLabel(linked).first().waitFor({ state: "hidden" });
+    await settle();
+    await shoot("issue-unlinked");
+    await LOOKS[walk.look].closePanel(page);
+    const calls = walk.calls.list
+      .filter(({ method, status }) => method.startsWith("issues.") && (status === "FAILS" || status === "missing"))
+      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+    assert.deepEqual(calls, [], "every call of the page is answered");
+    // Away from the page: after a later restart it would be read again.
+    await page.goto(origin);
   } finally {
     fake.close();
   }
@@ -2178,6 +2239,7 @@ const STEPS = [
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
+  { name: "the issues page", run: issuesPage, needs: ["a tool, a stop and an answer"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
   { name: "a tool of an added MCP server", run: mcpServer, needs: ["add a project"] },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.

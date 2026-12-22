@@ -36,13 +36,6 @@ fn values() -> Vec<(&'static str, Value)> {
             json!({ "trackers": [], "accounts": [], "bindings": {}, "accountBindings": {} }),
         ),
         (
-            "issues.list",
-            json!({
-                "viewers": {}, "trackers": [], "entries": [], "errors": [],
-                "nextCursors": {}, "scopes": [],
-            }),
-        ),
-        (
             "orchestration.getArchivedShellSnapshot",
             json!({ "schemaVersion": 2, "snapshotSequence": 0, "projects": [], "threads": [] }),
         ),

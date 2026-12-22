@@ -19,7 +19,6 @@ const calls = {
   "preview.reportProfiles": { profiles: [], defaultProfileId: "default", recordingFrameRate: 30 },
   "preview.list": { threadId: "thread:none" },
   "issueTrackers.list": {},
-  "issues.list": { state: "open", involvement: "all", limit: 50 },
   "orchestration.getArchivedShellSnapshot": {},
   "orchestration.getOlderSettledThreads": {
     before: { settledAt: "2026-01-02T03:04:05.000Z" },
