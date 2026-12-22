@@ -14,6 +14,9 @@
   stop by an effect; a task of the app's own that nothing runs any more is
   cancelled. Any other native subagent cannot be stopped, as upstream.
   Proof: `tests/upstream/subagent.mjs` and `parity/scenarios/49-stop-subagent.mjs`.
+- Stop (`thread.stop`, and `run.interrupt` holding the queue) also cancels a
+  delegated follow-up whose child thread does nothing and never had a run for it
+  (`src/orphans.rs`).
 - `Control` is the handler; `CmdControl` registers it.
 - Proof: the case files in `tests/upstream/`, their answers in `expected/`;
   `regenerate.sh` rewrites them.
