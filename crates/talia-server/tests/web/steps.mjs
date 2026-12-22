@@ -1457,7 +1457,17 @@ async function pullRequestThreads(walk) {
     const dialog = page.getByRole("dialog", { name: /Checkout pull request/ });
     await dialog.getByText(PAGE.title, { exact: true }).waitFor();
     await shoot("pull-request-dialog");
-    await dialog.getByRole("button", { name: "Local", exact: true }).click();
+    // Work that is not committed stays, and the branch with it.
+    writeFileSync(join(sandbox.project, "mine.txt"), "mine\n");
+    git("add", "mine.txt");
+    const local = dialog.getByRole("button", { name: "Local", exact: true });
+    await local.click();
+    await dialog.getByText(/This repository has uncommitted changes\./).waitFor();
+    assert.equal(git("branch", "--show-current"), branch, "a folder with work in it keeps its branch");
+    assert.equal(readFileSync(join(sandbox.project, "mine.txt"), "utf8"), "mine\n", "and its files");
+    git("add", "-A");
+    git("commit", "-q", "-m", "Mine");
+    await local.click();
     await dialog.waitFor({ state: "hidden" });
     isTheirs(sandbox.project);
     await composer(page).click();
@@ -1468,6 +1478,7 @@ async function pullRequestThreads(walk) {
     const calls = walk.calls.list
       .slice(from)
       .filter(({ method, status }) => method.startsWith("git.") && status !== "ok")
+      .filter(({ detail }) => !detail.includes("This repository has uncommitted changes."))
       .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
     assert.deepEqual(calls, [], "every call about the checkout is answered");
   } finally {
