@@ -194,6 +194,11 @@ pub trait Flavor: Send + Sync {
     ) -> Option<&'static str> {
         None
     }
+    /// Whether a mode picked beside the model is applied: the agent's own
+    /// option of the category, or the list of its session modes.
+    fn mode_choices_allowed(&self, _policy: &RuntimePolicy) -> bool {
+        false
+    }
     fn permission(&self, policy: &Policy, request: &Object) -> Disposition {
         policy.permission(request)
     }

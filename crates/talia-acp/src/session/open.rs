@@ -152,7 +152,7 @@ fn negotiate(can: &mut ProviderCapabilities, runtime: &Runtime, flavor: &dyn Fla
     let initialized = runtime.initialized();
     let loads = initialized["agentCapabilities"]["loadSession"] == true;
     can.sessions.supports_model_switch_in_session =
-        model_option(&runtime.config_options()).is_some();
+        model_option(&runtime.config_options()).is_some() || runtime.models().is_some();
     can.threads.can_read_thread_snapshot = loads;
     can.threads.can_fork_thread = runtime.session_can("fork");
     can.threads.can_fork_from_turn = false;
@@ -251,6 +251,9 @@ impl Shared {
         let clock = Arc::clone(&host.env.clock);
         *self.rewrite.lock().unwrap_or_else(PoisonError::into_inner) = flavor.rewrite();
         let runtime = Runtime::start(&*host.spawner, launch, clock, ear).await?;
+        if !flavor.accepts_http_mcp() {
+            runtime.require_advertised_http_mcp();
+        }
         {
             let mut state = self.lock();
             // Looked at under the lock `end` cancels under: it either finds
@@ -362,19 +365,26 @@ impl Shared {
             .select_model(&runtime, selection)
             .await
             .map_err(rejected)?;
+        let modes_allowed = flavor.mode_choices_allowed(policy);
+        let mut picked_mode = None;
         for option in selection.options.iter().flat_map(|options| options.iter()) {
             let option = serde_json::to_value(option).unwrap_or_default();
             let (Some(id), Some(value)) = (option["id"].as_str(), option.get("value")) else {
                 continue;
             };
+            let value = &offered_value(value);
             let live = runtime.config_options();
             let live = live.iter().find(|live| live["id"] == id);
+            if id == SESSION_MODE_OPTION && live.is_none() {
+                picked_mode = value.as_str().map(str::to_owned);
+            }
             // An option of another model is left as the agent has it.
             let fits = live.is_some_and(|live| {
-                let own = matches!(
-                    live["category"].as_str(),
-                    Some("mode" | "collaboration_mode")
-                );
+                let own = !modes_allowed
+                    && matches!(
+                        live["category"].as_str(),
+                        Some("mode" | "collaboration_mode")
+                    );
                 let offered = value
                     .as_str()
                     .is_none_or(|value| crate::runtime::offers(live, value));
@@ -393,6 +403,12 @@ impl Shared {
         if let Some(mode) = flavor.mode_for_policy(policy, &runtime.modes()) {
             runtime.set_mode(mode).await?;
         }
+        if let Some(mode) = picked_mode
+            && modes_allowed
+            && runtime.modes().contains(&mode)
+        {
+            runtime.set_mode(&mode).await?;
+        }
         if policy.interaction_mode == ProviderInteractionMode::Plan
             && let Some(mode) = runtime.modes().iter().find(|mode| is_plan_mode(mode))
         {
@@ -404,6 +420,22 @@ impl Shared {
             runtime_mode: policy.runtime_mode,
         });
         Ok(())
+    }
+}
+
+/// The id of the option that lists an agent's session modes
+/// (`ACP_SESSION_MODE_OPTION_ID`).
+const SESSION_MODE_OPTION: &str = "_t3/session-mode";
+
+/// The value the agent means by the id the app has for it: an empty value has
+/// an id of its own (`ACP_EMPTY_OPTION_VALUE`).
+fn offered_value(value: &Value) -> Value {
+    const EMPTY: &str = "_t3/empty";
+    let literal = format!("{:_<257}", format!("{EMPTY}/"));
+    match value.as_str() {
+        Some(EMPTY) => json!(""),
+        Some(text) if text == literal => json!(EMPTY),
+        _ => value.clone(),
     }
 }
 

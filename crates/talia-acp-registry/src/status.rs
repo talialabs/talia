@@ -1,0 +1,378 @@
+//! An instance in the provider list (`checkAcpRegistryProvider`): what a test
+//! session of its agent said, which is asked again after a quarter of an hour
+//! (`probeAcpRegistryConfiguration`, and the cache in `driver.ts`).
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use regex::Regex;
+use serde_json::{Value, json};
+use talia_acp::error::{AUTH_REQUIRED, AcpError, METHOD_NOT_FOUND};
+use talia_acp::js::Object;
+use talia_acp::runtime::{Launch, Listener, Runtime, choices, model_option};
+use talia_claude_cli::Spawner;
+use talia_kernel::ProviderStatus;
+use talia_prims::{Clock, clock};
+use tokio::sync::watch;
+
+use crate::configuration::{self, auth_methods};
+use crate::launch;
+use crate::settings::{Instance, Source};
+use crate::snapshot::{self, ASKING, Failure, Inspection, Probe, State};
+
+/// How long the agent has to say what it offers.
+const PROBE: Duration = Duration::from_secs(60);
+/// How long an agent that lists no models or commands yet has to do so.
+const ADVERTISEMENT: Duration = Duration::from_secs(5);
+const DELETE: Duration = Duration::from_secs(5);
+/// How long an answer stands.
+const FRESH_MS: i64 = 15 * 60_000;
+/// How soon an agent that listed at most one model is asked again: an agent
+/// that is still loading its catalog says more later.
+const PROVISIONAL_MS: i64 = 30_000;
+const PROVISIONAL_MAX_MS: i64 = 5 * 60_000;
+const TOO_SLOW: &str = "The ACP agent did not create a test session within 60 seconds. Agent startup may be slow; this check retries on the next provider refresh.";
+
+/// What earlier checks of an instance found.
+#[derive(Default)]
+pub struct Cache {
+    found: Option<(Probe, i64)>,
+    provisional: u32,
+}
+
+pub struct Status {
+    pub id: String,
+    pub instance: Arc<Instance>,
+    /// Where the test session is opened: the server's own folder.
+    pub cwd: PathBuf,
+    pub spawner: Arc<dyn Spawner>,
+    pub clock: Arc<dyn Clock>,
+    pub cache: Arc<Mutex<Cache>>,
+}
+
+/// What the agent said on its own, beside its answers.
+#[derive(Default)]
+struct Heard {
+    commands: Option<(Vec<Value>, Vec<Value>)>,
+    config: Option<Vec<Value>>,
+    mode: Option<String>,
+    /// Whether it listed commands, and a catalog of models.
+    listed: (bool, bool),
+}
+
+struct Look {
+    heard: Mutex<Heard>,
+    listed: watch::Sender<(bool, bool)>,
+}
+
+/// Whether these options or models are a catalog, not a placeholder
+/// (`acpRegistryAdvertisesModelCatalog`).
+fn has_catalog(config: &[Value], models: &Value) -> bool {
+    let options = model_option(config).is_some_and(|option| choices(option).len() > 1);
+    options
+        || models["availableModels"]
+            .as_array()
+            .is_some_and(|it| it.len() > 1)
+}
+
+impl Look {
+    fn heard(&self) -> std::sync::MutexGuard<'_, Heard> {
+        self.heard.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Listener for Look {
+    fn update(&self, _runtime: &Arc<Runtime>, params: Object) {
+        let update = params.get("update").unwrap_or(&Value::Null);
+        let mut heard = self.heard();
+        match update["sessionUpdate"].as_str() {
+            Some("available_commands_update") => {
+                let list = update["availableCommands"].as_array();
+                let list = list.map_or(&[][..], Vec::as_slice);
+                heard.commands = Some(configuration::commands(list));
+                heard.listed.0 = true;
+            }
+            Some("config_option_update") => {
+                let config = configuration::options(update).to_vec();
+                heard.listed.1 |= has_catalog(&config, &Value::Null);
+                heard.config = Some(config);
+            }
+            Some("current_mode_update") => {
+                heard.mode = update["currentModeId"].as_str().map(str::to_owned);
+            }
+            _ => return,
+        }
+        let listed = heard.listed;
+        drop(heard);
+        self.listed.send_replace(listed);
+    }
+
+    /// Nothing is granted to a test session.
+    fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, _params: Object) {
+        let answer = match method {
+            "elicitation/create" => Ok(json!({"action": "decline"})),
+            _ => Err(AcpError::request(
+                METHOD_NOT_FOUND,
+                format!("Method not found: {method}"),
+            )),
+        };
+        runtime.respond(id, answer);
+    }
+
+    fn closed(&self, _runtime: &Arc<Runtime>, _error: &AcpError) {}
+}
+
+/// `acpRegistryProbeFailure`
+fn failure(error: &AcpError, methods: Vec<Value>) -> Failure {
+    let detail = match error {
+        AcpError::Transport { detail, .. } if !detail.is_empty() => detail.clone(),
+        AcpError::Spawn { detail, .. } => detail.clone(),
+        other => other.to_string(),
+    };
+    let speaks_of_sign_in =
+        Regex::new(r"(?i)\b(?:authenticat(?:e|ed|es|ing|ion)|credentials?|log(?:[\s-]+)?in)\b")
+            .is_ok_and(|pattern| pattern.is_match(&detail));
+    let unauthenticated = matches!(
+        error,
+        AcpError::Request {
+            code: AUTH_REQUIRED,
+            ..
+        }
+    ) || speaks_of_sign_in;
+    let message = match unauthenticated {
+        true => "The ACP agent could not complete authentication.",
+        false => "The ACP agent could not create a test session.",
+    };
+    Failure {
+        unauthenticated,
+        message: message.to_owned(),
+        auth_methods: methods,
+    }
+}
+
+impl Status {
+    fn built(
+        &self,
+        inspection: &Inspection,
+        probe: Option<&Probe>,
+        failure: Option<&Failure>,
+        message: Option<&str>,
+    ) -> Value {
+        let agent = match &self.instance.source {
+            Source::Registry(agent) => Some(agent.as_str()),
+            Source::Local => None,
+        };
+        snapshot::build(&State {
+            enabled: self.instance.enabled,
+            instance: &self.id,
+            agent,
+            custom_models: &self.instance.custom_models,
+            auth_method: &self.instance.auth_method_id,
+            inspection,
+            probe,
+            failure,
+            message,
+        })
+    }
+
+    fn cache(&self) -> std::sync::MutexGuard<'_, Cache> {
+        self.cache.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    async fn inspect(&self) -> Inspection {
+        let instance = Arc::clone(&self.instance);
+        let looked = tokio::task::spawn_blocking(move || launch::inspect(&instance));
+        looked.await.unwrap_or(Inspection::Missing)
+    }
+
+    /// Starts the agent, opens one session, reads what it offers and ends it.
+    async fn probe(&self) -> Result<Probe, Failure> {
+        let (instance, folder) = (Arc::clone(&self.instance), self.cwd.clone());
+        let command = tokio::task::spawn_blocking(move || {
+            // Keeps a version manager from fetching tools for a mere check.
+            let extra = [("MISE_OFFLINE".to_owned(), "1".to_owned())];
+            launch::command(&instance, &folder, &extra)
+        });
+        let command = command
+            .await
+            .map_err(|error| error.to_string())
+            .and_then(|command| command.map_err(str::to_owned))
+            .map_err(|detail| {
+                let error = AcpError::Spawn {
+                    command: self.instance.command_path.clone(),
+                    detail,
+                };
+                failure(&error, Vec::new())
+            })?;
+        let spawn = (command.program.clone(), command.args.clone());
+        let method = &self.instance.auth_method_id;
+        let launch = Launch {
+            command,
+            client_info: json!({"name": "t3-code-provider-test", "version": "0.0.0"}),
+            client_capabilities: json!({
+                "auth": {"terminal": false},
+                "elicitation": {"url": {}},
+                "fs": {"readTextFile": false, "writeTextFile": false},
+                "terminal": false,
+            }),
+            auth_method: (!method.is_empty()).then(|| method.clone()),
+            authenticate_eagerly: false,
+            prefer_resume: false,
+            cwd: self.cwd.display().to_string(),
+            mcp_servers: Vec::new(),
+            additional_directories: Vec::new(),
+        };
+        let ear = Arc::new(Look {
+            heard: Mutex::default(),
+            listed: watch::Sender::new((false, false)),
+        });
+        let listener = Arc::clone(&ear) as Arc<dyn Listener>;
+        let runtime = Runtime::start(&*self.spawner, launch, Arc::clone(&self.clock), listener)
+            .await
+            .map_err(|error| failure(&error, Vec::new()))?;
+        let looked = self.look_at(&runtime, &ear, (&spawn.0, &spawn.1)).await;
+        runtime.kill();
+        looked
+    }
+
+    async fn look_at(
+        &self,
+        runtime: &Arc<Runtime>,
+        ear: &Look,
+        spawn: (&str, &[String]),
+    ) -> Result<Probe, Failure> {
+        let initialized = runtime.initialized();
+        let offered = initialized["authMethods"].as_array();
+        let methods = auth_methods(offered.map_or(&[][..], Vec::as_slice), Some(spawn));
+        // Asked for directly: signing in on the agent's demand could open a
+        // browser, and a test must not.
+        let params = json!({"cwd": self.cwd.display().to_string(), "mcpServers": []});
+        let answer = runtime
+            .request("session/new", params)
+            .await
+            .map_err(|error| failure(&error, methods))?;
+
+        let models = &answer["models"];
+        let initial = has_catalog(configuration::options(&answer), models);
+        let advertised = |wanted: fn(&(bool, bool)) -> bool| {
+            let mut listed = ear.listed.subscribe();
+            async move {
+                let done = listed.wait_for(wanted);
+                clock::timeout(&*self.clock, ADVERTISEMENT, done)
+                    .await
+                    .is_some()
+            }
+        };
+        let commands = advertised(|listed| listed.0);
+        let catalog = async {
+            if !initial {
+                advertised(|listed| listed.1).await;
+            }
+        };
+        tokio::join!(commands, catalog);
+
+        let session = answer["sessionId"].clone();
+        let capabilities = &initialized["agentCapabilities"];
+        let can = |name: &str| !capabilities["sessionCapabilities"][name].is_null();
+        if can("delete") {
+            // Agents that keep their sessions would otherwise gather empty ones.
+            let deleted = runtime.request("session/delete", json!({"sessionId": session}));
+            let _ = clock::timeout(&*self.clock, DELETE, deleted).await;
+        }
+
+        let heard = ear.heard();
+        let config = heard
+            .config
+            .clone()
+            .unwrap_or_else(|| configuration::options(&answer).to_vec());
+        let mut modes = configuration::modes(&answer);
+        if let (Some(modes), Some(current)) = (&mut modes, &heard.mode) {
+            modes.current.clone_from(current);
+        }
+        let models = Some(models).filter(|models| models.is_object());
+        let (slash_commands, skills) = heard.commands.clone().unwrap_or_default();
+        let version = initialized["agentInfo"]["version"].as_str().unwrap_or("");
+        let version = configuration::bounded(version, 128);
+        Ok(Probe {
+            configuration: configuration::configuration(&config, modes.as_ref(), models),
+            slash_commands,
+            skills,
+            agent_version: (!version.is_empty()).then_some(version),
+            audio: capabilities["promptCapabilities"]["audio"] == true,
+            can_list: can("list"),
+            can_load: capabilities["loadSession"] == true,
+            can_resume: can("resume"),
+            can_delete: can("delete"),
+            can_logout: !capabilities["auth"]["logout"].is_null(),
+            configurable_providers: !capabilities["providers"].is_null(),
+        })
+    }
+
+    /// The cached answer, if it still stands.
+    fn fresh(&self, now: i64) -> Option<Probe> {
+        let cache = self.cache();
+        let (probe, expires) = cache.found.as_ref()?;
+        (now < *expires).then(|| probe.clone())
+    }
+
+    fn keep(&self, probe: &Probe, now: i64) {
+        let mut cache = self.cache();
+        let provisional = probe.configuration.models.len() <= 1;
+        cache.provisional = match provisional {
+            true => cache.provisional.saturating_add(1),
+            false => 0,
+        };
+        let age = match provisional {
+            true => {
+                let doublings = (cache.provisional - 1).min(10);
+                (PROVISIONAL_MS << doublings).min(PROVISIONAL_MAX_MS)
+            }
+            false => FRESH_MS,
+        };
+        cache.found = Some((probe.clone(), now + age));
+    }
+}
+
+#[async_trait]
+impl ProviderStatus for Status {
+    /// The program is looked for, which is quick; the agent is not asked.
+    fn pending(&self, now: i64) -> Value {
+        let inspection = launch::inspect(&self.instance);
+        let known = self.fresh(now);
+        let asking = known.is_none().then_some(ASKING);
+        self.built(&inspection, known.as_ref(), None, asking)
+    }
+
+    async fn check(&self, now: i64) -> Value {
+        if !self.instance.enabled {
+            return self.pending(now);
+        }
+        let inspection = self.inspect().await;
+        if inspection != Inspection::Ready {
+            return self.built(&inspection, None, None, None);
+        }
+        if let Some(known) = self.fresh(now) {
+            return self.built(&inspection, Some(&known), None, None);
+        }
+        let probed = match clock::timeout(&*self.clock, PROBE, self.probe()).await {
+            Some(probed) => probed,
+            None => Err(Failure {
+                unauthenticated: false,
+                message: TOO_SLOW.to_owned(),
+                auth_methods: Vec::new(),
+            }),
+        };
+        match probed {
+            Ok(probe) => {
+                self.keep(&probe, now);
+                self.built(&inspection, Some(&probe), None, None)
+            }
+            Err(failed) => {
+                tracing::warn!(instance = %self.id, message = %failed.message, "the ACP agent failed its check");
+                self.built(&inspection, None, Some(&failed), None)
+            }
+        }
+    }
+}

@@ -2364,6 +2364,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-acp-registry"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "regex",
+ "serde",
+ "serde_json",
+ "talia-acp",
+ "talia-app",
+ "talia-claude",
+ "talia-claude-cli",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "talia-antigravity"
 version = "0.1.0"
 dependencies = [
@@ -3511,6 +3534,7 @@ dependencies = [
  "serde",
  "serde_json",
  "subtle",
+ "talia-acp-registry",
  "talia-antigravity",
  "talia-app",
  "talia-auth",
