@@ -94,7 +94,7 @@ impl OfRepositories<'_> {
 
     /// One turn starts from the folder its agent saw, which an undo can have left
     /// different from the turn before it.
-    async fn from_start(&self, comparison: CheckpointDiff) -> CheckpointDiff {
+    async fn after_undo(&self, comparison: CheckpointDiff) -> CheckpointDiff {
         if self.turns.to != self.turns.from + 1 {
             return comparison;
         }
@@ -136,7 +136,7 @@ impl OfRepositories<'_> {
                 ..CheckpointDiff::default()
             };
             Some(async move {
-                let comparison = self.from_start(comparison).await;
+                let comparison = self.after_undo(comparison).await;
                 match self.is_empty(&comparison).await {
                     Ok(empty) => Ok((!empty).then_some((scope, comparison))),
                     Err(error) => unless_cancelled(scope, error).map(|()| None),
