@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 axum.workspace = true
+futures-util.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
@@ -26,10 +27,12 @@ talia-contracts = { path = "../talia-contracts" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-prims = { path = "../talia-prims" }
+talia-settings = { path = "../talia-settings" }
 talia-store = { path = "../talia-store" }
 talia-vcs = { path = "../talia-vcs" }
 thiserror.workspace = true
 tokio.workspace = true
+tokio-tungstenite.workspace = true
 tower-service.workspace = true
 unicode-segmentation.workspace = true
 url.workspace = true

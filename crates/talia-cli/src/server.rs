@@ -20,7 +20,7 @@ use crate::failure::Failure;
 #[derive(Deserialize)]
 pub(crate) struct Running {
     version: u8,
-    pid: i32,
+    pub pid: i32,
     pub origin: String,
 }
 

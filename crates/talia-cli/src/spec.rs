@@ -12,13 +12,15 @@ pub(crate) enum Kind {
     Positive,
     /// `30m` or `15 minutes`.
     Duration,
+    /// A calendar day, `2026-02-28`.
+    Day,
     Switch,
 }
 
 impl Kind {
     fn shown(self) -> &'static str {
         match self {
-            Self::Text | Self::Duration => " string",
+            Self::Text | Self::Duration | Self::Day => " string",
             Self::Count | Self::Positive => " integer",
             Self::Switch => "",
         }
@@ -226,6 +228,27 @@ fn check(flag: &Flag, value: String) -> Result<String, String> {
     };
     match flag.kind {
         Kind::Text => Ok(value),
+        Kind::Day => {
+            let shaped = value.len() == 10
+                && value.bytes().enumerate().all(|(at, byte)| match at {
+                    4 | 7 => byte == b'-',
+                    _ => byte.is_ascii_digit(),
+                });
+            if !shaped {
+                return wrong(
+                    "Expected: Schema validation failed: Expected a string matching the RegExp \
+                     ^\\d{4}-\\d{2}-\\d{2}$",
+                );
+            }
+            let midnight = format!("{value}T00:00:00Z");
+            match talia_prims::DateTimeUtc::parse(&midnight) {
+                Some(day) if day.format_iso_date() == value => Ok(value),
+                _ => wrong(
+                    "Expected: Schema validation failed: Expected a valid calendar date \
+                     (YYYY-MM-DD).",
+                ),
+            }
+        }
         Kind::Duration => match crate::trace::duration(&value) {
             Some(_) => Ok(value),
             None => wrong(
