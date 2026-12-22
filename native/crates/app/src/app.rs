@@ -2,16 +2,21 @@
 //! methods here. Nothing here waits: the server is on a thread of its own ([`talia_native_client`])
 //! and [`poll`] takes what it has published.
 
+pub mod alerts;
 mod asked;
 mod calls;
 pub mod changes;
+pub mod commits;
 pub mod conversation;
 mod fold;
 mod going;
+pub mod machines;
 mod message;
 pub mod places;
 pub mod settings;
+pub mod terminal;
 pub mod threads;
+pub mod turns;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -125,11 +130,16 @@ pub struct Main {
     /// Who waits for the answers of [`Main::call`] and [`Main::follow`].
     waiting: calls::Waiting,
     /// One part of the app each, so that several people can work on them.
+    pub alerts: alerts::State,
     pub changes: changes::State,
+    pub commits: commits::State,
     pub conversation: conversation::State,
+    pub machines: machines::State,
     pub places: places::State,
     pub settings: settings::State,
+    pub terminal: terminal::State,
     pub threads: threads::State,
+    pub turns: turns::State,
 }
 
 /// What was done on an approval card.
@@ -416,11 +426,16 @@ impl Main {
             asking: None,
             advance_at: None,
             waiting: calls::Waiting::default(),
+            alerts: alerts::State::default(),
             changes: changes::State::default(),
+            commits: commits::State::default(),
             conversation: conversation::State::default(),
+            machines: machines::State::default(),
             places: places::State::default(),
             settings: settings::State::default(),
+            terminal: terminal::State::default(),
             threads: threads::State::default(),
+            turns: turns::State::default(),
         }
     }
 
