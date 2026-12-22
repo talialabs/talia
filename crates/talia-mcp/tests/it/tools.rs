@@ -223,6 +223,21 @@ impl Server {
         }
     }
 
+    /// [`Self::new`] without tasks, with another feature of the server.
+    pub async fn beside(more: &dyn Feature) -> Self {
+        let directory = tempfile::tempdir().unwrap();
+        std::fs::write(directory.path().join("environment-id"), "here\n").unwrap();
+        let around = Around {
+            store: Arc::new(filled(&directory).await),
+            tasks: None,
+        };
+        Self {
+            world: World::with_more(directory.path(), &around, more),
+            tasks: None,
+            directory,
+        }
+    }
+
     async fn with_projects() -> (Self, Arc<Cloner>) {
         let directory = tempfile::tempdir().unwrap();
         std::fs::write(directory.path().join("environment-id"), "here\n").unwrap();
