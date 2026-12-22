@@ -1057,11 +1057,7 @@ async fn restart_during_preparation(killed: bool) {
         server: &server,
     };
     path.create_project().await;
-    let repository = std::process::Command::new("git")
-        .args(["init", "--quiet"])
-        .current_dir(home.project())
-        .status();
-    assert!(repository.is_ok_and(|status| status.success()));
+    git(&home, &["init", "-q"]);
     std::fs::write(&hold, "").expect("the hold");
     let launch = json!({
         "commandId": "command-launch", "projectId": PROJECT, "threadId": THREAD,
@@ -1129,4 +1125,57 @@ async fn a_preparation_cut_off_by_a_killed_server() {
 #[tokio::test]
 async fn a_preparation_cut_off_by_an_orderly_stop() {
     restart_during_preparation(false).await;
+}
+
+/// What the web app does with the first message of a new thread: the thread has
+/// the message's own words for a title until the model has written one.
+#[tokio::test]
+async fn a_new_thread_is_given_a_title() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project().await;
+    let launch = json!({
+        "commandId": "command-launch", "projectId": PROJECT, "threadId": THREAD,
+        "title": "Hello", "generateTitle": true,
+        "modelSelection": {"instanceId": "claudeAgent", "model": "claude-sonnet-4-6"},
+        "runtimeMode": "full-access", "interactionMode": "default",
+        "workspaceStrategy": {"type": "root"},
+        "initialMessage": {"messageId": "message-first", "text": "Hello", "attachments": []},
+    });
+    let id = path
+        .client
+        .request("orchestration.launchThread", launch)
+        .await;
+    let answer = path.client.next(&id).await;
+    assert_eq!(answer["exit"]["_tag"], "Success", "{answer}");
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let run = Stored::read(&home)
+        .events
+        .iter()
+        .find(|(kind, _)| kind == "run.created")
+        .and_then(|(_, payload)| payload["id"].as_str().map(str::to_owned))
+        .expect("a run");
+    let end = watch.ended(&mut path.client, &run).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    watch
+        .until(&mut path.client, "title", |items| {
+            talia_json::stringify(&json!(items)).contains("A title by the fake")
+        })
+        .await;
+    let log = server.log.clone();
+    drop(path);
+    server.stop().await;
+    let none = Vec::<String>::new();
+    assert_eq!(
+        Stored::read(&home).problems(&log.text()),
+        none,
+        "{}",
+        log.text()
+    );
 }
