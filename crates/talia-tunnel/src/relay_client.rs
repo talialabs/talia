@@ -6,7 +6,7 @@
 //! its SHA-256 is the one below, and only into talia's data directory.
 
 use std::collections::HashMap;
-use std::io;
+use std::io::{self, Read as _};
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -481,7 +481,13 @@ impl RelayClient {
         let sum = tokio::task::spawn_blocking(move || -> io::Result<String> {
             let mut file = std::fs::File::open(checked)?;
             let mut sum = Sha256::new();
-            io::copy(&mut file, &mut sum)?;
+            let mut chunk = vec![0; 64 * 1024];
+            loop {
+                match file.read(&mut chunk)? {
+                    0 => break,
+                    read => sum.update(&chunk[..read]),
+                }
+            }
             Ok(sum.finalize().iter().map(|b| format!("{b:02x}")).collect())
         });
         let sum = sum

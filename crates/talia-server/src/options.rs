@@ -10,6 +10,8 @@ use talia_import::Import;
 use talia_store::StateDir;
 use tracing::Level;
 
+use crate::tracefile::Recorder;
+
 /// Not upstream's 3773: a talia beside an installed T3 Code would take the port
 /// that app starts on, and its clients would reach the wrong server.
 pub const DEFAULT_PORT: u16 = 4773;
@@ -96,6 +98,8 @@ pub struct Options {
     pub log_level: Level,
     /// The secret of [`TEST_SESSION`].
     pub test_session: Option<String>,
+    /// Where the log's warnings go for the diagnostics page.
+    pub recorder: Recorder,
     /// A variable that asks for telemetry, which is not sent.
     pub unheeded: Option<&'static str>,
 }
@@ -388,10 +392,16 @@ impl Surroundings<'_> {
         absolute(expanded).map_err(|error| UsageError(format!("{value}: {error}")))
     }
 
-    /// The data directory: the `named` one, or the one below the home.
-    fn base_dir(&self, named: Option<PathBuf>) -> Result<PathBuf, UsageError> {
-        let base_dir = match (named, &self.home) {
-            (Some(named), _) => named,
+    /// The data directory a `--base-dir`, or none, stands for.
+    pub fn base_dir(&self, named: Option<&str>) -> Result<PathBuf, UsageError> {
+        // Upstream falls back to T3CODE_HOME and ~/.t3. A shell of an agent
+        // that T3 Code runs has the first set to the home of that live server,
+        // and talia is not ready to work on the data of either.
+        let base_dir = match (
+            named.map(str::trim).filter(|value| !value.is_empty()),
+            &self.home,
+        ) {
+            (Some(named), _) => self.path(named)?,
             (None, Some(home)) if home.is_absolute() => home.join(DEFAULT_BASE_DIR),
             (None, _) => {
                 return Err(UsageError(
@@ -499,8 +509,7 @@ fn tunnel(
         let given = given.filter(|value| !value.trim().is_empty());
         *value = Some(given.ok_or_else(|| UsageError(format!("{name} needs a value")))?);
     }
-    let base_dir = base_dir.as_deref().map(|named| around.path(named));
-    let base_dir = around.base_dir(base_dir.transpose()?)?;
+    let base_dir = around.base_dir(base_dir.as_deref())?;
     let command = match what.as_deref() {
         Some("setup") => Tunnel::Setup {
             host: address
@@ -575,12 +584,7 @@ pub fn parse(
             "{name}: {mode} is not available on this server yet"
         )));
     }
-    // Upstream falls back to T3CODE_HOME and ~/.t3. A shell of an agent that
-    // T3 Code runs has the first set to the home of that live server, and talia
-    // is not ready to work on the data of either.
-    let named = flags.get("base-dir").map(str::trim);
-    let named = named.filter(|value| !value.is_empty()).map(path);
-    let base_dir = around.base_dir(named.transpose()?)?;
+    let base_dir = around.base_dir(flags.get("base-dir"))?;
     // Looked up once: a `talia-app` link that `scripts/install` switches later
     // must not change the files of a server that runs.
     let real = |folder: PathBuf| folder.canonicalize().unwrap_or(folder);
@@ -635,6 +639,7 @@ pub fn parse(
         },
         headless,
         private_network_only,
+        recorder: Recorder::default(),
         log_level: match given("log-level", "T3CODE_LOG_LEVEL") {
             Some((name, value)) => level(&name, &value)?,
             None => Level::INFO,

@@ -376,6 +376,8 @@ async fn a_change_that_would_end_background_work_is_refused() {
         "runtime-mode-finished",
         "worktree-ran",
         "move-finished",
+        // `provider.switch`, which hands the conversation to another provider.
+        "switch-finished",
     ] {
         let decided = decide(name, &answer(name), true).await;
         let said = format!("{:?}", decided.result);

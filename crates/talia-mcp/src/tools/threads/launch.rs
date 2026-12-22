@@ -9,8 +9,8 @@ use sha2::{Digest as _, Sha256};
 use talia_app::Want;
 use talia_contracts::{OrchestrationProjectShell, OrchestrationV2ThreadLaunchInput, ThreadEnvMode};
 use talia_kernel::{
-    AgentLaunch, AgentLaunchError, DelegatedTasks, InstanceModes, LinkedLaunch, ScratchFolders,
-    ServerLaunches, WorktreeRefusal,
+    AgentLaunch, AgentLaunchError, DelegatedTasks, InstanceModes, LinkedLaunch, ProviderSnapshots,
+    ScratchFolders, ServerLaunches, WorktreeRefusal,
 };
 use talia_model::{ModelSelection, ProviderInstanceId, RunId, RuntimeMode, ThreadId};
 use talia_prims::js;
@@ -19,10 +19,12 @@ use talia_provider::McpCapability;
 use super::grouping::SpawnGroups;
 use super::links::thread_link;
 use super::notice::Launched;
+use super::starting;
 use super::{Services, output};
 use crate::caller::Caller;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
 use crate::tools::access::{Calling, id_argument, unavailable};
+use crate::tools::pull_requests;
 
 /// Narrowest first.
 const RUNTIME_MODES: [&str; 4] = [
@@ -41,6 +43,8 @@ pub(super) struct Launch {
     pub modes: Want<dyn InstanceModes>,
     /// Where `scratch` threads work.
     pub scratch: Want<dyn ScratchFolders>,
+    /// What is left of each account's allowance.
+    pub accounts: Want<dyn ProviderSnapshots>,
 }
 
 #[async_trait]
@@ -68,14 +72,46 @@ fn unbuilt(what: &str) -> ToolError {
         "notifyOnCompletion" => {
             "Wait for the new thread with t3_thread_wait, or read it later with t3_thread_read."
         }
-        "scratch" => {
+        _ => {
             "The thread then starts in your project, or the projectId you name; pass a worktree workspaceStrategy if it must not touch the checkout."
         }
-        _ => "Name the pull request's URL in the message.",
     };
     invalid(format!(
         "{what} is not built on this server yet. No thread was created. Call again without {what}. {instead}"
     ))
+}
+
+/// The pull request `reviewPullRequest` names. Its thread only holds a link to
+/// it: nothing is checked out that the workspace does not ask for.
+fn review_target(
+    caller: &Caller,
+    arguments: &Map<String, Value>,
+) -> Result<Option<Value>, ToolError> {
+    if !arguments.contains_key("reviewPullRequest") {
+        return Ok(None);
+    }
+    if !caller.may(McpCapability::PullRequests) {
+        return Err(refused(
+            "capability_denied",
+            "A review thread requires pull request access.",
+        ));
+    }
+    let given = arguments.get("reviewPullRequest").and_then(Value::as_str);
+    let given = given.unwrap_or_default();
+    let named = Map::from_iter([("url".to_owned(), json!(given))]);
+    let target = pull_requests::resolve(&named, None)
+        .map_err(|_| invalid("Pass a recognized pull request URL in reviewPullRequest."))?;
+    // Upstream keeps the address as it was written, spaces and all.
+    let url = match target.url == js::trim(given) {
+        true => given,
+        false => &target.url,
+    };
+    Ok(Some(json!({
+        "host": target.key.host,
+        "repository": target.key.repository,
+        "number": target.key.number,
+        "url": url,
+    })))
 }
 
 fn rank(mode: &str) -> usize {
@@ -274,6 +310,22 @@ impl Launch {
         Ok(strategy)
     }
 
+    /// The default itself, or the fallback model while its account is used up.
+    fn with_room(&self, project: &str, default: ModelSelection) -> ModelSelection {
+        let settings = self.services.settings.get();
+        let (Some(settings), Some(accounts)) = (settings, self.accounts.get()) else {
+            return default;
+        };
+        let now = self.services.env.get().clock.now_millis();
+        starting::with_room(
+            &settings.current(),
+            project,
+            &accounts.current(),
+            now,
+            default,
+        )
+    }
+
     /// What a caller without a thread starts with: the project's defaults over
     /// the server's (`projectSettings`).
     fn defaults(&self, project: Option<&OrchestrationProjectShell>) -> Defaults {
@@ -283,9 +335,20 @@ impl Launch {
         };
         let own = project
             .and_then(|project| settings.project_settings_overrides.get(project.id.as_str()));
+        // What the project's row holds applies until it is folded into the settings.
+        let row = project.filter(|_| !settings.project_settings_folded);
         let selection = own.and_then(|own| own.default_model_selection.clone());
+        let selection = selection
+            .or_else(|| row?.default_model_selection.clone().map(Some))
+            .filter(|selection| {
+                let chosen = selection.as_ref().zip(project);
+                chosen.is_none_or(|(chosen, project)| {
+                    starting::offered(&settings, project.id.as_str(), chosen)
+                })
+            });
         let runtime = own.and_then(|own| own.default_runtime_mode);
         let place = own.and_then(|own| own.default_thread_env_mode);
+        let place = place.or_else(|| row?.default_thread_env_mode.flatten());
         Defaults {
             selection: selection.unwrap_or_else(|| settings.default_model_selection.clone()),
             runtime_mode: runtime.or(Some(settings.default_runtime_mode)),
@@ -314,15 +377,7 @@ impl Launch {
             None => (services.caller(caller).await?, None),
         };
 
-        if arguments.contains_key("reviewPullRequest") {
-            if !caller.may(McpCapability::PullRequests) {
-                return Err(refused(
-                    "capability_denied",
-                    "A review thread requires pull request access.",
-                ));
-            }
-            return Err(unbuilt("reviewPullRequest"));
-        }
+        let review = review_target(caller, arguments)?;
         let key = text("clientRequestId");
         let id = match key {
             Some(key) => command_id(caller.namespace(), key),
@@ -420,8 +475,9 @@ impl Launch {
                 json!(checked)
             }
             (None, None) => {
-                let inherited = thread.as_ref().map(|thread| &thread.model_selection);
-                let selection = inherited.or(defaults.selection.as_ref());
+                let inherited = thread.as_ref().map(|thread| thread.model_selection.clone());
+                let own_default = defaults.selection.map(|it| self.with_room(project_id, it));
+                let selection = inherited.or(own_default);
                 json!(selection.ok_or_else(|| invalid(
                     "Pass modelSelection: the project has no default model. orchestrator_capabilities lists providers and models.",
                 ))?)
@@ -485,6 +541,7 @@ impl Launch {
                     sender: caller.link().and_then(|link| link.sender.clone()),
                 },
                 output_schema: output_schema.cloned(),
+                review_pull_request: review,
             })
             .await
             .map_err(|error| match error {

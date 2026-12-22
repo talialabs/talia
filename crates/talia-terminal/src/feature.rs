@@ -10,6 +10,7 @@ use talia_kernel::{
     WorktreeRestore,
 };
 
+use crate::browser;
 use crate::lifecycle::{Cleanup, Settlement};
 use crate::manager::{Config, Terminals};
 use crate::port::Port;
@@ -39,6 +40,9 @@ impl Shared {
 }
 
 struct Needs {
+    /// This program, looked up at the start: one that is replaced later has no
+    /// path any more.
+    program: Option<PathBuf>,
     environment: Environment,
     options: Need<ServerOptions>,
     env: Need<Env>,
@@ -53,6 +57,12 @@ impl Needs {
         let mut config = Config::new(logs, self.environment);
         config.server_version = crate::SERVER_VERSION.into();
         config.data_dir = Some(self.options.get().base_dir.clone());
+        config.browser = self.program.and_then(|program| {
+            browser::write_command(self.options.get(), &program)
+                .inspect_err(|error| tracing::warn!(%error, "terminal BROWSER command unavailable"))
+                .ok()
+                .flatten()
+        });
         let home = config.home.clone();
         let path = config.base_env.get(std::ffi::OsStr::new("PATH"));
         let path = path.and_then(|path| path.to_str()).map(str::to_owned);
@@ -88,6 +98,7 @@ impl Feature for TerminalFeature {
 
     fn register(&self, app: &mut Registry) {
         let needs = Needs {
+            program: std::env::current_exe().ok(),
             environment: self.environment.iter().cloned().collect(),
             options: app.needs(),
             env: app.needs(),
