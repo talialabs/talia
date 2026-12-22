@@ -498,7 +498,8 @@ async function newThread(walk) {
   // The palette gives the focus back as it goes, which closes a menu opened meanwhile.
   await page.getByRole("dialog").filter({ has: page.getByRole("option") }).waitFor({ state: "detached" });
   // The draft of that project, and no longer what was open.
-  await LOOKS[walk.look].draftOf(page, basename(sandbox.project)).waitFor();
+  // A project is named after its folder, unless its home gave it another title.
+  await LOOKS[walk.look].draftOf(page, sandbox.title ?? basename(sandbox.project)).waitFor();
   await composer(page).waitFor();
   // A draft keeps the agent of the thread before it.
   await pickAccount(walk, "Claude");
