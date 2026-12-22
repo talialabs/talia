@@ -51,22 +51,22 @@ export default {
   async run(t) {
     await t.connect();
     const { threadId, thread } = await openThread(t);
-    await say(t, thread, threadId, "hello", "PARITY hello", 1);
+    const hello = await say(t, thread, threadId, "hello", "PARITY hello", 1);
     // Reports a context close to the compaction point, and ends once the copy
     // is compacted.
-    const big = await say(t, thread, threadId, "big", "PARITY BIG", 2);
+    await say(t, thread, threadId, "big", "PARITY BIG", 2);
     await sendMessage(t, threadId, "compact", "/compact");
     await turnEnds(thread, "completed", 3);
     await t.settle();
     await say(t, thread, threadId, "after", "PARITY hello again", 4);
 
-    const undone = thread.waitFor(runIs("rolled_back", 4), "the run on the copy to be taken back");
+    const undone = thread.waitFor(runIs("rolled_back", 4), "the runs from before and after the compaction to be taken back");
     await t.dispatch("undo", {
       type: "checkpoint.rollback",
       commandId: t.id("undo"),
       threadId,
-      scopeId: big.scopeId,
-      checkpointId: big.id,
+      scopeId: hello.scopeId,
+      checkpointId: hello.id,
       restoreFiles: false,
     });
     await undone;
