@@ -3,6 +3,8 @@
 //! (`scripts/regenerate-claude-events.sh`).
 
 use std::collections::{BTreeMap, HashMap};
+use std::io::Write as _;
+use std::os::unix::fs::MetadataExt as _;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -12,7 +14,7 @@ use serde_json::{Value, json};
 use talia_claude_cli::Message;
 use talia_claude_events::{
     Action, ClaudeEvents, Config, Lookup, Models, OpenedProcess, ProcessExit, ProcessFailure,
-    ProcessId, Steer, Step, Turn, Unmatched,
+    ProcessId, Steer, Step, TranscriptCursor, TranscriptRead, Turn, Unmatched,
 };
 use talia_model::*;
 use talia_prims::SeededRandom;
@@ -53,6 +55,73 @@ struct Files {
 impl Lookup for Files {
     fn signed_out_message(&self) -> Option<String> {
         Some(self.signed_out.clone())
+    }
+
+    /// The whole lines after `from`, without the checks of the real reader.
+    fn agent_transcript(
+        &self,
+        _cwd: Option<&str>,
+        folder: &str,
+        agent: &str,
+        from: TranscriptCursor,
+    ) -> Option<TranscriptRead> {
+        let path = Path::new(folder).join(format!("agent-{agent}.jsonl"));
+        let found = std::fs::metadata(&path).ok()?;
+        let file = (found.dev(), found.ino());
+        let same = from.file == Some(file) && from.offset <= found.len();
+        let start = if same { from.offset } else { 0 };
+        let bytes = std::fs::read(path).ok()?.split_off(start as usize);
+        let lines = bytes.iter().rposition(|byte| *byte == b'\n');
+        let lines = lines.map_or(0, |at| at + 1);
+        Some(TranscriptRead {
+            contents: String::from_utf8_lossy(&bytes[..lines]).into_owned(),
+            start,
+            cursor: TranscriptCursor {
+                offset: start + lines as u64,
+                file: Some(file),
+            },
+            truncated: false,
+        })
+    }
+}
+
+/// Claude's folder for one replay, removed with it.
+struct Folder(tempfile::TempDir);
+
+impl Folder {
+    fn new() -> Self {
+        Self(tempfile::tempdir().unwrap())
+    }
+
+    fn path(&self) -> String {
+        std::fs::canonicalize(self.0.path())
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    /// `value` with `from` replaced by `to` in its text.
+    fn moved(value: &Value, from: &str, to: &str) -> Value {
+        serde_json::from_str(&value.to_string().replace(from, to)).unwrap()
+    }
+
+    /// What a step of the recording says Claude wrote.
+    fn write(&self, step: &Value) {
+        let file = self.0.path().join(step["file"].as_str().unwrap());
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let text = step["text"].as_str().unwrap();
+        if step["replace"] == true {
+            let new = file.with_extension("new");
+            std::fs::write(&new, text).unwrap();
+            std::fs::rename(new, file).unwrap();
+        } else {
+            let mut file = std::fs::OpenOptions::new()
+                .append(true)
+                .create(true)
+                .open(file)
+                .unwrap();
+            file.write_all(text.as_bytes()).unwrap();
+        }
     }
 }
 
@@ -207,9 +276,16 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
         wakes: Vec::new(),
         offers: Vec::new(),
     };
+    let folder = (head["files"] == true).then(Folder::new);
+    let dir = folder.as_ref().map(Folder::path);
     let mut current = None;
     let mut played = Vec::new();
-    for step in lines {
+    for mut step in lines {
+        if let Some(dir) = &dir
+            && step.get("message").is_some()
+        {
+            step = Folder::moved(&step, "<config>", dir);
+        }
         let now: Timestamp = read(&step["now"]);
         for opened in step["opened"].as_array().into_iter().flatten() {
             let resumed = opened["resumed"].as_bool().unwrap();
@@ -278,6 +354,8 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
                     .message(process, &Message::new(message.clone()), now);
                 side.take(step, now);
             }
+        } else if step.get("file").is_some() {
+            folder.as_ref().unwrap().write(&step);
         } else if step.get("advance").is_some() {
             side.advance(now);
         } else if step.get("interrupt").is_some() {
@@ -325,7 +403,14 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
         let mut unlike = Vec::new();
         differences("offers", &json!(offers), &recorded, &mut unlike);
         assert!(unlike.is_empty(), "{name}: {step}\n{}", unlike.join("\n"));
-        played.push((step, std::mem::take(&mut side.events)));
+        let mut events = std::mem::take(&mut side.events);
+        if let Some(dir) = &dir {
+            for event in &mut events {
+                *event = Folder::moved(event, dir, "<config>");
+            }
+            step = Folder::moved(&step, dir, "<config>");
+        }
+        played.push((step, events));
     }
     played
 }
@@ -558,4 +643,6 @@ recordings! {
     workflow
     workflow_stop_reported
     workflow_stopped
+    workflow_transcript_replaced
+    workflow_transcripts
 }
