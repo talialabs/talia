@@ -326,21 +326,42 @@ git push -qu origin main
 git remote set-head origin main
 git switch -qc topic && echo b >> a && git commit -qam More"#;
 
+/// The project is in a subgroup: the thread's link names its whole path.
 #[tokio::test]
 async fn a_merge_request_is_opened_on_gitlab() -> Result<()> {
-    let server = Server::with_github(&[]).await?;
+    let heard = Arc::new(Heard::default());
+    let host = Host {
+        heard: Arc::clone(&heard),
+        writes: false,
+    };
+    let server = Server::with_github(&[&host]).await?;
     server.sh(ON_GITLAB)?;
+    server.project("app", "app", &json!([])).await?;
+    server.thread("talking", "app", None).await?;
     let done = server
         .run(json!({
             "actionId": "a",
             "cwd": format!("{}/app", server.root),
             "action": "create_pr",
+            "threadId": "talking",
         }))
         .await;
     ensure!(done["exit"]["_tag"] == "Success", "{done}");
     let said = done["items"].to_string();
     ensure!(said.contains("/-/merge_requests/4"), "{said}");
     server.sh("test -f \"$PATH/description\"")?;
+
+    let commands = heard
+        .commands
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    let [Command::Client(command)] = &commands[..] else {
+        anyhow::bail!("{commands:?}");
+    };
+    let command = serde_json::to_value::<&ClientCommand>(command)?;
+    assert_eq!(command["host"], "gitlab.com");
+    assert_eq!(command["repository"], "acme/group/app");
+    assert_eq!(command["number"], 4);
     Ok(())
 }
 

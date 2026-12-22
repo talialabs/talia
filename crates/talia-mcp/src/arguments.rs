@@ -14,6 +14,10 @@ use crate::thread_group;
 
 const MAX_NAMED: usize = 5;
 const MAX_NAME_CHARS: usize = 64;
+/// `PROVIDER_SEND_TURN_MAX_IMAGE_BYTES`
+const MAX_IMAGE_BYTES: f64 = 10_485_760.0;
+/// `PROVIDER_SEND_TURN_MAX_FILE_BYTES`
+const MAX_FILE_BYTES: f64 = 52_428_800.0;
 const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 /// `OrchestratorMcpClientRequestId`.
 const MAX_REQUEST_ID: usize = 256;
@@ -58,6 +62,7 @@ impl Definition {
         let mut check = Check {
             definition: self,
             problems: Vec::new(),
+            image: false,
         };
         let mut accepted = check.object(&self.input_schema, arguments, "", "");
         if let Some(group) = group {
@@ -232,6 +237,8 @@ fn names(schema: &Value) -> String {
 struct Check<'a> {
     definition: &'a Definition,
     problems: Vec<String>,
+    /// Whether the attachment being looked at is an image, not a file.
+    image: bool,
 }
 
 impl Check<'_> {
@@ -297,6 +304,10 @@ impl Check<'_> {
                 .is_some_and(|list| list.iter().all(is_choice))
         {
             return value;
+        }
+        // The two kinds of attachments are shown as one.
+        if kind.ends_with(r#"["attachments"][]["sizeBytes"]"#) {
+            return self.attachment_size(value, at);
         }
         if !is_of_kind(schema, &value) {
             let or_null = if nullable { " | null" } else { "" };
@@ -365,7 +376,12 @@ impl Check<'_> {
                 }
                 Value::Array(items)
             }
-            Value::Object(object) => Value::Object(self.object(schema, object, at, kind)),
+            Value::Object(object) => {
+                if kind.ends_with(r#"["attachments"][]"#) {
+                    self.image = object.get("type").is_some_and(|it| it == "image");
+                }
+                Value::Object(self.object(schema, object, at, kind))
+            }
             value => value,
         }
     }
@@ -393,6 +409,7 @@ impl Check<'_> {
             self.expected("a non-empty string", at);
         }
         let text = js::trim(text);
+        self.attachment_text(text, at, kind);
         if kind == r#"["clientRequestId"]"# && js::utf16_len(text) > MAX_REQUEST_ID {
             self.expected("a value with a length of at most 256", at);
         }
@@ -411,6 +428,54 @@ impl Check<'_> {
             }
             _ => {}
         }
+    }
+
+    /// The limits of an attachment (`McpAttachmentInput`). The web app opens no
+    /// thread with a message whose attachment breaks one.
+    fn attachment_text(&mut self, text: &str, at: &str, kind: &str) {
+        let (max, pattern, fits) = match kind.split_once(r#"["attachments"][]"#) {
+            Some(("", r#"["id"]"#)) => {
+                let fits = |it: u8| it.is_ascii_alphanumeric() || matches!(it, b'_' | b'-');
+                let fits = !text.is_empty() && text.bytes().all(fits);
+                (128, r"^[a-z0-9_-]+$", fits)
+            }
+            Some(("", r#"["name"]"#)) => (255, "", true),
+            Some(("", r#"["mimeType"]"#)) => {
+                let start = text.as_bytes().get(..6);
+                let fits = start.is_some_and(|it| it.eq_ignore_ascii_case(b"image/"));
+                (100, r"^image\/", fits || !self.image)
+            }
+            _ => return,
+        };
+        if js::utf16_len(text) > max {
+            self.expected(&format!("a value with a length of at most {max}"), at);
+        }
+        if !fits {
+            self.expected(&format!("a string matching the RegExp {pattern}"), at);
+        }
+    }
+
+    fn attachment_size(&mut self, value: Value, at: &str) -> Value {
+        let (least, most) = if self.image {
+            (0.0, MAX_IMAGE_BYTES)
+        } else {
+            (1.0, MAX_FILE_BYTES)
+        };
+        match value.as_f64() {
+            None => self.expected("number", at),
+            Some(size) => {
+                if size.fract() != 0.0 || size.abs() > MAX_SAFE_INTEGER {
+                    self.expected("an integer", at);
+                }
+                if size < least {
+                    self.expected(&format!("a value greater than or equal to {least}"), at);
+                }
+                if size > most {
+                    self.expected(&format!("a value less than or equal to {most}"), at);
+                }
+            }
+        }
+        value
     }
 
     fn unique_names(&mut self, items: &[Value], at: &str, kind: &str) {

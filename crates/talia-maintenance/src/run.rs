@@ -1,0 +1,657 @@
+//! The one-click update (`providerMaintenanceRunner.ts`): one at a time for an
+//! installation, never while its agents work, and with what it says shown on
+//! the instances that run it.
+
+use std::any::Any;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use serde_json::{Value, json};
+use talia_prims::Clock;
+use tokio::io::{AsyncRead, AsyncReadExt as _};
+use tokio::process::Command;
+use tokio::sync::mpsc;
+
+use crate::{Install, Maintenance, Program, Update, latest, machine_lock, runs, semver, update_to};
+
+const MOST_OUTPUT: usize = 10_000;
+const PROGRESS_EVERY: Duration = Duration::from_secs(1);
+const PROGRESS_LENGTH: usize = 200;
+const PARTIAL_LENGTH: usize = 4_096;
+/// How long running work is given to finish before the update gives up.
+const DRAIN: Duration = Duration::from_secs(5);
+const BUSY: &str = "Active turns or a running server are using this provider. Finish or stop them, then try updating again.";
+const UNSUPPORTED: &str = "This provider does not support one-click updates.";
+const RUNNING: &str = "An update is already running for this provider.";
+const CHANGED: &str = "Provider installation changed. Refresh and try again.";
+const UNVERIFIED: &str =
+    "Could not verify the latest provider version. Check the network connection and try again.";
+const INCOMPATIBLE: &str = "The latest provider version is incompatible with this T3 Code release. Review provider settings.";
+/// curl then gives up a stalled download while Homebrew still holds its locks.
+const BREW_CURL_LIMITS: &str = "connect-timeout = 30\nspeed-limit = 1\nspeed-time = 120\n";
+
+/// The instances, as the update sees and marks them.
+#[async_trait]
+pub trait Instances: Send + Sync {
+    /// The instance's program as it is now.
+    fn program(&self, instance: &str) -> Option<Program>;
+    /// Every instance that is on.
+    fn enabled(&self) -> Vec<String>;
+    /// Every instance there is, on or off.
+    fn configured(&self) -> Vec<String>;
+    /// Until the guard drops, no agent of these instances starts.
+    fn hold(&self, instances: &[String]) -> Box<dyn Any + Send + Sync>;
+    /// Ends the agents of these instances that no turn runs on.
+    async fn close_idle(&self, instances: &[String]);
+    /// The list as clients are shown it.
+    fn list(&self) -> Vec<Value>;
+    /// Puts `state` on the instances as their `updateState`.
+    fn show(&self, instances: &[String], state: Option<Value>);
+    /// Checks the instance again and returns its snapshot.
+    async fn check(&self, instance: &str) -> Option<Value>;
+    /// Whether an agent of any of these instances is working.
+    async fn working(&self, instances: &[String]) -> bool;
+}
+
+pub struct Runner {
+    maintenance: Arc<Maintenance>,
+    instances: Arc<dyn Instances>,
+    clock: Arc<dyn Clock>,
+    drain: Duration,
+    /// The installations whose update has been asked for and not ended.
+    asked: Mutex<HashSet<String>>,
+    locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The driver and command: one installation.
+fn key(driver: &str, update: &Update) -> String {
+    let mut key = vec![driver, &update.lock_key, &update.executable];
+    key.extend(update.args.iter().map(String::as_str));
+    key.join("\0")
+}
+
+/// The mark of an asked update, taken back however the update ends.
+struct Asked {
+    runner: Arc<Runner>,
+    key: String,
+}
+
+impl Drop for Asked {
+    fn drop(&mut self) {
+        lock(&self.runner.asked).remove(&self.key);
+    }
+}
+
+struct Run {
+    instance: String,
+    driver: String,
+    lock_key: String,
+    shown_on: Vec<String>,
+    started: Option<String>,
+}
+
+impl Runner {
+    pub fn new(
+        maintenance: Arc<Maintenance>,
+        instances: Arc<dyn Instances>,
+        clock: Arc<dyn Clock>,
+    ) -> Arc<Self> {
+        Self::with_drain(maintenance, instances, clock, DRAIN)
+    }
+
+    pub fn with_drain(
+        maintenance: Arc<Maintenance>,
+        instances: Arc<dyn Instances>,
+        clock: Arc<dyn Clock>,
+        drain: Duration,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            maintenance,
+            instances,
+            clock,
+            drain,
+            asked: Mutex::default(),
+            locks: Mutex::default(),
+        })
+    }
+
+    fn now(&self) -> String {
+        let at = talia_contracts::DateTimeUtc::from_epoch_millis(self.clock.now_millis());
+        at.unwrap_or_default().to_string()
+    }
+
+    fn state(&self, run: &Run, status: &str, message: &str, output: Option<String>) {
+        let running = matches!(status, "queued" | "running");
+        let finished = (!running).then(|| self.now());
+        self.instances.show(
+            &run.shown_on,
+            Some(json!({
+                "status": status,
+                "startedAt": run.started,
+                "finishedAt": finished,
+                "message": message,
+                "output": output,
+            })),
+        );
+    }
+
+    async fn install(&self, instance: &str) -> Option<(Program, Install)> {
+        let program = self.instances.program(instance)?;
+        let install = self.maintenance.resolve(&program).await?;
+        Some((program, install))
+    }
+
+    /// This instance and those of `others` that run an installation `same`
+    /// accepts.
+    async fn sharing(
+        &self,
+        run: &Run,
+        others: Vec<String>,
+        same: impl Fn(&Program, &Install) -> bool,
+    ) -> Vec<String> {
+        let mut all = vec![run.instance.clone()];
+        for other in others {
+            if other == run.instance {
+                continue;
+            }
+            if let Some((program, install)) = self.install(&other).await
+                && program.driver == run.driver
+                && same(&program, &install)
+            {
+                all.push(other);
+            }
+        }
+        all
+    }
+
+    /// Updates the instance's program and returns the list. The update goes on
+    /// when the caller stops waiting: an installer stopped halfway leaves half
+    /// a program.
+    ///
+    /// # Errors
+    ///
+    /// Why no update was started.
+    pub async fn update(
+        self: &Arc<Self>,
+        instance: &str,
+        target_version: Option<&str>,
+    ) -> Result<Vec<Value>, &'static str> {
+        let (program, install) = self.install(instance).await.ok_or(UNSUPPORTED)?;
+        let target = key(&program.driver, &install.update);
+        if !lock(&self.asked).insert(target.clone()) {
+            return Err(RUNNING);
+        }
+        let asked = Asked {
+            runner: Arc::clone(self),
+            key: target.clone(),
+        };
+        let mut run = Run {
+            instance: instance.to_owned(),
+            driver: program.driver.clone(),
+            lock_key: install.update.lock_key.clone(),
+            shown_on: Vec::new(),
+            started: None,
+        };
+        // Node's `os.tmpdir()`, so that T3 Code looks where talia does.
+        let temporary = program.server.get(std::ffi::OsStr::new("TMPDIR"));
+        let temporary = temporary.filter(|folder| !folder.is_empty());
+        let temporary = temporary.map_or_else(|| PathBuf::from("/tmp"), PathBuf::from);
+        let runner = Arc::clone(self);
+        let targeted = target_version.is_some();
+        // Nothing is awaited between the mark and the task: a caller that stops
+        // waiting must not leave the mark behind.
+        let task = tokio::spawn(async move {
+            let _asked = asked;
+            let others = runner.instances.enabled();
+            run.shown_on = runner
+                .sharing(&run, others, |other, its| {
+                    key(&other.driver, &its.update) == target
+                })
+                .await;
+            let shared = Arc::clone(lock(&runner.locks).entry(run.lock_key.clone()).or_default());
+            let queued = |run: &Run| {
+                let message = "Waiting for another provider update to finish.";
+                runner.state(run, "queued", message, None);
+            };
+            let _held = match shared.try_lock() {
+                Ok(held) => held,
+                Err(_) => {
+                    queued(&run);
+                    shared.lock().await
+                }
+            };
+            let folder = machine_lock::folder(&temporary, &run.lock_key);
+            let _machine = machine_lock::acquire(folder, &runner.clock, || queued(&run)).await;
+            runner.run(&mut run, &temporary, targeted).await;
+        });
+        if let Err(error) = task.await {
+            tracing::error!(%error, "a provider update ended badly");
+        }
+        Ok(self.instances.list())
+    }
+
+    /// Why `latest` is not installed, for a provider that talia runs only up to
+    /// some release.
+    fn refused(install: &Install, latest: Option<&str>) -> Option<&'static str> {
+        match latest {
+            _ if !limited(install) => None,
+            None => Some(UNVERIFIED),
+            Some(latest) => (!runs(install.package, latest)).then_some(INCOMPATIBLE),
+        }
+    }
+
+    async fn run(&self, run: &mut Run, temporary: &std::path::Path, targeted: bool) {
+        run.started = Some(self.now());
+        self.state(run, "running", "Checking for the latest version", None);
+        // The program may have changed while another update ran.
+        let fresh = self.install(&run.instance).await;
+        let Some((_, install)) = fresh.filter(|(_, it)| it.update.lock_key == run.lock_key) else {
+            return self.state(run, "failed", CHANGED, None);
+        };
+        if targeted {
+            let why = "This version is no longer recommended or this installer cannot install a specific version. Refresh provider settings.";
+            return self.state(run, "failed", why, None);
+        }
+        let latest = self.maintenance.latest.of(&install, true).await;
+        if let Some(why) = Self::refused(&install, latest.as_deref()) {
+            return self.state(run, "failed", why, None);
+        }
+        let before = self.instances.check(&run.instance).await;
+        if let (Some(snapshot), Some(latest)) = (&before, &latest)
+            && snapshot["installed"] == true
+            && snapshot["status"] != "error"
+            && snapshot["version"]
+                .as_str()
+                .is_some_and(|version| semver::compare(version, latest).is_ge())
+        {
+            return self.state(run, "succeeded", "Already up to date.", None);
+        }
+        self.state(
+            run,
+            "running",
+            "Waiting for running provider work to finish.",
+            None,
+        );
+        let lock_key = install.update.lock_key.clone();
+        // Those that are off too: they may still have an agent running.
+        let others = self.instances.configured();
+        let users = self
+            .sharing(run, others, |_, its| its.update.lock_key == lock_key)
+            .await;
+        // Before the wait, so that no turn starts from here to the end.
+        let _held = self.instances.hold(&users);
+        let mut waited = Duration::ZERO;
+        while self.instances.working(&users).await {
+            if waited >= self.drain {
+                return self.state(run, "failed", BUSY, None);
+            }
+            let step = Duration::from_millis(250);
+            tokio::time::sleep(step).await;
+            waited += step;
+        }
+        // The wait can be long: whose installation is it now?
+        let now = self.install(&run.instance).await;
+        let same = |it: &Install| key(&run.driver, &it.update) == key(&run.driver, &install.update);
+        if !now.is_some_and(|(_, it)| same(&it)) {
+            return self.state(run, "failed", CHANGED, None);
+        }
+        // An idle agent reads files of the program that is replaced.
+        self.instances.close_idle(&users).await;
+        // One that a turn took meanwhile was not ended.
+        if self.instances.working(&users).await {
+            return self.state(run, "failed", BUSY, None);
+        }
+        let mut update = update_to(&install, latest.as_deref());
+        // OpenCode's installer takes the newest release of any major unless one
+        // is named.
+        if update.lock_key == "opencode-native"
+            && let Some(latest) = &latest
+            && let Some(at) = update.args.iter().position(|arg| arg == "upgrade")
+        {
+            update.args.insert(at + 1, latest.clone());
+        }
+        let said = match self.command(run, temporary, &update).await {
+            Ok(said) => said,
+            Err(why) => return self.state(run, "failed", &why, None),
+        };
+        let output = said.output();
+        if said.code != Some(0) {
+            tracing::warn!(command = %describe(&update), code = ?said.code, "a provider update failed");
+            return self.state(run, "failed", &said.failure(), output);
+        }
+        self.state(run, "running", "Verifying the installed version", None);
+        let after = self.install(&run.instance).await;
+        let latest = match &after {
+            Some((_, install)) => self.maintenance.latest.of(install, true).await,
+            None => None,
+        };
+        let snapshot = self.instances.check(&run.instance).await;
+        let broken = snapshot.as_ref().is_none_or(|snapshot| {
+            snapshot["installed"] != true
+                || snapshot["status"] == "error"
+                    && (snapshot["auth"]["status"] != "unauthenticated"
+                        || snapshot["version"].as_str().is_none())
+        });
+        let outdated = snapshot.as_ref().is_some_and(|snapshot| {
+            snapshot["version"]
+                .as_str()
+                .zip(latest.as_deref())
+                .is_some_and(|(version, latest)| semver::compare(version, latest).is_lt())
+        });
+        let cannot_start = snapshot
+            .as_ref()
+            .filter(|snapshot| snapshot["status"] == "error")
+            .and_then(|snapshot| snapshot["message"].as_str())
+            .map(str::trim)
+            .filter(|message| !message.is_empty());
+        let (status, message) = if broken {
+            let message = match cannot_start {
+                Some(why) => {
+                    format!("Update command completed, but the provider cannot start: {why}")
+                }
+                None => {
+                    "Update command completed, but T3 Code could not verify the provider version."
+                        .to_owned()
+                }
+            };
+            ("unchanged", message)
+        } else if outdated {
+            (
+                "unchanged",
+                "Update command completed, but T3 Code still detects an outdated provider version."
+                    .to_owned(),
+            )
+        } else {
+            ("succeeded", "Provider updated.".to_owned())
+        };
+        self.state(run, status, &message, output);
+    }
+
+    /// Runs the update with nothing on its input, showing its last line.
+    async fn command(
+        &self,
+        run: &Run,
+        temporary: &std::path::Path,
+        update: &Update,
+    ) -> Result<Said, String> {
+        self.state(
+            run,
+            "running",
+            &format!("Running {}", describe(update)),
+            None,
+        );
+        // By the whole environment's `PATH`, not this process's.
+        let program = talia_claude_cli::executable::find_on_path(&update.executable, &update.env)
+            .unwrap_or_else(|| update.executable.clone().into());
+        let mut env = update.env.clone();
+        let brew_limits = std::ffi::OsString::from("HOMEBREW_CURLRC");
+        // Removed when the command has ended.
+        let _limits = if update.lock_key == "homebrew" && !env.contains_key(&brew_limits) {
+            let limits = brew_curl_limits(temporary)
+                .map_err(|_| "Could not configure Homebrew download timeouts.".to_owned())?;
+            env.insert(brew_limits, limits.path().into());
+            Some(limits)
+        } else {
+            None
+        };
+        let mut command = Command::new(program);
+        latest::in_home(&mut command, &env);
+        command
+            .args(&update.args)
+            .env_clear()
+            .envs(&env)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .process_group(0);
+        let mut child = command.spawn().map_err(|error| {
+            format!(
+                "Failed to run update command {}: {error}",
+                update.executable
+            )
+        })?;
+        let (send, mut chunks) = mpsc::channel(64);
+        if let Some(stdout) = child.stdout.take() {
+            tokio::spawn(pipe(stdout, false, send.clone()));
+        }
+        if let Some(stderr) = child.stderr.take() {
+            tokio::spawn(pipe(stderr, true, send.clone()));
+        }
+        drop(send);
+        let mut said = Said::default();
+        let mut partial = [String::new(), String::new()];
+        let mut line = None;
+        let mut tick = tokio::time::interval(PROGRESS_EVERY);
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                chunk = chunks.recv() => {
+                    let Some((error, chunk)) = chunk else { break };
+                    let kept = if error { &mut said.stderr } else { &mut said.stdout };
+                    let room = MOST_OUTPUT.saturating_sub(kept.len());
+                    kept.extend_from_slice(&chunk[..chunk.len().min(room)]);
+                    let partial = &mut partial[usize::from(error)];
+                    if let Some(found) = last_line(partial, &String::from_utf8_lossy(&chunk)) {
+                        line = Some(found);
+                    }
+                }
+                _ = tick.tick() => {
+                    if let Some(line) = line.take() {
+                        self.state(run, "running", &line, None);
+                    }
+                }
+            }
+        }
+        let status = child.wait().await.map_err(|error| error.to_string())?;
+        said.code = status.code();
+        Ok(said)
+    }
+}
+
+fn brew_curl_limits(temporary: &std::path::Path) -> std::io::Result<tempfile::NamedTempFile> {
+    let mut limits = tempfile::Builder::new()
+        .prefix("t3-homebrew-curl-")
+        .tempfile_in(temporary)?;
+    std::io::Write::write_all(&mut limits, BREW_CURL_LIMITS.as_bytes())?;
+    Ok(limits)
+}
+
+/// Whether talia runs this provider's releases only up to some one.
+fn limited(install: &Install) -> bool {
+    !runs(install.package, "2.0.0")
+}
+
+async fn pipe(mut from: impl AsyncRead + Unpin, error: bool, to: mpsc::Sender<(bool, Vec<u8>)>) {
+    let mut buffer = vec![0; 4096];
+    while let Ok(read @ 1..) = from.read(&mut buffer).await {
+        if to.send((error, buffer[..read].to_vec())).await.is_err() {
+            return;
+        }
+    }
+}
+
+fn describe(update: &Update) -> String {
+    let executable = update.executable.rsplit('/').next();
+    let mut words = vec![executable.unwrap_or(&update.executable)];
+    words.extend(update.args.iter().map(String::as_str));
+    words.join(" ")
+}
+
+/// Without the terminal's escape sequences.
+fn plain(text: &str) -> String {
+    let mut out = String::new();
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c != '\u{1b}' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            // Up to the letter that ends it.
+            Some('[') => {
+                chars.by_ref().find(|c| ('@'..='~').contains(c));
+            }
+            Some(']') => {
+                chars.by_ref().find(|&c| c == '\u{7}');
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// A line of output as it is shown.
+fn shown(line: &str) -> Option<String> {
+    // A sequence still to come.
+    let cut = line.rfind('\u{1b}').is_some_and(|at| {
+        let rest = &line[at + 1..];
+        rest.is_empty()
+            || rest
+                .strip_prefix('[')
+                .is_some_and(|rest| rest.bytes().all(|byte| byte.is_ascii_digit()))
+    });
+    if cut {
+        return None;
+    }
+    let text = plain(line).split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.is_empty() {
+        return None;
+    }
+    if text.chars().count() <= PROGRESS_LENGTH {
+        return Some(text);
+    }
+    let mut short: String = text.chars().take(PROGRESS_LENGTH - 1).collect();
+    short.push('…');
+    Some(short)
+}
+
+/// Lines as a terminal would end them, cursor-to-column-one included.
+fn lines(text: &str) -> Vec<String> {
+    let text = [
+        "\u{1b}[G",
+        "\u{1b}[1G",
+        "\u{1b}[0G",
+        "\u{1b}[999D",
+        "\r\n",
+        "\n",
+    ]
+    .iter()
+    .fold(text.to_owned(), |text, end| text.replace(end, "\r"));
+    text.split('\r').map(str::to_owned).collect()
+}
+
+/// The last line `text` has to show, keeping what has no end yet in `partial`.
+fn last_line(partial: &mut String, text: &str) -> Option<String> {
+    let mut parts = lines(&format!("{partial}{text}"));
+    let rest = parts.pop().unwrap_or_default();
+    let keep = rest.chars().count().saturating_sub(PARTIAL_LENGTH);
+    *partial = rest.chars().skip(keep).collect();
+    shown(partial).or_else(|| parts.iter().rev().find_map(|line| shown(line)))
+}
+
+#[derive(Default)]
+struct Said {
+    stdout: Vec<u8>,
+    stderr: Vec<u8>,
+    code: Option<i32>,
+}
+
+impl Said {
+    fn output(&self) -> Option<String> {
+        let texts = [&self.stderr, &self.stdout].map(|bytes| String::from_utf8_lossy(bytes));
+        let texts: Vec<&str> = texts
+            .iter()
+            .map(|text| &**text)
+            .filter(|text| !text.is_empty())
+            .collect();
+        let joined = texts.join("\n\n");
+        let joined = joined.trim();
+        (!joined.is_empty()).then(|| joined.chars().take(MOST_OUTPUT).collect())
+    }
+
+    /// The exit code and the line that best says why.
+    fn failure(&self) -> String {
+        let summary = match self.code {
+            Some(code) if code != 0 => format!("Update command exited with code {code}"),
+            _ => "Update command failed".to_owned(),
+        };
+        match self.reason() {
+            Some(reason) => format!("{summary}: {reason}"),
+            None => format!("{summary}."),
+        }
+    }
+
+    fn reason(&self) -> Option<String> {
+        let streams = [&self.stderr, &self.stdout].map(|bytes| {
+            let lines = lines(&String::from_utf8_lossy(bytes));
+            lines
+                .iter()
+                .filter_map(|line| shown(line))
+                .collect::<Vec<_>>()
+        });
+        let npm = |line: &str| {
+            let rest = line
+                .strip_prefix("npm error")
+                .or_else(|| line.strip_prefix("npm ERR!"));
+            rest.map(str::to_owned)
+        };
+        let stderr = &streams[0];
+        let code = stderr
+            .iter()
+            .position(|line| npm(line).is_some_and(|rest| rest.starts_with(" code E")));
+        // npm names its error after the code and where it happened.
+        let detail = |line: &str| {
+            npm(line).is_some_and(|rest| {
+                rest.is_empty()
+                    || [
+                        " code ",
+                        " syscall ",
+                        " path ",
+                        " dest ",
+                        " errno ",
+                        " file ",
+                        " A complete log of this run",
+                    ]
+                    .iter()
+                    .any(|start| rest.starts_with(start))
+            })
+        };
+        let after_code = code.and_then(|at| stderr[at + 1..].iter().find(|line| !detail(line)));
+        // An error's name, such as `EACCES: `.
+        let named = |line: &str| {
+            line.match_indices(": ").any(|(at, _)| {
+                let word = line[..at]
+                    .rsplit(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                    .next()
+                    .unwrap_or_default();
+                word.len() >= 3
+                    && word.starts_with('E')
+                    && word != "ERROR"
+                    && word.bytes().all(|byte| byte.is_ascii_uppercase())
+            })
+        };
+        let says = |line: &str| {
+            let lower = line.to_lowercase();
+            (lower.contains("error") || lower.contains("fail"))
+                && !line.contains("A complete log of this run can be found")
+        };
+        let last = |test: &dyn Fn(&str) -> bool| {
+            streams
+                .iter()
+                .find_map(|lines| lines.iter().rev().find(|line| test(line)))
+        };
+        after_code
+            .or_else(|| last(&named))
+            .or_else(|| last(&says))
+            .or_else(|| streams.iter().find_map(|lines| lines.last()))
+            .cloned()
+    }
+}

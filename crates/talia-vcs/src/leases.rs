@@ -35,10 +35,11 @@ use talia_kernel::{Cause, FolderLease, FolderLeases, cause};
 use talia_model::ProjectId;
 use tokio::sync::Notify;
 
+use crate::broadcaster::real_folder;
 use crate::feature::{Services, Shared};
 use crate::records;
 use crate::restore::real_location;
-use crate::tasks::project_folders;
+use crate::tasks::{project_folders, store};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Claimed {
@@ -248,6 +249,29 @@ impl Leases {
 }
 
 impl Services {
+    /// The folder of a thread, and the top folders of everything it can change
+    /// there. `None` without a worktree and without such a project.
+    async fn checkouts(
+        &self,
+        project_id: &str,
+        worktree: Option<&str>,
+    ) -> Result<Option<(String, Vec<String>)>, Cause> {
+        let Some(worktree) = worktree else {
+            return self.project_checkouts(project_id).await.map_err(cause);
+        };
+        let mut checkouts = vec![worktree.to_owned()];
+        // In a task folder also the others, which upstream leaves out.
+        for path in [worktree, &real_folder(worktree).await] {
+            let folder = store::find_containing(&self.store, path).await;
+            if let Some(folder) = folder.map_err(cause)? {
+                checkouts.push(folder.project_path);
+                checkouts.extend(folder.repositories.into_iter().map(|it| it.worktree_path));
+                break;
+            }
+        }
+        Ok(Some((worktree.to_owned(), checkouts)))
+    }
+
     /// A project's folder, and the top folders of everything a thread there can
     /// change: the project's checkout and those it lists (`sharedCheckoutRoots`).
     /// `None` without such a project.
@@ -282,21 +306,16 @@ impl FolderLeases for Shared {
         project_id: &ProjectId,
         worktree: Option<&str>,
     ) -> Result<FolderLease, Cause> {
-        let services = self.get();
-        if let Some(worktree) = worktree {
-            let checkouts = [worktree.to_owned()];
-            return Ok(services.leases.start_turn(worktree, &checkouts).await);
-        }
-        let id = project_id.as_str();
-        let mut found = services.project_checkouts(id).await.map_err(cause)?;
+        let (services, id) = (self.get(), project_id.as_str());
+        let mut found = services.checkouts(id, worktree).await?;
         loop {
-            let Some((root, checkouts)) = &found else {
+            let Some((folder, checkouts)) = &found else {
                 // The start says itself that it has no folder.
                 return Ok(FolderLease::new(()));
             };
-            let lease = services.leases.start_turn(root, checkouts).await;
+            let lease = services.leases.start_turn(folder, checkouts).await;
             // The project can have moved or got folders while this waited.
-            let now = services.project_checkouts(id).await.map_err(cause)?;
+            let now = services.checkouts(id, worktree).await?;
             if now == found {
                 return Ok(lease);
             }

@@ -207,6 +207,7 @@ impl State {
             },
             cost: None,
             fast: request.billed.fast,
+            calls: 0,
             key: key.map(Into::into),
         }
     }
