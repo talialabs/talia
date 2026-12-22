@@ -91,3 +91,8 @@ fn open_documents_read_as_upstream_reads_them() {
     check("ods", include_bytes!("../tests/it/cases/ods.zip"));
     check("odp", include_bytes!("../tests/it/cases/odp.zip"));
 }
+
+#[test]
+fn rich_text_reads_as_upstream_reads_it() {
+    check("rtf", include_bytes!("../tests/it/cases/rtf.zip"));
+}

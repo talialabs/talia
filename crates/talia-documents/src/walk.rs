@@ -20,9 +20,7 @@ pub(crate) enum Part<'a> {
     ThematicBreak,
     MathBoundary,
     MathmlSpace,
-    #[expect(dead_code, reason = "RTF is not read yet")]
     RtfNoteStart,
-    #[expect(dead_code, reason = "RTF is not read yet")]
     RtfNoteEnd,
     ColumnGap(usize),
     Image(Cow<'a, str>),

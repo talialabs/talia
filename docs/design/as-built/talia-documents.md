@@ -14,6 +14,8 @@ read, as upstream's `documentTextWorker.ts` and `DocumentText.ts` do.
 - `odt`, `ods`, `odp`: styles that hide, raise or re-font a run, hidden
   layers and sections, notes, form controls, drawing descriptions, sheets and
   slides with notes.
+- `rtf`: code pages of the document and its fonts, hidden and deleted text,
+  tables, footnotes, symbol fonts, drop-down form fields.
 - A ZIP reader and an XML parser of our own, so that entry checks and XML errors
   are the ones `yauzl` and `saxes` give; no DTD is processed.
 - Upstream's limits: 16 MiB a file, 2048 entries, compression ratio, 32 MiB
@@ -29,7 +31,7 @@ read, as upstream's `documentTextWorker.ts` and `DocumentText.ts` do.
 
 ## What is missing
 
-- `rtf`, `epub`, `ipynb`.
+- `epub`, `ipynb`.
 - Formulas in `odt` and `odp` are left out: they are MathML, which is read with
   `epub` (the two cases are named in `src/recorded.rs`).
 - Upstream also extracts when a turn starts, and for attachments made by the MCP

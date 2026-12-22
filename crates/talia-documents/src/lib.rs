@@ -18,6 +18,7 @@ mod paths;
 mod pptx;
 #[cfg(test)]
 mod recorded;
+mod rtf;
 mod service;
 mod stop;
 mod walk;
@@ -75,7 +76,7 @@ impl Format {
     pub fn supported(self) -> bool {
         matches!(
             self,
-            Self::Docx | Self::Xlsx | Self::Pptx | Self::Odt | Self::Ods | Self::Odp
+            Self::Docx | Self::Xlsx | Self::Pptx | Self::Odt | Self::Ods | Self::Odp | Self::Rtf
         )
     }
 }
@@ -94,6 +95,9 @@ pub enum Error {
 fn read(data: &[u8], format: Format, cancel: &Cancel, out: &mut output::Writer) -> stop::Flow {
     if data.len() as u64 > MAX_INPUT {
         return Err(Stop::Truncated);
+    }
+    if format == Format::Rtf {
+        return rtf::read(data, cancel, out);
     }
     let parts = match format {
         Format::Docx => docx::read,
