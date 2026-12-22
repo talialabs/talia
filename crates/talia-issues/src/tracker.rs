@@ -5,7 +5,9 @@
 use async_trait::async_trait;
 use serde::Serialize;
 use serde_json::{Map, Value};
-use talia_contracts_rpc::{IssueInvolvement, IssueListSort, IssueListState, IssueReactionContent};
+use talia_contracts_rpc::{
+    IssueCommentAudience, IssueInvolvement, IssueListSort, IssueListState, IssueReactionContent,
+};
 
 /// What a tracker can do, in upstream's order.
 #[derive(Clone, Copy, Debug, Default, Serialize)]
@@ -141,7 +143,13 @@ pub trait IssueTracker: Send + Sync + 'static {
     async fn candidates(&self, at: Scope<'_>, query: Option<&str>) -> Result<Value, TrackerError>;
 
     async fn create(&self, issue: NewIssue<'_>) -> Result<Value, TrackerError>;
-    async fn comment(&self, at: At<'_>, body: &str) -> Result<(), TrackerError>;
+    /// Only a tracker with internal notes is given an audience that matters.
+    async fn comment(
+        &self,
+        at: At<'_>,
+        body: &str,
+        audience: Option<IssueCommentAudience>,
+    ) -> Result<(), TrackerError>;
     async fn update(&self, at: At<'_>, changes: Changes<'_>) -> Result<(), TrackerError>;
     async fn set_state(&self, at: At<'_>, state: &str) -> Result<(), TrackerError>;
     /// Without a `subject` the reaction is on the issue itself.

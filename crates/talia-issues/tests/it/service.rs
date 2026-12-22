@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
-use talia_contracts_rpc::{IssueDetailInput, IssueReactionContent};
+use talia_contracts_rpc::{IssueCommentAudience, IssueDetailInput, IssueReactionContent};
 use talia_issues::{
     At, Capabilities, Changes, IssueDetail, IssueService, IssueTracker, ListQuery, NewIssue, Page,
     Scope, TrackerError,
@@ -70,7 +70,12 @@ impl IssueTracker for Counting {
     async fn create(&self, _: NewIssue<'_>) -> Result<Value, TrackerError> {
         unreachable!()
     }
-    async fn comment(&self, _: At<'_>, _: &str) -> Result<(), TrackerError> {
+    async fn comment(
+        &self,
+        _: At<'_>,
+        _: &str,
+        _: Option<IssueCommentAudience>,
+    ) -> Result<(), TrackerError> {
         // A failed write may have changed something all the same.
         Err(TrackerError::failed("unsure"))
     }

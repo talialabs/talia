@@ -1,22 +1,62 @@
 //! Issues: reading and changing them on a tracker ([`IssueService`] over an
-//! [`IssueTracker`], GitHub's being the one here) and which threads work on
-//! them.
+//! [`IssueTracker`]: a git host's own, or one bound to a project in Settings),
+//! those trackers' accounts ([`Connections`]) and which threads work on them.
 
 mod bindings;
+mod connections;
 mod error;
 mod feature;
 mod github;
+mod http;
+mod jira;
+mod linear;
 mod links;
+mod secrets;
 mod service;
+mod standalone;
 mod tracker;
+mod tracker_store;
+
+use std::sync::Arc;
+
+use talia_prims::Clock;
 
 pub use bindings::{Binding, git_host_bindings};
+pub use connections::{ConnectionError, Connections};
 pub use error::{IssueError, Unavailable};
 pub use feature::IssuesFeature;
 pub use github::github_issues;
+pub use http::{Http, HttpRequest, HttpResponse, Network, Unreachable};
 pub use links::{IssueCommands, linked_threads};
+pub use secrets::{Credential, Credentials, Token};
 pub use service::IssueService;
+pub use standalone::{Descriptor, Probe, Refused, StandaloneTracker};
 pub use tracker::{
     At, Capabilities, Changes, IssueDetail, IssueTracker, ListQuery, NewIssue, Page, Reason, Scope,
     TrackerError,
 };
+
+/// Linear and Jira, in upstream's order. `linear` is where Linear's API is, if
+/// not at home.
+#[must_use]
+pub fn standalone_trackers(
+    http: &Arc<dyn Http>,
+    credentials: &Credentials,
+    clock: &Arc<dyn Clock>,
+    linear: Option<&str>,
+) -> Vec<Arc<dyn StandaloneTracker>> {
+    let linear = linear.unwrap_or(linear::API_URL).to_owned();
+    vec![
+        Arc::new(linear::LinearTracker::new(
+            Arc::clone(http),
+            credentials.clone(),
+            Arc::clone(clock),
+            linear,
+        )),
+        Arc::new(jira::JiraTracker::new(
+            Arc::clone(http),
+            credentials.clone(),
+            Arc::clone(clock),
+        )),
+    ]
+}
