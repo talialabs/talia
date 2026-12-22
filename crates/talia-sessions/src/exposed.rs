@@ -241,6 +241,16 @@ impl SessionRuntime for Exposed {
             turn: input.provider_turn_id.clone(),
             timeout_ms: 15_000,
         };
+        // As upstream's adapter, whose scope is closing then: the turn of the
+        // run that failed stays running until the next one stops it.
+        if self.live.launch.retired() {
+            return Err(AdapterError::Interrupt {
+                driver: self.driver().clone(),
+                thread: input.provider_thread.id.clone(),
+                turn: input.provider_turn_id.clone(),
+                cause: Some(cause("The provider instance was reconfigured.")),
+            });
+        }
         self.inner.touch(&self.live);
         let clock = &*self.inner.env().clock;
         let interrupt = self.runtime().interrupt_turn(input);

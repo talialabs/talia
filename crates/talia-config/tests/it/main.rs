@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 use futures_util::stream::{self, BoxStream, StreamExt as _};
 use serde_json::{Map, Value, json};
 use talia_app::{
-    App, ClientSession, ConfigCompactor, ConfigPart, ConfigParts, Feature, Registry, RpcRequest,
-    ServerOptions, WelcomeTargets,
+    App, ClientSession, ConfigCompactor, ConfigPart, ConfigParts, Feature, Registry, RpcError,
+    RpcRequest, ServerOptions, WelcomeTargets,
 };
 use talia_config::{ConfigFeature, Host};
 use talia_kernel::{Env, SettingsReader};
@@ -86,6 +86,9 @@ struct Part {
 impl ConfigPart for Part {
     fn current(&self, _: &ClientSession, _: &Value) -> Map<String, Value> {
         self.current.clone()
+    }
+    fn refusal(&self, _: &ClientSession, _: &Value) -> Option<RpcError> {
+        self.current.get("refusal").cloned().map(RpcError::Fail)
     }
     fn events(&self, _: &ClientSession, _: &Value) -> BoxStream<'static, Value> {
         match self.events.lock().expect("not poisoned").take() {
@@ -358,4 +361,22 @@ async fn welcome_names_the_bootstrapped_project() {
     start(&server).await;
     let welcome = server.subscribe("subscribeServerLifecycle").next().await;
     assert_eq!(welcome["payload"]["bootstrapProjectId"], "project-1");
+}
+
+#[tokio::test]
+async fn a_part_that_cannot_be_read_refuses_both_configs() {
+    let error = json!({ "_tag": "KeybindingsConfigParseError", "detail": "unreadable" });
+    let mut current = Map::new();
+    current.insert("refusal".to_owned(), error.clone());
+    let server = server(current);
+    let request = RpcRequest::local("server.getConfig", json!({}));
+    assert_eq!(
+        server.app.rpc.call(request).await,
+        Err(RpcError::Fail(error.clone()))
+    );
+    let (sender, mut items) = mpsc::unbounded_channel();
+    let request = RpcRequest::local("subscribeServerConfig", json!({}));
+    let streamed = server.app.rpc.stream(request, &mut Sink(sender)).await;
+    assert_eq!(streamed, Err(RpcError::Fail(error)));
+    assert!(items.try_recv().is_err());
 }

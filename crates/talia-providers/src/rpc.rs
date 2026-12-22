@@ -49,7 +49,7 @@ impl Unary for Refresh {
         let instance = payload["instanceId"].as_str();
         if flag("limitsOnly") {
             tokio::select! {
-                () = providers_now.refresh_limits(instance) => {}
+                () = providers_now.refresh_limits(instance, flag("fresh")) => {}
                 () = request.cancelled.cancelled() => return Err(RpcError::Interrupted),
             }
             return Ok(json!({"providers": []}));

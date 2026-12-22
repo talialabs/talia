@@ -94,11 +94,10 @@ async fn the_folder_belongs_to_one_server_and_survives_it() {
         .keys()
         .map(|key| &**key)
         .collect();
-    // `host` is written only when it was given. talia has no version of
-    // upstream's to name and no managed policy.
+    // `host` is written only when it was given. talia has no managed policy.
     let upstream_keys: Vec<&str> = texts(&recorded["runtimeState"]["keys"])
         .into_iter()
-        .filter(|key| !["host", "serverVersion", "managedPolicy"].contains(key))
+        .filter(|key| !["host", "managedPolicy"].contains(key))
         .collect();
     assert_eq!(keys, upstream_keys);
 
