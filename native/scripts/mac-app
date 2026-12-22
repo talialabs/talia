@@ -40,6 +40,10 @@ for package in json.load(sys.stdin)["packages"]:
 cp "$here/../LICENSE" "$app/Contents/Resources/LICENSE"
 cp "$rune/LICENSE" "$app/Contents/Resources/LICENSE-rune"
 cp "$rune/THIRD_PARTY_NOTICES.md" "$app/Contents/Resources/"
+(cd "$rune/crates" && find rune*/assets rune-highlights/vendor -type f \
+  \( -iname '*licen*' -o -iname '*ofl*' -o -iname '*notice*' -o -iname '*copying*' \) |
+  sort | while read -r file; do printf '\n==== %s ====\n\n' "$file"; cat "$file"; done) \
+  > "$app/Contents/Resources/LICENSES-fonts-and-grammars.txt"
 
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
