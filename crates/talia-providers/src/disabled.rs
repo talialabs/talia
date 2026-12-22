@@ -49,8 +49,11 @@ pub fn snapshot(host: &Host, instance: &Instance, now: i64) -> Value {
     // The web app reads the settings to see what is on, and gives a new thread
     // the first such agent whose status is not "error".
     if instance.enabled() {
-        let name = template["displayName"].as_str();
-        let name = name.unwrap_or(instance.driver());
+        // Not every driver has a name of its own: an ACP agent's is its instance's.
+        let name = template.get("displayName").and_then(Value::as_str);
+        let name = name
+            .or(instance.display_name())
+            .unwrap_or(instance.driver());
         out["enabled"] = true.into();
         out["status"] = "error".into();
         out["message"] = format!("{name} is not available on this server yet.").into();
@@ -139,6 +142,29 @@ mod tests {
         let cursor = listed("cursor");
         assert_eq!(cursor["enabled"], false);
         assert_eq!(cursor["status"], "disabled");
+    }
+
+    #[test]
+    fn an_acp_agent_that_is_on_is_listed_and_named_by_its_instance() {
+        let host = Host::current("/nowhere".into());
+        let settings = serde_json::from_value(json!({"providerInstances": {
+            "devReplay": {"driver": "acpRegistry", "displayName": "Replay"},
+            "unnamed": {"driver": "acpRegistry"},
+        }}))
+        .expect("settings with two ACP agents");
+        let instances = config::instances(&settings);
+        let message = |id: &str| {
+            let instance = instances.iter().find(|one| one.id.as_str() == id);
+            snapshot(&host, instance.expect("the instance"), 0)["message"].clone()
+        };
+        assert_eq!(
+            message("devReplay"),
+            "Replay is not available on this server yet."
+        );
+        assert_eq!(
+            message("unnamed"),
+            "acpRegistry is not available on this server yet."
+        );
     }
 
     #[test]
