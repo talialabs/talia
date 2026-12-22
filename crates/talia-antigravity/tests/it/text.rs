@@ -80,7 +80,6 @@ where
         catalog: flavor.catalog,
         spawner: Arc::new(agent.clone()),
         clock: Arc::new(ManualClock::at(0)),
-        random: flavor.random,
     };
     let answer = tokio::spawn(async move { writing.write(&question()).await });
     play(agent).await;

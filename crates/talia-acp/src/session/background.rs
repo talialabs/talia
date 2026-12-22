@@ -872,6 +872,8 @@ impl Shared {
         let Some((id, session)) = open else {
             return;
         };
+        // What a subagent has said is written before the news that it is over.
+        self.read_working_transcripts().await;
         let outliving = flavor.outliving_subagents(&session).await;
         self.update(|state, out, now| {
             let held = state.holds(flavor);

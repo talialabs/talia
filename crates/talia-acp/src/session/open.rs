@@ -97,6 +97,7 @@ pub(super) async fn open(
         state: Mutex::new(state),
         transitions: tokio::sync::Mutex::new(()),
         looking: tokio::sync::Mutex::new(()),
+        draining: tokio::sync::Mutex::new(()),
         changed: Arc::new(Notify::new()),
         rewrite: Mutex::new(None),
         ended: CancellationToken::new(),

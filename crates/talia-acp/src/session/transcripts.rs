@@ -154,13 +154,21 @@ impl State {
         self.transcripts = followers;
     }
 
-    /// The records that are to be read now.
-    fn transcripts_due(&mut self, now: i64) -> Vec<((String, String), TranscriptQuery)> {
+    /// The records that are to be read now: those that are due, or with
+    /// `working` those of all that work.
+    fn transcripts_due(
+        &mut self,
+        now: i64,
+        working: bool,
+    ) -> Vec<((String, String), TranscriptQuery)> {
         let due: Vec<(String, String)> = self
             .transcripts
             .0
             .iter()
-            .filter(|(_, follower)| follower.due.is_some_and(|due| due <= now))
+            .filter(|(_, follower)| match working {
+                true => matches!(follower.phase, Phase::Working { .. }),
+                false => follower.due.is_some_and(|due| due <= now),
+            })
             .map(|(key, _)| key.clone())
             .collect();
         let known = self.known_subagents();
@@ -300,7 +308,7 @@ impl State {
             }
         }
         let learned = Learned {
-            replied: !follower.reply.is_empty(),
+            said: (!follower.reply.is_empty()).then(|| follower.reply.clone()),
             next_ordinal,
             model: read.model,
             selection: read.model_selection,
@@ -337,8 +345,8 @@ pub(super) struct Learned {
     pub selection: Option<ModelSelection>,
     /// The closing words of one that is over.
     pub reply: Option<String>,
-    /// Its thread has been given a reply from the record.
-    pub replied: bool,
+    /// The last reply that the record has given its thread.
+    pub said: Option<String>,
     /// The place of the thread's next item.
     pub next_ordinal: i64,
 }
@@ -542,12 +550,26 @@ fn tool_status(call: &ToolCall, interrupted: bool) -> &'static str {
 impl Shared {
     /// Reads the records that are due and writes what is new in them.
     pub(super) async fn read_transcripts(self: &Arc<Self>) {
+        // What was just read may show that a subagent is done.
+        if self.drain_transcripts(false).await {
+            self.reconcile(true).await;
+        }
+    }
+
+    /// Reads the records of all that work, whether due or not.
+    pub(super) async fn read_working_transcripts(&self) {
+        self.drain_transcripts(true).await;
+    }
+
+    /// Whether anything was new.
+    async fn drain_transcripts(&self, working: bool) -> bool {
         let flavor = &self.adapter.flavor;
         if !flavor.follows_subagents() {
-            return;
+            return false;
         }
+        let _one = self.draining.lock().await;
         let now = self.adapter.host.env.clock.now_millis();
-        let asked = self.lock().transcripts_due(now);
+        let asked = self.lock().transcripts_due(now, working);
         let mut changed = false;
         for (key, query) in asked {
             let finalize = query.finalize;
@@ -558,10 +580,7 @@ impl Shared {
                 state.write_transcript(&key, finalize, read, &searched, out, now)
             });
         }
-        // What was just read may show that a subagent is done.
-        if changed {
-            self.reconcile(true).await;
-        }
+        changed
     }
 }
 

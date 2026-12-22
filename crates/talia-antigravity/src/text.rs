@@ -16,7 +16,7 @@ use talia_claude_cli::Spawner;
 use talia_kernel::TextQuestion;
 use talia_model::ModelSelection;
 use talia_prims::js::{trim, utf16_len};
-use talia_prims::{Clock, Random, clock};
+use talia_prims::{Clock, clock};
 use tokio::sync::Notify;
 
 use crate::catalog::{Catalog, DEFAULT_MODEL, thinking};
@@ -38,7 +38,6 @@ pub struct Writing {
     pub catalog: Arc<Catalog>,
     pub spawner: Arc<dyn Spawner>,
     pub clock: Arc<dyn Clock>,
-    pub random: Arc<dyn Random>,
 }
 
 /// Hooks and MCP servers of the profile would run beside the question
@@ -218,7 +217,6 @@ impl Writing {
         instance.probe_path(false).await;
         let prepare = {
             let instance = Arc::clone(&instance);
-            let log = format!("acp-server-t3-{}.log", talia_prims::uuid::v4(&*self.random));
             move || {
                 if !available(&instance.profile) {
                     return Err(UNAVAILABLE.to_owned());
@@ -227,7 +225,7 @@ impl Writing {
                     .prefix("t3-antigravity-text-")
                     .tempdir()
                     .map_err(|error| error.to_string())?;
-                let command = instance.command(folder.path(), &[], Some(&log))?;
+                let command = instance.command(folder.path(), &[], None)?;
                 Ok((folder, command))
             }
         };

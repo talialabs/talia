@@ -199,6 +199,9 @@ struct Shared {
     transitions: tokio::sync::Mutex<()>,
     /// Serialises the looks at the agent's records of its subagents.
     looking: tokio::sync::Mutex<()>,
+    /// One reading of the subagents' records at a time: an older one never
+    /// overwrites what a newer one wrote.
+    draining: tokio::sync::Mutex<()>,
     /// Never locked while `state` is.
     rewrite: Mutex<Option<Box<dyn Rewrite>>>,
     /// The timer has to look again.

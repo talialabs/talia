@@ -34,6 +34,8 @@ pub(crate) struct Subagent {
     /// Whether its result has been written into its thread, or its record
     /// has shown the reply.
     answered: bool,
+    /// The last reply its record has shown.
+    said: Option<String>,
     /// The place of the next item of its thread.
     pub next_ordinal: i64,
     /// The subagent as it was last written.
@@ -80,7 +82,10 @@ impl Subagent {
 
     /// Takes in what its thread was given from its record.
     pub(super) fn followed(&mut self, learned: &Learned) {
-        self.answered |= learned.replied;
+        self.answered |= learned.said.is_some();
+        if learned.said.is_some() {
+            self.said.clone_from(&learned.said);
+        }
         self.next_ordinal = self.next_ordinal.max(learned.next_ordinal);
     }
 
@@ -212,6 +217,7 @@ impl Turn {
                     workers: None,
                     selection: None,
                     answered: false,
+                    said: None,
                     next_ordinal: FIRST_ORDINAL,
                     record: Value::Null,
                 };
@@ -229,6 +235,10 @@ impl Turn {
             subagent.report.session = Some(session);
         }
         subagent.parked = parked && subagent.report.status == SubagentStatus::Idle;
+        // One that is over, and reported no result, said it in its record.
+        if is_over(subagent.report.status) && subagent.report.result.is_none() && !failed {
+            subagent.report.result.clone_from(&subagent.said);
+        }
         let reply = reply.filter(|text| !text.is_empty());
         if let Some(text) = reply
             && !subagent.answered
@@ -319,6 +329,7 @@ impl Turn {
         subagent.report.result = None;
         // A new execution replaces its result.
         subagent.answered = false;
+        subagent.said = None;
         // A settled thread is unsettled only by work that began after it settled.
         subagent.started = emit.now;
         self.keep_subagent(emit, subagent);

@@ -150,7 +150,6 @@ impl Driver {
             catalog,
             spawner: Arc::clone(&host.spawner),
             clock: Arc::clone(&host.env.clock),
-            random: Arc::clone(&host.random),
         })
     }
 }

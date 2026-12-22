@@ -2,6 +2,7 @@
 //! (`tests/oracle/transcript.mjs`).
 
 use std::path::Path;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use rusqlite::Connection;
@@ -250,12 +251,10 @@ fn says(text: &str) -> impl Fn(&AdapterEvent) -> bool {
     }
 }
 
-#[tokio::test]
-async fn what_a_subagent_says_is_written_into_its_thread_as_it_goes_on() {
-    let folder = tempfile::tempdir().unwrap();
-    let flavor = flavor(folder.path());
-    let brain = flavor.instance.profile.join("antigravity-acp/brain");
-    let put = |name: &str, contents: String| {
+/// The records of a subagent `child-1` of the session `native-1`, and how to
+/// write more of them.
+fn records(brain: PathBuf) -> impl Fn(&str, String) {
+    let put = move |name: &str, contents: String| {
         let file = brain.join(name);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(file, contents).unwrap();
@@ -275,6 +274,14 @@ async fn what_a_subagent_says_is_written_into_its_thread_as_it_goes_on() {
         })
         .to_string(),
     );
+    put
+}
+
+#[tokio::test]
+async fn what_a_subagent_says_is_written_into_its_thread_as_it_goes_on() {
+    let folder = tempfile::tempdir().unwrap();
+    let flavor = flavor(folder.path());
+    let put = records(flavor.instance.profile.join("antigravity-acp/brain"));
     let transcript = "child-1/.system_generated/logs/transcript.jsonl";
     let mut lines = vec![json!({
         "step_index": 1, "type": "PLANNER_RESPONSE", "thinking": "Where is it?",
@@ -342,4 +349,55 @@ async fn what_a_subagent_says_is_written_into_its_thread_as_it_goes_on() {
             if subagent.result.as_ref().is_some_and(|it| it.as_str() == "It is fine."))
     };
     session.until(result).await;
+}
+
+#[tokio::test]
+async fn what_a_subagent_had_still_to_say_comes_before_the_news_that_it_is_over() {
+    let folder = tempfile::tempdir().unwrap();
+    let flavor = flavor(folder.path());
+    let put = records(flavor.instance.profile.join("antigravity-acp/brain"));
+    let transcript = "child-1/.system_generated/logs/transcript.jsonl";
+    let thought = json!({"step_index": 1, "type": "PLANNER_RESPONSE", "thinking": "Where is it?"});
+    put(transcript, format!("{thought}\n"));
+
+    let agent = Agent::new(agy());
+    let mut session = Session::open(&agent, flavor, opening(None)).await.unwrap();
+    let first = turn(&mut session, "go", "antigravity-default");
+    let prompt = session.start(first).await;
+    agent.update(0, "native-1", invoke_subagent());
+    session.until(says("Where is it?")).await;
+
+    // It reports and the turn ends before the next look at its record.
+    let reply = json!({"step_index": 2, "type": "PLANNER_RESPONSE", "content": "It is fine."});
+    put(transcript, format!("{thought}\n{reply}\n"));
+    let report = json!({
+        "id": "report", "sender": "child-1", "timestamp": "2026-01-01T00:01:00Z",
+        "content": "Read.",
+    });
+    put(
+        "native-1/.system_generated/messages/report.json",
+        report.to_string(),
+    );
+    let launched = json!({
+        "sessionUpdate": "tool_call_update", "toolCallId": "call-1",
+        "status": "completed", "rawOutput": "Started.",
+    });
+    agent.update(0, "native-1", launched);
+    let usage = json!({"sessionUpdate": "usage_update", "used": 1, "size": 10});
+    agent.update(0, "native-1", usage);
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+
+    let over = |event: &AdapterEvent| {
+        matches!(event, AdapterEvent::SubagentUpdated { subagent, .. }
+            if subagent.completed_at.is_some() || format!("{:?}", subagent.status) == "Idle")
+    };
+    let events = session.until(over).await;
+    let said = ("assistant_message".to_owned(), "It is fine.".to_owned());
+    assert!(written(&events).contains(&said));
+    let last = events.iter().rev().find(|event| over(event));
+    let Some(AdapterEvent::SubagentUpdated { subagent, .. }) = last else {
+        unreachable!();
+    };
+    let result = subagent.result.as_ref().map(|it| it.as_str());
+    assert_eq!(result, Some("It is fine."));
 }
