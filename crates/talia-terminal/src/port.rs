@@ -7,8 +7,8 @@ use futures_util::StreamExt as _;
 use futures_util::stream::BoxStream;
 use talia_contracts::NonBlankString;
 use talia_kernel::{
-    Cause, MayWrite, ScriptShell, ScriptTerminal, ScriptTerminals, ShellEvent, TerminalActivity,
-    cause,
+    Cause, MayWrite, RunningShell, ScriptShell, ScriptTerminal, ScriptTerminals, ShellEvent,
+    TerminalActivity, cause,
 };
 use talia_model::ThreadId;
 
@@ -31,6 +31,10 @@ impl TerminalActivity for Port {
     async fn close_on_settle(&self, thread_id: &ThreadId) {
         let terminals = &self.0.get().terminals;
         terminals.close_on_settle(thread_id.as_str()).await;
+    }
+
+    fn running_shells(&self) -> Vec<RunningShell> {
+        self.0.get().terminals.running_shells()
     }
 }
 

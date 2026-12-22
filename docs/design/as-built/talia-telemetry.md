@@ -1,0 +1,85 @@
+# talia-telemetry
+
+`TelemetryFeature` answers what every client asks and what the diagnostics page
+reads from the machine. It sends nothing anywhere: upstream's `AnalyticsService`,
+which posts usage events to its own service, is not ported.
+
+## What exists
+
+| Call | What it does |
+| --- | --- |
+| `server.reportClientActivity` | Keeps each tab's report for its time to live. The scan for local servers runs only while somebody looks. |
+| `server.getProviderRuntimeModeLimits` | The permission modes a Claude account's settings files rule out for a folder. |
+| `subscribeDiscoveredLocalServers` | Web servers that a terminal or an agent of this server started, and configured addresses. |
+| `preview.stopLocalServer` | Ends such a server's process group (`servers/stop.rs`). |
+| `subscribeResourceTelemetry`, `server.getResourceTelemetryHistory`, `server.getProcessResourceHistory`, `server.retryResourceTelemetry` | The monitor (`monitor/`). |
+| `server.signalProcess` | Signals one process below the server (`signal.rs`). |
+| `server.checkOtlpEndpoint` | One empty OTLP export to the address the person typed (`otlp.rs`). |
+| `server.getNpmRelease` | A release of upstream's `t3` package, from `npm view` or the registry (`npm.rs`). |
+| `server.listTextGeneratorModels` | The models of the API a text generator is set up for, and a test of it (`generators.rs`). |
+
+The capabilities `otlpEndpointCheck`, `npmReleaseLookup` and, everywhere but on
+Windows, `localServerStop` are announced.
+
+## What sends a key
+
+`generators.rs`: only to the address of the API itself, a saved key only to the
+address it was saved for, and no redirect is followed.
+
+## What ends processes
+
+- `signal.rs`: never the server itself; only a process that a reading taken for
+  the call finds below it, with the start time the page showed.
+- `servers/stop.rs`: only a listed server that a fresh scan still gives to the
+  same pid and port, and never a group that holds part of this server. `SIGTERM`,
+  and `SIGKILL` after three seconds.
+
+## The monitor
+
+- No sidecar: the server reads `/proc` itself, once a second, while somebody
+  subscribes. Elsewhere it reads through `sysinfo`, as upstream's sidecar does.
+- It keeps an hour of readings, at most 3600 of them or 20000 process entries.
+- Names, never command lines.
+
+## Missing, and where it differs
+
+- macOS is built the same way and is not tested.
+- No host power state (upstream learns it from its desktop app), no desktop
+  processes, and no attribution to a provider or a terminal: every process below
+  the server is a `server-child`. Upstream's collector does not produce
+  `provider-root` or `terminal-root` either.
+- A process seen for the first time, or again after half a minute, shows 0 % of
+  the processor for one reading; upstream shows its collector's own average.
+- A retry empties the history, as a restart of upstream's sidecar does.
+- Stopping a server does not tell the Claude adapter that a person stopped its
+  command.
+- A permission-mode question about a removed managed worktree is not moved to the
+  project's folder first.
+- A client's leases end by their time to live, not when its socket closes.
+- A text generator's key that names a secret provider cannot be read (talia has
+  none), and the call says so. Nothing in talia writes titles or commit messages
+  with an API generator yet.
+- talia exports no telemetry, so `checkOtlpEndpoint` only tries the address.
+- `server.getTraceDiagnostics` is still `talia-host`'s placeholder: no trace file
+  is written. It needs an observer of socket calls in `talia-app`, a rotated
+  `server.trace.ndjson` and upstream's `diagnostics/TraceDiagnostics.ts`.
+- `homeWidgets.*` and `agentFeedback.answerRequest` are not built.
+  `server.checkSecretSource` is left out: its capability is not announced, so the
+  app hides the button.
+- No walk step presses the buttons behind the last three calls above.
+
+## Surprises
+
+- `node` calls its main thread `node-MainThread`, and that is the name shown.
+- Upstream's `refresh` before a signal writes the reading into the history and
+  sends it to subscribers; so does this.
+
+## Proof
+
+`tests/oracle/regenerate.sh` records, under upstream's code: the answers of its
+running server (`calls.mjs`), its tree, sums and histories over made-up readings
+(`monitor.mjs`), each answer of `signal` (`signal.mjs`), and the endpoint check,
+the npm lookup and the model lists against local servers (`otlp.mjs`, `npm.mjs`,
+`generators.mjs`). `cargo test` compares
+with the recordings. The walk step "a server in a terminal, and the diagnostics
+page" stops a server and ends a command from the unmodified web app.
