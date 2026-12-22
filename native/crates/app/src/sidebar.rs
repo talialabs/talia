@@ -1,19 +1,32 @@
-//! The list of threads: one card each, newest first, settled ones after a heading.
+//! The list of threads as the web app draws it: a search field, a card for each thread that needs
+//! the user or rests, and under them the shelves "Working" and "Settled". The web app's folder and
+//! new-thread buttons and its row of pages at the bottom are not here: this app has not got those.
 
-use rune::{Color, Cycle, El, GrowthSpec, ScrollSpec, Tx, col, el, icon, memo, row, text};
+use std::sync::Arc;
+
+use rune::{Cycle, El, GrowthSpec, Icon, ScrollSpec, Tx, col, el, icon, memo, row, text};
+use rune_kit::TextInput;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::shell::{ThreadRow, ThreadState};
-use talia_native_client::time::age;
+use talia_native_client::shell::{Section, ThreadRow, ThreadState};
+use talia_native_client::time::{Millis, age, working};
 
-use crate::app::{App, Main};
+use crate::app::{App, Main, Screen};
 use crate::icons;
-use crate::look::{BADGE, Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 
 pub const WIDTH: f32 = 256.0;
-const CARD: f32 = 76.0;
-const GAP: f32 = 4.0;
+/// What is left of a hidden sidebar: room for the window's buttons, and the one that brings it back.
+const RAIL: f32 = 80.0;
+const CARD: f32 = 78.0;
+/// A card and the space around it.
+const PITCH: f32 = 83.0;
+/// A settled thread is one line.
+const SLIM: f32 = 36.0;
+const SLIM_PITCH: f32 = 40.0;
+/// An open shelf shows this much of itself and scrolls.
+const SHELF: f32 = 4.0 * PITCH;
 
-/// Ten steps a second are enough for a dot, and leave the machine alone.
+/// Ten steps a second are enough for a sign that something runs, and leave the machine alone.
 const PULSE: Cycle = Cycle {
     period: 2.0,
     phase: 0.0,
@@ -22,63 +35,67 @@ const PULSE: Cycle = Cycle {
     fps: 10.0,
 };
 
+type Threads = Arc<[Arc<ThreadRow>]>;
+
 pub fn view(app: &App, main: &Main, dark: bool) -> El {
     let look = app.look(dark);
-    let count = main.view.shell.threads.len();
-    let list = col()
-        .key("threads")
-        .role("list")
-        .growth(GrowthSpec::default())
-        .virtual_rows(
-            count,
-            CARD + GAP,
-            |app: &App, index| {
-                let row = app
-                    .main()
-                    .and_then(|main| main.view.shell.threads.get(index));
-                row.map_or("", |row| row.id.as_str()).into()
-            },
-            move |app: &App, index| {
-                let look = app.look(dark);
-                let Some(main) = app.main() else { return el() };
-                let threads = &main.view.shell.threads;
-                let Some(thread) = threads.get(index) else {
-                    return el();
-                };
-                let settles = thread.settled && (index == 0 || !threads[index - 1].settled);
-                let chosen = main.thread_id() == Some(&thread.id);
-                let age = age(thread.at, app.now);
-                let version = (
-                    (&thread.title, &thread.project, &thread.provider, &age),
-                    (thread.state as u8, settles, chosen, dark),
-                );
-                memo(&thread.id, version, || {
-                    card(look, thread, &age, chosen, settles)
-                })
-            },
-        );
-    let list = match count {
-        0 if main.view.shell.loaded => col().pt(24.0).px(12.0).child(
-            text("No threads yet. Start one in the web app; this one cannot do that so far.")
-                .font(SMALL)
-                .color(look.muted)
-                .wrap(),
-        ),
-        _ => list,
+    if main.sidebar_hidden {
+        return rail(look);
+    }
+    let all = &main.view.shell.threads;
+    let these = |keep: &dyn Fn(&ThreadRow) -> bool| -> Threads {
+        all.iter().filter(|row| keep(row)).cloned().collect()
     };
+    let query = main.search.text.trim().to_lowercase();
+    let searching = !query.is_empty();
+    let listed = if searching {
+        these(&|row| {
+            row.title.to_lowercase().contains(&query) || row.project.to_lowercase().contains(&query)
+        })
+    } else {
+        these(&|row| row.section == Section::Active)
+    };
+    let nothing = if searching {
+        "No threads found"
+    } else if all.is_empty() && main.view.shell.loaded {
+        "No threads yet. Start one in the web app; this one cannot do that so far."
+    } else {
+        ""
+    };
+    let list = if listed.is_empty() && !nothing.is_empty() {
+        col()
+            .pt(24.0)
+            .px(4.0)
+            .child(text(nothing).font(SMALL).color(look.muted).wrap())
+    } else {
+        cards("threads", listed, dark)
+    };
+    let shelves = (!searching).then(|| {
+        col().px(8.0).children(
+            [
+                (Shelf::Working, Section::Working),
+                (Shelf::Settled, Section::Settled),
+            ]
+            .into_iter()
+            .filter_map(|(which, section)| {
+                let threads = these(&|row| row.section == section);
+                shelf(look, main, which, threads, dark)
+            })
+            .flatten(),
+        )
+    });
     col()
         .key("sidebar")
         .w(WIDTH)
         .h_full()
         .role("navigation")
         .label("Threads")
-        .child(row().h(52.0).pl(80.0).items_center().window_drag().child(
-            // The space on the left is that of the window's own buttons on macOS.
-            text("talia").font(TITLE).color(look.text),
-        ))
+        .child(header(look, main))
+        .child(search(look, main))
         .child(
             col()
                 .key("thread-list")
+                .mt(6.0)
                 .grow(1.0)
                 .min_h(0.0)
                 .px(8.0)
@@ -87,25 +104,281 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                 })
                 .child(list),
         )
-        .child(connection(look, &main.view.connection))
+        .children(shelves)
+        .child(
+            col()
+                .min_h(56.0)
+                .child(connection(look, &main.view.connection)),
+        )
 }
 
-fn card(look: &Look, thread: &ThreadRow, age: &str, chosen: bool, settles: bool) -> El {
+/// The row with the window's buttons on the left (macOS), and the way back and forth.
+fn header(look: &Look, main: &Main) -> El {
+    let back = main.can_go(true);
+    let forward = main.can_go(false);
+    row()
+        .h(52.0)
+        .pl(80.0)
+        .pr(12.0)
+        .gap(4.0)
+        .items_center()
+        .window_drag()
+        .child(tool(
+            look,
+            "hide-sidebar",
+            &icons::SIDEBAR,
+            "Hide sidebar",
+            true,
+            |app, _| {
+                if let Some(main) = app.main_mut() {
+                    main.sidebar_hidden = true;
+                }
+            },
+        ))
+        .child(text("talia").font(TITLE).color(look.text).px(4.0))
+        .child(el().grow(1.0))
+        .child(tool(look, "back", &icons::BACK, "Back", back, |app, _| {
+            if let Some(main) = app.main_mut() {
+                main.go(true);
+            }
+        }))
+        .child(tool(
+            look,
+            "forward",
+            &icons::FORWARD,
+            "Forward",
+            forward,
+            |app, _| {
+                if let Some(main) = app.main_mut() {
+                    main.go(false);
+                }
+            },
+        ))
+}
+
+fn rail(look: &Look) -> El {
+    col()
+        .key("sidebar")
+        .w(RAIL)
+        .h_full()
+        .pt(40.0)
+        .items_center()
+        .window_drag()
+        .child(tool(
+            look,
+            "show-sidebar",
+            &icons::SIDEBAR,
+            "Show sidebar",
+            true,
+            |app, _| {
+                if let Some(main) = app.main_mut() {
+                    main.sidebar_hidden = false;
+                }
+            },
+        ))
+}
+
+/// A button that is only its icon.
+fn tool(
+    look: &Look,
+    key: &str,
+    sign: &'static Icon,
+    name: &str,
+    usable: bool,
+    press: fn(&mut App, &mut Tx),
+) -> El {
+    let button = el()
+        .key(key)
+        .size(28.0, 28.0)
+        .radius(7.0)
+        .center()
+        .role("button")
+        .label(name)
+        .child(icon(sign, 16.0).color(if usable {
+            look.muted
+        } else {
+            look.muted.alpha(0.4)
+        }));
+    if usable {
+        button.hover_fill(look.hover).on_press(press)
+    } else {
+        button
+    }
+}
+
+fn search(look: &Look, main: &Main) -> El {
+    let field = TextInput::new(&main.search)
+        .label("Search threads")
+        .placeholder("Search")
+        .width(None)
+        .height(28.0)
+        .text_style(SMALL)
+        .leading_icon(&icons::SEARCH)
+        .leading_icon_size(14.0)
+        .clear_button_label("Clear search")
+        .on_edit(|app: &mut App| match &mut app.screen {
+            Screen::Main(main) => &mut main.search,
+            Screen::Pairing(_) => &mut app.nowhere,
+        })
+        .build(&look.kit)
+        .key("search")
+        .fill(look.panel)
+        .radius(8.0);
+    col().px(8.0).pt(4.0).child(field)
+}
+
+fn cards(key: &str, threads: Threads, dark: bool) -> El {
+    let settled = threads.iter().all(|row| row.section == Section::Settled);
+    let keys = Arc::clone(&threads);
+    col()
+        .key(key)
+        .role("list")
+        .growth(GrowthSpec::default())
+        .virtual_rows(
+            threads.len(),
+            if settled { SLIM_PITCH } else { PITCH },
+            move |_: &App, index| {
+                let id = keys.get(index).map(|row| row.id.clone());
+                id.unwrap_or_default().into()
+            },
+            move |app: &App, index| {
+                let (Some(main), Some(thread)) = (app.main(), threads.get(index)) else {
+                    return el();
+                };
+                let look = app.look(dark);
+                let chosen = main.thread_id() == Some(&thread.id);
+                let when = when(thread, app.now);
+                let version = (
+                    (
+                        &thread.title,
+                        &thread.project,
+                        &thread.provider,
+                        &when,
+                        &main.environment,
+                    ),
+                    (
+                        thread.state as u8,
+                        thread.section as u8,
+                        settled,
+                        chosen,
+                        dark,
+                    ),
+                );
+                memo(&thread.id, version, || {
+                    if settled {
+                        col()
+                            .h(SLIM_PITCH)
+                            .py(2.0)
+                            .child(slim(look, thread, &when, chosen))
+                    } else {
+                        col().h(PITCH).pt(4.0).child(card(
+                            look,
+                            &main.environment,
+                            thread,
+                            &when,
+                            chosen,
+                        ))
+                    }
+                })
+            },
+        )
+}
+
+/// What the corner of a card counts: how long the turn has run, or how old the newest thing is.
+fn when(thread: &ThreadRow, now: Millis) -> String {
+    match thread.since {
+        Some(since) => working(now - since),
+        None => age(thread.at, now),
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Shelf {
+    Working,
+    Settled,
+}
+
+/// A heading with the number of threads under it, and them when it is open. It is open as the user
+/// left it, else when the open thread is in it.
+fn shelf(look: &Look, main: &Main, which: Shelf, threads: Threads, dark: bool) -> Option<[El; 2]> {
+    if threads.is_empty() {
+        return None;
+    }
+    let (name, asked) = match which {
+        Shelf::Working => ("Working", main.working_open),
+        Shelf::Settled => ("Settled", main.settled_open),
+    };
+    let chosen = threads
+        .iter()
+        .any(|row| main.thread_id() == Some(row.id.as_str()));
+    let open = asked.unwrap_or(chosen);
+    let count = threads.len();
+    let press: fn(&mut App, &mut Tx) = match (which, open) {
+        (Shelf::Working, true) => |app, _| set_shelf(app, Shelf::Working, false),
+        (Shelf::Working, false) => |app, _| set_shelf(app, Shelf::Working, true),
+        (Shelf::Settled, true) => |app, _| set_shelf(app, Shelf::Settled, false),
+        (Shelf::Settled, false) => |app, _| set_shelf(app, Shelf::Settled, true),
+    };
+    let heading = row()
+        .key(name)
+        .h(33.0)
+        .px(10.0)
+        .gap(8.0)
+        .items_center()
+        .radius(8.0)
+        .role("button")
+        .label(format!("{name}, {count}"))
+        .expanded(open)
+        .hover_fill(look.hover)
+        .on_press(press)
+        .child(text(name).font(TINY_MEDIUM).color(look.section).grow(1.0))
+        .child(
+            text(count.to_string())
+                .font(TINY_MEDIUM)
+                .color(look.section),
+        )
+        .children((!open).then(|| icon(&icons::CHEVRON, 12.0).color(look.section)));
+    let body = if open {
+        let pitch = match which {
+            Shelf::Working => PITCH,
+            Shelf::Settled => SLIM_PITCH,
+        };
+        #[expect(clippy::cast_precision_loss, reason = "a height in points")]
+        let height = (count as f32 * pitch).min(SHELF);
+        col()
+            .key(format!("{name}-threads"))
+            .h(height)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .child(cards(name, threads, dark))
+    } else {
+        el()
+    };
+    Some([heading, body])
+}
+
+fn set_shelf(app: &mut App, which: Shelf, open: bool) {
+    if let Some(main) = app.main_mut() {
+        match which {
+            Shelf::Working => main.working_open = Some(open),
+            Shelf::Settled => main.settled_open = Some(open),
+        }
+    }
+}
+
+fn surface(look: &Look, row: El, thread: &ThreadRow, chosen: bool) -> El {
     let id = thread.id.clone();
     let (fill, hover) = if chosen {
-        (look.raised, look.raised)
+        (look.card, look.card)
     } else {
-        (look.raised.alpha(0.0), look.hover)
+        (look.card.alpha(0.0), look.hover)
     };
-    let mut card = col()
+    let row = row
         .key("card")
         .role("listitem")
         .label(format!("{}, {}", thread.title, spoken(thread.state)))
         .focus_selected(chosen)
-        .h(CARD)
-        .px(10.0)
-        .py(9.0)
-        .justify_between()
         .radius(8.0)
         .fill(fill)
         .hover_fill(hover)
@@ -113,96 +386,168 @@ fn card(look: &Look, thread: &ThreadRow, age: &str, chosen: bool, settles: bool)
             if let Some(main) = app.main_mut() {
                 main.open_thread(&id);
             }
-        })
+        });
+    if chosen {
+        row.box_shadow(look.raised_shadow)
+    } else {
+        row
+    }
+}
+
+/// Project and status, title, and where it runs with which agent.
+fn card(look: &Look, environment: &str, thread: &ThreadRow, when: &str, chosen: bool) -> El {
+    // A title the user need not look at now is lighter (`shouldRecedeThreadListRow`).
+    let receded = !chosen
+        && !matches!(thread.state, ThreadState::NeedsInput)
+        && !matches!(thread.state, ThreadState::Completed | ThreadState::Failed);
+    let (font, ink) = if receded {
+        (BODY, look.title.alpha(0.75))
+    } else {
+        (TITLE, look.title)
+    };
+    let top = row()
+        .h(20.0)
+        .gap(6.0)
+        .items_center()
+        .child(badge(look, &thread.project))
+        .child(
+            text(thread.project.as_str())
+                .font(TINY)
+                .color(look.muted)
+                .grow(1.0)
+                .truncate(),
+        )
+        .child(corner(look, thread.state, when));
+    let agent = if thread.provider == "claudeAgent" {
+        icon(&icons::CLAUDE, 12.0).color(look.claude.alpha(0.6))
+    } else {
+        icon(&icons::AGENT, 12.0).color(look.muted)
+    };
+    let body = col()
+        .h(CARD)
+        .px(10.0)
+        .py(8.0)
+        .child(top)
+        .child(
+            row().mt(4.0).h(20.0).items_center().child(
+                text(thread.title.as_str())
+                    .font(font)
+                    .color(ink)
+                    .grow(1.0)
+                    .truncate(),
+            ),
+        )
         .child(
             row()
+                .mt(2.0)
+                .h(16.0)
                 .gap(6.0)
                 .items_center()
-                .child(badge(look, &thread.project))
+                .child(icon(&icons::CLOUD, 14.0).color(look.muted))
                 .child(
-                    text(thread.project.as_str())
+                    text(environment)
                         .font(TINY)
                         .color(look.muted)
                         .grow(1.0)
                         .truncate(),
                 )
-                .child(text(age).font(TINY).color(look.muted)),
-        )
-        .child(
-            text(thread.title.as_str())
-                .font(TITLE)
-                .color(look.text)
-                .truncate(),
-        )
-        .child(status(look, thread));
-    if chosen {
-        card = card.box_shadow(look.raised_shadow);
-    }
-    let card = if thread.settled && !chosen {
-        card.opacity(0.7)
-    } else {
-        card
-    };
-    let heading = settles.then(|| {
-        text("Settled")
-            .font(TINY)
-            .color(look.muted)
-            .px(10.0)
-            .pt(12.0)
-            .pb(4.0)
-    });
-    col().pb(GAP).children(heading).child(card)
+                .child(agent),
+        );
+    surface(look, body, thread, chosen)
 }
 
-/// Two letters on a colour that belongs to the project.
-pub fn badge(look: &Look, project: &str) -> El {
-    let mut words = project
-        .split(|letter: char| !letter.is_alphanumeric())
-        .filter(|word| !word.is_empty());
-    let first = words.next().unwrap_or("?");
-    let letters: String = match words.next() {
-        Some(second) => first
-            .chars()
-            .take(1)
-            .chain(second.chars().take(1))
-            .collect(),
-        None => first.chars().take(2).collect(),
+fn slim(look: &Look, thread: &ThreadRow, when: &str, chosen: bool) -> El {
+    let (font, ink) = if chosen {
+        (TITLE, look.title)
+    } else {
+        (BODY, look.muted)
     };
-    let (fill, ink) = look.badge(project);
+    let line = row()
+        .h(SLIM)
+        .px(10.0)
+        .gap(10.0)
+        .items_center()
+        .child(badge(look, &thread.project))
+        .child(
+            text(thread.title.as_str())
+                .font(font)
+                .color(ink)
+                .grow(1.0)
+                .truncate(),
+        )
+        .child(text(when).font(TINY).color(look.faint));
+    surface(look, line, thread, chosen)
+}
+
+/// The status, where one is due, in place of the age.
+fn corner(look: &Look, state: ThreadState, when: &str) -> El {
+    let (color, sign, words) = match state {
+        ThreadState::NeedsApproval => (look.waiting, &icons::APPROVAL, "Approval"),
+        ThreadState::NeedsInput => (look.working, &icons::NOTICE, "Input"),
+        ThreadState::Working => (look.working, &icons::RUNNING, "Working"),
+        ThreadState::Starting => (look.working, &icons::RUNNING, "Setting up"),
+        ThreadState::Failed => (look.failed, &icons::FAILED, "Failed"),
+        ThreadState::Completed => (look.done, &icons::DONE, "Done"),
+        ThreadState::Idle => return text(when).font(TINY).color(look.faint),
+    };
+    let sign = icon(sign, 14.0).color(color);
+    row()
+        .gap(4.0)
+        .items_center()
+        .child(if state == ThreadState::Working {
+            sign.cycle(PULSE)
+        } else {
+            sign
+        })
+        .child(text(words).font(TINY_MEDIUM).color(color))
+        .children(
+            (state == ThreadState::Working).then(|| text(when).font(TINY_MEDIUM).color(color)),
+        )
+}
+
+/// Two letters on a tile of the project's colour, the web app's both (`deriveProjectIdentity`).
+pub fn badge(look: &Look, project: &str) -> El {
+    let ink = look.project(colour(project));
     el().size(16.0, 16.0)
         .radius(4.0)
         .center()
-        .fill(fill)
-        .child(text(letters.to_uppercase()).font(BADGE).color(ink))
+        .fill(ink.alpha(0.14))
+        .child(text(monogram(project)).font(BADGE.mono()).color(ink))
 }
 
-fn status(look: &Look, thread: &ThreadRow) -> El {
-    let (color, words) = match thread.state {
-        ThreadState::NeedsApproval => (look.waiting, "Pending approval"),
-        ThreadState::NeedsInput => (look.waiting, "Awaiting input"),
-        ThreadState::Working => (look.working, "Working"),
-        ThreadState::Starting => (look.working, "Connecting"),
-        ThreadState::Failed => (look.failed, "Failed"),
-        ThreadState::Completed => (look.done, "Completed"),
-        ThreadState::Idle => (look.muted, ""),
+/// `projectMonogram`, but by characters, not by the clusters of the scripts that join them.
+fn monogram(name: &str) -> String {
+    let mut words = name
+        .split(|letter: char| !letter.is_alphanumeric())
+        .filter(|word| !word.is_empty());
+    let Some(first) = words.next() else {
+        return "PR".to_owned();
     };
-    let model = text(thread.model.as_str())
-        .font(TINY)
-        .color(look.muted)
-        .grow(1.0)
-        .truncate();
-    let line = row().gap(6.0).h(16.0).items_center();
-    if words.is_empty() {
-        return line.child(model);
+    let mut letters = first.chars();
+    let one = letters.next().unwrap_or('P');
+    // One ideograph or syllable block already reads as a mark.
+    if matches!(one, '\u{1100}'..='\u{11ff}' | '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}'
+        | '\u{ac00}'..='\u{d7af}' | '\u{f900}'..='\u{faff}' | '\u{20000}'..='\u{3ffff}')
+    {
+        return one.to_string();
     }
-    line.child(dot(color, thread.state.is_running()))
-        .child(text(words).font(TINY).color(color))
-        .child(model)
+    let two = letters
+        .find(|letter| letter.is_numeric())
+        .or_else(|| words.next_back().and_then(|word| word.chars().next()))
+        .or_else(|| first.chars().next_back())
+        .unwrap_or(one);
+    [one, two]
+        .map(|letter| letter.to_uppercase().next().unwrap_or(letter))
+        .iter()
+        .collect()
 }
 
-fn dot(color: Color, pulses: bool) -> El {
-    let dot = el().size(6.0, 6.0).radius(3.0).fill(color);
-    if pulses { dot.cycle(PULSE) } else { dot }
+/// Which of the web app's eighteen colours, by the name (`projectColor`).
+fn colour(name: &str) -> usize {
+    let name = name.trim().to_lowercase();
+    let seed = if name.is_empty() { "project" } else { &name };
+    seed.chars()
+        .fold(0, |index, letter| (index * 31 + letter as usize) % 18)
 }
 
 fn spoken(state: ThreadState) -> &'static str {
@@ -284,4 +629,17 @@ pub fn button(look: &Look, key: &str, words: &str, press: fn(&mut App, &mut Tx))
         .hover(look.hover)
         .on_press(press)
         .child(text(words).font(SMALL_MEDIUM).color(look.text))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_project_has_the_web_apps_letters_and_colour() {
+        let names = ["Lighthouse", "Harbour map", "Keeper log", "go2", "x", ""];
+        assert_eq!(names.map(monogram), ["LE", "HM", "KL", "G2", "XX", "PR"]);
+        // Sky and red, as the web app paints these two.
+        assert_eq!([colour("Lighthouse"), colour("Harbour map")], [10, 1]);
+    }
 }

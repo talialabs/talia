@@ -367,12 +367,6 @@
      }
     }
    ]
-  },
-  "subscribeProjectClones": {
-   "payload": {},
-   "items": [
-    []
-   ]
   }
  },
  "agentStreams": {

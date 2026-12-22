@@ -1,15 +1,18 @@
 //! One row of a thread. A row is built from its [`Row`] alone, so that `memo` can keep it: what else
 //! it depends on belongs into the version in `thread.rs`.
 
+use std::rc::Rc;
+
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::Markdown;
+use rune_kit::markdown::CodeFrame;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool, ToolKind};
 use talia_native_client::time::{Millis, duration};
 use talia_native_client::timeline::Row;
 use talia_native_client::titles;
 
 use crate::app::{App, Aside};
-use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::{approval, ask, icons, printed};
 
 /// What a row needs besides itself.
@@ -154,13 +157,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         }
         Kind::Todo(steps) => todo(look, steps),
         Kind::Stopped(text) => notice(look, &icons::STOPPED, "Run interrupted", text, look.muted),
-        Kind::Error(text) => notice(
-            look,
-            &icons::ERROR,
-            "Something went wrong",
-            text,
-            look.failed,
-        ),
+        Kind::Error(text) => failure(look, text),
         Kind::Notice(text) => notice(look, &icons::NOTICE, "", text, look.muted),
     }
 }
@@ -180,7 +177,7 @@ fn user(look: &Look, words: &str, attachments: usize) -> El {
             .py(11.0)
             .gap(6.0)
             .radius(14.0)
-            .fill(look.raised)
+            .fill(look.bubble)
             .child(
                 text(words)
                     .font(BODY.lh(22.0))
@@ -207,10 +204,50 @@ fn markdown(look: &Look, id: &str, words: &str, streaming: bool) -> El {
                     main.notice = Some(format!("This link cannot be opened here: {url}"));
                 }
             })
+            // The web app's code blocks wrap their lines.
+            .wrap_code(true)
+            .code_frame(code_bar(look))
+            .code_frame_key(look.kit.dark)
             .build(&look.kit)
             // It makes itself a group, and a selection would end with the message.
             .selection_group(false),
     )
+}
+
+/// The bar over a code block, with a button that copies it, and the outline around both.
+fn code_bar(look: &Look) -> impl Fn(El, &CodeFrame<'_>) -> El + 'static {
+    let (edge, fill, ink, hover) = (look.edge, look.code_head, look.muted, look.hover);
+    move |card, code| {
+        let source: Rc<str> = code.source.into();
+        let copy = el()
+            .key("copy")
+            .size(24.0, 24.0)
+            .radius(8.0)
+            .center()
+            .role("button")
+            .label("Copy code")
+            .hover_fill(hover)
+            .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(source.to_string()))
+            .child(icon(&icons::COPY, 12.0).color(ink));
+        col()
+            .key(format!("code-{}", code.index))
+            .w_full()
+            .radius(10.0)
+            .clip_rounded(10.0)
+            .border(1.0, edge)
+            .child(
+                row()
+                    .h(32.0)
+                    .pl(14.0)
+                    .pr(8.0)
+                    .items_center()
+                    .justify_between()
+                    .fill(fill)
+                    .child(icon(&icons::CODE, 14.0).color(ink))
+                    .child(copy),
+            )
+            .child(card)
+    }
 }
 
 struct Line<'a> {
@@ -325,6 +362,30 @@ fn todo(look: &Look, steps: &[(String, Status)]) -> El {
                 .child(text(head).font(SMALL_MEDIUM).color(look.muted)),
         )
         .child(col().pl(24.0).gap(3.0).children(steps))
+}
+
+/// A run that could not go on, as the web app says it (`providerErrorPresentation`).
+fn failure(look: &Look, words: &str) -> El {
+    col()
+        .py(4.0)
+        .gap(4.0)
+        .child(
+            row()
+                .h(22.0)
+                .gap(10.0)
+                .items_center()
+                .child(icon(&icons::ERROR, 16.0).color(look.failed))
+                .child(text("Provider error").font(TITLE).color(look.failed)),
+        )
+        .child(
+            col().pl(26.0).child(
+                text(words)
+                    .font(BODY)
+                    .color(look.text)
+                    .wrap_anywhere()
+                    .selectable(true),
+            ),
+        )
 }
 
 fn notice(look: &Look, sign: &'static Icon, title: &str, words: &str, ink: Color) -> El {

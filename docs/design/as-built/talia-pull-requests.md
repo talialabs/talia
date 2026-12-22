@@ -15,6 +15,9 @@ Pull requests on GitHub: the login, the reads and writes, and which thread they 
   changed; and a number when the threads linked to pull requests change.
 - For a client of several servers: `routing`, `routingIdentity`, and the `expectedAccountId`
   guard on every method about one pull request.
+- `dyn RepositoryCloner` for the projects' tracked clones (`clone.rs`): the lookup, git's
+  progress lines read as upstream reads them (`tests/upstream/progress.mjs`), LFS downloads
+  watched, HTTPS then SSH, and cancel.
 - Also here: `sourceControl.lookupRepository` and `cloneRepository`, discovery, the pull request
   of a branch for thread status and settling, checking one out as a thread, link commands.
 - One open page costs GitHub what upstream's does, request for request (counted in the walk on

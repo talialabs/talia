@@ -32,6 +32,18 @@ What `native/` does with a thread. The layout of the workspace is in
   `arboard`. On a Mac, Command-V may go to the Edit menu before the field sees
   it: nobody has tried.
 
+## The frame around it
+
+`look.rs` has the web app's colours, taken from its pictures; `sidebar.rs` its
+list (order, the shelves "Working" and "Settled", cards); `panel.rs` the card
+on the right (where the thread runs, its changed lines, the filled context).
+
+- Claude's filled context is in the provider turns' `tokenUsage`; the provider
+  thread's `contextUsage` is only the fallback.
+- The list is not ordered by the last message: see `client/src/shell.rs`.
+- The comparison reads no fill from the web for some elements (the approval
+  card, for one): sample the picture there.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).

@@ -25,6 +25,7 @@ pub mod thread;
 pub mod time;
 pub mod timeline;
 pub mod titles;
+pub mod vcs;
 pub mod wire;
 
 pub use client::{Action, Client, Event, View};
