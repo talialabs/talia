@@ -128,7 +128,7 @@ impl GitSettings {
 }
 
 /// One git invocation. `args` follow `git -C <cwd>`.
-pub(crate) struct Invoke<'a> {
+pub struct Invoke<'a> {
     pub operation: &'static str,
     pub cwd: &'a Path,
     pub args: Vec<OsString>,
@@ -213,7 +213,7 @@ impl<'a> Invoke<'a> {
 }
 
 #[derive(Debug)]
-pub(crate) struct Done {
+pub struct Done {
     pub exit_code: i32,
     pub stdout: String,
     pub stderr: String,

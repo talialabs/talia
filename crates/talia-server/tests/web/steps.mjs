@@ -237,28 +237,41 @@ const PICTURE = Buffer.from(
   "base64",
 );
 
-/** A picture goes with a message and is still there when the page opens again. */
+/**
+ * A picture goes with the first message and with one after it, and both are
+ * still there when the page opens again.
+ */
 async function image(walk) {
   const { page, settle, shoot } = walk;
   await newThread(walk);
-  const file = { name: "red.png", mimeType: "image/png", buffer: PICTURE };
-  await page.locator("input[type=file]").first().setInputFiles(file);
-  await settle(800);
-  await shoot("image-attached");
-  await send(page, "What is on this picture?");
-  await said(page, HELLO).waitFor();
-  await settle();
   const shown = () =>
     page
       .getByRole("region", { name: "Conversation" })
       .locator("img")
       .evaluateAll((all) => all.filter((one) => one.naturalWidth === 1 && one.naturalHeight === 1).length);
-  await shoot("image-sent");
-  assert.equal(await shown(), 1, "the picture in the message");
-  await page.reload();
-  await said(page, HELLO).waitFor();
+  const attach = async (name) => {
+    const file = { name, mimeType: "image/png", buffer: PICTURE };
+    await page.locator("input[type=file]").first().setInputFiles(file);
+    await settle(800);
+  };
+  const answers = page.getByRole("region", { name: "Conversation" }).getByText(HELLO);
+
+  await attach("red.png");
+  await shoot("image-attached");
+  await send(page, "What is on this picture?");
+  await answers.first().waitFor();
   await settle();
-  assert.equal(await shown(), 1, "the picture after a reload");
+  assert.equal(await shown(), 1, "the picture in the first message");
+  await attach("again.png");
+  await send(page, "And on this one?");
+  await answers.nth(1).waitFor();
+  await settle();
+  await shoot("images-sent");
+  assert.equal(await shown(), 2, "a picture in each message");
+  await page.reload();
+  await answers.nth(1).waitFor();
+  await settle();
+  assert.equal(await shown(), 2, "the pictures after a reload");
 }
 
 /** A file of the project is found by its name and named in the message. */
@@ -365,12 +378,35 @@ async function twoThreads(walk) {
   assert.equal(await said(page, "Hello from the second thread").count(), 0, "nothing of the second thread");
 }
 
+/** What a message does that is sent while the agent works. */
+async function followUp(walk, does) {
+  await openSettings(walk, "Chat");
+  await set(walk, "Follow-up behavior", does);
+  await closeSettings(walk);
+}
+
+/** A message sent while the agent works joins what it is doing. */
+async function steer(walk) {
+  const { page, settle, shoot } = walk;
+  await followUp(walk, "Steer");
+  await newThread(walk);
+  await send(page, "PARITY HOLD until I say more");
+  await said(page, "Holding until interrupted.").waitFor();
+  await composer(page).click();
+  await composer(page).pressSequentially("That is all");
+  await page.getByRole("button", { name: "Steer message" }).click();
+  await said(page, HELLO).waitFor();
+  await settle();
+  await shoot("joined");
+  assert.equal(await said(page, "That is all").count(), 1, "the message is in the conversation");
+  assert.equal(await page.getByRole("button", { name: "Stop generation" }).count(), 0, "the turn is over");
+  assert.equal(await page.getByRole("region", { name: /queued message/ }).count(), 0, "nothing is queued");
+}
+
 /** A message sent while the agent works waits for its turn. */
 async function queue(walk) {
   const { page, settle, shoot } = walk;
-  await openSettings(walk, "Chat");
-  await set(walk, "Follow-up behavior", "Queue");
-  await closeSettings(walk);
+  await followUp(walk, "Queue");
   await newThread(walk);
   await send(page, "PARITY HOLD for a while");
   await said(page, "Holding until interrupted.").waitFor();
@@ -405,10 +441,11 @@ const STEPS = [
   { name: "the agent resumes", run: resume, needs: ["the same after a restart"], real: "only" },
   { name: "a long thread", run: longThread, needs: ["a tool, a stop and an answer"] },
   { name: "a permission question", run: permission, needs: ["add a project"] },
-  { name: "a picture", run: image, needs: ["add a project"] },
+  { name: "a picture with a message", run: image, needs: ["add a project"] },
   { name: "a file by name", run: mention, needs: ["add a project"] },
   { name: "changed files of a turn", run: changes, needs: ["add a project"] },
   { name: "two threads at once", run: twoThreads, needs: ["add a project"] },
+  { name: "a message into a running turn", run: steer, needs: ["add a project"] },
   { name: "a queued message", run: queue, needs: ["add a project"] },
   { name: "a setting kept", run: settings, needs: ["add a project"] },
 ];

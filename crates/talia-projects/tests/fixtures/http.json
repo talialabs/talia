@@ -1,0 +1,579 @@
+[
+ {
+  "name": "create a",
+  "method": "POST",
+  "path": "/api/projects/mutate",
+  "who": "owner",
+  "body": {
+   "type": "project.create",
+   "commandId": "command-1",
+   "projectId": "project-a",
+   "title": "Project a",
+   "workspaceRoot": "{root}/a",
+   "createWorkspaceRootIfMissing": true
+  },
+  "answer": {
+   "status": 200,
+   "contentType": "application/json",
+   "framing": "length",
+   "body": {
+    "id": "project-a",
+    "title": "Project a",
+    "workspaceRoot": "{root}/a",
+    "repositoryIdentity": null,
+    "faviconPath": null,
+    "projectIcon": null,
+    "defaultModelSelection": null,
+    "defaultThreadEnvMode": null,
+    "autoPull": false,
+    "scripts": [],
+    "trackedFolders": [],
+    "pinnedAt": null,
+    "archivedAt": null,
+    "createdAt": "<time>",
+    "updatedAt": "<time>",
+    "deletedAt": null
+   }
+  }
+ },
+ {
+  "name": "create b",
+  "method": "POST",
+  "path": "/api/projects/mutate",
+  "who": "owner",
+  "body": {
+   "type": "project.create",
+   "commandId": "command-2",
+   "projectId": "project-b",
+   "title": "Project b",
+   "workspaceRoot": "{root}/b",
+   "createWorkspaceRootIfMissing": true
+  },
+  "answer": {
+   "status": 200,
+   "contentType": "application/json",
+   "framing": "length",
+   "body": {
+    "id": "project-b",
+    "title": "Project b",
+    "workspaceRoot": "{root}/b",
+    "repositoryIdentity": null,
+    "faviconPath": null,
+    "projectIcon": null,
+    "defaultModelSelection": null,
+    "defaultThreadEnvMode": null,
+    "autoPull": false,
+    "scripts": [],
+    "trackedFolders": [],
+    "pinnedAt": null,
+    "archivedAt": null,
+    "createdAt": "<time>",
+    "updatedAt": "<time>",
+    "deletedAt": null
+   }
+  }
+ },
+ {
+  "name": "list",
+  "method": "GET",
+  "path": "/api/projects",
+  "who": "owner",
+  "answer": {
+   "status": 200,
+   "contentType": "application/json",
+   "framing": "length",
+   "body": {
+    "projects": [
+     {
+      "id": "project-a",
+      "title": "Project a",
+      "workspaceRoot": "{root}/a",
+      "repositoryIdentity": null,
+      "faviconPath": null,
+      "projectIcon": null,
+      "defaultModelSelection": null,
+      "defaultThreadEnvMode": null,
+      "autoPull": false,
+      "scripts": [],
+      "trackedFolders": [],
+      "pinnedAt": null,
+      "archivedAt": null,
+      "createdAt": "<time>",
+      "updatedAt": "<time>",
+      "deletedAt": null
+     },
+     {
+      "id": "project-b",
+      "title": "Project b",
+      "workspaceRoot": "{root}/b",
+      "repositoryIdentity": null,
+      "faviconPath": null,
+      "projectIcon": null,
+      "defaultModelSelection": null,
+      "defaultThreadEnvMode": null,
+      "autoPull": false,
+      "scripts": [],
+      "trackedFolders": [],
+      "pinnedAt": null,
+      "archivedAt": null,
+      "createdAt": "<time>",
+      "updatedAt": "<time>",
+      "deletedAt": null
+     }
+    ],
+    "updatedAt": "<time>"
+   }
+  }
+ },
+ {
+  "name": "list, a query is not read",
+  "method": "GET",
+  "path": "/api/projects?anything=1",
+  "who": "owner",
+  "answer": {
+   "status": 200,
+   "contentType": "application/json",
+   "framing": "length",
+   "body": {
+    "projects": [
+     {
+      "id": "project-a",
+      "title": "Project a",
+      "workspaceRoot": "{root}/a",
+      "repositoryIdentity": null,
+      "faviconPath": null,
+      "projectIcon": null,
+      "defaultModelSelection": null,
+      "defaultThreadEnvMode": null,
+      "autoPull": false,
+      "scripts": [],
+      "trackedFolders": [],
+      "pinnedAt": null,
+      "archivedAt": null,
+      "createdAt": "<time>",
+      "updatedAt": "<time>",
+      "deletedAt": null
+     },
+     {
+      "id": "project-b",
+      "title": "Project b",
+      "workspaceRoot": "{root}/b",
+      "repositoryIdentity": null,
+      "faviconPath": null,
+      "projectIcon": null,
+      "defaultModelSelection": null,
+      "defaultThreadEnvMode": null,
+      "autoPull": false,
+      "scripts": [],
+      "trackedFolders": [],
+      "pinnedAt": null,
+      "archivedAt": null,
+      "createdAt": "<time>",
+      "updatedAt": "<time>",
+      "deletedAt": null
+     }
+    ],
+    "updatedAt": "<time>"
+   }
+  }
+ },
+ {
+  "name": "rename a",
+  "method": "POST",
+  "path": "/api/projects/mutate",
+  "who": "owner",
+  "body": {
+   "type": "project.update",
+   "commandId": "command-3",
+   "projectId": "project-a",
+   "title": "Renamed"
+  },
+  "answer": {
+   "status": 200,
+   "contentType": "application/json",
+   "framing": "length",
+   "body": {
+    "id": "project-a",
+    "title": "Renamed",
+    "workspaceRoot": "{root}/a",
+    "repositoryIdentity": null,
+    "faviconPath": null,
+    "projectIcon": null,
+    "defaultModelSelection": null,
+    "defaultThreadEnvMode": null,
+    "autoPull": false,
+    "scripts": [],
+    "trackedFolders": [],
+    "pinnedAt": null,
+    "archivedAt": null,
+    "createdAt": "<time>",
+    "updatedAt": "<time>",
+    "deletedAt": null
+   }
+  }
+ },
+ {
+  "name": "delete b",
+  "method": "POST",
+  "path": "/api/projects/mutate",
+  "who": "owner",
+  "body": {
+   "type": "project.delete",
+   "commandId": "command-4",
+   "projectId": "project-b"
+  },
+  "answer": {
+   "status": 200,
+   "contentType": "application/json",
+   "framing": "length",
+   "body": {
+    "id": "project-b",
+    "title": "Project b",
+    "workspaceRoot": "{root}/b",
+    "repositoryIdentity": null,
+    "faviconPath": null,
+    "projectIcon": null,
+    "defaultModelSelection": null,
+    "defaultThreadEnvMode": null,
+    "autoPull": false,
+    "scripts": [],
+    "trackedFolders": [],
+    "pinnedAt": null,
+    "archivedAt": null,
+    "createdAt": "<time>",
+    "updatedAt": "<time>",
+    "deletedAt": "<time>"
+   }
+  }
+ },
+ {
+  "name": "list without the deleted",
+  "method": "GET",
+  "path": "/api/projects",
+  "who": "reader",
+  "answer": {
+   "status": 200,
+   "contentType": "application/json",
+   "framing": "length",
+   "body": {
+    "projects": [
+     {
+      "id": "project-a",
+      "title": "Renamed",
+      "workspaceRoot": "{root}/a",
+      "repositoryIdentity": null,
+      "faviconPath": null,
+      "projectIcon": null,
+      "defaultModelSelection": null,
+      "defaultThreadEnvMode": null,
+      "autoPull": false,
+      "scripts": [],
+      "trackedFolders": [],
+      "pinnedAt": null,
+      "archivedAt": null,
+      "createdAt": "<time>",
+      "updatedAt": "<time>",
+      "deletedAt": null
+     }
+    ],
+    "updatedAt": "<time>"
+   }
+  }
+ },
+ {
+  "name": "delete what is not there",
+  "method": "POST",
+  "path": "/api/projects/mutate",
+  "who": "owner",
+  "body": {
+   "type": "project.delete",
+   "commandId": "command-5",
+   "projectId": "project-none"
+  },
+  "answer": {
+   "status": 400,
+   "contentType": "application/json",
+   "framing": "length",
+   "body": {
+    "_tag": "EnvironmentRequestInvalidError",
+    "code": "invalid_request",
+    "reason": "invalid_command",
+    "traceId": "<trace>"
+   }
+  }
+ },
+ {
+  "name": "create over another",
+  "method": "POST",
+  "path": "/api/projects/mutate",
+  "who": "owner",
+  "body": {
+   "type": "project.create",
+   "commandId": "command-6",
+   "projectId": "project-other",
+   "title": "Project a",
+   "workspaceRoot": "{root}/a",
+   "createWorkspaceRootIfMissing": true
+  },
+  "answer": {
+   "status": 400,
+   "contentType": "application/json",
+   "framing": "length",
+   "body": {
+    "_tag": "EnvironmentRequestInvalidError",
+    "code": "invalid_request",
+    "reason": "invalid_command",
+    "traceId": "<trace>"
+   }
+  }
+ },
+ {
+  "name": "no such folder",
+  "method": "POST",
+  "path": "/api/projects/mutate",
+  "who": "owner",
+  "body": {
+   "type": "project.create",
+   "commandId": "command-7",
+   "projectId": "project-nowhere",
+   "title": "Project nowhere",
+   "workspaceRoot": "{root}/nowhere",
+   "createWorkspaceRootIfMissing": false
+  },
+  "answer": {
+   "status": 500,
+   "contentType": "application/json",
+   "framing": "length",
+   "body": {
+    "_tag": "EnvironmentInternalError",
+    "code": "internal_error",
+    "reason": "project_mutation_failed",
+    "traceId": "<trace>"
+   }
+  }
+ },
+ {
+  "name": "a reader may not change",
+  "method": "POST",
+  "path": "/api/projects/mutate",
+  "who": "reader",
+  "body": {
+   "type": "project.create",
+   "commandId": "command-8",
+   "projectId": "project-c",
+   "title": "Project c",
+   "workspaceRoot": "{root}/c",
+   "createWorkspaceRootIfMissing": true
+  },
+  "answer": {
+   "status": 403,
+   "contentType": "application/json",
+   "framing": "length",
+   "body": {
+    "_tag": "EnvironmentScopeRequiredError",
+    "code": "insufficient_scope",
+    "requiredScope": "orchestration:operate",
+    "requiredPermission": "orchestration:operate",
+    "traceId": "<trace>"
+   }
+  }
+ },
+ {
+  "name": "a payload that does not fit",
+  "method": "POST",
+  "path": "/api/projects/mutate",
+  "who": "owner",
+  "body": {
+   "type": "project.create"
+  },
+  "answer": {
+   "status": 400,
+   "contentType": null,
+   "framing": "chunked",
+   "body": ""
+  }
+ },
+ {
+  "name": "not JSON",
+  "method": "POST",
+  "path": "/api/projects/mutate",
+  "who": "owner",
+  "text": "{",
+  "answer": {
+   "status": 400,
+   "contentType": null,
+   "framing": "chunked",
+   "body": ""
+  }
+ },
+ {
+  "name": "another content type",
+  "method": "POST",
+  "path": "/api/projects/mutate",
+  "who": "owner",
+  "text": "{}",
+  "type": "text/plain",
+  "answer": {
+   "status": 415,
+   "contentType": "text/plain",
+   "framing": "length",
+   "body": "Unsupported content-type: text/plain"
+  }
+ },
+ {
+  "name": "an operator changes a title",
+  "method": "POST",
+  "path": "/api/projects/mutate",
+  "who": "operator",
+  "body": {
+   "type": "project.update",
+   "commandId": "command-11",
+   "projectId": "project-a",
+   "title": "Again"
+  },
+  "answer": {
+   "status": 200,
+   "contentType": "application/json",
+   "framing": "length",
+   "body": {
+    "id": "project-a",
+    "title": "Again",
+    "workspaceRoot": "{root}/a",
+    "repositoryIdentity": null,
+    "faviconPath": null,
+    "projectIcon": null,
+    "defaultModelSelection": null,
+    "defaultThreadEnvMode": null,
+    "autoPull": false,
+    "scripts": [],
+    "trackedFolders": [],
+    "pinnedAt": null,
+    "archivedAt": null,
+    "createdAt": "<time>",
+    "updatedAt": "<time>",
+    "deletedAt": null
+   }
+  }
+ },
+ {
+  "name": "an operator may not set scripts",
+  "method": "POST",
+  "path": "/api/projects/mutate",
+  "who": "operator",
+  "body": {
+   "type": "project.update",
+   "commandId": "command-12",
+   "projectId": "project-a",
+   "scripts": []
+  },
+  "answer": {
+   "status": 403,
+   "contentType": "application/json",
+   "framing": "length",
+   "body": {
+    "_tag": "EnvironmentScopeRequiredError",
+    "code": "insufficient_scope",
+    "requiredScope": "orchestration:operate",
+    "requiredPermission": "settings:write",
+    "traceId": "<trace>"
+   }
+  }
+ },
+ {
+  "name": "scripts that are null are none",
+  "method": "POST",
+  "path": "/api/projects/mutate",
+  "who": "operator",
+  "body": {
+   "type": "project.update",
+   "commandId": "command-13",
+   "projectId": "project-a",
+   "scripts": null
+  },
+  "answer": {
+   "status": 200,
+   "contentType": "application/json",
+   "framing": "length",
+   "body": {
+    "id": "project-a",
+    "title": "Again",
+    "workspaceRoot": "{root}/a",
+    "repositoryIdentity": null,
+    "faviconPath": null,
+    "projectIcon": null,
+    "defaultModelSelection": null,
+    "defaultThreadEnvMode": null,
+    "autoPull": false,
+    "scripts": [],
+    "trackedFolders": [],
+    "pinnedAt": null,
+    "archivedAt": null,
+    "createdAt": "<time>",
+    "updatedAt": "<time>",
+    "deletedAt": null
+   }
+  }
+ },
+ {
+  "name": "too large",
+  "method": "POST",
+  "path": "/api/projects/mutate",
+  "who": "owner",
+  "body": {
+   "type": "project.create",
+   "commandId": "command-9",
+   "projectId": "project-d",
+   "title": "{x*1048576}",
+   "workspaceRoot": "{root}/d",
+   "createWorkspaceRootIfMissing": true
+  },
+  "answer": {
+   "status": 413,
+   "contentType": null,
+   "framing": "chunked",
+   "body": ""
+  }
+ },
+ {
+  "name": "list, nobody",
+  "method": "GET",
+  "path": "/api/projects",
+  "who": "nobody",
+  "answer": {
+   "status": 401,
+   "contentType": "application/json",
+   "framing": "length",
+   "body": {
+    "_tag": "EnvironmentAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "missing_credential",
+    "traceId": "<trace>"
+   }
+  }
+ },
+ {
+  "name": "change, nobody",
+  "method": "POST",
+  "path": "/api/projects/mutate",
+  "who": "nobody",
+  "body": {
+   "type": "project.create",
+   "commandId": "command-10",
+   "projectId": "project-e",
+   "title": "Project e",
+   "workspaceRoot": "{root}/e",
+   "createWorkspaceRootIfMissing": true
+  },
+  "answer": {
+   "status": 401,
+   "contentType": "application/json",
+   "framing": "length",
+   "body": {
+    "_tag": "EnvironmentAuthInvalidError",
+    "code": "auth_invalid",
+    "reason": "missing_credential",
+    "traceId": "<trace>"
+   }
+  }
+ }
+]

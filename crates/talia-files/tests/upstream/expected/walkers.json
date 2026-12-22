@@ -1,0 +1,1682 @@
+[
+ {
+  "name": "query exclude",
+  "payload": {
+   "cwd": "<root>/find",
+   "query": "exclude",
+   "limit": 200
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "apps/web/src/lib/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/auth/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/index.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/hooks/useMediaQuery.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/thread.$threadId.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/app/[id]/page.tsx",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "query vendor",
+  "payload": {
+   "cwd": "<root>/find",
+   "query": "vendor",
+   "limit": 200
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "vendor",
+      "kind": "directory"
+     },
+     {
+      "path": "vendor/clone/kept.ts",
+      "kind": "file"
+     },
+     {
+      "path": "vendor/sub/.gitignore",
+      "kind": "file"
+     },
+     {
+      "path": "vendor/sub/lib.ts",
+      "kind": "file"
+     },
+     {
+      "path": "vendor/clone/.gitignore",
+      "kind": "file"
+     },
+     {
+      "path": "vendor/clone",
+      "kind": "directory"
+     },
+     {
+      "path": "vendor/sub",
+      "kind": "directory"
+     },
+     {
+      "path": "vendor/clone/dropped-link",
+      "kind": "file"
+     },
+     {
+      "path": "crates/files/src/search/index.rs",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/terminalStore.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/terminalStore.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Popover.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Sidebar.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/SidebarItem.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspaceSearchIndex.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspaceEntries.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspacePaths.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspacePaths.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspaceSearchIndex.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/provider/errors.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/errors.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/ButtonGroup.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Composer.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspaceEntries.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/server/src/auth/errors.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/git/errors.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/project/errors.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/ChatHeader.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/auth/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/git/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/project/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/provider/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/project/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/project/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/provider/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/provider/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/provider",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/src/components/SettingsDialog.tsx",
+      "kind": "file"
+     },
+     {
+      "path": ".vscode/settings.json",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "query vendor/sub",
+  "payload": {
+   "cwd": "<root>/find",
+   "query": "vendor/sub",
+   "limit": 200
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "vendor/sub/.gitignore",
+      "kind": "file"
+     },
+     {
+      "path": "vendor/sub/lib.ts",
+      "kind": "file"
+     },
+     {
+      "path": "vendor/sub",
+      "kind": "directory"
+     },
+     {
+      "path": "vendor/clone/kept.ts",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "query lib.ts",
+  "payload": {
+   "cwd": "<root>/find",
+   "query": "lib.ts",
+   "limit": 200
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "vendor/sub/lib.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/lib/git.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/lib/time.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/lib/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/lib/utils.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/lib/search.ts",
+      "kind": "file"
+     },
+     {
+      "path": "crates/core/src/lib.rs",
+      "kind": "file"
+     },
+     {
+      "path": "crates/files/src/lib.rs",
+      "kind": "file"
+     },
+     {
+      "path": "crates/git/src/lib.rs",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/ThreadList.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Tooltip.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Sidebar.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Icon.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/SidebarItem.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/auth/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/git/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/project/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/provider/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Button.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/index.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/auth/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/git/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/project/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/provider/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/main.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/DiffPanel.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Terminal.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/thread.$threadId.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "packages/contracts/src/git.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/auth/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/git/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/project/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/provider/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspaceEntries.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/ChatView.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/SettingsDialog.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/hooks/useSettings.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/settings.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/app/[id]/page.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspaceSearchIndex.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/app/{slug}.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Button.test.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/ButtonGroup.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/uiStore.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/hooks/useMediaQuery.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/terminalStore.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/git/errors.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/provider/errors.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspaceEntries.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspaceSearchIndex.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/ChatHeader.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Composer.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Popover.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/hooks/useChat.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/hooks/useHotkeys.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/hooks/useTheme.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/__root.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/chatStore.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/chatStore.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/terminalStore.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/uiStore.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "packages/contracts/src/filesystem.ts",
+      "kind": "file"
+     },
+     {
+      "path": "vendor/clone/kept.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/public/favicon.svg",
+      "kind": "file"
+     },
+     {
+      "path": "crates/files/src/search/index.rs",
+      "kind": "file"
+     },
+     {
+      "path": "crates/files/src/main.rs",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "query .git",
+  "payload": {
+   "cwd": "<root>/find",
+   "query": ".git",
+   "limit": 200
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": ".gitmodules",
+      "kind": "file"
+     },
+     {
+      "path": ".gitignore",
+      "kind": "file"
+     },
+     {
+      "path": ".github",
+      "kind": "directory"
+     },
+     {
+      "path": ".github/workflows/ci.yml",
+      "kind": "file"
+     },
+     {
+      "path": ".github/workflows",
+      "kind": "directory"
+     },
+     {
+      "path": "vendor/clone/.gitignore",
+      "kind": "file"
+     },
+     {
+      "path": "vendor/sub/.gitignore",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/lib/git.ts",
+      "kind": "file"
+     },
+     {
+      "path": "packages/contracts/src/git.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/git/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/git/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/git/errors.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/git/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "crates/git/Cargo.toml",
+      "kind": "file"
+     },
+     {
+      "path": "crates/git/src/lib.rs",
+      "kind": "file"
+     },
+     {
+      "path": "crates/git/src/main.rs",
+      "kind": "file"
+     },
+     {
+      "path": "crates/git/src/mod.rs",
+      "kind": "file"
+     },
+     {
+      "path": "assets/anim.gif",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/git",
+      "kind": "directory"
+     },
+     {
+      "path": "crates/git",
+      "kind": "directory"
+     },
+     {
+      "path": "crates/git/src",
+      "kind": "directory"
+     },
+     {
+      "path": ".ignore",
+      "kind": "file"
+     },
+     {
+      "path": "docs/design/interfaces.md",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/SettingsDialog.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Icon.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/SidebarItem.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/project/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/provider/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/lib/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/index.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/auth/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Terminal.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/project/errors.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/provider/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/provider/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/project/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspaceEntries.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspaceEntries.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspacePaths.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspacePaths.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspaceSearchIndex.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspaceSearchIndex.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/errors.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/main.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Button.test.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Button.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/ButtonGroup.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/ChatHeader.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/ChatView.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Composer.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/DiffPanel.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Popover.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Sidebar.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "Cargo.toml",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/ThreadList.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Tooltip.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/hooks/useChat.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/hooks/useHotkeys.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/hooks/useMediaQuery.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/hooks/useSettings.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/hooks/useTheme.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/lib/search.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/lib/utils.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/__root.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/settings.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/thread.$threadId.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/app/{slug}.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/app/[id]/page.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/chatStore.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/chatStore.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/terminalStore.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/terminalStore.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/uiStore.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/uiStore.ts",
+      "kind": "file"
+     },
+     {
+      "path": "assets/png.ts",
+      "kind": "file"
+     },
+     {
+      "path": "crates/core/Cargo.toml",
+      "kind": "file"
+     },
+     {
+      "path": "crates/files/Cargo.toml",
+      "kind": "file"
+     },
+     {
+      "path": "docs/a{b}.txt",
+      "kind": "file"
+     },
+     {
+      "path": "docs/naïve.ts",
+      "kind": "file"
+     },
+     {
+      "path": "packages/contracts/src/filesystem.ts",
+      "kind": "file"
+     },
+     {
+      "path": "packages/contracts/src/project.ts",
+      "kind": "file"
+     },
+     {
+      "path": "packages/contracts/src/server.ts",
+      "kind": "file"
+     },
+     {
+      "path": "vendor/clone/kept.ts",
+      "kind": "file"
+     },
+     {
+      "path": "vendor/sub/lib.ts",
+      "kind": "file"
+     },
+     {
+      "path": "a/b/c/d/e/f/deep.txt",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/auth/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/auth/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/auth/errors.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/project/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/provider/errors.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/lib/time.ts",
+      "kind": "file"
+     },
+     {
+      "path": "dist",
+      "kind": "directory"
+     },
+     {
+      "path": ".vscode/settings.json",
+      "kind": "file"
+     },
+     {
+      "path": "assets/favicon.ico",
+      "kind": "file"
+     },
+     {
+      "path": "assets/icons/app.icns",
+      "kind": "file"
+     },
+     {
+      "path": "dist/keep.js",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/public/apple-touch-icon.png",
+      "kind": "file"
+     },
+     {
+      "path": "packages/contracts",
+      "kind": "directory"
+     },
+     {
+      "path": "app.log",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/public/favicon.svg",
+      "kind": "file"
+     },
+     {
+      "path": "assets/Icon.PNG",
+      "kind": "file"
+     },
+     {
+      "path": "assets/hero.JPG",
+      "kind": "file"
+     },
+     {
+      "path": "assets/logo.svg",
+      "kind": "file"
+     },
+     {
+      "path": "assets/not-an-image.pngx",
+      "kind": "file"
+     },
+     {
+      "path": "packages/contracts/src",
+      "kind": "directory"
+     },
+     {
+      "path": "assets/photo.jpeg",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "query made",
+  "payload": {
+   "cwd": "<root>/find",
+   "query": "made",
+   "limit": 200
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": "a/b/c/d/e/f/deep.txt",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/ChatHeader.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "a/b/c/d/e",
+      "kind": "directory"
+     },
+     {
+      "path": "a/b/c/d/e/f",
+      "kind": "directory"
+     },
+     {
+      "path": "README.md",
+      "kind": "file"
+     },
+     {
+      "path": "UPPER/CASE/README.MD",
+      "kind": "file"
+     },
+     {
+      "path": "docs/README.md",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/auth/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "assets/not-an-image.pngx",
+      "kind": "file"
+     },
+     {
+      "path": "assets",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspaceSearchIndex.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspaceSearchIndex.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/thread.$threadId.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "crates/files/src/search/index.rs",
+      "kind": "file"
+     },
+     {
+      "path": "assets/Icon.PNG",
+      "kind": "file"
+     },
+     {
+      "path": "assets/hero.JPG",
+      "kind": "file"
+     },
+     {
+      "path": "assets/logo.svg",
+      "kind": "file"
+     },
+     {
+      "path": "assets/png.ts",
+      "kind": "file"
+     },
+     {
+      "path": "docs/design/interfaces.md",
+      "kind": "file"
+     },
+     {
+      "path": "docs/design/plan.md",
+      "kind": "file"
+     },
+     {
+      "path": "assets/anim.gif",
+      "kind": "file"
+     },
+     {
+      "path": "assets/favicon.ico",
+      "kind": "file"
+     },
+     {
+      "path": "assets/photo.jpeg",
+      "kind": "file"
+     },
+     {
+      "path": "assets/shot.webp",
+      "kind": "file"
+     },
+     {
+      "path": "assets/icons/app.icns",
+      "kind": "file"
+     },
+     {
+      "path": "assets/icons",
+      "kind": "directory"
+     },
+     {
+      "path": ".gitmodules",
+      "kind": "file"
+     },
+     {
+      "path": ".vscode",
+      "kind": "directory"
+     },
+     {
+      "path": "docs/design",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/src/stores/terminalStore.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspaceEntries.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspaceEntries.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspacePaths.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/WorkspacePaths.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/main.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/ChatView.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/DiffPanel.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Sidebar.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/SidebarItem.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/ThreadList.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/hooks/useMediaQuery.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/hooks/useTheme.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/lib/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/lib/time.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/index.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/app/[id]/page.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/auth/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/terminalStore.ts",
+      "kind": "file"
+     },
+     {
+      "path": "dist/keep.js",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/public/apple-touch-icon.png",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/git/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/git/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/project/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/project/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/provider/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/provider/index.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/Layer.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/hooks/useSettings.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/errors.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/public/favicon.svg",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Button.test.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/workspace/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/ButtonGroup.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Composer.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Icon.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Popover.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/SettingsDialog.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Terminal.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Tooltip.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/hooks/useChat.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/hooks/useHotkeys.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/auth/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/lib/git.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/lib/search.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/lib/utils.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/__root.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/settings.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/routes/app/{slug}.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/chatStore.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/chatStore.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/uiStore.test.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/stores/uiStore.ts",
+      "kind": "file"
+     },
+     {
+      "path": "docs/naïve.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/auth/errors.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/git/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/git/errors.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/project/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/project/errors.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/server/src/provider/Service.ts",
+      "kind": "file"
+     },
+     {
+      "path": "a/b/c/d",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/server",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/server/src",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/server/src/auth",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/server/src/git",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/server/src/project",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/server/src/provider",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/server/src/workspace",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/public",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/src",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/src/components",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/src/hooks",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/src/lib",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/src/routes",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/src/routes/app",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/src/routes/app/[id]",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/web/src/stores",
+      "kind": "directory"
+     },
+     {
+      "path": "docs/upstream",
+      "kind": "directory"
+     },
+     {
+      "path": "apps/server/src/provider/errors.ts",
+      "kind": "file"
+     },
+     {
+      "path": "apps/web/src/components/Button.tsx",
+      "kind": "file"
+     },
+     {
+      "path": "docs/My Notes.md",
+      "kind": "file"
+     },
+     {
+      "path": ".vscode/settings.json",
+      "kind": "file"
+     },
+     {
+      "path": "crates/core/src/main.rs",
+      "kind": "file"
+     },
+     {
+      "path": "crates/files/src/main.rs",
+      "kind": "file"
+     },
+     {
+      "path": "crates/git/src/main.rs",
+      "kind": "file"
+     },
+     {
+      "path": "docs/upstream/ws.md",
+      "kind": "file"
+     },
+     {
+      "path": "package.json",
+      "kind": "file"
+     },
+     {
+      "path": "UPPER/CASE",
+      "kind": "directory"
+     },
+     {
+      "path": "crates",
+      "kind": "directory"
+     },
+     {
+      "path": "packages",
+      "kind": "directory"
+     },
+     {
+      "path": "crates/core/src/mod.rs",
+      "kind": "file"
+     },
+     {
+      "path": "crates/files/src/mod.rs",
+      "kind": "file"
+     },
+     {
+      "path": "crates/files/src/search/mod.rs",
+      "kind": "file"
+     },
+     {
+      "path": "crates/git/src/mod.rs",
+      "kind": "file"
+     },
+     {
+      "path": "docs/café.md",
+      "kind": "file"
+     },
+     {
+      "path": "crates/files/src",
+      "kind": "directory"
+     },
+     {
+      "path": "crates/core/Cargo.toml",
+      "kind": "file"
+     },
+     {
+      "path": "crates/core/src/lib.rs",
+      "kind": "file"
+     },
+     {
+      "path": "crates/files/Cargo.toml",
+      "kind": "file"
+     },
+     {
+      "path": "crates/files/src/lib.rs",
+      "kind": "file"
+     },
+     {
+      "path": "crates/git/Cargo.toml",
+      "kind": "file"
+     },
+     {
+      "path": "crates/git/src/lib.rs",
+      "kind": "file"
+     },
+     {
+      "path": "packages/contracts/src/filesystem.ts",
+      "kind": "file"
+     },
+     {
+      "path": "packages/contracts/src/git.ts",
+      "kind": "file"
+     },
+     {
+      "path": "packages/contracts/src/project.ts",
+      "kind": "file"
+     },
+     {
+      "path": "packages/contracts/src/server.ts",
+      "kind": "file"
+     },
+     {
+      "path": "crates/core",
+      "kind": "directory"
+     },
+     {
+      "path": "crates/core/src",
+      "kind": "directory"
+     },
+     {
+      "path": "crates/files",
+      "kind": "directory"
+     },
+     {
+      "path": ".env.example",
+      "kind": "file"
+     },
+     {
+      "path": "crates/files/src/search",
+      "kind": "directory"
+     },
+     {
+      "path": "crates/git",
+      "kind": "directory"
+     },
+     {
+      "path": "crates/git/src",
+      "kind": "directory"
+     },
+     {
+      "path": "packages/contracts",
+      "kind": "directory"
+     },
+     {
+      "path": "packages/contracts/src",
+      "kind": "directory"
+     },
+     {
+      "path": "vendor/clone",
+      "kind": "directory"
+     },
+     {
+      "path": "vendor/sub/.gitignore",
+      "kind": "file"
+     },
+     {
+      "path": "vendor/clone/.gitignore",
+      "kind": "file"
+     },
+     {
+      "path": "vendor/clone/kept.ts",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "query gitignore",
+  "payload": {
+   "cwd": "<root>/find",
+   "query": "gitignore",
+   "limit": 200
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": ".gitignore",
+      "kind": "file"
+     },
+     {
+      "path": "vendor/clone/.gitignore",
+      "kind": "file"
+     },
+     {
+      "path": "vendor/sub/.gitignore",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "query gitmodules",
+  "payload": {
+   "cwd": "<root>/find",
+   "query": "gitmodules",
+   "limit": 200
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "entries": [
+     {
+      "path": ".gitmodules",
+      "kind": "file"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ }
+]

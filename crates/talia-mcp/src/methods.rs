@@ -167,7 +167,13 @@ impl Methods<'_> {
         DEFINITIONS.iter().filter(|definition| {
             let name = definition.name.as_str();
             let built = name == TOOL_SEARCH || name == TOOL_CALL;
-            (built || self.tools.0.contains_key(name)) && self.caller.sees(definition.listed_to)
+            (built
+                || self
+                    .tools
+                    .0
+                    .get(name)
+                    .is_some_and(|tool| tool.is_available()))
+                && self.caller.sees(definition.listed_to)
         })
     }
 

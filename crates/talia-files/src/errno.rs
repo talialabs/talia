@@ -82,6 +82,18 @@ impl NodeError {
     pub(crate) fn defect(&self) -> Value {
         defect("Error", &self.message(), None)
     }
+
+    /// The category Effect's `PlatformError` gives the code.
+    pub(crate) fn platform_reason(&self) -> &'static str {
+        match self.code {
+            "ENOENT" => "NotFound",
+            "EACCES" | "EPERM" => "PermissionDenied",
+            "EEXIST" => "AlreadyExists",
+            "EISDIR" | "ENOTDIR" | "ELOOP" => "BadResource",
+            "EBUSY" => "Busy",
+            _ => "Unknown",
+        }
+    }
 }
 
 pub(crate) fn lossy(path: &Path) -> String {

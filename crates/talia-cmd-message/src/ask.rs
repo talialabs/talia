@@ -52,6 +52,17 @@ pub(crate) async fn adapter(
     adapter.ok_or_else(|| AdapterMissing(instance.clone()))
 }
 
+/// [`adapter`], failing as `mapDispatchError` does.
+pub(crate) async fn dispatch_adapter(
+    services: &Services,
+    cx: &Decide<'_>,
+    command: &Command,
+    instance: &ProviderInstanceId,
+) -> Result<Arc<dyn ProviderAdapter>, DispatchError> {
+    let found = adapter(services, instance).await;
+    found.map_err(|error| failed(cx, command, error))
+}
+
 /// The folder the policy names for a thread's turns (`resolveCheckpointCwd`).
 pub(crate) async fn policy_cwd(
     services: &Services,

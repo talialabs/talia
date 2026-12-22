@@ -111,6 +111,20 @@ pub(crate) async fn projects(store: &Store) -> talia_store::Result<HashMap<Strin
     Ok(by_id.collect())
 }
 
+/// `None` when it was deleted.
+pub(crate) async fn project(store: &Store, id: &str) -> talia_store::Result<Option<ProjectPlace>> {
+    let id = id.to_owned();
+    store
+        .read(move |conn| {
+            conn.first(
+                "SELECT project_id, workspace_root, tracked_folders_json, title \
+                 FROM projection_projects WHERE deleted_at IS NULL AND project_id = ?1",
+                [id],
+            )
+        })
+        .await
+}
+
 /// The oldest active project in exactly this folder.
 pub(crate) async fn project_at(
     store: &Store,
