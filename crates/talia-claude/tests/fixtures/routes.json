@@ -1,0 +1,1044 @@
+{
+ "lists": {
+  "bedrock": [
+   {
+    "value": "default",
+    "resolvedModel": "us.anthropic.claude-opus-5-5-v1:0"
+   },
+   {
+    "value": "opus",
+    "resolvedModel": "us.anthropic.claude-opus-5-5-v1:0"
+   },
+   {
+    "value": "sonnet[1m]",
+    "resolvedModel": "us.anthropic.claude-sonnet-4-6[1m]"
+   },
+   {
+    "value": "haiku",
+    "resolvedModel": "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+   },
+   {
+    "value": "us.anthropic.claude-opus-4-6-v1"
+   },
+   {
+    "value": "eu.anthropic.claude-opus-4-8-v1:0"
+   },
+   {
+    "value": "global.anthropic.claude-sonnet-5-5-v1:0"
+   },
+   {
+    "value": "anthropic.claude-fable-5-2"
+   }
+  ],
+  "bedrockInferenceProfile": [
+   {
+    "value": "opus",
+    "resolvedModel": "arn:aws:bedrock:us-east-1:000000000000:inference-profile/us.anthropic.claude-opus-5-5-v1:0"
+   }
+  ],
+  "vertex": [
+   {
+    "value": "default",
+    "resolvedModel": "claude-sonnet-5-5@20261001"
+   },
+   {
+    "value": "opus",
+    "resolvedModel": "claude-opus-5-5@20261001"
+   },
+   {
+    "value": "sonnet",
+    "resolvedModel": "claude-sonnet-4-6@20250929"
+   },
+   {
+    "value": "claude-opus-4-6@20251101[1m]"
+   },
+   {
+    "value": "claude-haiku-4-5@20251001"
+   }
+  ],
+  "twice": [
+   {
+    "value": "us.anthropic.claude-opus-5-5-v1:0"
+   },
+   {
+    "value": "opus",
+    "resolvedModel": "eu.anthropic.claude-opus-5-5-v1:0"
+   }
+  ],
+  "unknownModel": [
+   {
+    "value": "opus",
+    "resolvedModel": "us.anthropic.claude-opus-9-v1:0"
+   },
+   {
+    "value": "claude-next@1"
+   }
+  ],
+  "firstParty": [
+   {
+    "value": "default",
+    "resolvedModel": "claude-opus-5-5"
+   },
+   {
+    "value": "opus",
+    "resolvedModel": "claude-opus-5-5"
+   },
+   {
+    "value": "claude-haiku-4-5-20251001"
+   },
+   {
+    "value": "sonnet"
+   }
+  ],
+  "none": []
+ },
+ "selections": [
+  {
+   "model": "claude-opus-5-5"
+  },
+  {
+   "model": "claude-sonnet-5-5"
+  },
+  {
+   "model": "claude-fable-5-2"
+  },
+  {
+   "model": "claude-fable-5-1"
+  },
+  {
+   "model": "claude-fable-5"
+  },
+  {
+   "model": "claude-opus-5"
+  },
+  {
+   "model": "claude-opus-4-8"
+  },
+  {
+   "model": "claude-opus-4-7"
+  },
+  {
+   "model": "claude-opus-4-6"
+  },
+  {
+   "model": "claude-opus-4-5"
+  },
+  {
+   "model": "claude-sonnet-5"
+  },
+  {
+   "model": "claude-sonnet-4-6"
+  },
+  {
+   "model": "claude-haiku-5-5"
+  },
+  {
+   "model": "claude-haiku-4-5"
+  },
+  {
+   "model": "claude-opus-4-6",
+   "options": [
+    {
+     "id": "contextWindow",
+     "value": "1m"
+    }
+   ]
+  },
+  {
+   "model": "claude-sonnet-4-6",
+   "options": [
+    {
+     "id": "contextWindow",
+     "value": "1m"
+    }
+   ]
+  },
+  {
+   "model": "opus"
+  },
+  {
+   "model": "claude-opus-4-6-20251117"
+  },
+  {
+   "model": "claude-unlisted"
+  }
+ ],
+ "routed": {
+  "bedrock": [
+   {
+    "apiModelId": "opus",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "global.anthropic.claude-sonnet-5-5-v1:0",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "anthropic.claude-fable-5-2",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-fable-5-1",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-fable-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "eu.anthropic.claude-opus-4-8-v1:0",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-7",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "us.anthropic.claude-opus-4-6-v1[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "sonnet",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-haiku-5-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "haiku",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "us.anthropic.claude-opus-4-6-v1[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "sonnet[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "opus",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "us.anthropic.claude-opus-4-6-v1[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-unlisted",
+    "pinnedAlias": null
+   }
+  ],
+  "bedrockInferenceProfile": [
+   {
+    "apiModelId": "claude-opus-5-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-5-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-fable-5-2",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-fable-5-1",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-fable-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-8",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-7",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-6[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-4-6",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-haiku-5-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-haiku-4-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-6[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-4-6[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-5-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-6[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-unlisted",
+    "pinnedAlias": null
+   }
+  ],
+  "vertex": [
+   {
+    "apiModelId": "opus",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-5-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-fable-5-2",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-fable-5-1",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-fable-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-8",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-7",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-6@20251101[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "sonnet",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-haiku-5-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-haiku-4-5@20251001",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-6@20251101[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "sonnet[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "opus",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-6@20251101[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-unlisted",
+    "pinnedAlias": null
+   }
+  ],
+  "twice": [
+   {
+    "apiModelId": "us.anthropic.claude-opus-5-5-v1:0",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-5-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-fable-5-2",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-fable-5-1",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-fable-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-8",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-7",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-6[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-4-6",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-haiku-5-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-haiku-4-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-6[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-4-6[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "us.anthropic.claude-opus-5-5-v1:0",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-6[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-unlisted",
+    "pinnedAlias": null
+   }
+  ],
+  "unknownModel": [
+   {
+    "apiModelId": "claude-opus-5-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-5-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-fable-5-2",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-fable-5-1",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-fable-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-8",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-7",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-6[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-4-6",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-haiku-5-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-haiku-4-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-6[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-4-6[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-5-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-6[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-unlisted",
+    "pinnedAlias": null
+   }
+  ],
+  "firstParty": [
+   {
+    "apiModelId": "claude-opus-5-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-5-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-fable-5-2",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-fable-5-1",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-fable-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-8",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-7",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-6[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-4-6",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-haiku-5-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-haiku-4-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-6[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-4-6[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-5-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-6[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-unlisted",
+    "pinnedAlias": null
+   }
+  ],
+  "none": [
+   {
+    "apiModelId": "claude-opus-5-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-5-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-fable-5-2",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-fable-5-1",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-fable-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-8",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-7",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-6[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-4-6",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-haiku-5-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-haiku-4-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-6[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-sonnet-4-6[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-5-5",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-opus-4-6[1m]",
+    "pinnedAlias": null
+   },
+   {
+    "apiModelId": "claude-unlisted",
+    "pinnedAlias": null
+   }
+  ]
+ },
+ "cases": [
+  {
+   "name": "plain",
+   "user": {
+    "env": {
+     "CLAUDE_CODE_USE_BEDROCK": "1",
+     "AWS_REGION": "us-east-1"
+    }
+   },
+   "files": {},
+   "applies": true
+  },
+  {
+   "name": "vertex",
+   "user": {
+    "env": {
+     "CLAUDE_CODE_USE_VERTEX": "1",
+     "CLOUD_ML_REGION": "global"
+    }
+   },
+   "files": {},
+   "applies": true
+  },
+  {
+   "name": "noUserSettings",
+   "files": {},
+   "applies": true
+  },
+  {
+   "name": "unrelatedEnv",
+   "user": {
+    "env": {
+     "CLAUDE_CODE_USE_BEDROCK": "1",
+     "AWS_REGION": "us-east-1"
+    }
+   },
+   "files": {
+    "repo/.claude/settings.json": {
+     "env": {
+      "EDITOR": "vi"
+     }
+    }
+   },
+   "applies": true
+  },
+  {
+   "name": "unrelatedKeys",
+   "user": {
+    "env": {
+     "CLAUDE_CODE_USE_BEDROCK": "1",
+     "AWS_REGION": "us-east-1"
+    }
+   },
+   "files": {
+    "repo/.claude/settings.json": {
+     "model": "opus"
+    }
+   },
+   "applies": true
+  },
+  {
+   "name": "projectNamesAModel",
+   "user": {
+    "env": {
+     "CLAUDE_CODE_USE_BEDROCK": "1",
+     "AWS_REGION": "us-east-1"
+    }
+   },
+   "files": {
+    "repo/.claude/settings.json": {
+     "env": {
+      "ANTHROPIC_DEFAULT_OPUS_MODEL": "x"
+     }
+    }
+   },
+   "applies": false
+  },
+  {
+   "name": "projectRepeatsTheUsers",
+   "user": {
+    "env": {
+     "CLAUDE_CODE_USE_BEDROCK": "1",
+     "AWS_REGION": "us-east-1"
+    }
+   },
+   "files": {
+    "repo/.claude/settings.json": {
+     "env": {
+      "AWS_REGION": "us-east-1"
+     }
+    }
+   },
+   "applies": true
+  },
+  {
+   "name": "projectAnotherRegion",
+   "user": {
+    "env": {
+     "CLAUDE_CODE_USE_BEDROCK": "1",
+     "AWS_REGION": "us-east-1"
+    }
+   },
+   "files": {
+    "repo/.claude/settings.json": {
+     "env": {
+      "AWS_REGION": "eu-west-1"
+     }
+    }
+   },
+   "applies": false
+  },
+  {
+   "name": "localOverridesAModel",
+   "user": {
+    "env": {
+     "CLAUDE_CODE_USE_BEDROCK": "1",
+     "AWS_REGION": "us-east-1"
+    }
+   },
+   "files": {
+    "repo/.claude/settings.local.json": {
+     "modelOverrides": {
+      "claude-opus-5-5": "x"
+     }
+    }
+   },
+   "applies": false
+  },
+  {
+   "name": "userOverridesAndProjectRepeats",
+   "user": {
+    "env": {
+     "CLAUDE_CODE_USE_BEDROCK": "1",
+     "AWS_REGION": "us-east-1"
+    },
+    "modelOverrides": {
+     "claude-opus-5-5": "x"
+    }
+   },
+   "files": {
+    "repo/.claude/settings.json": {
+     "modelOverrides": {
+      "claude-opus-5-5": "x"
+     }
+    }
+   },
+   "applies": true
+  },
+  {
+   "name": "availableModels",
+   "user": {
+    "env": {
+     "CLAUDE_CODE_USE_BEDROCK": "1",
+     "AWS_REGION": "us-east-1"
+    }
+   },
+   "files": {
+    "repo/.claude/settings.json": {
+     "availableModels": [
+      "opus"
+     ]
+    }
+   },
+   "applies": false
+  },
+  {
+   "name": "availableModelsRepeated",
+   "user": {
+    "env": {
+     "CLAUDE_CODE_USE_BEDROCK": "1",
+     "AWS_REGION": "us-east-1"
+    },
+    "availableModels": [
+     "opus",
+     "sonnet"
+    ]
+   },
+   "files": {
+    "repo/.claude/settings.json": {
+     "availableModels": [
+      "opus"
+     ]
+    }
+   },
+   "applies": true
+  },
+  {
+   "name": "emptyAvailableModels",
+   "user": {
+    "env": {
+     "CLAUDE_CODE_USE_BEDROCK": "1",
+     "AWS_REGION": "us-east-1"
+    }
+   },
+   "files": {
+    "repo/.claude/settings.json": {
+     "availableModels": []
+    }
+   },
+   "applies": false
+  },
+  {
+   "name": "emptyEnvAndOverrides",
+   "user": {
+    "env": {
+     "CLAUDE_CODE_USE_BEDROCK": "1",
+     "AWS_REGION": "us-east-1"
+    }
+   },
+   "files": {
+    "repo/.claude/settings.json": {
+     "env": {},
+     "modelOverrides": {}
+    }
+   },
+   "applies": true
+  },
+  {
+   "name": "unreadableProject",
+   "user": {
+    "env": {
+     "CLAUDE_CODE_USE_BEDROCK": "1",
+     "AWS_REGION": "us-east-1"
+    }
+   },
+   "files": {
+    "repo/.claude/settings.json": "{"
+   },
+   "applies": true
+  },
+  {
+   "name": "launchArgumentNamesAModel",
+   "user": {
+    "env": {
+     "CLAUDE_CODE_USE_BEDROCK": "1",
+     "AWS_REGION": "us-east-1"
+    }
+   },
+   "files": {},
+   "launch": {
+    "env": {
+     "ANTHROPIC_MODEL": "x"
+    }
+   },
+   "applies": false
+  },
+  {
+   "name": "launchArgumentOther",
+   "user": {
+    "env": {
+     "CLAUDE_CODE_USE_BEDROCK": "1",
+     "AWS_REGION": "us-east-1"
+    }
+   },
+   "files": {},
+   "launch": {
+    "env": {
+     "EDITOR": "vi"
+    }
+   },
+   "applies": true
+  },
+  {
+   "name": "ownHome",
+   "customHome": true,
+   "user": {
+    "env": {
+     "ANTHROPIC_MODEL": "x"
+    }
+   },
+   "files": {},
+   "applies": true
+  },
+  {
+   "name": "worktreeOfARootThatNamesAModel",
+   "user": {
+    "env": {
+     "CLAUDE_CODE_USE_BEDROCK": "1",
+     "AWS_REGION": "us-east-1"
+    }
+   },
+   "worktree": true,
+   "files": {
+    "repo/.claude/settings.local.json": {
+     "env": {
+      "ANTHROPIC_MODEL": "x"
+     }
+    }
+   },
+   "cwd": "tree",
+   "applies": false
+  },
+  {
+   "name": "worktreeOfARootThatNamesNone",
+   "user": {
+    "env": {
+     "CLAUDE_CODE_USE_BEDROCK": "1",
+     "AWS_REGION": "us-east-1"
+    }
+   },
+   "worktree": true,
+   "files": {
+    "repo/.claude/settings.local.json": {
+     "env": {
+      "EDITOR": "vi"
+     }
+    }
+   },
+   "cwd": "tree",
+   "applies": true
+  },
+  {
+   "name": "insideARepository",
+   "user": {
+    "env": {
+     "CLAUDE_CODE_USE_BEDROCK": "1",
+     "AWS_REGION": "us-east-1"
+    }
+   },
+   "files": {
+    "repo/.claude/settings.local.json": {
+     "env": {
+      "ANTHROPIC_MODEL": "x"
+     }
+    }
+   },
+   "cwd": "repo/deeper",
+   "applies": false
+  }
+ ]
+}

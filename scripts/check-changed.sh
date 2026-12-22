@@ -3,12 +3,13 @@
 # crates its branch changed, not the whole workspace. The coordinator runs the
 # whole workspace once per merge batch.
 #
-#   scripts/check-changed.sh [--base <rev>] [--dependents] [--list] [-- <nextest args>]
+#   scripts/check-changed.sh [--base <rev>] [--dependents] [--only lint|tests] [--list] [-- <nextest args>]
 #
 # --base        what the branch is compared with. Default: the merge base with
 #               $TALIA_BASE, or with rewrite, or with origin/main.
 # --dependents  also test the workspace crates that depend on a changed crate.
 #               Use it when you changed a type or function other crates call.
+# --only        one half: format and clippy, or the tests. For two machines side by side.
 # --list        print the crates that would be checked, and stop.
 #
 # Changed means committed on the branch, staged, unstaged or untracked. A change
@@ -24,11 +25,13 @@ cd "$root"
 
 base=""
 dependents=0
+only=
 list=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --base) base="$2"; shift 2 ;;
     --dependents) dependents=1; shift ;;
+    --only) only="$2"; shift 2; [[ $only = lint || $only = tests ]] || { echo "--only lint or --only tests" >&2; exit 2; } ;;
     --list) list=1; shift ;;
     --) shift; break ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
@@ -100,8 +103,11 @@ fi
 [ $list -eq 0 ] || exit 0
 
 set -x
-if [ "$packages" = "WORKSPACE" ]; then cargo fmt --all --check; else cargo fmt "${scope[@]}" --check; fi
-"$root/scripts/heavy" cargo clippy "${scope[@]}" --all-targets -- -D warnings
+if [ "$only" != tests ]; then
+  if [ "$packages" = "WORKSPACE" ]; then cargo fmt --all --check; else cargo fmt "${scope[@]}" --check; fi
+  "$root/scripts/heavy" cargo clippy "${scope[@]}" --all-targets -- -D warnings
+fi
+[ "$only" != lint ] || exit 0
 "$root/scripts/heavy" cargo nextest run "${scope[@]}" --no-tests=pass "$@"
 if grep -qE '^crates/(talia-kernel/src|[^/]+/src/(feature|lib)\.rs)' <<<"$changed"; then
   "$root/scripts/heavy" cargo nextest run -p talia-server -E 'test(defaults)'

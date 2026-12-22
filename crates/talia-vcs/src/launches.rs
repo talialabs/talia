@@ -341,7 +341,15 @@ impl WorktreeLaunches for Shared {
         // starts from the parent's branch where it has it, and `HEAD` leaves
         // it on its default branch.
         if self.is_plain_folder(project_id).await {
-            return Ok(branch.unwrap_or("HEAD").to_owned());
+            let wanted = WantedWorktree {
+                base_ref: branch.unwrap_or("HEAD").to_owned(),
+                // The child gets all of them past the cap too.
+                uncapped: true,
+                ..WantedWorktree::default()
+            };
+            // A folder without any repository is refused before there is a child.
+            { services.check_worktree(&project, &wanted).await }.map_err(for_agent)?;
+            return Ok(wanted.base_ref);
         }
         let folder = worktree.map_or(root, Path::new);
         let Some(base) = commit(git, folder, "HEAD").await else {

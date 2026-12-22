@@ -22,7 +22,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
 
-# Seven jobs a run, one of them short: the organisation has twenty at once, and two or three runs are to fit.
+# Eleven jobs a run, one of them short: the organisation has twenty at once, and a run and some slices are to fit.
 # On main only two: its commits passed all of it on a ci/ branch, so it runs what saves the caches.
 # The Rust caches are saved on main only, which every branch can read: one per branch and new
 # Cargo.lock would not fit into the 10 GB of the repository.
@@ -44,7 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(github.ref == 'refs/heads/main' && '[1]' || '[1, 2, 3]') }}
+        part: ${{ fromJSON(github.ref == 'refs/heads/main' && '[1]' || '[1, 2, 3, 4]') }}
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
@@ -67,7 +67,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: chromium-${{ runner.os }}-newest
           restore-keys: chromium-${{ runner.os }}-
-      - run: cargo nextest run --workspace --locked --profile ci --no-tests=pass --partition count:${{ matrix.part }}/3
+      - run: cargo nextest run --workspace --locked --profile ci --no-tests=pass --partition count:${{ matrix.part }}/4
         env:
           TALIA_NEEDS_BROWSER: "1"
 
@@ -82,7 +82,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        half: [1, 2]
+        quarter: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
@@ -92,18 +92,22 @@ jobs:
           save-if: false
       - uses: ./.github/actions/upstream
       - run: cargo build --locked -p talia-server
-      - run: scripts/ci-walk.sh target/debug/talia "$RUNNER_TEMP/walk" ${{ matrix.half }}
+      - run: scripts/ci-walk.sh target/debug/talia "$RUNNER_TEMP/walk" ${{ matrix.quarter }}
         timeout-minutes: 15
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: walk-${{ matrix.half }}
+          name: walk-${{ matrix.quarter }}
           path: ${{ runner.temp }}/walk
           retention-days: 3
   parity:
     if: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/ci-test/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
@@ -115,12 +119,12 @@ jobs:
         with:
           browser: "false"
       - run: cargo build --locked -p talia-server
-      - run: scripts/ci-parity.sh target/debug/talia "$RUNNER_TEMP/dump"
+      - run: scripts/ci-parity.sh target/debug/talia "$RUNNER_TEMP/dump" ${{ matrix.part }}/2
         timeout-minutes: 15
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: parity
+          name: parity-${{ matrix.part }}
           path: |
             ${{ runner.temp }}/dump
             /tmp/parity-*/*/*.log

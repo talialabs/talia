@@ -17,6 +17,9 @@ const KNOWN: &[&str] = &[
     "ProviderStatus::limits",
     // talia-codex reports windows in the form of the list already.
     "ProviderStatus::reported",
+    // Only an instance whose entry changes between checks has one
+    // (talia-acp-registry: a page its agent asks a person to open).
+    "ProviderStatus::restate",
     // talia-turn-start: background work is left out so far.
     "RunControls::inherited_background_items",
     // talia-import: one pass over a copied home, during which no settings change.
