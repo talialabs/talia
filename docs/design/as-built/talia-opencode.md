@@ -45,8 +45,8 @@ it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 53.
 - Background compaction (talia's session interface has no place for it).
 - Titles and other text written by OpenCode.
 - OpenCode Go usage limits, models of one folder.
-- A test of OpenCode 2 and of a server somebody else runs that stops answering:
-  as upstream, a turn on the latter goes on until it answers again.
+- A server somebody else runs that stops answering leaves its turn running.
+  Upstream watches only the exit of its own (read in the code, not run).
 
 ## What surprised
 
