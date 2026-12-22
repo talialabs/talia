@@ -74,6 +74,7 @@ impl Heard {
 }
 
 struct Process {
+    env: std::collections::BTreeMap<std::ffi::OsString, std::ffi::OsString>,
     out: mpsc::UnboundedSender<Vec<u8>>,
     killed: CancellationToken,
     /// It has exited and something else holds its output.
@@ -238,6 +239,12 @@ impl Agent {
 
     /// How many processes were started.
     #[must_use]
+    pub fn environment(&self, process: usize, name: &str) -> Option<String> {
+        let log = self.log();
+        let value = log.processes[process].env.get(std::ffi::OsStr::new(name))?;
+        value.to_str().map(str::to_owned)
+    }
+
     pub fn processes(&self) -> usize {
         self.log().processes.len()
     }
@@ -281,7 +288,7 @@ impl ProcessControl for Control {
 impl Spawner for Agent {
     fn spawn(
         &self,
-        _command: &Command,
+        command: &Command,
         _stderr: Option<Arc<dyn talia_claude_cli::handlers::StderrHandler>>,
     ) -> Result<Connection, talia_claude_cli::error::Error> {
         let (stdin, heard) = tokio::io::duplex(1 << 16);
@@ -292,6 +299,7 @@ impl Spawner for Agent {
         let process = {
             let mut log = self.log();
             log.processes.push(Process {
+                env: command.env.clone(),
                 out: out.clone(),
                 killed: killed.clone(),
                 left: left.clone(),
@@ -368,6 +376,7 @@ pub struct Plain {
     pub outliving: Vec<Outliving>,
     /// Native sessions that may not be reopened.
     pub refused: Vec<String>,
+    pub mcp_over_http: bool,
     /// Called just before each prompt is sent.
     pub before_prompt: Option<Arc<dyn Fn() + Send + Sync>>,
 }
@@ -396,6 +405,10 @@ impl Flavor for Plain {
 
     fn follows_work_state(&self) -> bool {
         self.follows_work_state
+    }
+
+    fn mcp_over_http(&self) -> bool {
+        self.mcp_over_http
     }
 
     fn capabilities(&self) -> ProviderCapabilities {
@@ -487,7 +500,8 @@ pub fn open_input(mode: &str, native: Option<&str>) -> OpenSession {
 /// The adapter of `flavor` on the scripted agent.
 #[must_use]
 pub fn adapter(flavor: Arc<dyn Flavor>, agent: &Agent, clock: &ManualClock) -> Instance {
-    adapter_asking(flavor, agent, clock, Arc::new(Continuations::default()))
+    let continuations = Arc::new(Continuations::default());
+    adapter_asking(flavor, agent, clock, continuations, Arc::default())
 }
 
 /// The same, with a place where the turns it asks for are left.
@@ -496,6 +510,7 @@ fn adapter_asking(
     agent: &Agent,
     clock: &ManualClock,
     continuations: Arc<Continuations>,
+    mcp: Arc<McpSessions>,
 ) -> Instance {
     let host = Host {
         env: Env {
@@ -505,7 +520,7 @@ fn adapter_asking(
         random: Arc::new(SeededRandom::from_number(1)),
         spawner: Arc::new(agent.clone()),
         attachments_dir: "/nowhere".into(),
-        mcp: Arc::new(McpSessions::default()),
+        mcp,
         continuations,
     };
     Instance(AcpAdapter::new(read(json!("plain")), flavor, host))
@@ -559,10 +574,20 @@ impl Session {
         flavor: impl Flavor + 'static,
         input: OpenSession,
     ) -> Result<Self, AdapterError> {
+        Self::open_with(agent, flavor, input, Arc::default()).await
+    }
+
+    /// The same, where `mcp` says how a thread reaches the server's tools.
+    pub async fn open_with(
+        agent: &Agent,
+        flavor: impl Flavor + 'static,
+        input: OpenSession,
+        mcp: Arc<McpSessions>,
+    ) -> Result<Self, AdapterError> {
         let clock = ManualClock::default();
         let continuations = Arc::new(Continuations::default());
         let wakes = continuations.requests().expect("nobody has them yet");
-        let adapter = adapter_asking(Arc::new(flavor), agent, &clock, continuations);
+        let adapter = adapter_asking(Arc::new(flavor), agent, &clock, continuations, mcp);
         let opened: OpenAdapterSession =
             soon("the session", adapter.open_session(input.clone())).await?;
         let thread = match &input.initial_native_thread_id {

@@ -191,6 +191,13 @@ pub trait Flavor: Send + Sync {
     fn accepts_http_mcp(&self) -> bool {
         false
     }
+    /// Whether this server's tools are offered over HTTP to an agent that says
+    /// it takes that (`mcpOverHttp`). The others reach them through
+    /// `acp-mcp-bridge`, a command on standard input, which every agent takes:
+    /// some say they take HTTP servers and drop them.
+    fn mcp_over_http(&self) -> bool {
+        false
+    }
     /// Why the session `native` must not be reopened for work in `cwd`.
     async fn reopen_refusal(&self, _native: &str, _cwd: &str) -> Option<AcpError> {
         None

@@ -11,8 +11,8 @@ use talia_acp::testing::{
 };
 use talia_model::*;
 use talia_provider::{
-    AdapterEvent, EnsureThread, ResumeThread, SelectionChange, SessionRuntime, SteerTurn,
-    TerminalStatus,
+    AdapterEvent, EnsureThread, McpServer, McpSession, McpSessions, McpTools, ResumeThread, Secret,
+    SelectionChange, SessionRuntime, SteerTurn, TerminalStatus,
 };
 
 /// `session/request_permission` for a shell command.
@@ -744,4 +744,98 @@ async fn a_permission_request_of_version_2_names_its_command() {
     });
     let answer = agent.ask(0, "session/request_permission", asked).await;
     assert_eq!(answer["result"]["outcome"]["optionId"], "yes");
+}
+
+/// An agent that may say it takes HTTP servers.
+fn greeting(http: bool) -> Agent {
+    let usual = usual();
+    Agent::new(move |method, params| match method {
+        "initialize" => Reply::Result(json!({
+            "protocolVersion": 1,
+            "agentCapabilities": {"mcpCapabilities": {"http": http}},
+        })),
+        method => usual(method, params),
+    })
+}
+
+/// The `mcpServers` of a new session of a thread that has the server's tools
+/// and one of the user's that the server is signed in to.
+async fn servers_given(http: bool, mcp_over_http: bool) -> Vec<Value> {
+    let endpoint = "http://127.0.0.1:4321/mcp";
+    let mcp = McpSessions::default();
+    let routed = json!({"type": "http", "url": format!("{endpoint}/up/notes")});
+    mcp.set(McpSession {
+        thread_id: serde_json::from_value(json!("thread-1")).unwrap(),
+        instance_id: serde_json::from_value(json!("plain")).unwrap(),
+        credential_id: "credential-1".to_owned(),
+        endpoint: endpoint.to_owned(),
+        authorization: Secret::new("Bearer for-this-test"),
+        capabilities: Default::default(),
+        subagent: false,
+        tools: McpTools {
+            servers: vec![McpServer {
+                name: "notes".to_owned(),
+                transport: serde_json::from_value(routed).unwrap(),
+            }],
+            ..McpTools::default()
+        },
+        project: None,
+        missing_tools: Default::default(),
+    });
+    let agent = greeting(http);
+    let flavor = Plain {
+        mcp_over_http,
+        ..Plain::default()
+    };
+    let input = open_input("full-access", None);
+    let _session = Session::open_with(&agent, flavor, input, Arc::new(mcp))
+        .await
+        .unwrap();
+    let opened = agent.heard("session/new").await;
+    // A command in the agent's shell finds them too.
+    let program = std::env::current_exe().unwrap().display().to_string();
+    for (name, value) in [
+        ("T3CODE_THREAD_ID", "thread-1"),
+        ("T3_ACP_MCP_ENDPOINT", endpoint),
+        ("T3_ACP_MCP_AUTHORIZATION", "Bearer for-this-test"),
+        ("T3_ACP_MCP_NODE", &program),
+    ] {
+        assert_eq!(agent.environment(0, name).as_deref(), Some(value), "{name}");
+    }
+    opened.params()["mcpServers"].as_array().unwrap().clone()
+}
+
+#[tokio::test]
+async fn the_server_is_reached_through_the_bridge_unless_http_is_offered_and_taken() {
+    let program = std::env::current_exe().unwrap().display().to_string();
+    let bridged = |name: &str, url: &str| {
+        json!({
+            "name": name,
+            "command": program,
+            "args": ["acp-mcp-bridge"],
+            "env": [
+                {"name": "ELECTRON_RUN_AS_NODE", "value": "1"},
+                {"name": "T3_ACP_MCP_ENDPOINT", "value": url},
+                {"name": "T3_ACP_MCP_AUTHORIZATION", "value": "Bearer for-this-test"},
+            ],
+        })
+    };
+    let bridges = [
+        bridged("t3-code", "http://127.0.0.1:4321/mcp"),
+        bridged("notes", "http://127.0.0.1:4321/mcp/up/notes"),
+    ];
+    // Without HTTP, and with an agent that says it has it but is not trusted to.
+    assert_eq!(servers_given(false, false).await, bridges);
+    assert_eq!(servers_given(true, false).await, bridges);
+    // The flavor alone does not decide: the agent must say it too.
+    assert_eq!(servers_given(false, true).await, bridges);
+    let direct = servers_given(true, true).await;
+    let urls: Vec<&Value> = direct.iter().map(|server| &server["url"]).collect();
+    assert_eq!(
+        urls,
+        [
+            "http://127.0.0.1:4321/mcp",
+            "http://127.0.0.1:4321/mcp/up/notes"
+        ]
+    );
 }

@@ -63,6 +63,10 @@ struct Settings {
     models: Option<Value>,
     /// HTTP MCP servers are sent only to an agent that says it takes them.
     drop_unadvertised_http: bool,
+    /// Stand in for the MCP servers of the same name.
+    bridges: Vec<Value>,
+    /// An agent that says it takes HTTP servers gets those instead.
+    mcp_over_http: bool,
     /// The agent speaks version 2 of the protocol.
     v2: bool,
     /// Counts updates of the agent, so that an answer does not undo one.
@@ -403,12 +407,28 @@ impl Runtime {
         self.settings().drop_unadvertised_http = true;
     }
 
+    /// Stands `bridges` in for the servers they are named after; a command is
+    /// what every agent takes. With `over_http`, an agent that says it takes
+    /// HTTP servers gets them as they are (`sessionMcpServers`).
+    pub fn bridge_mcp(&self, bridges: Vec<Value>, over_http: bool) {
+        let mut settings = self.settings();
+        settings.bridges = bridges;
+        settings.mcp_over_http = over_http;
+    }
+
     fn mcp_servers(&self) -> Vec<Value> {
         let settings = self.settings();
-        let takes_http = !settings.drop_unadvertised_http
-            || settings.initialized["agentCapabilities"]["mcpCapabilities"]["http"] == true;
+        let says_http =
+            settings.initialized["agentCapabilities"]["mcpCapabilities"]["http"] == true;
+        let takes_http = !settings.drop_unadvertised_http || says_http;
+        let bridged = !(settings.mcp_over_http && says_http);
         let servers = self.launch.mcp_servers.iter();
         servers
+            .map(|server| {
+                let mut bridges = settings.bridges.iter();
+                let bridge = bridges.find(|bridge| bridge["name"] == server["name"]);
+                bridge.filter(|_| bridged).unwrap_or(server)
+            })
             .filter(|server| takes_http || server["type"] != "http")
             .cloned()
             .collect()
