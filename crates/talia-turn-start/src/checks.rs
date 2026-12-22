@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use talia_contracts::{
-    OrchestrationV2ContextHandoffDeliveryStatus as Delivery,
+    OrchestrationV2Actor as Actor, OrchestrationV2ContextHandoffDeliveryStatus as Delivery,
     OrchestrationV2ContextHandoffStatus as Status,
     OrchestrationV2ContextTransferType as TransferType,
 };
@@ -18,11 +18,12 @@ use crate::handoff::delivery;
 use crate::prompt;
 use crate::records;
 use crate::rewound::Rewound;
-use crate::settle::{Ending, at_rest};
+use crate::settle::{Ending, Outcome, at_rest};
 use crate::starter::{Halt, Start};
 
 impl Start {
-    /// Messages that cannot be sent at all.
+    /// Messages that cannot be sent at all, and `/logout`, which the server
+    /// answers itself.
     pub async fn check_message(&self, message: &Message) -> Result<(), Halt> {
         let expanded = expand_assistant_citations_for_provider(&message.text);
         if js::utf16_len(&expanded) > prompt::MAX_INPUT {
@@ -33,24 +34,53 @@ impl Start {
                 text,
                 &self.provider_thread,
             );
-            ending.failure = failure::failure(Class::ValidationError, text, None);
+            ending.failed(Class::ValidationError, text);
             return Err(self.settle(ending).await);
         }
-        if message.attachments.is_empty()
-            && prompt::is_compact_text(&message.text)
-            && !self.context.has_conversation
-        {
-            let text = "Start a conversation before compacting this thread.";
-            let native = self.last_native_thread();
-            let title = "Cannot compact an empty thread";
-            let mut ending = Ending::message("empty-compaction", title, text, native);
-            ending.failure = failure::failure(Class::ValidationError, text, None);
-            ending.instance = Some(native.provider_instance_id.clone());
-            ending.started = true;
-            ending.provider_thread = Some(at_rest(&self.provider_thread, self.env().now()));
-            return Err(self.settle(ending).await);
+        if !message.attachments.is_empty() || !js::trim(&message.text).starts_with('/') {
+            return Ok(());
         }
-        Ok(())
+        let native = self.last_native_thread();
+        let (signal, title, outcome) =
+            if prompt::is_compact_text(&message.text) && !self.context.has_conversation {
+                let text = "Start a conversation before compacting this thread.";
+                let failed = failure::failure(Class::ValidationError, text, None);
+                let title = "Cannot compact an empty thread";
+                ("empty-compaction", title, Outcome::Failed(failed))
+            } else {
+                let Some(sign_ins) = self.services.sign_ins.get() else {
+                    return Ok(());
+                };
+                // A scheduled message keeps the author of its task.
+                let by_person =
+                    message.created_by == Actor::User && message.scheduled_task_id.is_none();
+                let text = prompt::provider_text(message);
+                let of = &native.provider_instance_id;
+                let asked = sign_ins.prompt_command(of, &text, by_person);
+                let (title, outcome) = match asked.await {
+                    Ok(false) => return Ok(()),
+                    Ok(true) => {
+                        let input = js::trim(&message.text).to_owned();
+                        let output = "Provider signed out";
+                        (output, Outcome::Done { input, output })
+                    }
+                    Err(error) => {
+                        let failed = failure::failure(Class::PermissionError, &error, None);
+                        ("Provider sign-out failed", Outcome::Failed(failed))
+                    }
+                };
+                ("provider-sign-out", title, outcome)
+            };
+        let ending = Ending {
+            signal,
+            title,
+            outcome,
+            item_provider_thread: Some(native.id.clone()),
+            instance: Some(native.provider_instance_id.clone()),
+            started: true,
+            provider_thread: Some(at_rest(&self.provider_thread, self.env().now())),
+        };
+        Err(self.settle(ending).await)
     }
 
     /// The thread's last native session, which commands about it address.
