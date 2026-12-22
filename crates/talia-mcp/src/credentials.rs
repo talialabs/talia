@@ -3,6 +3,7 @@
 //! `ProviderSessionManager.ts:599-970`).
 
 use std::collections::{BTreeSet, HashMap};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use async_trait::async_trait;
@@ -18,6 +19,8 @@ use talia_provider::{
 };
 
 use crate::agent_tools;
+use crate::gateway::{Gateway, Prepared};
+use crate::login_shell;
 use crate::registry::{Grant, Registry};
 use crate::tool::Tools;
 
@@ -31,8 +34,12 @@ pub struct Deps {
     pub random: Arc<dyn Random>,
     /// The variables `${NAME}` in the user's servers stands for.
     pub variables: fn(&str) -> Option<String>,
+    /// The shell that is asked for those it does not have.
+    pub login_shell: fn() -> Option<PathBuf>,
     /// The tools features brought, for the ones agents must not be told of.
     pub tools: Need<Tools>,
+    /// What a session is pointed at here instead of at a server.
+    pub gateway: Arc<Gateway>,
 }
 
 pub struct Credentials(Arc<Inner>);
@@ -107,9 +114,21 @@ impl Inner {
     fn lease(self: &Arc<Self>, thread_id: &ThreadId, credential_id: &str) -> McpLease {
         let inner = Arc::clone(self);
         let (thread_id, credential_id) = (thread_id.clone(), credential_id.to_owned());
-        McpLease(Some(Box::new(move || {
-            inner.release(&thread_id, &credential_id);
-        })))
+        let (left, left_id) = (Arc::clone(self), credential_id.clone());
+        let end_routes = move || left.end_routes(&left_id);
+        McpLease(
+            Some(Box::new(move || inner.release(&thread_id, &credential_id))),
+            Some(Box::new(end_routes)),
+        )
+    }
+
+    /// Ends the gateway routes of a credential no other lease holds. Locked
+    /// throughout, so that a session preparing for it routes afterwards.
+    fn end_routes(&self, credential_id: &str) {
+        let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        if held.get(credential_id) == Some(&1) {
+            self.deps.gateway.revoke(credential_id);
+        }
     }
 
     fn release(&self, thread_id: &ThreadId, credential_id: &str) {
@@ -121,6 +140,7 @@ impl Inner {
         if *leases == 0 {
             held.remove(credential_id);
             self.registry().revoke(credential_id);
+            self.deps.gateway.revoke(credential_id);
             self.sessions.clear(thread_id, credential_id);
         }
     }
@@ -164,7 +184,7 @@ impl Inner {
         };
         let switches = thread.tool_overrides.as_ref().and_then(Option::as_ref);
         let mut tools = agent_tools::resolve(&settings, Some(project), switches);
-        let missing = agent_tools::expand_references(&mut tools, &self.deps.variables);
+        let missing = self.expand_references(&mut tools).await;
         if !missing.is_empty() {
             tracing::warn!(
                 %thread_id,
@@ -181,6 +201,17 @@ impl Inner {
                 servers: agent_tools::project_servers(&settings, project),
             }),
         }
+    }
+
+    /// Fills in the `${NAME}`s of the servers, from the server's environment
+    /// and then the login shell's. Returns what neither has.
+    async fn expand_references(&self, tools: &mut McpTools) -> Vec<String> {
+        let variables = self.deps.variables;
+        let clock = Arc::clone(&self.deps.env.get().clock);
+        let shell = login_shell::referenced(tools, variables, self.deps.login_shell, &*clock).await;
+        agent_tools::expand_references(tools, &|name| {
+            variables(name).or_else(|| shell.get(name).cloned())
+        })
     }
 
     async fn is_known(&self, thread: &Thread) -> bool {
@@ -227,7 +258,7 @@ impl Inner {
         let _turn = self.preparing.lock(thread_id.clone()).await;
         let thread = self.deps.reads.get().find_thread(thread_id).await;
         let thread = thread.ok().flatten();
-        let access = self.access(thread_id, thread.as_ref()).await;
+        let mut access = self.access(thread_id, thread.as_ref()).await;
         let background_wait = self.background_wait(instance).await;
         let subagent = thread.is_some_and(|thread| {
             thread.lineage.relationship_to_parent == Some(Relationship::Subagent)
@@ -262,6 +293,14 @@ impl Inner {
                     && grant.subagent == subagent
             });
             if fits {
+                let session = Prepared {
+                    thread_id,
+                    instance,
+                    credential_id: &existing.credential_id,
+                    endpoint: &existing.endpoint,
+                    authorization: &existing.authorization,
+                };
+                access.tools = self.through_gateway(session, access.tools).await;
                 // Read again, so that a reopened process sees an edit.
                 self.sessions.set(McpSession {
                     tools: access.tools,
@@ -273,12 +312,31 @@ impl Inner {
         }
 
         self.registry().revoke_thread(thread_id);
+        // The old credential's routes end with it, before the new one is routed.
+        self.deps.gateway.forget(thread_id);
         let (grant, token) = self
             .registry()
             .issue(thread_id, instance, &capabilities, subagent);
         let lease = self.first_lease(thread_id, &grant.credential_id);
-        self.sessions.set(self.session(&grant, &token, access));
+        let mut opened = self.session(&grant, &token, access);
+        let session = Prepared {
+            thread_id,
+            instance,
+            credential_id: &opened.credential_id,
+            endpoint: &opened.endpoint,
+            authorization: &opened.authorization,
+        };
+        let tools = std::mem::take(&mut opened.tools);
+        opened.tools = self.through_gateway(session, tools).await;
+        self.sessions.set(opened);
         lease
+    }
+
+    /// `routeThroughGateway`.
+    async fn through_gateway(&self, session: Prepared<'_>, tools: McpTools) -> McpTools {
+        let settings = self.deps.settings.get().map(|reader| reader.current());
+        let enabled = settings.is_some_and(|settings| settings.mcp_gateway_enabled);
+        self.deps.gateway.route(enabled, session, tools).await
     }
 
     fn session(&self, grant: &Grant, token: &Secret, access: Access) -> McpSession {
@@ -310,6 +368,7 @@ impl McpCredentials for Credentials {
     async fn revoke_thread(&self, thread_id: &ThreadId) {
         let _turn = self.0.preparing.lock(thread_id.clone()).await;
         self.0.registry().revoke_thread(thread_id);
+        self.0.deps.gateway.forget(thread_id);
         if let Some(session) = self.0.sessions.read(thread_id) {
             self.0.sessions.clear(thread_id, &session.credential_id);
         }

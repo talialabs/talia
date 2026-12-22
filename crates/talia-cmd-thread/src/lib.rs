@@ -27,6 +27,7 @@ mod mutation;
 mod opens;
 mod presented;
 mod record;
+mod tools;
 mod updates;
 mod visit;
 mod work;
@@ -88,6 +89,7 @@ impl ThreadCommands {
         "thread.mark-unread",
         "thread.tag.set",
         "thread.group.set",
+        "thread.tool-overrides.set",
         "thread.title.regeneration.complete",
         "thread.delete",
         "thread.created.record",
@@ -149,6 +151,7 @@ impl CommandHandler for ThreadCommands {
             | ClientCommand::ThreadMarkUnread(_)
             | ClientCommand::ThreadTagSet(_)
             | ClientCommand::ThreadGroupSet(_)
+            | ClientCommand::ThreadToolOverridesSet(_)
             | ClientCommand::ThreadTitleRegenerationComplete(_) => {
                 let origin = mutation::Origin::Client;
                 mutation::mutate(&self.services, cx, command, client, origin).await

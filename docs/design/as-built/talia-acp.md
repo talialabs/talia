@@ -31,6 +31,10 @@ and what it stands on. What is special about one agent is a `Flavor`:
   chosen, what a message sent into a turn does, and a `Rewrite` that puts the
   agent's updates into the general form before they are read.
 
+- `servers.rs`: the MCP servers a session is given. A stdio command is named by its
+  absolute path, and `Flavor::loaded_mcp_servers` names what the agent's own
+  configuration has already, which is not given again.
+
 Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
 
 ## What differs from upstream

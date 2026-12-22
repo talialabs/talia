@@ -32,7 +32,7 @@ export async function createProject(t, name = "project", fields = {}) {
   return projectId;
 }
 
-export async function createThread(t, projectId, { name = "thread", runtimeMode = "full-access" } = {}) {
+export async function createThread(t, projectId, { name = "thread", runtimeMode = "full-access", model = t.model } = {}) {
   const threadId = t.id(name);
   await t.dispatch(`create ${name}`, {
     type: "thread.create",
@@ -42,7 +42,7 @@ export async function createThread(t, projectId, { name = "thread", runtimeMode 
     threadId,
     projectId,
     title: "Parity thread",
-    modelSelection: t.model,
+    modelSelection: model,
     runtimeMode,
     interactionMode: "default",
     branch: null,

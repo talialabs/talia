@@ -122,6 +122,14 @@ impl Entry {
         !self.is_busy() && self.idle.as_ref().is_some_and(|idle| idle.number == timer)
     }
 
+    /// The thread left: its credential stays with the process, the routes
+    /// that credential holds do not.
+    pub fn end_routes(&self, thread_id: &ThreadId) {
+        if let Some(lease) = self.mcp.get(thread_id) {
+            lease.end_routes();
+        }
+    }
+
     fn stop_idling(&mut self) {
         self.idle = None;
         self.pinned_since = None;
@@ -388,11 +396,25 @@ impl Inner {
             self.entry(live, |entry| {
                 entry.attached.shift_remove(thread_id);
                 entry.loaded.remove(thread_id);
-                entry.mcp.remove(thread_id)
+                let lease = entry.mcp.remove(thread_id);
+                // A credential that was kept goes on; what was routed for this
+                // attempt does not.
+                if let Some(lease) = &lease {
+                    lease.end_routes();
+                }
+                lease
             });
         }));
         if let Some(lease) = self.mcp_lease(thread_id, live.runtime.instance_id()).await {
-            self.entry(live, |entry| entry.mcp.insert(thread_id.clone(), lease));
+            self.entry(live, |entry| {
+                // The one it replaces goes first, not to count as another holder.
+                drop(entry.mcp.remove(thread_id));
+                // Detached while this was prepared, when it had no lease to end.
+                if !entry.attached.contains(thread_id) {
+                    lease.end_routes();
+                }
+                entry.mcp.insert(thread_id.clone(), lease);
+            });
         }
         self.write_attached(live, thread_id).await?;
         undo.0 = None;
@@ -838,6 +860,7 @@ impl SessionManager {
             if was_attached {
                 entry.loaded.remove(thread_id);
                 entry.last_detached = Some(thread_id.clone());
+                entry.end_routes(thread_id);
                 entry
                     .idle_threads
                     .retain(|_, idle| idle.thread_id != *thread_id);
