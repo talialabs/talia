@@ -146,9 +146,9 @@ pub(crate) fn tool_uses(message: &talia_claude_cli::Message) -> Vec<(&str, &str,
 
 impl ClaudeEvents {
     /// `buildToolCallArtifacts` and `emitToolCallArtifacts`.
-    fn emit_tool_call(
+    pub(crate) fn emit_tool_call(
         &mut self,
-        turn: &TurnState,
+        turn: Option<&TurnState>,
         call: &ToolCall,
         output: &Output,
         status: Status,
@@ -157,15 +157,14 @@ impl ClaudeEvents {
         let now = self.now;
         let running = status == Status::Running;
         let completed_at = (!running).then_some(now);
-        let input = turn.input();
-        let (run_id, provider_thread_id, provider_turn_id) = if call.root {
-            (
-                Some(input.run_id.clone()),
-                Some(input.provider_thread.id.clone()),
+        // Only the turn's own calls belong to a run.
+        let (run_id, provider_thread_id, provider_turn_id) = match turn.filter(|_| call.root) {
+            Some(turn) => (
+                Some(turn.input().run_id.clone()),
+                Some(turn.input().provider_thread.id.clone()),
                 Some(turn.id.clone()),
-            )
-        } else {
-            (None, None, None)
+            ),
+            None => (None, None, None),
         };
         let record = node(NodeOf {
             native_item_id: &call.id,
@@ -329,7 +328,7 @@ impl ClaudeEvents {
             let same_file = call.kind() == ToolKind::FileChange
                 && existing.file_name(true) == call.file_name(true);
             if adds || !same_file {
-                self.emit_tool_call(turn, &call, &Output::None, Status::Running, None);
+                self.emit_tool_call(Some(turn), &call, &Output::None, Status::Running, None);
             }
             return call;
         }
@@ -356,7 +355,7 @@ impl ClaudeEvents {
             backgrounded: false,
         };
         self.keep_tool_call(turn, call.clone());
-        self.emit_tool_call(turn, &call, &Output::None, Status::Running, None);
+        self.emit_tool_call(Some(turn), &call, &Output::None, Status::Running, None);
         call
     }
 
@@ -378,7 +377,7 @@ impl ClaudeEvents {
             _ if stopped => Status::Interrupted,
             _ => Status::Failed,
         };
-        self.emit_tool_call(turn, call, output, status, kind);
+        self.emit_tool_call(Some(turn), call, output, status, kind);
         if call.root {
             turn.tool_calls.shift_remove(&call.id);
         } else {
@@ -394,7 +393,7 @@ impl ClaudeEvents {
         status: Status,
     ) {
         for call in calls {
-            self.emit_tool_call(turn, &call, &Output::None, status, None);
+            self.emit_tool_call(Some(turn), &call, &Output::None, status, None);
         }
     }
 
