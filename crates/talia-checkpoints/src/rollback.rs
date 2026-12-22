@@ -117,13 +117,51 @@ impl RollbackError {
                 ..
             }) if exit.detail == GIT_INDEX_LOCKED_DETAIL => GIT_INDEX_LOCKED_DETAIL.to_owned(),
             Self::Restore(RestoreError {
-                source: RestoreFailure::NotPutBack { before, .. },
+                source: RestoreFailure::NotPutBack { before, source },
                 ..
             }) => format!(
-                "The rollback failed, and the files are only partly as they were before it. Git keeps them as they were under {before}, here and in each submodule. Get them from there before you roll back again: a rollback that works deletes it."
+                "{} The files are only partly as they were before it. Git keeps them as they were under {before}, here and in each submodule. Get them from there before you roll back again: a rollback that works deletes it.",
+                in_submodule(source).unwrap_or("The rollback failed.".to_owned())
             ),
+            Self::Restore(RestoreError {
+                source: RestoreFailure::NotSaved(error),
+                ..
+            }) => format!(
+                "The files were not rolled back, because git cannot save them as they are now{}. Nothing in the folder has changed.",
+                reason(error)
+            ),
+            Self::Restore(RestoreError { source, .. }) => match in_submodule(source) {
+                Some(why) => format!("{why} The files are as they were before it."),
+                None => ROLLBACK_FAILED.to_owned(),
+            },
             _ => ROLLBACK_FAILED.to_owned(),
         }
+    }
+}
+
+fn in_submodule(failure: &RestoreFailure) -> Option<String> {
+    let RestoreFailure::Submodule { name, source } = failure else {
+        return None;
+    };
+    let reason = reason(source);
+    Some(format!(
+        "The rollback failed in the submodule {name}{reason}."
+    ))
+}
+
+/// What git said, for the end of a sentence.
+fn reason(error: &talia_git::Error) -> String {
+    let talia_git::Error::Exit(exit) = error else {
+        return String::new();
+    };
+    let said = match exit.said.trim() {
+        "" => &exit.detail,
+        said => said,
+    };
+    let said: Vec<_> = said.split_whitespace().collect();
+    match said.join(" ").trim_end_matches('.') {
+        "" => String::new(),
+        said => format!(": {said}"),
     }
 }
 
@@ -254,6 +292,7 @@ impl RollbackEffect {
     /// have to be. Gives what was in its place.
     async fn bring_worktree_back(
         &self,
+        request: &CommandId,
         checked: &Checked<'_>,
         restores: bool,
         lease: Option<&Arc<FolderLease>>,
@@ -272,7 +311,16 @@ impl RollbackEffect {
             self.check_isolated(checked).await?;
         }
         let made = worktrees.make_again_for_undo(thread, missing, lease.cloned());
-        made.await.map_err(RollbackError::Other)
+        let replaced = made.await.map_err(RollbackError::Other)?;
+        if missing != MissingWorktree::SetAside {
+            // If an earlier attempt put the files back, that was in the worktree
+            // that is gone.
+            let checkpoints = self.checkpoints.get();
+            checkpoints
+                .restore_recorded(request.as_str(), checked.scope)
+                .await;
+        }
+        Ok(replaced)
     }
 
     /// Lets the agent forget the turns; gives its thread as it is then. Once the
@@ -354,11 +402,12 @@ impl RollbackEffect {
 
     async fn run(
         &self,
-        thread_id: &ThreadId,
+        effect: &PendingEffect,
         target: &Target<'_>,
         restores: bool,
         cancelled: &CancellationToken,
     ) -> Result<(), RollbackError> {
+        let thread_id = &effect.thread_id;
         let reads = self.services.reads.get();
         // From before the checks, so that nobody comes to the folder between them
         // and the last file.
@@ -377,7 +426,9 @@ impl RollbackEffect {
         let before = checked.provider_thread;
         let mut replaced = None;
         let conversation = async {
-            replaced = { self.bring_worktree_back(&checked, restores, lease.as_ref()) }.await?;
+            let request = &effect.command_id;
+            replaced =
+                { self.bring_worktree_back(request, &checked, restores, lease.as_ref()) }.await?;
             if restores {
                 // Another thread can have come to the folder since the request.
                 self.check_isolated(&checked).await?;
@@ -391,11 +442,13 @@ impl RollbackEffect {
             // Cancelled, it still puts back what it changed.
             let checkpoints = checkpoints.with_cancel(cancelled.clone());
             let (scope, checkpoint) = (scope.clone(), checkpoint.clone());
+            let request = effect.command_id.clone();
             // The engine drops an effect that is slow to end after its thread was
             // deleted. The folder must not stay half put back then, nor be free.
             let lease = lease.clone();
             let restoring = self.checkpoints.restores.spawn(async move {
-                let restored = checkpoints.restore(&scope, &checkpoint).await;
+                let restoring = checkpoints.restore(request.as_str(), &scope, &checkpoint);
+                let restored = restoring.await;
                 drop(lease);
                 restored
             });
@@ -406,7 +459,12 @@ impl RollbackEffect {
             }
         }
         let commit = self.commit(thread_id, target, before, after, checkpoint, cancelled);
-        let Some(stale) = commit.await? else {
+        let recorded = commit.await?;
+        if restores {
+            let request = effect.command_id.as_str();
+            checkpoints.restore_recorded(request, scope).await;
+        }
+        let Some(stale) = recorded else {
             return Ok(());
         };
         // After the commit: a capture can hold the folder's lock for long. Before
@@ -609,7 +667,7 @@ impl EffectHandler for RollbackEffect {
             scope: scope_id,
         };
         let restores = *restore_files != Some(false);
-        let done = self.run(&effect.thread_id, &target, restores, &cancelled);
+        let done = self.run(effect, &target, restores, &cancelled);
         let Err(error) = done.await else {
             return Ok(());
         };
