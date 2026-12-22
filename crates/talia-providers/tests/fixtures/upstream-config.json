@@ -21,7 +21,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:32.087Z",
+   "checkedAt": "2026-12-22T03:29:31.888Z",
    "message": "Codex is disabled in T3 Code settings.",
    "models": [],
    "slashCommands": [],
@@ -49,7 +49,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:32.102Z",
+   "checkedAt": "2026-12-22T03:29:31.899Z",
    "message": "Codex is disabled in T3 Code settings.",
    "models": [],
    "slashCommands": [],
@@ -79,7 +79,7 @@
     "label": "Claude Max Subscription",
     "email": "someone@example.com"
    },
-   "checkedAt": "2026-12-22T03:05:32.119Z",
+   "checkedAt": "2026-12-22T03:29:31.915Z",
    "message": "Claude Code v1.0.0 is too old for Claude Opus 4.7. Upgrade to v2.1.111 or newer to access it.",
    "models": [
     {
@@ -352,7 +352,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:32.119Z",
+    "checkedAt": "2026-12-22T03:29:31.915Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -365,7 +365,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.119Z",
+    "checkedAt": "2026-12-22T03:29:31.915Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -396,7 +396,7 @@
    "auth": {
     "status": "unauthenticated"
    },
-   "checkedAt": "2026-12-22T03:05:32.116Z",
+   "checkedAt": "2026-12-22T03:29:31.913Z",
    "message": "Claude could not authenticate. Sign in to Claude Code in this provider's settings, or run `claude auth login` on this environment's machine from \"<root>/base/userdata\", with CLAUDE_CONFIG_DIR set to \"<root>/cases/anthropic_endpoint/home\", then start a new thread. For API-key authentication, check this instance's configured credentials.",
    "models": [
     {
@@ -1157,7 +1157,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.116Z",
+    "checkedAt": "2026-12-22T03:29:31.913Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -1190,7 +1190,7 @@
     "type": "apiKey",
     "label": "Claude API Key"
    },
-   "checkedAt": "2026-12-22T03:05:32.110Z",
+   "checkedAt": "2026-12-22T03:29:31.907Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -1944,7 +1944,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:33.010Z",
+    "checkedAt": "2026-12-22T03:29:32.823Z",
     "windows": [],
     "unavailable": {
      "reason": "unsupported"
@@ -1957,7 +1957,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.110Z",
+    "checkedAt": "2026-12-22T03:29:31.907Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -1990,7 +1990,7 @@
     "type": "bedrock",
     "label": "Amazon Bedrock"
    },
-   "checkedAt": "2026-12-22T03:05:32.114Z",
+   "checkedAt": "2026-12-22T03:29:31.911Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -2744,7 +2744,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:32.114Z",
+    "checkedAt": "2026-12-22T03:29:31.911Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -2757,7 +2757,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.114Z",
+    "checkedAt": "2026-12-22T03:29:31.911Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -2791,7 +2791,7 @@
     "label": "Claude Max Subscription",
     "email": "someone@example.com"
    },
-   "checkedAt": "2026-12-22T03:05:32.117Z",
+   "checkedAt": "2026-12-22T03:29:31.914Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -3611,7 +3611,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:32.117Z",
+    "checkedAt": "2026-12-22T03:29:31.914Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -3624,7 +3624,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.117Z",
+    "checkedAt": "2026-12-22T03:29:31.914Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -3658,7 +3658,7 @@
     "label": "Claude Max Subscription",
     "email": "someone@example.com"
    },
-   "checkedAt": "2026-12-22T03:05:32.106Z",
+   "checkedAt": "2026-12-22T03:29:31.903Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -4478,7 +4478,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:32.994Z",
+    "checkedAt": "2026-12-22T03:29:32.717Z",
     "windows": [
      {
       "id": "five_hour",
@@ -4526,7 +4526,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.106Z",
+    "checkedAt": "2026-12-22T03:29:31.903Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -4557,7 +4557,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:32.125Z",
+   "checkedAt": "2026-12-22T03:29:31.921Z",
    "message": "Claude is disabled in T3 Code settings.",
    "models": [
     {
@@ -5331,7 +5331,7 @@
     "label": "Claude Max Subscription",
     "email": "someone@example.com"
    },
-   "checkedAt": "2026-12-22T03:05:32.128Z",
+   "checkedAt": "2026-12-22T03:29:31.923Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -6198,7 +6198,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:32.128Z",
+    "checkedAt": "2026-12-22T03:29:31.923Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -6211,7 +6211,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.128Z",
+    "checkedAt": "2026-12-22T03:29:31.923Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -6242,7 +6242,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:32.123Z",
+   "checkedAt": "2026-12-22T03:29:31.919Z",
    "message": "Claude is disabled in T3 Code settings.",
    "models": [
     {
@@ -7016,7 +7016,7 @@
     "label": "Custom API endpoint",
     "endpoint": "https://proxy.example.com:8443"
    },
-   "checkedAt": "2026-12-22T03:05:32.115Z",
+   "checkedAt": "2026-12-22T03:29:31.912Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -7771,7 +7771,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:32.115Z",
+    "checkedAt": "2026-12-22T03:29:31.912Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -7784,7 +7784,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.115Z",
+    "checkedAt": "2026-12-22T03:29:31.912Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -7819,7 +7819,7 @@
     "email": "someone@example.com",
     "endpoint": "http://gateway.local"
    },
-   "checkedAt": "2026-12-22T03:05:32.116Z",
+   "checkedAt": "2026-12-22T03:29:31.913Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -8639,7 +8639,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:32.116Z",
+    "checkedAt": "2026-12-22T03:29:31.913Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -8652,7 +8652,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.116Z",
+    "checkedAt": "2026-12-22T03:29:31.913Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -8683,7 +8683,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:32.121Z",
+   "checkedAt": "2026-12-22T03:29:31.918Z",
    "message": "Claude Agent CLI failed while checking account status.",
    "models": [
     {
@@ -9444,7 +9444,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.121Z",
+    "checkedAt": "2026-12-22T03:29:31.918Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -9475,7 +9475,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:31.486Z",
+   "checkedAt": "2026-12-22T03:29:31.359Z",
    "message": "Claude provider status has not been checked in this session yet.",
    "models": [
     {
@@ -10249,7 +10249,7 @@
     "label": "Claude Ultra Subscription",
     "email": "someone@example.com"
    },
-   "checkedAt": "2026-12-22T03:05:32.112Z",
+   "checkedAt": "2026-12-22T03:29:31.908Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -11003,7 +11003,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:33.028Z",
+    "checkedAt": "2026-12-22T03:29:32.869Z",
     "windows": [],
     "zeroSpendCap": true
    },
@@ -11014,7 +11014,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.112Z",
+    "checkedAt": "2026-12-22T03:29:31.908Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -11045,7 +11045,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:32.123Z",
+   "checkedAt": "2026-12-22T03:29:31.919Z",
    "message": "Claude Agent CLI (`claude`) was not found on PATH.",
    "models": [
     {
@@ -11801,7 +11801,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.123Z",
+    "checkedAt": "2026-12-22T03:29:31.919Z",
     "message": null
    }
   },
@@ -11826,7 +11826,7 @@
    "auth": {
     "status": "authenticated"
    },
-   "checkedAt": "2026-12-22T03:05:32.113Z",
+   "checkedAt": "2026-12-22T03:29:31.911Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -12580,7 +12580,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:32.113Z",
+    "checkedAt": "2026-12-22T03:29:31.911Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -12593,7 +12593,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.113Z",
+    "checkedAt": "2026-12-22T03:29:31.911Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -12627,7 +12627,7 @@
     "label": "Claude Max Subscription",
     "email": "someone@example.com"
    },
-   "checkedAt": "2026-12-22T03:05:32.119Z",
+   "checkedAt": "2026-12-22T03:29:31.916Z",
    "message": "Claude Code the installed version is too old for Claude Opus 4.7. Upgrade to v2.1.111 or newer to access it.",
    "models": [
     {
@@ -12944,7 +12944,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:32.119Z",
+    "checkedAt": "2026-12-22T03:29:31.916Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -12957,7 +12957,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.119Z",
+    "checkedAt": "2026-12-22T03:29:31.916Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -12988,7 +12988,7 @@
    "auth": {
     "status": "unauthenticated"
    },
-   "checkedAt": "2026-12-22T03:05:32.110Z",
+   "checkedAt": "2026-12-22T03:29:31.906Z",
    "message": "Claude Code is not signed in. Sign in to Claude Code in this provider's settings, or run `claude auth login`, then try again.",
    "models": [
     {
@@ -13749,7 +13749,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.110Z",
+    "checkedAt": "2026-12-22T03:29:31.906Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -13783,7 +13783,7 @@
     "label": "Claude Super Duper Plan Subscription",
     "email": "someone@example.com"
    },
-   "checkedAt": "2026-12-22T03:05:32.113Z",
+   "checkedAt": "2026-12-22T03:29:31.909Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -14537,7 +14537,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:33.048Z",
+    "checkedAt": "2026-12-22T03:29:32.879Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -14550,7 +14550,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.113Z",
+    "checkedAt": "2026-12-22T03:29:31.909Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -14584,7 +14584,7 @@
     "label": "Claude Max Subscription",
     "email": "someone@example.com"
    },
-   "checkedAt": "2026-12-22T03:05:32.118Z",
+   "checkedAt": "2026-12-22T03:29:31.914Z",
    "message": "Claude Code v2.1.290 is too old for Claude Haiku 5.5. Upgrade to v2.1.293 or newer to access it.",
    "models": [
     {
@@ -15304,7 +15304,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:32.118Z",
+    "checkedAt": "2026-12-22T03:29:31.914Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -15317,7 +15317,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.118Z",
+    "checkedAt": "2026-12-22T03:29:31.914Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -15351,7 +15351,7 @@
     "label": "Claude Max Subscription",
     "email": "someone@example.com"
    },
-   "checkedAt": "2026-12-22T03:05:32.118Z",
+   "checkedAt": "2026-12-22T03:29:31.915Z",
    "message": "Claude Code v2.1.100 is too old for Claude Opus 4.7. Upgrade to v2.1.111 or newer to access it.",
    "models": [
     {
@@ -15690,7 +15690,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:32.118Z",
+    "checkedAt": "2026-12-22T03:29:31.915Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -15703,7 +15703,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.118Z",
+    "checkedAt": "2026-12-22T03:29:31.915Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -15737,7 +15737,7 @@
     "label": "Claude Pro Subscription",
     "email": "someone@example.com"
    },
-   "checkedAt": "2026-12-22T03:05:32.111Z",
+   "checkedAt": "2026-12-22T03:29:31.907Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -16491,7 +16491,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:33.021Z",
+    "checkedAt": "2026-12-22T03:29:32.848Z",
     "windows": [
      {
       "id": "monthly_spend",
@@ -16508,7 +16508,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.111Z",
+    "checkedAt": "2026-12-22T03:29:31.907Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -16539,7 +16539,7 @@
    "auth": {
     "status": "unauthenticated"
    },
-   "checkedAt": "2026-12-22T03:05:32.107Z",
+   "checkedAt": "2026-12-22T03:29:31.904Z",
    "message": "Claude Code is not signed in. Sign in to Claude Code in this provider's settings, or run `claude auth login`, then try again.",
    "models": [
     {
@@ -17300,7 +17300,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.107Z",
+    "checkedAt": "2026-12-22T03:29:31.904Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -17331,7 +17331,7 @@
    "auth": {
     "status": "unauthenticated"
    },
-   "checkedAt": "2026-12-22T03:05:32.108Z",
+   "checkedAt": "2026-12-22T03:29:31.905Z",
    "message": "Claude could not authenticate. Sign in to Claude Code in this provider's settings, or run `claude auth login` on this environment's machine from \"<root>/base/userdata\", with CLAUDE_CONFIG_DIR set to \"<root>/cases/signed_out_home/home\", then start a new thread. For API-key authentication, check this instance's configured credentials.",
    "models": [
     {
@@ -18092,7 +18092,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.108Z",
+    "checkedAt": "2026-12-22T03:29:31.905Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -18125,7 +18125,7 @@
     "type": "apiKey",
     "label": "Claude API Key"
    },
-   "checkedAt": "2026-12-22T03:05:32.109Z",
+   "checkedAt": "2026-12-22T03:29:31.906Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -18879,7 +18879,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:32.109Z",
+    "checkedAt": "2026-12-22T03:29:31.906Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -18892,7 +18892,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.109Z",
+    "checkedAt": "2026-12-22T03:29:31.906Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -18923,7 +18923,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:32.120Z",
+   "checkedAt": "2026-12-22T03:29:31.916Z",
    "message": "Claude Agent CLI is installed but failed to run.",
    "models": [
     {
@@ -19679,7 +19679,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.120Z",
+    "checkedAt": "2026-12-22T03:29:31.916Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -19710,7 +19710,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:31.475Z",
+   "checkedAt": "2026-12-22T03:29:31.349Z",
    "message": "Claude provider status has not been checked in this session yet.",
    "models": [
     {
@@ -20485,7 +20485,7 @@
     "label": "Claude Max Subscription",
     "email": "someone@example.com"
    },
-   "checkedAt": "2026-12-22T03:05:32.127Z",
+   "checkedAt": "2026-12-22T03:29:31.923Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -21305,7 +21305,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:32.127Z",
+    "checkedAt": "2026-12-22T03:29:31.923Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -21318,7 +21318,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.127Z",
+    "checkedAt": "2026-12-22T03:29:31.923Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -21350,7 +21350,7 @@
     "status": "unknown",
     "canLogout": true
    },
-   "checkedAt": "2026-12-22T03:05:32.375Z",
+   "checkedAt": "2026-12-22T03:29:32.152Z",
    "message": "Grok Build is disabled in T3 Code settings.",
    "models": [],
    "slashCommands": [],
@@ -21376,13 +21376,13 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:32.095Z",
+   "checkedAt": "2026-12-22T03:29:31.894Z",
    "message": "OpenCode is disabled in T3 Code settings.",
    "models": [],
    "slashCommands": [],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:32.095Z",
+    "checkedAt": "2026-12-22T03:29:31.894Z",
     "windows": [],
     "needsUsageAccess": true
    }
@@ -21415,7 +21415,7 @@
     "status": "unknown",
     "type": "oauth-personal"
    },
-   "checkedAt": "2026-12-22T03:05:31.203Z",
+   "checkedAt": "2026-12-22T03:29:31.161Z",
    "message": "Antigravity is disabled in T3 Code settings.",
    "models": [],
    "slashCommands": [],
@@ -21447,7 +21447,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:32.092Z",
+   "checkedAt": "2026-12-22T03:29:31.892Z",
    "message": "fx is disabled in T3 Code settings.",
    "models": [
     {
@@ -21502,7 +21502,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.092Z",
+    "checkedAt": "2026-12-22T03:29:31.892Z",
     "message": null
    }
   },
@@ -21530,7 +21530,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:32.099Z",
+   "checkedAt": "2026-12-22T03:29:31.896Z",
    "message": "Kiro is disabled in T3 Code settings.",
    "models": [
     {
@@ -21556,7 +21556,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:32.099Z",
+    "checkedAt": "2026-12-22T03:29:31.896Z",
     "message": null
    }
   },
@@ -21579,7 +21579,7 @@
     "status": "unknown",
     "canLogout": false
    },
-   "checkedAt": "2026-12-22T03:05:32.103Z",
+   "checkedAt": "2026-12-22T03:29:31.900Z",
    "message": "ACP Registry is disabled in T3 Code settings.",
    "models": [
     {
@@ -21606,7 +21606,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:31.244Z",
+   "checkedAt": "2026-12-22T03:29:31.235Z",
    "message": "Driver 'another' is not registered in this build.",
    "availability": "unavailable",
    "unavailableReason": "Driver 'another' is not registered in this build.",
@@ -21625,7 +21625,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:31.244Z",
+   "checkedAt": "2026-12-22T03:29:31.235Z",
    "message": "The legacy Grok Build ACP integration was retired. You can read existing threads and start new work with Grok Build.",
    "availability": "unavailable",
    "unavailableReason": "The legacy Grok Build ACP integration was retired. You can read existing threads and start new work with Grok Build.",
@@ -21659,7 +21659,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:32.100Z",
+   "checkedAt": "2026-12-22T03:29:31.898Z",
    "message": "Muse Code is disabled in T3 Code settings.",
    "models": [],
    "slashCommands": [],
@@ -21691,7 +21691,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:32.378Z",
+   "checkedAt": "2026-12-22T03:29:32.155Z",
    "message": "Pi is disabled in T3 Code settings.",
    "models": [
     {
@@ -21717,7 +21717,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:31.244Z",
+   "checkedAt": "2026-12-22T03:29:31.235Z",
    "message": "Driver 'someFutureDriver' is not registered in this build.",
    "availability": "unavailable",
    "unavailableReason": "Driver 'someFutureDriver' is not registered in this build.",
@@ -21748,7 +21748,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:34.413Z",
+   "checkedAt": "2026-12-22T03:29:34.286Z",
    "message": "Codex is disabled in T3 Code settings.",
    "models": [],
    "slashCommands": [],
@@ -21776,7 +21776,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:34.416Z",
+   "checkedAt": "2026-12-22T03:29:34.288Z",
    "message": "Codex is disabled in T3 Code settings.",
    "models": [],
    "slashCommands": [],
@@ -21806,7 +21806,7 @@
     "label": "Claude Max Subscription",
     "email": "someone@example.com"
    },
-   "checkedAt": "2026-12-22T03:05:34.540Z",
+   "checkedAt": "2026-12-22T03:29:34.388Z",
    "message": "Claude Code v1.0.0 is too old for Claude Opus 4.7. Upgrade to v2.1.111 or newer to access it.",
    "models": [
     {
@@ -22079,7 +22079,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:34.540Z",
+    "checkedAt": "2026-12-22T03:29:34.388Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -22092,7 +22092,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.540Z",
+    "checkedAt": "2026-12-22T03:29:34.388Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -22123,7 +22123,7 @@
    "auth": {
     "status": "unauthenticated"
    },
-   "checkedAt": "2026-12-22T03:05:34.535Z",
+   "checkedAt": "2026-12-22T03:29:34.380Z",
    "message": "Claude could not authenticate. Sign in to Claude Code in this provider's settings, or run `claude auth login` on this environment's machine from \"<root>/base/userdata\", with CLAUDE_CONFIG_DIR set to \"<root>/cases/anthropic_endpoint/home\", then start a new thread. For API-key authentication, check this instance's configured credentials.",
    "models": [
     {
@@ -22884,7 +22884,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.535Z",
+    "checkedAt": "2026-12-22T03:29:34.380Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -22917,7 +22917,7 @@
     "type": "apiKey",
     "label": "Claude API Key"
    },
-   "checkedAt": "2026-12-22T03:05:34.513Z",
+   "checkedAt": "2026-12-22T03:29:34.349Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -23671,7 +23671,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:33.010Z",
+    "checkedAt": "2026-12-22T03:29:32.823Z",
     "windows": [],
     "unavailable": {
      "reason": "unsupported"
@@ -23684,7 +23684,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.513Z",
+    "checkedAt": "2026-12-22T03:29:34.349Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -23717,7 +23717,7 @@
     "type": "bedrock",
     "label": "Amazon Bedrock"
    },
-   "checkedAt": "2026-12-22T03:05:34.522Z",
+   "checkedAt": "2026-12-22T03:29:34.371Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -24471,7 +24471,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:34.522Z",
+    "checkedAt": "2026-12-22T03:29:34.371Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -24484,7 +24484,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.522Z",
+    "checkedAt": "2026-12-22T03:29:34.371Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -24518,7 +24518,7 @@
     "label": "Claude Max Subscription",
     "email": "someone@example.com"
    },
-   "checkedAt": "2026-12-22T03:05:34.532Z",
+   "checkedAt": "2026-12-22T03:29:34.382Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -25338,7 +25338,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:34.532Z",
+    "checkedAt": "2026-12-22T03:29:34.382Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -25351,7 +25351,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.532Z",
+    "checkedAt": "2026-12-22T03:29:34.382Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -25385,7 +25385,7 @@
     "label": "Claude Max Subscription",
     "email": "someone@example.com"
    },
-   "checkedAt": "2026-12-22T03:05:34.503Z",
+   "checkedAt": "2026-12-22T03:29:34.344Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -26205,7 +26205,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:32.994Z",
+    "checkedAt": "2026-12-22T03:29:32.717Z",
     "windows": [
      {
       "id": "five_hour",
@@ -26253,7 +26253,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.503Z",
+    "checkedAt": "2026-12-22T03:29:34.344Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -26284,7 +26284,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:34.552Z",
+   "checkedAt": "2026-12-22T03:29:34.396Z",
    "message": "Claude is disabled in T3 Code settings.",
    "models": [
     {
@@ -27058,7 +27058,7 @@
     "label": "Claude Max Subscription",
     "email": "someone@example.com"
    },
-   "checkedAt": "2026-12-22T03:05:34.560Z",
+   "checkedAt": "2026-12-22T03:29:34.403Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -27925,7 +27925,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:34.560Z",
+    "checkedAt": "2026-12-22T03:29:34.403Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -27938,7 +27938,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.560Z",
+    "checkedAt": "2026-12-22T03:29:34.403Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -27969,7 +27969,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:34.549Z",
+   "checkedAt": "2026-12-22T03:29:34.394Z",
    "message": "Claude is disabled in T3 Code settings.",
    "models": [
     {
@@ -28743,7 +28743,7 @@
     "label": "Custom API endpoint",
     "endpoint": "https://proxy.example.com:8443"
    },
-   "checkedAt": "2026-12-22T03:05:34.526Z",
+   "checkedAt": "2026-12-22T03:29:34.372Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -29498,7 +29498,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:34.526Z",
+    "checkedAt": "2026-12-22T03:29:34.372Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -29511,7 +29511,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.526Z",
+    "checkedAt": "2026-12-22T03:29:34.372Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -29546,7 +29546,7 @@
     "email": "someone@example.com",
     "endpoint": "http://gateway.local"
    },
-   "checkedAt": "2026-12-22T03:05:34.527Z",
+   "checkedAt": "2026-12-22T03:29:34.374Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -30366,7 +30366,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:34.527Z",
+    "checkedAt": "2026-12-22T03:29:34.374Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -30379,7 +30379,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.527Z",
+    "checkedAt": "2026-12-22T03:29:34.374Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -30410,7 +30410,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:34.547Z",
+   "checkedAt": "2026-12-22T03:29:34.391Z",
    "message": "Claude Agent CLI failed while checking account status.",
    "models": [
     {
@@ -31171,7 +31171,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.547Z",
+    "checkedAt": "2026-12-22T03:29:34.391Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -31202,7 +31202,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:57.437Z",
+   "checkedAt": "2026-12-22T03:29:57.207Z",
    "message": "Timed out after 25s while checking Claude account status.",
    "models": [
     {
@@ -31963,7 +31963,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:57.437Z",
+    "checkedAt": "2026-12-22T03:29:57.207Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -31997,7 +31997,7 @@
     "label": "Claude Ultra Subscription",
     "email": "someone@example.com"
    },
-   "checkedAt": "2026-12-22T03:05:34.520Z",
+   "checkedAt": "2026-12-22T03:29:34.363Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -32751,7 +32751,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:33.028Z",
+    "checkedAt": "2026-12-22T03:29:32.869Z",
     "windows": [],
     "zeroSpendCap": true
    },
@@ -32762,7 +32762,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.520Z",
+    "checkedAt": "2026-12-22T03:29:34.363Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -32793,7 +32793,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:34.372Z",
+   "checkedAt": "2026-12-22T03:29:34.267Z",
    "message": "Claude Agent CLI (`claude`) was not found on PATH.",
    "models": [
     {
@@ -33549,7 +33549,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.372Z",
+    "checkedAt": "2026-12-22T03:29:34.267Z",
     "message": null
    }
   },
@@ -33574,7 +33574,7 @@
    "auth": {
     "status": "authenticated"
    },
-   "checkedAt": "2026-12-22T03:05:34.521Z",
+   "checkedAt": "2026-12-22T03:29:34.367Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -34328,7 +34328,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:34.521Z",
+    "checkedAt": "2026-12-22T03:29:34.367Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -34341,7 +34341,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.521Z",
+    "checkedAt": "2026-12-22T03:29:34.367Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -34375,7 +34375,7 @@
     "label": "Claude Max Subscription",
     "email": "someone@example.com"
    },
-   "checkedAt": "2026-12-22T03:05:34.541Z",
+   "checkedAt": "2026-12-22T03:29:34.393Z",
    "message": "Claude Code the installed version is too old for Claude Opus 4.7. Upgrade to v2.1.111 or newer to access it.",
    "models": [
     {
@@ -34692,7 +34692,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:34.541Z",
+    "checkedAt": "2026-12-22T03:29:34.393Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -34705,7 +34705,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.541Z",
+    "checkedAt": "2026-12-22T03:29:34.393Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -34736,7 +34736,7 @@
    "auth": {
     "status": "unauthenticated"
    },
-   "checkedAt": "2026-12-22T03:05:34.519Z",
+   "checkedAt": "2026-12-22T03:29:34.348Z",
    "message": "Claude Code is not signed in. Sign in to Claude Code in this provider's settings, or run `claude auth login`, then try again.",
    "models": [
     {
@@ -35497,7 +35497,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.519Z",
+    "checkedAt": "2026-12-22T03:29:34.348Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -35531,7 +35531,7 @@
     "label": "Claude Super Duper Plan Subscription",
     "email": "someone@example.com"
    },
-   "checkedAt": "2026-12-22T03:05:34.528Z",
+   "checkedAt": "2026-12-22T03:29:34.366Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -36285,7 +36285,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:33.048Z",
+    "checkedAt": "2026-12-22T03:29:32.879Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -36298,7 +36298,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.528Z",
+    "checkedAt": "2026-12-22T03:29:34.366Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -36332,7 +36332,7 @@
     "label": "Claude Max Subscription",
     "email": "someone@example.com"
    },
-   "checkedAt": "2026-12-22T03:05:34.536Z",
+   "checkedAt": "2026-12-22T03:29:34.383Z",
    "message": "Claude Code v2.1.290 is too old for Claude Haiku 5.5. Upgrade to v2.1.293 or newer to access it.",
    "models": [
     {
@@ -37052,7 +37052,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:34.536Z",
+    "checkedAt": "2026-12-22T03:29:34.383Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -37065,7 +37065,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.536Z",
+    "checkedAt": "2026-12-22T03:29:34.383Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -37099,7 +37099,7 @@
     "label": "Claude Max Subscription",
     "email": "someone@example.com"
    },
-   "checkedAt": "2026-12-22T03:05:34.533Z",
+   "checkedAt": "2026-12-22T03:29:34.387Z",
    "message": "Claude Code v2.1.100 is too old for Claude Opus 4.7. Upgrade to v2.1.111 or newer to access it.",
    "models": [
     {
@@ -37438,7 +37438,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:34.533Z",
+    "checkedAt": "2026-12-22T03:29:34.387Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -37451,7 +37451,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.533Z",
+    "checkedAt": "2026-12-22T03:29:34.387Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -37485,7 +37485,7 @@
     "label": "Claude Pro Subscription",
     "email": "someone@example.com"
    },
-   "checkedAt": "2026-12-22T03:05:34.518Z",
+   "checkedAt": "2026-12-22T03:29:34.361Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -38239,7 +38239,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:33.021Z",
+    "checkedAt": "2026-12-22T03:29:32.848Z",
     "windows": [
      {
       "id": "monthly_spend",
@@ -38256,7 +38256,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.518Z",
+    "checkedAt": "2026-12-22T03:29:34.361Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -38287,7 +38287,7 @@
    "auth": {
     "status": "unauthenticated"
    },
-   "checkedAt": "2026-12-22T03:05:34.509Z",
+   "checkedAt": "2026-12-22T03:29:34.345Z",
    "message": "Claude Code is not signed in. Sign in to Claude Code in this provider's settings, or run `claude auth login`, then try again.",
    "models": [
     {
@@ -39048,7 +39048,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.509Z",
+    "checkedAt": "2026-12-22T03:29:34.345Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -39079,7 +39079,7 @@
    "auth": {
     "status": "unauthenticated"
    },
-   "checkedAt": "2026-12-22T03:05:34.505Z",
+   "checkedAt": "2026-12-22T03:29:34.384Z",
    "message": "Claude could not authenticate. Sign in to Claude Code in this provider's settings, or run `claude auth login` on this environment's machine from \"<root>/base/userdata\", with CLAUDE_CONFIG_DIR set to \"<root>/cases/signed_out_home/home\", then start a new thread. For API-key authentication, check this instance's configured credentials.",
    "models": [
     {
@@ -39840,7 +39840,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.505Z",
+    "checkedAt": "2026-12-22T03:29:34.384Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -39873,7 +39873,7 @@
     "type": "apiKey",
     "label": "Claude API Key"
    },
-   "checkedAt": "2026-12-22T03:05:34.512Z",
+   "checkedAt": "2026-12-22T03:29:34.346Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -40627,7 +40627,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:34.512Z",
+    "checkedAt": "2026-12-22T03:29:34.346Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -40640,7 +40640,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.512Z",
+    "checkedAt": "2026-12-22T03:29:34.346Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -40671,7 +40671,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:34.542Z",
+   "checkedAt": "2026-12-22T03:29:34.388Z",
    "message": "Claude Agent CLI is installed but failed to run.",
    "models": [
     {
@@ -41427,7 +41427,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.542Z",
+    "checkedAt": "2026-12-22T03:29:34.388Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -41458,7 +41458,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:52.130Z",
+   "checkedAt": "2026-12-22T03:29:51.922Z",
    "message": "Claude Agent CLI is installed but failed to run. Timed out while running command.",
    "models": [
     {
@@ -42214,7 +42214,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:52.130Z",
+    "checkedAt": "2026-12-22T03:29:51.922Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -42249,7 +42249,7 @@
     "label": "Claude Max Subscription",
     "email": "someone@example.com"
    },
-   "checkedAt": "2026-12-22T03:05:34.558Z",
+   "checkedAt": "2026-12-22T03:29:34.404Z",
    "models": [
     {
      "slug": "claude-opus-5-5",
@@ -43069,7 +43069,7 @@
    ],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:34.558Z",
+    "checkedAt": "2026-12-22T03:29:34.404Z",
     "windows": [],
     "unavailable": {
      "reason": "probeFailed"
@@ -43082,7 +43082,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.558Z",
+    "checkedAt": "2026-12-22T03:29:34.404Z",
     "message": null
    },
    "compatibilityAdvisory": {
@@ -43114,7 +43114,7 @@
     "status": "unknown",
     "canLogout": true
    },
-   "checkedAt": "2026-12-22T03:05:34.366Z",
+   "checkedAt": "2026-12-22T03:29:34.250Z",
    "message": "Grok Build is disabled in T3 Code settings.",
    "models": [],
    "slashCommands": [],
@@ -43140,13 +43140,13 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:34.351Z",
+   "checkedAt": "2026-12-22T03:29:34.235Z",
    "message": "OpenCode is disabled in T3 Code settings.",
    "models": [],
    "slashCommands": [],
    "skills": [],
    "usageLimits": {
-    "checkedAt": "2026-12-22T03:05:34.351Z",
+    "checkedAt": "2026-12-22T03:29:34.235Z",
     "windows": [],
     "needsUsageAccess": true
    }
@@ -43179,7 +43179,7 @@
     "status": "unknown",
     "type": "oauth-personal"
    },
-   "checkedAt": "2026-12-22T03:05:31.203Z",
+   "checkedAt": "2026-12-22T03:29:31.161Z",
    "message": "Antigravity is disabled in T3 Code settings.",
    "models": [],
    "slashCommands": [],
@@ -43211,7 +43211,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:34.403Z",
+   "checkedAt": "2026-12-22T03:29:34.280Z",
    "message": "fx is disabled in T3 Code settings.",
    "models": [
     {
@@ -43266,7 +43266,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.403Z",
+    "checkedAt": "2026-12-22T03:29:34.280Z",
     "message": null
    }
   },
@@ -43294,7 +43294,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:34.355Z",
+   "checkedAt": "2026-12-22T03:29:34.239Z",
    "message": "Kiro is disabled in T3 Code settings.",
    "models": [
     {
@@ -43320,7 +43320,7 @@
     "updateCommand": null,
     "canUpdate": false,
     "canInstallVersion": false,
-    "checkedAt": "2026-12-22T03:05:34.355Z",
+    "checkedAt": "2026-12-22T03:29:34.239Z",
     "message": null
    }
   },
@@ -43343,7 +43343,7 @@
     "status": "unknown",
     "canLogout": false
    },
-   "checkedAt": "2026-12-22T03:05:34.358Z",
+   "checkedAt": "2026-12-22T03:29:34.242Z",
    "message": "ACP Registry is disabled in T3 Code settings.",
    "models": [
     {
@@ -43370,7 +43370,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:31.244Z",
+   "checkedAt": "2026-12-22T03:29:31.235Z",
    "message": "Driver 'another' is not registered in this build.",
    "availability": "unavailable",
    "unavailableReason": "Driver 'another' is not registered in this build.",
@@ -43389,7 +43389,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:31.244Z",
+   "checkedAt": "2026-12-22T03:29:31.235Z",
    "message": "The legacy Grok Build ACP integration was retired. You can read existing threads and start new work with Grok Build.",
    "availability": "unavailable",
    "unavailableReason": "The legacy Grok Build ACP integration was retired. You can read existing threads and start new work with Grok Build.",
@@ -43423,7 +43423,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:34.406Z",
+   "checkedAt": "2026-12-22T03:29:34.282Z",
    "message": "Muse Code is disabled in T3 Code settings.",
    "models": [],
    "slashCommands": [],
@@ -43455,7 +43455,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:34.420Z",
+   "checkedAt": "2026-12-22T03:29:34.291Z",
    "message": "Pi is disabled in T3 Code settings.",
    "models": [
     {
@@ -43481,7 +43481,7 @@
    "auth": {
     "status": "unknown"
    },
-   "checkedAt": "2026-12-22T03:05:31.244Z",
+   "checkedAt": "2026-12-22T03:29:31.235Z",
    "message": "Driver 'someFutureDriver' is not registered in this build.",
    "availability": "unavailable",
    "unavailableReason": "Driver 'someFutureDriver' is not registered in this build.",
@@ -43489,5 +43489,615 @@
    "slashCommands": [],
    "skills": []
   }
- ]
+ ],
+ "folderFiles": {
+  "work/.claude/skills/pack/SKILL.md": "---\ndescription: Packs a box\n---\nDo it.\n",
+  "work/.claude/skills/weigh/SKILL.md": "---\ndescription: Weighs it\ndisable-model-invocation: true\n---\nDo it.\n",
+  "home/.claude/skills/greet/SKILL.md": "---\ndescription: Greets\n---\nDo it.\n",
+  "home/.claude/skills/hidden/SKILL.md": "---\ndescription: Not for people\nuser-invocable: false\n---\nDo it.\n"
+ },
+ "folders": {
+  "work": [
+   [
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "displayName": "Claude",
+     "continuation": {
+      "groupKey": "claude:home:<root>/home/.claude"
+     },
+     "showInteractionModeToggle": true,
+     "reportsContextWindow": true,
+     "investigatesCheckout": true,
+     "setup": {
+      "canAuthenticate": true,
+      "canInstall": true
+     },
+     "enabled": true,
+     "installed": true,
+     "version": "2.1.353",
+     "status": "ready",
+     "auth": {
+      "status": "authenticated",
+      "type": "max",
+      "label": "Claude Max Subscription",
+      "email": "someone@example.com"
+     },
+     "checkedAt": "2026-12-22T03:29:34.344Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "workspaceSnapshots": [
+      {
+       "cwd": "<root>/work",
+       "checkedAt": "2026-12-22T03:30:22.603Z",
+       "slashCommands": [
+        {
+         "name": "compact",
+         "description": "Summarize the conversation and reduce context usage"
+        },
+        {
+         "name": "review",
+         "description": "Review the change",
+         "input": {
+          "hint": "[pr]"
+         }
+        },
+        {
+         "name": "init"
+        },
+        {
+         "name": "plugin",
+         "description": "A plugin",
+         "input": {
+          "hint": "late"
+         }
+        }
+       ],
+       "skills": [
+        {
+         "name": "greet",
+         "description": "Greets",
+         "path": "<root>/home/.claude/skills/greet/SKILL.md",
+         "scope": "user",
+         "enabled": true
+        },
+        {
+         "name": "hidden",
+         "description": "Not for people",
+         "path": "<root>/home/.claude/skills/hidden/SKILL.md",
+         "scope": "user",
+         "enabled": true,
+         "userInvocable": false
+        },
+        {
+         "name": "pack",
+         "description": "Packs a box",
+         "path": "<root>/work/.claude/skills/pack/SKILL.md",
+         "scope": "project",
+         "enabled": true
+        },
+        {
+         "name": "weigh",
+         "description": "Weighs it",
+         "path": "<root>/work/.claude/skills/weigh/SKILL.md",
+         "scope": "project",
+         "enabled": true,
+         "userInvocationOnly": true
+        }
+       ]
+      }
+     ],
+     "usageLimits": {
+      "checkedAt": "2026-12-22T03:29:32.717Z",
+      "windows": [
+       {
+        "id": "five_hour",
+        "kind": "session",
+        "label": "Session",
+        "usedPercent": 42,
+        "resetsAt": "2026-12-22T05:00:00.123Z",
+        "windowDurationMins": 300
+       },
+       {
+        "id": "seven_day",
+        "kind": "weekly",
+        "label": "Weekly",
+        "usedPercent": 7.25,
+        "resetsAt": "2026-12-27T10:00:00.000Z",
+        "windowDurationMins": 10080
+       },
+       {
+        "id": "seven_day_opus_5_1m_",
+        "kind": "weekly",
+        "label": "Opus  5 (1M)",
+        "usedPercent": 100,
+        "resetsAt": "2026-12-28T00:00:00.000Z",
+        "windowDurationMins": 10080
+       },
+       {
+        "id": "seven_day_sonnet",
+        "kind": "weekly",
+        "label": "Sonnet",
+        "usedPercent": 0,
+        "windowDurationMins": 10080
+       },
+       {
+        "id": "monthly_spend",
+        "kind": "monthly",
+        "label": "Monthly spend",
+        "usedPercent": 24.68
+       }
+      ]
+     },
+     "versionAdvisory": {
+      "status": "unknown",
+      "currentVersion": "2.1.353",
+      "latestVersion": null,
+      "updateCommand": null,
+      "canUpdate": false,
+      "canInstallVersion": false,
+      "checkedAt": "2026-12-22T03:29:34.344Z",
+      "message": null
+     },
+     "compatibilityAdvisory": {
+      "status": "supported",
+      "message": null,
+      "recommendedVersion": null,
+      "recommendedRange": ">=2.1.301"
+     }
+    }
+   ],
+   [
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "displayName": "Claude",
+     "continuation": {
+      "groupKey": "claude:home:<root>/home/.claude"
+     },
+     "showInteractionModeToggle": true,
+     "reportsContextWindow": true,
+     "investigatesCheckout": true,
+     "setup": {
+      "canAuthenticate": true,
+      "canInstall": true
+     },
+     "enabled": true,
+     "installed": true,
+     "version": "2.1.353",
+     "status": "ready",
+     "auth": {
+      "status": "authenticated",
+      "type": "max",
+      "label": "Claude Max Subscription",
+      "email": "someone@example.com"
+     },
+     "checkedAt": "2026-12-22T03:29:34.344Z",
+     "models": [],
+     "slashCommands": [
+      {
+       "name": "compact"
+      },
+      {
+       "name": "review"
+      },
+      {
+       "name": "init"
+      },
+      {
+       "name": "plugin"
+      }
+     ],
+     "skills": [],
+     "workspaceSnapshots": [
+      {
+       "cwd": "<root>/work",
+       "checkedAt": "2026-12-22T03:30:22.603Z",
+       "slashCommands": [
+        {
+         "name": "compact",
+         "description": "Summarize the conversation and reduce context usage"
+        },
+        {
+         "name": "review",
+         "description": "Review the change",
+         "input": {
+          "hint": "[pr]"
+         }
+        },
+        {
+         "name": "init"
+        },
+        {
+         "name": "plugin",
+         "description": "A plugin",
+         "input": {
+          "hint": "late"
+         }
+        }
+       ],
+       "skills": [
+        {
+         "name": "greet",
+         "description": "Greets",
+         "path": "<root>/home/.claude/skills/greet/SKILL.md",
+         "scope": "user",
+         "enabled": true
+        },
+        {
+         "name": "hidden",
+         "description": "Not for people",
+         "path": "<root>/home/.claude/skills/hidden/SKILL.md",
+         "scope": "user",
+         "enabled": true,
+         "userInvocable": false
+        },
+        {
+         "name": "pack",
+         "description": "Packs a box",
+         "path": "<root>/work/.claude/skills/pack/SKILL.md",
+         "scope": "project",
+         "enabled": true
+        },
+        {
+         "name": "weigh",
+         "description": "Weighs it",
+         "path": "<root>/work/.claude/skills/weigh/SKILL.md",
+         "scope": "project",
+         "enabled": true,
+         "userInvocationOnly": true
+        }
+       ]
+      }
+     ],
+     "usageLimits": {
+      "checkedAt": "2026-12-22T03:29:32.717Z",
+      "windows": [
+       {
+        "id": "five_hour",
+        "kind": "session",
+        "label": "Session",
+        "usedPercent": 42,
+        "resetsAt": "2026-12-22T05:00:00.123Z",
+        "windowDurationMins": 300
+       },
+       {
+        "id": "seven_day",
+        "kind": "weekly",
+        "label": "Weekly",
+        "usedPercent": 7.25,
+        "resetsAt": "2026-12-27T10:00:00.000Z",
+        "windowDurationMins": 10080
+       },
+       {
+        "id": "seven_day_opus_5_1m_",
+        "kind": "weekly",
+        "label": "Opus  5 (1M)",
+        "usedPercent": 100,
+        "resetsAt": "2026-12-28T00:00:00.000Z",
+        "windowDurationMins": 10080
+       },
+       {
+        "id": "seven_day_sonnet",
+        "kind": "weekly",
+        "label": "Sonnet",
+        "usedPercent": 0,
+        "windowDurationMins": 10080
+       },
+       {
+        "id": "monthly_spend",
+        "kind": "monthly",
+        "label": "Monthly spend",
+        "usedPercent": 24.68
+       }
+      ]
+     },
+     "versionAdvisory": {
+      "status": "unknown",
+      "currentVersion": "2.1.353",
+      "latestVersion": null,
+      "updateCommand": null,
+      "canUpdate": false,
+      "canInstallVersion": false,
+      "checkedAt": "2026-12-22T03:29:34.344Z",
+      "message": null
+     },
+     "compatibilityAdvisory": {
+      "status": "supported",
+      "message": null,
+      "recommendedVersion": null,
+      "recommendedRange": ">=2.1.301"
+     },
+     "catalogDigest": "ecec9ce624be7729"
+    }
+   ]
+  ],
+  "gone": [
+   [
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "displayName": "Claude",
+     "continuation": {
+      "groupKey": "claude:home:<root>/home/.claude"
+     },
+     "showInteractionModeToggle": true,
+     "reportsContextWindow": true,
+     "investigatesCheckout": true,
+     "setup": {
+      "canAuthenticate": true,
+      "canInstall": true
+     },
+     "enabled": true,
+     "installed": true,
+     "version": "2.1.353",
+     "status": "ready",
+     "auth": {
+      "status": "authenticated",
+      "type": "max",
+      "label": "Claude Max Subscription",
+      "email": "someone@example.com"
+     },
+     "checkedAt": "2026-12-22T03:29:34.344Z",
+     "models": [],
+     "slashCommands": [],
+     "skills": [],
+     "workspaceSnapshots": [
+      {
+       "cwd": "<root>/gone",
+       "checkedAt": "2026-12-22T03:30:22.686Z",
+       "slashCommands": [
+        {
+         "name": "compact",
+         "description": "Summarize the conversation and reduce context usage"
+        },
+        {
+         "name": "review",
+         "description": "Review the change",
+         "input": {
+          "hint": "[pr]"
+         }
+        },
+        {
+         "name": "init"
+        },
+        {
+         "name": "plugin",
+         "description": "A plugin",
+         "input": {
+          "hint": "late"
+         }
+        }
+       ],
+       "skills": [
+        {
+         "name": "greet",
+         "description": "Greets",
+         "path": "<root>/home/.claude/skills/greet/SKILL.md",
+         "scope": "user",
+         "enabled": true
+        },
+        {
+         "name": "hidden",
+         "description": "Not for people",
+         "path": "<root>/home/.claude/skills/hidden/SKILL.md",
+         "scope": "user",
+         "enabled": true,
+         "userInvocable": false
+        }
+       ]
+      }
+     ],
+     "usageLimits": {
+      "checkedAt": "2026-12-22T03:29:32.717Z",
+      "windows": [
+       {
+        "id": "five_hour",
+        "kind": "session",
+        "label": "Session",
+        "usedPercent": 42,
+        "resetsAt": "2026-12-22T05:00:00.123Z",
+        "windowDurationMins": 300
+       },
+       {
+        "id": "seven_day",
+        "kind": "weekly",
+        "label": "Weekly",
+        "usedPercent": 7.25,
+        "resetsAt": "2026-12-27T10:00:00.000Z",
+        "windowDurationMins": 10080
+       },
+       {
+        "id": "seven_day_opus_5_1m_",
+        "kind": "weekly",
+        "label": "Opus  5 (1M)",
+        "usedPercent": 100,
+        "resetsAt": "2026-12-28T00:00:00.000Z",
+        "windowDurationMins": 10080
+       },
+       {
+        "id": "seven_day_sonnet",
+        "kind": "weekly",
+        "label": "Sonnet",
+        "usedPercent": 0,
+        "windowDurationMins": 10080
+       },
+       {
+        "id": "monthly_spend",
+        "kind": "monthly",
+        "label": "Monthly spend",
+        "usedPercent": 24.68
+       }
+      ]
+     },
+     "versionAdvisory": {
+      "status": "unknown",
+      "currentVersion": "2.1.353",
+      "latestVersion": null,
+      "updateCommand": null,
+      "canUpdate": false,
+      "canInstallVersion": false,
+      "checkedAt": "2026-12-22T03:29:34.344Z",
+      "message": null
+     },
+     "compatibilityAdvisory": {
+      "status": "supported",
+      "message": null,
+      "recommendedVersion": null,
+      "recommendedRange": ">=2.1.301"
+     }
+    }
+   ],
+   [
+    {
+     "instanceId": "claudeAgent",
+     "driver": "claudeAgent",
+     "displayName": "Claude",
+     "continuation": {
+      "groupKey": "claude:home:<root>/home/.claude"
+     },
+     "showInteractionModeToggle": true,
+     "reportsContextWindow": true,
+     "investigatesCheckout": true,
+     "setup": {
+      "canAuthenticate": true,
+      "canInstall": true
+     },
+     "enabled": true,
+     "installed": true,
+     "version": "2.1.353",
+     "status": "ready",
+     "auth": {
+      "status": "authenticated",
+      "type": "max",
+      "label": "Claude Max Subscription",
+      "email": "someone@example.com"
+     },
+     "checkedAt": "2026-12-22T03:29:34.344Z",
+     "models": [],
+     "slashCommands": [
+      {
+       "name": "compact"
+      },
+      {
+       "name": "review"
+      },
+      {
+       "name": "init"
+      },
+      {
+       "name": "plugin"
+      }
+     ],
+     "skills": [],
+     "workspaceSnapshots": [
+      {
+       "cwd": "<root>/gone",
+       "checkedAt": "2026-12-22T03:30:22.686Z",
+       "slashCommands": [
+        {
+         "name": "compact",
+         "description": "Summarize the conversation and reduce context usage"
+        },
+        {
+         "name": "review",
+         "description": "Review the change",
+         "input": {
+          "hint": "[pr]"
+         }
+        },
+        {
+         "name": "init"
+        },
+        {
+         "name": "plugin",
+         "description": "A plugin",
+         "input": {
+          "hint": "late"
+         }
+        }
+       ],
+       "skills": [
+        {
+         "name": "greet",
+         "description": "Greets",
+         "path": "<root>/home/.claude/skills/greet/SKILL.md",
+         "scope": "user",
+         "enabled": true
+        },
+        {
+         "name": "hidden",
+         "description": "Not for people",
+         "path": "<root>/home/.claude/skills/hidden/SKILL.md",
+         "scope": "user",
+         "enabled": true,
+         "userInvocable": false
+        }
+       ]
+      }
+     ],
+     "usageLimits": {
+      "checkedAt": "2026-12-22T03:29:32.717Z",
+      "windows": [
+       {
+        "id": "five_hour",
+        "kind": "session",
+        "label": "Session",
+        "usedPercent": 42,
+        "resetsAt": "2026-12-22T05:00:00.123Z",
+        "windowDurationMins": 300
+       },
+       {
+        "id": "seven_day",
+        "kind": "weekly",
+        "label": "Weekly",
+        "usedPercent": 7.25,
+        "resetsAt": "2026-12-27T10:00:00.000Z",
+        "windowDurationMins": 10080
+       },
+       {
+        "id": "seven_day_opus_5_1m_",
+        "kind": "weekly",
+        "label": "Opus  5 (1M)",
+        "usedPercent": 100,
+        "resetsAt": "2026-12-28T00:00:00.000Z",
+        "windowDurationMins": 10080
+       },
+       {
+        "id": "seven_day_sonnet",
+        "kind": "weekly",
+        "label": "Sonnet",
+        "usedPercent": 0,
+        "windowDurationMins": 10080
+       },
+       {
+        "id": "monthly_spend",
+        "kind": "monthly",
+        "label": "Monthly spend",
+        "usedPercent": 24.68
+       }
+      ]
+     },
+     "versionAdvisory": {
+      "status": "unknown",
+      "currentVersion": "2.1.353",
+      "latestVersion": null,
+      "updateCommand": null,
+      "canUpdate": false,
+      "canInstallVersion": false,
+      "checkedAt": "2026-12-22T03:29:34.344Z",
+      "message": null
+     },
+     "compatibilityAdvisory": {
+      "status": "supported",
+      "message": null,
+      "recommendedVersion": null,
+      "recommendedRange": ">=2.1.301"
+     },
+     "catalogDigest": "ecec9ce624be7729"
+    }
+   ]
+  ]
+ }
 }

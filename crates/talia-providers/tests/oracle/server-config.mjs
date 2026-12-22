@@ -70,6 +70,15 @@ const server = spawn(
 );
 const sleep = (millis) => new Promise((resolve) => setTimeout(resolve, millis));
 
+const skill = (description, more = "") => `---\ndescription: ${description}\n${more}---\nDo it.\n`;
+/** The skills of a project and of the user's home. */
+const folderFiles = {
+  "work/.claude/skills/pack/SKILL.md": skill("Packs a box"),
+  "work/.claude/skills/weigh/SKILL.md": skill("Weighs it", "disable-model-invocation: true\n"),
+  "home/.claude/skills/greet/SKILL.md": skill("Greets"),
+  "home/.claude/skills/hidden/SKILL.md": skill("Not for people", "user-invocable: false\n"),
+};
+
 async function main() {
   const origin = `127.0.0.1:${port}`;
   for (let tries = 0; ; tries++) {
@@ -115,11 +124,22 @@ async function main() {
   if (JSON.stringify(unknown) !== JSON.stringify(settled)) {
     throw new Error("an unknown instance changed the list");
   }
+  // What Claude offers in one folder, and in one that is gone.
+  for (const [name, text] of Object.entries(folderFiles)) write(path.join(root, name), text);
+  const folders = {};
+  for (const folder of ["work", "gone"]) {
+    const wanted = { instanceId: "claudeAgent", cwd: path.join(root, folder), workspaceSnapshotsOnDemand: true };
+    const catalog = { providerCatalogsOnDemand: true, machineCatalog: true };
+    folders[folder] = [
+      (await call("server.refreshProviders", wanted)).providers,
+      (await call("server.refreshProviders", { ...wanted, ...catalog })).providers,
+    ];
+  }
   socket.close();
   if (JSON.stringify(refreshed) !== JSON.stringify(settled)) {
     throw new Error("the refresh answered something else than the config");
   }
-  const recording = JSON.stringify({ first, settled }, null, 1).split(root).join("<root>");
+  const recording = JSON.stringify({ first, settled, folderFiles, folders }, null, 1).split(root).join("<root>");
   fs.writeFileSync(path.join(here, "../fixtures/upstream-config.json"), `${recording}\n`);
   await writeData(settled);
 }

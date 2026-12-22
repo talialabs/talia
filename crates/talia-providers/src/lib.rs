@@ -5,6 +5,7 @@ mod adapters;
 mod claude;
 pub mod config;
 mod disabled;
+mod folders;
 mod host;
 mod merge;
 mod registry;
