@@ -207,11 +207,17 @@ fn each_string(container: &mut Map<String, Value>, visit: &mut impl FnMut(&mut V
 
 fn intern(container: &mut Map<String, Value>) -> Vec<Value> {
     let mut seen: HashMap<String, u32> = HashMap::new();
+    // A string is copied when it is first met, not each time.
     each_string(container, &mut |value| {
         if let Value::String(text) = value
-            && text.encode_utf16().count() >= 2
+            && text.encode_utf16().nth(1).is_some()
         {
-            *seen.entry(text.clone()).or_default() += 1;
+            match seen.get_mut(text.as_str()) {
+                Some(count) => *count += 1,
+                None => {
+                    seen.insert(text.clone(), 1);
+                }
+            }
         }
     });
     let mut ids: Vec<Value> = Vec::new();
@@ -223,10 +229,14 @@ fn intern(container: &mut Map<String, Value>) -> Vec<Value> {
         if seen.get(text.as_str()).is_none_or(|count| *count < 2) {
             return;
         }
-        let number = *numbers.entry(text.clone()).or_insert_with(|| {
-            ids.push(Value::String(text.clone()));
-            ids.len() - 1
-        });
+        let number = match numbers.get(text.as_str()) {
+            Some(number) => *number,
+            None => {
+                numbers.insert(text.clone(), ids.len());
+                ids.push(Value::String(text.clone()));
+                ids.len() - 1
+            }
+        };
         *value = number.into();
     });
     ids
