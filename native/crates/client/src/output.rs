@@ -275,10 +275,10 @@ pub(crate) fn readable(value: &Value) -> String {
 /// One frame of `orchestration.subscribeCommandOutput`.
 #[derive(Deserialize)]
 pub(crate) struct Frame {
-    kind: String,
-    text: String,
-    truncated: bool,
-    running: bool,
+    pub(crate) kind: String,
+    pub(crate) text: String,
+    pub(crate) truncated: bool,
+    pub(crate) running: bool,
 }
 
 /// The output of one command as its frames build it.
