@@ -19,6 +19,9 @@ use crate::wire::{Environment, HistoryPage};
 
 /// As upstream's `CONNECTION_ESTABLISHMENT_TIMEOUT`.
 const PATIENCE: Duration = Duration::from_secs(15);
+/// As upstream's `THREAD_HISTORY_TIMEOUT_MS` (`threadHistoryHttp.ts`): an older page can be large
+/// and the link slow.
+const HISTORY_PATIENCE: Duration = Duration::from_secs(60);
 /// A page of a thread can hold large command outputs.
 const LARGEST_ANSWER: usize = 64 * 1024 * 1024;
 /// The version of the orchestration protocol, which every client names.
@@ -44,6 +47,7 @@ async fn ask(
     trust: &Trust,
     request: hyper::http::request::Builder,
     body: String,
+    patience: Duration,
 ) -> Result<Bytes, HttpError> {
     let failed = |error: &dyn std::fmt::Display| {
         HttpError::Unreachable(origin.to_owned(), error.to_string())
@@ -80,7 +84,7 @@ async fn ask(
             _ => Err(HttpError::Status(status)),
         }
     };
-    tokio::time::timeout(PATIENCE, answer)
+    tokio::time::timeout(patience, answer)
         .await
         .map_err(|_| HttpError::Silent)?
 }
@@ -102,7 +106,7 @@ pub(crate) async fn environment_trusting(
     trust: &Trust,
 ) -> Result<Environment, HttpError> {
     let request = Request::builder().uri("/.well-known/t3/environment");
-    read(&ask(origin, trust, request, String::new()).await?)
+    read(&ask(origin, trust, request, String::new(), PATIENCE).await?)
 }
 
 #[derive(Deserialize)]
@@ -115,14 +119,19 @@ struct Token {
 /// # Errors
 /// When the server is not there, or the code was used or is too old.
 pub async fn pair(pairing: &Pairing) -> Result<Session, HttpError> {
-    pair_trusting(pairing, &Trust::default()).await
+    exchange(pairing, &Trust::default()).await
 }
 
 /// [`pair`] with a certificate of a test's own.
 ///
 /// # Errors
 /// As [`pair`].
+#[cfg(feature = "testing")]
 pub async fn pair_trusting(pairing: &Pairing, trust: &Trust) -> Result<Session, HttpError> {
+    exchange(pairing, trust).await
+}
+
+async fn exchange(pairing: &Pairing, trust: &Trust) -> Result<Session, HttpError> {
     let environment = environment_trusting(&pairing.origin, trust).await?;
     let body = Serializer::new(String::new())
         .append_pair(
@@ -145,7 +154,7 @@ pub async fn pair_trusting(pairing: &Pairing, trust: &Trust) -> Result<Session, 
         .method(Method::POST)
         .uri("/oauth/token")
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
-    let token: Token = read(&ask(&pairing.origin, trust, request, body).await?)?;
+    let token: Token = read(&ask(&pairing.origin, trust, request, body, PATIENCE).await?)?;
     Ok(Session {
         origin: pairing.origin.clone(),
         environment_id: environment.environment_id,
@@ -164,7 +173,10 @@ pub fn pair_blocking(pairing: &Pairing) -> Result<Session, HttpError> {
         .build();
     let runtime = runtime
         .map_err(|error| HttpError::Unreachable(pairing.origin.clone(), error.to_string()))?;
-    runtime.block_on(pair(pairing))
+    let session = runtime.block_on(pair(pairing));
+    // Dropping the runtime would wait for a name lookup that is still under way.
+    runtime.shutdown_background();
+    session
 }
 
 /// The rows of a thread before a cursor.
@@ -186,5 +198,14 @@ pub(crate) async fn history(
     let request = Request::builder()
         .uri(format!("{}?{query}", url.path()))
         .header(header::AUTHORIZATION, format!("Bearer {}", session.token));
-    read(&ask(&session.origin, trust, request, String::new()).await?)
+    read(
+        &ask(
+            &session.origin,
+            trust,
+            request,
+            String::new(),
+            HISTORY_PATIENCE,
+        )
+        .await?,
+    )
 }

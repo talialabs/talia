@@ -7,8 +7,8 @@
 use std::io;
 use std::sync::{Arc, OnceLock};
 
-use rustls::ClientConfig;
 use rustls::pki_types::{CertificateDer, ServerName};
+use rustls::{CertificateError, ClientConfig};
 use rustls_platform_verifier::Verifier;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
@@ -30,6 +30,7 @@ pub struct Trust {
 
 impl Trust {
     /// The system's certificates and this one (DER), which a test has made.
+    #[cfg(feature = "testing")]
     #[must_use]
     pub fn also(certificate: Vec<u8>) -> Self {
         Self {
@@ -38,6 +39,7 @@ impl Trust {
         }
     }
 
+    #[expect(deprecated, reason = "ring has no post-quantum algorithms")]
     fn config(&self) -> io::Result<Arc<ClientConfig>> {
         if let Some(made) = self.made.get() {
             return Ok(Arc::clone(made));
@@ -81,5 +83,43 @@ pub(crate) async fn open(url: &Url, trust: &Trust) -> io::Result<Box<dyn Stream>
     }
     let name = ServerName::try_from(host).map_err(io::Error::other)?;
     let connector = TlsConnector::from(trust.config()?);
-    Ok(Box::new(connector.connect(name, socket).await?))
+    let secured = connector.connect(name, socket).await.map_err(in_words)?;
+    Ok(Box::new(secured))
+}
+
+/// Why a handshake failed, as a sentence somebody can act on.
+fn in_words(error: io::Error) -> io::Error {
+    let Some(failure) = error
+        .get_ref()
+        .and_then(|inner| inner.downcast_ref::<rustls::Error>())
+    else {
+        return error;
+    };
+    let words = match failure {
+        rustls::Error::InvalidCertificate(certificate) => match certificate {
+            CertificateError::UnknownIssuer => {
+                "Its certificate is signed by nobody this computer trusts."
+            }
+            CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. } => {
+                "Its certificate is for another name than the one in the address."
+            }
+            CertificateError::Expired | CertificateError::ExpiredContext { .. } => {
+                "Its certificate has expired, or this computer's clock is wrong."
+            }
+            CertificateError::NotValidYet | CertificateError::NotValidYetContext { .. } => {
+                "Its certificate is not valid yet, or this computer's clock is wrong."
+            }
+            other => {
+                return io::Error::new(
+                    error.kind(),
+                    format!("Its certificate is not accepted ({other:?})."),
+                );
+            }
+        },
+        rustls::Error::InvalidMessage(_) => {
+            "It does not speak TLS there. The address may have to start with http://."
+        }
+        _ => return error,
+    };
+    io::Error::new(error.kind(), words)
 }

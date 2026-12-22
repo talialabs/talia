@@ -320,10 +320,9 @@ impl App {
         };
     }
 
-    /// Back to the first screen. The server keeps the old session until it ends by itself.
+    /// Back to the first screen. The old session stays in its file until a new one is written over
+    /// it: a server that is only out of reach for a while must not have to be paired again.
     pub fn pair_again(&mut self) {
-        // A file that stays is overwritten by the next session.
-        let _ = self.store.forget();
         self.screen = Screen::Pairing(Box::default());
     }
 

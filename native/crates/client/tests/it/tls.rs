@@ -1,12 +1,12 @@
 //! `https` servers. The talia server speaks plain HTTP on its own machine; what stands before it
 //! (`tailscale serve`) speaks TLS, and so does the front here, with certificates made by the test.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rcgen::{
-    BasicConstraints, CertificateParams, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair,
+    BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair,
     KeyUsagePurpose, date_time_ymd,
 };
 use rustls::pki_types::PrivateKeyDer;
@@ -20,6 +20,8 @@ use tokio_rustls::TlsAcceptor;
 
 use crate::{ONE_AT_A_TIME, THREAD, answered, send, until};
 
+type Heard = Arc<Mutex<Vec<String>>>;
+
 struct Certificate {
     /// What a client has to trust.
     root: Vec<u8>,
@@ -28,6 +30,12 @@ struct Certificate {
 
 /// A root and a certificate for `name` signed by it, good from yesterday for a month.
 fn certificate(name: &str) -> Certificate {
+    certificate_of(name, 30)
+}
+
+/// The same, but the certificate for `name` stops being good after so many days from now.
+#[expect(deprecated, reason = "ring has no post-quantum algorithms")]
+fn certificate_of(name: &str, days: i32) -> Certificate {
     let since_1970 = SystemTime::now().duration_since(UNIX_EPOCH);
     let now = date_time_ymd(1970, 1, 1) + since_1970.expect("a time");
     let day = Duration::from_secs(24 * 60 * 60);
@@ -36,14 +44,24 @@ fn certificate(name: &str) -> Certificate {
     let mut params = CertificateParams::new(Vec::<String>::new()).expect("a root");
     params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
     params.key_usages = vec![KeyUsagePurpose::KeyCertSign];
-    (params.not_before, params.not_after) = (now - day, now + day * 30);
+    // Each root its own name: two of one name would be taken for one with a wrong signature.
+    static ROOTS: AtomicUsize = AtomicUsize::new(0);
+    let number = ROOTS.fetch_add(1, Ordering::Relaxed);
+    let own = format!("test root {number}");
+    params.distinguished_name.push(DnType::CommonName, own);
+    (params.not_before, params.not_after) = (now - day * 10, now + day * 30);
     let root = params.self_signed(&key).expect("a root").der().to_vec();
     let issuer = Issuer::new(params, key);
 
     let key = KeyPair::generate().expect("a key");
     let mut params = CertificateParams::new([name.to_owned()]).expect("a certificate");
     params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
-    (params.not_before, params.not_after) = (now - day, now + day * 30);
+    let until = if days < 0 {
+        now - day * days.unsigned_abs()
+    } else {
+        now + day * days.unsigned_abs()
+    };
+    (params.not_before, params.not_after) = (now - day * 10, until);
     let certificate = params.signed_by(&key, &issuer).expect("a certificate");
 
     let provider = Arc::new(rustls::crypto::ring::default_provider());
@@ -62,28 +80,37 @@ fn certificate(name: &str) -> Certificate {
     }
 }
 
-/// Takes TLS off and passes the rest to `port`. Counts what a client sent in the clear.
-async fn front(tls: TlsAcceptor, port: u16) -> (String, Arc<AtomicUsize>) {
+/// Takes TLS off and passes the rest to `port`. Records the first of what each client sent, in the
+/// clear.
+async fn front(tls: TlsAcceptor, port: u16) -> (String, Heard) {
+    front_changing(tls.clone(), tls, port).await
+}
+
+/// [`front`] with another certificate from the second connection on.
+async fn front_changing(first: TlsAcceptor, then: TlsAcceptor, port: u16) -> (String, Heard) {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");
     let origin = format!("https://{}", listener.local_addr().expect("an address"));
-    let heard = Arc::new(AtomicUsize::new(0));
-    let count = Arc::clone(&heard);
+    let heard = Heard::default();
+    let record = Arc::clone(&heard);
     tokio::spawn(async move {
+        let mut tls = first;
         while let Ok((socket, _)) = listener.accept().await {
-            let (tls, count) = (tls.clone(), Arc::clone(&count));
+            let (acceptor, record) = (tls.clone(), Arc::clone(&record));
+            tls = then.clone();
             tokio::spawn(async move {
-                let Ok(mut client) = tls.accept(socket).await else {
+                let Ok(mut client) = acceptor.accept(socket).await else {
                     return;
                 };
                 let Ok(mut server) = TcpStream::connect(("127.0.0.1", port)).await else {
                     return;
                 };
-                let mut first = [0; 4096];
-                let Ok(length) = client.read(&mut first).await else {
+                let mut bytes = [0; 4096];
+                let Ok(length) = client.read(&mut bytes).await else {
                     return;
                 };
-                count.fetch_add(length, Ordering::SeqCst);
-                if server.write_all(&first[..length]).await.is_ok() {
+                let text = String::from_utf8_lossy(&bytes[..length]).into_owned();
+                record.lock().expect("what was heard").push(text);
+                if server.write_all(&bytes[..length]).await.is_ok() {
                     let _ = tokio::io::copy_bidirectional(&mut client, &mut server).await;
                 }
             });
@@ -150,13 +177,30 @@ async fn a_certificate_that_does_not_hold_gets_nothing() {
     let stranger = certificate("127.0.0.1");
     let (origin, heard) = front(stranger.server, 9).await;
     let reason = unreachable(http::pair(&pairing(&origin)).await);
-    assert!(reason.contains("certificate"), "{reason}");
+    assert!(reason.contains("signed by nobody"), "{reason}");
     // Trusted, but for another name.
     let elsewhere = certificate("elsewhere.example");
     let trust = Trust::also(elsewhere.root);
     let (other, other_heard) = front(elsewhere.server, 9).await;
     let reason = unreachable(http::pair_trusting(&pairing(&other), &trust).await);
-    assert!(reason.contains("certificate"), "{reason}");
+    assert!(reason.contains("another name"), "{reason}");
+    // Trusted and for this name, but over.
+    let old = certificate_of("127.0.0.1", -1);
+    let trust = Trust::also(old.root);
+    let (late, late_heard) = front(old.server, 9).await;
+    let reason = unreachable(http::pair_trusting(&pairing(&late), &trust).await);
+    assert!(reason.contains("has expired"), "{reason}");
+    // No TLS at all behind an https address.
+    let bare = TcpListener::bind("127.0.0.1:0").await.expect("a port");
+    let plain = format!("https://{}", bare.local_addr().expect("an address"));
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = bare.accept().await {
+            let _ = socket.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n").await;
+            let _ = socket.read(&mut [0; 4096]).await;
+        }
+    });
+    let reason = unreachable(http::pair(&pairing(&plain)).await);
+    assert!(reason.contains("does not speak TLS"), "{reason}");
 
     // A session's token is not sent either.
     let session = Session {
@@ -175,6 +219,48 @@ async fn a_certificate_that_does_not_hold_gets_nothing() {
     };
     assert!(reason.contains("certificate"), "{reason}");
     assert!(!reason.contains("a-made-up-token"), "{reason}");
-    assert_eq!(heard.load(Ordering::SeqCst), 0);
-    assert_eq!(other_heard.load(Ordering::SeqCst), 0);
+    for heard in [heard, other_heard, late_heard] {
+        assert_eq!(*heard.lock().expect("what was heard"), Vec::<String>::new());
+    }
+}
+
+/// The server's description is asked for first and the socket opened after: a certificate that
+/// changes in between stops the token too.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_socket_checks_the_certificate_itself() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let plain = server.pair().await;
+    let good = certificate("127.0.0.1");
+    let trust = Trust::also(good.root);
+    let stranger = certificate("127.0.0.1").server;
+    let (origin, heard) = front_changing(good.server, stranger, server.port()).await;
+    let session = Session {
+        origin,
+        environment_id: plain.environment_id.clone(),
+        label: "A machine".to_owned(),
+        token: "a-made-up-token".to_owned(),
+    };
+    let mut client = Client::start_trusting(session, trust, || {}).expect("a thread");
+    let view = until(&mut client, "a failed connection", |view| {
+        matches!(view.connection, State::Waiting { .. })
+    })
+    .await;
+    let State::Waiting { reason, .. } = view.connection else {
+        unreachable!();
+    };
+    assert!(
+        reason.starts_with("Its certificate is signed by nobody"),
+        "{reason}"
+    );
+    let heard = heard.lock().expect("what was heard").clone();
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert!(
+        heard[0].starts_with("GET /.well-known/t3/environment"),
+        "{heard:?}"
+    );
+    assert!(!heard[0].contains("a-made-up-token"), "{heard:?}");
+    drop(client);
+    server.kill().await;
 }

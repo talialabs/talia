@@ -12,6 +12,10 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# A certificate of a test's own beside the system's. No build for a person has it.
+testing = []
+
 [dependencies]
 base64.workspace = true
 futures-util.workspace = true
@@ -32,6 +36,7 @@ tokio-tungstenite.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+talia-native-client = { path = ".", features = ["testing"] }
 rcgen.workspace = true
 talia-native-testing = { path = "../testing" }
 talia-contracts-rpc.workspace = true

@@ -17,7 +17,6 @@ pub use run::{RunView, Script};
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::thread::JoinHandle;
 use std::time::Duration;
 
 use futures_util::{SinkExt as _, StreamExt as _};
@@ -185,7 +184,6 @@ pub struct Client {
     actions: mpsc::UnboundedSender<Action>,
     view: watch::Receiver<View>,
     events: mpsc::UnboundedReceiver<Event>,
-    worker: Option<JoinHandle<()>>,
 }
 
 impl Client {
@@ -198,14 +196,23 @@ impl Client {
         session: Session,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> std::io::Result<Self> {
-        Self::start_trusting(session, Trust::default(), wake)
+        Self::launch(session, Trust::default(), wake)
     }
 
     /// [`Client::start`] with a certificate of a test's own.
     ///
     /// # Errors
     /// As [`Client::start`].
+    #[cfg(feature = "testing")]
     pub fn start_trusting(
+        session: Session,
+        trust: Trust,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> std::io::Result<Self> {
+        Self::launch(session, trust, wake)
+    }
+
+    fn launch(
         session: Session,
         trust: Trust,
         wake: impl Fn() + Send + Sync + 'static,
@@ -240,14 +247,19 @@ impl Client {
             commands: Vec::new(),
             followed: Vec::new(),
         };
-        let worker = std::thread::Builder::new()
+        // Nobody waits for the thread: it ends by itself once the client is gone, and whoever
+        // drops the client may be the thread that draws.
+        std::thread::Builder::new()
             .name("talia-client".to_owned())
-            .spawn(move || runtime.block_on(worker.run()))?;
+            .spawn(move || {
+                runtime.block_on(worker.run());
+                // Dropping the runtime would wait for a name lookup that is still under way.
+                runtime.shutdown_background();
+            })?;
         Ok(Self {
             actions,
             view,
             events,
-            worker: Some(worker),
         })
     }
 
@@ -270,17 +282,6 @@ impl Client {
     /// Waits for a view that `done` accepts. For tests and scripts.
     pub async fn until(&mut self, done: impl FnMut(&View) -> bool) -> Option<View> {
         self.view.wait_for(done).await.ok().map(|view| view.clone())
-    }
-}
-
-impl Drop for Client {
-    fn drop(&mut self) {
-        // Without a sender the worker ends.
-        self.actions = mpsc::unbounded_channel().0;
-        if let Some(worker) = self.worker.take() {
-            // It panicked, which was printed then.
-            let _ = worker.join();
-        }
     }
 }
 
@@ -868,7 +869,9 @@ async fn connect(session: &Session, trust: &Trust) -> Result<(Socket, Capabiliti
     request.headers_mut().insert("authorization", bearer);
     let url = url::Url::parse(&session.origin).map_err(|error| failed(&error))?;
     let opened = async {
-        let stream = transport::open(&url, trust).await?;
+        let stream = transport::open(&url, trust)
+            .await
+            .map_err(SocketError::Io)?;
         tokio_tungstenite::client_async(request, stream).await
     };
     let opened = tokio::time::timeout(SOCKET_OPEN_TIMEOUT, opened).await;
@@ -877,6 +880,8 @@ async fn connect(session: &Session, trust: &Trust) -> Result<(Socket, Capabiliti
         Ok(Err(SocketError::Http(answer))) if matches!(answer.status().as_u16(), 401 | 403) => {
             Err(Unopened::SignIn)
         }
+        // Without the library's "IO error:" before what `transport` says.
+        Ok(Err(SocketError::Io(error))) => Err(failed(&error)),
         Ok(Err(error)) => Err(failed(&error)),
         Err(_) => Err(Unopened::Failed("The server did not answer.".to_owned())),
     }
