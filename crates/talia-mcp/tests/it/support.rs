@@ -11,6 +11,7 @@ use axum::http::{HeaderMap, Request, StatusCode};
 use axum::routing::MethodRouter;
 use serde_json::{Value, json};
 use talia_app::{App, Feature, Need, Phase, Registry, RpcError, RpcRequest, ServerOptions};
+use talia_auth::LinkSessions;
 use talia_contracts::{
     ModelSelection, OrchestrationV2ProviderCapabilities as ProviderCapabilities, ProviderDriverKind,
 };
@@ -24,6 +25,8 @@ use talia_provider::{
     ProviderAdapter, SelectionTransition,
 };
 use tokio_util::sync::CancellationToken;
+
+use crate::linked::Links;
 
 pub const CLAUDE: &str = "claudeAgent";
 pub const CODEX: &str = "codex";
@@ -203,6 +206,7 @@ impl Feature for Surroundings {
         if self.bare {
             return;
         }
+        app.provides::<dyn LinkSessions>(Arc::new(Links::default()));
         add_tool(app, "send_to_user", send_to_user);
         add_tool(app, "t3_background_wait", background_wait);
         for definition in DEFINITIONS.iter() {

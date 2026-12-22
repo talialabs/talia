@@ -31,7 +31,8 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 
 ## Linked environments
 
-- **They call us.** `/mcp` takes a link's token (`LinkSessions` of `talia-auth`) and refuses a request with an `Origin`. A link sees the tools as a caller with its access; the header for the mode limit lowers it further, and a thread it did not start is out of its reach for writing. `add_tool` refuses links: a tool that lets them in says so with `add_open_tool` and names its check. `it::linked` compares every tool for the four accesses, on a thread of the link and on one of the user's, with upstream's answers (`wire/linked-callers.json`); tools that are not built are skipped there.
+- **They call us.** `/mcp` takes a link's token (`LinkSessions` of `talia-auth`) and refuses a request with an `Origin`. A link sees the tools as a caller with its access; the header for the mode limit lowers it further, and a thread it did not start is out of its reach for writing. `add_tool` refuses links: a tool that lets them in says so with `add_open_tool` and names its check. `it::linked` compares every tool for the five accesses, on a thread of the link and on one of the user's, with upstream's answers (`wire/linked-callers.json`); tools that are not built are skipped there.
+- **A client that is no link** (`t3 thread`, or one an upstream home signed in) comes in by its bearer token too (`LinkSessions::authenticate_mcp`, `OutsideClient { linked: false }`). It has its access and the mode limit, and none of what holds for a link alone: no fence around threads it did not start, no link origin on what it starts, the headers about a sender, a label and questions unread, the usual bound on a wait, no new end told. Its open streams end with its session. `it::linked` compares three accesses of such a client with upstream. Unlike upstream, links to threads it is told are `t3-thread://` ones, not hosted web links.
 - A stream open to a link ends at once when the link is revoked or expires (`LinkSessions::ended`).
 - A request to `/mcp` may have 64 MiB and is answered 413 beyond; upstream reads one of any size.
 - `DELETE /mcp` ends the session it names, whoever's it is: upstream asks only for the id too, which is random and told only to who began the session.
@@ -153,7 +154,7 @@ talia-server's `first_turn/agent_tools.rs`.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
 - `t3_thread_send_attachments`, `t3_attachment_prepare_upload`/`_discard`, `t3_thread_transfer`, `t3_submit_output` (and so `outputSchema`).
 - The project tools beyond the list, themes; preview, devices, issues and the pull request tools beyond links.
-- Clients from outside a thread and OAuth; the methods for events and skills; signing in to one of the user's servers (`provider.mcpSignIn.*`, `mcpGateway.signIn.*`, `mcpGateway.signOut`), so the web app's button for that fails.
+- The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills; signing in to one of the user's servers (`provider.mcpSignIn.*`, `mcpGateway.signIn.*`, `mcpGateway.signOut`), so the web app's button for that fails.
 - `mcpApps.*`.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.

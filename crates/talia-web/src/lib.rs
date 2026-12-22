@@ -16,6 +16,7 @@ mod images;
 mod input;
 mod intake;
 mod mime;
+mod pending;
 mod persist;
 mod reply;
 mod serve;
@@ -302,6 +303,8 @@ impl Feature for WebFeature {
         method!("attachments.delete", upload::delete);
         method!("assets.createUrl", assets::create_url);
         method!("assets.persistChatAttachments", persist::run);
+
+        app.provides::<dyn talia_kernel::PendingUploads>(Arc::new(pending::Pending(web.clone())));
 
         let ready = web;
         app.on_start(Phase::Configure, move |_stop| {

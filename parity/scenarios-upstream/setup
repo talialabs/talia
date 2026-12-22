@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Makes the private copy of upstream the scenarios run in, with our harness put on it.
+# Safe to run again: the harness is applied anew.
+#
+#   parity/scenarios-upstream/setup
+#
+# The copy is $TALIA_SCN_COPY, default ~/code/t3code-wt/scenarios: a worktree of the pinned
+# checkout with its own dependencies. Upstream's web app, built from the same commit, is linked
+# into it (scripts/build-upstream-web.sh), and the browser upstream's Playwright wants is
+# downloaded if it is missing. Run through scripts/heavy.
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+root="$(cd "$here/../.." && pwd)"
+. "$root/scripts/upstream-env.sh"
+copy="${TALIA_SCN_COPY:-$HOME/code/t3code-wt/scenarios}"
+export ELECTRON_SKIP_BINARY_DOWNLOAD=1 PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 CI=1
+
+if [ ! -e "$copy/.git" ]; then
+  mkdir -p "$(dirname "$copy")"
+  git -C "$TALIA_UPSTREAM" worktree add --detach "$copy" "$UPSTREAM_COMMIT" >&2
+fi
+if [ "$(git -C "$copy" rev-parse HEAD)" != "$UPSTREAM_COMMIT" ]; then
+  echo "setup: $copy is not at the pinned commit $UPSTREAM_COMMIT; remove it and run again" >&2
+  exit 1
+fi
+cd "$copy"
+[ -d node_modules ] || pnpm install --frozen-lockfile --prefer-offline >&2
+
+# Our files on a clean harness.
+git checkout -q -- scripts
+rm -rf scripts/scenarios-talia scripts/talia.e2e.config.ts
+cp -R "$here/harness/." .
+git apply "$here/harness.patch"
+
+web="$("$root/scripts/build-upstream-web.sh")"
+rm -rf apps/web/dist
+ln -s "$web" apps/web/dist
+
+playwright="$(ls -d node_modules/.pnpm/playwright-core@*/node_modules/playwright-core | head -1)"
+node "$playwright/cli.js" install chromium-headless-shell >&2
+
+printf '%s\n' "$copy"
