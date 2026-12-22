@@ -1,1 +1,216 @@
+//! What no recording shows: failures, a cancelled rollback, and what others do
+//! while the agent goes back.
 
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use talia_contracts::stored;
+use talia_git::GIT_INDEX_LOCKED_DETAIL;
+use talia_kernel::testing::{FakeSession, id};
+use talia_kernel::{FolderUser, SessionError};
+use talia_model::*;
+use tokio_util::sync::CancellationToken;
+
+use super::execute::Accepted;
+use super::world::parse;
+
+const FAILED: &str = "The provider could not roll back this conversation. Try again; if it keeps failing, check the provider and server logs.";
+
+impl Accepted {
+    /// The message of the one `checkpoint.rollback.fail` that was sent.
+    fn told(&self) -> Option<String> {
+        let sent = self.commands.sent.lock().unwrap();
+        assert!(sent.len() <= 1);
+        let Command::Internal(command) = sent.first()? else {
+            panic!("{sent:?}")
+        };
+        let InternalCommand::CheckpointRollbackFail {
+            command_id,
+            thread_id,
+            request_id,
+            message,
+        } = command.as_ref()
+        else {
+            panic!("{sent:?}")
+        };
+        assert_eq!(command_id.as_str(), "command:rollback:rollback-failed");
+        assert_eq!(request_id.as_str(), "command:rollback");
+        assert_eq!(thread_id.as_str(), "thread:t");
+        Some(message.to_string())
+    }
+
+    /// Nothing was recorded, and the folder and the refs are as before.
+    fn is_untouched(&self) {
+        assert!(self.written().is_empty());
+        assert_eq!(self.a_txt(), "hand\n");
+        assert!(self.has_late_txt());
+        assert_eq!(self.refs(), [0, 1, 2, 3]);
+    }
+
+    fn events(&self, kind: &str) -> Vec<Value> {
+        let events = self.written();
+        let events = events.iter().map(|event| stored::to_value(event).unwrap());
+        events.filter(|event| event["type"] == kind).collect()
+    }
+}
+
+fn no_agent() -> Result<(), SessionError> {
+    Err(SessionError::Failed {
+        action: "open",
+        id: id("provider-session:internal"),
+        cause: None,
+    })
+}
+
+#[tokio::test]
+async fn only_the_last_attempt_tells_the_client() {
+    let case = Accepted::with(
+        "restores-files",
+        |agent| agent.on_open = Box::new(no_agent),
+        None,
+    );
+    let error = case.run(true).await.unwrap_err();
+    assert!(error.retry);
+    assert_eq!(case.told(), None);
+    case.run(false).await.unwrap_err();
+    // Not the id of the session.
+    assert_eq!(case.told().unwrap(), FAILED);
+    case.is_untouched();
+}
+
+#[tokio::test]
+async fn a_forbidden_mode_and_a_held_index_are_explained() {
+    let why = "Your organisation does not allow full access.";
+    let case = Accepted::with("restores-files", |_| {}, Some(why.to_owned()));
+    case.run(false).await.unwrap_err();
+    assert_eq!(case.told().unwrap(), why);
+    assert!(case.agent.opened.lock().unwrap().is_empty());
+    case.is_untouched();
+
+    let case = Accepted::new("restores-files");
+    let lock = case.place.repo().join(".git/index.lock");
+    std::fs::write(&lock, "").unwrap();
+    case.run(false).await.unwrap_err();
+    assert_eq!(case.told().unwrap(), GIT_INDEX_LOCKED_DETAIL);
+    std::fs::remove_file(lock).unwrap();
+    case.is_untouched();
+}
+
+#[tokio::test]
+async fn a_cancelled_rollback_changes_nothing_and_says_nothing() {
+    for name in ["restores-files", "keeps-files"] {
+        let cancel = CancellationToken::new();
+        let while_opening = cancel.clone();
+        let mut case = Accepted::with(
+            name,
+            |agent| {
+                agent.on_open = Box::new(move || {
+                    while_opening.cancel();
+                    Ok(())
+                })
+            },
+            None,
+        );
+        case.cancel = cancel;
+        case.run(false).await.unwrap_err();
+        assert_eq!(case.told(), None);
+        case.is_untouched();
+    }
+}
+
+#[tokio::test]
+async fn a_thread_that_came_to_the_folder_stops_it_before_the_agent_goes_back() {
+    let mut case = Accepted::new("restores-files");
+    let folder = case.place.repo().join("inner");
+    case.threads.users.as_mut().unwrap().push(FolderUser {
+        thread_id: id("thread:new"),
+        project_id: id("project:p"),
+        worktree_path: Some(folder.to_str().unwrap().to_owned()),
+        parent_thread_id: None,
+        is_subagent: false,
+        other_folders: Vec::new(),
+    });
+    case.run(false).await.unwrap_err();
+    assert!(case.agent.opened.lock().unwrap().is_empty());
+    case.is_untouched();
+}
+
+#[tokio::test]
+async fn a_thread_deleted_meanwhile_gets_no_events() {
+    let case = Accepted::new("keeps-files");
+    let now = case.env.now();
+    let delete = move |threads: &super::world::Threads| {
+        threads.change(|records| records.thread.deleted_at = Some(now));
+    };
+    *case.commands.meanwhile.lock().unwrap() = Some(Box::new(delete));
+    case.run(false).await.unwrap();
+    assert_eq!(case.agent.calls().len(), 1);
+    assert_eq!(case.told(), None);
+    case.is_untouched();
+}
+
+#[tokio::test]
+async fn a_thread_that_changed_its_agent_meanwhile_is_left_alone() {
+    let case = Accepted::new("keeps-files");
+    let switch = |threads: &super::world::Threads| {
+        let other = Some(id("provider-thread:other"));
+        threads.change(|records| records.thread.active_provider_thread_id = other);
+    };
+    *case.commands.meanwhile.lock().unwrap() = Some(Box::new(switch));
+    case.run(false).await.unwrap_err();
+    assert_eq!(case.told().unwrap(), FAILED);
+    case.is_untouched();
+}
+
+#[tokio::test]
+async fn a_checkpoint_captured_meanwhile_is_discarded_too() {
+    let case = Accepted::new("keeps-files");
+    let last = case.threads.main().checkpoints.pop().unwrap();
+    case.threads.change(|records| {
+        records.checkpoints.pop();
+    });
+    let captured = last.clone();
+    let capture = |threads: &super::world::Threads| {
+        threads.change(|records| records.checkpoints.push(captured));
+    };
+    *case.commands.meanwhile.lock().unwrap() = Some(Box::new(capture));
+    case.run(false).await.unwrap();
+    let stale = case.events("checkpoint.captured");
+    let stale: Vec<_> = stale.iter().map(|event| &event["payload"]["id"]).collect();
+    assert_eq!(stale.len(), 2);
+    assert!(stale.contains(&&json!(last.id)));
+    assert_eq!(case.refs(), [0, 1]);
+}
+
+/// Claude begins a new conversation when nothing of the old one is kept.
+#[tokio::test]
+async fn a_new_conversation_keeps_the_record_that_runs_point_at() {
+    let new = json!({ "driver": "claudeAgent", "nativeId": "native:new", "strength": "strong" });
+    let answered = new.clone();
+    let case = Accepted::with(
+        "to-the-start",
+        |agent| {
+            let old = &agent.thread;
+            let after = ProviderThread {
+                id: id("provider-thread:new"),
+                native_thread_ref: Some(parse(&answered)),
+                ..old.clone()
+            };
+            let (session, _events, _receive) = FakeSession::new(agent.record.clone(), after);
+            agent.session = Arc::new(session);
+        },
+        None,
+    );
+    let old = case.agent.thread.clone();
+    case.run(false).await.unwrap();
+    let written = case.events("provider-thread.updated");
+    assert_eq!(written.len(), 1);
+    assert_eq!(written[0]["payload"]["id"], json!(old.id));
+    assert_eq!(written[0]["payload"]["nativeThreadRef"], new);
+    let opened = case.agent.opened.lock().unwrap();
+    assert_eq!(
+        opened[0].initial_native_thread_id.as_deref(),
+        Some("native:claudeAgent:thread:t")
+    );
+    assert!(opened[0].resume_from.is_some());
+}

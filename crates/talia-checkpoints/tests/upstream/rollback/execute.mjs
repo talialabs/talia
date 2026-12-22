@@ -31,6 +31,17 @@ const on = (selection, step) => ({ dispatch: { ...step.dispatch, modelSelection:
 const switched = (n, selection) =>
   turn(n).map((step) => (step.dispatch === undefined ? step : on(selection, step)));
 
+const planning = (n, ...plans) => [
+  ...turn(n).slice(0, 4),
+  ...plans.map((plan) => ({ emit: ["plan", threadId, plan] })),
+  ...turn(n).slice(4),
+];
+const todo = (id) => ({
+  id,
+  kind: "todo_list",
+  steps: [{ id: "step:1", text: "Look", status: "completed" }],
+});
+
 /** A stored rollback, for a second one after it. */
 const once = [
   ...three,
@@ -58,6 +69,13 @@ export default [
     }),
   ], keep),
   effect("a-checkpoint-already-stale", [...three, checkpoint(3, { status: text("stale") }, "status = 'stale',")], keep),
+  effect("with-plans", [
+    ...base.slice(0, 2),
+    ...planning(1, todo("plan:kept")),
+    // Out of order: they are superseded by id.
+    ...planning(2, todo("plan:z")),
+    ...planning(3, { id: "plan:a", kind: "proposed_plan", markdown: "# Do it" }, todo("plan:m")),
+  ], keep),
   effect("never-started", [
     ...three,
     set("provider_threads", "1 = 1", { nativeThreadRef: "null" }),

@@ -269,16 +269,21 @@ type OnOpen = Box<dyn Fn() -> Result<(), SessionError> + Send + Sync>;
 
 /// One agent, whose conversation can go back.
 pub struct Agent {
+    /// Before the rollback.
+    pub record: ProviderSession,
+    pub thread: ProviderThread,
     pub session: Arc<FakeSession>,
     pub opened: Mutex<Vec<OpenSession>>,
     pub on_open: OnOpen,
 }
 
 impl Agent {
-    /// After a rollback the agent's conversation is `after`.
-    pub fn new(session: ProviderSession, after: ProviderThread) -> Self {
-        let (session, _events, _receive) = FakeSession::new(session, after);
+    /// A rollback leaves the record of its conversation as it is.
+    pub fn new(record: ProviderSession, thread: ProviderThread) -> Self {
+        let (session, _events, _receive) = FakeSession::new(record.clone(), thread.clone());
         Self {
+            record,
+            thread,
             session: Arc::new(session),
             opened: Mutex::default(),
             on_open: Box::new(|| Ok(())),
