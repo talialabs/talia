@@ -2504,6 +2504,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
  "tracing",
  "url",
  "yaml-rust2",
@@ -2929,6 +2930,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-rustls",
  "tokio-tungstenite",
  "tokio-util",
  "tracing",
@@ -3207,11 +3209,13 @@ dependencies = [
 name = "talia-import"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "rustix",
  "serde",
  "serde_json",
  "talia-app",
  "talia-contracts",
+ "talia-fold",
  "talia-json",
  "talia-kernel",
  "talia-log",

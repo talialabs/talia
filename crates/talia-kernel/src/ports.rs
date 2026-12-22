@@ -128,6 +128,21 @@ pub fn native_history_pending(
     origin != Some(OrchestrationV2ThreadHistoryOrigin::V1Import) && !has_run
 }
 
+/// What `subscribeServerLifecycle` tells every client about the server
+/// (`ServerLifecycleEvents`). The latest of each type stays. `talia-config`.
+pub trait LifecycleNotices: Send + Sync {
+    fn publish_notice(&self, kind: &str, payload: Value);
+}
+
+/// A thread that was stored in T3 Code's old format gets its transcript before
+/// something reads or changes it (`ensureLegacyTranscript`,
+/// `ThreadManagementService.ts:758-796`). Most threads have nothing left.
+/// `talia-import`.
+#[async_trait]
+pub trait LegacyTranscripts: Send + Sync {
+    async fn ensure_transcript(&self, thread_id: &ThreadId) -> Result<(), Cause>;
+}
+
 /// Holds back clients' commands until startup has repaired what the last
 /// process left behind, and refuses them once the server stops
 /// (`makeCommandGate`, `serverRuntimeStartup.ts:107-151`). Server code that
@@ -1726,6 +1741,11 @@ pub trait ProviderStatus: Send + Sync {
     async fn limits(&self, _now: i64) -> Option<serde_json::Value> {
         None
     }
+    /// [`Self::limits`] where no person asked for a new reading (`fresh` is
+    /// off): a driver may answer `None` and read in its own time.
+    async fn recent_limits(&self, now: i64) -> Option<serde_json::Value> {
+        self.limits(now).await
+    }
     /// The windows of the limits that a turn's report changes, as an array of
     /// `ServerProviderUsageWindow`. The default takes the report for just that.
     fn reported(&self, info: &serde_json::Value) -> Option<serde_json::Value> {
@@ -1823,6 +1843,16 @@ pub struct RunningShell {
     pub thread_id: ThreadId,
     pub terminal_id: String,
     pub pid: u32,
+}
+
+/// The local servers that agents started (`PortDiscovery` of
+/// `preview/PortScanner.ts`). Always `wants`: without it no thread has one.
+/// `talia-telemetry`.
+#[async_trait]
+pub trait AgentServers: Send + Sync {
+    /// Whether an agent of one of these threads started a server that listens
+    /// on a port of this machine now (`hasAgentServerForThreads`).
+    async fn listening(&self, threads: &[ThreadId]) -> bool;
 }
 
 /// Runs the settle script of a project (`ProjectSetupScriptRunner.ts`, trigger

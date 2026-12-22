@@ -5,7 +5,8 @@
 //! provider list waits for one: it shows what the last one found, and the list
 //! is told when the next one ends.
 
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde_json::{Value, json};
@@ -13,7 +14,8 @@ use talia_app::Want;
 use talia_kernel::ProviderSnapshots;
 use talia_model::ProviderInstanceId;
 use talia_prims::{DateTimeUtc, js};
-use tokio::task::AbortHandle;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 
 use crate::catalog::Catalog;
 use crate::usage_probe::{self, Last, Login, Probe};
@@ -24,30 +26,82 @@ const AGAIN_AFTER_MS: i64 = 5 * 60_000;
 /// The `agy` that sessions run, and its version.
 pub(crate) type Program = (PathBuf, Option<String>);
 
+/// The readings that run. Each holds a copy of a login, so none is dropped
+/// where it stands: it is told to end, and ends `agy` and removes its folder.
+#[derive(Default)]
+pub(crate) struct Readings {
+    stop: CancellationToken,
+    tasks: TaskTracker,
+    instances: Mutex<HashMap<String, CancellationToken>>,
+}
+
+impl Readings {
+    /// Ends the readings of an instance as it was: its settings changed, and
+    /// with them perhaps the access to its login. The token stops the new ones.
+    fn renew(&self, instance: &str) -> CancellationToken {
+        let token = self.stop.child_token();
+        let mut instances = self
+            .instances
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(before) = instances.insert(instance.to_owned(), token.clone()) {
+            before.cancel();
+        }
+        token
+    }
+
+    /// The server stops: ends all and waits until nothing is left of them.
+    pub async fn stop(&self) {
+        self.stop.cancel();
+        self.tasks.close();
+        self.tasks.wait().await;
+    }
+
+    /// Removes what a server that was killed during a reading left in the
+    /// profiles below `state`.
+    pub fn sweep(state: &Path) {
+        let Ok(profiles) = std::fs::read_dir(state.join("providers/antigravity")) else {
+            return;
+        };
+        for profile in profiles.flatten() {
+            match std::fs::remove_dir_all(profile.path().join(usage_probe::HOMES)) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                    tracing::warn!(%error, "could not remove a copy of the Antigravity login");
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// The reading that runs.
+struct Running {
+    stop: CancellationToken,
+    /// Cancelled once the reading has ended.
+    done: CancellationToken,
+}
+
 #[derive(Default)]
 struct State {
     /// `usageLimits` as last found.
     limits: Option<Value>,
     email: Option<String>,
     last: Option<Login>,
-    /// When the last reading of a check began.
+    /// When a reading was last asked for.
     began_at: Option<i64>,
     /// [`Catalog::logins`] when this was found out.
     logins: u64,
-    /// How many readings have ended.
-    readings: u64,
-    running: Option<AbortHandle>,
+    running: Option<Running>,
 }
 
 impl State {
     /// Forgets what was found and ends a reading that runs.
     fn reset(&mut self) {
         if let Some(running) = self.running.take() {
-            running.abort();
+            running.stop.cancel();
         }
         *self = Self {
             logins: self.logins,
-            readings: self.readings,
             ..Self::default()
         };
     }
@@ -58,9 +112,10 @@ pub(crate) struct Account {
     pub probe: Probe,
     pub catalog: Arc<Catalog>,
     pub snapshots: Want<dyn ProviderSnapshots>,
+    readings: Arc<Readings>,
+    /// Stops the readings of this instance with these settings.
+    stop: CancellationToken,
     state: Mutex<State>,
-    /// One reading at a time.
-    reading: tokio::sync::Mutex<()>,
 }
 
 /// What a check shows.
@@ -98,14 +153,17 @@ impl Account {
         probe: Probe,
         catalog: Arc<Catalog>,
         snapshots: Want<dyn ProviderSnapshots>,
+        readings: Arc<Readings>,
     ) -> Arc<Self> {
+        let stop = readings.renew(&id);
         Arc::new(Self {
             id,
             probe,
             catalog,
             snapshots,
+            readings,
+            stop,
             state: Mutex::default(),
-            reading: tokio::sync::Mutex::default(),
         })
     }
 
@@ -118,10 +176,16 @@ impl Account {
         let logins = self.catalog.logins();
         let mut state = self.lock();
         if state.logins != logins {
-            state.reset();
+            self.reset(&mut state);
             state.logins = logins;
         }
         state
+    }
+
+    /// `resetUsage`
+    fn reset(&self, state: &mut State) {
+        state.reset();
+        usage_probe::remove_old_copy(&self.probe.instance);
     }
 
     fn now(&self) -> String {
@@ -137,7 +201,7 @@ impl Account {
             .limits
             .take()
             .filter(|limits| limits["needsUsageAccess"] == true);
-        state.reset();
+        self.reset(&mut state);
         let denied = denied
             .unwrap_or_else(|| json!({"checkedAt": now, "windows": [], "needsUsageAccess": true}));
         state.limits = Some(denied.clone());
@@ -169,16 +233,11 @@ impl Account {
             != email.as_deref().map(js::to_lower_case)
             && (state.email.is_some() || has_windows(state.limits.as_ref()));
         if other {
-            state.reset();
+            self.reset(&mut state);
         }
         state.email = email;
-        let due = state.began_at.is_none_or(|at| now - at >= AGAIN_AFTER_MS);
-        let running = state.running.as_ref().is_some_and(|it| !it.is_finished());
-        if due && !running {
-            state.began_at = Some(now);
-            let account = Arc::clone(self);
-            let task = tokio::spawn(async move { account.read(program).await });
-            state.running = Some(task.abort_handle());
+        if state.began_at.is_none_or(|at| now - at >= AGAIN_AFTER_MS) {
+            self.start(&mut state, program);
         }
         Shown {
             limits: state.limits.clone(),
@@ -186,23 +245,40 @@ impl Account {
         }
     }
 
-    /// Reads now, or waits for the reading that runs, and tells the list.
-    async fn read(&self, program: Option<Program>) {
-        let seen = self.lock().readings;
-        let _reading = self.reading.lock().await;
-        if self.lock().readings != seen {
-            return;
+    /// Starts a reading, unless one runs. What it returns is cancelled once
+    /// the reading has ended.
+    fn start(self: &Arc<Self>, state: &mut State, program: Option<Program>) -> CancellationToken {
+        state.began_at = Some(self.probe.clock.now_millis());
+        if let Some(running) = &state.running
+            && !running.done.is_cancelled()
+        {
+            return running.done.clone();
         }
-        let logins = self.current().logins;
+        let stop = self.stop.child_token();
+        let done = CancellationToken::new();
+        let (account, logins) = (Arc::clone(self), state.logins);
+        let (stopped, ended) = (stop.clone(), done.clone().drop_guard());
+        self.readings.tasks.spawn(async move {
+            let _ended = ended;
+            account.read(program, logins, &stopped).await;
+        });
+        state.running = Some(Running {
+            stop,
+            done: done.clone(),
+        });
+        done
+    }
+
+    /// Reads and tells the list. `logins`: [`Catalog::logins`] at its start.
+    async fn read(&self, program: Option<Program>, logins: u64, stop: &CancellationToken) {
         let now = self.now();
-        let answer = self.probe.read(program.as_ref(), &now).await;
+        let answer = self.probe.read(program.as_ref(), &now, stop).await;
         {
             let mut state = self.current();
-            // A sign-in or a sign-out came between.
-            if state.logins != logins {
+            // Given up, or a sign-in or a sign-out came between.
+            if stop.is_cancelled() || state.logins != logins {
                 return;
             }
-            state.readings += 1;
             match answer.login {
                 Last::Keep => {
                     let published = state.limits.take();
@@ -228,11 +304,12 @@ impl Account {
     }
 
     /// The limits for somebody who asks for them again, with whose they are.
-    pub async fn refresh(&self, program: Option<Program>) -> Value {
+    pub async fn refresh(self: &Arc<Self>, program: Option<Program>) -> Value {
         if !self.probe.instance.may_read_usage() {
             return self.deny();
         }
-        self.read(program).await;
+        let ended = self.start(&mut self.current(), program);
+        ended.cancelled().await;
         let state = self.current();
         let mut limits = state.limits.clone().unwrap_or_else(|| {
             let now = self.now();
@@ -247,6 +324,10 @@ impl Account {
 
     /// Lays what a reading found over an entry that was made before it ended.
     pub fn restate(&self, shown: &mut Value) {
+        // An `agy` that is not there has no limits.
+        if shown["installed"] == false {
+            return;
+        }
         let state = self.current();
         let Some(limits) = &state.limits else {
             return;
@@ -268,7 +349,7 @@ impl Account {
 
     pub fn stop(&self) {
         if let Some(running) = &self.lock().running {
-            running.abort();
+            running.stop.cancel();
         }
     }
 }

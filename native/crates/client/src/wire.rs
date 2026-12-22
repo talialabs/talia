@@ -79,6 +79,9 @@ pub struct Project {
     pub title: String,
     #[serde(default)]
     pub workspace_root: String,
+    /// Its actions, as the server has them: what is not read here goes back unchanged.
+    #[serde(default)]
+    pub scripts: Vec<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -179,6 +182,8 @@ pub struct VcsLocal {
     /// The branch that is checked out, none for a detached head.
     #[serde(default)]
     pub ref_name: Option<String>,
+    #[serde(default)]
+    pub head_sha: Option<String>,
     pub working_tree: Lines,
     #[serde(default)]
     pub branch_changes: Option<Lines>,
@@ -192,6 +197,11 @@ pub struct Lines {
     pub base_ref: Option<String>,
     pub insertions: u64,
     pub deletions: u64,
+    /// Of a working tree whose files were left out: what stands for them.
+    #[serde(default)]
+    pub files_digest: Option<String>,
+    #[serde(default)]
+    pub file_count: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]

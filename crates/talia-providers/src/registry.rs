@@ -606,7 +606,7 @@ impl Providers {
         self.changed();
     }
 
-    async fn read_limits(&self, slot: &Slot) {
+    async fn read_limits(&self, slot: &Slot, fresh: bool) {
         let readable = {
             let snapshot = lock(&slot.snapshot);
             snapshot["enabled"] == true
@@ -624,7 +624,11 @@ impl Providers {
         if slot.readings.load(Ordering::Acquire) != seen {
             return;
         }
-        let Some(mut limits) = status.limits(self.now()).await else {
+        let limits = match fresh {
+            true => status.limits(self.now()).await,
+            false => status.recent_limits(self.now()).await,
+        };
+        let Some(mut limits) = limits else {
             return;
         };
         let account = limits
@@ -648,12 +652,13 @@ impl Providers {
     }
 
     /// Reads the limits again (`refreshUsageLimits`), of one instance or of all.
-    pub async fn refresh_limits(&self, instance: Option<&str>) {
+    /// `fresh`: a person asked.
+    pub async fn refresh_limits(&self, instance: Option<&str>, fresh: bool) {
         let slots = self.slots();
         let wanted = slots
             .iter()
             .filter(|slot| instance.is_none_or(|id| slot.instance.id.as_str() == id));
-        join_all(wanted.map(|slot| self.read_limits(slot))).await;
+        join_all(wanted.map(|slot| self.read_limits(slot, fresh))).await;
     }
 
     /// Lays what a turn of `instance` reported over its limits.

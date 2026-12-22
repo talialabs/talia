@@ -5,9 +5,10 @@
 //! `antigravity-acp/`, it reads `antigravity-oauth-token`, or
 //! `antigravity-oauth-token-unified` where the file
 //! `antigravity-oauth-token-unified-session` selects it. `agy usage` gets a
-//! copy (mode 0600) in a new folder (mode 0700) of the temporary directory,
-//! which is removed after the run. Nothing of it leaves the machine but what
-//! `agy` itself sends to Google.
+//! copy (mode 0600) in a new folder (mode 0700) below [`HOMES`] in the
+//! profile. The folder is removed once `agy` has ended, also when the reading
+//! is given up, and what a killed server left is removed at the next start.
+//! Nothing of it leaves the machine but what `agy` itself sends to Google.
 
 use std::io::{self, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _};
@@ -18,9 +19,10 @@ use std::time::Duration;
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 use talia_claude_cli::transport::ProcessControl;
-use talia_claude_cli::{Command, Spawner};
-use talia_prims::{Clock, clock, js};
+use talia_claude_cli::{Command, Error, Spawner};
+use talia_prims::{Clock, js};
 use tokio::io::{AsyncRead, AsyncReadExt as _};
+use tokio_util::sync::CancellationToken;
 
 use crate::launch::{APP_DATA, Instance};
 use crate::usage_limits::{self, FAILED, SIGN_IN, UPDATE};
@@ -29,6 +31,9 @@ use crate::version::{self, Version};
 /// The first release with `agy usage`.
 const FIRST_WITH_USAGE: Version = [1, 5, 22];
 const LIMIT: Duration = Duration::from_secs(30);
+/// Folder below the profile that holds the folder of each reading. Upstream has
+/// them in the temporary directory.
+pub(crate) const HOMES: &str = "talia-usage";
 const LEGACY: &str = "antigravity-oauth-token";
 const UNIFIED: &str = "antigravity-oauth-token-unified";
 const UNIFIED_SELECTS: &str = "antigravity-oauth-token-unified-session";
@@ -124,6 +129,18 @@ fn email_in_log(log: &str) -> Option<String> {
     })
 }
 
+/// `removeOldCopy`: older builds of upstream left a copy of the login in a
+/// folder of the profile.
+pub(crate) fn remove_old_copy(instance: &Instance) {
+    let old = instance.profile.join("usage-home/.gemini/antigravity-cli");
+    match std::fs::remove_file(old.join(LEGACY)) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
+            tracing::warn!(%error, "could not remove an old copy of the Antigravity login");
+        }
+        _ => {}
+    }
+}
+
 struct EndOfRun(Arc<dyn ProcessControl>);
 
 impl Drop for EndOfRun {
@@ -159,19 +176,32 @@ fn write_private(file: &Path, contents: &[u8]) -> io::Result<()> {
 /// The login changed while `agy` used its copy.
 struct Changed;
 
+fn given_up() -> io::Error {
+    io::Error::other("the reading was given up")
+}
+
 impl Probe {
     /// One reading, at most 30 seconds. `program`: the `agy` that sessions run
-    /// and its version, if there is one.
-    pub async fn read(&self, program: Option<&(PathBuf, Option<String>)>, now: &str) -> Answer {
+    /// and its version, if there is one. `stop` gives it up: the future is then
+    /// still to be awaited, so that `agy` has ended and its folder is gone.
+    pub async fn read(
+        &self,
+        program: Option<&(PathBuf, Option<String>)>,
+        now: &str,
+        stop: &CancellationToken,
+    ) -> Answer {
         let failed = || usage_limits::unavailable(now, "probeFailed", Some(FAILED));
+        let stop = stop.child_token();
         let twice = async {
             let mut forgot = false;
             for _ in 0..2 {
-                match self.once(program, now).await {
+                match self.once(program, now, &stop).await {
                     Ok(Ok(read)) => return read,
                     Ok(Err(Changed)) => forgot = true,
                     Err(error) => {
-                        tracing::warn!(%error, "Antigravity usage read failed");
+                        if !stop.is_cancelled() {
+                            tracing::warn!(%error, "Antigravity usage read failed");
+                        }
                         break;
                     }
                 }
@@ -182,9 +212,15 @@ impl Probe {
             }
             answer
         };
-        match clock::timeout(&*self.clock, LIMIT, twice).await {
-            Some(read) => read,
-            None => answer(failed()),
+        tokio::pin!(twice);
+        tokio::select! {
+            read = &mut twice => read,
+            () = self.clock.sleep(LIMIT) => {
+                tracing::warn!("Antigravity usage read took too long");
+                stop.cancel();
+                twice.await;
+                answer(failed())
+            }
         }
     }
 
@@ -192,6 +228,7 @@ impl Probe {
         &self,
         program: Option<&(PathBuf, Option<String>)>,
         now: &str,
+        stop: &CancellationToken,
     ) -> io::Result<Result<Answer, Changed>> {
         let unsupported = |message| answer(usage_limits::unavailable(now, "unsupported", message));
         let failed = || answer(usage_limits::unavailable(now, "probeFailed", Some(FAILED)));
@@ -199,6 +236,7 @@ impl Probe {
         if !self.instance.uses_browser() {
             return Ok(Ok(unsupported(None)));
         }
+        remove_old_copy(&self.instance);
         let folder = self.instance.profile.join(APP_DATA);
         let token = active(&folder, &self.instance)?;
         // Sessions keep the login in a file of the profile, so without one
@@ -219,12 +257,40 @@ impl Probe {
             return Ok(Ok(unsupported(Some(UPDATE))));
         }
 
+        if stop.is_cancelled() {
+            return Err(given_up());
+        }
+        let homes = self.instance.profile.join(HOMES);
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&homes)?;
         let home = tempfile::Builder::new()
             .prefix("talia-agy-usage-")
             .permissions(std::fs::Permissions::from_mode(0o700))
-            .tempdir()?;
-        let log = home.path().join("usage.log");
-        let copies = home.path().join(".gemini/antigravity-cli");
+            .tempdir_in(homes)?;
+        let read = self.run(program, token, home.path(), now, stop).await;
+        if let Err(error) = home.close() {
+            tracing::warn!(%error, "could not remove a copy of the Antigravity login");
+        }
+        read
+    }
+
+    /// Runs `agy` on a copy of the login `token` in `home`. It has ended when
+    /// this returns.
+    async fn run(
+        &self,
+        program: &Path,
+        token: &'static str,
+        home: &Path,
+        now: &str,
+        stop: &CancellationToken,
+    ) -> io::Result<Result<Answer, Changed>> {
+        let unsupported = |message| answer(usage_limits::unavailable(now, "unsupported", message));
+        let failed = || answer(usage_limits::unavailable(now, "probeFailed", Some(FAILED)));
+        let folder = self.instance.profile.join(APP_DATA);
+        let log = home.join("usage.log");
+        let copies = home.join(".gemini/antigravity-cli");
         std::fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
@@ -244,8 +310,8 @@ impl Probe {
                 "usage".to_owned(),
                 "--json".to_owned(),
             ],
-            env: self.instance.usage_environment(home.path()),
-            cwd: Some(home.path().to_owned()),
+            env: self.instance.usage_environment(home),
+            cwd: Some(home.to_owned()),
         };
         let errors = Arc::new(Mutex::new(String::new()));
         let heard = Arc::clone(&errors);
@@ -255,16 +321,34 @@ impl Probe {
                 errors.push_str(chunk);
             }
         };
-        let agy = self
-            .spawner
-            .spawn(&command, Some(Arc::new(hear)))
-            .map_err(io::Error::other)?;
+        let agy =
+            self.spawner
+                .spawn(&command, Some(Arc::new(hear)))
+                .map_err(|error| match error {
+                    Error::Spawn(cause) => {
+                        io::Error::new(cause.kind(), format!("agy could not be started: {cause}"))
+                    }
+                    other => io::Error::other(other),
+                })?;
         let _end = EndOfRun(Arc::clone(&agy.control));
         drop(agy.stdin);
-        let stdout = head_of(agy.stdout, 256 * 1024).await?;
-        let status = agy.control.wait().await;
-        // Waits for the last of its errors.
-        agy.control.stderr_tail().await;
+        let ran = async {
+            let stdout = head_of(agy.stdout, 256 * 1024).await?;
+            let status = agy.control.wait().await;
+            // Waits for the last of its errors.
+            agy.control.stderr_tail().await;
+            io::Result::Ok((stdout, status))
+        };
+        let ran = tokio::select! {
+            ran = ran => Some(ran),
+            () = stop.cancelled() => None,
+        };
+        let Some(ran) = ran else {
+            agy.control.kill();
+            agy.control.wait().await;
+            return Err(given_up());
+        };
+        let (stdout, status) = ran?;
         let stderr = errors
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

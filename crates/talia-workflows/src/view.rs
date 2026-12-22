@@ -147,6 +147,11 @@ pub(crate) fn resumes_at(row: &RunRow, registered: &Registered) -> Option<DateTi
     updated.checked_add_millis(i64::try_from(rest.as_millis()).ok()?)
 }
 
+/// A run's subject as it is kept, when it can be read.
+pub(crate) fn subject(json: &str) -> Option<Value> {
+    talia_json::parse(json).ok()
+}
+
 pub(crate) fn run(row: &RunRow, registered: &Registered) -> WorkflowRun {
     let tags: Vec<String> = serde_json::from_str(&row.tags_json).unwrap_or_default();
     WorkflowRun {

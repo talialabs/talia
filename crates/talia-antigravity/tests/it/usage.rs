@@ -5,19 +5,24 @@
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
+use talia_acp::error::AcpError;
+use talia_acp::flavor::Flavor as _;
 use talia_acp::testing::soon;
 use talia_antigravity::AntigravityFeature;
-use talia_antigravity::catalog::Catalogs;
+use talia_antigravity::catalog::{Catalog, Catalogs};
+use talia_antigravity::flavor::Antigravity;
 use talia_antigravity::launch::Instance;
-use talia_app::{Feature, Need, Registry, ServerOptions, Want, assemble};
+use talia_app::{App, Feature, Need, Phase, Registry, ServerOptions, Want, assemble};
 use talia_kernel::{DriverList, Env, ProviderSnapshot, ProviderSnapshots, ProviderStatus};
 use talia_model::ProviderInstanceId;
 use talia_prims::{ManualClock, SystemRandom, Uuids};
 use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
 
 const SCRIPT: &str = include_str!("../fixtures/agy-usage.sh");
 const NOW: i64 = 1_800_000_000_000;
@@ -31,7 +36,8 @@ impl ProviderSnapshots for Told {
         Vec::new()
     }
 
-    async fn refresh(&self, _instance: &ProviderInstanceId) -> Vec<ProviderSnapshot> {
+    async fn refresh(&self, instance: &ProviderInstanceId) -> Vec<ProviderSnapshot> {
+        let _ = self.0.send(format!("check {instance}"));
         Vec::new()
     }
 
@@ -73,6 +79,8 @@ pub(crate) struct World {
     told: mpsc::UnboundedReceiver<String>,
     status: Arc<dyn ProviderStatus>,
     catalogs: Want<Catalogs>,
+    drivers: Need<DriverList>,
+    app: App,
 }
 
 impl World {
@@ -165,7 +173,7 @@ impl World {
             told: Arc::new(Told(tell)),
             needs: Mutex::default(),
         };
-        assemble(&[&server, &AntigravityFeature]).unwrap();
+        let app = assemble(&[&server, &AntigravityFeature]).unwrap();
         let (drivers, catalogs) = server.needs.lock().unwrap().take().unwrap();
         let id = "antigravity".to_owned().try_into().unwrap();
         let status = drivers.get().0[0].status(&id, &config).unwrap().unwrap();
@@ -176,6 +184,8 @@ impl World {
             told,
             status,
             catalogs,
+            drivers,
+            app,
         }
     }
 
@@ -197,6 +207,49 @@ impl World {
     fn login(&self, name: &str, text: &str) {
         let file = self.profile().join("antigravity-acp").join(name);
         std::fs::write(file, text).unwrap();
+    }
+
+    /// The folders that hold a copy of the login.
+    fn copies(&self) -> usize {
+        let folders = std::fs::read_dir(self.profile().join("talia-usage"));
+        folders.map_or(0, Iterator::count)
+    }
+
+    fn instance(&self) -> Instance {
+        Instance::read(
+            "antigravity",
+            &self.config,
+            &std::env::vars_os().collect(),
+            Path::new("/"),
+            &self.path("userdata"),
+        )
+        .unwrap()
+    }
+
+    fn catalog(&self) -> Arc<Catalog> {
+        let catalogs = self.catalogs.get().unwrap();
+        catalogs.of("antigravity", &self.instance())
+    }
+
+    /// From now on `agy` does not end by itself.
+    fn hang(&self) {
+        let script = "echo $$ > \"$AGY_FAKE/pid\"\nexec tail -f /dev/null\n";
+        std::fs::write(self.path("fake/during"), script).unwrap();
+    }
+
+    /// The process id of the `agy` that hangs, once it does.
+    async fn hanging(&self) -> String {
+        let file = self.path("fake/pid");
+        soon("agy to start", async {
+            loop {
+                if let Some(pid) = read(&file).filter(|pid| pid.ends_with('\n')) {
+                    std::fs::remove_file(&file).unwrap();
+                    return pid.trim().to_owned();
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
     }
 
     fn runs(&self) -> usize {
@@ -367,17 +420,191 @@ async fn agy_is_asked_again_after_five_minutes_a_new_account_or_a_person() {
     assert_eq!(world.runs(), 4);
 
     // After a sign-out neither is shown, though the check reads again.
-    let instance = Instance::read(
-        "antigravity",
-        &world.config,
-        &std::env::vars_os().collect(),
-        Path::new("/"),
-        &world.path("userdata"),
-    )
-    .unwrap();
-    let catalog = world.catalogs.get().unwrap().of("antigravity", &instance);
+    let catalog = world.catalog();
     catalog.signed_out();
     let shown = world.check().await;
     assert_eq!(shown.get("usageLimits"), None);
     assert_eq!(shown["auth"]["email"], Value::Null);
+}
+
+/// Running, not merely waiting to be reaped.
+fn runs(pid: &str) -> bool {
+    let stat = read(Path::new(&format!("/proc/{pid}/stat")));
+    stat.is_some_and(|stat| !stat.rsplit(')').next().unwrap().starts_with(" Z"))
+}
+
+fn signed_in() -> World {
+    World::new(&case("the login names the account"), true)
+}
+
+#[tokio::test]
+async fn a_server_that_stops_ends_the_reading_and_leaves_no_copy() {
+    let world = signed_in();
+    world.hang();
+    world.check().await;
+    let pid = world.hanging().await;
+    assert_eq!(world.copies(), 1);
+    for (feature, hook) in &world.app.stop {
+        if *feature == "antigravity" {
+            soon("the reading to be given up", hook()).await.unwrap();
+        }
+    }
+    assert_eq!(world.copies(), 0);
+    assert!(!runs(&pid));
+}
+
+#[tokio::test]
+async fn a_start_removes_what_a_killed_server_left() {
+    let world = signed_in();
+    let left = world
+        .profile()
+        .join("talia-usage/talia-agy-usage-x/.gemini");
+    std::fs::create_dir_all(&left).unwrap();
+    std::fs::write(left.join("antigravity-oauth-token"), "a login").unwrap();
+    for (phase, feature, hook) in &world.app.start {
+        if *feature == "antigravity" {
+            assert_eq!(*phase, Phase::Recover);
+            hook(CancellationToken::new()).await.unwrap();
+        }
+    }
+    assert!(!world.profile().join("talia-usage").exists());
+}
+
+#[tokio::test]
+async fn a_reading_that_takes_too_long_ends_agy_and_then_removes_the_copy() {
+    let mut world = signed_in();
+    world.hang();
+    world.check().await;
+    let pid = world.hanging().await;
+    world.clock.advance(Duration::from_secs(30)).await;
+    world.reading().await;
+    assert_eq!(world.copies(), 0);
+    assert!(!runs(&pid));
+    let failed = limits(&world.check().await);
+    assert_eq!(failed["unavailable"]["reason"], "probeFailed");
+}
+
+#[tokio::test]
+async fn withdrawn_access_and_a_sign_out_end_a_reading_that_somebody_asked_for() {
+    // The settings change: the server makes the instance's status anew.
+    let world = signed_in();
+    world.hang();
+    let status = Arc::clone(&world.status);
+    let asked = tokio::spawn(async move { status.limits(NOW).await });
+    let pid = world.hanging().await;
+    let mut config = world.config.clone();
+    config.as_object_mut().unwrap().remove("usageAccess");
+    let id = "antigravity".to_owned().try_into().unwrap();
+    let _without = world.drivers.get().0[0].status(&id, &config).unwrap();
+    soon("the answer", asked).await.unwrap();
+    assert_eq!(world.copies(), 0);
+    assert!(!runs(&pid));
+
+    // A sign-out, another sign-in: whoever looks at the account ends it.
+    for change in [Catalog::signed_out, Catalog::new_login] {
+        let world = signed_in();
+        world.hang();
+        let status = Arc::clone(&world.status);
+        let asked = tokio::spawn(async move { status.limits(NOW).await });
+        let pid = world.hanging().await;
+        change(&world.catalog());
+        let mut shown = json!({"installed": true, "auth": {}});
+        world.status.restate(&mut shown);
+        assert_eq!(shown.get("usageLimits"), None);
+        soon("the answer", asked).await.unwrap();
+        assert_eq!(world.copies(), 0);
+        assert!(!runs(&pid));
+    }
+}
+
+#[tokio::test]
+async fn another_sign_in_drops_the_old_accounts_limits() {
+    let mut world = World::new(&case("a business account"), true);
+    world.check().await;
+    world.reading().await;
+    assert!(world.check().await.get("usageLimits").is_some());
+    world.catalog().new_login();
+    let shown = world.check().await;
+    assert_eq!(shown.get("usageLimits"), None);
+    world.reading().await;
+    assert_eq!(world.runs(), 2);
+}
+
+#[tokio::test]
+async fn a_client_that_asks_of_itself_waits_for_nothing() {
+    let mut world = signed_in();
+    world.hang();
+    assert_eq!(world.status.recent_limits(NOW).await, None);
+    let pid = world.hanging().await;
+    assert_eq!(world.status.recent_limits(NOW).await, None);
+    assert_eq!(world.runs(), 1);
+    world.clock.advance(Duration::from_secs(30)).await;
+    world.reading().await;
+    assert!(!runs(&pid));
+
+    // What a person asked for counts as a reading: no check follows it at once.
+    std::fs::remove_file(world.path("fake/during")).unwrap();
+    world.clock.set_millis(NOW + 4 * 60_000).await;
+    world.status.limits(NOW).await.unwrap();
+    world.reading().await;
+    world.clock.set_millis(NOW + 8 * 60_000).await;
+    assert_eq!(world.status.recent_limits(NOW).await, None);
+    world.check().await;
+    assert_eq!(world.runs(), 2);
+}
+
+#[tokio::test]
+async fn an_agy_that_is_gone_has_no_limits_and_upstreams_old_copy_goes() {
+    let mut world = signed_in();
+    let old = world.profile().join("usage-home/.gemini/antigravity-cli");
+    std::fs::create_dir_all(&old).unwrap();
+    let old = old.join("antigravity-oauth-token");
+    std::fs::write(&old, "a login").unwrap();
+    world.check().await;
+    world.reading().await;
+    assert!(!old.exists());
+    let mut shown = json!({"installed": false, "auth": {}});
+    world.status.restate(&mut shown);
+    assert_eq!(shown, json!({"installed": false, "auth": {}}));
+
+    std::fs::write(&old, "a login").unwrap();
+    world.catalog().signed_out();
+    world
+        .status
+        .restate(&mut json!({"installed": true, "auth": {}}));
+    assert!(!old.exists());
+}
+
+#[tokio::test]
+async fn a_session_that_finds_the_login_no_good_has_the_instance_checked() {
+    let mut world = signed_in();
+    let flavor = Antigravity {
+        instance: Arc::new(world.instance()),
+        catalog: world.catalog(),
+        attachments_dir: world.path("attachments"),
+        random: Arc::new(SystemRandom),
+    };
+    // `AUTH_REQUIRED` of the protocol.
+    let refused = AcpError::Request {
+        code: -32000,
+        message: "Authentication required".to_owned(),
+        data: None,
+    };
+    assert!(flavor.failure(&refused).is_some());
+    let told = soon("the check to be asked for", world.told.recv()).await;
+    assert_eq!(told.unwrap(), "check antigravity");
+}
+
+#[tokio::test]
+async fn an_instance_says_whether_it_writes_texts() {
+    let world = signed_in();
+    assert_eq!(world.check().await["supportsTextGeneration"], true);
+    // A hook of the profile would run beside the question.
+    let config = world.profile().join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(config.join("hooks.json"), r#"{"hooks":{"a":[]}}"#).unwrap();
+    assert_eq!(world.check().await["supportsTextGeneration"], false);
+    std::fs::remove_file(config.join("hooks.json")).unwrap();
+    world.catalog().signed_out();
+    assert_eq!(world.check().await["supportsTextGeneration"], false);
 }
