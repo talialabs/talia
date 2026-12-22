@@ -586,6 +586,10 @@ pub struct AgentCaller {
     /// `requestNamespace`: ids made from a key of the agent start with it, so
     /// that a repeated call finds what the first one did.
     pub request_namespace: String,
+    /// Its credential allows orchestration.
+    pub may_orchestrate: bool,
+    /// The environment this server is.
+    pub environment_id: String,
 }
 
 /// `OrchestratorMcpFailure`: why a tool refused, in words for the agent.
