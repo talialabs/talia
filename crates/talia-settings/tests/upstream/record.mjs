@@ -35,12 +35,20 @@ const ServerSettings = await importFile("apps/server/src/serverSettings.ts");
 const ServerSecretStore = await importFile("apps/server/src/auth/ServerSecretStore.ts");
 const Sqlite = await importFile("apps/server/src/persistence/Sqlite.ts");
 const ManagedPolicy = await importFile("apps/server/src/policy/ManagedPolicy.ts");
+const { deletedProjectOverridePatch } = await importFile(
+  "apps/server/src/provider/ProjectSettingsOverrideSweep.ts",
+);
 
 const only = process.argv[2] ?? "";
 
 // What the RPC layer sends for `server.getSettings` and in the config stream.
 const encodeSettings = Schema.encodeSync(Schema.toCodecJson(contracts.ServerSettings));
 const encodeError = Schema.encodeSync(Schema.toCodecJson(contracts.ServerSettingsError));
+
+// The payload of `server.updateSettings` as the RPC layer decodes it.
+const decodePayload = Schema.decodeUnknownSync(
+  Schema.toCodecJson(contracts.WsRpcGroup.requests.get("server.updateSettings").payloadSchema),
+);
 
 /** The clients a redacted form is recorded for. */
 const clients = {
@@ -124,6 +132,52 @@ const failureOf = (effect) =>
     Effect.catch((error) => Effect.succeed({ error: encodeError(error) })),
   );
 
+// `ProjectService.ts`'s `saveProjectSettings`: the service is upstream's, the
+// few lines that call it are copied, since the project service needs a whole
+// server.
+const saveProject = (service, { id, ...input }) => {
+  const patch = {
+    ...(input.scripts === undefined ? {} : { defaultProjectScripts: input.scripts }),
+    ...(input.defaultModelSelection == null
+      ? {}
+      : { defaultModelSelection: input.defaultModelSelection }),
+    ...(input.defaultThreadEnvMode == null
+      ? {}
+      : { defaultThreadEnvMode: input.defaultThreadEnvMode }),
+    ...(input.autoPull === undefined ? {} : { defaultAutoPull: input.autoPull }),
+  };
+  return service.updateProjectSettingsOverrides(
+    id,
+    (current) => {
+      const entry = { ...current, ...patch };
+      if (input.defaultModelSelection === null) delete entry.defaultModelSelection;
+      if (input.defaultThreadEnvMode === null) delete entry.defaultThreadEnvMode;
+      return entry;
+    },
+    patch,
+  );
+};
+
+// And its `clearProjectSettingsOverrides`.
+const clearProject = (service, projectId) =>
+  service.getSettings.pipe(
+    Effect.flatMap(({ projectSettingsOverrides }) =>
+      service.updateSettings({
+        projectSettingsOverrides: {
+          [projectId]: deletedProjectOverridePatch(projectSettingsOverrides[projectId]),
+        },
+      }),
+    ),
+  );
+
+// What `ws.ts` does with a decoded payload, but for the SSH probe of device hosts.
+const update = (service, payload) => {
+  const { patch, providerInstanceMutation } = decodePayload(payload);
+  return providerInstanceMutation === undefined
+    ? service.updateSettings(patch)
+    : service.updateProviderInstance(providerInstanceMutation, patch);
+};
+
 const step = (service, stateDir, action) =>
   Effect.gen(function* () {
     let outcome;
@@ -132,13 +186,21 @@ const step = (service, stateDir, action) =>
       // The watcher reloads after its debounce; a read before it sees the old value.
       yield* Effect.sleep("600 millis");
       outcome = yield* failureOf(service.getSettings);
-    } else if (action.mutation !== undefined) {
-      outcome = yield* failureOf(service.updateProviderInstance(action.mutation, action.patch ?? {}));
+    } else if (action.project !== undefined) {
+      outcome = yield* failureOf(saveProject(service, action.project));
+    } else if (action.clearProject !== undefined) {
+      outcome = yield* failureOf(clearProject(service, action.clearProject));
     } else {
-      outcome = yield* failureOf(service.updateSettings(action.patch));
+      outcome = yield* Effect.suspend(() => failureOf(update(service, action.payload))).pipe(
+        Effect.catchDefect((defect) => Effect.succeed({ defect: String(defect.message) })),
+      );
     }
     return {
-      ...(outcome.error === undefined ? { result: forms(outcome.value) } : { error: outcome.error }),
+      ...(outcome.defect !== undefined
+        ? { defect: outcome.defect }
+        : outcome.error !== undefined
+          ? { error: outcome.error }
+          : { result: forms(outcome.value) }),
       ...readState(stateDir),
     };
   });
@@ -156,6 +218,10 @@ const run = async (testCase) => {
         const service = yield* ServerSettings.ServerSettingsService;
         yield* service.start;
         const loaded = { ...forms(yield* service.getSettings), ...readState(stateDir) };
+        const rejected = (yield* ServerSettings.readServerSettingsFileFailure)._tag === "Some";
+        if (rejected !== (testCase.rejected === true)) {
+          throw new Error(`case ${testCase.name} was ${rejected ? "refused" : "accepted"}`);
+        }
         const steps = [];
         for (const action of testCase.steps ?? []) {
           steps.push({ action, ...(yield* step(service, stateDir, action)) });
@@ -168,10 +234,6 @@ const run = async (testCase) => {
           const outcome = yield* failureOf(service.updateSettings({}));
           if (readState(stateDir).file !== before) throw new Error("a rejected file was written");
           refusal = outcome.error;
-        }
-        if ((refusal !== null) !== (testCase.rejected === true)) {
-          const why = refusal === null ? "was accepted" : `was refused: ${refusal.cause.message}`;
-          throw new Error(`case ${testCase.name} ${why}`);
         }
         return { loaded, steps, refusal };
       }),
@@ -187,6 +249,12 @@ const run = async (testCase) => {
     NodeFS.rmSync(base, { recursive: true, force: true });
   }
 };
+
+// The fields a project's entry may hold; talia keeps its own list.
+NodeFS.writeFileSync(
+  NodePath.join(here, "override-keys.json"),
+  `${JSON.stringify(Object.keys(contracts.ProjectSettingsOverrides.fields), null, 2)}\n`,
+);
 
 NodeFS.mkdirSync(expected, { recursive: true });
 if (only === "") {

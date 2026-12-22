@@ -13,8 +13,6 @@ const KNOWN: &[&str] = &[
     "QueueControl::requeue_all_unread_steers",
     // talia-turn-start: background work is left out so far.
     "RunControls::inherited_background_items",
-    // talia-settings: a changed setting is not announced.
-    "SettingsReader::changes",
 ];
 
 fn sources(folder: &Path, found: &mut Vec<PathBuf>) {

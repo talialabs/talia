@@ -26,10 +26,14 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   turns; an interrupt during text, during a tool and after the turn; a CLI that
   dies before its first line, during text, during a tool, between turns, or ends
   without a result; a restart with and without a transcript, and a turn that
-  resumes a cut-off one. `CASE="restart" cargo test …` runs one of them.
-- One more turn runs over a real process, and `examples/live.rs` runs one with
-  the installed `claude`. It worked with 2.1.353 on the first try; it
-  costs money, so it is not a test.
+  resumes a cut-off one; permission requests (each decision, for the session,
+  withdrawn, in each mode, interrupted or killed while a person is asked),
+  questions, a proposed plan and the dialog before a costly resume, each with
+  the records of its card. `CASE="restart" cargo test …` runs one of them.
+- One more turn runs over a real process, and `examples/live.rs` runs turns with
+  the installed `claude`: one, or with `--stop` an interrupt during a command, a
+  next turn, and a turn left behind and resumed by a new session. All of it works
+  with 2.1.353; it costs money, so it is not a test.
 - `session/history.rs`: where a cut-off turn is taken up (`claudeResumeSessionAt`)
   and when the CLI must not repeat the last request by itself.
 - `tests/oracle/regenerate.sh` makes all expectations again. `upstream.mjs` can
@@ -37,13 +41,14 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
 
 ## Written, not tested
 
-- `permissions.rs`: permission requests, questions, plan approval, the dialog
-  before a costly resume.
 - Closing a session while a turn runs.
 
 ## What is missing
 
-- Answered with a plain error: steer, compaction, rollback, fork, snapshots.
+- A steer is declined, so the server sends it as a turn of its own.
+- `apply_model_selection` and `apply_thread_title` are not offered: a change of
+  either reaches the CLI with the next turn.
+- Answered with a plain error: compaction, rollback, fork, snapshots.
   Elicitations are cancelled.
 - Not there at all: MCP servers for the CLI, agent feedback and the hook for
   subagents, idle and background compaction, skill discovery, Chrome, turns that
@@ -73,6 +78,16 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
 - A thread carries the title and the attachments its Claude session has
   (`nativeMetadata`). After a restart they must be read from there before the
   first turn, or the title is sent again.
+- The id of a Claude provider thread does not contain the provider instance,
+  though the id function takes one.
+- Full access still asks a person when Claude insists on asking (a rule of the
+  user's, a removal it finds dangerous is refused). Only `approvalPolicy: never`
+  denies without asking.
+- Upstream handles a question that arrives together with the message of its tool
+  before that message. The fake `claude` therefore waits a moment before it asks.
+- What an interrupted turn used is in the `result` that Claude writes after it
+  answered the interrupt. Upstream only hears it because `close` lists the
+  processes first; talia waits for it, at most half a second.
 - Every turn publishes the thread once more after its prompt, even if the prompt
   used nothing (`reserveClaudePdfBudget`).
 - While a CLI is replaced, upstream shows `launch` before `resume` only if the old

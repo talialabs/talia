@@ -2,7 +2,9 @@
 // made up: this repository is public.
 //
 // A case: `files` are written under the state folder; `projects` and `sessions`
-// are rows of the database; `steps` run after the first load. A case says
+// are rows of the database; `steps` run after the first load: a `payload` of
+// `server.updateSettings`, a `project` change, a `clearProject`, or files to
+// `write` beside the server. A case says
 // `rejected` when upstream is meant to refuse its file; the recorder fails when
 // that does not hold, so that a mistake here cannot pass for coverage.
 
@@ -114,7 +116,221 @@ const fullSecrets = {
 const load = (name, value, more = {}) => ({ name, files: { ...settings(value), ...(more.files ?? {}) }, projects: more.projects, sessions: more.sessions });
 const refused = (name, value, more) => ({ ...load(name, value, more), rejected: true });
 
+const patch = (value) => ({ payload: { patch: value } });
+const mutate = (mutation, value = {}) => ({ payload: { patch: value, providerInstanceMutation: mutation } });
+const edited = (name, value, steps, more) => ({ ...load(name, value, more), steps });
+
+const selection = (instanceId, model, options) => ({ instanceId, model, ...(options ? { options } : {}) });
+const script = (id) => ({ id, name: id, command: `run ${id}`, icon: "play", runOnWorktreeCreate: false });
+
+/** Changes of a file whose secrets are stored. */
+const secretSteps = [
+  // What a client echoes of the redacted form.
+  patch({
+    cloudSpeechCredentials: { openai: REDACTED, xai: "new-not-a-real-xai-key", openrouter: "", elevenlabs: "" },
+    observability: {
+      otlpTracesUrl: "https://REDACTED:REDACTED@collector.example/v1/traces?token=REDACTED",
+      otlpMetricsUrl: "http://collector.example/v1/metrics",
+      otlpLogsUrl: "http://logs.example",
+    },
+  }),
+  patch({
+    providerInstances: {
+      claudeAgent: {
+        driver: "claudeAgent",
+        environment: [
+          { name: "API_KEY", value: "", sensitive: true, valueRedacted: true },
+          { name: "PLAIN", value: "changed", sensitive: false },
+          { name: "NEW", value: "not-a-real-new-value", sensitive: true },
+          { name: "EMPTIED", value: "", sensitive: true },
+          { name: "NEVER_STORED", value: "", sensitive: true, valueRedacted: true },
+        ],
+      },
+      "open-code": { driver: "opencode", config: { serverUrl: "http://127.0.0.1:4096/", serverPassword: REDACTED } },
+    },
+  }),
+  patch({ providerInstances: { "open-code": { driver: "opencode", config: { serverUrl: "http://127.0.0.1:5000", serverPassword: REDACTED } } } }),
+  patch({ usageLimitSources: { proxy: { kind: "cliproxy", url: "http://127.0.0.1:8317/", managementKey: REDACTED } } }),
+  patch({ usageLimitSources: { proxy: { kind: "cliproxy", url: "http://127.0.0.1:9000", managementKey: REDACTED }, web: null } }),
+  patch({ textGenerators: { local: { update: { kind: "openaiCompatible", baseUrl: "http://127.0.0.1:11434/v1/", apiKey: REDACTED } }, gone: { update: { kind: "anthropic", baseUrl: "http://127.0.0.1:1" } } } }),
+  patch({ textGenerators: { local: { kind: "openaiCompatible", baseUrl: "http://127.0.0.1:2/v1", apiKey: REDACTED }, other: { kind: "anthropic", baseUrl: "http://127.0.0.1:1", apiKey: "not-a-real-anthropic-key" } } }),
+  patch({ simlockDeviceHosts: [{ kind: "simlock", id: "eas-1", label: "Lock", gatewayUrl: "https://elsewhere.example", agentToken: REDACTED }] }),
+  patch({ easDeviceHosts: [] }),
+  patch({ sourceControlHosts: { github: { tokens: { "Ghe.Example.com": "not-a-real-ghe-token" } }, bitbucket: { email: "other@example.com" }, gitcafe: { token: "not-a-real-gitcafe-token" } } }),
+  patch({ sourceControlHosts: { github: { tokens: {} }, bitbucket: { accessToken: "" } } }),
+  patch({ providerInstances: {}, textGenerators: { local: null, other: null } }),
+];
+
 export const cases = [
+  edited("update-simple", {}, [
+    patch({ defaultRuntimeMode: "auto-accept-edits", enableAgentBrowserAccess: false }),
+    patch({ defaultRuntimeMode: "full-access" }),
+    patch({}),
+    patch({ branchNamePrefix: "  x  ", somethingUnknown: 1, defaultTheme: "ignored" }),
+  ]),
+  {
+    name: "update-without-file",
+    files: {},
+    steps: [
+      patch({ worktreesDirectory: "/srv/a" }),
+      patch({ worktreesDirectory: "/srv/b" }),
+      patch({ worktreesDirectory: "/srv/a" }),
+      patch({ worktreesDirectory: "" }),
+    ],
+  },
+  { ...load("update-secrets", full, { files: fullSecrets }), steps: secretSteps },
+  edited(
+    "update-inline-secrets",
+    { providerInstances: { claudeAgent: { driver: "claudeAgent", environment: [{ name: "K", value: "inline-not-a-real-key", sensitive: true }, { name: "L", value: "inline-not-a-real-l", sensitive: true }] } } },
+    [
+      patch({ providerInstances: { claudeAgent: { driver: "claudeAgent", environment: [{ name: "K", value: "", sensitive: true, valueRedacted: true }, { name: "L", value: "now-visible", sensitive: false }] } } }),
+      patch({ providerInstances: { claudeAgent: { driver: "claudeAgent", environment: [{ name: "K", value: "", sensitive: true, valueRedacted: true }, { name: "K", value: "shown", sensitive: false }] } } }),
+      patch({ providerInstances: { claudeAgent: { driver: "claudeAgent", environment: [{ name: "K", value: "visible", sensitive: false }] } } }),
+    ],
+  ),
+  edited(
+    "update-references",
+    {
+      secretProviders: { vault: { kind: "one_password", label: "Vault", config: { account: "example" } }, spare: { kind: "one_password", label: "Spare", config: { account: "example" } } },
+      cloudSpeechCredentials: { xai: { provider: "vault", reference: "op://a/b/c" }, openai: { provider: "spare", reference: "op://a/b/d" } },
+      usageLimitSources: { web: { kind: "http", url: "https://limits.example", managementKey: { provider: "vault", reference: "op://a/b/c" } } },
+      sourceControlHosts: { github: { tokens: { "a.example": { provider: "vault", reference: "op://a/b/c" }, "b.example": "inline-not-a-real-token" } } },
+    },
+    [
+      patch({ cloudSpeechCredentials: { xai: REDACTED, openai: REDACTED, openrouter: "", elevenlabs: "" } }),
+      patch({ usageLimitSources: { web: { kind: "http", url: "https://limits.example", managementKey: REDACTED } }, sourceControlHosts: { github: { tokens: { "a.example": REDACTED, "b.example": REDACTED } } } }),
+      patch({ usageLimitSources: { web: { kind: "http", url: "https://other.example", managementKey: { provider: "vault", reference: "op://a/b/c" } } } }),
+      patch({ usageLimitSources: { web: { kind: "http", url: "https://third.example", managementKey: { provider: "vault", reference: "op://a/b/e" } } } }),
+      patch({ providerInstances: { claudeAgent: { driver: "claudeAgent", environment: [{ name: "K", value: "not-a-real-value", sensitive: true }] } } }),
+      patch({ secretProviders: { vault: null } }),
+    ],
+  ),
+  edited("update-unknown-secret-provider", {}, [
+    patch({ secretProviders: { x: { kind: "from-a-newer-version", label: "Later", config: {} } } }),
+    patch({ secretProviders: { x: null } }),
+  ]),
+  edited(
+    "update-instances",
+    {
+      favorites: [{ provider: "work", model: "m" }, { provider: "claudeAgent", model: "n" }],
+      providerModelPreferences: { work: { hiddenModels: ["a"] }, claudeAgent: { hiddenModels: ["b"] } },
+      defaultModelSelection: selection("work", "m"),
+      fallbackModelSelection: selection("claudeAgent", "n"),
+      reviewGuideModelSelection: selection("work", "m"),
+      textGenerationModelSelection: selection("work", "m"),
+      providerInstances: { work: { driver: "claudeAgent" }, claudeAgent: { driver: "claudeAgent" } },
+      projectSettingsOverrides: {
+        p: { providerInstances: { work: { enabled: false }, claudeAgent: { enabled: true } }, defaultModelSelection: selection("work", "m"), textGenerationModelSelection: selection("claudeAgent", "n") },
+        q: { sourceControlWriterModelSelection: selection("work", "m") },
+      },
+    },
+    [
+      mutate({ operation: "create", instanceId: "personal", instance: { driver: "codex", displayName: " Personal " } }),
+      mutate({ operation: "create", instanceId: "personal", instance: { driver: "codex" } }),
+      mutate({ operation: "upsert", instanceId: "personal", instance: { driver: "codex", environment: [{ name: "K", value: "not-a-real-value", sensitive: true }] } }, { branchNamePrefix: "both" }),
+      mutate({ operation: "remove", instanceId: "claudeAgent" }),
+      mutate({ operation: "remove", instanceId: "missing" }),
+      mutate({ operation: "remove", instanceId: "work" }),
+      mutate({ operation: "remove", instanceId: "personal" }),
+    ],
+  ),
+  edited("update-model-preferences", {}, [
+    patch({ setModelFavorites: [{ provider: "codex", model: "a", favorite: false }] }),
+    patch({ migrateModelPreferences: { favorites: [{ provider: "codex", model: "old" }], providerModelPreferences: { codex: { hiddenModels: ["h"], modelOrder: ["o"] } } } }),
+    patch({ setModelFavorites: [{ provider: "codex", model: "a", favorite: true }, { provider: "codex", model: "a", favorite: true }, { provider: "codex", model: "old", favorite: false }] }),
+    patch({ setModelsHidden: [{ provider: "claudeAgent", model: "x", hidden: true }, { provider: "codex", model: "h", hidden: false }, { provider: "codex", model: "z", hidden: true }] }),
+    patch({ setProviderModelOrder: { provider: "cursor", modelOrder: [" b ", "a"] } }),
+    patch({ migrateModelPreferences: { favorites: [], providerModelPreferences: {} } }),
+    patch({ favorites: [], providerModelPreferences: {} }),
+  ]),
+  edited("update-switches", {}, [
+    patch({ revokeCodexMcpToolApprovals: [{ projectId: "p", instanceId: "codex", server: "t3-code", tool: "none" }] }),
+    patch({ setAgentMcpServerOff: { name: "a", off: true } }),
+    patch({ setAgentMcpServerOff: { name: "a", off: true } }),
+    patch({ setAgentMcpServerOff: { name: "b", off: true } }),
+    patch({ setAgentMcpServerOff: { name: "a", off: false } }),
+    patch({ disabledSkills: ["x", "y"], hiddenThreadTags: ["t"], defaultProjectScripts: [script("s")] }),
+    patch({ disabledSkills: [], defaultProjectScripts: [] }),
+    patch({ compactIdleThreads: true }),
+    patch({ compactIdleThreads: false }),
+    patch({ idleCompaction: "off" }),
+    patch({ compactIdleThreads: false }),
+    patch({ compactIdleThreads: "beforeCacheExpires" }),
+    patch({ idleCompaction: "onReturn", compactIdleThreads: true }),
+  ]),
+  edited("update-cleanup", { storageCleanup: { worktreeAfterDays: 9 } }, [
+    patch({ worktreeCleanup: { mode: "custom", rules: { worktreeOnMerge: true } } }),
+    patch({ worktreeCleanup: { mode: "custom", rules: { worktreeAfterDays: 3 } } }),
+    patch({ worktreeCleanup: { mode: "off" } }),
+    patch({ worktreeCleanup: null }),
+    patch({ storageCleanup: { worktreeOnDelete: true } }),
+  ]),
+  edited("update-background", { automaticGitFetchInterval: 90000, backgroundActivityProfile: "performance" }, [
+    patch({}),
+    patch({ automaticGitFetchInterval: 15000 }),
+    patch({ providerHealthRefreshInterval: 120000 }),
+    patch({ backgroundActivityProfile: "battery-saver" }),
+    patch({ backgroundActivityProfile: "balanced", automaticGitFetchInterval: 1000 }),
+    patch({ backgroundActivity: { schemaVersion: 1, profile: "custom", overrides: { pauseWhenOnBattery: true } } }),
+    patch({ backgroundActivity: { profile: "performance" } }),
+    patch({ backgroundActivity: { schemaVersion: 1, profile: "custom", baseProfile: "performance", overrides: { automaticGitFetchInterval: 15000 } } }),
+  ]),
+  edited("update-background-legacy-default", { providerHealthRefreshInterval: 60000 }, [patch({ automaticGitFetchInterval: 30000 })]),
+  edited("update-text-generation", {}, [
+    patch({ textGenerationModelSelection: { options: [{ id: "effort", value: "low" }, { id: "fast", value: true }] } }),
+    patch({ textGenerationModelSelection: { options: [{ id: "effort", value: "high" }] } }),
+    patch({ textGenerationModelSelection: { model: "other" } }),
+    patch({ textGenerationModelSelection: { instanceId: "claudeAgent", options: [{ id: "effort", value: "low" }] } }),
+    patch({ textGenerationModelSelection: { options: [] } }),
+    patch({ providerInstances: { claudeAgent: { driver: "claudeAgent", enabled: false } } }),
+  ]),
+  edited(
+    "update-projects",
+    {
+      projectSettingsFolded: true,
+      projectSettingsOverrides: {
+        a: { defaultAutoPull: true, providerInstances: { codex: { enabled: false } }, laterSetting: 1 },
+        b: { defaultRuntimeMode: "approval-required", mcpServers: { s: { transport: { type: "stdio", command: "c" } } } },
+      },
+    },
+    [
+      patch({ projectSettingsOverrides: { a: { defaultRuntimeMode: "full-access", unknownNow: 2 }, c: { defaultAutoPull: false } } }),
+      patch({ projectSettingsOverrides: { a: { providerInstances: {} }, c: null, d: {} } }),
+      patch({ projectAutoPullOverrides: { a: true, e: false }, projectAgentBrowserAccessOverrides: { e: true }, projectScriptOverrides: { a: [script("s")], f: null } }),
+      patch({ projectAutoPullOverrides: { a: null, e: null }, projectAgentBrowserAccessOverrides: { e: null }, projectSettingsOverrides: { a: { defaultAutoPull: false } } }),
+      patch({ removeProjectMcpServer: { projectId: "b", name: "missing" } }),
+      patch({ removeProjectMcpServer: { projectId: "b", name: "s" } }),
+      patch({ mcpServers: { one: { transport: { type: "stdio", command: "c", args: ["a"], env: [{ name: "PLAIN", value: "v" }] } }, two: { transport: { type: "http", url: "https://mcp.example" } } } }),
+      patch({ mcpServers: { one: null } }),
+      patch({ usagePriceOverrides: { m: { inputCostPerMillionTokens: 1, outputCostPerMillionTokens: 2 } }, usageModelAliases: { old: "new" } }),
+      patch({ usagePriceOverrides: { m: null }, usageModelAliases: { old: null, other: "name" } }),
+    ],
+  ),
+  edited("project-settings", { projectSettingsFolded: true, projectSettingsOverrides: { kept: { worktreeCleanup: { mode: "off" }, defaultAutoPull: true } } }, [
+    { project: { id: "a", scripts: [script("s")], defaultModelSelection: selection("codex", "gpt-6-luna") } },
+    { project: { id: "a", defaultThreadEnvMode: "worktree", autoPull: true } },
+    { project: { id: "a", defaultModelSelection: null } },
+    { project: { id: "a", defaultThreadEnvMode: null, scripts: [] } },
+    { project: { id: "empty", defaultThreadEnvMode: null } },
+    { clearProject: "kept" },
+    { clearProject: "a" },
+    { clearProject: "never" },
+  ]),
+  edited("update-beside-an-edit", { defaultRuntimeMode: "approval-required" }, [
+    { write: settings({ defaultRuntimeMode: "auto", branchNamePrefix: "mine" }) },
+    patch({ enableAgentBrowserAccess: false }),
+    { write: settings('{ "defaultRuntimeMode": "careless" }') },
+    patch({ enableAgentBrowserAccess: true }),
+    { write: settings("") },
+    { write: settings({}) },
+    patch({ branchNamePrefix: "again" }),
+  ]),
+  { ...refused("update-rejected", { defaultRuntimeMode: "careless" }), steps: [patch({ branchNamePrefix: "x" }), { project: { id: "a", autoPull: true } }] },
+  edited("update-bad-payload", {}, [
+    patch({ defaultRuntimeMode: "careless" }),
+    { payload: {} },
+    mutate({ operation: "rename", instanceId: "a" }),
+  ]),
   { name: "missing", files: {} },
   refused("empty", ""),
   refused("blank", "  \n"),
