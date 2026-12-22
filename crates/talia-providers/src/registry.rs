@@ -12,7 +12,7 @@ use serde_json::Value;
 use talia_app::Want;
 use talia_contracts::{ProviderInstanceConfig, SecretReference, ServerProvidersItem};
 use talia_kernel::{ProviderStatus, SecretReader, SettingsReader, unreadable_instance};
-use talia_maintenance::{Maintenance, Program};
+use talia_maintenance::{Maintenance, Program, installed_version};
 use talia_prims::{Clock, collate};
 use tokio::sync::watch;
 use tokio::task::JoinSet;
@@ -36,6 +36,10 @@ const DRIVER_ORDER: [&str; 7] = [
     "fx",
     "kiro",
 ];
+
+/// The drivers whose agent looks into the checkout by itself. The app takes an
+/// entry without `investigatesCheckout` for one of them, so every entry says.
+const INVESTIGATES_CHECKOUT: [&str; 2] = ["codex", CLAUDE];
 
 /// Who answers for an instance.
 enum Answers {
@@ -251,7 +255,7 @@ impl Providers {
 
     pub(crate) fn program(&self, instance: &str) -> Option<Program> {
         let slot = self.slot(instance)?;
-        let version = lock(&slot.snapshot)["version"].as_str().map(str::to_owned);
+        let version = installed_version(&lock(&slot.snapshot)).map(str::to_owned);
         crate::maintain::program(&self.host, &slot.instance, version)
     }
 
@@ -291,12 +295,16 @@ impl Providers {
         };
         let (program, look) = {
             let snapshot = lock(&slot.snapshot);
-            let version = snapshot["version"].as_str().map(str::to_owned);
+            // Upstream says it only of an instance that is on.
+            if snapshot["enabled"] != true {
+                return;
+            }
+            let version = installed_version(&snapshot).map(str::to_owned);
             let program = crate::maintain::program(&self.host, &slot.instance, version);
-            let on = snapshot["enabled"] == true && snapshot["installed"] == true;
+            let installed = snapshot["installed"] == true;
             (
                 program,
-                on && (self.settings)().enable_provider_update_checks,
+                installed && (self.settings)().enable_provider_update_checks,
             )
         };
         let Some(program) = program else {
@@ -309,7 +317,7 @@ impl Providers {
             {
                 let mut snapshot = lock(&slot.snapshot);
                 // A later check has found another version.
-                if snapshot["version"].as_str() != program.version.as_deref() {
+                if installed_version(&snapshot) != program.version.as_deref() {
                     return;
                 }
                 let mut next = snapshot.clone();
@@ -372,6 +380,9 @@ impl Providers {
         snapshot["instanceId"] = instance.id.as_str().into();
         snapshot["driver"] = instance.driver().into();
         snapshot["checkedAt"] = crate::iso(now).into();
+        // Here for all, whatever a driver's status says (`withLivePresentation`).
+        let investigates = INVESTIGATES_CHECKOUT.contains(&instance.driver());
+        snapshot["investigatesCheckout"] = investigates.into();
         if let Some(name) = instance.display_name() {
             snapshot["displayName"] = name.into();
         }
@@ -542,7 +553,7 @@ impl Providers {
             // What was found about newer releases stands until it is asked
             // again, so that an update does not blink out of the settings.
             if self.maintenance.get().is_some()
-                && next["version"] == snapshot["version"]
+                && installed_version(&next) == installed_version(&snapshot)
                 && !snapshot["versionAdvisory"]["latestVersion"].is_null()
             {
                 next["versionAdvisory"] = snapshot["versionAdvisory"].clone();

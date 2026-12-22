@@ -4,8 +4,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde_json::Value;
-use talia_app::{Need, ServerOptions, Want};
+use serde_json::{Map, Value};
+use talia_app::{ClientSession, Need, ServerOptions, Want};
+use talia_auth::LinkSessions;
 use talia_contracts_rpc::{
     WorkflowDefinitionChangeResult, WorkflowDefinitionFiles, WorkflowDefinitionProblem,
     WorkflowRunDetail, WorkflowRunsAbout,
@@ -21,6 +22,7 @@ use crate::error::{Error, OFF};
 use crate::exec::{Exec, Folder};
 use crate::hooks::{self, Refused};
 use crate::host::Host;
+use crate::waits::Sender;
 use crate::{runs, store, view, watcher};
 
 #[derive(Clone)]
@@ -29,6 +31,8 @@ pub(crate) struct Ports {
     pub(crate) env: Need<Env>,
     pub(crate) options: Need<ServerOptions>,
     pub(crate) settings: Want<dyn SettingsReader>,
+    /// Names the client that answered a question.
+    pub(crate) clients: Want<dyn LinkSessions>,
 }
 
 /// What runs while the switch is on.
@@ -276,6 +280,35 @@ impl Service {
     pub(crate) async fn resume(&self, run_id: &str) -> Result<(), Error> {
         let (live, _) = self.runnable().await?;
         Ok(live.engine.resume(run_id).await?)
+    }
+
+    /// `workflows.answer`, as the client of `session`.
+    pub(crate) async fn answer(
+        &self,
+        run_id: &str,
+        name: &str,
+        choice: &str,
+        reason: Option<&str>,
+        session: &ClientSession,
+    ) -> Result<(), Error> {
+        // Upstream names the client before it looks for the question.
+        let label = match self.ports.clients.get() {
+            Some(clients) => clients.client_label(&session.session_id).await,
+            None => "T3 Code client".to_owned(),
+        };
+        let (live, _) = self.runnable().await?;
+        let mut answer = Map::from_iter([("choice".to_owned(), Value::from(choice))]);
+        if let Some(reason) = reason {
+            answer.insert("reason".to_owned(), reason.into());
+        }
+        let sender = Sender {
+            label,
+            session: session.session_id.clone(),
+        };
+        Ok(live
+            .engine
+            .answer_question(run_id, name, Value::Object(answer), sender)
+            .await?)
     }
 
     pub(crate) async fn cancel(&self, run_id: &str, reason: Option<String>) -> Result<(), Error> {

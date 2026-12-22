@@ -276,6 +276,39 @@ impl Turn {
         emit.item(item);
     }
 
+    /// The item of a `/compact` turn whose agent told nothing of compacting.
+    /// `false` when it told.
+    pub fn compacted(&mut self, emit: &mut Emit<'_>) -> bool {
+        if self
+            .tools
+            .keys()
+            .any(|id| id.starts_with("acp-compaction:"))
+        {
+            return false;
+        }
+        let native = format!("{}:compaction", self.native);
+        let ordinal = self.ordinal(&native);
+        emit.item(json!({
+            "id": emit.names.item(&native),
+            "threadId": self.input.thread_id,
+            "runId": self.input.run_id,
+            "nodeId": self.input.root_node_id,
+            "providerThreadId": self.input.provider_thread.id,
+            "providerTurnId": self.id,
+            "nativeItemRef": emit.names.native(&native, "weak"),
+            "parentItemId": null,
+            "ordinal": ordinal,
+            "type": "compaction",
+            "driver": emit.names.driver,
+            "status": "completed",
+            "title": "Context compacted",
+            "startedAt": self.started,
+            "completedAt": emit.now,
+            "updatedAt": emit.now,
+        }));
+        true
+    }
+
     fn compaction_fields(
         &self,
         emit: &Emit<'_>,

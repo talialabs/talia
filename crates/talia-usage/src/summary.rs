@@ -288,6 +288,7 @@ impl<'a> Sum<'a> {
             // Priced as the name it now goes by, else as Pi names that one.
             record.priced_as = match (record.provider, self.table.find(name)) {
                 (Provider::Pi, None) => name.split_once('/').map(|(_, rate)| rate.into()),
+                (Provider::Antigravity, None) => Some(crate::antigravity::rate_model(name).into()),
                 _ => None,
             };
         }

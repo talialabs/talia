@@ -17,8 +17,8 @@ use talia_claude_cli::Command;
 use talia_model::*;
 use talia_prims::ManualClock;
 use talia_provider::{
-    AdapterEvent, EnsureThread, ResumeThread, SelectionChange, SessionRuntime, SteerTurn,
-    TerminalStatus,
+    AdapterError, AdapterEvent, EnsureThread, ResumeThread, SelectionChange, SessionRuntime,
+    SteerTurn, TerminalStatus,
 };
 
 /// `session/request_permission` for a shell command.
@@ -750,6 +750,57 @@ async fn a_permission_request_of_version_2_names_its_command() {
     });
     let answer = agent.ask(0, "session/request_permission", asked).await;
     assert_eq!(answer["result"]["outcome"]["optionId"], "yes");
+}
+
+#[tokio::test]
+async fn compact_needs_the_command_and_says_that_it_compacted() {
+    let agent = Agent::new(usual());
+    let flavor = Plain {
+        compacts_by_command: true,
+        ..Plain::default()
+    };
+    let input = open_input("full-access", None);
+    let mut session = Session::open(&agent, flavor, input).await.unwrap();
+
+    // A session that lists no such command is not asked.
+    let turn = session.next_turn("/compact");
+    let runtime = Arc::clone(&session.runtime);
+    let refused = tokio::spawn(async move { runtime.start_turn(turn).await });
+    settle().await;
+    session.clock.advance(Duration::from_secs(2)).await;
+    let refused = soon("the refusal", refused).await.unwrap();
+    assert!(
+        matches!(refused, Err(AdapterError::CompactionUnsupported { .. })),
+        "{refused:?}"
+    );
+    assert_eq!(agent.count("session/prompt"), 0);
+
+    let command = json!({"name": "Compact", "description": "Shorten"});
+    let listed =
+        json!({"sessionUpdate": "available_commands_update", "availableCommands": [command]});
+    agent.update(0, "native-1", listed);
+    settle().await;
+    let turn = session.next_turn("/compact");
+    let prompt = session.start(turn).await;
+    assert_eq!(prompt.params()["prompt"][0]["text"], "/compact");
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    let mut titles = Vec::new();
+    loop {
+        match session.event().await {
+            AdapterEvent::TurnItemUpdated { item, .. } => {
+                titles.push(serde_json::to_value(&item).unwrap()["title"].clone());
+            }
+            AdapterEvent::TurnTerminal { .. } => break,
+            _ => {}
+        }
+    }
+    assert!(titles.contains(&json!("Context compacted")), "{titles:?}");
+
+    // What was said at the start is said again.
+    let turn = session.next_turn("go on");
+    let prompt = session.start(turn).await;
+    let said = prompt.params()["prompt"].to_string();
+    assert!(said.contains("t3_code_instructions"), "{said}");
 }
 
 struct Unheard;

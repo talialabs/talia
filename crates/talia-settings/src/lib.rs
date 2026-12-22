@@ -69,6 +69,7 @@ impl Feature for Settings {
             "environmentName",
             "environmentIcon",
             "secretSourceCheck",
+            "agentMcpServerUpdates",
         ]);
         let service = Arc::new(Lazy {
             options: app.needs::<ServerOptions>(),

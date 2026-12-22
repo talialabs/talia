@@ -87,6 +87,25 @@ async fn two_threads_use_one_process() {
     assert_eq!(world.agent(0).closes(), 1);
 }
 
+/// `backgroundCompactionEnabled` reaches the session, as upstream's session
+/// manager hands it to the adapter: off unless the person switched it on.
+#[tokio::test]
+async fn codex_is_told_to_compact_in_the_background_when_the_setting_is_on() {
+    for (settings, expected) in [
+        (None, false),
+        (Some(json!({})), false),
+        (Some(json!({"backgroundCompactionEnabled": true})), true),
+    ] {
+        let world = match settings {
+            Some(settings) => World::with_settings(settings),
+            None => World::new(),
+        };
+        world.open("thread:1", S).await;
+        let opened = world.adapter.opened.lock().unwrap();
+        assert_eq!(opened[0].background_compaction, expected);
+    }
+}
+
 #[tokio::test]
 async fn a_held_turn_keeps_the_session() {
     let world = World::new();

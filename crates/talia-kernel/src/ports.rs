@@ -512,6 +512,18 @@ pub trait ThreadTasks: Send + Sync {
         thread_ids: &[ThreadId],
         project_id: &ProjectId,
     ) -> Result<(), Cause>;
+
+    /// When the task fires again in this thread, in milliseconds since the
+    /// epoch, if it is enabled, continues there and has a next time
+    /// (`IdleCompactionService.nextScheduledRunMs`). Waits out a run of the
+    /// task that is in progress (`findSettled`).
+    async fn next_run_in(
+        &self,
+        _task_id: &str,
+        _thread_id: &ThreadId,
+    ) -> Result<Option<i64>, Cause> {
+        Ok(None)
+    }
 }
 
 /// A thread an agent's search found (`ThreadSearchHit`).
@@ -2248,6 +2260,17 @@ pub trait ServerLaunches: Send + Sync {
     /// run's history keeps. Once called, the launch ends even if the future
     /// is dropped.
     async fn launch_for_server(&self, launch: ServerLaunch) -> Result<ThreadId, String>;
+
+    /// A thread the server makes on its own, as the first start in a folder
+    /// does: from the system, with no scheduled task behind it, and with a
+    /// title that the first message may replace.
+    async fn launch_for_system(
+        &self,
+        input: talia_contracts::OrchestrationV2ThreadLaunchInput,
+    ) -> Result<ThreadId, String> {
+        let _ = input;
+        Err("This server launches no threads of its own.".to_owned())
+    }
 
     /// The launch of `t3_thread_launch` (`ThreadMessageIntake.launchThread`
     /// with `createdBy: agent`). Answers the encoded

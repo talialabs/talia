@@ -8,6 +8,7 @@ use crate::apps::McpApps;
 use crate::error::AdapterError;
 use crate::event::AdapterEvent;
 use crate::input::*;
+use crate::sign_in::McpSignIn;
 
 /// What a session can do beyond the required calls. Upstream asks whether the
 /// optional method exists; here the session says so and the default body of the
@@ -81,8 +82,22 @@ pub trait SessionRuntime: Send + Sync {
     fn idle_timeout_ms(&self) -> Option<u64> {
         None
     }
+    /// The context window of a selection, when the adapter knows it before the
+    /// agent has answered with it (`getModelContextWindow`).
+    fn model_context_window(&self, _selection: &ModelSelection) -> Option<u64> {
+        None
+    }
+    /// Whether the window reported under `previous` holds under `next`
+    /// (`canReuseContextUsage`).
+    fn can_reuse_context_usage(&self, _previous: &ModelSelection, _next: &ModelSelection) -> bool {
+        false
+    }
     /// None when the agent cannot serve MCP apps.
     fn mcp_apps(&self) -> Option<&dyn McpApps> {
+        None
+    }
+    /// None when the agent has no sign-in of its own for MCP servers.
+    fn mcp_sign_in(&self) -> Option<&dyn McpSignIn> {
         None
     }
 

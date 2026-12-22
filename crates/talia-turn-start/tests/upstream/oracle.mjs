@@ -301,6 +301,9 @@ export async function run(scenario) {
         }
       : {}),
     ...(agent.compacts ? { compactThread: (input) => compact(input) } : {}),
+    // What the adapter knows of a model's window before the agent reports it.
+    ...(agent.window ? { getModelContextWindow: () => agent.window } : {}),
+    ...(agent.reuses ? { canReuseContextUsage: () => true } : {}),
     ...(agent.resumesTurns
       ? {
           resumeTurn: ({ messageId, ...input }) => {

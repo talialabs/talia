@@ -152,8 +152,17 @@ impl SessionRuntime for Exposed {
     fn idle_timeout_ms(&self) -> Option<u64> {
         self.runtime().idle_timeout_ms()
     }
+    fn model_context_window(&self, selection: &ModelSelection) -> Option<u64> {
+        self.runtime().model_context_window(selection)
+    }
+    fn can_reuse_context_usage(&self, previous: &ModelSelection, next: &ModelSelection) -> bool {
+        self.runtime().can_reuse_context_usage(previous, next)
+    }
     fn mcp_apps(&self) -> Option<&dyn McpApps> {
         self.runtime().mcp_apps()
+    }
+    fn mcp_sign_in(&self) -> Option<&dyn McpSignIn> {
+        self.runtime().mcp_sign_in()
     }
 
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {

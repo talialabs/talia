@@ -16,7 +16,7 @@ use talia_model::{ProjectId, ThreadId};
 use tokio_util::sync::CancellationToken;
 
 use crate::feature::Services;
-use crate::tasks::{Commands, Created, Creation, Plan, left_out_detail, require_some_repository};
+use crate::tasks::{Asker, Created, Creation, Plan, left_out_detail, require_some_repository};
 
 /// The calling thread as it is stored.
 #[derive(Clone, Debug)]
@@ -275,6 +275,15 @@ async fn single(
     })
 }
 
+/// The thread asks for itself: the project's commands run for it only while it
+/// is in full access.
+fn asker_of(request: &WorktreeHandoff) -> Asker {
+    Asker::Thread {
+        thread: request.thread_id.clone(),
+        asked_by: Some(request.thread_id.clone()),
+    }
+}
+
 async fn task_folder(
     host: &dyn HandoffHost,
     folders: &Services,
@@ -289,10 +298,7 @@ async fn task_folder(
         project_start: (base.start.clone(), base.merge_base.clone()),
         base_branch: request.base_ref.clone(),
         start_from_origin: base.wants_origin,
-        commands: match may_run {
-            true => Commands::Permitted,
-            false => Commands::AgentBelowFullAccess,
-        },
+        asker: asker_of(request),
         hooks: may_run,
         cancel: CancellationToken::new(),
         progress: None,
@@ -325,8 +331,10 @@ async fn take_back(
     match (folders, &made.folder) {
         (Some(folders), Some(created)) => {
             let hooks = host.may_run_project_commands(&request.thread_id).await;
+            let asker = Some(&asker_of(request));
+            let (folder, branch) = (&created.folder, &created.branch);
             folders
-                .discard_created(&created.folder, &created.branch, &created.made_in, hooks)
+                .discard_created(folder, branch, &created.made_in, hooks, asker)
                 .await;
         }
         _ => {
