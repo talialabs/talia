@@ -10,6 +10,16 @@ use talia_providers::Timeouts;
 
 use crate::machine::{self, Machine};
 
+/// What talia does not offer yet: it neither signs in nor installs.
+fn without_setup(mut theirs: Value) -> Value {
+    if theirs["driver"] == "cursor" {
+        theirs.as_object_mut().unwrap().shift_remove("setup");
+    } else if theirs.get("setup").is_some() {
+        theirs["setup"] = json!({"canAuthenticate": false, "canInstall": false});
+    }
+    theirs
+}
+
 /// Their CLIs never answer, so they are checked with short limits.
 const HANGING: [&str; 2] = ["init_hangs", "version_hangs"];
 
@@ -43,7 +53,7 @@ async fn the_list_is_upstreams() {
     for id in HANGING {
         assert_eq!(
             machine::comparable(by_id(&pending, id), &machine.root),
-            machine::comparable(by_id(first, id), &machine.root),
+            without_setup(machine::comparable(by_id(first, id), &machine.root)),
             "{id} before its check"
         );
     }
@@ -76,7 +86,7 @@ async fn the_list_is_upstreams() {
     let mut wrong = Vec::new();
     for (ours, theirs) in list.iter().zip(settled) {
         let ours = machine::comparable(ours, &machine.root);
-        let mut theirs = machine::comparable(theirs, &machine.root);
+        let mut theirs = without_setup(machine::comparable(theirs, &machine.root));
         if theirs["instanceId"] == "init_hangs" {
             // The message names the limit that passed.
             let message = theirs["message"].as_str().unwrap().replace("25s", "3s");
@@ -135,7 +145,7 @@ async fn a_folder_has_upstreams_skills_and_commands() {
             assert_eq!(theirs.as_array().unwrap().len(), 1);
             assert_eq!(
                 without_time(&ours[0]),
-                without_time(&theirs[0]),
+                without_setup(without_time(&theirs[0])),
                 "{folder}, with the catalog's names: {}",
                 catalog == 1
             );

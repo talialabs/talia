@@ -1,0 +1,206 @@
+[
+ {
+  "step": "invalidate",
+  "input": {
+   "reference": {
+    "projectId": "app",
+    "repository": "Acme/App",
+    "number": 7
+   }
+  },
+  "event": {
+   "revision": 1,
+   "scope": {
+    "projectId": "app",
+    "projectIds": [
+     "app",
+     "copy"
+    ],
+    "repositories": [
+     {
+      "host": "github.com",
+      "repository": "Acme/App"
+     }
+    ],
+    "reference": {
+     "projectId": "app",
+     "host": "github.com",
+     "repository": "Acme/App",
+     "number": 7
+    }
+   },
+   "reason": "invalidate"
+  }
+ },
+ {
+  "step": "invalidate",
+  "input": {
+   "reference": {
+    "projectId": "copy",
+    "host": "github.com",
+    "repository": "acme/app",
+    "number": 7
+   }
+  },
+  "event": {
+   "revision": 2,
+   "scope": {
+    "projectId": "copy",
+    "projectIds": [
+     "copy",
+     "app"
+    ],
+    "repositories": [
+     {
+      "host": "github.com",
+      "repository": "Acme/App"
+     }
+    ],
+    "reference": {
+     "projectId": "copy",
+     "host": "github.com",
+     "repository": "Acme/App",
+     "number": 7
+    }
+   },
+   "reason": "invalidate"
+  }
+ },
+ {
+  "step": "invalidate",
+  "input": {
+   "reference": {
+    "projectId": "app",
+    "host": "github.com",
+    "repository": "Other/Repo",
+    "number": 3
+   }
+  },
+  "event": {
+   "revision": 3,
+   "scope": {
+    "projectId": "app",
+    "projectIds": [
+     "app",
+     "copy"
+    ],
+    "repositories": [
+     {
+      "host": "github.com",
+      "repository": "Other/Repo"
+     }
+    ],
+    "reference": {
+     "projectId": "app",
+     "host": "github.com",
+     "repository": "Other/Repo",
+     "number": 3
+    }
+   },
+   "reason": "invalidate"
+  }
+ },
+ {
+  "step": "invalidate",
+  "input": {
+   "reference": {
+    "projectId": "gone",
+    "repository": "Acme/App",
+    "number": 1
+   }
+  },
+  "event": {
+   "revision": 4,
+   "scope": {
+    "projectId": "gone",
+    "reference": {
+     "projectId": "gone",
+     "repository": "Acme/App",
+     "number": 1
+    }
+   },
+   "reason": "invalidate"
+  }
+ },
+ {
+  "step": "comment",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "body": "Looks right."
+  },
+  "event": {
+   "revision": 5,
+   "scope": {
+    "projectId": "app",
+    "projectIds": [
+     "app",
+     "copy"
+    ],
+    "repositories": [
+     {
+      "host": "github.com",
+      "repository": "Acme/App"
+     }
+    ],
+    "reference": {
+     "projectId": "app",
+     "host": "github.com",
+     "repository": "Acme/App",
+     "number": 7
+    }
+   },
+   "reason": "mutation"
+  }
+ },
+ {
+  "step": "turn",
+  "input": "app",
+  "event": {
+   "revision": 6,
+   "scope": {
+    "projectId": "app",
+    "projectIds": [
+     "app",
+     "copy"
+    ],
+    "repositories": [
+     {
+      "host": "github.com",
+      "repository": "Acme/App"
+     }
+    ]
+   },
+   "reason": "turn"
+  }
+ },
+ {
+  "step": "turn",
+  "input": "tool",
+  "event": {
+   "revision": 7,
+   "scope": {
+    "projectId": "tool",
+    "projectIds": [
+     "tool"
+    ],
+    "repositories": [
+     {
+      "host": "github.com",
+      "repository": "Acme/Tool"
+     }
+    ]
+   },
+   "reason": "turn"
+  }
+ },
+ {
+  "step": "invalidate",
+  "input": {},
+  "event": {
+   "revision": 8,
+   "reason": "invalidate"
+  }
+ }
+]

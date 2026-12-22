@@ -42,8 +42,8 @@ async fn answers_as_upstream_does() {
 
     // A one-shot method nobody has built ends as a defect too.
     let mut request = misfit;
-    request["tag"] = json!("server.reclaimDatabaseSpace");
-    let defect = "server.reclaimDatabaseSpace is not available on this server yet";
+    request["tag"] = json!("cloud.getRelayClientStatus");
+    let defect = "cloud.getRelayClientStatus is not available on this server yet";
     answer["exit"]["cause"][0]["defect"] = json!(defect);
     client.send(&request).await;
     assert_eq!(client.receive().await, Ok(answer));
@@ -51,7 +51,7 @@ async fn answers_as_upstream_does() {
     // A stream nobody has built says nothing, until the client ends it. The
     // ping shows that nothing came before.
     let mut request = step(3).0;
-    request["tag"] = json!("subscribeResourceTelemetry");
+    request["tag"] = json!("subscribeDeviceState");
     client.send(&request).await;
     client.send(&ping).await;
     assert_eq!(client.receive().await, Ok(step(0).1));
@@ -65,8 +65,8 @@ async fn answers_as_upstream_does() {
         problems,
         [
             "refused  orchestration.getThreadTitles: Missing key",
-            "missing  server.reclaimDatabaseSpace (the call fails)",
-            "missing  subscribeResourceTelemetry (the stream stays silent)",
+            "missing  cloud.getRelayClientStatus (the call fails)",
+            "missing  subscribeDeviceState (the stream stays silent)",
         ]
     );
     server.stop().await;

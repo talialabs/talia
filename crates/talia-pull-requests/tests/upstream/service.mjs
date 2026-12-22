@@ -33,10 +33,16 @@ export const project = (id, repository) => ({
   },
   scripts: [],
 });
-/** The service over `answer`, noting each distinct exchange. */
-export const serve = (answer, projects) => {
+/**
+ * The service over `answer`, noting each distinct exchange. With `media`, a
+ * request for something else than JSON is noted with its `accept`, for a
+ * recorder that reads one path both ways.
+ */
+export const serve = (answer, projects, { media = false } = {}) => {
   const exchanges = [];
-  const { layer } = layers((request) => {
+  const { layer } = layers((seen, headers) => {
+    const accept = headers.accept ?? "";
+    const request = media && /\.(?:diff|raw\+json)$/.test(accept) ? { ...seen, accept } : seen;
     const reply = answer(request);
     exchanges.push({ request, reply });
     return reply;

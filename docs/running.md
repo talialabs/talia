@@ -177,6 +177,8 @@ in what both work with:
   where it is.
 - `talia` without `serve` also opens a browser and makes a project of the folder it is
   started in.
+- `talia methods` lists which of the web app's calls are built, answered by a placeholder or
+  missing (`--missing`, `--placeholder`).
 - `talia --help` lists the other options.
 
 ## What agents get

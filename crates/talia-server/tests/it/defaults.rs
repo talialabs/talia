@@ -11,7 +11,8 @@ const KNOWN: &[&str] = &[
     // talia-claude: Claude's own are in talia-providers and talia-launch.
     "DriverFactory::status",
     "DriverFactory::text_generator",
-    // talia-codex: not built yet, see docs/design/as-built/talia-codex.md.
+    // talia-codex and talia-antigravity: not built yet, see their notes in
+    // docs/design/as-built/.
     "ProviderStatus::folder",
     "ProviderStatus::limits",
     // talia-codex reports windows in the form of the list already.

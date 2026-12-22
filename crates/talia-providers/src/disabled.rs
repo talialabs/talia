@@ -61,14 +61,16 @@ pub fn snapshot(host: &Host, instance: &Instance, now: i64) -> Value {
     if let Some(color) = instance.accent_color() {
         out["accentColor"] = color.into();
     }
-    let binary = instance
-        .config("binaryPath")
-        .and_then(Value::as_str)
-        .map_or("", talia_prims::js::trim);
-    match instance.driver() {
-        "codex" => out["setup"]["canInstall"] = matches!(binary, "" | "codex").into(),
-        "antigravity" => out["setup"]["canInstall"] = binary.is_empty().into(),
-        _ => {}
+    // Neither sign-in nor install is built, so the app must offer neither. For
+    // Cursor it reads "cannot sign in" as "an API key is set" and says so, hence
+    // nothing at all there.
+    if instance.driver() == "cursor" {
+        if let Some(out) = out.as_object_mut() {
+            out.shift_remove("setup");
+        }
+    } else if out.get("setup").is_some() {
+        out["setup"]["canAuthenticate"] = false.into();
+        out["setup"]["canInstall"] = false.into();
     }
     if out.get("versionAdvisory").is_some() {
         out["versionAdvisory"]["checkedAt"] = crate::iso(now).into();
@@ -137,5 +139,25 @@ mod tests {
         let cursor = listed("cursor");
         assert_eq!(cursor["enabled"], false);
         assert_eq!(cursor["status"], "disabled");
+    }
+
+    #[test]
+    fn nothing_offers_to_sign_in_or_to_install() {
+        let host = Host::current("/nowhere".into());
+        let instances = config::instances(&config::default_settings());
+        // Claude's are not made here (`claude/mod.rs`).
+        for instance in instances
+            .iter()
+            .filter(|one| one.driver() != config::CLAUDE)
+        {
+            let listed = snapshot(&host, instance, 0);
+            match listed.get("setup") {
+                Some(setup) => {
+                    let off = json!({"canAuthenticate": false, "canInstall": false});
+                    assert_eq!(setup, &off, "{}", instance.driver());
+                }
+                None => assert_eq!(listed["driver"], "cursor"),
+            }
+        }
     }
 }

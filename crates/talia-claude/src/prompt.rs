@@ -54,7 +54,7 @@ pub fn is_slash_command(text: &str) -> bool {
 
 /// `trimMessageText`: leading blank lines go, the indentation of a first line
 /// with more lines after it stays.
-fn trim_message_text(text: &str) -> &str {
+pub fn trim_message_text(text: &str) -> &str {
     let body = js::trim_start(text);
     let blank = &text[..text.len() - body.len()];
     let kept = blank.rfind('\n').map_or(0, |at| at + 1);
@@ -246,6 +246,20 @@ fn attachment<'a>(attachment: &'a ChatAttachment, dir: &Path) -> Attachment<'a> 
     }
 }
 
+/// Where the file of an attachment is; `None` when its id names no file.
+#[must_use]
+pub fn attachment_path(item: &ChatAttachment, dir: &Path) -> Option<PathBuf> {
+    attachment(item, dir).path
+}
+
+/// `providerMessageTextWithAttachmentPaths`, without what a captured window
+/// says of itself.
+#[must_use]
+pub fn text_with_attachments(text: &str, items: &[ChatAttachment], dir: &Path) -> String {
+    let items: Vec<Attachment<'_>> = items.iter().map(|it| attachment(it, dir)).collect();
+    with_paths(text, &items)
+}
+
 /// `providerMessageTextWithAttachmentPaths`.
 fn with_paths(text: &str, attachments: &[Attachment<'_>]) -> String {
     let mut text = text.to_owned();
@@ -392,7 +406,7 @@ fn is_supported_image(mime: &str) -> bool {
 }
 
 /// `imageMimeTypeFromBytes`.
-fn sniff_image(bytes: &[u8]) -> Option<&'static str> {
+pub fn sniff_image(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         Some("image/png")
     } else if bytes.starts_with(b"\xff\xd8\xff") {
