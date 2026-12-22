@@ -1105,6 +1105,26 @@ async function review(walk) {
   await remember(walk, "review");
 }
 
+/** A changed file that is not UTF-8 reads as what it says, not as replacement characters. */
+async function legacyEncoding(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const file = join(sandbox.project, "legacy.txt");
+  // "中文内容" in GB18030.
+  writeFileSync(file, Buffer.from("d6d0cec4c4dac8dd0a", "hex"));
+  rmSync(join(sandbox.project, "parity.txt"), { force: true });
+  await newThread(walk);
+  await send(page, "PARITY WRITE a file");
+  await said(page, "Wrote parity.txt.").waitFor();
+  await page.getByRole("button", { name: /^Changes / }).click();
+  const panel = page.getByRole("region", { name: /^Workspace panel/ });
+  await panel.getByRole("button", { name: "Expand legacy.txt" }).click();
+  await panel.getByText("中文内容").first().waitFor();
+  await settle(800);
+  await shoot("legacy-encoding");
+  await LOOKS[walk.look].closePanel(page);
+  rmSync(file);
+}
+
 /** What the agent wrote is committed from the git menu, with a typed message. */
 async function commit(walk) {
   const { page, sandbox, settle, shoot } = walk;
@@ -4853,6 +4873,7 @@ const STEPS = [
   { name: "the panel for phones and simulators", run: devices, needs: ["add a project"] },
   { name: "a phone opened in the panel", run: phone, needs: ["sign in"] },
   { name: "a review of the changes", run: review, needs: ["add a project"] },
+  { name: "a changed file that is not UTF-8", run: legacyEncoding, needs: ["add a project"] },
   { name: "a commit from the git menu", run: commit, needs: ["add a project"] },
   { name: "a task handed to another thread", run: delegate, needs: ["add a project"] },
   { name: "a task in a worktree of its own", run: branchOff, needs: ["add a project"] },

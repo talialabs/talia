@@ -3068,6 +3068,7 @@ name = "talia-git"
 version = "0.0.0"
 dependencies = [
  "base64",
+ "encoding_rs",
  "futures-util",
  "icu_normalizer",
  "regex",
