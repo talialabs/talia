@@ -25,7 +25,7 @@ The claims of uploads are `talia_web::claims`, shared with the intake of later c
 - Projects of several repositories are refused.
 - `launch.json` has no worktree in it. Worktrees are proven through the whole server, against recordings of upstream's (`talia-server/tests/it/launches.rs`): new and existing worktrees, failures, cancels, setup scripts, branch names. A cancel while the model still looks for a name is not tested.
 - Scratch and managed folders; refusing a launch into a project that is still cloning.
-- Text extraction from uploaded documents; redaction of secrets in a preparation's failure message.
+- Text extraction from uploaded documents.
 - An instance that is off, not installed, signed out, used up or whose model writes no texts is replaced by another instance or model (`Situation::stand_in`, as `TextGeneration.ts`); for a review guide by one that can read a checkout (`guide_writer`). A selection that names a generator of `textGenerators` goes to its model API (`talia-telemetry`), with no stand-in for one that is off. No looking up of linked pull requests and issues for a title.
 - The answer's projection is built here from `Reads` (no port offers the client's form). Only command output is left out of it; upstream also shortens agent items, which shows only on a retry after the agent has worked.
 
