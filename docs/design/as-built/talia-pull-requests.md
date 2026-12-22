@@ -72,7 +72,11 @@ it asked GitHub and answered; `cargo test` replays that against a fake GitHub. T
 
 `stack.rs` puts a pull request into a native GitHub stack (`linkStack`) and merges, arms or
 disarms one as a whole (`runAction` with `stackNumber`). Layers that have landed are left out,
-the others must have the heads the caller saw, and GitHub gets one request for all of them.
+the others must have the heads the caller named, and GitHub gets one request for all of them.
+More careful than upstream: two open pull requests of the branch below stop the linking; a
+merge that was sent and fails in any way but GitHub's own refusal says that it may still be
+running; writes and `linkStack` run in a task of their own, so that a caller who gives up does
+not leave readers with what was held before.
 
 ## Pictures and films (`media.rs`)
 

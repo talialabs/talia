@@ -24,13 +24,21 @@ pub(crate) fn document(name: &str) -> &'static str {
 
 /// Whether `expected` names `head`: the full SHA, or a hex prefix of at least
 /// 7 characters.
-fn is_head_sha(head: &str, expected: &str) -> bool {
+pub(crate) fn is_head_sha(head: &str, expected: &str) -> bool {
     let wanted = expected.to_ascii_lowercase();
     if wanted.len() >= 7 && wanted.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         head.to_ascii_lowercase().starts_with(&wanted)
     } else {
         head == expected
     }
+}
+
+/// The refusal when the head is not the one the caller named.
+pub(crate) fn moved(head: Option<&str>, expected: &str) -> String {
+    format!(
+        "The head is now {}, not {expected}. Review the new commits first.",
+        head.unwrap_or("unknown")
+    )
 }
 
 /// The methods the repository (`found`) and the branch's rules both allow.
@@ -354,13 +362,7 @@ impl Listing {
         let head = found["pullRequest"]["headRefOid"].as_str();
         match head {
             Some(head) if is_head_sha(head, expected) => Ok(Some(head.to_owned())),
-            _ => Err(Refused::say(
-                target.operation,
-                format!(
-                    "The head is now {}, not {expected}. Review the new commits first.",
-                    head.unwrap_or("unknown")
-                ),
-            )),
+            _ => Err(Refused::say(target.operation, moved(head, expected))),
         }
     }
 
