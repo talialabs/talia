@@ -3,10 +3,12 @@
 //! those trackers' accounts ([`Connections`]) and which threads work on them.
 
 mod bindings;
+mod cli;
 mod connections;
 mod error;
 mod feature;
 mod github;
+mod gitlab;
 mod http;
 mod jira;
 mod linear;
@@ -22,6 +24,7 @@ use std::sync::Arc;
 use talia_prims::Clock;
 
 pub use bindings::{Binding, git_host_bindings};
+pub use cli::{Call, Failure, Output, Processes, Tools};
 pub use connections::{ConnectionError, Connections};
 pub use error::{IssueError, Unavailable};
 pub use feature::IssuesFeature;
@@ -35,6 +38,13 @@ pub use tracker::{
     At, Capabilities, Changes, IssueDetail, IssueTracker, ListQuery, NewIssue, Page, Reason, Scope,
     TrackerError,
 };
+
+/// The trackers of the git hosts that are read through their command-line
+/// tools, which GitHub is not.
+#[must_use]
+pub fn host_trackers(tools: &Arc<dyn Tools>) -> Vec<Arc<dyn IssueTracker>> {
+    vec![gitlab::gitlab_issues(Arc::clone(tools))]
+}
 
 /// Linear and Jira, in upstream's order. `linear` is where Linear's API is, if
 /// not at home.

@@ -68,6 +68,8 @@ impl TrackerError {
 /// A container of issues on a host: a repository, a team, a project.
 #[derive(Clone, Copy, Debug)]
 pub struct Scope<'a> {
+    /// The checkout of the project that reads it; a git host's tool is run there.
+    pub cwd: &'a str,
     pub host: &'a str,
     pub scope: &'a str,
 }
@@ -75,6 +77,7 @@ pub struct Scope<'a> {
 /// One issue of a scope.
 #[derive(Clone, Copy, Debug)]
 pub struct At<'a> {
+    pub cwd: &'a str,
     pub host: &'a str,
     pub scope: &'a str,
     pub key: &'a str,
@@ -134,9 +137,21 @@ pub trait IssueTracker: Send + Sync + 'static {
     fn kind(&self) -> &'static str;
     fn capabilities(&self) -> Capabilities;
 
-    async fn viewer(&self, host: &str) -> Result<String, TrackerError>;
+    async fn viewer(&self, cwd: &str, host: &str) -> Result<String, TrackerError>;
     async fn list(&self, query: ListQuery<'_>) -> Result<Page, TrackerError>;
     async fn issue(&self, at: At<'_>) -> Result<IssueDetail, TrackerError>;
+    /// Whether [`IssueTracker::summaries`] reads several issues at once.
+    fn reads_summaries(&self) -> bool {
+        false
+    }
+    /// The summaries of these issues, without `tracker`, `host` and `scope`.
+    async fn summaries(
+        &self,
+        _at: Scope<'_>,
+        _keys: &[&str],
+    ) -> Result<Vec<Map<String, Value>>, TrackerError> {
+        Err(TrackerError::failed("Issues are read one at a time here."))
+    }
     /// Older comments, before `cursor`.
     async fn comments(&self, at: At<'_>, cursor: &str) -> Result<Value, TrackerError>;
     async fn templates(&self, at: Scope<'_>) -> Result<Value, TrackerError>;

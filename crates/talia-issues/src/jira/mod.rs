@@ -387,7 +387,7 @@ impl IssueTracker for Account {
         CAPABILITIES
     }
 
-    async fn viewer(&self, _host: &str) -> Result<String, TrackerError> {
+    async fn viewer(&self, _cwd: &str, _host: &str) -> Result<String, TrackerError> {
         let me = self.signed().await?.myself().await?;
         Ok(to_actor(&me)["login"]
             .as_str()
