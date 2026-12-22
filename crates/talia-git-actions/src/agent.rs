@@ -114,6 +114,17 @@ impl Checkout {
         }
     }
 
+    /// The repository's default branch, by the host's word, else by what the
+    /// remote's records say.
+    async fn default_branch(&self) -> Option<String> {
+        if let Some(creation) = &self.creation
+            && let Ok(Some(named)) = creation.default_branch(&self.cwd.to_string_lossy()).await
+        {
+            return Some(named);
+        }
+        self.git.default_change_request_base(&self.cwd).await.ok()
+    }
+
     async fn open(&self, input: &AgentPullRequest) -> Result<OpenedForAgent, Failed> {
         let forge = self.changes().forge().await?;
         if input.private {
@@ -258,6 +269,14 @@ impl Checkout {
             }),
         };
         let made = requests.open(opening, &mut told).await?;
+        let base = made["baseBranch"].as_str();
+        let stacked_on = match base {
+            Some(base) => {
+                let default = self.default_branch().await;
+                default.filter(|default| default != base).map(|_| base)
+            }
+            None => None,
+        };
         let created = made["status"] == "created";
         let url = made["url"].as_str().map(str::to_owned);
         Ok(OpenedForAgent {
@@ -266,6 +285,7 @@ impl Checkout {
             url,
             head: made["headBranch"].as_str().unwrap_or(branch).to_owned(),
             hooks_skipped: false,
+            stacked_on: stacked_on.map(str::to_owned),
         })
     }
 }

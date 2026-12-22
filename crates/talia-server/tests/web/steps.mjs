@@ -53,6 +53,11 @@ const LOOKS = {
       await page.getByRole("button", { name: "Toggle right panel" }).click();
       await page.getByRole("button", { name: /^Browser/ }).click();
     },
+    /** From the launcher of an empty panel. */
+    openDevices: async (page) => {
+      await page.getByRole("button", { name: "Toggle right panel" }).click();
+      await page.getByRole("group", { name: "Open a surface" }).getByRole("button", { name: /^Device/ }).click();
+    },
     /** The panel beside the conversation lists the agents of this thread. */
     openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
     /** What an agent's thread shows of whose it is. */
@@ -163,6 +168,10 @@ const LOOKS = {
     openBrowser: async (page) => {
       await page.getByRole("button", { name: "New tab" }).last().click();
       await page.getByRole("listitem").getByRole("button", { name: /^Browser/ }).click();
+    },
+    openDevices: async (page) => {
+      await page.getByRole("button", { name: "New tab" }).last().click();
+      await page.getByRole("listitem").getByRole("button", { name: /^Device/ }).click();
     },
     /** A side chat is a tab too; the button beside the tabs would delete it. */
     closeSideChat: (page) => LOOKS.redesign.closePanel(page),
@@ -1497,8 +1506,26 @@ async function claudeSubagent(walk) {
   await pane.getByText("There is one file, a README.").waitFor();
   await settle();
   await shoot("subagent");
-  await pane.getByRole("button", { name: "Close", exact: true }).click();
+  await LOOKS[walk.look].closeThreadPane(page, "Look around");
   await pane.waitFor({ state: "hidden" });
+}
+
+/** Claude schedules a wakeup: the thread waits for it, and what Claude then says arrives while it is open. */
+async function claudeWakeup(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "PARITY WAKEUP please");
+  await said(page, "I will look again.").waitFor({ timeout: 30_000 });
+  // What the thread waits for.
+  await page.getByText("Scheduled wakeup").first().waitFor();
+  await settle();
+  await shoot("wakeup-waiting");
+  // The CLI fires it when the walk says, not a minute later.
+  writeFileSync(`${sandbox.claudeLog}.go`, "");
+  await said(page, "Looking again.").waitFor({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+  await settle();
+  await shoot("wakeup-fired");
 }
 
 /** A workflow Claude runs itself: its card, its agents and the person's Stop. */
@@ -1840,6 +1867,19 @@ async function webhookTask(walk) {
   await page.getByRole("alertdialog").getByRole("button").last().click();
   await page.getByRole("button", { name: "Actions for Walk hook" }).waitFor({ state: "hidden" });
   await page.goto(origin);
+}
+
+/** Voice settings with nothing installed: the model to download, and no error. */
+async function voiceSettings(walk) {
+  const { page, origin, settle, shoot } = walk;
+  await page.goto(`${origin}/settings/voice`);
+  await settle();
+  await page.getByRole("combobox", { name: "Transcribe with", exact: true }).click();
+  // Off comes first; this machine is the only environment.
+  await page.getByRole("option").nth(1).click();
+  await page.getByText("Parakeet Unified English 0.6B · 697 MB · Not downloaded").waitFor();
+  await settle();
+  await shoot("voice-settings");
 }
 
 const SETTINGS = [
@@ -3533,6 +3573,33 @@ async function openInEditor(walk) {
 }
 
 /**
+ * The panel for phones and simulators on a machine that has no tool for either:
+ * it opens its setup and says what is missing, and nothing is installed.
+ */
+async function devices(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "A thread for the device panel");
+  await said(page, HELLO).waitFor();
+  await LOOKS[walk.look].openDevices(page);
+  const setup = page.getByRole("dialog", { name: "Set up devices" });
+  const hub = setup.getByRole("switch", { name: "Enable device hub" });
+  await hub.click();
+  await setup.getByText("iOS Simulators need macOS with Xcode.").waitFor();
+  await setup.getByText(/Android SDK (was not found|Platform-Tools are missing)/).waitFor();
+  await setup.getByRole("button", { name: "Check again" }).click();
+  await settle();
+  await shoot("devices-nothing-installed");
+  // Off again: the later steps and the settings pages expect it so.
+  await hub.click();
+  await setup.getByText("iOS Simulators need macOS with Xcode.").waitFor({ state: "hidden" });
+  await setup.getByRole("button", { name: "Cancel" }).click();
+  await setup.waitFor({ state: "hidden" });
+  const calls = walk.calls.lines().filter((line) => /device/i.test(line) && /^(FAILS|missing)/.test(line));
+  assert.deepEqual(calls, [], "every device call is answered");
+}
+
+/**
  * `needs`: the steps before it that it cannot work without. `real`: whether the
  * real agent takes it too, or only that one. `small`: the same for a window as
  * narrow as a phone's, where the list of threads is not beside the conversation.
@@ -3563,6 +3630,7 @@ const STEPS = [
   { name: "worktrees that a rule cleans up", run: storageCleanup, needs: ["add a project"] },
   { name: "a terminal", run: terminal, needs: ["add a project"] },
   { name: "a page in the preview panel", run: preview, needs: ["add a project"] },
+  { name: "the panel for phones and simulators", run: devices, needs: ["add a project"] },
   { name: "a review of the changes", run: review, needs: ["add a project"] },
   { name: "a commit from the git menu", run: commit, needs: ["add a project"] },
   { name: "a task handed to another thread", run: delegate, needs: ["add a project"] },
@@ -3574,6 +3642,7 @@ const STEPS = [
   { name: "a suggested next message", run: suggestion, needs: ["add a project"] },
   { name: "a subagent Claude started", run: claudeSubagent, needs: ["add a project"] },
   { name: "a workflow Claude runs", run: claudeWorkflow, needs: ["add a project"] },
+  { name: "a wakeup Claude scheduled", run: claudeWakeup, needs: ["add a project"] },
   { name: "a message found by its words", run: find, needs: ["add a project"] },
   { name: "a server in a terminal, and the diagnostics page", run: diagnostics, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
@@ -3604,6 +3673,7 @@ const STEPS = [
   { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
   // Late: a new thread after it would be one of the registry's agent.
   { name: "agents of the ACP Registry", run: registryAgents, needs: ["add a project"], ours: true },
+  { name: "the voice settings", run: voiceSettings, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
 ];
