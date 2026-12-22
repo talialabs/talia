@@ -39,6 +39,8 @@ export function createNormalizer({ dir, port, startMs, endMs, literals = new Set
       `(?<httptime>${HTTP_DATE})`,
       // Upstream names the session cookie after the port and a hash of the state directory.
       `(?<cookie>t3_session_${port}_[0-9a-f]{12})`,
+      // An id that ends in the time it was made (`server:force-stop:<run>:<ms>`).
+      `(?<=server:force-stop:\\S{1,300}:)(?<ms>\\d{13})(?!\\d)`,
       `(?<uuid>${UUID})`,
       `(?<hex>${HEX})`,
     ];
@@ -67,6 +69,7 @@ export function createNormalizer({ dir, port, startMs, endMs, literals = new Set
       if (groups.slug !== undefined) return "<sandbox-slug>";
       if (groups.origin !== undefined) return match.slice(0, -String(port).length) + "<port>";
       if (groups.signed !== undefined) return hole("signed", match);
+      if (groups.ms !== undefined) return "<epoch-ms>";
       if (groups.uuid !== undefined) return hole("uuid", match.toLowerCase());
       if (groups.hex !== undefined) return literals.has(match) ? match : hole(`hex${match.length}`, match);
       if (groups.cookie !== undefined) return `t3_session_<port>_${hole("hex12", match.slice(-12))}`;

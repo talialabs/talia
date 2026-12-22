@@ -85,3 +85,5 @@ failing store.
   becomes idle.
 - An idle timer that takes itself out of the entry stops itself. `unload_idle` keeps it until it is done;
   only the test over the real database noticed, because in memory nothing ever waits.
+- A forced release has to be quick. The queued message opens a new session as soon as the turn ends, and
+  an end that arrives after that is not stored any more.

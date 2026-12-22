@@ -123,12 +123,17 @@ rows by themselves; settings keys and MCP tools need `covers`.
 
 Payloads and flows the web app uses are in `scenarios/shared/flows.mjs`. The fake
 CLI (`fake-claude/claude.mjs`) does what a word in the prompt says: `PARITY
-HOLD`, `TOOL`, `WRITE`, `PLAN`, `COMPACT`, `WAIT`, `/compact`, or a plain two-paragraph reply.
+HOLD`, `TOOL`, `WRITE`, `PLAN`, `COMPACT`, `DEAF`, `WAIT`, `/compact`, or a plain two-paragraph reply.
 
 Run a new scenario against `upstream` several times before trusting it. Upstream
 records some things in whichever order they happen to finish, so wait for what a
 user would see (the approval card, not the request behind it) before the next
 step; `t.settle()` is for when nothing announces the end.
+
+Where two writers of the server store events at the same time, no wait helps.
+Such a scenario names the event types and the reason in `racing`; their place
+among the other events is then not compared (`lib/run/racing.mjs`), everything
+else about them is.
 
 ## Showing that a difference is caught
 

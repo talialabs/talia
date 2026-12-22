@@ -152,17 +152,8 @@ pub(crate) struct Inner {
     finished: CancellationToken,
 }
 
-/// Which busy turns a caller already ended itself.
-#[derive(Clone, Debug)]
-pub struct OwnTurns {
-    pub provider_thread_ids: Vec<ProviderThreadId>,
-    pub through_run_ordinal: i64,
-}
-
-impl OwnTurns {
-    fn includes(&self, (thread, ordinal): &TurnKey) -> bool {
-        self.provider_thread_ids.contains(thread) && *ordinal <= self.through_run_ordinal
-    }
+fn includes(own: &OwnTurns, (thread, ordinal): &TurnKey) -> bool {
+    own.provider_thread_ids.contains(thread) && *ordinal <= own.through_run_ordinal
 }
 
 pub(crate) struct Release {
@@ -171,11 +162,14 @@ pub(crate) struct Release {
     pub detached: Option<ThreadId>,
     /// The agent said it stopped, so its runs read their events to the end.
     pub graceful: bool,
+    /// The agent no longer answers.
+    pub force: bool,
     /// What the runs get instead of "released".
     pub error: Option<AdapterError>,
     /// Release only this process, not a replacement under the same id.
     pub only: Option<u64>,
     pub unless_busy: Option<OwnTurns>,
+    pub keep_if: Option<KeepIf>,
     /// Not when a thread attached since the caller looked.
     pub unless_attached: bool,
     /// Only while this timer counts.
@@ -189,9 +183,11 @@ impl Release {
             detail,
             detached: None,
             graceful: false,
+            force: false,
             error: None,
             only: None,
             unless_busy: None,
+            keep_if: None,
             unless_attached: false,
             if_idle: None,
         }
@@ -507,7 +503,7 @@ impl Inner {
         };
         if !published {
             pump::discard(events, &live);
-            self.close(&live).await;
+            self.close(&live, false).await;
             return Err(fail(STOPPING.into()));
         }
 
@@ -559,11 +555,15 @@ impl Inner {
     }
 
     /// Closes the process. Returns after [`CLOSE_TIMEOUT`] even if it did not.
-    async fn close(&self, live: &Arc<Live>) {
+    async fn close(&self, live: &Arc<Live>, force: bool) {
         let closing = Arc::clone(live);
         tokio::spawn(async move {
             let _closed = closing.closed.clone().drop_guard();
-            closing.runtime.close().await;
+            if force {
+                closing.runtime.force_close().await;
+            } else {
+                closing.runtime.close().await;
+            }
         });
         let clock = &*self.env().clock;
         if talia_prims::timeout(clock, CLOSE_TIMEOUT, live.closed.cancelled())
@@ -605,6 +605,10 @@ impl Inner {
             }
             // What the pump is storing now lands before the cutoff.
             let _permit = live.requests.lock().await;
+            let keep = match &release.keep_if {
+                Some(keep_if) => keep_if().await,
+                None => false,
+            };
             let mut state = self.state();
             let entry = state.sessions.get_mut(id)?;
             if entry.live.generation != live.generation {
@@ -618,12 +622,15 @@ impl Inner {
                 return None;
             }
             if let Some(own) = &release.unless_busy {
-                let others = |turn: &TurnKey| !own.includes(turn);
+                let others = |turn: &TurnKey| !includes(own, turn);
                 if entry.turns().any(others) {
                     // The end of the caller's own turns may never arrive.
                     entry.busy.retain(|turn, _| others(turn));
                     return None;
                 }
+            }
+            if keep {
+                return None;
             }
             let entry = state.sessions.remove(id)?;
             return Some((entry, self.env().now()));
@@ -678,7 +685,7 @@ impl Inner {
             });
         }
 
-        self.close(&live).await;
+        self.close(&live, release.force).await;
         let released = Released {
             live,
             attached,
@@ -779,25 +786,6 @@ impl SessionManager {
     /// signal that stops the server: agents in its process group get it too.
     pub fn ignore_events(&self) {
         self.0.go_deaf();
-    }
-
-    /// Releases a session unless another turn than the caller's own is using
-    /// it. True when it was released.
-    pub async fn release_unless_busy(
-        &self,
-        id: &ProviderSessionId,
-        reason: ReleaseReason,
-        detail: Option<String>,
-        own: OwnTurns,
-    ) -> Result<bool, SessionError> {
-        let mut release = Release::new(reason, detail);
-        release.unless_busy = Some(own);
-        let released = self.0.release(id, release).await?;
-        // The end of a turn that keeps it may never arrive.
-        if !released && let Some((live, _)) = self.0.find(id) {
-            self.0.touch(&live);
-        }
-        Ok(released)
     }
 
     /// With `handoff` the agent first lets go of that native thread.
@@ -934,6 +922,39 @@ impl Sessions for SessionManager {
         detail: Option<String>,
     ) -> Result<(), SessionError> {
         self.detach_thread(id, thread_id, detail, None).await
+    }
+
+    async fn is_live(&self, id: &ProviderSessionId) -> bool {
+        self.0.find(id).is_some()
+    }
+
+    async fn threads_sharing(&self, id: &ProviderSessionId, thread_id: &ThreadId) -> Vec<ThreadId> {
+        let live = self.0.find(id).map(|(live, _)| live);
+        let shared = live.filter(|live| live.shared);
+        let attached = shared.and_then(|live| self.0.attached(&live));
+        let mut others = attached.unwrap_or_default();
+        others.shift_remove(thread_id);
+        others.into_iter().collect()
+    }
+
+    async fn release_unless_busy(
+        &self,
+        id: &ProviderSessionId,
+        reason: ReleaseReason,
+        detail: Option<String>,
+        own: OwnTurns,
+        keep_if: Option<KeepIf>,
+    ) -> Result<bool, SessionError> {
+        let mut release = Release::new(reason, detail);
+        release.unless_busy = Some(own);
+        release.keep_if = keep_if;
+        release.force = true;
+        let released = self.0.release(id, release).await?;
+        // The end of a turn that keeps it may never arrive.
+        if !released && let Some((live, _)) = self.0.find(id) {
+            self.0.touch(&live);
+        }
+        Ok(released)
     }
 
     async fn detach_for_handoff(
