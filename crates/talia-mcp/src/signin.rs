@@ -20,12 +20,11 @@ use talia_contracts_rpc::{
 };
 use talia_kernel::{
     Dispatcher, Env, KeepIf, OrchestrationRegistry as _, OwnTurns, Reads, RecordFilter,
-    ReleaseReason, Sessions, SettingsReader,
+    ReleaseReason, Sessions, SettingsReader, SettingsWriter,
 };
 use talia_model::{ProjectId, ProviderSessionId, RecordField, ServerSettings, ThreadId};
 use talia_prims::{Random, SystemRandom};
 use talia_provider::{McpServer, McpSessions, Secret};
-use talia_settings::SettingsWriter;
 
 use crate::agent_tools;
 use crate::gateway::{Gateway, McpGatewayRoutes as _};
@@ -283,7 +282,7 @@ impl SignIns {
         if dismissed.iter().any(|other| other == name) {
             let kept: Vec<&String> = dismissed.iter().filter(|other| *other != name).collect();
             let patch = json!({ "dismissedMcpSignIns": kept });
-            if let Err(error) = writer.patch(patch).await {
+            if let Err(error) = writer.update(patch).await {
                 tracing::warn!(%error, "could not show an MCP server's sign-in card again");
             }
         }
