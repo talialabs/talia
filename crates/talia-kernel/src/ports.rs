@@ -1840,6 +1840,16 @@ pub struct RunningShell {
     pub pid: u32,
 }
 
+/// The local servers that agents started (`PortDiscovery` of
+/// `preview/PortScanner.ts`). Always `wants`: without it no thread has one.
+/// `talia-telemetry`.
+#[async_trait]
+pub trait AgentServers: Send + Sync {
+    /// Whether an agent of one of these threads started a server that listens
+    /// on a port of this machine now (`hasAgentServerForThreads`).
+    async fn listening(&self, threads: &[ThreadId]) -> bool;
+}
+
 /// Runs the settle script of a project (`ProjectSetupScriptRunner.ts`, trigger
 /// `settle`). Always `wants`: without it none runs. `talia-vcs`.
 #[async_trait]
@@ -2261,6 +2271,17 @@ pub trait ServerLaunches: Send + Sync {
     /// run's history keeps. Once called, the launch ends even if the future
     /// is dropped.
     async fn launch_for_server(&self, launch: ServerLaunch) -> Result<ThreadId, String>;
+
+    /// A thread the server makes on its own, as the first start in a folder
+    /// does: from the system, with no scheduled task behind it, and with a
+    /// title that the first message may replace.
+    async fn launch_for_system(
+        &self,
+        input: talia_contracts::OrchestrationV2ThreadLaunchInput,
+    ) -> Result<ThreadId, String> {
+        let _ = input;
+        Err("This server launches no threads of its own.".to_owned())
+    }
 
     /// The launch of `t3_thread_launch` (`ThreadMessageIntake.launchThread`
     /// with `createdBy: agent`). Answers the encoded

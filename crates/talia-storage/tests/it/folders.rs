@@ -66,9 +66,10 @@ fn stricter(group: &str, thread: &str) -> Option<&'static str> {
         };
     }
     if group == "folders for worktrees that the settings name" {
-        // In a folder that the user chose, only where a server makes them.
+        // In a folder that the user chose, only where a server makes them and with
+        // a name as it gives.
         return match thread {
-            "flat" | "deep" => Some("kept: Outside the managed worktree folder"),
+            "flat" | "deep" | "by-hand" => Some("kept: Outside the managed worktree folder"),
             _ => None,
         };
     }

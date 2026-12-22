@@ -117,6 +117,8 @@ pub struct Doomed {
 pub struct Refs {
     /// A folder from which git finds the repository.
     pub folder: PathBuf,
+    /// The repository itself, which is still there when the folder is not.
+    pub common: PathBuf,
     pub names: Vec<String>,
 }
 
@@ -298,7 +300,9 @@ impl Snapshots {
         threads.into_values().collect()
     }
 
-    /// `None` when there is no such folder or no repository around it.
+    /// `None` when there is no such folder or no repository around it. One that
+    /// git does not take for a repository, or refuses to open, may still have
+    /// snapshots: an error.
     async fn place(&self, folder: &Path) -> Result<Option<Place>, Cause> {
         if !tokio::fs::try_exists(folder).await.map_err(cause)? {
             return Ok(None);
@@ -315,6 +319,17 @@ impl Snapshots {
             Ok(Some(real))
         };
         let Some(common) = ask("--git-common-dir").await? else {
+            let real = tokio::fs::canonicalize(folder).await.map_err(cause)?;
+            for around in real.ancestors() {
+                if tokio::fs::try_exists(around.join(".git"))
+                    .await
+                    .map_err(cause)?
+                {
+                    let folder = around.display();
+                    let error = format!("git finds no repository in {folder}");
+                    return Err(cause(std::io::Error::other(error)));
+                }
+            }
             return Ok(None);
         };
         let top = ask("--show-toplevel").await?;
@@ -408,7 +423,7 @@ impl Snapshots {
         if !now.iter().any(|row| row.deleted_at == doomed.deleted_at) {
             return Ok(());
         }
-        for Refs { folder, names } in &doomed.repositories {
+        for Refs { folder, names, .. } in &doomed.repositories {
             let input: String = names.iter().map(|it| format!("delete {it}\0\0")).collect();
             // Of a symbolic ref only itself goes, never the branch it names.
             let args = ["update-ref", "--no-deref", "-z", "--stdin"];
@@ -503,6 +518,7 @@ fn judge(
         if !names.is_empty() {
             repositories.push(Refs {
                 folder: listing.folder.clone(),
+                common: common.clone(),
                 names,
             });
         }

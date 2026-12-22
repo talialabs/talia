@@ -5,9 +5,9 @@
 //!
 //! A worktree lies in the server's own folder for worktrees or in one that the
 //! settings name or named before (`managedWorktreesDirectories`). Stricter than
-//! upstream: in the latter only at `<repository>/<branch>`, where the server
-//! makes them and can make them again, and not if T3 Code on the same machine
-//! has that folder too. Nothing goes that the server uses which the data was
+//! upstream: in the latter only at `<repository>/<name>-<hash>`, as a server
+//! names those it makes, because the user may have others there, and not if T3
+//! Code on the same machine has that folder too. Nothing goes that the server uses which the data was
 //! imported from, that has submodules, or in which any program runs.
 
 mod scratch;
@@ -16,7 +16,10 @@ mod shipped;
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
-use talia_git::{RemoveWorktree, UnsavedWork, WorktreeState, resolve_path, worktrees_directory};
+use talia_git::{
+    RemoveWorktree, UnsavedWork, WorktreeState, is_home_in_worktree, is_own_worktree_name,
+    resolve_path, worktrees_directory,
+};
 use talia_kernel::{
     Cause, UnneededWorktree, UnusedFolder, WorktreeCleanup, WorktreePlace, WorktreeRemoval,
 };
@@ -96,9 +99,7 @@ impl Services {
     pub(crate) async fn named_worktree_roots(&self) -> Vec<PathBuf> {
         // Data in a worktree of the server's own code is a copy of real data,
         // whose settings lead to real worktrees.
-        let home = self.worktrees.parent();
-        let around = home.and_then(|home| home.parent());
-        if around.is_none_or(|around| around.join(".git").is_file()) {
+        if self.worktrees.parent().is_none_or(is_home_in_worktree) {
             return Vec::new();
         }
         let earlier = self
@@ -155,7 +156,9 @@ impl Services {
             let roots = self.named_worktree_roots().await;
             let is_made_there = |root: &PathBuf| {
                 let below = real.strip_prefix(root);
+                let name = real.file_name().and_then(|name| name.to_str());
                 below.is_ok_and(|below| below.components().count() == 2)
+                    && name.is_some_and(is_own_worktree_name)
             };
             if !roots.iter().any(is_made_there) {
                 return off_limits(OUTSIDE);
@@ -315,6 +318,11 @@ impl WorktreeCleanup for Shared {
         let removal = tokio::spawn(async move {
             let services = services.get();
             let outcome = services.remove_unneeded(&worktree).await;
+            if matches!(&outcome, Err(Stop::Kept(reason)) if reason == CHANGED) {
+                // Nothing watches an idle worktree: record the branch it is
+                // on, so that the next sweep can apply the rules to it.
+                services.follow_checked_out(&worktree.path).await;
+            }
             if matches!(outcome, Ok(WorktreeRemoval::Removed { .. })) {
                 let broadcaster = services.broadcaster.clone();
                 tokio::spawn(async move {

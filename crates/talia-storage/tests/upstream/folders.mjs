@@ -56,7 +56,7 @@ const scratch = (id, setup = "", further = {}) => ({
 /** The same twice: the thread is there, and it is deleted. */
 const both = (make, id, own = "", further = {}) => [
   make(id, own, further),
-  make(`gone-${id}`, make === worktree ? own.replace(/[^/]+$/, `gone-${id}`) : own, { ...further, deleted: true }),
+  make(`gone-${id}`, make === worktree ? own.replace(/[^/]+$/, (name) => `gone-${name}`) : own, { ...further, deleted: true }),
 ];
 const FOLDERS = [
   ...both(scratch, "empty", ""),
@@ -75,20 +75,26 @@ const FOLDERS = [
   { ...scratch("away"), setup: "mkdir -p elsewhere $BASE/scratch; ln -s $ROOT/elsewhere $BASE/scratch/away" },
   { ...scratch("deeper"), path: "$BASE/scratch/deeper/inner", setup: "mkdir -p $BASE/scratch/deeper/inner" },
 ];
+// The names end as those that the server gives.
 const CUSTOM = [
-  ...both(worktree, "usual", "$BASE/worktrees/repo/usual"),
-  ...both(worktree, "now", "$HOME/now/repo/now"),
-  ...both(worktree, "before", "$HOME/before/repo/before"),
-  worktree("dirty", "$HOME/now/repo/dirty", {
-    setup: "git -C repo worktree add -q -b dirty $HOME/now/repo/dirty; echo new > $HOME/now/repo/dirty/new",
+  ...both(worktree, "usual", "$BASE/worktrees/repo/usual-0123456789abcdef"),
+  ...both(worktree, "now", "$HOME/now/repo/now-0123456789abcdef"),
+  ...both(worktree, "before", "$HOME/before/repo/before-0123456789abcdef"),
+  worktree("dirty", "$HOME/now/repo/dirty-0123456789abcdef", {
+    setup: "git -C repo worktree add -q -b dirty $HOME/now/repo/dirty-0123456789abcdef; echo new > $HOME/now/repo/dirty-0123456789abcdef/new",
   }),
-  ...both(worktree, "elsewhere", "$HOME/elsewhere/repo/elsewhere"),
-  worktree("flat", "$HOME/now/flat"),
-  worktree("deep", "$HOME/now/repo/some/deep"),
+  ...both(worktree, "elsewhere", "$HOME/elsewhere/repo/elsewhere-0123456789abcdef"),
+  worktree("flat", "$HOME/now/flat-0123456789abcdef"),
+  worktree("deep", "$HOME/now/repo/some/deep-0123456789abcdef"),
   // It is in the folder, and no worktree of the thread's.
-  { ...worktree("plain", "$HOME/now/repo/plain"), setup: "mkdir -p $HOME/now/repo/plain" },
-  worktree("no-branch", "$HOME/now/repo/no-branch", { branch: null }),
-  worktree("gone-no-branch", "$HOME/now/repo/gone-no-branch", { branch: null, deleted: true }),
+  { ...worktree("plain", "$HOME/now/repo/plain-0123456789abcdef"), setup: "mkdir -p $HOME/now/repo/plain-0123456789abcdef" },
+  worktree("no-branch", "$HOME/now/repo/no-branch-0123456789abcdef", { branch: null }),
+  worktree("gone-no-branch", "$HOME/now/repo/gone-no-branch-0123456789abcdef", { branch: null, deleted: true }),
+  // One that somebody made by hand, with a file that git ignores.
+  worktree("by-hand", "$HOME/now/repo/by-hand", {
+    setup: "git -C repo worktree add -q -b by-hand $HOME/now/repo/by-hand; echo .env > $HOME/now/repo/by-hand/.gitignore; "
+      + "git -C $HOME/now/repo/by-hand add .; git -C $HOME/now/repo/by-hand commit -qm ignore; echo x > $HOME/now/repo/by-hand/.env",
+  }),
 ];
 
 /** On a branch with `commits` of its own: `a` writes the file a. `land` runs in another clone. */

@@ -3592,11 +3592,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-pi"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64",
+ "indexmap",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "talia-acp-registry",
+ "talia-app",
+ "talia-claude",
+ "talia-claude-events",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "talia-placeholders"
 version = "0.0.0"
 dependencies = [
  "async-trait",
- "axum",
  "serde_json",
  "talia-app",
  "talia-config",
@@ -4036,6 +4063,7 @@ dependencies = [
  "talia-memory",
  "talia-opencode",
  "talia-peers",
+ "talia-pi",
  "talia-placeholders",
  "talia-preview",
  "talia-prims",
@@ -4296,6 +4324,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "base64",
+ "flate2",
  "futures-util",
  "serde",
  "serde_json",
@@ -4314,6 +4343,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -4592,6 +4622,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "talia-app",
+ "talia-auth",
  "talia-contracts",
  "talia-documents",
  "talia-files",
@@ -4636,6 +4667,7 @@ version = "0.0.0"
 dependencies = [
  "async-trait",
  "axum",
+ "base64",
  "futures-util",
  "indexmap",
  "notify",
@@ -4645,12 +4677,14 @@ dependencies = [
  "sha2",
  "subtle",
  "talia-app",
+ "talia-auth",
  "talia-contracts-rpc",
  "talia-fold",
  "talia-json",
  "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-run-output",
  "talia-store",
  "talia-timeline",
  "tempfile",

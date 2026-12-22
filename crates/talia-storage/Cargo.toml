@@ -29,6 +29,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 anyhow.workspace = true
+flate2.workspace = true
 serde.workspace = true
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 talia-prims = { path = "../talia-prims" }
@@ -36,6 +37,7 @@ talia-provider = { path = "../talia-provider" }
 talia-vcs = { path = "../talia-vcs" }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
+tracing-subscriber.workspace = true
 
 [[test]]
 name = "it"

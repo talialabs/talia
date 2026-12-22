@@ -19,6 +19,37 @@ const MINUTE: Millis = 60 * SECOND;
 const HOUR: Millis = 60 * MINUTE;
 const DAY: Millis = 24 * HOUR;
 
+/// When something was, as under an answer (`formatDayAwareTimestamp` with the clock of `en-US`):
+/// `3:04 PM`, `yesterday at 3:04 PM`, `12/20 3:04 PM`.
+#[must_use]
+pub fn clock(then: Millis, now: Millis) -> String {
+    clock_in(then, now, &jiff::tz::TimeZone::system())
+}
+
+fn clock_in(then: Millis, now: Millis, zone: &jiff::tz::TimeZone) -> String {
+    let at = |millis| {
+        let time = jiff::Timestamp::from_millisecond(millis).ok()?;
+        Some(time.to_zoned_datetime(zone.clone()))
+    };
+    let (Some(then), Some(now)) = (at(then), at(now)) else {
+        return String::new();
+    };
+    let time = then.strftime("%-I:%M %p").to_string();
+    let day = then.date();
+    if day >= now.date() {
+        return time;
+    }
+    if Some(day) == now.date().yesterday().ok() {
+        return format!("yesterday at {time}");
+    }
+    let date = if day.year() == now.date().year() {
+        then.strftime("%-m/%-d").to_string()
+    } else {
+        then.strftime("%-m/%-d/%Y").to_string()
+    };
+    format!("{date} {time}")
+}
+
 /// How long ago something was: `now`, `5m`, `3h`, `2d`.
 #[must_use]
 pub fn age(then: Millis, now: Millis) -> String {
@@ -89,6 +120,18 @@ pub fn duration(length: Millis) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_time_says_its_day_once_it_is_not_today() {
+        let zone = jiff::tz::TimeZone::UTC;
+        let at = |text| millis(text).unwrap();
+        let now = at("2026-12-22T09:00:00Z");
+        let said = |then| clock_in(at(then), now, &zone);
+        assert_eq!(said("2026-12-22T00:05:00Z"), "12:05 AM");
+        assert_eq!(said("2026-12-21T15:04:00Z"), "yesterday at 3:04 PM");
+        assert_eq!(said("2026-12-20T15:04:00Z"), "12/20 3:04 PM");
+        assert_eq!(said("2025-12-20T15:04:00Z"), "12/20/2025 3:04 PM");
+    }
 
     #[test]
     fn ages_and_durations_read_as_in_the_web_app() {

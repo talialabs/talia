@@ -1,0 +1,39 @@
+[
+ {
+  "op": "statusDetailsLocal",
+  "ok": {
+   "isRepo": true,
+   "hasOriginRemote": false,
+   "isDefaultBranch": true,
+   "branch": "main",
+   "upstreamRef": null,
+   "hasWorkingTreeChanges": true,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [
+     {
+      "path": "a.txt",
+      "insertions": 1,
+      "deletions": 0
+     },
+     {
+      "path": "b.txt",
+      "insertions": 0,
+      "deletions": 0
+     }
+    ],
+    "insertions": 1,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": null,
+    "insertions": 3,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0
+  }
+ }
+]
