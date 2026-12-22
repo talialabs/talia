@@ -41,7 +41,7 @@ impl AgentPullRequests for Opener {
         let host = self.host.get().cloned();
         // No branch switch or pull until the request is open.
         let _lease = match &host {
-            Some(host) => Some(host.hold_checkout(&cwd.to_string_lossy()).await),
+            Some(host) => Some(host.hold_for_action(&cwd.to_string_lossy()).await),
             None => None,
         };
         let creation = self.creation.get().cloned();

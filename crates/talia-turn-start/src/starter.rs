@@ -41,14 +41,14 @@ const GAVE_UP: &str = "T3 Code could not start this turn. Send the message again
 pub(crate) const WORKSPACE_MISSING: &str = "t3_workspace_missing";
 
 /// Why a start goes no further.
-#[derive(Debug)]
 pub(crate) enum Halt {
     /// Nothing is left to do: the run ended here, or it was stopped meanwhile.
     Settled,
     /// Earlier turns were settled as dropped, which changes what a start reads.
     Again,
-    /// The worktree was made and set up again, which can have taken long.
-    SetUp,
+    /// The worktree was made again and its setup has to run, without the lease.
+    /// It can take long, so everything is read again after it.
+    NeedsSetUp(Arc<Start>),
     /// The thread got another folder while this waited for the one it had.
     Moved,
     Failed(Cause),
@@ -145,13 +145,14 @@ impl Starter {
             });
         }
         let (lease, folder) = leased.unzip();
+        let lease = lease.map(Arc::new);
         if folder.is_some_and(|folder| folder != folder_of(&context.records.thread)) {
             return Err(Halt::Moved);
         }
         let start = Start::new(self.services.clone(), context, run_id, will_retry)
             .ok_or_else(|| StartError::Incomplete(run_id.clone()))?;
         let start = Arc::new(start);
-        let ready = start.prepare().await?;
+        let ready = start.prepare(lease.as_ref()).await?;
         // From the write on the run must have an owner, also when the caller
         // stops waiting. The executor hears of that: a run that was stopped
         // must not reach the agent any more.
@@ -200,14 +201,17 @@ impl TurnStarter for Starter {
         let mut again = 0;
         let started = loop {
             match self.run(thread_id, run_id, will_retry, &captured).await {
-                Err(Halt::SetUp) => again = 0,
+                Err(Halt::NeedsSetUp(start)) => match start.set_up_worktree().await {
+                    Ok(()) => again = 0,
+                    ended => break ended,
+                },
                 Err(Halt::Moved) => {}
                 Err(Halt::Again) if again < 2 => again += 1,
                 started => break started,
             }
         };
         let error = match started {
-            Ok(()) | Err(Halt::Settled | Halt::Again | Halt::SetUp | Halt::Moved) => {
+            Ok(()) | Err(Halt::Settled | Halt::Again | Halt::NeedsSetUp(_) | Halt::Moved) => {
                 return Ok(());
             }
             Err(Halt::Failed(error)) => error,
@@ -259,7 +263,7 @@ impl TurnStarter for Starter {
         let services = &self.services;
         let (env, sink) = (services.env.get(), services.sink.get());
         match settle(env, &**sink, &state, &records.turn_items, ending).await {
-            Ok(()) | Err(Halt::Settled | Halt::Again | Halt::SetUp | Halt::Moved) => Ok(()),
+            Ok(()) | Err(Halt::Settled | Halt::Again | Halt::NeedsSetUp(_) | Halt::Moved) => Ok(()),
             Err(Halt::Failed(error)) => Err(failed(run_id, error, true)),
         }
     }
@@ -409,7 +413,10 @@ impl Start {
     }
 
     /// Everything before the run is shown as running.
-    async fn prepare(self: &Arc<Self>) -> Result<Ready, Halt> {
+    async fn prepare(
+        self: &Arc<Self>,
+        lease: Option<&Arc<FolderLease>>,
+    ) -> Result<Ready, Halt> {
         let (run, attempt) = (self.run(), &self.starting.attempt);
         let restarted = attempt.reason == OrchestrationV2RunAttemptReason::SteeringRestart;
         let manual = run
@@ -431,7 +438,7 @@ impl Start {
 
         self.retire_side_chat().await?;
         self.check_message(message).await?;
-        self.restore_worktree(message).await?;
+        self.restore_worktree(message, lease).await?;
         let policy = self.policy().await?;
         self.still_starting().await?;
         self.end_abandoned_turns().await?;
@@ -698,7 +705,7 @@ impl Start {
         self: Arc<Self>,
         ready: Ready,
         gone: CancellationToken,
-        lease: Option<FolderLease>,
+        lease: Option<Arc<FolderLease>>,
     ) -> BoxFuture<'static, Result<(), Halt>> {
         async move {
             let Ready {

@@ -10,11 +10,11 @@ use serde_json::{Value, json};
 use talia_app::{Feature, Registry, RpcError, RpcSink, SinkClosed};
 use talia_git::WorktreeSettings;
 use talia_kernel::{
-    DispatchError, DispatchOptions, Dispatched, Dispatcher, ImportedWork, ModelQuestion,
+    FolderLease,    DispatchError, DispatchOptions, Dispatched, Dispatcher, ImportedWork, ModelQuestion,
     SourceControlModel, ThreadGuard,
 };
 use talia_model::{ClientCommand, Command, ThreadId};
-use talia_vcs::{CheckoutLease, GitActionHost, Leases};
+use talia_vcs::{GitActionHost, Leases};
 use tokio::sync::Notify;
 
 use crate::fixture::Server;
@@ -72,9 +72,18 @@ impl SourceControlModel for Heard {
 
 #[async_trait]
 impl GitActionHost for Heard {
-    async fn hold_checkout(&self, root: &str) -> CheckoutLease {
+    async fn hold_checkout(&self, root: &str) -> FolderLease {
         push(&self.held, root.to_owned());
         self.leases.checkout(root).await
+    }
+
+    async fn hold_for_action(&self, root: &str) -> FolderLease {
+        push(&self.held, root.to_owned());
+        self.leases.action(root).await
+    }
+
+    async fn hold_local_changes(&self, root: &str) -> FolderLease {
+        self.leases.local_changes(root).await
     }
 
     async fn assert_checkout_idle(&self, operation: &str, _: &str) -> Result<(), RpcError> {
