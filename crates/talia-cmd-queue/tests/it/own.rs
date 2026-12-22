@@ -210,3 +210,40 @@ async fn the_start_of_the_server_finds_unread_messages() {
         "provider-turn.start"
     );
 }
+
+/// The messages sent while the turn was starting join it in the order of the
+/// queue. One that is refused does not keep back the next.
+#[tokio::test]
+async fn parked_messages_join_the_turn_once_it_runs() {
+    let answer = answer("parked");
+    let world = World::of(&answer);
+    let rows = answer["events"].as_array().unwrap();
+    let own = |row: &&Value| {
+        let id = row["command_id"].as_str();
+        id.is_some_and(|id| id.starts_with("command:deferred-steer:"))
+    };
+    for row in rows.iter().take_while(|row| !own(row)) {
+        let event = stored_event(row);
+        let payload = serde_json::from_str(row["payload_json"].as_str().unwrap()).unwrap();
+        world
+            .log
+            .stored
+            .apply(THREAD, event.event.body.kind(), &payload);
+        if world.parked.wants(&event) {
+            world.parked.handle(&event).await.unwrap();
+        }
+    }
+    let mut theirs: Vec<&Value> = rows
+        .iter()
+        .filter(own)
+        .map(|row| &row["command_id"])
+        .collect();
+    theirs.dedup();
+    let ours = world.promoted.0.lock().unwrap().clone();
+    let ids: Vec<&Value> = ours.iter().map(|command| &command["commandId"]).collect();
+    assert_eq!(ids, theirs);
+    let run = |n: u64| format!("run:thread:thread%3Aqueue:ordinal:{n}");
+    let runs: Vec<&Value> = ours.iter().map(|command| &command["queuedRunId"]).collect();
+    assert_eq!(runs, [&json!(run(4)), &json!(run(3))]);
+    assert!(ours.iter().all(|command| command["targetRunId"] == RUN_1));
+}

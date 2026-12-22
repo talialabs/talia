@@ -101,6 +101,7 @@ fn filter_json(filter: &RecordFilter) -> Value {
         omit_settled_leaf_nodes => "omitSettledLeafNodes",
         omit_settled_subagent_records => "omitSettledSubagentRecords",
         latest_provider_turn_only => "latestProviderTurnOnly",
+        include_latest_executed_run => "includeLatestExecutedRun",
     );
     if filter.omit_settled_subagents == SettledSubagents::Omit {
         out["omitSettledSubagents"] = json!(true);

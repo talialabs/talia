@@ -12,6 +12,7 @@ a reactor on `run.updated`; `CmdQueue` is the feature.
 | `fail.rs` | a run that cannot start fails, with the reason in the thread |
 | `ended.rs` | the reactor: a run ended |
 | `unread.rs` | messages a turn took and never read (`requeueUnreadSteers`, `4229-4392`) |
+| `parked.rs` | the second reactor: messages for a turn that was still starting join it once it runs |
 
 ## Works
 
@@ -32,15 +33,16 @@ a reactor on `run.updated`; `CmdQueue` is the feature.
   and at the start of the server (`Phase::RecoverDelegatedTasks`). After a Stop the message is dropped
   and the thread says that its delivery was not confirmed. The commands run under the lock the caller
   holds, through `Dispatcher::dispatch_held`.
+- A message sent while a turn starts waits in the queue with `steerWhenReadyRunId`. When the provider
+  reports the turn as running, it is promoted into it, in queue order.
+
+The commands on queued messages are in `talia-cmd-message`.
 
 ## Not built
 
 - An unread launch notice or delegated result: `message.dispatch` still refuses those, so it stays
   pending and each try logs a warning. Telling an agent that its message was dropped
-  (`notifyDroppedSteerSenders`), and `reopenUnreadDelegatedSteers`. Messages parked for a turn that
-  starts.
-- Commands: reorder, edit, `queue.resume`, `queued-run.start`. Promote and cancel are in
-  `talia-cmd-message`.
+  (`notifyDroppedSteerSenders`), and `reopenUnreadDelegatedSteers`.
 - Another agent on a started conversation, and an imported thread without a native one: the queued run
   fails with "… is not available on this server yet" (needs the context handoff, T28).
 - Messages with a delegated task's result fail the same way. Stale question wakes are not cancelled.

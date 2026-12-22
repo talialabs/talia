@@ -31,6 +31,10 @@ async fn check(name: &str) {
     let decided = decide(&answer, services(&answer)).await;
     let mut wrong = Vec::new();
     match (&decided.outcome, answer["result"].get("error")) {
+        // Upstream stored only the receipt of a command that changes nothing.
+        (Ok(plan), None) if answer["plan"].is_null() => {
+            assert!(plan.events.is_empty() && plan.effects.is_empty(), "{name}");
+        }
         (Ok(plan), None) => differences("plan", &plan_json(plan), &answer["plan"], &mut wrong),
         (Err(error), Some(theirs)) => {
             let cause = &theirs["cause"];
@@ -43,10 +47,11 @@ async fn check(name: &str) {
                 ours["cause"] =
                     "No orchestration projection exists for thread thread:message.".into();
             }
-            // The engine says so of a refused command with files, once its receipt
+            // The engine says so of a refused edit or command with files, once its receipt
             // is stored.
             let files = answer["command"]["attachments"].as_array();
-            if files.is_some_and(|files| !files.is_empty())
+            let edits = answer["command"]["type"] == "queued-run.edit";
+            if (edits || files.is_some_and(|files| !files.is_empty()))
                 && ours["tag"] == "OrchestratorDispatchError"
             {
                 assert_eq!(theirs["tag"], "OrchestratorCommandRejectedError");
@@ -230,4 +235,43 @@ cases! {
     promote_wake: "promote-wake",
     cancel_wake: "cancel-wake",
     cancel_wake_of_one: "cancel-wake-of-one",
+    reorder_to_front: "reorder-to-front",
+    reorder_to_end: "reorder-to-end",
+    reorder_between: "reorder-between",
+    reorder_same_place: "reorder-same-place",
+    reorder_not_queued: "reorder-not-queued",
+    reorder_before_running: "reorder-before-running",
+    reorder_before_itself: "reorder-before-itself",
+    edit: "edit",
+    edit_keeps_files: "edit-keeps-files",
+    edit_drops_file: "edit-drops-file",
+    edit_context: "edit-context",
+    edit_model: "edit-model",
+    edit_provider: "edit-provider",
+    edit_declined: "edit-declined",
+    edit_parked: "edit-parked",
+    edit_parked_command: "edit-parked-command",
+    edit_parked_limited: "edit-parked-limited",
+    edit_goal_pause: "edit-goal-pause",
+    edit_wants_result: "edit-wants-result",
+    edit_wants_result_command: "edit-wants-result-command",
+    edit_empty: "edit-empty",
+    edit_running: "edit-running",
+    edit_guest: "edit-guest",
+    edit_wake: "edit-wake",
+    reorder_wake: "reorder-wake",
+    reorder_before_wake: "reorder-before-wake",
+    reorder_behind_wake: "reorder-behind-wake",
+    resume: "resume",
+    resume_empty: "resume-empty",
+    resume_while_running: "resume-while-running",
+    resume_after_failure: "resume-after-failure",
+    resume_usage_limit: "resume-usage-limit",
+    resume_failed_setup: "resume-failed-setup",
+    resume_deleted: "resume-deleted",
+    start_now: "start-now",
+    start_now_first: "start-now-first",
+    start_now_usage_limit: "start-now-usage-limit",
+    start_now_while_running: "start-now-while-running",
+    start_now_ended: "start-now-ended",
 }
