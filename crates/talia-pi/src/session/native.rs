@@ -1,7 +1,7 @@
 //! Opening a session, and the native session of its thread (`openSession`,
 //! `registerThread` and `applySelection` of `adapter.ts`).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,6 +24,7 @@ use crate::rpc::{Command, Connection, Events, RpcError};
 
 /// What may load extensions or run their hooks takes longer than a command.
 const SESSION_TIMEOUT: Duration = Duration::from_secs(60);
+const SWITCH_WHILE_AWAITED: &str = "Cannot switch Pi threads while native work is awaiting a turn";
 
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
@@ -207,6 +208,10 @@ pub(crate) async fn open(
         registration_attempted: false,
         last_file: None,
         out_of_turn_errors: Vec::new(),
+        wake: None,
+        next_wake: 0,
+        open_tools: HashMap::new(),
+        past: Vec::new(),
         generation: 0,
     };
     let opened = state.session.clone();
@@ -226,6 +231,7 @@ pub(crate) async fn open(
         shown,
         rolling_back: AtomicBool::new(false),
         drained: Notify::new(),
+        asked: Arc::default(),
         ended: CancellationToken::new(),
         instance: Arc::clone(&instance),
     });
@@ -337,6 +343,10 @@ impl Shared {
             if let Some(thread) = state.thread.as_mut() {
                 thread.settled = None;
             }
+            // Its calls and what it started by itself ended with it.
+            state.open_tools.clear();
+            state.past.clear();
+            self.drop_wake(&mut state);
         }
         pump::spawn(Arc::clone(self), generation, events);
         Ok(())
@@ -425,6 +435,17 @@ impl Shared {
             if state.turn().is_some() {
                 return Err(self.protocol("Cannot register a Pi thread while a turn is active"));
             }
+            // Work that waits for its turn belongs to the session as it is.
+            if state.wake.is_some() {
+                let held = state.thread.as_ref().filter(|held| {
+                    held.record.app_thread_id.as_ref() == Some(&app_thread)
+                        && existing.is_none_or(|_| resume.as_deref() == state.native_file())
+                });
+                return match held {
+                    Some(held) => Ok(held.record.clone()),
+                    None => Err(self.protocol(SWITCH_WHILE_AWAITED)),
+                };
+            }
             let needs_new = resume.is_none() && state.registration_attempted;
             state.registration_attempted = true;
             needs_new
@@ -469,6 +490,9 @@ impl Shared {
         if !already && (resume.is_some() || needs_new) {
             {
                 let mut state = self.state.lock().await;
+                if state.wake.is_some() {
+                    return Err(self.protocol(SWITCH_WHILE_AWAITED));
+                }
                 if let Some(resume) = &resume {
                     state.last_file = Some(resume.clone());
                 }

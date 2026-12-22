@@ -3,7 +3,8 @@
 Pi as a provider: `packages/provider-pi/src/server` (`driver.ts`, `adapter.ts`,
 `rpc.ts`, `status.ts`, `mcpInjection.ts`) on top of `pi --mode rpc`, one JSON
 record a line. `PiFeature` registers it. The scripted agent is `parity/fake-pi`;
-scenarios 57 (turns), 58 (title, tools, a command of an extension) and 59 (undo
+scenarios 57 (turns), 58 (title, tools, a command of an extension, work Pi
+starts by itself) and 59 (undo
 and fork), and the walk step "a thread of Pi".
 
 ## What exists
@@ -17,6 +18,9 @@ and fork), and the walk step "a thread of Pi".
   session after a restart, a new Pi after one that fails.
 - What extensions ask: approvals (Supervised mode comes this way) and questions.
 - Images and other attachments in a message.
+- Work Pi starts by itself (`session/outside.rs`): held until a run of its own
+  takes it, or a prompt that comes first does. A call that ends after its turn
+  stays with that turn, and keeps the session and its run alive until then.
 - Titles, branch names and commit messages written by a `pi` of its own
   (`text.rs`).
 - Rollback and fork (`session/fork.rs`), by forking Pi's session tree before the
@@ -40,14 +44,13 @@ and fork), and the walk step "a thread of Pi".
 - The session paths of rollback that need old or handed-over records (the
   sibling search, a cancelled or hung switch) have no test of their own: only the
   tree rules under them do.
-- Work Pi starts on its own (an extension waking it) ends the session with
-  upstream's message; upstream opens a turn for it.
 - `pi-subagents`: async runs and subagent task rows. The `ask_user_question`
   route for an answer of the user's own words.
 - Background and prepared compaction, prompt suggestions.
+- A prompt that takes over Pi's own work before its run does: no test (it is a
+  race against the run the server makes at once).
 - A thread moved to another folder keeps its session file as it is; upstream
   copies it there.
-- Tool updates that arrive after their turn ended are dropped.
 
 ## Surprises
 
