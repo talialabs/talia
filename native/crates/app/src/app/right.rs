@@ -126,7 +126,7 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
-        if !self.asks_before_closing(&thread, id) {
+        if !self.keeps_tab(&thread, id) {
             self.drop_surface(&thread, id);
         }
     }
