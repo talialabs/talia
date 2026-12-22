@@ -11,6 +11,7 @@ mod downloads;
 mod engine;
 mod keys;
 mod masking;
+pub mod pdf;
 pub mod profiles;
 mod recording;
 pub mod reported;

@@ -117,6 +117,12 @@ Chromium and are not kept, logged or said in a status; an agent may only turn it
 waited for ends with the prompt, and the next navigation gives the prompt up. As upstream, only
 documents are held for this: what a page loads besides is refused without a word.
 
+## PDF pages
+
+The headless shell cannot show a PDF. A document of the server's own assets that is one is committed
+as a stand-in at its address, and the client shows the file (`browser/pdf.rs`, answers compared with
+upstream's own). Another PDF is downloaded; so is a pop-up opened straight onto an asset.
+
 ## The browser's download
 
 The browser is checked against upstream's size and SHA-256 before anything is unpacked. Beyond
@@ -127,7 +133,6 @@ still for 60 s. After an install, other versions go, but for the newest of them.
 
 Not built:
 
-- PDF pages.
 - A file picker of a frame of another site that Chromium runs in a process of its own: a click
   on it does nothing.
 - Copying from such a frame: copy and cut reach the person's clipboard from the other frames
