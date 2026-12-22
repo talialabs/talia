@@ -138,6 +138,8 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   launch arguments name a model. A turn waits for the first check, 120 s at
   most. `tests/it/manifest.rs` and `tests/it/routes.rs` compare both with
   upstream (`oracle/manifest.mjs`, `oracle/routes.mjs`).
+- **Agent feedback.** With the setting on and the server's tools there, the
+  instructions say when to send `t3_feedback` (`mcp::feedback_line`).
 - `tests/oracle/regenerate.sh` makes all expectations again. `upstream.mjs` can
   export upstream's private functions in memory (`exposing`).
 
@@ -160,8 +162,7 @@ comes from reading the code; none of it was run.
    default, "When you return", works.
 4. **Signing an MCP server in through Claude itself, the Stop hook for
    delegated tasks** (`talia-mcp.md`).
-5. **Agent feedback:** the setting does nothing for Claude.
-6. **Questions of the server's own tools** (`findApprovalRequest`,
+5. **Questions of the server's own tools** (`findApprovalRequest`,
    `pushHooks`): upstream's MCP server asks a person through an elicitation
    before a push that runs hooks; `talia-mcp` never asks, so there is nothing to
    recognise.
