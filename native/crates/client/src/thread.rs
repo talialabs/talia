@@ -6,6 +6,7 @@ use std::sync::Arc;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::changes::{self, Checkpoint};
 use crate::output::arguments;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::time::{Millis, optional};
@@ -30,6 +31,8 @@ pub struct ThreadView {
     pub queued: Arc<[Queued]>,
     /// How full the agent's context is, once it has said.
     pub context: Option<ContextUsage>,
+    /// What the turns changed.
+    pub turns: Arc<[changes::Turn]>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -89,7 +92,12 @@ pub struct Item {
 pub enum Kind {
     User {
         text: String,
-        attachments: usize,
+        /// Its pictures and files, as the server stores them.
+        attachments: Vec<Value>,
+        /// As the server stores it, `null` for a message without one.
+        context: Value,
+        /// It is a failed run's message sent again, which the conversation does not show twice.
+        retried: bool,
     },
     /// Markdown.
     Assistant {
@@ -238,7 +246,9 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
     match item.kind.as_str() {
         "user_message" => Some(Kind::User {
             text: text(&mut item.text),
-            attachments: item.attachments.as_ref().map_or(0, Vec::len),
+            attachments: item.attachments.take().unwrap_or_default(),
+            context: item.context.take(),
+            retried: item.retry_of_run_id.is_some(),
         }),
         "assistant_message" => Some(Kind::Assistant {
             text: text(&mut item.text),
@@ -484,6 +494,7 @@ pub struct ThreadFold {
     attempts: Vec<Attempt>,
     agents: Vec<ProviderThread>,
     turns: Vec<ProviderTurn>,
+    checkpoints: Vec<Checkpoint>,
     requests: HashMap<String, RuntimeRequest>,
     /// The user's messages: their text and how many pictures, by id.
     said: HashMap<String, (String, usize)>,
@@ -504,6 +515,7 @@ impl ThreadFold {
             attempts: Vec::new(),
             agents: Vec::new(),
             turns: Vec::new(),
+            checkpoints: Vec::new(),
             requests: HashMap::new(),
             cursor: None,
             older: Older::None,
@@ -598,6 +610,7 @@ impl ThreadFold {
         self.attempts = projection.attempts;
         self.agents = projection.provider_threads;
         self.turns = projection.provider_turns;
+        self.checkpoints = projection.checkpoints;
         self.requests = projection
             .runtime_requests
             .into_iter()
@@ -771,6 +784,15 @@ impl ThreadFold {
                 }
                 Ok(true)
             }
+            "checkpoint.captured" => {
+                let checkpoint = read::<Checkpoint>(payload)?;
+                let known = { self.checkpoints.iter() }.rposition(|old| old.id == checkpoint.id);
+                match known {
+                    Some(index) => self.checkpoints[index] = checkpoint,
+                    None => self.checkpoints.push(checkpoint),
+                }
+                Ok(true)
+            }
             "run-attempt.created" | "run-attempt.updated" => {
                 let attempt = read::<Attempt>(payload)?;
                 match self.attempts.iter().rposition(|old| old.id == attempt.id) {
@@ -937,6 +959,7 @@ impl ThreadFold {
             loaded: self.sequence.is_some() || !self.entries.is_empty(),
             problem: self.problem.clone(),
             context: self.context(),
+            turns: changes::turns(&self.checkpoints).into(),
         }
     }
 
