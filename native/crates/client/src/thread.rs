@@ -9,6 +9,7 @@ use serde_json::Value;
 use crate::changes::{self, Checkpoint};
 use crate::output::arguments;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
+use crate::rewind::{self, Facts, Mark, Said, Scope, ThreadRecord};
 use crate::time::{Millis, optional};
 use crate::wire::{
     Attempt, ContextUsage, DeltaTarget, HistoryPage, ProviderThread, ProviderTurn, Run,
@@ -33,6 +34,8 @@ pub struct ThreadView {
     pub context: Option<ContextUsage>,
     /// What the turns changed.
     pub turns: Arc<[changes::Turn]>,
+    /// What editing an earlier message looks at.
+    pub rewind: Arc<Facts>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -387,6 +390,8 @@ struct Wire {
     run: Option<String>,
     node: Option<String>,
     queued: bool,
+    /// The message began its turn.
+    starts: bool,
     /// The provider's own item, which an approval and its file changes share.
     native: Option<Native>,
     /// What a file change changes.
@@ -451,6 +456,10 @@ impl Entry {
             run: item.run_id,
             node: item.node_id,
             queued: item.input_intent.as_deref() == Some("queued_turn"),
+            starts: matches!(
+                item.input_intent.as_deref(),
+                Some("turn_start" | "queued_turn")
+            ),
             native,
             files,
         };
@@ -495,6 +504,8 @@ pub struct ThreadFold {
     agents: Vec<ProviderThread>,
     turns: Vec<ProviderTurn>,
     checkpoints: Vec<Checkpoint>,
+    record: ThreadRecord,
+    scopes: Vec<Scope>,
     requests: HashMap<String, RuntimeRequest>,
     /// The user's messages: their text and how many pictures, by id.
     said: HashMap<String, (String, usize)>,
@@ -516,6 +527,8 @@ impl ThreadFold {
             agents: Vec::new(),
             turns: Vec::new(),
             checkpoints: Vec::new(),
+            record: ThreadRecord::default(),
+            scopes: Vec::new(),
             requests: HashMap::new(),
             cursor: None,
             older: Older::None,
@@ -611,6 +624,8 @@ impl ThreadFold {
         self.agents = projection.provider_threads;
         self.turns = projection.provider_turns;
         self.checkpoints = projection.checkpoints;
+        self.record = projection.thread.unwrap_or_default();
+        self.scopes = projection.checkpoint_scopes;
         self.requests = projection
             .runtime_requests
             .into_iter()
@@ -768,8 +783,35 @@ impl ThreadFold {
                 self.hear(message);
                 Ok(true)
             }
+            // Each carries the whole record.
+            "thread.created"
+            | "thread.metadata-updated"
+            | "thread.runtime-mode-updated"
+            | "thread.interaction-mode-updated"
+            | "thread.model-selection-updated"
+            | "thread.provider-switched" => {
+                self.record = read::<ThreadRecord>(payload)?;
+                Ok(true)
+            }
+            "checkpoint-scope.created" => {
+                let scope = read::<Scope>(payload)?;
+                match self.scopes.iter().position(|old| old.id == scope.id) {
+                    Some(index) => self.scopes[index] = scope,
+                    None => self.scopes.push(scope),
+                }
+                Ok(true)
+            }
             "provider-thread.updated" => {
                 let agent = read::<ProviderThread>(payload)?;
+                // A conversation of this thread's own becomes the one it goes on with; one that a
+                // queued message only holds a place for does not.
+                let held = agent.status.as_deref() == Some("not_loaded")
+                    && agent.first_run_ordinal.is_none()
+                    && agent.native_thread_ref.is_none()
+                    && agent.provider_session_id.is_none();
+                if agent.app_thread_id.as_ref() == Some(&self.id) && !held {
+                    self.record.active_provider_thread_id = Some(agent.id.clone());
+                }
                 match self.agents.iter().position(|old| old.id == agent.id) {
                     Some(index) => self.agents[index] = agent,
                     None => self.agents.push(agent),
@@ -960,7 +1002,40 @@ impl ThreadFold {
             problem: self.problem.clone(),
             context: self.context(),
             turns: changes::turns(&self.checkpoints).into(),
+            rewind: Arc::new(self.rewind_facts()),
         }
+    }
+
+    fn rewind_facts(&self) -> Facts {
+        let mut facts = Facts {
+            thread: self.record.clone(),
+            scopes: self.scopes.clone(),
+            marks: self.checkpoints.iter().map(Mark::of).collect(),
+            agents: self.agents.clone(),
+            turns: self.turns.clone(),
+            attempts: self.attempts.clone(),
+            runs: self.runs.clone(),
+            targets: HashMap::new(),
+        };
+        let said = { self.entries.iter() }
+            .filter(|entry| entry.local && self.is_visible(entry))
+            .filter_map(|entry| {
+                let item = entry.item.as_ref()?;
+                let by_user = match item.kind {
+                    Kind::User { .. } => true,
+                    Kind::Assistant { .. } => false,
+                    _ => return None,
+                };
+                Some(Said {
+                    item: &item.id,
+                    run: entry.wire.run.as_deref()?,
+                    by_user,
+                    starts: entry.wire.starts,
+                })
+            });
+        let said: Vec<Said> = said.collect();
+        facts.targets = rewind::targets(&facts, &said, self.cursor.is_some());
+        facts
     }
 
     /// What the newest turn says about the context (`latestProviderTurnTokenUsage`), else what the

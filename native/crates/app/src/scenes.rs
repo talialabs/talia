@@ -26,6 +26,7 @@ use crate::app::right::Surface;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::diff_scenes;
+use crate::rewind_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
 use crate::terminal_scenes;
@@ -70,6 +71,9 @@ pub const ALL: &[(&str, Scene)] = &[
     ("plan-dark", |app| turns_scenes::plan(app, true)),
     ("plan-menu", turns_scenes::plan_menu),
     ("plan-save", turns_scenes::plan_save),
+    ("rewind", |app| rewind_scenes::shown(app, false, true)),
+    ("rewind-confirm", |app| rewind_scenes::confirm(app, false)),
+    ("rewind-confirm-dark", |app| rewind_scenes::confirm(app, true)),
     ("panel", |app| panel(app, false)),
     ("panel-dark", |app| panel(app, true)),
     ("terminal", |app| terminal_scenes::terminal(app, false)),
@@ -320,6 +324,7 @@ pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> Th
         problem: None,
         queued: Arc::default(),
         turns: Arc::default(),
+        rewind: Default::default(),
     }
 }
 

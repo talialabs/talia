@@ -27,6 +27,10 @@ impl Main {
             self.advance();
             return;
         }
+        // Nothing goes into a thread that is being rewound; the text stays.
+        if self.rewinding() {
+            return;
+        }
         let text = self.draft.text.trim().to_owned();
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;

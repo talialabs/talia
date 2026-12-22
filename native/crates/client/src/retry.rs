@@ -136,6 +136,7 @@ mod tests {
             loaded: true,
             problem: None,
             queued: Arc::default(),
+            rewind: Default::default(),
         }
     }
 

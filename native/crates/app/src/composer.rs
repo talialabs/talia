@@ -257,7 +257,7 @@ fn action(look: &Look, main: &Main) -> El {
         });
     }
     // A message waits until the server has its files.
-    let can = has_text && connected && main.files_ready();
+    let can = has_text && connected && main.files_ready() && !main.rewinding();
     // Into the turn that runs, as the web app sends by default.
     let (name, sign) = if main.is_running() {
         ("Steer message", &icons::STEER)

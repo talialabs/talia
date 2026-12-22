@@ -15,7 +15,7 @@ use talia_native_client::timeline::Row;
 use talia_native_client::work::{self, Action as Did, Sign};
 
 use crate::app::conversation::Loaded;
-use crate::app::{App, Aside};
+use crate::app::{App, Aside, Main};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
 use crate::{approval, ask, diff_stat, icons, plan, printed, tables};
@@ -175,7 +175,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
     match &item.kind {
         Kind::User {
             text, attachments, ..
-        } => user(look, text, &attached::attached(attachments), shown.pictures),
+        } => user(item, text, &attached::attached(attachments), shown),
         Kind::Assistant { text, streaming } => said(look, &item.id, text, *streaming).pb(10.0),
         Kind::Plan { text, streaming } => plan::card(item, text, *streaming, shown),
         Kind::Reasoning { text, .. } => {
@@ -218,7 +218,8 @@ fn item_row(item: &Item, shown: &Shown) -> El {
     }
 }
 
-fn user(look: &Look, words: &str, attached: &[Attached], pictures: &HashMap<String, Loaded>) -> El {
+fn user(item: &Item, words: &str, attached: &[Attached], shown: &Shown) -> El {
+    let look = shown.look;
     // What was sent without words shows alone, without a bubble around it.
     let bubble = (!words.trim().is_empty()).then(|| {
         col()
@@ -237,13 +238,76 @@ fn user(look: &Look, words: &str, attached: &[Attached], pictures: &HashMap<Stri
                     .selectable(true),
             )
     });
+    // Under the message, there on the pointer's arrival: when it was sent, and what can be done.
+    let at = item.started.or(item.completed);
+    let actions = row()
+        .key("actions")
+        .h(24.0)
+        .gap(8.0)
+        .items_center()
+        .group_opacity(0.0, 1.0)
+        .children(at.map(|at| {
+            text(clock(at, shown.now))
+                .font(TINY)
+                .color(look.muted)
+                .font_features([(*b"tnum", 1)])
+        }))
+        .child(row().gap(2.0).children(user_buttons(item, words, shown)));
     col()
+        .hover_group()
         .pt(24.0)
-        .pb(28.0)
         .gap(8.0)
         .items_end()
-        .children(media::above(look, attached, pictures))
+        .children(media::above(look, attached, shown.pictures))
         .children(bubble)
+        .child(actions)
+}
+
+/// The buttons under a sent message, in this order: one line for each.
+fn user_buttons(item: &Item, words: &str, shown: &Shown) -> Vec<El> {
+    let look = shown.look;
+    let id = item.id.clone();
+    let edit = shown.aside.rewind.map(|off| {
+        let press = move |main: &mut Main, _: &mut Tx| main.ask_rewind(&id);
+        action_button(look, "edit-from-here", "Edit from here", &icons::PENCIL, off, press)
+    });
+    let copy = (!words.trim().is_empty()).then(|| {
+        let (ink, hover) = (look.muted, look.hover);
+        copy_button(ink, hover, "copy-message", "Copy message", words)
+    });
+    [edit, copy].into_iter().flatten().collect()
+}
+
+/// A small button of a row of actions; `off` shows it but takes no press.
+pub fn action_button(
+    look: &Look,
+    key: &str,
+    label: &str,
+    sign: &'static Icon,
+    off: bool,
+    press: impl Fn(&mut Main, &mut Tx) + 'static,
+) -> El {
+    let button = el()
+        .key(key)
+        .size(24.0, 24.0)
+        .radius(8.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label(label)
+        .help(label)
+        .aria_disabled(off)
+        .child(icon(sign, 12.0).color(if off { look.muted.alpha(0.45) } else { look.muted }));
+    if off {
+        return button;
+    }
+    button
+        .hover_fill(look.hover)
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(main) = app.main_mut() {
+                press(main, tx);
+            }
+        })
 }
 
 /// What the agent said, with a button under each table that copies it, as in the web app.

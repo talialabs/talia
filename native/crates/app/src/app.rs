@@ -59,6 +59,8 @@ use crate::thread::SCROLL;
 const TIME: WakeKey = WakeKey::new(1);
 /// When the server is next to hear that the open thread is looked at.
 const VISIT: WakeKey = WakeKey::new(2);
+/// When a rewind has taken too long.
+const REWIND: WakeKey = WakeKey::new(3);
 /// How long a chosen answer is shown before the next question, as in the web app.
 const ADVANCE_AFTER: Millis = 200;
 
@@ -232,6 +234,8 @@ pub struct Aside {
     pub whole: bool,
     /// What the last action on a proposed plan did, and whether it failed.
     pub said: Option<(String, bool)>,
+    /// The button that edits a sent message: none, or whether it is off for the moment.
+    pub rewind: Option<bool>,
 }
 
 impl PartialEq for Aside {
@@ -244,6 +248,7 @@ impl PartialEq for Aside {
         self.card == other.card
             && self.whole == other.whole
             && self.said == other.said
+            && self.rewind == other.rewind
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }
@@ -430,6 +435,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     {
         tx.wake_at_unix_key(VISIT, due);
     }
+    if let Some(main) = app.main_mut()
+        && let Some(due) = main.rewind_clock(now)
+    {
+        tx.wake_at_unix_key(REWIND, due);
+    }
     changed |= app.next_change().is_some_and(|due| due <= now);
     if changed {
         app.now = now;
@@ -527,6 +537,9 @@ impl Main {
         for event in events {
             self.heard(event);
         }
+        if self.take_rewind_focus() {
+            crate::composer::focus(tx);
+        }
         if let Some(line) = self.take_jump() {
             tx.scroll_center(crate::file_view::line_key(line));
         }
@@ -562,6 +575,7 @@ impl Main {
         self.launch_again();
         self.watch_setup();
         self.settle_requests();
+        self.follow_rewind();
         self.load_pictures();
         self.load_shown_file();
         self.refold();
