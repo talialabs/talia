@@ -56,8 +56,8 @@ a run that a live fork still shows and the unreadable effect.
 - Project commands, and pruning of settled effects and old events.
 - Outbox reads that the kernel trait does not have: `get`, `listByCommandId`,
   `listUnsettledSteerEffectIds`, `firstSteers`,
-  `hasUnsettledCheckpointCapture`, `awaitSettled`; and the claim options
-  `delegateFilter` and `excludeRestartContinuations`.
+  `hasUnsettledCheckpointCapture`, `awaitSettled`; and the claim option
+  `excludeRestartContinuations`.
 - A bounded subscription delivers stored events, not upstream's trimmed wire
   form (`WireProjection`), which is for whoever serves the client.
 

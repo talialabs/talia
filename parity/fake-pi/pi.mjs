@@ -14,6 +14,8 @@
 //   PARITY RECALL    says what the user said before in this session
 //   PARITY REWIND    takes the conversation back by one exchange itself, as `/tree` does, and answers
 //   PARITY TOOLS     lists the server's tools, as the extension it is given would
+//   PARITY WAKE      leaves a call running; once `$PARITY_SANDBOX/pi.wake` is there,
+//                    starts by itself, ends the call and answers
 //   anything else    one final answer
 //
 // A `pi` that keeps no session is asked for titles and commit messages.
@@ -357,6 +359,11 @@ async function run(text) {
       .filter((entry) => entry.message.role === "user")
       .map((entry) => entry.message.content[0].text);
     say(`Before this: ${said.slice(0, -1).join(" | ")}`);
+  } else if (text.includes("PARITY WAKE")) {
+    const id = call("lookup");
+    await toolStart(id, "lookup", { query: "parity" });
+    say("The lookup goes on.");
+    void wake(id);
   } else if (text.includes("PARITY TOOLS")) {
     say(await tools());
   } else if (ephemeral) {
@@ -370,6 +377,18 @@ async function run(text) {
   settle = undefined;
   send({ type: "agent_end", messages: [], willRetry: false });
   send({ type: "agent_settled", ...(aborted ? { aborted: true } : {}) });
+}
+
+// An extension wakes Pi when the call it left running is done.
+async function wake(id) {
+  while (!existsSync(join(sandbox, "pi.wake"))) await delay(20);
+  streaming = true;
+  send({ type: "agent_start" });
+  toolEnd(id, "lookup", "found");
+  say("The lookup found it.");
+  streaming = false;
+  send({ type: "agent_end", messages: [], willRetry: false });
+  send({ type: "agent_settled" });
 }
 
 async function compact(request) {
