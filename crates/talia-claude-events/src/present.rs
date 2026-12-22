@@ -233,7 +233,7 @@ pub(crate) fn viewed_image(path: &str) -> Option<&str> {
 
 /// `extractStreamedToolField`: the first field that names the call, from JSON
 /// that is still being written.
-pub(crate) fn streamed_field(json: &str) -> Option<Value> {
+pub fn streamed_field(json: &str) -> Option<Value> {
     regex!(
         FIELD,
         r#"[{,]\s*"(file_path|notebook_path|path|filename|fileName|command|cmd|script|pattern|glob|query|url)"\s*:\s*"((?:[^"\\]|\\[^\n\r\x{2028}\x{2029}])*)""#

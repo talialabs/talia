@@ -1,0 +1,680 @@
+[
+ {
+  "op": "statusDetailsLocal",
+  "ok": {
+   "isRepo": true,
+   "hasOriginRemote": false,
+   "isDefaultBranch": false,
+   "branch": "feature",
+   "headSha": "972da5afe230b8502e867bdccf2af467d67ef4e1",
+   "upstreamRef": null,
+   "hasWorkingTreeChanges": true,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [
+     {
+      "path": "r1.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r10.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r100.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r101.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r102.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r103.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r104.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r105.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r106.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r107.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r108.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r109.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r11.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r110.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r111.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r112.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r113.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r114.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r115.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r116.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r117.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r118.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r119.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r12.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r120.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r121.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r122.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r123.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r124.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r125.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r126.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r127.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r128.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r129.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r13.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r130.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r14.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r15.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r16.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r17.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r18.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r19.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r2.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r20.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r21.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r22.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r23.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r24.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r25.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r26.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r27.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r28.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r29.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r3.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r30.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r31.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r32.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r33.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r34.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r35.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r36.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r37.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r38.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r39.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r4.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r40.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r41.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r42.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r43.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r44.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r45.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r46.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r47.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r48.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r49.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r5.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r50.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r51.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r52.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r53.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r54.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r55.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r56.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r57.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r58.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r59.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r6.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r60.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r61.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r62.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r63.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r64.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r65.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r66.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r67.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r68.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r69.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r7.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r70.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r71.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r72.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r73.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r74.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r75.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r76.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r77.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r78.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r79.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r8.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r80.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r81.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r82.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r83.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r84.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r85.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r86.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r87.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r88.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r89.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r9.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r90.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r91.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r92.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r93.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r94.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r95.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r96.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r97.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r98.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "r99.txt",
+      "insertions": 0,
+      "deletions": 0
+     }
+    ],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": "main",
+    "insertions": 130,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0
+  }
+ }
+]
