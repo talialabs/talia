@@ -14,7 +14,7 @@ A server for coding agents, written in Rust. The web app of [T3 Code](https://t3
   <img src="progress/areas-light.svg" width="760" alt="What works on talia, by area">
 </picture>
 
-Calls differ in size and importance, and a few won’t be built, so this isn’t the share of work done. At the last full check, all 1,897 tests passed, and so did the walk through the web app in a real browser.
+Calls differ in size and importance, and a few won’t be built, so this isn’t the share of work done. At the last full check, all 1,933 tests passed, and so did the walk through the web app in a real browser.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="progress/speed-dark.svg">
@@ -23,5 +23,5 @@ Calls differ in size and importance, and a few won’t be built, so this isn’t
 
 <sub>Measured on 22 December with invented data: 3,000 threads, a 925 MB database. Two runs each on a busy machine; T3 Code’s server is its packaged build on Node. talia does less so far. An earlier version of this graph compared with T3 Code’s server started from its sources, which needs more memory and starts slower.</sub>
 
-<sub>Updated every half hour while work goes on. Last change: 22 December 2026, 10:14 UTC. Created in [T3 Code](https://t3.codes).</sub>
-<!-- 127/13/1897/812/ -->
+<sub>Updated every half hour while work goes on. Last change: 22 December 2026, 10:30 UTC. Created in [T3 Code](https://t3.codes).</sub>
+<!-- 127/13/1933/812/ -->
