@@ -114,6 +114,8 @@ impl Shared {
     /// `interruptTurn`.
     async fn interrupt(self: &Arc<Self>, input: &InterruptTurn) -> Result<bool, AdapterError> {
         let native = native_id(&input.provider_thread);
+        // The CLI that a Stop between turns closes.
+        let mut idle_process = None;
         let (process, native) = {
             let mut state = self.lock();
             let native = native.map(|native| state.events.native_thread_id(native).to_owned());
@@ -128,6 +130,7 @@ impl Shared {
                     self.update(|state, now| state.events.abandon_background(&native, now));
                     return Ok(true);
                 }
+                idle_process = live.map(|live| live.process);
                 (None, Some(native))
             } else if let Some(live) = &state.live {
                 let process = live.process;
@@ -157,8 +160,16 @@ impl Shared {
             // Nothing runs; the next turn gets a new CLI.
             None => {
                 self.close_live().await;
+                // A turn that started meanwhile runs on another CLI, whose
+                // background work goes on.
                 if let Some(native) = native {
-                    self.update(|state, now| state.events.abandon_background(&native, now));
+                    self.update(|state, now| {
+                        let live = state.live.as_ref();
+                        match live.is_none_or(|live| Some(live.process) == idle_process) {
+                            true => state.events.abandon_background(&native, now),
+                            false => Default::default(),
+                        }
+                    });
                 }
                 Ok(true)
             }

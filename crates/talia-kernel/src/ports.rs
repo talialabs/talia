@@ -1946,6 +1946,12 @@ pub trait ProviderStatus: Send + Sync {
     async fn folder(&self, _cwd: &str, _machine: &serde_json::Value) -> Option<FolderCatalog> {
         None
     }
+    /// Asks again for what only a session of its own tells, for somebody who
+    /// wants the models anew (`refreshModels`). `None` where a check asks for
+    /// all there is; `Err` says why it could not.
+    async fn refresh_models(&self) -> Option<Result<(), String>> {
+        None
+    }
 }
 
 /// The commands and skills of one project beside the user's own.
