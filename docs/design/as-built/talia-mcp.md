@@ -22,6 +22,9 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | `t3_environment_links`, `t3_environment_link`, `t3_environment_unlink` | work; `talia-peers` answers them (`LinkedEnvironments`) |
 | `t3_background_wait` | works, for a session that can (claude) |
 | `t3_workflow_stop` | works, here and in linked environments; `talia-claude` answers it (`ClaudeWorkflows`) |
+| `t3_thread_handoff` | works; `talia-handoff` answers it (`ThreadMoves`) |
+| `t3_thread_transfer` | works, here and in linked environments; not compared with upstream's answers |
+| `t3_environment_read`, `t3_environment_preferences_update` | work, here and in linked environments; `talia-settings` writes (`SettingsWriter`), `talia-host` says how loaded the computer is (`HostMachine`, Linux, one reading without a slice for the agents); not compared with upstream's answers |
 | `request_secret` | works: card, one-use `secretRef`, `delivery: "file"`, `fields`, pasted `value` |
 | `html_render` | works; no `heights`, as upstream without a browser |
 | `html_preview` | checks the page, then answers as upstream does where there can be no browser |
@@ -166,7 +169,7 @@ talia-server's `first_turn/agent_tools.rs`.
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
 - `t3_workflow` (upstream lists it to outside clients only; `talia-workflows` has what it would read).
-- `t3_thread_send_attachments`, `t3_attachment_prepare_upload`/`_discard`, `t3_thread_transfer`, `t3_submit_output` (and so `outputSchema`).
+- `t3_thread_send_attachments`, `t3_submit_output` (and so `outputSchema`); uploads only for a move (`t3_attachment_prepare_upload`/`_discard`).
 - The project tools beyond the list, themes; preview, devices, issues; creating, reviewing, merging and watching pull requests, review guides and CI.
 - The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills; signing in to one of the user's servers (`provider.mcpSignIn.*`, `mcpGateway.signIn.*`, `mcpGateway.signOut`), so the web app's button for that fails.
 - `mcpApps.*`.

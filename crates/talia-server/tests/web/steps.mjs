@@ -2580,9 +2580,12 @@ async function moveThread(walk) {
   assert.equal(arrived.length, 1, "a worktree over there");
   assert.equal(readFileSync(join(arrived[0], "parity.txt"), "utf8"), "parity\n", "with the uncommitted file");
 
-  // The app may open on the thread that left, which has no message box: a new one is here.
+  // The app may open on the thread that left, which has no message box. Only then is a new
+  // thread asked for: with one open, the button asks for its project first.
   await page.goto(origin);
-  await newThread(walk);
+  const departed = page.getByText("Read-only", { exact: true });
+  await composer(page).or(departed).first().waitFor();
+  if (await departed.isVisible()) await newThread(walk);
   await openSettings(walk, "Environments");
   await page.getByRole("button", { name: "List", exact: true }).click();
   await forgetLink(walk, "second machine");
