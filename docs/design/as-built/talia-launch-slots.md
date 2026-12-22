@@ -55,7 +55,48 @@ first reading, and then starts one task at a time until something is known.
 - `state.rs`: all of the above as plain functions of the time. No locks, no async.
 - `usage.rs`: what a reading of the limits says (`shared/usageLimits.ts`).
 - `service.rs`: the lock, the dispatcher task, the waiting.
+- `limited.rs`: the limits that still hold when the server starts. The statement is
+  upstream's own.
+- Who calls it: `talia-engine` `places.rs` (what a lane leaves out, the slot of a
+  worker), `talia-turn-start` `admission.rs` (asks before the folder, checks before
+  the baseline), `talia-run` `launches.rs` (accepted, over, what an error says).
 - Kernel: `DelegateLaunches`, `Admission`, `LaunchSlot` (ports);
   `EffectHandler::execute_in_slot`, `Outbox::{claim_filtered,
   next_due_filtered, set_resend_waiting}`, `ProviderSnapshots::{usage,
   changes}`, `SignInGate::credentials`. All have defaults.
+
+## Proof
+
+- `tests/upstream/launches.mjs` plays scripts into upstream's `DelegateLaunches`
+  with a fake clock and writes down every grant, refusal and block; the Rust
+  plays the same ones. Committed: 52 (14 written, the others drawn from a seed).
+  Once run and not committed: 1114, of them 300 with many tasks at once. More:
+  `TALIA_SEEDS` and `TALIA_BURSTS` for the script, `TALIA_RECORDED` for the test.
+- `tests/upstream/limited.mjs`: upstream's query for the start of the server.
+- What a lane leaves out: `crates/talia-log/upstream/delegates.mjs`. The order of
+  calls of a run: `crates/talia-run/tests/upstream/run.mjs`. The readings of the
+  limits: `crates/talia-providers/tests/oracle/usage-limits.mjs`.
+- `crates/talia-server/tests/it/first_turn/launch_slots.rs`: the whole server, with
+  a fake agent.
+
+## What is missing
+
+- OpenCode's budgets: nothing here reads them yet, so its accounts only slow down
+  and stop on errors. The rules for them are here and compared with upstream.
+- On macOS upstream takes two Claude folders for two accounts when one is only a
+  link to the other (`usageLimitKey`); here they are one everywhere.
+- Whether a running Codex session still has the login it was started with
+  (`isUsageLoginCurrent`, `CodexAdapter.ts:2453`): taken as unknown, which upstream
+  allows for.
+- When a check does not name the workspace, upstream dates the kept one by the check
+  that last did (`retainedWorkspaceTime`); here by the newest check.
+
+## Surprises
+
+- The same login can be another *account* later: upstream compares the object, not
+  its key. A slot granted before a login came back is not good any more.
+- OpenCode, and an instance without a sign-in, never replace the login of an account.
+- The query for the start also returns settled and archived threads: they say as much
+  about the account as others.
+- A stored limit alone holds tasks back only until the first check of the account.
+  If that does not show the limit as reached, they start.

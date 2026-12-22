@@ -11,3 +11,4 @@ cd "$TALIA_UPSTREAM/apps/server"
 env -u XDG_RUNTIME_DIR HOME="$home" TALIA_OUT="$home/launches.json" TZ=UTC \
   node --input-type=module - < "$here/launches.mjs"
 mv "$home/launches.json" "$here/launches.json"
+HOME="$home" node "$here/limited.mjs"

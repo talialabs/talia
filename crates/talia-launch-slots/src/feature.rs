@@ -4,7 +4,9 @@ use futures_util::stream::BoxStream;
 use talia_app::{Feature, Need, Phase, Registry, Want};
 use talia_kernel::{DelegateLaunches, Env, ProviderSnapshots, SignInGate};
 use talia_prims::Clock;
+use talia_store::Store;
 
+use crate::limited::limited;
 use crate::service::{Around, Instances, Launches};
 use crate::usage::Instance;
 
@@ -61,12 +63,21 @@ impl Feature for LaunchSlotsFeature {
             providers: app.wants::<dyn ProviderSnapshots>(),
             sign_ins: app.wants::<dyn SignInGate>(),
         };
+        let store = app.needs::<Store>();
+        let env = server.env.clone();
         let launches = Arc::new(Launches::new(server));
         app.provides::<dyn DelegateLaunches>(launches.clone());
         app.on_start(Phase::Recover, move |stop| {
-            let run = launches.run(stop);
+            let launches = Arc::clone(&launches);
+            let (store, env) = (store.clone(), env.clone());
             async move {
-                tokio::spawn(run);
+                // Before any task can start, of this server or left by the last.
+                let now = env.get().now();
+                let limits = store.get().read(move |conn| limited(conn, now)).await?;
+                for (_, limit) in limits {
+                    launches.restore(limit).await;
+                }
+                tokio::spawn(launches.run(stop));
                 Ok(())
             }
         });

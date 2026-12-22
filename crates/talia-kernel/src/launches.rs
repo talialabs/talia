@@ -152,7 +152,7 @@ pub struct Credentials {
 pub struct InstanceUsage {
     pub snapshot: ProviderSnapshot,
     /// The last whole reading, if there was one, then what turns reported
-    /// since, oldest first. Empty without `snapshot.usage_limits`.
+    /// since, one for each time they did. Empty without `snapshot.usage_limits`.
     pub readings: Vec<UsageReading>,
     pub awaiting_first_check: bool,
 }

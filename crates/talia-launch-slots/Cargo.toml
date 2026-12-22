@@ -20,6 +20,8 @@ talia-contracts = { path = "../talia-contracts" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
+talia-rules = { path = "../talia-rules" }
+talia-store = { path = "../talia-store" }
 tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
@@ -28,3 +30,4 @@ tracing.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 talia-provider = { path = "../talia-provider" }
+tempfile.workspace = true

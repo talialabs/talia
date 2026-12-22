@@ -5,11 +5,13 @@
 //!   functions of the time. `pressure` is how fast one may start again.
 //! - `usage`: what a reading of an account's limits says.
 //! - `signal`: what a stored error says.
+//! - [`limited`]: the limits that still hold when the server starts.
 //! - [`service`]: the lock, the waiting and the dispatcher.
 //!
 //! What it is for and who calls it: `docs/design/as-built/talia-launch-slots.md`.
 
 mod feature;
+pub mod limited;
 mod pressure;
 pub mod service;
 mod signal;
