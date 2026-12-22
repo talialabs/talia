@@ -58,7 +58,9 @@ impl Entry {
     }
 
     fn is_forked(&self) -> bool {
-        self.json.get("forkedFrom").is_some_and(|from| !from.is_null())
+        self.json
+            .get("forkedFrom")
+            .is_some_and(|from| !from.is_null())
     }
 
     fn is_copied_or_sidechain(&self) -> bool {
@@ -400,9 +402,10 @@ fn is_own_stripped_command(entries: &[Entry], index: usize, title_session: Optio
     let Some(session) = entries[index].text("sessionId") else {
         return false;
     };
-    let other_enqueue = entries.iter().enumerate().any(|(at, row)| {
-        at != index && row.is_enqueue() && !row.is_copied_or_sidechain()
-    });
+    let other_enqueue = entries
+        .iter()
+        .enumerate()
+        .any(|(at, row)| at != index && row.is_enqueue() && !row.is_copied_or_sidechain());
     title_session == Some(session)
         && !other_enqueue
         && entries[index + 1..].iter().any(|row| {
@@ -446,7 +449,10 @@ fn is_synthetic_stop(entries: &[Entry], index: usize, interrupted_cut: Option<&s
     // A cancelled /compact can end at the synthetic stop. Only cleanup may
     // accept that case, and only when the stop directly continues the original
     // copied cut.
-    let copied: Vec<&Entry> = entries[..index].iter().filter(|row| row.is_chain()).collect();
+    let copied: Vec<&Entry> = entries[..index]
+        .iter()
+        .filter(|row| row.is_chain())
+        .collect();
     let (Some(cut), Some(wanted)) = (copied.last(), interrupted_cut) else {
         return false;
     };
@@ -571,7 +577,10 @@ pub fn cut_point(entries: Option<&[Entry]>) -> Option<String> {
                 continue;
             }
             answered.extend(seen.block_ids(Block::Result));
-            if seen.message_id().is_some_and(|id| chain_messages.contains(id)) {
+            if seen
+                .message_id()
+                .is_some_and(|id| chain_messages.contains(id))
+            {
                 open.extend(seen.block_ids(Block::Use));
             }
         }

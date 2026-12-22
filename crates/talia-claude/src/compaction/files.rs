@@ -112,15 +112,16 @@ fn rewrite(copy: &Path, next: &Path, source_session: &str) -> io::Result<bool> {
     let mut changed = false;
     let mut failed = None;
     let mut output = Vec::new();
-    let mut detach = |line: &[u8], output: &mut Vec<u8>| {
-        match detach_task(&String::from_utf8_lossy(line), source_session) {
-            Ok(Some(detached)) => {
-                changed = true;
-                output.extend_from_slice(detached.as_bytes());
-            }
-            Ok(None) => output.extend_from_slice(line),
-            Err(error) => failed = Some(io::Error::new(io::ErrorKind::InvalidData, error)),
+    let mut detach = |line: &[u8], output: &mut Vec<u8>| match detach_task(
+        &String::from_utf8_lossy(line),
+        source_session,
+    ) {
+        Ok(Some(detached)) => {
+            changed = true;
+            output.extend_from_slice(detached.as_bytes());
         }
+        Ok(None) => output.extend_from_slice(line),
+        Err(error) => failed = Some(io::Error::new(io::ErrorKind::InvalidData, error)),
     };
     let mut lines = Lines::default();
     chunks(copy, |chunk| {
@@ -189,7 +190,9 @@ mod tests {
                 "forkedFrom": {"sessionId": "src", "messageUuid": "s1"},
                 "toolUseResult": {"backgroundTaskId": "b1", "stdout": ""},
             }))
-            + &line(json!({"type": "queue-operation", "operation": "enqueue", "content": "/compact"}))
+            + &line(
+                json!({"type": "queue-operation", "operation": "enqueue", "content": "/compact"}),
+            )
     }
 
     fn project(home: &tempfile::TempDir, name: &str, copy: &str, text: &str) -> PathBuf {
@@ -228,7 +231,10 @@ mod tests {
         let text = fs::read_to_string(&file).unwrap();
         assert!(!text.contains("backgroundTaskId") && text.contains("\"stdout\":\"\""));
         assert_eq!(text.lines().count(), 3);
-        assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
         assert_eq!(fs::read_dir(home.path().join("p")).unwrap().count(), 2);
 
         // Another session's tasks stay, and so does the file.

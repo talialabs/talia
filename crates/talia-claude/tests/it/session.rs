@@ -97,10 +97,7 @@ fn project(home: &Path, cwd: &str) -> PathBuf {
 fn add_rows(home: &Path, cwd: &str, session: &str, rows: &[Value]) {
     use std::io::Write;
     let file = project(home, cwd).join(format!("{session}.jsonl"));
-    let mut file = std::fs::File::options()
-        .append(true)
-        .open(file)
-        .unwrap();
+    let mut file = std::fs::File::options().append(true).open(file).unwrap();
     for row in rows {
         let mut row = row.clone();
         row["sessionId"] = json!(session);

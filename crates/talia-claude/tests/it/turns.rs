@@ -318,7 +318,10 @@ async fn play(case: &Value) -> Result<(), String> {
         let mut compaction = Map::new();
         let result = if let Some(turn) = step.get("turn") {
             turn_of(&mut session, turn, from, case["takesTime"] == true).await
-        } else if ["prepare", "apply", "discard"].iter().any(|it| step.get(it).is_some()) {
+        } else if ["prepare", "apply", "discard"]
+            .iter()
+            .any(|it| step.get(it).is_some())
+        {
             copy.act(&mut session, case, step, &mut compaction).await
         } else {
             act(&mut session, step).await
@@ -460,7 +463,9 @@ impl Copy {
         said.insert("applied".to_owned(), json!(applied));
         let file = format!("{}.jsonl", prepared.native_thread_id);
         let text = std::fs::read_to_string(session.transcripts().join(file)).unwrap();
-        let rows = text.lines().map(|row| serde_json::from_str::<Value>(row).unwrap());
+        let rows = text
+            .lines()
+            .map(|row| serde_json::from_str::<Value>(row).unwrap());
         said.insert("rows".to_owned(), rows.collect());
         // A session that opens later resumes what the copy was applied to.
         if let Some(applied) = applied {

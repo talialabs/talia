@@ -117,7 +117,11 @@ impl State {
 
     /// The usage of a turn: a session that moved to a copy has to grow again,
     /// and where Claude does not say at which size it compacts, it is asked.
-    pub(super) fn note_usage(&mut self, event: &AdapterEvent, wanted: bool) -> Option<ThresholdRead> {
+    pub(super) fn note_usage(
+        &mut self,
+        event: &AdapterEvent,
+        wanted: bool,
+    ) -> Option<ThresholdRead> {
         let AdapterEvent::TurnUpdated { turn, .. } = event else {
             return None;
         };
@@ -185,7 +189,10 @@ impl Drop for Made {
         };
         let shared = Arc::clone(&self.shared);
         let projects = std::mem::take(&mut self.projects);
-        let (native, cut) = (std::mem::take(&mut self.native), std::mem::take(&mut self.cut));
+        let (native, cut) = (
+            std::mem::take(&mut self.native),
+            std::mem::take(&mut self.cut),
+        );
         runtime.spawn(async move {
             if let Some(query) = query {
                 let clock = &*shared.adapter.host.env.clock;
@@ -227,8 +234,8 @@ impl Compacted {
         let text = |key: &str| raw.get(key).and_then(Value::as_str);
         match (text("type"), text("subtype")) {
             (Some("result"), subtype) => {
-                let succeeded = subtype == Some("success")
-                    && raw.get("is_error") != Some(&Value::Bool(true));
+                let succeeded =
+                    subtype == Some("success") && raw.get("is_error") != Some(&Value::Bool(true));
                 // A copy that inherits a background job first answers its task
                 // notification in a turn of its own; /compact runs after that.
                 let notification_turn = self.notified && !self.boundary && succeeded;
@@ -318,7 +325,10 @@ impl Shared {
             return claimed;
         }
         let precompute = |settings: Value| {
-            settings.get("effective")?.get("precomputeCompactionEnabled").cloned()
+            settings
+                .get("effective")?
+                .get("precomputeCompactionEnabled")
+                .cloned()
         };
         let claim = async {
             let before = precompute(query.get_settings().await.ok()?);
@@ -336,11 +346,7 @@ impl Shared {
         answer
     }
 
-    pub(super) fn read_threshold(
-        self: &Arc<Self>,
-        process: ProcessId,
-        read: ThresholdRead,
-    ) {
+    pub(super) fn read_threshold(self: &Arc<Self>, process: ProcessId, read: ThresholdRead) {
         let shared = Arc::clone(self);
         tokio::spawn(async move {
             let clock = Arc::clone(&shared.adapter.host.env.clock);
@@ -403,7 +409,11 @@ impl Shared {
         let clock = Arc::clone(&self.adapter.host.env.clock);
         let told = async { gate.wait_for(Option::is_some).await.map(|told| *told) };
         let may = match timeout(&*clock, PREPARE_TIMEOUT, told).await {
-            None => return Err(protocol("The turn did not end in time to compact a copy of it")),
+            None => {
+                return Err(protocol(
+                    "The turn did not end in time to compact a copy of it",
+                ));
+            }
             // The CLI is gone, or another turn took its place.
             Some(told) => told.unwrap_or(None),
         };
@@ -415,14 +425,20 @@ impl Shared {
                 .await
                 .map_err(|error| failed("Failed to read Claude's settings", error))?
         };
-        let wanted = self.models_for(cwd.as_deref(), launch.as_ref()).compile(selection);
+        let wanted = self
+            .models_for(cwd.as_deref(), launch.as_ref())
+            .compile(selection);
         let options = {
             let state = self.lock();
             let live = state.live.as_ref();
             let Some(live) = live.filter(|live| live.process == process && !live.stopping) else {
                 return Ok(None);
             };
-            let same_turn = live.copies.turn.as_ref().is_some_and(|(now, _)| *now == turn);
+            let same_turn = live
+                .copies
+                .turn
+                .as_ref()
+                .is_some_and(|(now, _)| *now == turn);
             if may != Some(true) || state.adopted.contains_key(&native) || !same_turn || refused {
                 return Ok(None);
             }
@@ -494,7 +510,9 @@ impl Shared {
             .and_then(|detached| detached.map_err(cause))
             .map_err(|error| failed("Claude could not detach background tasks", error))?;
             if !detached {
-                return Err(protocol("Claude could not detach background tasks from the copy"));
+                return Err(protocol(
+                    "Claude could not detach background tasks from the copy",
+                ));
             }
         }
 
@@ -529,7 +547,10 @@ impl Shared {
         let host = &self.adapter.host;
         let spawner = (host.spawners)(host.env.uuids.v4());
         let not_run = |error: talia_claude_cli::Error| {
-            failed("Claude could not compact a copy of the session", cause(error))
+            failed(
+                "Claude could not compact a copy of the session",
+                cause(error),
+            )
         };
         let (query, mut messages) =
             Query::start(options, &*spawner, Arc::clone(&host.ids)).map_err(not_run)?;
@@ -642,7 +663,11 @@ impl Shared {
         }
         // Claude can still be writing the turn's last entries; only an exited
         // process is done.
-        let settled_cursor = self.lock().events.settled_cursor(&source).map(str::to_owned);
+        let settled_cursor = self
+            .lock()
+            .events
+            .settled_cursor(&source)
+            .map(str::to_owned);
         if !self.close_source(&source).await {
             return Ok(None);
         }
@@ -692,7 +717,10 @@ impl Shared {
     async fn close_source(&self, native: &str) -> bool {
         let live = {
             let mut state = self.lock();
-            let is_live = state.live.as_ref().is_some_and(|live| live.native == native);
+            let is_live = state
+                .live
+                .as_ref()
+                .is_some_and(|live| live.native == native);
             if !is_live {
                 return true;
             }
