@@ -27,6 +27,8 @@ machines that hand work both ways have two links.
   parent, passes on Stop, makes a follow-up of a message to that thread. It starts again
   with the server, retries a link that does not answer after 2 s up to 5 min, and gives up
   a task after three panics in a row.
+- A call there may last for minutes, but ends when nothing comes for 300 s, as Node's
+  `fetch` does; the follower of a task then tries again.
 - `transport.rs` never follows a redirect and names a failed connection as Node does.
 - The sessions and codes themselves are `talia-auth`'s (`LinkSessions`).
 

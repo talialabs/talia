@@ -32,6 +32,9 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 ## Linked environments
 
 - **They call us.** `/mcp` takes a link's token (`LinkSessions` of `talia-auth`) and refuses a request with an `Origin`. A link sees the tools as a caller with its access; the header for the mode limit lowers it further, and a thread it did not start is out of its reach for writing. `add_tool` refuses links: a tool that lets them in says so with `add_open_tool` and names its check. `it::linked` compares every tool for the four accesses, on a thread of the link and on one of the user's, with upstream's answers (`wire/linked-callers.json`); tools that are not built are skipped there.
+- A stream open to a link ends at once when the link is revoked or expires (`LinkSessions::ended`).
+- A request to `/mcp` may have 64 MiB and is answered 413 beyond; upstream reads one of any size.
+- `DELETE /mcp` ends the session it names, whoever's it is: upstream asks only for the id too, which is random and told only to who began the session.
 - **We call them** (`tools/routed.rs`). A tool added with `add_routed` checks its caller, then runs here, or with an `environmentId` there. Work that a link started never uses this environment's links.
 - The server announces `mcpModeLimitHeader`, `linkFence` and `runScopedThreadWait`; upstream links only to one that says the first two.
 

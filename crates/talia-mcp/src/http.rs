@@ -13,6 +13,7 @@ use axum::response::Response;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use futures_util::{StreamExt as _, stream};
+use http_body_util::LengthLimitError;
 use serde_json::{Map, Value, json};
 use talia_app::{Need, Want};
 use talia_auth::LinkSessions;
@@ -31,8 +32,8 @@ use crate::tool::Tools;
 
 /// Keeps proxies from closing a silent stream.
 const KEEPALIVE: Duration = Duration::from_secs(15);
-/// How often a stream to a linked environment looks whether it still may.
-const RECHECK: Duration = Duration::from_secs(30);
+/// Upstream reads a request of any size.
+const MAX_BODY: usize = 64 * 1024 * 1024;
 const SESSION_HEADER: &str = "mcp-session-id";
 const VERSION_HEADER: &str = "mcp-protocol-version";
 const VERSION_META: &str = "io.modelcontextprotocol/protocolVersion";
@@ -310,29 +311,21 @@ impl Endpoint {
         let answer = answer.unwrap_or_else(|Refused(response)| *response);
         match expires_at {
             // Using a link keeps it for longer, and the other side is told.
-            Some(at) => self.while_linked(with_header(answer, linked::EXPIRES_AT, &at), parts),
+            Some(at) => self.while_linked(with_header(answer, linked::EXPIRES_AT, &at), &caller),
             None => answer,
         }
     }
 
-    /// Ends a stream when the link it goes to is revoked: who may read it was
-    /// only checked once (`endWithSession`).
-    fn while_linked(&self, response: Response, parts: request::Parts) -> Response {
+    /// Ends a stream when the link it goes to is revoked or expires: who may
+    /// read it was only checked once (`endWithSession`).
+    fn while_linked(&self, response: Response, caller: &Caller) -> Response {
         let streams = text(response.headers(), "content-type") == Some(rpc::EVENT_STREAM);
-        let (true, Some(links)) = (streams, self.links.get().cloned()) else {
+        let (true, Who::Link(link), Some(links)) = (streams, &caller.who, self.links.get()) else {
             return response;
         };
-        let clock = Arc::clone(&self.env.get().clock);
-        let revoked = async move {
-            loop {
-                clock.sleep(RECHECK).await;
-                if links.authenticate(&parts).await.is_err() {
-                    return;
-                }
-            }
-        };
-        response
-            .map(|body| Body::from_stream(body.into_data_stream().take_until(Box::pin(revoked))))
+        let (links, session) = (Arc::clone(links), link.session_id.clone());
+        let ended = Box::pin(async move { links.ended(&session).await });
+        response.map(|body| Body::from_stream(body.into_data_stream().take_until(ended)))
     }
 
     /// Who sends a request, and for a link when its session now ends.
@@ -419,6 +412,8 @@ impl Endpoint {
             let Some(session) = self.session(headers, &Value::Null, false)? else {
                 return Ok(rpc::empty(StatusCode::BAD_REQUEST));
             };
+            // Whoever knows the id may end it, as upstream: it does not keep whose
+            // session it is, and the id is random and only told to who began it.
             self.sessions.end(session);
             return Ok(rpc::empty(StatusCode::NO_CONTENT));
         }
@@ -426,8 +421,14 @@ impl Endpoint {
             let response = rpc::empty(StatusCode::METHOD_NOT_ALLOWED);
             return Ok(with_header(response, "allow", "POST, DELETE"));
         }
-        let body = axum::body::to_bytes(body, usize::MAX).await;
-        let body = body.map_err(|_gone| rpc::empty(StatusCode::BAD_REQUEST))?;
+        let body = axum::body::to_bytes(body, MAX_BODY).await;
+        let body = body.map_err(|error| {
+            rpc::empty(if error.into_inner().is::<LengthLimitError>() {
+                StatusCode::PAYLOAD_TOO_LARGE
+            } else {
+                StatusCode::BAD_REQUEST
+            })
+        })?;
         let body = talia_json::parse(&String::from_utf8_lossy(&body)).ok();
         let stateless_header = version_header(headers) == Some(Protocol::Stateless.version());
 
