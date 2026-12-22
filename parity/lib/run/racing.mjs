@@ -31,9 +31,27 @@ function settled(record, types) {
   return record;
 }
 
+// Whether a text and the turn item that mirrors it reach a client as one delta
+// or as two depends on whether the server read both events in one go. Always
+// compared as two, with their times always there.
+function apart(item) {
+  if (item.kind !== "text-delta") return [item];
+  const { mirrorItemId, mirrorUpdatedAt, ...delta } = item;
+  delta.updatedAt ??= delta.occurredAt;
+  if (!mirrorItemId) return [delta];
+  const mirror = { ...delta, target: "turn-item", id: mirrorItemId, updatedAt: mirrorUpdatedAt ?? delta.updatedAt };
+  return [{ ...delta, sequence: delta.sequence - 1 }, mirror];
+}
+
+const unbatched = (record) =>
+  record.kind === "stream" && Array.isArray(record.value.items)
+    ? { ...record, value: { ...record.value, items: record.value.items.flatMap(apart) } }
+    : record;
+
 /** The records of a side as they are compared. */
 export function withoutRaces(side, racing) {
-  if (!racing) return side;
+  const records = side.records.map(unbatched);
+  if (!racing) return { ...side, records };
   const types = new Set(Object.keys(racing));
-  return { ...side, records: side.records.map((record) => settled(record, types)) };
+  return { ...side, records: records.map((record) => settled(record, types)) };
 }

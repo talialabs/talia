@@ -11,6 +11,7 @@
 #   --dark             the dark theme
 #   --size <w>x<h>     the window; default 1360x860
 #   --only <word>      only the steps whose name has the word, and what they need
+#   --shard <i>/<n>    part i of the steps split into n, for machines side by side
 #   --imported <home>  a home `crates/talia-import/tests/home/make` made: talia
 #                      imports it and the walk goes through what a user does first
 #   --binary <file>    a talia that is built already
