@@ -125,6 +125,60 @@ fn runtime_rules(policy: &RuntimePolicy) -> Vec<Value> {
     rules
 }
 
+/// In a subagent's session: what follows it is the subagent's own.
+fn child_marker() -> Value {
+    rule("t3code/child-rules", "*", "ask")
+}
+
+fn same(a: &Value, b: &Value) -> bool {
+    ["permission", "pattern", "action"]
+        .iter()
+        .all(|key| a[key] == b[key])
+}
+
+/// The denies of any policy below full access. In a subagent's session that
+/// talia did not write they came from its parent.
+pub(crate) fn policy_denies() -> Vec<Value> {
+    std::iter::once("*")
+        .chain(RESTRICTED)
+        .map(|permission| rule(permission, "*", "deny"))
+        .collect()
+}
+
+/// The rules of a subagent's session (`openCodeChildPermissionRules`): the
+/// parent's as they are, and of its own only what it denies, as anything else
+/// could widen them. `previous` are rules of the parent that a session without
+/// the marker already holds.
+#[must_use]
+pub(crate) fn child_rules(parent: &[Value], child: &[Value], previous: &[Value]) -> Vec<Value> {
+    let marker = child_marker();
+    let at = child.iter().rposition(|it| same(it, &marker));
+    let inherited: Vec<&Value> = parent
+        .iter()
+        .filter(|it| it["permission"] == "external_directory" || it["action"] == "deny")
+        .chain(previous.iter().filter(|_| at.is_none()))
+        .collect();
+    let own = child[at.map_or(0, |at| at + 1)..].iter().filter(|rule| {
+        rule["action"] == "deny" && !inherited.iter().any(|known| same(known, rule))
+    });
+    parent
+        .iter()
+        .cloned()
+        .chain([marker])
+        .chain(own.cloned())
+        .collect()
+}
+
+/// Whether a session already ends with `rules`: a server may add what it is
+/// given to what it has.
+pub(crate) fn written(current: &[Value], rules: &[Value]) -> bool {
+    current.len() >= rules.len()
+        && current[current.len() - rules.len()..]
+            .iter()
+            .zip(rules)
+            .all(|(a, b)| same(a, b))
+}
+
 /// What kind of approval a permission of OpenCode asks for
 /// (`openCodePermissionRequestKind`).
 #[must_use]
@@ -156,5 +210,22 @@ pub fn reply(decision: ProviderApprovalDecision) -> &'static str {
         ProviderApprovalDecision::Accept | ProviderApprovalDecision::AcceptForSession => "once",
         ProviderApprovalDecision::AcceptAlways => "always",
         ProviderApprovalDecision::Decline | ProviderApprovalDecision::Cancel => "reject",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_subagent_is_given_what_upstream_gives_it() {
+        let cases: Vec<Value> =
+            serde_json::from_str(include_str!("../tests/fixtures/rules.json")).unwrap();
+        assert!(!cases.is_empty());
+        for case in cases {
+            let list = |key: &str| case[key].as_array().unwrap().clone();
+            let rules = child_rules(&list("parent"), &list("child"), &list("previous"));
+            assert_eq!(Value::Array(rules), case["rules"], "{case}");
+        }
     }
 }

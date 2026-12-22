@@ -310,6 +310,7 @@ impl Shared {
         let (taken, mut receipt) = watch::channel(false);
         self.lock().receipts.insert(message_id.to_owned(), taken);
         let (done, mut answered) = watch::channel(None::<Result<(), ClientError>>);
+        let sender = self.turn_of(native);
         let shared = Arc::clone(self);
         let path = format!("/session/{native}/command");
         let (of, id) = (native.to_owned(), message_id.to_owned());
@@ -328,6 +329,7 @@ impl Shared {
             // Once it was taken, the events own how the turn ends.
             if let Err(error) = &result
                 && !seen
+                && shared.turn_of(&of) == sender
             {
                 let message = error.message.clone();
                 shared.fail_turn(&of, &message);
@@ -353,6 +355,13 @@ impl Shared {
                 Err(SendError::CommandTimeout)
             }
         }
+    }
+
+    /// The turn a thread's session runs, and which of its prompts.
+    fn turn_of(&self, native: &str) -> Option<(ProviderTurnId, u64)> {
+        let state = self.lock();
+        let turn = state.threads.get(native)?.turn.as_ref()?;
+        Some((turn.id.clone(), turn.admission.generation))
     }
 
     /// Ends the running turn of a thread as failed to be submitted.
@@ -785,6 +794,7 @@ impl Shared {
                 timeout_ms: 10_000,
             }),
         };
+        let mut refused = None;
         if let Some(failed) = failed {
             let mut state = self.lock();
             let turn = state
@@ -794,19 +804,27 @@ impl Shared {
             // A turn that ended anyway was stopped.
             if let Some(turn) = turn {
                 turn.interrupted = false;
-                return Err(failed);
+                refused = Some(failed);
             }
         }
+        // Subagents go on by themselves, whatever that abort came to.
         let below = abort_descendants(self, &native);
-        match talia_prims::timeout(clock, Duration::from_secs(15), below).await {
-            Some(Err(error)) => Err(AdapterError::Interrupt {
-                driver: self.driver().clone(),
-                thread: input.provider_thread.id.clone(),
-                turn: input.provider_turn_id.clone(),
-                cause: cause(error),
-            }),
-            _ => Ok(()),
+        let below = talia_prims::timeout(clock, Duration::from_secs(15), below).await;
+        if let Some(refused) = refused {
+            return Err(refused);
         }
+        let below = below.unwrap_or_else(|| {
+            Err(ClientError {
+                message: "OpenCode's subagents did not stop in time.".to_owned(),
+                status: None,
+            })
+        });
+        below.map_err(|error| AdapterError::Interrupt {
+            driver: self.driver().clone(),
+            thread: input.provider_thread.id.clone(),
+            turn: input.provider_turn_id.clone(),
+            cause: cause(error),
+        })
     }
 
     async fn respond_of(&self, input: &RequestResponse) -> Result<(), StartError> {

@@ -57,9 +57,18 @@ impl Shared {
             .unwrap_or_default()
     }
 
-    /// Writes the rules of a policy into a thread's session, when they changed
-    /// (`applyPermissionRules`).
+    /// Writes the rules of a policy into a thread's session and the sessions
+    /// below it, where they are not there yet (`applyPermissionRules`).
     pub(super) async fn apply_permissions(
+        &self,
+        native: &str,
+        policy: &RuntimePolicy,
+    ) -> Result<(), ClientError> {
+        self.apply_own_permissions(native, policy).await?;
+        self.rule_children(native).await
+    }
+
+    async fn apply_own_permissions(
         &self,
         native: &str,
         policy: &RuntimePolicy,

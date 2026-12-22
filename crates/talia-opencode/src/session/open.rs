@@ -128,7 +128,16 @@ async fn add_tools(client: &Client, session: &McpSession, external: bool) -> Res
     client
         .post("/mcp", Some(&own))
         .await
-        .map_err(|error| error.message)?;
+        // Not the answer: it may quote the token.
+        .map_err(|error| {
+            let status = error
+                .status
+                .map_or_else(|| "none".to_owned(), |it| it.to_string());
+            format!("OpenCode did not take the server's own tools (HTTP status {status}).")
+        })?;
+    // Eight at a time, as upstream adds them. One that fails must not stop the
+    // session.
+    let mut adding = tokio::task::JoinSet::new();
     for server in &session.tools.servers {
         let config = match &server.transport {
             McpServerTransport::McpStdioTransport(stdio) => {
@@ -146,20 +155,29 @@ async fn add_tools(client: &Client, session: &McpSession, external: bool) -> Res
                 "headers": variables(&http.headers),
             }),
         };
-        let body = json!({"name": server.name, "config": config});
-        // One that fails must not stop the session.
-        match client.post("/mcp", Some(&body)).await {
-            Ok(statuses) => {
-                let status = statuses[&server.name]["status"].as_str();
-                if status.is_some_and(|status| status != "connected") {
-                    tracing::warn!(server = %server.name, "OpenCode did not connect an MCP server");
+        while adding.len() >= 8 {
+            adding.join_next().await;
+        }
+        let name = server.name.as_str().to_owned();
+        let body = json!({"name": name, "config": config});
+        let client = client.clone();
+        adding.spawn(async move {
+            match client.post("/mcp", Some(&body)).await {
+                Ok(statuses) => {
+                    let status = statuses[&name]["status"].as_str();
+                    if status.is_some_and(|status| status != "connected") {
+                        tracing::warn!(server = %name, "OpenCode did not connect an MCP server");
+                    }
+                }
+                // Not the answer: it may quote the server's variables and
+                // headers.
+                Err(error) => {
+                    tracing::warn!(server = %name, status = error.status, "could not add an MCP server to OpenCode");
                 }
             }
-            Err(error) => {
-                tracing::warn!(server = %server.name, %error, "could not add an MCP server to OpenCode");
-            }
-        }
+        });
     }
+    while adding.join_next().await.is_some() {}
     Ok(())
 }
 
@@ -227,6 +245,8 @@ pub(crate) async fn open(
         connected: false,
         catalog: Default::default(),
         receipts: Default::default(),
+        children: Default::default(),
+        named: Default::default(),
         text_due: None,
         message_clock: (-1, 0),
     };

@@ -5,6 +5,7 @@
 //! the events of a change before the next one begins. What waits for the server
 //! does so outside the lock.
 
+mod children;
 mod events;
 mod open;
 mod records;
@@ -286,6 +287,10 @@ pub(crate) struct State {
     pub catalog: HashMap<String, Option<CatalogModel>>,
     /// The commands that wait for their message to show up.
     pub receipts: HashMap<String, watch::Sender<bool>>,
+    /// The sessions of subagents, and the `task` calls whose subagent has its
+    /// rules.
+    pub children: HashMap<String, children::Child>,
+    pub named: std::collections::HashSet<String>,
     /// When held text is to be sent.
     pub text_due: Option<i64>,
     message_clock: (i64, u32),

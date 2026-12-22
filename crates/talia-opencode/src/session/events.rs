@@ -1,7 +1,6 @@
 //! What the server says happens (`GET /event`, `routeEvent` of `adapter.ts`).
 //! One task reads the events and handles them one at a time.
 
-use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -31,17 +30,26 @@ pub(super) struct Reconcile {
 /// Connects to the server's events and reads them until the session ends.
 pub(super) async fn start(shared: &Arc<Shared>) -> Result<(), ClientError> {
     let events = shared.client.events().await?;
-    let exit: Option<Exit> = match &*shared.server.lock().unwrap_or_else(|it| it.into_inner()) {
-        Some(Server::Owned { server, .. }) => Some(Box::pin(server.serving.exit())),
+    let exit = match &*shared.server.lock().unwrap_or_else(|it| it.into_inner()) {
+        Some(Server::Owned { server, .. }) => Some(server.serving.exit()),
         _ => None,
     };
-    tokio::spawn(read(Arc::clone(shared), events, exit));
+    if let Some(exit) = exit {
+        // Beside the reader: one that waits for a broken stream to come back
+        // would never see it.
+        let shared = Arc::clone(shared);
+        tokio::spawn(async move {
+            tokio::select! {
+                () = shared.ended.cancelled() => {}
+                code = exit => shared.exited(code),
+            }
+        });
+    }
+    tokio::spawn(read(Arc::clone(shared), events));
     Ok(())
 }
 
-type Exit = Pin<Box<dyn Future<Output = Option<i32>> + Send>>;
-
-async fn read(shared: Arc<Shared>, mut events: Events, mut exit: Option<Exit>) {
+async fn read(shared: Arc<Shared>, mut events: Events) {
     let mut broken = 0_u32;
     loop {
         let clock = &shared.instance.host.env.clock;
@@ -52,15 +60,6 @@ async fn read(shared: Arc<Shared>, mut events: Events, mut exit: Option<Exit>) {
         });
         tokio::select! {
             () = shared.ended.cancelled() => return,
-            code = async {
-                match &mut exit {
-                    Some(exit) => exit.await,
-                    None => std::future::pending().await,
-                }
-            } => {
-                exit = None;
-                shared.exited(code);
-            }
             () = async {
                 match held {
                     Some(held) => held.await,
@@ -205,7 +204,19 @@ impl Shared {
                 self.ask(Asked::Question(properties.clone()), event).await;
                 return;
             }
-            "message.part.updated" => self.learn_servers(&properties["part"]).await,
+            "message.part.updated" => {
+                let part = &properties["part"];
+                if part["tool"] == "task" {
+                    self.child_named(part).await;
+                }
+                self.learn_servers(part).await;
+            }
+            "session.created" => self.child_created(&properties["info"]).await,
+            "session.deleted" => {
+                if let Some(id) = properties["info"]["id"].as_str() {
+                    self.lock().children.remove(id);
+                }
+            }
             _ => {}
         }
         // A turn that ends needs the model's context window.
@@ -297,6 +308,7 @@ impl Shared {
             })
         };
         let owner = self.owner(session).await;
+        let mut ours = owner.is_some();
         if show(owner, asked.clone()) {
             return;
         }
@@ -314,6 +326,7 @@ impl Shared {
                 let Some(owner) = shared.owner(&session).await else {
                     continue;
                 };
+                ours = true;
                 let uuid = shared.instance.host.env.uuids.v4();
                 let session_id = shared.session_id.clone();
                 let asked = asked.clone();
@@ -323,7 +336,32 @@ impl Shared {
                     return;
                 }
             }
+            // No turn takes it, and OpenCode would wait for ever. A turn it
+            // started by itself is one such.
+            if ours {
+                shared.refuse(&asked).await;
+            }
         });
+    }
+
+    /// Answers a question or request with no.
+    async fn refuse(&self, asked: &Asked) {
+        let Some(id) = asked.payload()["id"].as_str() else {
+            return;
+        };
+        let (path, body) = match asked {
+            Asked::Permission(_) => (
+                format!("/permission/{id}/reply"),
+                Some(json!({"reply": "reject"})),
+            ),
+            Asked::Question(_) => (format!("/question/{id}/reject"), None),
+        };
+        if let Err(error) = self.client.post(&path, body.as_ref()).await {
+            tracing::warn!(
+                status = error.status,
+                "could not refuse a request of OpenCode"
+            );
+        }
     }
 
     /// Asks whether the session is at work on a prompt whose idle came first.
@@ -410,7 +448,8 @@ impl Shared {
 
     /// The server talia started is gone.
     fn exited(&self, code: Option<i32>) {
-        let code = code.map_or_else(|| "a signal".to_owned(), |code| code.to_string());
+        // Upstream reads 0 for a server a signal ended.
+        let code = code.unwrap_or(0);
         let detail = format!("OpenCode server exited unexpectedly ({code}).");
         self.update(|state, out| {
             if !state.closing {
