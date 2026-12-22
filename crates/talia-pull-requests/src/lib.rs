@@ -8,6 +8,7 @@ pub mod github;
 mod links;
 mod remote;
 mod repository;
+mod settlement;
 mod summary;
 
 pub use branch::BranchLookup;
@@ -15,4 +16,5 @@ pub use discovery::Discovery;
 pub use feature::PullRequestsFeature;
 pub use links::PullRequestCommands;
 pub use repository::Locator;
+pub use settlement::Settlement;
 pub use summary::{ReadFailure, Summaries};

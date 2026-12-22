@@ -37,7 +37,7 @@ use crate::{checks, notes, prompt, records};
 /// Shown when nothing better is known (`START_GAVE_UP_MESSAGE`).
 const GAVE_UP: &str = "T3 Code could not start this turn. Send the message again; if it keeps failing, check the server logs.";
 /// The web app offers to recreate the folder for this code.
-const WORKSPACE_MISSING: &str = "t3_workspace_missing";
+pub(crate) const WORKSPACE_MISSING: &str = "t3_workspace_missing";
 
 /// Why a start goes no further.
 #[derive(Debug)]
@@ -46,6 +46,8 @@ pub(crate) enum Halt {
     Settled,
     /// Earlier turns were settled as dropped, which changes what a start reads.
     Again,
+    /// The worktree was made and set up again, which can have taken long.
+    SetUp,
     Failed(Cause),
 }
 
@@ -77,7 +79,7 @@ pub struct Starter {
 
 /// One start: the run, what was read about it and whom to call.
 pub(crate) struct Start {
-    services: Services,
+    pub services: Services,
     pub context: TurnStartContext,
     pub starting: Starting,
     pub provider_thread: ProviderThread,
@@ -160,16 +162,17 @@ impl TurnStarter for Starter {
         will_retry: bool,
     ) -> Result<(), EffectError> {
         let captured = OnceLock::new();
-        let mut started = self.run(thread_id, run_id, will_retry, &captured).await;
-        // Upstream starts again at most twice.
-        for _ in 0..2 {
-            if !matches!(started, Err(Halt::Again)) {
-                break;
+        // Upstream starts again at most twice, and as often after each setup.
+        let mut again = 0;
+        let started = loop {
+            match self.run(thread_id, run_id, will_retry, &captured).await {
+                Err(Halt::SetUp) => again = 0,
+                Err(Halt::Again) if again < 2 => again += 1,
+                started => break started,
             }
-            started = self.run(thread_id, run_id, will_retry, &captured).await;
-        }
+        };
         let error = match started {
-            Ok(()) | Err(Halt::Settled | Halt::Again) => return Ok(()),
+            Ok(()) | Err(Halt::Settled | Halt::Again | Halt::SetUp) => return Ok(()),
             Err(Halt::Failed(error)) => error,
         };
         match captured.into_inner() {
@@ -219,7 +222,7 @@ impl TurnStarter for Starter {
         let services = &self.services;
         let (env, sink) = (services.env.get(), services.sink.get());
         match settle(env, &**sink, &state, &records.turn_items, ending).await {
-            Ok(()) | Err(Halt::Settled | Halt::Again) => Ok(()),
+            Ok(()) | Err(Halt::Settled | Halt::Again | Halt::SetUp) => Ok(()),
             Err(Halt::Failed(error)) => Err(failed(run_id, error, true)),
         }
     }
@@ -391,6 +394,7 @@ impl Start {
 
         self.retire_side_chat().await?;
         self.check_message(message).await?;
+        self.restore_worktree(message).await?;
         let policy = self.policy().await?;
         self.still_starting().await?;
         self.end_abandoned_turns().await?;

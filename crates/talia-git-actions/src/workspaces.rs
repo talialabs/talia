@@ -64,6 +64,22 @@ WHERE deleted_at IS NULL
   AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.worktreePath') END
     IS NOT NULL";
 
+const THREAD_PROJECT: &str = "\
+SELECT project_id FROM orchestration_v2_projection_threads
+WHERE thread_id = ?1 AND deleted_at IS NULL";
+
+const PROJECT_AT: &str = "\
+SELECT project_id FROM projection_projects
+WHERE workspace_root = ?1 AND deleted_at IS NULL LIMIT 1";
+
+struct ProjectId(String);
+
+impl FromRow for ProjectId {
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        row.get(0).map(Self)
+    }
+}
+
 /// Nothing is kept from one request to the next.
 #[derive(Clone)]
 pub(crate) struct Workspaces {
@@ -139,6 +155,33 @@ impl Workspaces {
         listed
             .get(&project.id)
             .is_some_and(|paths| paths.iter().any(|path| path == real))
+    }
+
+    /// The project whose settings an action goes by (`projectSettingsFor`):
+    /// the thread's, else the one named, else the one in this folder.
+    pub async fn project_of(
+        &self,
+        thread: Option<String>,
+        named: Option<String>,
+        cwd: &str,
+    ) -> Option<String> {
+        let first = async |query: &'static str, value: String| {
+            let found: Vec<ProjectId> = self
+                .store
+                .read(move |conn| conn.all(query, [value]))
+                .await
+                .unwrap_or_default();
+            found.into_iter().next().map(|id| id.0)
+        };
+        if let Some(thread) = thread
+            && let Some(project) = first(THREAD_PROJECT, thread).await
+        {
+            return Some(project);
+        }
+        match named {
+            Some(named) => Some(named),
+            None => first(PROJECT_AT, cwd.to_owned()).await,
+        }
     }
 
     /// Takes a path without symlinks.

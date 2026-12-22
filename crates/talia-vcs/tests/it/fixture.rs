@@ -5,18 +5,19 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use anyhow::{Result, ensure};
+use anyhow::{Context as _, Result, ensure};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{
-    App, Feature, Registry, RpcError, RpcRequest, RpcSink, ServerOptions, SinkClosed, assemble,
+    App, Feature, Registry, RpcError, RpcRequest, RpcSink, ServerOptions, SinkClosed, Want,
+    assemble,
 };
 use talia_contracts::ServerSettings;
 use talia_kernel::testing::CountingUuids;
-use talia_kernel::{Env, ImportedWork, SettingsReader};
+use talia_kernel::{Env, ImportedWork, SettingsReader, WorktreeRestore};
 use talia_model::ThreadId;
 use talia_prims::clock::Sleep;
 use talia_prims::{Clock, SystemClock};
@@ -54,7 +55,8 @@ impl SettingsReader for Settings {
     }
 }
 
-/// As if the worktree `shared` had been imported from another server.
+/// As if the worktree `shared` had been imported from another server, whose home
+/// is `other`.
 struct Shared(PathBuf);
 
 impl ImportedWork for Shared {
@@ -69,12 +71,17 @@ impl ImportedWork for Shared {
     fn has_folder(&self, folder: &Path) -> bool {
         self.0 == folder
     }
+
+    fn home(&self) -> Option<PathBuf> {
+        Some(self.0.with_file_name("other"))
+    }
 }
 
 struct Around {
     store: Store,
     options: ServerOptions,
     settings: Arc<ServerSettings>,
+    restores: OnceLock<Want<dyn WorktreeRestore>>,
 }
 
 impl Feature for Around {
@@ -92,6 +99,7 @@ impl Feature for Around {
         app.provides::<dyn SettingsReader>(Arc::new(Settings(Arc::clone(&self.settings))));
         let shared = Shared(self.options.cwd.join("shared"));
         app.provides::<dyn ImportedWork>(Arc::new(shared));
+        let _ = self.restores.set(app.wants());
     }
 }
 
@@ -103,6 +111,7 @@ pub struct Server {
     /// For `$BASE`.
     pub base: String,
     pub store: Store,
+    pub restores: Arc<dyn WorktreeRestore>,
     pub app: Arc<App>,
     environment: HashMap<OsString, OsString>,
 }
@@ -150,14 +159,17 @@ impl Server {
                 auto_bootstrap_project_from_cwd: false,
             },
             settings: Arc::new(serde_json::from_value(settings)?),
+            restores: OnceLock::new(),
         };
         let app = assemble(&[&around, &VcsFeature::new(environment.clone())])?;
+        let restores = around.restores.get().and_then(|it| it.get().cloned());
         let text = |path: PathBuf| path.to_string_lossy().into_owned();
         Ok(Self {
             _directory: directory,
             root: text(root),
             base: text(base),
             store,
+            restores: restores.context("nothing restores worktrees")?,
             app: Arc::new(app),
             environment,
         })

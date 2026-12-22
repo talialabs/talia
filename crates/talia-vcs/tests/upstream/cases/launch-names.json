@@ -73,7 +73,7 @@
    "sorted": true
   },
   {
-   "out": "cd repo; git worktree list --porcelain | grep -v HEAD; git branch --format='%(refname:short)'"
+   "out": "cd repo; git worktree list --porcelain | grep -v HEAD | paste -d' ' - - - | sort -k4; git branch --format='%(refname:short)'"
   },
   {
    "call": "orchestration.launchThread",
@@ -115,7 +115,7 @@
    "sorted": true
   },
   {
-   "out": "cd repo; git worktree list --porcelain | grep -v HEAD; git branch --format='%(refname:short)'"
+   "out": "cd repo; git worktree list --porcelain | grep -v HEAD | paste -d' ' - - - | sort -k4; git branch --format='%(refname:short)'"
   },
   {
    "call": "orchestration.launchThread",
@@ -157,7 +157,7 @@
    "sorted": true
   },
   {
-   "out": "cd own; git worktree list --porcelain | grep -v HEAD; git branch | wc -l"
+   "out": "cd own; git worktree list --porcelain | grep -v HEAD | paste -d' ' - - - | sort -k4; git branch | wc -l"
   },
   {
    "call": "orchestration.launchThread",
@@ -199,7 +199,7 @@
    "sorted": true
   },
   {
-   "out": "cd pre; git worktree list --porcelain | grep -v HEAD; git branch --format='%(refname:short)'"
+   "out": "cd pre; git worktree list --porcelain | grep -v HEAD | paste -d' ' - - - | sort -k4; git branch --format='%(refname:short)'"
   },
   {
    "notices": true
@@ -276,7 +276,7 @@
    "sorted": true
   },
   {
-   "out": "cd repo; git worktree list --porcelain | grep -v HEAD; git branch --format='%(refname:short)'"
+   "out": "cd repo; git worktree list --porcelain | grep -v HEAD | paste -d' ' - - - | sort -k4; git branch --format='%(refname:short)'"
   }
  ]
 }

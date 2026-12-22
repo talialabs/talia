@@ -28,6 +28,7 @@ mod installed;
 mod limits;
 mod scheduled;
 mod search;
+mod tool_servers;
 mod tools;
 mod wakes;
 mod worktree;

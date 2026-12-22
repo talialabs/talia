@@ -13,6 +13,7 @@ mod locks;
 mod places;
 mod provider;
 mod records;
+mod restore;
 mod rpc;
 mod scripts;
 mod settings;

@@ -13,7 +13,6 @@ mod review;
 mod stacked;
 mod words;
 mod workspaces;
-mod writer;
+mod writing;
 
 pub use feature::GitActionsFeature;
-pub use writer::{CommitQuestion, CommitWriter, WrittenCommit};
