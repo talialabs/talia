@@ -7,9 +7,7 @@ use indexmap::IndexMap;
 use serde_json::{Value, json};
 use talia_model::*;
 use talia_provider::failure::UserFacing;
-use talia_provider::{
-    AdapterError, McpServer, McpSession, OpenAdapterSession, OpenSession, RuntimePolicy,
-};
+use talia_provider::{AdapterError, OpenAdapterSession, OpenSession, RuntimePolicy};
 use tokio::sync::{Notify, mpsc};
 use tokio_util::sync::CancellationToken;
 
@@ -20,6 +18,7 @@ use crate::error::{AcpError, INVALID_PARAMS};
 use crate::flavor::Flavor;
 use crate::policy::Policy;
 use crate::runtime::{Launch, Runtime, model_option};
+use crate::servers;
 
 pub(super) async fn open(
     adapter: Arc<AcpAdapter>,
@@ -169,49 +168,6 @@ pub(super) fn policy_of(policy: &RuntimePolicy) -> Policy {
     }
 }
 
-/// The MCP servers of a thread as the protocol lists them.
-fn mcp_servers(session: Option<&McpSession>, exposure: Option<&str>) -> Vec<Value> {
-    let Some(session) = session else {
-        return Vec::new();
-    };
-    let mut headers =
-        vec![json!({"name": "Authorization", "value": session.authorization.reveal()})];
-    headers.extend(exposure.map(|mode| json!({"name": "t3-tool-exposure", "value": mode})));
-    let own = json!({
-        "type": "http",
-        "name": talia_provider::MCP_SERVER,
-        "url": session.endpoint,
-        "headers": headers,
-    });
-    let users = session
-        .tools
-        .servers
-        .iter()
-        .map(|McpServer { name, transport }| {
-            let pairs = |list: &[talia_contracts::McpServerVariable]| {
-                let pairs = list
-                    .iter()
-                    .map(|pair| json!({"name": pair.name, "value": pair.value}));
-                Value::Array(pairs.collect())
-            };
-            match transport {
-                talia_contracts::McpServerTransport::McpStdioTransport(stdio) => json!({
-                    "name": name,
-                    "command": stdio.command,
-                    "args": stdio.args,
-                    "env": pairs(&stdio.env),
-                }),
-                talia_contracts::McpServerTransport::McpHttpTransport(http) => json!({
-                    "type": "http",
-                    "name": name,
-                    "url": http.url,
-                    "headers": pairs(&http.headers),
-                }),
-            }
-        });
-    [own].into_iter().chain(users).collect()
-}
-
 impl Shared {
     /// An error of the agent in words for the user, when there are any.
     pub(super) fn cause(&self, error: AcpError) -> Arc<dyn std::error::Error + Send + Sync> {
@@ -226,7 +182,7 @@ impl Shared {
         let flavor = &self.adapter.flavor;
         let host = &self.adapter.host;
         let start = flavor.start(&self.input, &self.cwd).await?;
-        let session = host.mcp.read(&self.input.thread_id);
+        let mcp_servers = self.mcp_servers().await?;
         let workspace = self.input.runtime_policy.workspace.as_ref();
         let launch = Launch {
             command: start.command,
@@ -236,7 +192,7 @@ impl Shared {
             authenticate_eagerly: start.authenticate_eagerly,
             prefer_resume: flavor.prefer_resume(),
             cwd: self.cwd.clone(),
-            mcp_servers: mcp_servers(session.as_deref(), flavor.tool_exposure()),
+            mcp_servers,
             additional_directories: workspace
                 .map(|it| it.extra_roots.clone())
                 .unwrap_or_default(),
@@ -252,6 +208,20 @@ impl Shared {
         state.configured = None;
         state.told.clear();
         Ok(())
+    }
+
+    /// What the agent is told of the thread's MCP servers.
+    async fn mcp_servers(&self) -> Result<Vec<Value>, AcpError> {
+        let flavor = &self.adapter.flavor;
+        let session = self.adapter.host.mcp.read(&self.input.thread_id);
+        let given = servers::Given {
+            exposure: flavor.tool_exposure(),
+            loaded_already: flavor.loaded_mcp_servers().await,
+            path: std::env::var("PATH").ok(),
+        };
+        tokio::task::spawn_blocking(move || servers::list(session.as_deref(), &given))
+            .await
+            .map_err(|_| AcpError::Ended)
     }
 
     /// Opens a native session, or a new one, and makes it the active one.

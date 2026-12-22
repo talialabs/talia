@@ -13,6 +13,7 @@ mod credentials;
 mod exposure;
 mod feature;
 mod http;
+mod login_shell;
 mod methods;
 mod page;
 mod registry;

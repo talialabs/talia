@@ -272,6 +272,7 @@ impl World {
         let feature = McpFeature {
             random: Arc::new(SeededRandom::from_number(1)),
             variables: |name| (name == "SET").then(|| "value".to_owned()),
+            login_shell: || None,
         };
         let mut app = talia_app::assemble(&[&[&around as &dyn Feature, &feature], more].concat())
             .expect("they fit");

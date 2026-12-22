@@ -23,6 +23,7 @@ pub mod permission;
 pub mod policy;
 pub mod prompt;
 pub mod runtime;
+mod servers;
 pub mod session;
 pub mod update;
 pub mod wire;

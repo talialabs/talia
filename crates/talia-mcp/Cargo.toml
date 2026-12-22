@@ -16,7 +16,7 @@ futures-util.workspace = true
 hmac.workspace = true
 indexmap.workspace = true
 regress.workspace = true
-rustix = { workspace = true, features = ["fs"] }
+rustix = { workspace = true, features = ["fs", "process"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

@@ -1,5 +1,6 @@
 //! Connects the crate to the server.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::extract::Request;
@@ -22,6 +23,7 @@ use crate::agent_tools;
 use crate::credentials::{Credentials, Deps};
 use crate::exposure::Loaded;
 use crate::http::Endpoint;
+use crate::login_shell;
 use crate::secrets::{self, Secrets};
 use crate::tool::Tools;
 
@@ -35,6 +37,8 @@ pub struct McpFeature {
     /// The server's environment variables, for `${NAME}` in the user's MCP
     /// servers.
     pub variables: fn(&str) -> Option<String>,
+    /// The shell asked for the variables the environment does not have.
+    pub login_shell: fn() -> Option<PathBuf>,
 }
 
 impl Default for McpFeature {
@@ -42,6 +46,7 @@ impl Default for McpFeature {
         Self {
             random: Arc::new(SystemRandom),
             variables: |name| std::env::var(name).ok(),
+            login_shell: login_shell::login_shell,
         }
     }
 }
@@ -66,6 +71,7 @@ impl Feature for McpFeature {
                 projects: app.wants::<dyn ProjectFolders>(),
                 random: Arc::clone(&self.random),
                 variables: self.variables,
+                login_shell: self.login_shell,
                 tools: app.needs::<Tools>(),
             },
             Arc::clone(&sessions),

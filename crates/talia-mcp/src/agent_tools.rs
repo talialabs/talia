@@ -4,10 +4,9 @@
 
 use std::collections::BTreeSet;
 
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 use talia_contracts::{
-    McpServerTransport, McpServerVariable, McpStartupFailure, McpStartupFailureDefinedBy,
-    ThreadToolOverrides,
+    McpServerTransport, McpStartupFailure, McpStartupFailureDefinedBy, ThreadToolOverrides,
 };
 use talia_model::ServerSettings;
 use talia_prims::collate::locale_compare;
@@ -157,7 +156,7 @@ pub fn resolve(
 fn expand(
     text: &str,
     lookup: &dyn Fn(&str) -> Option<String>,
-    missing: &mut BTreeSet<String>,
+    missing: &mut IndexSet<String>,
 ) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -220,6 +219,45 @@ fn reference(inside: &str) -> Option<(Reference<'_>, usize)> {
     Some((reference, skipped + length + 2 + end + 1))
 }
 
+/// The variables the servers name, each once, in the order they come
+/// (`environmentReferenceNames`).
+pub fn reference_names(tools: &McpTools) -> Vec<String> {
+    let mut names = IndexSet::new();
+    for server in &tools.servers {
+        // The values are filled into a copy that is thrown away.
+        let mut transport = server.transport.clone();
+        for_each_value(&mut transport, &mut |text| {
+            expand(text, &|_| None, &mut names);
+        });
+    }
+    names.into_iter().collect()
+}
+
+/// Every text of a server that may name a variable.
+fn for_each_value(transport: &mut McpServerTransport, change: &mut dyn FnMut(&mut String)) {
+    match transport {
+        McpServerTransport::McpStdioTransport(stdio) => {
+            refill(&mut stdio.command, change);
+            stdio.args.iter_mut().for_each(&mut *change);
+            for variable in &mut stdio.env {
+                change(&mut variable.value);
+            }
+        }
+        McpServerTransport::McpHttpTransport(http) => {
+            refill(&mut http.url, change);
+            for variable in &mut http.headers {
+                change(&mut variable.value);
+            }
+            if let Some(oauth) = &mut http.oauth {
+                refill(&mut oauth.client_id, change);
+                if let Some(secret) = &mut oauth.client_secret {
+                    change(&mut secret.value);
+                }
+            }
+        }
+    }
+}
+
 /// `expandEnvironmentReferences`: a server that names a variable that is not
 /// set is left out, because it would start without its credential. Returns
 /// what was missing, as `<server> <variable>`.
@@ -229,30 +267,10 @@ pub fn expand_references(
 ) -> Vec<String> {
     let mut left_out = Vec::new();
     tools.servers.retain_mut(|server| {
-        let mut missing = BTreeSet::new();
-        let mut fill = |text: &mut String| *text = expand(text, lookup, &mut missing);
-        let fill_all = |list: &mut Vec<McpServerVariable>, fill: &mut dyn FnMut(&mut String)| {
-            for variable in list {
-                fill(&mut variable.value);
-            }
-        };
-        match &mut server.transport {
-            McpServerTransport::McpStdioTransport(stdio) => {
-                refill(&mut stdio.command, &mut fill);
-                stdio.args.iter_mut().for_each(&mut fill);
-                fill_all(&mut stdio.env, &mut fill);
-            }
-            McpServerTransport::McpHttpTransport(http) => {
-                refill(&mut http.url, &mut fill);
-                fill_all(&mut http.headers, &mut fill);
-                if let Some(oauth) = &mut http.oauth {
-                    refill(&mut oauth.client_id, &mut fill);
-                    if let Some(secret) = &mut oauth.client_secret {
-                        fill(&mut secret.value);
-                    }
-                }
-            }
-        }
+        let mut missing = IndexSet::new();
+        for_each_value(&mut server.transport, &mut |text| {
+            *text = expand(text, lookup, &mut missing);
+        });
         left_out.extend(missing.iter().map(|name| format!("{} {name}", server.name)));
         missing.is_empty()
     });

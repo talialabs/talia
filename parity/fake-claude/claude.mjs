@@ -473,7 +473,11 @@ async function control(frame) {
   } else if (subtype === "interrupt") {
     response = { still_queued: [] };
   }
-  log({ control: subtype });
+  // What the user's servers are given to it as; the server's own entry has a
+  // port and a token of its own on each side.
+  const given = subtype === "mcp_set_servers" ? frame.request.servers : undefined;
+  const users = Object.entries(given ?? {}).filter(([name]) => name !== "t3-code");
+  log({ control: subtype, ...(users.length > 0 ? { servers: Object.fromEntries(users) } : {}) });
   send({ type: "control_response", response: { subtype: "success", request_id: frame.request_id, response } });
   if (subtype === "interrupt" && held) {
     held = false;
