@@ -28,6 +28,7 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | `request_secret` | works: card, one-use `secretRef`, `delivery: "file"`, `fields`, pasted `value` |
 | `html_render` | works; no `heights`, as upstream without a browser |
 | `html_preview` | checks the page, then answers as upstream does where there can be no browser |
+| `t3_workflow` | lists, reads, starts, resumes, cancels, hooks, the key-value store; signals and questions are not built. `talia-workflows` answers it (`WorkflowRuns`); only clients from outside are listed it |
 | `t3_submit_output`, `outputSchema` of `t3_thread_send` and `t3_thread_launch` | work; the checks are `talia-run-output` |
 | `delegate_task`, `task_status`, `task_cancel` | work once something provides `talia_kernel::DelegatedTasks` (`talia-cmd-delegation`); until then not listed |
 | `orchestrator_capabilities` | works; `talia-cmd-delegation` answers it (`DelegatedTasks::capabilities`) |
@@ -125,13 +126,15 @@ The path through a running server with the scripted agent is `first_turn/thread_
 
 ## Pull request tools
 
-`tools/forge.rs` is `pull_request_create`, `pull_request_list`, `pull_request_read`, `pull_request_update`, `pull_request_review`, `pull_request_respond` and `pull_request_merge`; `review_position.rs` places line comments in the diff as upstream does. Opening pushes through `talia_kernel::AgentPullRequests` (`talia-git-actions`); the rest reaches GitHub only through `talia_kernel::PullRequestActions` (the web app's `pullRequests.*` by name), which `talia-pull-requests` provides. `TaliaMcpForge.test.ts` records upstream's real service against an invented GitHub (`TaliaMcpForgeGitHub.ts`); `it::forge` answers the same requests and compares every answer and every write.
+`tools/forge.rs` is `pull_request_create`, `pull_request_list`, `pull_request_read`, `pull_request_update`, `pull_request_review`, `pull_request_respond`, `pull_request_merge`, `ci_logs` and `ci_rerun`; `review_position.rs` places line comments in the diff as upstream does. Opening pushes through `talia_kernel::AgentPullRequests` (`talia-git-actions`); the rest reaches GitHub only through `talia_kernel::PullRequestActions` (the web app's `pullRequests.*` by name), which `talia-pull-requests` provides. `TaliaMcpForge.test.ts` records upstream's real service against an invented GitHub (`TaliaMcpForgeGitHub.ts`); `it::forge` answers the same requests and compares every answer and every write.
 
 - The conversation is read as the web app reads it, so GitHub is asked for more than upstream's lighter read asks; the answer is the same.
 - A read does not first refresh a pull request after a push of the checkout, as `pullRequestRead` of `GitManager` does.
 - A project on no forge is listed these tools, where upstream hides them (see forge detection below).
 - A merge with `stack` is refused: talia cannot merge a stack. `read_pull_request_guide` and `write_pull_request_guides` are not built (there is no guide service).
-- `pull_request_create` does not join the new pull request to a native stack (`linkStack`), so a result never has `stack`; `stack` is taken and ignored.
+- `pull_request_create` does not join the new pull request to a native stack (`linkStack`), so a result never has `stack`; a request opened on another branch than the default says so in `note`.
+- A merge takes agents' credits out of the commit message when `removeAgentCreditsOnMerge` is on, from the tool and the web app alike.
+- `ci_rerun` does not yet reopen a watch's finished checks (`thread.pull-request-watch.checks-reopen`): that comes with the watch.
 - Below full access (by the thread's modes or an administrator's `maxRuntimeMode`), upstream asks the person before the repository's push hooks run. talia asks nothing yet. For a client that declares MCP elicitation (Claude does) `pull_request_create` refuses before the push when a push would run such a hook; for one that does not, the hooks stay off and the result says so, as upstream does. To build: the question (`McpClientInput.ts`), which no adapter may answer by itself, not even in full access, and which carries `pushHooks` instead of an app name (upstream `CodexAdapter.ts`, `mcpSessions.findApprovalRequest`).
 
 The worktree tools are `tools/worktrees.rs` over the kernel's `ThreadWorktrees` (`talia-vcs`).
@@ -187,13 +190,18 @@ answers a permission. Compared with upstream's answers
 (`tests/upstream/TaliaMcpPending.test.ts`), and run through a whole server in
 talia-server's `first_turn/agent_tools.rs`.
 
+## Workflow runs
+
+`tools/workflows.rs` is upstream's `toolkits/workflows`; the runs are `talia-workflows`' (`agent.rs`). Reading a list, a run, the questions or the store needs no more than the sign-in. Everything that changes something, and `hooks`, whose paths hold the secret token that starts a run, needs a linked, working caller with full-access/default access (`Calling::broadest_access`). The catalogue's non-blank check covers only tools a thread is listed, so this tool checks its own texts.
+
+`it::threads` compares five callers' calls with upstream's answers over a stand-in for the engine (`wire/workflow-*.json`); the queries are tested in `talia-workflows`. Not compared with upstream: what a real engine's runs look like through this tool, and the filters and paging of `list`. `signal` and `withdraw` check their arguments and then refuse, saying nothing was done.
+
 ## Missing
 
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
-- `t3_workflow` (upstream lists it to outside clients only; `talia-workflows` has what it would read).
 - `t3_thread_send_attachments`; uploads only for a move (`t3_attachment_prepare_upload`/`_discard`).
-- The project tools beyond the list, themes; preview, devices, issues; watching pull requests, review guides and CI.
+- The project tools beyond the list, themes; preview, devices, issues; watching pull requests and review guides.
 - The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills; signing in through an agent's own OAuth.
 - `mcpApps.*`.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.
@@ -212,7 +220,7 @@ talia-server's `first_turn/agent_tools.rs`.
 
 ## Handover: porting the missing agent tools (`feat/agent-tools-2`)
 
-The task, in this order: ~~`t3_workflow_stop`~~; ~~`outputSchema` + `t3_submit_output`~~; `t3_thread_configure` to another provider instance and `t3_thread_launch` with `scratch`; `t3_attachment_prepare_upload`/`_discard` and `t3_thread_send_attachments`; `t3_theme_read`/`_set`; `t3_widget_set`/`_list`/`_delete` with `homeWidgets.applyEdits`/`.delete`/`.subscribe`; `t3_thread_import`, `t3_thread_force_stop`, `t3_feedback`. Others have pull requests, issues, CI, projects, MCP servers, environments and handoff, preview and devices.
+The task, in this order: ~~`t3_workflow_stop`~~; ~~`outputSchema` + `t3_submit_output`~~; ~~`t3_workflow`~~; `t3_thread_configure` to another provider instance and `t3_thread_launch` with `scratch`; `t3_attachment_prepare_upload`/`_discard` and `t3_thread_send_attachments`; `t3_theme_read`/`_set`; `t3_widget_set`/`_list`/`_delete` with `homeWidgets.applyEdits`/`.delete`/`.subscribe`; `t3_thread_import`, `t3_thread_force_stop`, `t3_feedback`. Others have pull requests, issues, CI, projects, MCP servers, environments and handoff, preview and devices.
 
 ### How a tool is added
 
