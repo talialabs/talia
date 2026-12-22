@@ -3,11 +3,12 @@
 use std::sync::Arc;
 
 use serde_json::{Map, Value};
-use talia_app::Need;
+use talia_app::{Need, ServerOptions};
 use talia_kernel::Env;
 use talia_prims::js;
 use talia_shell::ShellReader;
 use talia_store::Store;
+use tokio::sync::OnceCell;
 
 use crate::caller::Caller;
 use crate::tool::ToolError;
@@ -16,6 +17,8 @@ use crate::tool::ToolError;
 pub(crate) struct Services {
     pub store: Need<Store>,
     pub env: Need<Env>,
+    pub options: Need<ServerOptions>,
+    pub environment_id: OnceCell<String>,
 }
 
 /// The calling thread as it is now.
@@ -60,6 +63,19 @@ impl Services {
             None,
             self.env.get().clock.clone(),
         )
+    }
+
+    pub async fn environment_id(&self) -> Result<&str, ToolError> {
+        let read = self.environment_id.get_or_try_init(|| async {
+            let folder = self.options.get().state_dir.clone();
+            let uuids = Arc::clone(&self.env.get().uuids);
+            let read = move || talia_auth::environment_id(&folder, uuids.as_ref());
+            tokio::task::spawn_blocking(read)
+                .await
+                .map_err(unavailable)?
+                .map_err(unavailable)
+        });
+        Ok(read.await?.as_str())
     }
 
     /// The thread as the sidebar shows it. `None` once it is deleted.

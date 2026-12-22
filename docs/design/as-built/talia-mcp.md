@@ -1,0 +1,44 @@
+# talia-mcp (T31)
+
+The server's own MCP server, `t3-code`: every session of an agent gets it.
+
+## What exists
+
+- **Credentials** (`credentials.rs`, `registry.rs`): `McpCredentials::prepare` gives a thread's session a bearer token and a lease; the token is revoked when the last lease is dropped. `touch` keeps it valid while a turn runs, `revoke_thread` ends all of a thread's. The user's own MCP servers and switched-off skills travel with it (`agent_tools.rs`).
+- **`/mcp`** (`http.rs`, `methods.rs`): protocol `2025-06-18` with sessions and `2026-07-28` without, sign-in, limits, errors.
+- **The catalogue** (`data/tools.json`, generated): all 102 tools with upstream's exact text, who is listed which, `tool_search` and `tool_call` for agents that load tools late, and upstream's words for arguments that do not fit.
+- **Tools.** Any feature brings one with `add_tool(app, name, tool)`. **A tool is listed and callable only if somebody brought it and its `is_available()` says yes**, so an agent never sees one that can only answer "not available":
+
+| Tools | State |
+| --- | --- |
+| `send_to_user` | works |
+| `delegate_task`, `task_status`, `task_cancel` | work once something provides `talia_kernel::DelegatedTasks` (`talia-cmd-delegation`); until then not listed |
+| `tool_search`, `tool_call` | work, for agents that defer tools |
+| the other 96 | not built, not listed |
+
+## The port for delegated tasks
+
+`DelegatedTasks` has one method per tool. talia-mcp has already refused arguments that do not fit the schema, dropped those that were `null`, and checked that the caller's agent still works (`actsAsCaller`). `AgentCaller` carries what `McpInvocationScope` does: thread, instance, `request_namespace` (the start of ids made from a `clientRequestId`), `may_orchestrate` and `environment_id`. The service checks `may_orchestrate`. It may return the fields in any order: `tools::output` puts them into the order of the output schema, as Effect does.
+
+## Proof
+
+`tests/upstream/record.sh` runs upstream's own endpoint in a private worktree and records `tests/fixtures/`: requests and answers on the wire, the lists of five kinds of caller, and 2,593 argument sets with upstream's refusals. `it::tools` runs this crate's tools over rows that upstream wrote (`talia-shell`'s fixture) with a fake task service. The texts of its two refusals were read in `threadAccess.ts`, not recorded.
+
+## Missing
+
+- `t3_background_wait`: needs a method on the live session (`SessionRuntime`, talia-claude and `talia-sessions`' `exposed.rs`) for `awaitBackgroundTasks`, and the hold on the turn.
+- `request_secret`: needs the `SecretRequests` service.
+- `html_render`: works without a browser upstream too (it then has no `heights`), so it needs only the page clean-up of `HtmlRender.ts` and the attachment folder. `html_preview` needs Chrome.
+- The `t3_thread_*` tools. Uncompiled drafts of `t3_thread_list` and `t3_thread_read` are on the local branch `wip/talia-mcp-thread-tools`.
+- Launching threads, scheduled tasks, projects, worktrees, links, themes; preview, devices, issues and pull requests are other tasks.
+- Clients from outside a thread and OAuth; the gateway for other MCP servers (`routeThroughGateway`); the methods for events and skills; variables looked up in a login shell; the report of the user's servers that failed to start.
+- The Stop hook that lets a turn end while a delegated task will still wake the thread.
+- Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.
+- 443 of the 2,593 argument sets are refused in other words than upstream's (`KNOWN` in `arguments.rs`): the unions with a tag. They are refused all the same.
+- `tool_call` under `2026-07-28` is not recorded.
+
+## What surprised
+
+- Upstream refuses a call to a tool the caller is not listed exactly like one that does not exist.
+- A caller counts as working while a subagent of it still runs in the background, also without an active run.
+- The instructions Claude gets with the server name `delegate_task` whether or not it is listed.
