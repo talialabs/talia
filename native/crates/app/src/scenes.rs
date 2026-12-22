@@ -97,6 +97,15 @@ pub const ALL: &[(&str, Scene)] = &[
     ("add-folder-dark", |app| {
         adding_project(app, true, Some(Step::Folder));
     }),
+    ("projects-menu", |app| {
+        tools(app, false);
+        if let Some(main) = app.main_mut() {
+            main.toggle_projects();
+        }
+    }),
+    ("project", |app| a_project(app, false, false)),
+    ("remove-project", |app| a_project(app, false, true)),
+    ("remove-project-dark", |app| a_project(app, true, true)),
     ("actions", |app| actions(app, false)),
     ("streaming", |app| streaming(app, false)),
     ("streaming-dark", |app| streaming(app, true)),
@@ -209,6 +218,12 @@ fn shell(first: ThreadState) -> ShellView {
         let mut row = ThreadRow::sample(id, title, project, state, NOW - minutes * MINUTE);
         row.branch = Some("feat/fog-signal".into());
         row.cwd = "/work/lighthouse".into();
+        let id = match project {
+            "Lighthouse" => "p1",
+            "Harbour map" => "p2",
+            _ => "p3",
+        };
+        row.project_id = id.into();
         Arc::new(row)
     };
     let settled = |id: &str, title: &str, project: &str, minutes| {
@@ -220,7 +235,7 @@ fn shell(first: ThreadState) -> ShellView {
             id: id.into(),
             title: title.into(),
             scripts: Vec::new(),
-            workspace_root: String::new(),
+            workspace_root: format!("/work/{}", title.to_lowercase().replace(' ', "-")),
         })
     };
     ShellView {
@@ -264,6 +279,7 @@ fn shell(first: ThreadState) -> ShellView {
             ),
         ],
         loaded: true,
+        sequence: Some(40),
     }
 }
 
@@ -521,6 +537,18 @@ fn adding_project(app: &mut App, dark: bool, source: Option<Step>) {
         serde_json::json!({"parentPath": "/home/k", "entries": entries}),
     );
     main.add_project_key(&KeyEvent::from(Key::Down), NOW);
+}
+
+/// The dialog of a project, or the question before it goes.
+fn a_project(app: &mut App, dark: bool, removing: bool) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.edit_project("p1");
+    if removing {
+        main.ask_removal();
+    }
 }
 
 /// Makes the pixels that were asked for, as the thread beside the window would.

@@ -190,6 +190,11 @@ impl Main {
             .retain(|draft| draft.stage != Stage::Started || shell.thread(&draft.row.id).is_none());
     }
 
+    /// What was being written for a project that is gone.
+    pub(super) fn drop_drafts_of(&mut self, project: &str) {
+        { &mut self.threads.drafts }.retain(|draft| draft.row.project_id != project);
+    }
+
     /// A new thread in the project of the open one, else of the newest, else the first there is.
     pub fn new_thread(&mut self) {
         let shell = &self.view.shell;

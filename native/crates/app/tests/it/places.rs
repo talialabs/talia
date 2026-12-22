@@ -346,6 +346,8 @@ fn a_real_server_takes_a_file_and_the_message_carries_it() {
 /// The dialog that adds a project, opened on the step that `source` leads to.
 fn adding(source: &str) -> Runtime<App> {
     let mut runtime = scene("field");
+    runtime.click("project-list");
+    settle(&mut runtime);
     runtime.click("add-project");
     settle(&mut runtime);
     runtime.click(source);
@@ -502,6 +504,8 @@ fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
         main.is_some_and(|main| main.thread().is_some())
     });
 
+    runtime.click("project-list");
+    settle(&mut runtime);
     runtime.click("add-project");
     settle(&mut runtime);
     runtime.click("source-folder");
@@ -518,6 +522,8 @@ fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
         open_project(runtime) == Some("lantern")
     });
 
+    runtime.click("project-list");
+    settle(&mut runtime);
     runtime.click("add-project");
     settle(&mut runtime);
     runtime.click("source-url");
@@ -534,6 +540,139 @@ fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
         open_project(runtime) == Some("beacon-copy")
     });
     assert!(theirs.join("beacon-copy/.git").is_dir());
+
+    // It gets another name, then goes, with its threads. Its folder stays.
+    let project = |runtime: &Runtime<App>, title: &str| {
+        let projects = &main_of(runtime).view.shell.projects;
+        let found = projects.iter().find(|one| one.title == title);
+        found.map(|one| one.id.clone())
+    };
+    let id = project(&runtime, "beacon-copy").expect("the clone");
+    runtime.click("project-list");
+    settle(&mut runtime);
+    runtime.click(&format!("manage:{id}"));
+    settle(&mut runtime);
+    type_in(&mut runtime, " light");
+    press(&mut runtime, Key::Enter);
+    until(&mut runtime, "the new name", |runtime| {
+        project(runtime, "beacon-copy light").is_some()
+    });
+    runtime.click("remove-project");
+    settle(&mut runtime);
+    runtime.click("confirm-remove");
+    until(&mut runtime, "the removal", |runtime| {
+        let main = main_of(runtime);
+        if let Some(error) = main
+            .places
+            .editing
+            .as_ref()
+            .and_then(|one| one.error.as_ref())
+        {
+            panic!("{error}");
+        }
+        project(runtime, "beacon-copy light").is_none() && main.places.editing.is_none()
+    });
+    assert!(theirs.join("beacon-copy/.git").is_dir());
+
+    // One with a thread of its own, which the question counted.
+    let id = project(&runtime, "Lighthouse").expect("the first");
+    runtime.click("project-list");
+    settle(&mut runtime);
+    runtime.click(&format!("manage:{id}"));
+    settle(&mut runtime);
+    runtime.click("remove-project");
+    settle(&mut runtime);
+    runtime.click("confirm-remove");
+    until(
+        &mut runtime,
+        "the removal of a project with a thread",
+        |runtime| {
+            let main = main_of(runtime);
+            if let Some(error) = main
+                .places
+                .editing
+                .as_ref()
+                .and_then(|one| one.error.as_ref())
+            {
+                panic!("{error}");
+            }
+            project(runtime, "Lighthouse").is_none() && main.view.shell.thread("one").is_none()
+        },
+    );
+    assert!(home.path().join("project").is_dir());
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// The dialog of the scene's first project.
+fn project_dialog() -> Runtime<App> {
+    let mut runtime = scene("field");
+    runtime.click("project-list");
+    settle(&mut runtime);
+    runtime.click("manage:p1");
+    settle(&mut runtime);
+    runtime
+}
+
+#[test]
+fn a_project_is_renamed_from_the_sidebars_menu() {
+    let mut runtime = project_dialog();
+    assert!(runtime.find("project-list-menu").is_none());
+    type_in(&mut runtime, " tower");
+    // Escape takes back what was written, then closes.
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("project-dialog").is_some());
+    assert_eq!(asked(&runtime, "projects.mutate"), []);
+    type_in(&mut runtime, " tower");
+    press(&mut runtime, Key::Enter);
+    let (_, payload) = asked(&runtime, "projects.mutate").pop().expect("a command");
+    assert_eq!(payload["type"], "project.update");
+    assert_eq!(payload["projectId"], "p1");
+    assert_eq!(payload["title"], "Lighthouse tower");
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("project-dialog").is_none());
+    // The name was sent once.
+    assert_eq!(asked(&runtime, "projects.mutate").len(), 1);
+}
+
+#[test]
+fn a_project_is_removed_only_once_the_question_is_answered() {
+    let mut runtime = project_dialog();
+    runtime.click("remove-project");
+    settle(&mut runtime);
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("project-question").is_none());
+    runtime.click("remove-project");
+    settle(&mut runtime);
+    runtime.click("keep-project");
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "projects.mutate"), []);
+
+    runtime.click("remove-project");
+    settle(&mut runtime);
+    runtime.click("confirm-remove");
+    settle(&mut runtime);
+    let (number, payload) = asked(&runtime, "projects.mutate").pop().expect("a command");
+    assert_eq!(payload["type"], "project.delete");
+    assert_eq!(payload["projectId"], "p1");
+    assert_eq!(payload["force"], true);
+    assert_eq!(payload["snapshotSequence"], 40);
+    assert_eq!(payload["expectedThreadIds"], json!(["t1", "t4", "t5"]));
+
+    let refused = Refusal {
+        tag: String::new(),
+        text: "The project has new threads.".to_owned(),
+    };
+    reply(&mut runtime, number, Err(refused));
+    assert!(runtime.find("project-error").is_some());
+    assert!(runtime.find("project-dialog").is_some());
+
+    runtime.click("remove-project");
+    settle(&mut runtime);
+    runtime.click("confirm-remove");
+    settle(&mut runtime);
+    answer(&mut runtime, "projects.mutate", json!({"sequence": 41}));
+    assert!(runtime.find("project-dialog").is_none());
+    // The open thread went with its project: one of another is open.
+    assert_eq!(open_project(&runtime), Some("Harbour map"));
 }

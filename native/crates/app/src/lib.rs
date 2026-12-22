@@ -39,6 +39,7 @@ pub mod new_thread;
 pub mod pairing;
 pub mod panel;
 pub mod printed;
+pub mod project_menu;
 pub mod right_panel;
 pub mod rows;
 pub mod scenes;
@@ -157,5 +158,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(offered.then(|| panel::toggle(look, width, details)))
         .children(media::preview(look, main))
         .children(add_project::overlay(look, main))
+        .children(project_menu::menu(look, main))
+        .children(project_menu::dialog(look, main))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
 }

@@ -13,6 +13,7 @@ mod going;
 pub mod machines;
 mod message;
 pub mod places;
+pub mod project;
 pub mod right;
 pub mod settings;
 pub mod terminal;

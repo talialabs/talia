@@ -1,0 +1,180 @@
+//! The projects there are: the sidebar's menu of them, a project's name, and removing it.
+
+use rune::TextEdit;
+use talia_native_client::Action;
+use talia_native_client::places::projects;
+use talia_native_client::places::removal::{Removal, removal};
+use talia_native_client::wire;
+
+use super::Main;
+
+/// The dialog of one project.
+pub struct Editing {
+    pub project: String,
+    pub name: TextEdit,
+    /// The name the server has, or was last sent.
+    saved: String,
+    /// The question, while the user is asked whether to remove it.
+    pub removing: Option<Removal>,
+    /// The server is removing it.
+    pub busy: bool,
+    pub error: Option<String>,
+}
+
+impl Main {
+    pub fn toggle_projects(&mut self) {
+        self.places.menu = !self.places.menu;
+    }
+
+    pub fn close_projects(&mut self) {
+        self.places.menu = false;
+    }
+
+    /// Opens the dialog of a project.
+    pub fn edit_project(&mut self, id: &str) {
+        let found = self.view.shell.projects.iter().find(|one| one.id == id);
+        let Some(title) = found.map(|one| one.title.clone()) else {
+            return;
+        };
+        self.places.menu = false;
+        self.places.editing = Some(Editing {
+            project: id.to_owned(),
+            name: TextEdit::new(&title),
+            saved: title,
+            removing: None,
+            busy: false,
+            error: None,
+        });
+    }
+
+    /// The dialog and its project, while the list has it.
+    #[must_use]
+    pub fn edited(&self) -> Option<(&Editing, &wire::Project)> {
+        let editing = self.places.editing.as_ref()?;
+        let mut projects = self.view.shell.projects.iter();
+        let project = projects.find(|one| one.id == editing.project)?;
+        Some((editing, project))
+    }
+
+    /// Gives the project the written name, if that is another one.
+    pub fn save_project_name(&mut self) {
+        let Some(editing) = &mut self.places.editing else {
+            return;
+        };
+        let title = editing.name.text.trim().to_owned();
+        if title.is_empty() {
+            editing.name.replace_text(editing.saved.clone());
+            self.notice = Some("Project title cannot be empty".to_owned());
+            return;
+        }
+        if title == editing.saved {
+            return;
+        }
+        editing.saved.clone_from(&title);
+        let project = editing.project.clone();
+        let command = self.new_id("command");
+        let call = projects::rename(&command, &project, &title);
+        self.call(call, |main, answer| {
+            if let Err(refusal) = answer {
+                main.notice = Some(format!("Failed to rename project: {}", refusal.text));
+            }
+        });
+    }
+
+    /// Leaving the dialog keeps what was written, as leaving the web app's field does.
+    pub fn close_project(&mut self) {
+        self.save_project_name();
+        self.places.editing = None;
+    }
+
+    /// Escape takes back one thing: the question, what was written, the dialog.
+    pub fn escape_project(&mut self) {
+        let Some(editing) = &mut self.places.editing else {
+            return;
+        };
+        if editing.removing.take().is_some() {
+            return;
+        }
+        if *editing.name.text == *editing.saved {
+            self.places.editing = None;
+        } else {
+            editing.name.replace_text(editing.saved.clone());
+        }
+    }
+
+    pub fn ask_removal(&mut self) {
+        let Some(editing) = &mut self.places.editing else {
+            return;
+        };
+        editing.removing = removal(&self.view.shell, &editing.project);
+        editing.error = None;
+    }
+
+    pub fn keep_project(&mut self) {
+        if let Some(editing) = &mut self.places.editing {
+            editing.removing = None;
+        }
+    }
+
+    /// The user agreed to the question.
+    pub fn remove_project(&mut self) {
+        let Some(editing) = &mut self.places.editing else {
+            return;
+        };
+        if editing.busy {
+            return;
+        }
+        let Some(removal) = editing.removing.clone() else {
+            return;
+        };
+        editing.busy = true;
+        let command = self.new_id("command");
+        self.call(removal.call(&command), move |main, answer| match answer {
+            Ok(_) => main.project_removed(&removal),
+            Err(refusal) => {
+                let why = format!("Failed to remove \"{}\": {}", removal.title, refusal.text);
+                match &mut main.places.editing {
+                    Some(editing) if editing.project == removal.project => {
+                        editing.busy = false;
+                        editing.removing = None;
+                        editing.error = Some(why);
+                    }
+                    _ => main.notice = Some(why),
+                }
+            }
+        });
+    }
+
+    fn project_removed(&mut self, removal: &Removal) {
+        let gone = &removal.project;
+        let dialog = self.places.editing.as_ref();
+        if dialog.is_some_and(|editing| editing.project == *gone) {
+            self.places.editing = None;
+        }
+        let was_open = self.thread_id().is_some_and(|open| {
+            removal.threads.iter().any(|thread| thread == open)
+                || self.thread_row().is_some_and(|row| row.project_id == *gone)
+        });
+        self.drop_drafts_of(gone);
+        if !was_open {
+            return;
+        }
+        // To a thread that stays, else to a new one of another project.
+        let mut threads = self.view.shell.threads.iter();
+        let next = threads
+            .find(|row| row.listed && row.project_id != *gone && !removal.threads.contains(&row.id))
+            .map(|row| row.id.clone());
+        let mut others = self.view.shell.projects.iter();
+        let other = others.find(|one| one.id != *gone).map(|one| one.id.clone());
+        match (next, other) {
+            (Some(thread), _) => self.open_thread(&thread),
+            (None, Some(project)) => self.new_thread_in(&project),
+            (None, None) => {
+                self.selected = None;
+                self.draft.replace_text(String::new());
+                self.refold();
+                self.act(Action::Open(None));
+            }
+        }
+    }
+}

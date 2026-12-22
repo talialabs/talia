@@ -16,6 +16,8 @@ pub struct ShellView {
     pub threads: Vec<Arc<ThreadRow>>,
     /// The whole list has arrived.
     pub loaded: bool,
+    /// How far into the server's events this is.
+    pub sequence: Option<i64>,
 }
 
 impl ShellView {
@@ -104,6 +106,8 @@ pub struct ThreadRow {
     /// It works in a worktree of its own, not in the project's folder.
     pub worktree: bool,
     pub project_id: String,
+    /// The lists show it: not a subagent, a side chat or a workflow's step.
+    pub listed: bool,
     /// The project's folder.
     pub root: String,
     /// The project's actions.
@@ -141,6 +145,7 @@ impl ThreadRow {
             cwd: String::new(),
             worktree: false,
             project_id: "p".to_owned(),
+            listed: true,
             root: String::new(),
             actions: Arc::default(),
             state,
@@ -296,6 +301,9 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             project.map_or_else(String::new, |project| project.workspace_root.clone())
         }),
         worktree: thread.worktree_path.is_some(),
+        listed: thread.lineage.relationship_to_parent.as_deref() != Some("subagent")
+            && thread.lineage.side_chat != Some(true)
+            && thread.lineage.workflow_step != Some(true),
         project_id: thread.project_id.clone(),
         root: project.map_or_else(String::new, |project| project.workspace_root.clone()),
         actions: project.map_or_else(Arc::default, |project| {
@@ -471,6 +479,7 @@ impl ShellFold {
             projects: self.projects.clone(),
             threads,
             loaded: self.sequence.is_some(),
+            sequence: self.sequence,
         }
     }
 }
