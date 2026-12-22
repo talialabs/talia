@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;
-use talia_app::{Feature, Need, Registry, ServerOptions, Want};
+use talia_app::{EnvironmentCapabilities, Feature, Need, Registry, ServerOptions, Want};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     BranchPullRequests, Cause, Env, ImportedWork, ManagedCeiling, Reads, ScriptTerminals,
@@ -147,6 +147,8 @@ impl Feature for VcsFeature {
     }
 
     fn register(&self, app: &mut Registry) {
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["vcsBranchStatus"]);
         let needs = Needs {
             environment: self.environment.clone(),
             options: app.needs::<ServerOptions>(),
