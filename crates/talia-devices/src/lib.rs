@@ -5,11 +5,13 @@
 // The errors are upstream's, with their causes; they are not on a hot path.
 #![allow(clippy::result_large_err)]
 
+mod accounts;
 mod actions;
 mod agent_target;
 mod directory;
 mod env;
 mod error;
+mod expo;
 mod feature;
 mod host;
 mod http;

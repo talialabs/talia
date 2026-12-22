@@ -2357,13 +2357,20 @@ const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", 
 for await (const line of createInterface({ input: process.stdin })) {
   const { id, method, params } = JSON.parse(line);
   if (method === "initialize") {
-    const agentCapabilities = { sessionCapabilities: { list: {}, delete: {} } };
+    const agentCapabilities = { loadSession: true, sessionCapabilities: { list: {}, delete: {} } };
     send({ id, result: { protocolVersion: 1, agentCapabilities, authMethods: [] } });
   } else if (method === "session/new") {
     send({ id, result: { sessionId: "walk-session" } });
   } else if (method === "session/list") {
     const kept = { sessionId: "kept-session", cwd: params.cwd, title: "A talk the agent kept" };
-    send({ id, result: { sessions: [kept] } });
+    const older = { sessionId: "older-session", cwd: params.cwd, title: "An older talk" };
+    send({ id, result: { sessions: [kept, older] } });
+  } else if (method === "session/load") {
+    for (const [sessionUpdate, text] of [["user_message_chunk", "What did we decide?"], ["agent_message_chunk", "We decided to keep it."]]) {
+      const update = { sessionUpdate, content: { type: "text", text } };
+      send({ method: "session/update", params: { sessionId: params.sessionId, update } });
+    }
+    send({ id, result: {} });
   } else if (method === "session/prompt") {
     const content = { type: "text", text: "The registry agent answers." };
     const update = { sessionUpdate: "agent_message_chunk", content };
@@ -2550,14 +2557,28 @@ async function registryAgents(walk) {
     await kept.waitFor({ timeout: 30_000 });
     await settle();
     await shoot("registry-sessions");
-    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    const row = (title) => page
+      .locator("div")
+      .filter({ has: page.getByText(title, { exact: true }) })
+      .filter({ has: page.getByRole("button", { name: "Delete", exact: true }) })
+      .last();
+    await row("A talk the agent kept").getByRole("button", { name: "Delete", exact: true }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Confirm" }).click();
     await kept.waitFor({ state: "hidden", timeout: 30_000 });
+    await row("An older talk").getByRole("button", { name: "Import", exact: true }).click();
+    await page.getByRole("button", { name: "Imported", exact: true }).waitFor({ timeout: 30_000 });
     const sessions = walk.calls.list
       .slice(listing)
       .filter(({ method }) => /AcpRegistrySession/.test(method));
     assert.ok(sessions.length >= 2, "the page lists and deletes");
     assert.deepEqual(sessions.filter(({ status }) => status !== "ok"), [], "every call is answered");
+    await page.goto(origin);
+    // The list is drawn anew while the app loads, and a click into that is lost.
+    await settle();
+    await page.getByText("An older talk").first().click();
+    await said(page, "We decided to keep it.").waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("registry-imported");
   } finally {
     registry.close();
   }
@@ -2922,6 +2943,9 @@ async function publishProject(walk) {
   const ssh = `#!/bin/sh\nfor last; do :; done\nexec \${last%% *} '${bare}'\n`;
   writeFileSync(join(sandbox.bin, "ssh"), ssh, { mode: 0o755 });
   for (const remote of git("remote").split("\n").filter(Boolean)) git("remote", "remove", remote);
+  // What a step before wrote and left would still be there to commit at the end.
+  git("reset", "-q", "--hard");
+  git("clean", "-qfd");
   const fake = await servePage(socket, publishing);
   try {
     // Upstream asks `gh` for its socket once, as it starts.
@@ -3533,8 +3557,16 @@ function sharedCheckout({ dir, env }) {
  * A thread goes to another machine from its menu: the app follows it there, and
  * over there a worktree holds the file that was not committed.
  */
-async function moveThread(walk) {
-  const { page, settle, shoot, origin } = walk;
+async function moveThread(main) {
+  // On two servers of its own: the thread's project stays behind, and with a second project the
+  // new-thread button of the steps after would ask which.
+  const mine = await main.another("first machine");
+  const page = await main.open(undefined, mine.origin);
+  const walk = { ...main, page, origin: mine.origin, token: mine.token, sandbox: mine.sandbox };
+  walk.shoot = (name) => main.shoot(name, page);
+  await signIn(walk);
+  await addProject({ ...walk, sandbox: { project: mine.sandbox.project } });
+  const { settle, shoot, origin } = walk;
   const other = await walk.another("second machine");
   // A project there, added as its own user would.
   const there = await walk.open(undefined, other.origin);
@@ -3618,6 +3650,7 @@ async function moveThread(walk) {
   await page.getByRole("button", { name: "List", exact: true }).click();
   await forgetLink(walk, "second machine");
   await closeSettings(walk);
+  await page.close();
 }
 
 /** Turns the Labs switch of workflows, which warns at the first visit. */

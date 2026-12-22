@@ -27,6 +27,13 @@ Upstream: `apps/server/src/device` and `packages/contracts/src/device.ts`.
   `ssh` forwards to loopback; reconnecting when `ssh` leaves or the hub stops answering.
   `tests/upstream/record-ssh.sh` records upstream's `ssh` arguments, script digests, errors and
   which hosts it takes for this machine.
+- Checking a credential before a host is saved: `device.easAccount` (`expo.rs`: a saved token,
+  `EXPO_TOKEN` or the `eas login` session, then Expo's account query) and
+  `device.simlockIdentity` (`accounts.rs`). `tests/upstream/record-accounts.sh` records them.
+
+Which token goes to which gateway is decided in `accounts.rs` (`token_for`): a saved or this
+machine's token only to the address with its own origin, and a saved secret that cannot be read
+never replaced by another. Neither error carries anything the other side said, except a role.
 
 Who can reach a port or another machine is decided in `ssh/` (what is run where, and which
 ports are forwarded: nothing is sent to a forwarded port before `ssh` says it holds it, or
@@ -60,6 +67,9 @@ processes and writes tokens on the other machine, below its `~/.t3/device`), `ss
   stop of the helpers is given 30 s in all. Upstream interrupts its reconnect but waits for a
   call's; here an agent's tool call is not ended by the server stopping (`talia-mcp`), so it
   could hold the stop for as long as an install.
+- No secret providers are read yet: a setting that names one is refused with upstream's
+  message for a secret that cannot be read.
+- A Simlock gateway's redirect is not followed; upstream's `fetch` follows it.
 - A hub that exited is 503, and one that takes more than 300 s to start an answer is 500.
 - Not changed from upstream: a WebRTC view goes straight from the browser to the hub once its
   offer is answered, so revoking the session does not end a view already set up; and a `dpop`
@@ -71,7 +81,8 @@ real `node`, and checks nothing without one).
 
 ## Missing
 
-- EAS and Simlock hosts; `device.easAccount`, `device.simlockIdentity`.
+- EAS and Simlock hosts themselves (their settings are kept and their credentials checked, but
+  no sessions or leases are started).
 - A walk step with a host over SSH: nothing has run against a real `ssh` or a second machine.
 - No launcher for Windows.
 - A project folder handed to `device.open` (only EAS hosts use it).
