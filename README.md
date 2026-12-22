@@ -21,7 +21,7 @@ Calls differ in size and importance, and a few won’t be built, so this isn’t
   <img src="progress/speed-light.svg" width="760" alt="Memory and speed of talia against T3 Code's server">
 </picture>
 
-<sub>Measured on 22 December with invented data: 3,000 threads, a 930 MB database. One run each on a busy machine, so differences below 2× mean nothing. T3 Code’s server ran from its sources, which makes its start slower than the installed app’s. talia does less so far.</sub>
+<sub>Measured on 22 December with invented data: 3,000 threads, a 925 MB database. Two runs each on a busy machine; T3 Code’s server is its packaged build on Node. talia does less so far. An earlier version of this graph compared with T3 Code’s server started from its sources, which needs more memory and starts slower.</sub>
 
-<sub>Updated every half hour while work goes on. Last change: 22 December 2026, 10:02 UTC. Created in [T3 Code](https://t3.codes).</sub>
+<sub>Updated every half hour while work goes on. Last change: 22 December 2026, 10:14 UTC. Created in [T3 Code](https://t3.codes).</sub>
 <!-- 127/13/1897/812/ -->
