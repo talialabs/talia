@@ -72,11 +72,13 @@ it asked GitHub and answered; `cargo test` replays that against a fake GitHub. T
 
 ## Pictures and films (`media.rs`)
 
-`GitHubMedia.ts`, behind `talia_kernel::HostMedia`. A login goes only to
+`gitHubMediaFetch.ts`, behind `talia_kernel::HostMedia`. A login goes only to
 `https` addresses of `github.com` and its `www`, `raw` and `media` hosts, without
 a port; a redirect is followed by hand, at most three times, and each hop is
 decided for itself. A private attachment is asked for through GitHub's markdown
-renderer, a file kept by Git LFS through its batch address. Proof:
+renderer, a file kept by Git LFS from `media.githubusercontent.com/media/…`. A
+host has ten seconds to connect, five minutes to begin its answer and as long
+between two pieces of it; the whole has no limit. Proof:
 `tests/upstream/media.mjs` records upstream's requests and `media_tests.rs`
 compares talia's, the `authorization` header included. **Not tried against
 GitHub itself.**

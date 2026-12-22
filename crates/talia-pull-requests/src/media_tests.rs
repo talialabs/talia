@@ -4,16 +4,21 @@
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::StreamExt as _;
 use hyper::header::{AUTHORIZATION, HeaderMap};
 use serde_json::{Value, json};
+use talia_contracts::ServerSettings;
 use talia_kernel::{Cause, HostMediaAnswer, HostMediaRequest, cause};
 use talia_prims::ManualClock;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio::net::TcpListener;
 use url::Url;
 
-use super::{Account, Fetcher, Hop, Login, media_url};
+use super::{Account, Fetcher, Hop, Https, Login, claimed, media_url};
+use crate::github::Transport;
 
 const RECORDED: &str = include_str!("../tests/upstream/expected/media.json");
 const START: i64 = 1_800_000_000_000;
@@ -148,4 +153,100 @@ fn takes_the_addresses_upstream_takes() {
         }
         assert_eq!(json!(ours), upstream, "{address}");
     }
+}
+
+#[tokio::test]
+async fn says_who_asks() -> anyhow::Result<()> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let url = Url::parse(&format!("http://{}/a.png", listener.local_addr()?))?;
+    let served = tokio::spawn(async move {
+        let (mut client, _) = listener.accept().await?;
+        let mut request = Vec::new();
+        while !request.ends_with(b"\r\n\r\n") {
+            request.push(client.read_u8().await?);
+        }
+        client
+            .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n")
+            .await?;
+        anyhow::Ok(String::from_utf8(request)?)
+    });
+    let https = Https(Transport::default());
+    https.get(&url, HeaderMap::new()).await.expect("an answer");
+    let request = served.await??.to_ascii_lowercase();
+    assert!(request.contains("\r\nuser-agent: talia\r\n"), "{request}");
+    assert!(request.contains("\r\naccept: */*\r\n"), "{request}");
+    Ok(())
+}
+
+/// A host that never answers, or that sends one piece and then nothing.
+struct Silent {
+    answers: bool,
+}
+
+#[async_trait]
+impl Hop for Silent {
+    async fn get(&self, _: &Url, _: HeaderMap) -> Result<HostMediaAnswer, Cause> {
+        if !self.answers {
+            std::future::pending::<()>().await;
+        }
+        let body = futures_util::stream::iter([Ok(b"a".to_vec())]);
+        Ok(HostMediaAnswer {
+            status: 200,
+            headers: BTreeMap::new(),
+            body: body.chain(futures_util::stream::pending()).boxed(),
+        })
+    }
+}
+
+#[tokio::test]
+async fn gives_up_on_a_host_that_stops() {
+    let clock = ManualClock::at(START);
+    let fetch = |answers| {
+        let account = Arc::new(World::default());
+        let fetcher = Fetcher::new(
+            Arc::new(Silent { answers }),
+            account,
+            Arc::new(clock.clone()),
+        );
+        let request = HostMediaRequest {
+            url: "https://github.com/a/b/raw/main/a.png".to_owned(),
+            headers: Vec::new(),
+            repository: None,
+            cwd: String::new(),
+        };
+        async move { fetcher.fetch(&request).await }
+    };
+
+    let unanswered = tokio::spawn(fetch(false));
+    clock.advance(Duration::from_secs(299)).await;
+    assert!(!unanswered.is_finished());
+    clock.advance(Duration::from_secs(1)).await;
+    assert!(unanswered.await.expect("no panic").is_err());
+
+    let answer = fetch(true).await.expect("an answer");
+    let mut body = answer.expect("a media host").body;
+    assert_eq!(body.next().await.expect("a piece").expect("bytes"), b"a");
+    // Nobody asking for more is not the host being silent.
+    clock.advance(Duration::from_secs(1000)).await;
+    let rest = tokio::spawn(async move { (body.next().await, body) });
+    clock.advance(Duration::from_secs(299)).await;
+    assert!(!rest.is_finished());
+    clock.advance(Duration::from_secs(1)).await;
+    let (end, mut body) = rest.await.expect("no panic");
+    assert!(end.expect("a last word").is_err());
+    assert!(body.next().await.is_none());
+}
+
+#[test]
+fn takes_nothing_while_github_is_switched_off() -> anyhow::Result<()> {
+    let address = "https://github.com/user-attachments/assets/abc-123";
+    let settings = |github: Value| {
+        let settings = json!({ "sourceControlHosts": { "github": github } });
+        serde_json::from_value::<ServerSettings>(settings)
+    };
+    let unset = serde_json::from_value::<ServerSettings>(json!({}))?;
+    assert!(claimed(&unset, address).is_some());
+    assert!(claimed(&settings(json!({ "enabled": true }))?, address).is_some());
+    assert!(claimed(&settings(json!({ "enabled": false }))?, address).is_none());
+    Ok(())
 }
