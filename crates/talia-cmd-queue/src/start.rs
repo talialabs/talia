@@ -152,6 +152,11 @@ impl Queue {
         {
             return Ok(Outcome::Waits);
         }
+        if self.cancel_stale_questions(&records).await? {
+            records = self
+                .command_records(thread_id, Some(recent.clone()))
+                .await?;
+        }
         let deferred = self.rewinds().get(thread_id).cloned();
         if let Some(deferred) = deferred.filter(|start| start.selected && queued_run_id.is_none())
             && queued(&records, &deferred.run_id).is_some()
@@ -219,6 +224,81 @@ impl Queue {
         }
         let next = self.next(&records, run).await?;
         self.deliver(records, next, options, ended.as_ref()).await
+    }
+
+    /// A message that tells of a task's question does not start once the question
+    /// is closed (`cancelStaleQuestionWakes`).
+    async fn cancel_stale_questions(&self, records: &ThreadRecords) -> Result<bool, DispatchError> {
+        let thread_id = &records.thread.id;
+        let mut events = Vec::new();
+        for run in &records.runs {
+            if run.status != RunStatus::Queued {
+                continue;
+            }
+            let message = { records.messages.iter() }.find(|it| it.id == run.user_message_id);
+            let Some(message) = message else {
+                continue;
+            };
+            let Some(task_ids) = rules::question_wake_tasks(value(&message.notification)) else {
+                continue;
+            };
+            match self.is_stale_question(records, message, task_ids).await {
+                Ok(false) => {}
+                Ok(true) => {
+                    let now = self.now();
+                    events.extend(rules::queued_run_cancellation_events(records, run, now));
+                }
+                // The child's records must not keep back the parent's next run.
+                Err(error) => tracing::warn!(
+                    run_id = %run.id,
+                    error = &error as &dyn std::error::Error,
+                    "failed to check a queued question of a task"
+                ),
+            }
+        }
+        if events.is_empty() {
+            return Ok(false);
+        }
+        self.write(thread_id, events, Vec::new()).await?;
+        Ok(true)
+    }
+
+    async fn is_stale_question(
+        &self,
+        records: &ThreadRecords,
+        message: &Message,
+        task_ids: &[NodeId],
+    ) -> Result<bool, DispatchError> {
+        let thread_id = &records.thread.id;
+        let known = { records.subagents.iter() }.find(|task| task_ids.contains(&task.id));
+        let task = match known {
+            Some(task) => Some(task.clone()),
+            None => {
+                let filter = RecordFilter {
+                    subagent_ids: Some(task_ids.to_vec()),
+                    ..Default::default()
+                };
+                let read = self.read(thread_id, &[RecordField::Subagents], filter);
+                read.await?.subagents.into_iter().next()
+            }
+        };
+        let Some(task) = task else {
+            return Ok(false);
+        };
+        let asked = match &task.child_thread_id {
+            Some(child) if !rules::is_settled_task(&task) => {
+                let fields = &[RecordField::RuntimeRequests];
+                let read = self.read(child, fields, RecordFilter::default());
+                read.await?.runtime_requests
+            }
+            _ => Vec::new(),
+        };
+        Ok(rules::is_stale_question_wake(
+            thread_id,
+            &message.id,
+            &task,
+            &asked,
+        ))
     }
 
     /// The runs a hold leaves out, when the end of `latest` or the agent's

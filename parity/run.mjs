@@ -10,6 +10,7 @@ import { LIST, PARITY, readList, rowId, writeList } from "./lib/table.mjs";
 const { readIgnored } = await import("./lib/run/compare.mjs");
 const { createRoot, createSandbox, removeRoot } = await import("./lib/run/sandbox.mjs");
 const { killEverything } = await import("./lib/run/server.mjs");
+const { withoutRaces } = await import("./lib/run/racing.mjs");
 const { runSide } = await import("./lib/run/side.mjs");
 const { collect, httpRouter, judge } = await import("./lib/run/verdict.mjs");
 
@@ -124,7 +125,7 @@ async function play(scenario) {
     }
     // A scenario that does not work against upstream says nothing about the target.
     if (reference.error) return { error: `against upstream itself: ${reference.error.message}`, steps: [] };
-    return { steps: judge(reference, target, ignored), error: target.error?.message };
+    return { steps: judge(withoutRaces(reference, scenario.racing), withoutRaces(target, scenario.racing), ignored), error: target.error?.message };
   } finally {
     if (values.keep) console.error(`${scenario.name}: kept ${root}`);
     else {

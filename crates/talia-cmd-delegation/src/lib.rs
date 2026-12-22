@@ -20,6 +20,7 @@ mod hooks;
 mod offer;
 mod plan;
 mod progress;
+mod questions;
 mod records;
 mod recover;
 mod release;
@@ -30,6 +31,8 @@ mod stop;
 mod support;
 mod tools;
 mod wake;
+
+pub use questions::Questions;
 
 /// What delegated tasks ask other crates for.
 #[derive(Clone)]
@@ -155,6 +158,7 @@ impl Feature for CmdDelegation {
         }
         app.effect("delegated-tasks.stop", Arc::new(delegation.clone()));
         app.reactor(Arc::new(delegation.clone()));
+        app.reactor(Arc::new(Questions::new(delegation.clone())));
         app.provides::<dyn DelegationHooks>(Arc::new(delegation.clone()));
         app.provides::<dyn DelegatedTasks>(Arc::new(delegation.clone()));
         // After the queue's: Stop can drop an unread steer without another event of
