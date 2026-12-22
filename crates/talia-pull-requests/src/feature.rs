@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::ffi::OsString;
+use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;
@@ -18,6 +19,7 @@ use talia_kernel::{
 };
 
 use crate::branch::BranchLookup;
+use crate::clone::Repositories;
 use crate::discovery::Discovery;
 use crate::github::{GhProcess, GitHub, GitHubConfig, HostSettings, api_endpoints};
 use crate::links::{self, PullRequestCommands};
@@ -30,6 +32,7 @@ struct Services {
     summaries: Arc<Summaries>,
     discovery: Discovery,
     settlement: Settlement,
+    repositories: Repositories,
 }
 
 /// Made at its first use: features get their services only after all have
@@ -93,14 +96,29 @@ impl Needs {
         git.ceiling = Some(base);
         let git = GitDriver::new(git, Arc::clone(&env.uuids)).with_clock(Arc::clone(&env.clock));
         let clock = Arc::clone(&env.clock);
+        let home = variables.get("HOME").map(PathBuf::from).unwrap_or_default();
+        let default_host = variables.get("GH_HOST").cloned();
+        let repositories = Repositories::new(
+            git.clone(),
+            github.clone(),
+            home,
+            options.cwd.clone(),
+            default_host,
+        );
         let branches = Arc::new(BranchLookup::new(git.clone(), github.clone(), variables));
-        let summaries = Arc::new(Summaries::new(git.clone(), github, self.projects, clock));
+        let summaries = Arc::new(Summaries::new(
+            git.clone(),
+            github.clone(),
+            self.projects,
+            clock,
+        ));
         let settlement = Settlement::new(Arc::clone(&summaries), Arc::clone(&branches), git);
         Services {
             branches,
             summaries,
             discovery,
             settlement,
+            repositories,
         }
     }
 }
@@ -181,6 +199,28 @@ fn decode<T: DeserializeOwned>(payload: Value) -> Result<T, RpcError> {
 }
 
 fn register_methods(app: &mut Registry, services: &Shared) {
+    let shared = services.clone();
+    app.unary(
+        "sourceControl.lookupRepository",
+        move |request: RpcRequest| {
+            let shared = shared.clone();
+            async move {
+                let found = shared.0.repositories.lookup(&request.payload).await;
+                found.map_err(RpcError::Fail)
+            }
+        },
+    );
+    let shared = services.clone();
+    app.unary(
+        "sourceControl.cloneRepository",
+        move |request: RpcRequest| {
+            let shared = shared.clone();
+            async move {
+                let done = shared.0.repositories.clone_repository(&request.payload);
+                done.await.map_err(RpcError::Fail)
+            }
+        },
+    );
     let shared = services.clone();
     app.unary("server.discoverSourceControl", move |_: RpcRequest| {
         let shared = shared.clone();
