@@ -94,6 +94,9 @@ export function createSandbox(root, side, { settings = {}, agent, codex = false 
     NO_PROXY: "127.0.0.1,localhost",
     no_proxy: "127.0.0.1,localhost",
     NODE_USE_ENV_PROXY: "1",
+    // talia does not read the proxy: its one fetch a page asks for on its own
+    // is sent to a port nothing answers on.
+    TALIA_ACP_REGISTRY_URL: "http://127.0.0.1:9/registry.json",
     PARITY_CLAUDE_LOG: paths.claudeLog,
     PARITY_CODEX_LOG: paths.codexLog,
     // How stragglers of this sandbox are found when it is stopped.
