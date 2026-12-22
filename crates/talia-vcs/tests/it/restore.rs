@@ -5,8 +5,9 @@ use std::io::{BufRead as _, BufReader, Read as _};
 use std::path::Path;
 use std::time::Duration;
 
-use anyhow::{Result, anyhow};
+use anyhow::{Context as _, Result, anyhow};
 use serde_json::json;
+use talia_kernel::WantedWorktree;
 use talia_model::Thread;
 use talia_store::Query as _;
 
@@ -80,7 +81,7 @@ async fn other_folders_are_left_alone() -> Result<()> {
 }
 
 #[tokio::test]
-async fn so_are_the_folders_of_tasks_in_several_repositories() -> Result<()> {
+async fn so_is_a_task_folder_that_this_server_could_not_have_made() -> Result<()> {
     let server = server().await?;
     let folder = "other/worktrees/task/repo";
     let root = format!("{}/other/worktrees/task", server.root);
@@ -155,5 +156,91 @@ async fn a_stop_ends_git_and_its_hooks_and_leaves_the_checkout_to_be_finished() 
     let again = server.restores.restore(&thread).await;
     again.map_err(|error| anyhow!("{error}"))?;
     assert!(!mark.exists());
+    Ok(())
+}
+
+/// A task folder for a branch `task` with the worktrees of `shop` and of the
+/// repository `api` in it, and the thread that works there.
+async fn task(server: &Server, shop_is_repository: bool) -> Result<(String, Thread)> {
+    if shop_is_repository {
+        server.sh(
+            "git init -q shop; echo /api/ > shop/.gitignore; git -C shop add .gitignore; \
+             git -C shop commit -q -m one",
+        )?;
+    }
+    server.sh("git init -q shop/api; git -C shop/api commit -q --allow-empty -m one")?;
+    server.project("shop", "shop", &json!([])).await?;
+    let wanted = WantedWorktree {
+        base_ref: "main".to_owned(),
+        branch: Some("task".to_owned()),
+        ..WantedWorktree::default()
+    };
+    let thread = talia_kernel::testing::id("t");
+    let project = talia_kernel::testing::id("shop");
+    let attempt = server.launches.begin(&thread, &project, wanted);
+    let made = attempt.create().await.map_err(anyhow::Error::msg)?;
+    let thread = thread_at("shop", Some("task"), &made.path)?;
+    Ok((made.path, thread))
+}
+
+async fn restore(server: &Server, thread: &Thread) -> Result<()> {
+    let restored = server.restores.restore(thread).await;
+    restored.map_err(|error| anyhow!("{error}"))
+}
+
+#[tokio::test]
+async fn a_task_folder_gets_back_the_repository_it_lost() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    let (made, thread) = task(&server, true).await?;
+    let api = format!("{made}/api");
+    assert_eq!(server.restores.removed(&thread).await, None);
+
+    server.sh(&format!("git -C shop/api worktree remove '{api}'"))?;
+    assert_eq!(server.restores.removed(&thread).await, Some(api.clone()));
+    restore(&server, &thread).await?;
+    server.sh(&format!(
+        "[ $(git -C '{api}' branch --show-current) = task ]"
+    ))?;
+
+    // The branch is checked out elsewhere now, and the error says which
+    // checkout cannot come back.
+    server.sh(&format!(
+        "git -C shop/api worktree remove '{api}'; git -C shop/api switch -q task"
+    ))?;
+    let refused = restore(&server, &thread)
+        .await
+        .err()
+        .context("it came back")?;
+    assert_eq!(
+        refused.to_string(),
+        format!("Could not recreate the worktree for branch 'task' at {api}.")
+    );
+
+    // A checkout that someone else made there is not worked in.
+    server.sh(&format!("git init -q '{api}'"))?;
+    let refused = restore(&server, &thread)
+        .await
+        .err()
+        .context("it was taken")?;
+    assert_eq!(
+        refused.to_string(),
+        "The api folder holds a separate checkout instead of the thread's worktree. \
+         Move it away and try again."
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_folder_of_a_plain_project_comes_back_with_its_links() -> Result<()> {
+    let server = Server::new(json!({})).await?;
+    server.sh("mkdir shop; echo notes > shop/notes")?;
+    let (made, thread) = task(&server, false).await?;
+
+    server.sh(&format!("rm -rf '{made}'; git -C shop/api worktree prune"))?;
+    assert_eq!(server.restores.removed(&thread).await, Some(made.clone()));
+    restore(&server, &thread).await?;
+    server.sh(&format!(
+        "[ -L '{made}/notes' ]; [ $(git -C '{made}/api' branch --show-current) = task ]"
+    ))?;
     Ok(())
 }

@@ -1,8 +1,6 @@
 //! Brings back a thread's worktree that is gone
-//! (`workspace/restoreMissingWorktree.ts`).
-//!
-//! The folders of tasks in several repositories (`TaskFolders.ts`) are left as
-//! they are: this server makes none, an imported thread may work in one.
+//! (`workspace/restoreMissingWorktree.ts`). The folder of a task in several
+//! repositories gets back each checkout it lost (`restore_tasks.rs`).
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -22,7 +20,7 @@ use crate::broadcaster::real_folder;
 use crate::feature::{Services, Shared};
 use crate::launches::SetupOf;
 use crate::locks::Locks;
-use crate::records::{self, ProjectPlace};
+use crate::records;
 use crate::scripts;
 
 /// `git worktree remove` skips some folders on Windows and leaves these behind.
@@ -33,7 +31,7 @@ const LEFTOVERS: [&str; 2] = ["node_modules", ".next"];
 const SUBMODULES_PENDING: &str = "t3-submodules-pending";
 
 #[derive(Debug, thiserror::Error)]
-enum RestoreError {
+pub(crate) enum RestoreError {
     #[error("Could not recreate the worktree for branch '{branch}' at {path}.")]
     Failed {
         branch: String,
@@ -44,6 +42,21 @@ enum RestoreError {
         "Could not recreate branch '{branch}' at {path}: the project workspace has no commit to start it from."
     )]
     NoBase { branch: String, path: String },
+    /// A checkout of a task folder that is not the thread's.
+    #[error(
+        "{} holds a separate checkout instead of the thread's worktree. Move it away and try again.",
+        blocked(.folder)
+    )]
+    Blocked { folder: String },
+}
+
+/// The folder as the user knows it: relative to the thread's own, empty for
+/// that one.
+fn blocked(folder: &str) -> String {
+    match folder {
+        "" => "The thread's folder".to_owned(),
+        folder => format!("The {folder} folder"),
+    }
 }
 
 /// The setups that restored worktrees still need. The marks lie on disk by
@@ -97,7 +110,7 @@ impl Restores {
         self.marks.join(name)
     }
 
-    async fn mark_pending(&self, worktree: &Path) {
+    pub(crate) async fn mark_pending(&self, worktree: &Path) {
         let written = async {
             tokio::fs::create_dir_all(&self.marks).await?;
             tokio::fs::write(self.mark(worktree), "").await
@@ -129,13 +142,13 @@ impl Restores {
     }
 }
 
-async fn exists_or(path: &Path, unknown: bool) -> bool {
+pub(crate) async fn exists_or(path: &Path, unknown: bool) -> bool {
     tokio::fs::try_exists(path).await.unwrap_or(unknown)
 }
 
 /// The folder has no checkout and nothing but folders that a removal leaves, so
 /// nothing of the user's.
-async fn holds_only_leftovers(worktree: &Path) -> bool {
+pub(crate) async fn holds_only_leftovers(worktree: &Path) -> bool {
     let look = async {
         if tokio::fs::try_exists(worktree.join(".git")).await? {
             return Ok::<_, std::io::Error>(false);
@@ -166,7 +179,7 @@ async fn clear(worktree: &Path) -> std::io::Result<()> {
 }
 
 /// Where the worktree's git folder says that submodules are missing.
-fn submodules_mark(worktree: &Path) -> Option<PathBuf> {
+pub(crate) fn submodules_mark(worktree: &Path) -> Option<PathBuf> {
     let file = std::fs::read_to_string(worktree.join(".git")).ok()?;
     let target = file
         .strip_prefix("gitdir: ")?
@@ -182,7 +195,7 @@ fn note_pending_submodules(worktree: &Path) {
     }
 }
 
-async fn forget(mark: &Path) -> std::io::Result<()> {
+pub(crate) async fn forget(mark: &Path) -> std::io::Result<()> {
     match tokio::fs::remove_file(mark).await {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
@@ -214,7 +227,7 @@ impl Services {
     /// (`isManagedWorktreePath`): clients name worktrees freely, and only
     /// folders this server could have made are made again. An imported thread
     /// keeps the worktree the other server made.
-    async fn is_managed_worktree(&self, worktree: &str) -> bool {
+    pub(crate) async fn is_managed_worktree(&self, worktree: &str) -> bool {
         let path = Path::new(worktree);
         if !path.is_absolute() || resolve_path(path, "").as_os_str() != worktree {
             return false;
@@ -290,12 +303,12 @@ impl Services {
 
     async fn recreate(
         &self,
-        project: &ProjectPlace,
+        repository: &str,
         worktree: &Path,
         request: &NewWorktree,
         git: &GitDriver,
     ) -> Result<(), Cause> {
-        let settings = self.worktree_settings(&project.workspace_root).await;
+        let settings = self.worktree_settings(repository).await;
         let claimed = Arc::new(Mutex::new(false));
         let progress: WorktreeProgress = Arc::new({
             let claimed = Arc::clone(&claimed);
@@ -334,6 +347,9 @@ impl Services {
             return Ok(false);
         };
         let (path, branch) = (path.to_string(), branch.to_string());
+        if let Some(folder) = self.task_over(&path).await {
+            return self.restore_task(&folder, &path, &branch, git).await;
+        }
         let worktree = Path::new(&path);
         let there = exists_or(worktree, true).await;
         let leftovers = there && holds_only_leftovers(worktree).await;
@@ -365,29 +381,45 @@ impl Services {
             return Ok(true);
         }
         let cwd = Path::new(&project.workspace_root);
-        let recreated = async {
-            if leftovers {
-                clear(worktree)
-                    .await
-                    .map_err(|error| failed(cause(error)))?;
-            }
-            let pruned = git.prune_worktrees(cwd).await;
-            pruned.map_err(|error| failed(cause(error)))?;
-            let request = git.recreated_worktree(cwd, &branch, &path).await;
-            let request = request.map_err(|error| failed(cause(error)))?;
-            let request = request.ok_or_else(|| RestoreError::NoBase {
-                branch: branch.clone(),
-                path: path.clone(),
-            })?;
-            let made = self.recreate(&project, worktree, &request, git).await;
-            made.map_err(failed)
-        };
-        let recreated = recreated.await;
+        let recreated = self.check_out_again(cwd, worktree, &branch, git).await;
         if recreated.is_err() && exists_or(&worktree.join(".git"), false).await {
             // A failed hook leaves a checkout that can be used once it is set up.
             self.restores.mark_pending(worktree).await;
         }
         recreated.map(|()| true)
+    }
+
+    /// Checks `branch` of the repository at `cwd` out at `worktree`, which is
+    /// gone or holds only what a removal leaves.
+    pub(crate) async fn check_out_again(
+        &self,
+        cwd: &Path,
+        worktree: &Path,
+        branch: &str,
+        git: &GitDriver,
+    ) -> Result<(), RestoreError> {
+        let path = worktree.to_string_lossy();
+        let failed = |source: Cause| RestoreError::Failed {
+            branch: branch.to_owned(),
+            path: path.to_string(),
+            source,
+        };
+        if holds_only_leftovers(worktree).await {
+            clear(worktree)
+                .await
+                .map_err(|error| failed(cause(error)))?;
+        }
+        let pruned = git.prune_worktrees(cwd).await;
+        pruned.map_err(|error| failed(cause(error)))?;
+        let request = git.recreated_worktree(cwd, branch, &path).await;
+        let request = request.map_err(|error| failed(cause(error)))?;
+        let request = request.ok_or_else(|| RestoreError::NoBase {
+            branch: branch.to_owned(),
+            path: path.to_string(),
+        })?;
+        let repository = cwd.to_string_lossy();
+        let made = self.recreate(&repository, worktree, &request, git).await;
+        made.map_err(failed)
     }
 }
 
@@ -397,6 +429,9 @@ impl WorktreeRestore for Shared {
         let (Some(path), Some(_)) = (&thread.worktree_path, &thread.branch) else {
             return None;
         };
+        if let Some(folder) = self.get().task_over(path.as_str()).await {
+            return self.get().removed_of_task(&folder).await;
+        }
         let worktree = Path::new(path.as_str());
         let removed = !exists_or(worktree, true).await || holds_only_leftovers(worktree).await;
         (removed && !self.get().is_task_folder(path.as_str()).await).then(|| path.to_string())

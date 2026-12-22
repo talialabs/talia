@@ -1,0 +1,195 @@
+//! Checks out again what is gone of a task folder (`TaskFolders.restore` and
+//! `restoreMissingWorktree.ts`). One repository's worktree can be missing while
+//! the thread's own folder is there. The project's layout command is not run:
+//! what it made comes back as plain checkouts.
+
+use std::path::{Path, PathBuf};
+
+use talia_git::GitDriver;
+
+use crate::feature::Services;
+use crate::restore::{RestoreError, exists_or, forget, holds_only_leftovers, submodules_mark};
+use crate::tasks::{Chosen, Folder, link_folder, store};
+
+async fn is_removed(worktree: &str) -> bool {
+    let worktree = Path::new(worktree);
+    !exists_or(worktree, true).await || holds_only_leftovers(worktree).await
+}
+
+/// The checkouts of the folder with their repositories, a holder before what is
+/// inside it.
+fn checkouts(folder: &Folder) -> Vec<(&str, &str)> {
+    let mut all: Vec<(&str, &str)> = folder
+        .repositories
+        .iter()
+        .map(|it| (it.repository_path.as_str(), it.worktree_path.as_str()))
+        .collect();
+    all.sort_by_key(|(_, worktree)| Path::new(worktree).components().count());
+    if folder.project_is_worktree {
+        all.insert(0, (&folder.project_root, &folder.project_path));
+    }
+    all
+}
+
+/// Whether the checkout is the worktree that `repository` has at this path: git
+/// records one path per worktree, and a copy elsewhere points there too.
+async fn is_worktree_of(repository: &str, worktree: &str) -> bool {
+    let (repository, worktree) = (PathBuf::from(repository), PathBuf::from(worktree));
+    let linked = move || -> Option<bool> {
+        let file = std::fs::read_to_string(worktree.join(".git")).ok()?;
+        let target = file
+            .strip_prefix("gitdir: ")?
+            .trim_end_matches(['\r', '\n']);
+        let git_dir = std::fs::canonicalize(worktree.join(target)).ok()?;
+        let registered = std::fs::read_to_string(git_dir.join("gitdir")).ok()?;
+        let registered = git_dir.join(registered.trim());
+        let same_place = std::fs::canonicalize(registered.parent()?).ok()?
+            == std::fs::canonicalize(&worktree).ok()?;
+        let common = std::fs::read_to_string(git_dir.join("commondir")).ok()?;
+        let common = std::fs::canonicalize(git_dir.join(common.trim())).ok()?;
+        let own = repository.join(".git");
+        // The repository may itself be a linked worktree.
+        let own = match std::fs::read_to_string(&own) {
+            Ok(file) => {
+                let dir = repository.join(file.strip_prefix("gitdir: ")?.trim_end());
+                match std::fs::read_to_string(dir.join("commondir")) {
+                    Ok(common) => dir.join(common.trim()),
+                    Err(_) => dir,
+                }
+            }
+            Err(_) => own,
+        };
+        Some(same_place && std::fs::canonicalize(own).ok()? == common)
+    };
+    let looked = tokio::task::spawn_blocking(linked).await;
+    looked.ok().flatten().unwrap_or(false)
+}
+
+impl Services {
+    /// The task folder that holds `worktree`.
+    pub(crate) async fn task_over(&self, worktree: &str) -> Option<Folder> {
+        let real = crate::broadcaster::real_folder(worktree).await;
+        for path in [worktree, &real] {
+            match store::find_containing(&self.store, path).await {
+                Ok(None) => {}
+                Ok(found) => return found,
+                Err(error) => tracing::warn!(%error, "could not read the folders of tasks"),
+            }
+        }
+        None
+    }
+
+    /// What of the folder is gone or holds only leftovers
+    /// (`findRemovedWorktree`).
+    pub(crate) async fn removed_of_task(&self, folder: &Folder) -> Option<String> {
+        // A project folder that is no checkout may hold only links.
+        if !folder.project_is_worktree && !exists_or(Path::new(&folder.project_path), true).await {
+            return Some(folder.project_path.clone());
+        }
+        for (_, worktree) in checkouts(folder) {
+            if is_removed(worktree).await {
+                return Some(worktree.to_owned());
+            }
+        }
+        None
+    }
+
+    /// Makes what is missing again. True when the thread's own folder was, whose
+    /// setup then has to run again.
+    pub(crate) async fn restore_task(
+        &self,
+        folder: &Folder,
+        own: &str,
+        branch: &str,
+        git: &GitDriver,
+    ) -> Result<bool, RestoreError> {
+        // An empty plain project folder lost only its repositories.
+        let gone = match folder.project_is_worktree {
+            true => is_removed(own).await,
+            false => !exists_or(Path::new(own), true).await,
+        };
+        // Only in a folder that this server could have made.
+        if !self.is_managed_worktree(&folder.root).await {
+            return Ok(false);
+        }
+        let restored = self.restore_checkouts(folder, branch, git).await;
+        if restored.is_err() && gone && exists_or(&Path::new(own).join(".git"), false).await {
+            // A failed repository leaves the thread's folder to set up.
+            self.restores.mark_pending(Path::new(own)).await;
+        }
+        restored.map(|()| gone)
+    }
+
+    async fn restore_checkouts(
+        &self,
+        folder: &Folder,
+        branch: &str,
+        git: &GitDriver,
+    ) -> Result<(), RestoreError> {
+        let failed = |path: &str, detail: String| RestoreError::Failed {
+            branch: branch.to_owned(),
+            path: path.to_owned(),
+            source: talia_kernel::cause(detail),
+        };
+        let project = Path::new(&folder.project_path);
+        if !folder.project_is_worktree && !exists_or(project, true).await {
+            let plan = self.plan_task_folder(&folder.project_id, Chosen::default());
+            let plan = plan.await;
+            let plan = plan.map_err(|error| failed(&folder.project_path, error.detail))?;
+            // A recorded repository that is tracked no more still gets its
+            // worktree, never a link.
+            let tracked: Vec<PathBuf> = plan
+                .into_iter()
+                .flat_map(|plan| plan.tracked)
+                .chain(
+                    folder
+                        .repositories
+                        .iter()
+                        .map(|it| it.repository_path.clone()),
+                )
+                .map(PathBuf::from)
+                .collect();
+            let (source, target) = (PathBuf::from(&folder.project_root), project.to_owned());
+            let linked =
+                tokio::task::spawn_blocking(move || link_folder(&source, &target, &tracked));
+            let linked = linked.await.map_err(std::io::Error::other);
+            let linked = linked.and_then(|linked| linked);
+            linked.map_err(|error| failed(&folder.project_path, error.to_string()))?;
+        }
+        for (repository, worktree) in checkouts(folder) {
+            let at = Path::new(worktree);
+            if exists_or(&at.join(".git"), false).await {
+                // Another checkout in its place is not the thread's: resuming
+                // there would work on it.
+                if is_worktree_of(repository, worktree).await {
+                    continue;
+                }
+                let inside = at.strip_prefix(project).ok();
+                let inside = inside.map_or(worktree.to_owned(), |it| it.display().to_string());
+                return Err(RestoreError::Blocked { folder: inside });
+            }
+            tracing::warn!(worktree, branch, "recreating a missing worktree");
+            if let Some(parent) = at.parent() {
+                // A failure shows when git makes the worktree.
+                let _ = tokio::fs::create_dir_all(parent).await;
+            }
+            self.check_out_again(Path::new(repository), at, branch, git)
+                .await?;
+        }
+        // What an earlier attempt left without its submodules.
+        for (repository, worktree) in checkouts(folder) {
+            let mark = submodules_mark(Path::new(worktree));
+            if let Some(mark) = mark
+                && exists_or(&mark, false).await
+            {
+                let settings = self.worktree_settings(repository).await;
+                let filled = git.update_worktree_submodules(Path::new(worktree), &settings);
+                let filled = filled.await;
+                filled.map_err(|error| failed(worktree, error.to_string()))?;
+                let forgotten = forget(&mark).await;
+                forgotten.map_err(|error| failed(worktree, error.to_string()))?;
+            }
+        }
+        Ok(())
+    }
+}
