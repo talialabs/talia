@@ -198,11 +198,7 @@ impl Reads for Stage {
             .map(|task| (id("thread:parent"), id(task["id"].as_str().unwrap())))
             .collect())
     }
-    async fn thread_attachment_ids(
-        &self,
-        _: &ThreadId,
-        _: bool,
-    ) -> Result<Vec<String>, ReadError> {
+    async fn thread_attachment_ids(&self, _: &ThreadId, _: bool) -> Result<Vec<String>, ReadError> {
         unreachable!()
     }
     async fn live_nested_threads(
@@ -456,5 +452,10 @@ async fn tasks_are_followed_as_upstream_does() {
             wrong.push(format!("{name}\n--- mine\n{mine}\n--- upstream\n{theirs}"));
         }
     }
-    assert!(wrong.is_empty(), "{} differ\n{}", wrong.len(), wrong.join("\n\n"));
+    assert!(
+        wrong.is_empty(),
+        "{} differ\n{}",
+        wrong.len(),
+        wrong.join("\n\n")
+    );
 }

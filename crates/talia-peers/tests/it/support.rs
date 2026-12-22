@@ -72,11 +72,7 @@ struct NoEvents;
 
 #[async_trait]
 impl Dispatcher for NoEvents {
-    async fn dispatch(
-        &self,
-        _: Command,
-        _: DispatchOptions,
-    ) -> Result<Dispatched, DispatchError> {
+    async fn dispatch(&self, _: Command, _: DispatchOptions) -> Result<Dispatched, DispatchError> {
         unreachable!()
     }
     async fn lock_thread(&self, _: &ThreadId) -> ThreadGuard {

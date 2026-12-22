@@ -67,7 +67,7 @@ const modes = [
 const options = [
   { id: "agent-mode", value: "wild" },
   { id: "effort", value: "high" },
-  { id: "acpSessionMode", value: "x" },
+  { id: "_t3/session-mode", value: "x" },
 ];
 const withOptions = {
   ...parent,

@@ -149,6 +149,24 @@ export default cases([
   { name: "remote-stopped", prepare: [...running, ...does(ask(), complete("a", ranOut), stop()), later], command: complete("a", { stoppedThere: "stopped", stopCount: 1 }) },
   { name: "remote-stopped-late", prepare: [...running, ...does(ask(), complete("a", ranOut), stop(), stop("a", "2")), later], command: complete("a", { stoppedThere: "stopped", stopCount: 1 }) },
 
+  // How such a task is, while nobody there answers.
+  ...[
+    ["running", ask("a")],
+    ["queued", ask("a", { queued: true })],
+    ["options", ask("a", { modelSelection: { ...model, options: [{ id: "effort", value: "high" }] }, remoteChild: there("a", { title: undefined, runId: undefined }) })],
+    ["done", ask("a"), complete("a", ranOut)],
+    ["done-settled-only", ask("a", settled), complete("a", ranOut)],
+    ["failed", ask("a"), complete("a", { status: "failed", result: "It broke", stoppedThere: "stopped" })],
+    ["cancelled", ask("a"), complete("a", { status: "cancelled", result: "Cancelled.", stoppedThere: "stopped" })],
+    ["shared", ask("a"), complete("a", ranOut), followUp("b"), followUp("c"),
+      complete("b", { stoppedThere: "ran-out", remoteResultRunId: "run:there:c" }),
+      complete("c", { stoppedThere: "ran-out", remoteResultRunId: "run:there:c" })],
+  ].map(([name, ...commands]) => ({
+    name: `tool-status-remote-${name}`,
+    prepare: [...running, ...does(...commands), later],
+    tool: { name: "task_status", arguments: { taskId: taskOf(name === "shared" ? "c" : "a") } },
+  })),
+
   // Stop on the parent.
   {
     name: "stop-remote",

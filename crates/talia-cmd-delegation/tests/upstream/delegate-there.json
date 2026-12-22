@@ -2151,7 +2151,7 @@
        "value": "high"
       },
       {
-       "id": "acpSessionMode",
+       "id": "_t3/session-mode",
        "value": "x"
       }
      ]
@@ -2263,7 +2263,7 @@
            "value": "high"
           },
           {
-           "id": "acpSessionMode",
+           "id": "_t3/session-mode",
            "value": "x"
           }
          ]
@@ -2360,7 +2360,7 @@
        "value": "high"
       },
       {
-       "id": "acpSessionMode",
+       "id": "_t3/session-mode",
        "value": "x"
       }
      ]
@@ -2466,10 +2466,6 @@
           {
            "id": "effort",
            "value": "high"
-          },
-          {
-           "id": "acpSessionMode",
-           "value": "x"
           }
          ]
         },
@@ -2565,7 +2561,7 @@
        "value": "high"
       },
       {
-       "id": "acpSessionMode",
+       "id": "_t3/session-mode",
        "value": "x"
       }
      ]
@@ -2671,10 +2667,6 @@
           {
            "id": "effort",
            "value": "high"
-          },
-          {
-           "id": "acpSessionMode",
-           "value": "x"
           }
          ]
         },
