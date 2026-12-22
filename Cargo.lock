@@ -2863,6 +2863,7 @@ dependencies = [
  "sha2",
  "talia-app",
  "talia-auth",
+ "talia-cmd-control",
  "talia-cmd-delegation",
  "talia-cmd-fork",
  "talia-cmd-message",

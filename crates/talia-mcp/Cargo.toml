@@ -47,6 +47,7 @@ tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+talia-cmd-control = { path = "../talia-cmd-control" }
 talia-cmd-delegation = { path = "../talia-cmd-delegation" }
 talia-cmd-fork = { path = "../talia-cmd-fork" }
 talia-cmd-message = { path = "../talia-cmd-message" }

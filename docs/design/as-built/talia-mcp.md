@@ -80,6 +80,14 @@ Not built, and said so or left out:
 - A URL is written from a repository and number for GitHub, GitLab, Forgejo and Bitbucket only; for Azure DevOps, GitCafe, Cursor Origin and TanStack Source the tool asks for `url`. A GitCafe URL is kept as given.
 - `watch_pull_request`, `unwatch_pull_request` and the tools that read and change pull requests are not built.
 
+## Pending question tool
+
+`t3_pending_request` (`tools/pending.rs`) lists, reads and answers the questions
+a thread waits on; a parent is told to use it when its child asks. It never
+answers a permission. Compared with upstream's answers
+(`tests/upstream/TaliaMcpPending.test.ts`), and run through a whole server in
+talia-server's `first_turn/agent_tools.rs`.
+
 ## Missing
 
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
