@@ -9,17 +9,18 @@ use talia_app::RpcError;
 use talia_contracts::{OrchestrationV2GetWorktreeThreadIdsInput, ProjectTrackedFolder, lit};
 use talia_contracts_rpc::{
     WorkspaceFolder, WorkspaceFolderState, WorkspaceFoldersError, WorkspaceFoldersErrorOperation,
-    WorkspaceListFoldersInput, WorkspaceListFoldersResult,
+    WorkspaceListFoldersInput, WorkspaceListFoldersResult, WorkspaceScanFoldersInput,
 };
 use talia_kernel::ImportedWork;
 use talia_store::Store;
 
-use crate::at_risk::reason_to_keep;
+use crate::at_risk::{program_to_wait_for, reason_to_keep};
 use crate::broadcaster::real_folder;
 use crate::error::VcsError;
 use crate::feature::Services;
 use crate::records;
 use crate::rpc::encode;
+use crate::scan::scan;
 
 /// Whether `folder` is one of `roots` or inside one.
 fn is_within(folder: &str, roots: &[String]) -> bool {
@@ -42,31 +43,70 @@ pub(crate) async fn threads_in(store: &Store, path: &str) -> talia_store::Result
 }
 
 impl Services {
-    /// Refuses to remove a worktree that a project, a thread, a program or the
-    /// server that the data was imported from still uses, or that has work which
-    /// is nowhere else.
+    /// Refuses to remove a worktree that a project, a thread, a program or
+    /// another server still uses, or that has work which is nowhere else.
     pub(crate) async fn refuse_used_worktree(
         &self,
         cwd: &str,
         path: &str,
         force: bool,
     ) -> Result<(), VcsError> {
+        let target = talia_git::resolve_path(Path::new(cwd), path);
+        let target = target.to_string_lossy().into_owned();
+        let real = real_folder(&target).await;
+        self.refuse_shared_worktree(&target, &real).await?;
+        self.refuse_bound_worktree(cwd, &target, &real).await?;
+        let git = &self.workflow.git;
+        let folder = Path::new(&real);
+        let kept = program_to_wait_for(self.env.clock.as_ref(), folder).await;
+        let kept = match kept {
+            Some(reason) => Some(reason),
+            None => reason_to_keep(git, folder, force).await,
+        };
+        if let Some(reason) = kept {
+            return Err(VcsError::Kept(reason));
+        }
+        // That can take ten seconds and more, in which a project or thread may
+        // have come to use it.
+        self.refuse_bound_worktree(cwd, &target, &real).await
+    }
+
+    /// Of the server that the data was imported from, or of T3 Code.
+    async fn refuse_shared_worktree(&self, target: &str, real: &str) -> Result<(), VcsError> {
+        let names = [Path::new(real), Path::new(target)];
+        let shared = |imported: &Arc<dyn ImportedWork>| {
+            let mut folders = names.iter();
+            folders.any(|folder| imported.has_folder(folder))
+        };
+        if self.imported.as_ref().is_some_and(shared) {
+            return Err(VcsError::Kept(
+                "The worktree is also used by the server that this data was imported from. \
+                 Remove it there."
+                    .to_owned(),
+            ));
+        }
+        // What this server made in its own folder is its own, wherever that is.
+        let mut own = self.own_worktree_roots().await.into_iter();
+        if own.any(|own| Path::new(real).starts_with(own)) {
+            return Ok(());
+        }
+        match self.neighbours.worktree_of_theirs(&names).await {
+            Some(reason) => Err(VcsError::Kept(reason)),
+            None => Ok(()),
+        }
+    }
+
+    /// A project or a thread has it.
+    async fn refuse_bound_worktree(
+        &self,
+        cwd: &str,
+        target: &str,
+        real: &str,
+    ) -> Result<(), VcsError> {
         let refused = |detail: &str| {
             VcsError::command("TaskFolders.remove", "git worktree remove", cwd, detail)
         };
-        let target = talia_git::resolve_path(Path::new(cwd), path);
-        let target = target.to_string_lossy().into_owned();
-        let removed = [real_folder(&target).await, target.clone()];
-        let shared = |imported: &Arc<dyn ImportedWork>| {
-            let mut folders = removed.iter();
-            folders.any(|folder| imported.has_folder(Path::new(folder)))
-        };
-        if self.imported.as_ref().is_some_and(shared) {
-            return Err(refused(
-                "The worktree is also used by the server that this data was imported from. \
-                 Remove it there.",
-            ));
-        }
+        let removed = [real.to_owned(), target.to_owned()];
         let projects = records::projects(&self.store).await.map_err(|error| {
             refused(&format!(
                 "Could not check which projects use the worktree: {error}"
@@ -81,18 +121,13 @@ impl Services {
                 )));
             }
         }
-        let threads = threads_in(&self.store, &target)
+        let threads = threads_in(&self.store, target)
             .await
             .map_err(|error| refused(&format!("Could not list the threads' worktrees: {error}")))?;
         if !threads.is_empty() {
             return Err(refused("The worktree is still used by a thread."));
         }
-        let git = &self.workflow.git;
-        let real = real_folder(&target).await.into();
-        match reason_to_keep(git, self.env.clock.as_ref(), real, force).await {
-            Some(reason) => Err(refused(&reason)),
-            None => Ok(()),
-        }
+        Ok(())
     }
 
     /// Who uses a worktree, so that the app can ask whether it goes with its
@@ -110,6 +145,47 @@ impl Services {
             }))
         })?;
         Ok(json!({ "threadIds": threads }))
+    }
+
+    /// The repositories in a folder and what its `.code-workspace` file lists,
+    /// which the settings of a project offer for tracking.
+    pub(crate) async fn scan_folders(
+        &self,
+        input: WorkspaceScanFoldersInput,
+    ) -> Result<Value, RpcError> {
+        let folder = input.workspace_root.as_str();
+        let folder = match folder.strip_prefix('~') {
+            Some("") => self.home.clone(),
+            Some(rest) if rest.starts_with(['/', '\\']) => self.home.join(&rest[1..]),
+            _ => std::path::absolute(folder).unwrap_or_else(|_| folder.into()),
+        };
+        let root = talia_git::resolve_path(&folder, "");
+        let scanned = tokio::task::spawn_blocking({
+            let root = root.clone();
+            move || scan(&root)
+        });
+        let Ok(Ok(found)) = scanned.await else {
+            let error = encode(WorkspaceFoldersError {
+                tag: lit::WorkspaceFoldersError,
+                operation: WorkspaceFoldersErrorOperation::Scan,
+                detail: format!("Could not read {}.", root.display()),
+            })?;
+            return Err(RpcError::Fail(error));
+        };
+        let folders = found.folders.iter().map(|folder| {
+            json!({
+                "path": folder.path.to_string_lossy(),
+                "name": folder.name,
+                "isGitRepository": folder.is_repository,
+                "source": if folder.is_listed { "code-workspace" } else { "child" },
+            })
+        });
+        Ok(json!({
+            "workspaceRoot": found.root.to_string_lossy(),
+            "isGitRepository": found.is_repository,
+            "codeWorkspaceFile": found.workspace_file.map(|file| file.to_string_lossy().into_owned()),
+            "folders": folders.collect::<Vec<_>>(),
+        }))
     }
 
     /// The project's tracked folders with what is there now. Repositories

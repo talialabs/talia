@@ -50,6 +50,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_git_actions::GitActionsFeature::default()),
         Box::new(talia_pull_requests::PullRequestsFeature::default()),
         Box::new(talia_settlement::SettlementFeature),
+        Box::new(talia_storage::StorageFeature),
         Box::new(talia_usage::UsageFeature::default()),
         Box::new(talia_host::HostFeature::default()),
         Box::new(talia_telemetry::TelemetryFeature::default()),

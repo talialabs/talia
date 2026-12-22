@@ -7,6 +7,7 @@
 
 mod base;
 mod branches;
+mod inspect;
 mod list;
 mod recreate;
 mod remote;
@@ -33,6 +34,7 @@ use crate::text::ascii_trim;
 use talia_prims::js::trim as js_trim;
 
 pub use base::WorktreeStart;
+pub use inspect::{ShippedRef, WorktreeState};
 pub use remote::{BaseCommit, RemoteBranch};
 pub use remove::RemoveWorktree;
 pub use unsaved::UnsavedWork;

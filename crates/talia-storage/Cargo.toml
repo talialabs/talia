@@ -1,0 +1,38 @@
+[package]
+name = "talia-storage"
+version = "0.0.0"
+description = "Storage cleanup: which worktrees and files are due by the user's rules, when, and the report"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+futures-util.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts = { path = "../talia-contracts" }
+talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
+talia-store = { path = "../talia-store" }
+tokio.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+talia-prims = { path = "../talia-prims" }
+talia-provider = { path = "../talia-provider" }
+talia-vcs = { path = "../talia-vcs" }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

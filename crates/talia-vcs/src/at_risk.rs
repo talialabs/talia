@@ -3,90 +3,277 @@
 //! Upstream removes a worktree with all that is in it once the user says yes
 //! to "Delete the worktree too?". That question does not say what is lost, and
 //! here a second server may work on the same machine, so talia looks first.
+//!
+//! [`what_would_be_lost`] is the one answer to "can something here be lost?":
+//! for the removal after that question, and for the storage cleanup. Whatever
+//! else can hold work belongs in there, not in one of the two.
 
-use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::io::ErrorKind;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
+use std::time::{Duration, SystemTime};
 
-use talia_git::GitDriver;
+use talia_git::{GitDriver, UnsavedWork};
 use talia_prims::Clock;
+
+use crate::measure::{Keep, measure};
 
 /// An agent or a terminal that was told to end is given ten seconds.
 const LOOKS: u32 = 50;
 const PAUSE: Duration = Duration::from_millis(200);
 
+/// They hide their current folder and are in every session. It is `/`.
+const SESSION_PROGRAMS: [&str; 5] = [
+    "systemd",
+    "(sd-pam)",
+    "gpg-agent",
+    "ssh-agent",
+    "gnome-keyring-d",
+];
+/// The system tells its own start only in seconds, and clocks are set.
+const START_IS_ABOUT: Duration = Duration::from_secs(60);
+
 /// A program whose current folder is in a worktree.
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Program {
     pub name: String,
     pub pid: u32,
+    /// The system does not say where it works, so it may be there.
+    pub is_hidden: bool,
+}
+
+/// A field of `/proc/<pid>/stat`, counted from the one after the name, which
+/// can have spaces.
+fn stat(process: &Path, field: usize) -> Option<u64> {
+    let stat = std::fs::read_to_string(process.join("stat")).ok()?;
+    let mut fields = stat.rsplit_once(')')?.1.split_whitespace();
+    fields.nth(field)?.parse().ok()
+}
+
+/// Its start is counted from the system's, in hundredths of a second.
+fn started_at(proc: &Path, process: &Path) -> Option<SystemTime> {
+    let since_boot = Duration::from_millis(stat(process, 19)?.checked_mul(10)?);
+    let system = std::fs::read_to_string(proc.join("stat")).ok()?;
+    let boot = system.lines().find_map(|line| line.strip_prefix("btime "));
+    let boot = Duration::from_secs(boot?.trim().parse().ok()?);
+    SystemTime::UNIX_EPOCH.checked_add(boot + since_boot)
+}
+
+fn name_of(process: &Path) -> String {
+    let name = std::fs::read_to_string(process.join("comm")).unwrap_or_default();
+    name.trim_end().to_owned()
+}
+
+/// Whether a program that hides its folder may be in this one. With every one
+/// of them in the way nothing would ever go: each session has some, and so has
+/// whatever runs under another group (`sg docker`). A program starts where its
+/// parent works, so the closest one that shows its folder answers, unless a
+/// command on the way names this folder. Without such a parent it may be here,
+/// except if it is older than the folder.
+fn may_hide_in(proc: &Path, process: &Path, folder: &Path) -> bool {
+    if SESSION_PROGRAMS.contains(&name_of(process).as_str()) {
+        return false;
+    }
+    let made = match std::fs::metadata(folder) {
+        Ok(found) => found.created().ok(),
+        Err(error) if error.kind() == ErrorKind::NotFound => return false,
+        Err(_) => None,
+    };
+    let mut at = process.to_owned();
+    loop {
+        let command = std::fs::read(at.join("cmdline")).unwrap_or_default();
+        if contains(&command, folder.as_os_str().as_bytes()) {
+            return true;
+        }
+        match stat(&at, 1) {
+            Some(parent) if parent > 1 => at = proc.join(parent.to_string()),
+            _ => break,
+        }
+        if std::fs::read_link(at.join("cwd")).is_ok() {
+            // Were it in the folder, it would have been found itself.
+            return false;
+        }
+    }
+    match (made, started_at(proc, process)) {
+        (Some(made), Some(started)) => started + START_IS_ABOUT >= made,
+        _ => true,
+    }
+}
+
+fn contains(text: &[u8], part: &[u8]) -> bool {
+    text.windows(part.len()).any(|window| window == part)
 }
 
 /// Whoever started it: agents of another server, the user's own terminals.
-/// Only Linux tells; elsewhere none is found.
-fn program_in(folder: &Path) -> Option<Program> {
-    let processes = std::fs::read_dir("/proc").ok()?;
-    processes.flatten().find_map(|process| {
-        let pid = process.file_name().to_str()?.parse().ok()?;
-        // Unreadable for the programs of other users.
-        let works_in = std::fs::read_link(process.path().join("cwd")).ok()?;
-        works_in.starts_with(folder).then(|| {
-            let name = std::fs::read_to_string(process.path().join("comm"));
-            let name = name.unwrap_or_default().trim_end().to_owned();
-            Program { name, pid }
+/// Only Linux tells; elsewhere none is found. `proc` is `/proc`. Programs of
+/// other users always hide their folder and do not count.
+fn program_in(proc: &Path, folder: &Path) -> Option<Program> {
+    let own = std::fs::metadata(proc.join("self")).ok()?.uid();
+    let mut hidden = Vec::new();
+    for process in std::fs::read_dir(proc).ok()?.flatten() {
+        let Some(pid) = process.file_name().to_str().and_then(|it| it.parse().ok()) else {
+            continue;
+        };
+        let process = process.path();
+        match std::fs::read_link(process.join("cwd")) {
+            Ok(works_in) if works_in.starts_with(folder) => {
+                let (name, is_hidden) = (name_of(&process), false);
+                return Some(Program {
+                    name,
+                    pid,
+                    is_hidden,
+                });
+            }
+            Ok(_) => {}
+            // It ended.
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(_) => {
+                let is_own = std::fs::metadata(&process).is_ok_and(|it| it.uid() == own);
+                hidden.extend(is_own.then_some((pid, process)));
+            }
+        }
+    }
+    hidden.into_iter().find_map(|(pid, process)| {
+        let (name, is_hidden) = (name_of(&process), true);
+        let counts = may_hide_in(proc, &process, folder) && process.exists();
+        counts.then_some(Program {
+            name,
+            pid,
+            is_hidden,
         })
     })
 }
 
+/// Why nothing may go from the folder by itself: a program works in it, or that
+/// cannot be known on this system. `folder` is its real path.
+pub(crate) async fn occupied(folder: &Path) -> Option<String> {
+    let folder = folder.to_owned();
+    let looked = tokio::task::spawn_blocking(move || {
+        let can_tell = std::fs::read_link("/proc/self/cwd").is_ok();
+        can_tell.then(|| program_in(Path::new("/proc"), &folder))
+    });
+    match looked.await {
+        Ok(Some(None)) => None,
+        Ok(Some(Some(Program {
+            name,
+            pid,
+            is_hidden,
+        }))) => Some(if is_hidden {
+            format!("cannot tell whether `{name}` (process {pid}) runs in it")
+        } else {
+            format!("`{name}` (process {pid}) runs in it")
+        }),
+        Ok(None) | Err(_) => Some("cannot tell whether a program runs in it".to_owned()),
+    }
+}
+
 async fn look(folder: &Path) -> Option<Program> {
     let folder = folder.to_owned();
-    let found = tokio::task::spawn_blocking(move || program_in(&folder));
+    let found = tokio::task::spawn_blocking(move || program_in(Path::new("/proc"), &folder));
     found.await.ok().flatten()
 }
 
-/// Why the worktree has to stay, or `None`. `worktree` is its real path.
-/// A folder without a repository of its own is left to git, which refuses it,
-/// and so is one with changes unless somebody asked to `force` git.
-pub(crate) async fn reason_to_keep(
-    git: &GitDriver,
-    clock: &dyn Clock,
-    worktree: PathBuf,
-    force: bool,
-) -> Option<String> {
-    if !tokio::fs::try_exists(&worktree).await.unwrap_or(true) {
-        return None;
+/// What a worktree has that would go with it.
+#[derive(Debug)]
+pub(crate) enum Loss {
+    Work(UnsavedWork),
+    Folder(Keep),
+    /// That could not be found out.
+    Unknown(talia_git::Error),
+}
+
+/// How many bytes removing the worktree frees, if nothing is lost with it.
+/// Ignored files count as nothing, except repositories. `worktree` is its real
+/// path. Programs that run in it are another question: [`occupied`].
+pub(crate) async fn what_would_be_lost(git: &GitDriver, worktree: &Path) -> Result<u64, Loss> {
+    let unsaved = git.unsaved_work(worktree).await;
+    if let Some(work) = unsaved.map_err(Loss::Unknown)? {
+        return Err(Loss::Work(work));
     }
+    let measured = measure(worktree).await;
+    match measured.keep {
+        Some(keep) => Err(Loss::Folder(keep)),
+        None => Ok(measured.bytes),
+    }
+}
+
+/// Waits for programs in the worktree to end, which an agent that was just
+/// stopped still does. `worktree` is its real path.
+pub(crate) async fn program_to_wait_for(clock: &dyn Clock, worktree: &Path) -> Option<String> {
     let mut looks = 1;
-    while let Some(Program { name, pid }) = look(&worktree).await {
+    while let Some(Program {
+        name,
+        pid,
+        is_hidden,
+    }) = look(worktree).await
+    {
         if looks == LOOKS {
-            return Some(format!(
-                "The worktree was kept: `{name}` (process {pid}) still runs in it."
-            ));
+            return Some(if is_hidden {
+                format!("Could not check whether `{name}` (process {pid}) runs in the worktree.")
+            } else {
+                format!("`{name}` (process {pid}) still runs in the worktree.")
+            });
         }
         looks += 1;
         clock.sleep(PAUSE).await;
     }
-    if !tokio::fs::try_exists(worktree.join(".git"))
-        .await
-        .unwrap_or(true)
-    {
-        return None;
+    None
+}
+
+/// What would be lost with the worktree, as the user is told, or `None`.
+/// A folder that is no linked worktree is left to git, which refuses it, and so
+/// is one with changes unless somebody asked to `force` git.
+pub(crate) async fn reason_to_keep(
+    git: &GitDriver,
+    worktree: &Path,
+    force: bool,
+) -> Option<String> {
+    match tokio::fs::symlink_metadata(worktree.join(".git")).await {
+        Ok(git) if git.is_dir() => return None,
+        Err(error) if error.kind() == ErrorKind::NotFound => return None,
+        _ => {}
     }
-    let unsaved = match git.unsaved_work(&worktree).await {
-        Ok(unsaved) => unsaved,
-        Err(error) => {
+    let lost = match what_would_be_lost(git, worktree).await {
+        Ok(_) => return None,
+        Err(Loss::Unknown(error)) => {
             return Some(format!(
-                "The worktree was kept: could not check what would be lost with it. {error}"
+                "Could not check what would be lost with the worktree. {error}"
             ));
         }
-    };
-    let lost = match (unsaved.uncommitted, unsaved.unreachable) {
-        (false, 0) => return None,
-        (true, _) if !force => return None,
-        (true, 0) => "changes that are not committed".to_owned(),
-        (false, count) => commits(count),
-        (true, count) => format!("changes that are not committed, and {}", commits(count)),
+        Err(Loss::Folder(Keep::NotInspected)) => {
+            return Some("The worktree could not be fully inspected, so it stays.".to_owned());
+        }
+        Err(Loss::Folder(Keep::Repository)) => {
+            "another repository or worktree inside it".to_owned()
+        }
+        Err(Loss::Work(UnsavedWork::Changes { .. })) if !force => return None,
+        Err(Loss::Work(work)) => match work {
+            UnsavedWork::IndexLocked => {
+                "a git command that is not finished (its `index.lock` is there)".to_owned()
+            }
+            UnsavedWork::HalfDone => "a merge, rebase or bisect that is not finished".to_owned(),
+            UnsavedWork::Changes { unreachable: 0, .. } => {
+                "changes that are not committed".to_owned()
+            }
+            UnsavedWork::Changes { unreachable, .. } => {
+                format!(
+                    "changes that are not committed, and {}",
+                    commits(unreachable)
+                )
+            }
+            UnsavedWork::Commits(count) => commits(count),
+            UnsavedWork::Unchecked(file) => {
+                format!("a file whose changes git was told to ignore ({file})")
+            }
+            UnsavedWork::Submodule => "a submodule that is checked out".to_owned(),
+            UnsavedWork::InSubmodule(folder) => {
+                format!("files in the folder of a submodule ({folder})")
+            }
+        },
     };
     Some(format!(
-        "The worktree was kept: it has {lost}. If you do not need them, remove it with \
+        "The worktree has {lost}. If you do not need that, remove it with \
          `git worktree remove --force`."
     ))
 }
@@ -95,5 +282,107 @@ fn commits(count: u64) -> String {
     match count {
         1 => "1 commit that is on no branch".to_owned(),
         count => format!("{count} commits that are on no branch"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::*;
+
+    /// A `/proc` beside a worktree.
+    struct Machine {
+        root: tempfile::TempDir,
+        worktree: PathBuf,
+        made: u64,
+    }
+
+    const UPTIME: u64 = 1_000_000;
+
+    fn machine() -> Machine {
+        let root = tempfile::tempdir().expect("a folder");
+        let worktree = root.path().join("worktree");
+        std::fs::create_dir(&worktree).expect("a worktree");
+        std::fs::create_dir_all(root.path().join("proc/self")).expect("self");
+        let made = std::fs::metadata(&worktree).and_then(|it| it.created());
+        let made = made.expect("a time").duration_since(SystemTime::UNIX_EPOCH);
+        let made = made.expect("after 1970").as_secs();
+        let stat = format!("cpu 1 2\nbtime {}\nprocesses 3\n", made - UPTIME);
+        std::fs::write(root.path().join("proc/stat"), stat).expect("written");
+        Machine {
+            root,
+            worktree,
+            made: UPTIME,
+        }
+    }
+
+    impl Machine {
+        /// Without `cwd` it is a file and no link: like one that may not be
+        /// read, that answers with another error than "not there".
+        fn run(&self, (pid, parent): (u32, u32), name: &str, after: i64, cwd: Option<&str>) {
+            let process = self.root.path().join("proc").join(pid.to_string());
+            std::fs::create_dir(&process).expect("a program");
+            let ticks = self.made.saturating_add_signed(after) * 100;
+            let zeros = "0 ".repeat(17);
+            let write = |file: &str, text: String| {
+                std::fs::write(process.join(file), text).expect("written");
+            };
+            write("comm", format!("{name}\n"));
+            write("cmdline", format!("{name}\0--flag\0"));
+            write(
+                "stat",
+                format!("{pid} ({name}) S {parent} {zeros}{ticks} 0\n"),
+            );
+            match cwd {
+                None => write("cwd", String::new()),
+                Some(cwd) => {
+                    let cwd = self.root.path().join(cwd);
+                    std::os::unix::fs::symlink(cwd, process.join("cwd")).expect("a link");
+                }
+            }
+        }
+
+        fn found(&self) -> Option<(u32, bool)> {
+            let proc = self.root.path().join("proc");
+            program_in(&proc, &self.worktree).map(|it| (it.pid, it.is_hidden))
+        }
+    }
+
+    #[test]
+    fn a_program_that_hides_its_folder_may_be_in_it() {
+        let machine = machine();
+        machine.run((7, 1), "a (b) c", 5, None);
+        assert_eq!(machine.found(), Some((7, true)));
+        // One that is seen there says more.
+        machine.run((8, 1), "vim", 5, Some("worktree/src"));
+        assert_eq!(machine.found(), Some((8, false)));
+    }
+
+    #[test]
+    fn not_if_it_is_older_or_in_every_session() {
+        let machine = machine();
+        machine.run((7, 1), "node", -3600, None);
+        for (pid, name) in (10..).zip(SESSION_PROGRAMS) {
+            machine.run((pid, 1), name, 5, None);
+        }
+        assert_eq!(machine.found(), None);
+        std::fs::remove_dir(&machine.worktree).expect("removed");
+        machine.run((8, 1), "node", 5, None);
+        assert_eq!(machine.found(), None);
+    }
+
+    #[test]
+    fn its_parents_say_where_it_was_started() {
+        let machine = machine();
+        machine.run((7, 1), "bash", 5, Some("elsewhere"));
+        machine.run((8, 7), "sh", 5, None);
+        machine.run((9, 8), "node", 5, None);
+        assert_eq!(machine.found(), None);
+        // `sg docker -c "cd <worktree> && ..."` from elsewhere.
+        let command = format!("sh\0-c\0cd {} && x\0", machine.worktree.display());
+        let of_the_shell = machine.root.path().join("proc/8/cmdline");
+        std::fs::write(of_the_shell, command).expect("written");
+        assert!(matches!(machine.found(), Some((8 | 9, true))));
     }
 }

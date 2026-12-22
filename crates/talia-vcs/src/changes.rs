@@ -11,7 +11,7 @@ use talia_contracts_rpc::{
     VcsListRefsInput, VcsPullInput, VcsRemoveWorktreeInput, VcsSwitchRefInput,
     VcsUnsupportedOperationError,
 };
-use talia_git::{NewWorktree, RemoveWorktree, SubmoduleMode, WorktreeSettings};
+use talia_git::{NewWorktree, RemoveWorktree, SubmoduleMode, WorktreeSettings, resolve_path};
 
 use crate::broadcaster::real_folder;
 use crate::error::{self, Result, VcsError};
@@ -147,6 +147,8 @@ impl Services {
         input: VcsRemoveWorktreeInput,
     ) -> Result<Value, RpcError> {
         let force = input.force.flatten() == Some(true);
+        let target = resolve_path(Path::new(input.cwd.as_str()), &input.path);
+        let _one = self.restores.hold(&target).await;
         self.refuse_used_worktree(&input.cwd, &input.path, force)
             .await?;
         // The app always asks for `force`, after a question that does not say

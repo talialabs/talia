@@ -3,7 +3,7 @@
 ## What exists
 
 - `subscribeVcsStatus`, `subscribeVcsBranch`, `vcs.refreshStatus`, `vcs.refreshBranch`; the kernel's `VcsStatusRefresh` for `talia-checkpoints`.
-- `vcs.listRefs`, `switchRef`, `createRef`, `init`, `pull`, `createWorktree`, `removeWorktree`; `workspace.listFolders`.
+- `vcs.listRefs`, `switchRef`, `createRef`, `init`, `pull`, `createWorktree`, `removeWorktree`; `workspace.listFolders`, `workspace.scanFolders` (`scan.rs`; `tests/upstream/scan.sh` records upstream's answers for 14 folders).
 - `orchestration.getWorktreeThreadIds` (`places.rs`): the threads of a worktree, archived ones too, so that the app asks "Delete the worktree too?" with the last one.
 - `launches.rs`: the kernel's `WorktreeLaunches` for `talia-launch`: `checkWorktreeBase`, and one attempt per launch (fetch, fallback base, branch, checkout, submodules, taking it back).
 - `setup.rs`: upstream's `WorktreeSetupTracker` behind `subscribeWorktreeSetup`, `worktreeSetup.cancel` and the kernel's `WorkspaceHolds`. A finished setup is kept for 30 s.
@@ -18,20 +18,35 @@
 
 ## Stricter than upstream
 
-`vcs.removeWorktree` is what the app calls after a yes to that question, always with `force`. The question does not say what is lost, so `at_risk.rs` looks first and `force` is never passed on to git, which checks again as it removes. Refused, with the reason in the app's notice, is a worktree
+`vcs.removeWorktree` is what the app calls after a yes to that question, always with `force`. The question does not say what is lost, so `at_risk.rs` looks first and `force` is never passed on to git, which checks again as it removes. Whether something in it can be lost is one function, `what_would_be_lost`, for this and for the storage cleanup: a new way to lose work goes there and into the list of `tests/it/losses.rs`, which runs against both. Refused, with the reason in the app's notice, is a worktree
 
 - that the import lists or that is below the other server's home (`ImportedWork::has_folder`), by whatever link it was named;
+- below T3 Code's folder for worktrees, also without an import (`neighbours.rs`): `worktrees` in `~/.t3` and `$T3CODE_HOME`, and the current and earlier folders its settings name. If those settings are there and cannot be read, every worktree outside talia's own folder stays;
 - with changed or new files, or a submodule that is checked out. Ignored files do not count and go with it, as upstream;
+- with files in the folder of a submodule that was never checked out (git's status is silent about them), or such a folder that cannot be read;
+- with an `index.lock`: a git command writes there, or was ended while it did;
+- with a merge, rebase, cherry-pick or revert in progress: an autostash or the rest of a rebase is only in the worktree's git folder;
+- with files marked `assume-unchanged` or `skip-worktree` whose changes `git status` hides. A name that is no UTF-8 counts as changed, for a submodule's folder too: git's output does not show it as it is on disk;
+- with another repository or worktree anywhere in it, in ignored folders too, or a folder that cannot be looked into;
 - on a detached `HEAD` with commits that no branch, remote branch or tag has. Commits of a branch are no reason, pushed or not: the branch stays;
-- in which a program runs, whoever started it: agents of the other server, the user's shells, dev servers. It is found by its current folder in `/proc` (Linux only) and has ten seconds to end, since the deleted thread's own agent is just being stopped.
+- in which a program runs, whoever started it: agents of the other server, the user's shells, dev servers. It is found by its current folder in `/proc` (Linux only) and has ten seconds to end, since the deleted thread's own agent is just being stopped. Projects and threads are looked at once more after that.
+
+`/proc` hides the folder of some programs of the same user: those of a login session, and what runs under another group (`sg docker -c ...`), which agents start all the time. If every one of them kept a worktree, none would ever go. So such a program counts unless its closest parent that shows its folder works elsewhere, it is older than the worktree, or it is `systemd`, `gpg-agent` and the like (`SESSION_PROGRAMS`); it always counts if a command on the way to that parent names the worktree. Not noticed: a hidden program that a parent elsewhere started straight in the worktree, and programs of other users, such as root's or a container's.
+
+Also lost, as upstream: the last name of commits that only the worktree's `HEAD` reflog or its `refs/worktree/*` have, such as those before a `reset --hard`. git may delete them later.
 
 The thread is deleted all the same, and the worktree stays for the user to look at.
+
+These refusals go out as `EnvironmentAuthorizationError`, not as `GitCommandError`. The app prints "Could not remove <folder>. <message>" and cuts it off after four lines, and the message of a `GitCommandError` starts with the operation and the whole path, so the reason was not to be seen. It is the only other error the method may answer with, and the app only prints it. The refusals upstream has too (a project or a thread uses the folder) are as upstream sends them.
+
+`cleanup.rs` is the kernel's `WorktreeCleanup` for `talia-storage`: it removes one worktree if nothing in it can be lost, and looks at everything twice. What it adds to the list above: it is only for folders really inside `<home>/worktrees`; the branch must be the thread's; no lock; no mount in it; no project, task or other thread that uses it. Without `/proc` everything stays. It deletes no branch. `restore.rs`, `vcs.removeWorktree` and the cleanup hold one lock per folder, so that a worktree is not made again while it is being removed.
 
 ## Missing
 
 - A message through `t3_thread_send` to a thread whose worktree cannot be made again is accepted and its run fails; upstream refuses the message. A missing task folder is not made again.
 - Setup scripts are compared with upstream in bash only; the wrapping for the other shells is written from its code and untested. After a script upstream also looks for new provider commands and skills in the worktree (`rescanWorkspace`); talia does not.
-- Task folders (projects of several repositories): a launch into one is refused. `threads.moveWorkspace`, `pr`, `branchChanges`.
+- `workspace.layoutCommands` and `workspace.approveLayoutCommands`: the commands run only while a task folder is laid out.
+- Task folders (projects of several repositories): a launch into one is refused. `threads.moveWorkspace`, `pr`, `branchChanges`. What they need (`TaskFolders.ts`, 2,200 lines): a plan of which repository goes where, one worktree per repository on the same branch with everything taken back when one fails, links for folders without a repository, the `task_folders` table (`TaskFolderStore.ts`), the layout commands with their approvals, restore, rename and removal of all worktrees together, and a run's folders, checkpoints and diffs over several repositories.
 
 ## Surprises
 
