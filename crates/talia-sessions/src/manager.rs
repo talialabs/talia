@@ -455,6 +455,15 @@ impl Inner {
                 "This thread's workspace folder no longer exists or is not a directory: {cwd}"
             )));
         }
+        // The instance can be another agent's by now, which must not get this
+        // conversation (`checkDriver`). Upstream asks the provider thread; the
+        // record of its session says the same.
+        let earlier = input.resume_from.as_ref();
+        let earlier = earlier.map(|session| session.driver.clone());
+        let belongs = |driver: &ProviderDriverKind| match &earlier {
+            Some(earlier) if earlier != driver => Err(fail(OTHER_DRIVER.into())),
+            _ => Ok(()),
+        };
         let existing = self.state().sessions.get(&id).map(|entry| {
             let attached = entry.attached.contains(&input.thread_id);
             (
@@ -464,6 +473,7 @@ impl Inner {
             )
         });
         if let Some((live, exposed, attached)) = existing {
+            belongs(live.runtime.driver())?;
             if !attached && !live.shared {
                 let driver = live.runtime.driver();
                 return Err(fail(format!(
@@ -485,6 +495,7 @@ impl Inner {
                 "No orchestration provider adapter is registered for {instance}."
             )));
         };
+        belongs(adapter.driver())?;
         let refused = |cause| AdapterError::OpenSession {
             driver: adapter.driver().clone(),
             session: id.clone(),
@@ -797,6 +808,8 @@ impl Inner {
 
 const INTERRUPTED: &str = "The provider session start was interrupted.";
 const STOPPING: &str = "The server is shutting down.";
+const OTHER_DRIVER: &str =
+    "This thread belongs to a different provider integration. Choose another provider to continue.";
 const SIGNING_IN: &str = "Provider sign-in is changing. Try again after it finishes.";
 
 /// Runs when dropped, unless it was taken out.
