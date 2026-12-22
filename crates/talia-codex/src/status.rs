@@ -157,7 +157,8 @@ impl Status {
         let connection = match (self.host.spawn)(&command) {
             Ok(connection) => connection,
             Err(error) => {
-                tracing::warn!(%error, "Codex did not start");
+                // Most often it is not installed. The page says so; upstream logs nothing.
+                tracing::info!(%error, "Codex did not start");
                 let hint = if settings.binary_path == "codex" {
                     " Installing ChatGPT or Codex desktop may not add codex to PATH."
                 } else {

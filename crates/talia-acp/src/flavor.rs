@@ -1,0 +1,236 @@
+//! What makes one agent different from the next: `AcpAdapterFlavor`.
+//!
+//! Every method has the answer of an agent without peculiarities.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use serde_json::{Value, json};
+use talia_claude_cli::Command;
+use talia_contracts::ChatAttachment;
+use talia_model::*;
+use talia_provider::{OpenSession, RuntimePolicy};
+
+use crate::error::AcpError;
+use crate::js::Object;
+use crate::model::ToolCall;
+use crate::policy::{Disposition, Policy};
+use crate::runtime::{Runtime, model_option, offers};
+
+/// How the agent is started.
+#[derive(Debug, Clone)]
+pub struct Start {
+    pub command: Command,
+    pub auth_method: Option<String>,
+    pub authenticate_eagerly: bool,
+    pub client_info: Value,
+    pub client_capabilities: Value,
+}
+
+/// What a permission card says beside the tool call.
+#[derive(Debug, Clone, Default)]
+pub struct Card {
+    /// `command`, `file-read` or `file-change`.
+    pub kind: Option<&'static str>,
+    pub prompt: Option<String>,
+}
+
+/// Makes the agent's answer of what the user filled in, or of nothing.
+pub type Respond = Box<dyn Fn(Option<&Object>) -> Value + Send>;
+
+/// Questions to the user, and the agent's answer made of theirs. `None`
+/// stands for a user who did not answer.
+pub struct Form {
+    pub questions: Vec<Value>,
+    pub respond: Respond,
+}
+
+/// When messages sent into a running turn count as read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Boundary {
+    Ignore,
+    /// The step before the steer is over; what follows may be the answer to it.
+    ReplyComplete,
+    /// The agent has read what was sent.
+    Release,
+    /// The reply so far is an answer of its own.
+    FinishReply,
+}
+
+/// What is known when an update may be such a boundary.
+#[derive(Debug, Clone, Copy)]
+pub struct BoundaryState {
+    pub is_output: bool,
+    pub pending_steers: bool,
+    pub reply_complete: bool,
+    pub known_call: bool,
+}
+
+/// What becomes of the reply before a message that is sent into the turn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Queued {
+    Nothing,
+    /// It is an answer of its own.
+    FinishReply,
+    /// The agent may go on with it first.
+    Defer,
+}
+
+pub trait SteerBoundary: Send {
+    /// `answered`: the last reply says something and is not final yet.
+    fn queued(&mut self, prompt_settled: bool, pending_steers: bool, answered: bool) -> Queued;
+    fn update(&mut self, params: &Object, state: BoundaryState) -> Boundary;
+    fn permission(&mut self, _state: BoundaryState) -> Boundary {
+        Boundary::Ignore
+    }
+}
+
+/// Rewrites the reports of one agent process into what other agents send.
+pub trait Rewrite: Send {
+    /// The parameters of a `session/update`. `false` drops it.
+    fn update(&mut self, params: &mut Object) -> bool;
+    /// The agent read a file through its client, or was refused. The update
+    /// that says so, if the agent will not send one.
+    fn read(&mut self, _path: &str, _served: bool) -> Option<Object> {
+        None
+    }
+    /// The next prompt is about to be sent.
+    fn prompted(&mut self) {}
+}
+
+#[async_trait]
+pub trait Flavor: Send + Sync {
+    fn driver(&self) -> &'static str;
+    /// The name the agent is told it runs under.
+    fn harness(&self) -> &'static str;
+    fn capabilities(&self) -> ProviderCapabilities;
+    fn continuation_key(&self, instance: &ProviderInstanceId) -> String {
+        format!("{}:instance:{instance}", self.driver())
+    }
+    fn idle_timeout_ms(&self) -> Option<u64> {
+        None
+    }
+
+    /// Finds the agent and says how to start it.
+    async fn start(&self, session: &OpenSession, cwd: &str) -> Result<Start, AcpError>;
+    fn prefer_resume(&self) -> bool {
+        false
+    }
+    /// Whether the agent takes MCP servers over HTTP without saying so.
+    fn accepts_http_mcp(&self) -> bool {
+        false
+    }
+    /// The `_meta` of a request that opens a session.
+    fn session_meta(&self, _initialized: &Value) -> Option<Value> {
+        None
+    }
+
+    /// A session is open, and says what the account offers.
+    fn opened(&self, _runtime: &Runtime) {}
+
+    /// Whether another message can be sent while a prompt runs.
+    fn steers_with_prompt(&self, _initialized: &Value) -> bool {
+        false
+    }
+    fn steer_boundary(&self) -> Option<Box<dyn SteerBoundary>> {
+        None
+    }
+    /// Whether the agent shortens its history when it gets `/compact`.
+    fn compacts(&self) -> bool {
+        false
+    }
+    /// Whether Stop starts the agent anew before the next turn.
+    fn restarts_after_interrupt(&self) -> bool {
+        false
+    }
+
+    async fn select_model(
+        &self,
+        runtime: &Runtime,
+        selection: &ModelSelection,
+    ) -> Result<(), AcpError> {
+        let model = selection.model.as_str();
+        let options = runtime.config_options();
+        let Some(option) = model_option(&options).filter(|option| offers(option, model)) else {
+            return Ok(());
+        };
+        let id = option["id"].as_str().unwrap_or("model").to_owned();
+        runtime.set_config_option(&id, &json!(model)).await
+    }
+    /// The agent's mode for the thread's permission level.
+    /// `offered`: the modes of the open session.
+    fn mode_for_policy(
+        &self,
+        _policy: &RuntimePolicy,
+        _offered: &[String],
+    ) -> Option<&'static str> {
+        None
+    }
+    fn permission(&self, policy: &Policy, request: &Object) -> Disposition {
+        policy.permission(request)
+    }
+    /// `detail` is what the general card would say; `tracked` the tool call as
+    /// the agent announced it.
+    fn card(&self, _request: &Object, _detail: Option<&str>, _tracked: Option<&ToolCall>) -> Card {
+        Card::default()
+    }
+    /// The answers a card offers, when they are not the general ones.
+    fn card_options(&self, _request: &Object) -> Option<Vec<Value>> {
+        None
+    }
+    /// A permission request that asks the user something else.
+    fn question(&self, _request: &Object) -> Option<Form> {
+        None
+    }
+    /// The form of an elicitation, when the general reading would not fit.
+    fn elicitation(&self, _params: &Object) -> Option<Form> {
+        None
+    }
+    /// Reads a file for the agent. Runs on a blocking thread.
+    fn read_file(&self, _params: &Object, _policy: &Policy) -> Option<Result<Value, AcpError>> {
+        None
+    }
+
+    /// Whether the server's own tools are listed in part and found on demand
+    /// (`t3-tool-exposure`).
+    fn tool_exposure(&self) -> Option<&'static str> {
+        None
+    }
+    /// Whether the session was opened with the instructions about linking.
+    fn session_carries_linking(&self, _initialized: &Value) -> bool {
+        false
+    }
+
+    /// What rewrites the updates, made anew for each process.
+    fn rewrite(&self) -> Option<Box<dyn Rewrite>> {
+        None
+    }
+    fn normalize_call(&self, call: ToolCall) -> ToolCall {
+        call
+    }
+
+    /// The prompt for a message with files, or `None` for the general one.
+    fn prompt_with_files(
+        &self,
+        _text: &str,
+        _files: &[(ChatAttachment, PathBuf)],
+        _initialized: &Value,
+    ) -> Option<Result<Vec<Value>, AcpError>> {
+        None
+    }
+
+    /// A failure in words for the user.
+    fn failure(&self, _error: &AcpError) -> Option<String> {
+        None
+    }
+    fn requires_sign_in(&self, error: &AcpError) -> bool {
+        error.code() == Some(crate::error::AUTH_REQUIRED)
+    }
+    /// Whether `inputTokens` leaves out what was read from the cache.
+    fn gemini_usage(&self) -> bool {
+        false
+    }
+}
+
+pub type SharedFlavor = Arc<dyn Flavor>;

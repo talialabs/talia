@@ -122,12 +122,59 @@ pub enum Placeholder {
     Value(Value),
     /// A stream sends these items, then stays open and silent.
     ThenOpen(Vec<Value>),
-    /// The same with the items chosen by a text field of the payload; any other
-    /// text gets a silent stream.
-    ThenOpenBy {
-        field: &'static str,
-        items: Vec<(&'static str, Vec<Value>)>,
-    },
+    /// The same with items made from the payload.
+    ThenOpenWith(Items),
+    /// A unary method answers with what this makes of the payload, which may
+    /// be a refusal.
+    AnswerWith(Answer),
+}
+
+type AnswerFn = dyn Fn(&Value) -> Result<Value, RpcError> + Send + Sync;
+
+/// The answer of a unary method, made when it is asked.
+#[derive(Clone)]
+pub struct Answer(Arc<AnswerFn>);
+
+impl Answer {
+    pub fn new(answer: impl Fn(&Value) -> Result<Value, RpcError> + Send + Sync + 'static) -> Self {
+        Self(Arc::new(answer))
+    }
+}
+
+impl std::fmt::Debug for Answer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Answer")
+    }
+}
+
+impl PartialEq for Answer {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+type ItemsFn = dyn Fn(&Value) -> Vec<Value> + Send + Sync;
+
+/// The first items of a stream, made from its payload.
+#[derive(Clone)]
+pub struct Items(Arc<ItemsFn>);
+
+impl Items {
+    pub fn new(items: impl Fn(&Value) -> Vec<Value> + Send + Sync + 'static) -> Self {
+        Self(Arc::new(items))
+    }
+}
+
+impl std::fmt::Debug for Items {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Items")
+    }
+}
+
+impl PartialEq for Items {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
 }
 
 /// Every method a client can call and what answers it.
@@ -157,10 +204,10 @@ impl RpcTable {
             return Some(MethodKind::Unary);
         }
         match self.placeholders.get(method) {
-            Some(Placeholder::ThenOpen(_) | Placeholder::ThenOpenBy { .. }) => {
+            Some(Placeholder::ThenOpen(_) | Placeholder::ThenOpenWith(_)) => {
                 Some(MethodKind::Stream)
             }
-            Some(Placeholder::Value(_)) => Some(MethodKind::Unary),
+            Some(Placeholder::Value(_) | Placeholder::AnswerWith(_)) => Some(MethodKind::Unary),
             None => self.known.get(method).copied(),
         }
     }
@@ -208,6 +255,7 @@ impl RpcTable {
         }
         match self.placeholders.get(&request.method) {
             Some(Placeholder::Value(value)) => Ok(value.clone()),
+            Some(Placeholder::AnswerWith(answer)) => (answer.0)(&request.payload),
             _ if self.known.contains_key(&request.method) => Err(RpcError::Die(format!(
                 "{} is not available on this server yet",
                 request.method
@@ -228,11 +276,7 @@ impl RpcTable {
         }
         let items = match self.placeholders.get(&request.method) {
             Some(Placeholder::ThenOpen(items)) => items.clone(),
-            Some(Placeholder::ThenOpenBy { field, items }) => items
-                .iter()
-                .find(|(text, _)| request.payload[*field] == **text)
-                .map(|(_, items)| items.clone())
-                .unwrap_or_default(),
+            Some(Placeholder::ThenOpenWith(items)) => (items.0)(&request.payload),
             _ if self.known.contains_key(&request.method) => Vec::new(),
             _ => return Err(Self::unknown(&request.method)),
         };

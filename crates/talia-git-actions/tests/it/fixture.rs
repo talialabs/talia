@@ -4,11 +4,11 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use anyhow::{Result, ensure};
+use anyhow::{Context as _, Result, ensure};
 use async_trait::async_trait;
 use axum::http::request::Parts;
 use axum::response::Response;
@@ -181,17 +181,16 @@ impl Server {
         environment.insert("HOME".into(), home.into());
         environment.insert("GIT_CONFIG_GLOBAL".into(), config.into());
         environment.insert("TMPDIR".into(), scratch.into());
-        // As `record.sh`'s sandbox has it: no `gh` of the person running this,
-        // and no `ssh` that leaves the machine.
+        // As `record.sh`'s sandbox has it: no `gh` of the machine running this,
+        // and no `ssh` that leaves it. Nothing else of its `PATH` either.
         let bin = top.join("bin");
         std::fs::create_dir(&bin)?;
         github::write_no_ssh(&bin)?;
         if has_gh {
             github::write_gh(&bin, &root)?;
         }
-        let mut path = bin.into_os_string();
-        path.push(":/usr/bin:/bin");
-        environment.insert("PATH".into(), path);
+        link_tools(&bin)?;
+        environment.insert("PATH".into(), bin.into());
         let github = GitHub::serve(root.clone()).await?;
         let store = Store::open(Options::new(StateDir::new(&state))).await?;
         let defaults: ServerSettings = serde_json::from_value(json!({}))?;
@@ -326,6 +325,59 @@ impl Server {
         let request = RpcRequest::local("git.runStackedAction", payload);
         self.app.rpc.stream(request, sink).await
     }
+}
+
+/// What git, the cases and their hooks run.
+const TOOLS: &[&str] = &[
+    "basename",
+    "bash",
+    "cat",
+    "chmod",
+    "cp",
+    "echo",
+    "env",
+    "false",
+    "find",
+    "git",
+    "grep",
+    "head",
+    "ln",
+    "ls",
+    "mkdir",
+    "mkfifo",
+    "mv",
+    "paste",
+    "patch",
+    "printf",
+    "rm",
+    "sed",
+    "seq",
+    "sh",
+    "sha256sum",
+    "sleep",
+    "sort",
+    "stat",
+    "tail",
+    "test",
+    "touch",
+    "tr",
+    "true",
+    "wc",
+    "xargs",
+];
+
+/// Puts the system's `TOOLS` in `bin`, so that no other program of the machine
+/// is found: one has a signed-out `gh` beside git, another has none.
+fn link_tools(bin: &Path) -> Result<()> {
+    for tool in TOOLS {
+        let found = ["/usr/bin", "/bin"]
+            .map(|folder| Path::new(folder).join(tool))
+            .into_iter()
+            .find(|path| path.exists())
+            .with_context(|| format!("no {tool} on this machine"))?;
+        std::os::unix::fs::symlink(found, bin.join(tool))?;
+    }
+    Ok(())
 }
 
 fn exit(result: Result<Value, RpcError>) -> Value {
