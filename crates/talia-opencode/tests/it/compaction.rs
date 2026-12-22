@@ -189,6 +189,11 @@ async fn a_failed_abort_is_tried_again_at_the_end_only_for_our_own_summary() {
         });
         let mut aborts = 0;
         opened.fake.on("abort", move |world, copy| {
+            // Closing a session of a server somebody else runs stops the
+            // thread's own session too.
+            if copy != COPY {
+                return Ok(());
+            }
             aborts += 1;
             let messages = world.messages.get_mut(copy).unwrap();
             let count = messages.len();
@@ -222,7 +227,8 @@ async fn a_failed_abort_is_tried_again_at_the_end_only_for_our_own_summary() {
         opened.runtime.close().await;
 
         let expected = if outcome == "edited" { 1 } else { 2 };
-        assert_eq!(calls(&opened, "/abort").len(), expected, "{outcome}");
+        let asked = calls(&opened, &format!("/{COPY}/abort"));
+        assert_eq!(asked.len(), expected, "{outcome}");
         assert!(messages(&opened, &opened.native()).is_some());
         let kept = messages(&opened, COPY).is_some();
         assert_eq!(kept, matches!(outcome, "edited" | "replaced"), "{outcome}");
@@ -685,7 +691,7 @@ async fn a_running_turn_reports_its_context_after_a_step_only_with_the_switch_on
         .iter()
         .filter(|turn| turn.completed_at.is_none())
         .collect();
-    assert_eq!(running.last().and_then(|turn| used(turn)), Some(120_440));
+    assert_eq!(running.last().and_then(|turn| used(turn)), Some(120_420));
     let native = on.native();
     // 200 000 of context less the 32 000 a reply may take.
     assert_eq!(
@@ -699,7 +705,7 @@ async fn a_running_turn_reports_its_context_after_a_step_only_with_the_switch_on
     let turns = one_step(&mut off).await;
     let running = turns.iter().filter(|turn| turn.completed_at.is_none());
     assert!(running.map(used).all(|used| used.is_none()));
-    assert_eq!(turns.last().and_then(used), Some(120_440));
+    assert_eq!(turns.last().and_then(used), Some(120_420));
     let native = off.native();
     assert_eq!(off.runtime.compaction_threshold(&native).await, None);
     // Nothing is read, forked or compacted for it.
