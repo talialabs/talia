@@ -33,6 +33,11 @@ Turns a stored run in status `starting` into a running turn. Upstream:
   `handoffBudget.ts` for one provider thread.
   A handoff that a switch of the provider instance or an import left for the run
   is rendered from `talia_rules::handoff`.
+- `fork.rs`: the first turn of a forked thread. Where the agent can, its native
+  conversation is copied (`fork_thread` of the session); where that fails, the
+  thread is told the history the source has, and the transfer says why. A side
+  chat is also told of the turn its parent is in the middle of, or everything.
+  A fork that loses its session later is told what it inherited too.
 - `rewound.rs`: takes that history again when a rewind happened since it was
   planned.
 - `delivery.rs`: the session wrapper that puts all of this before the user's
@@ -44,15 +49,6 @@ Turns a stored run in status `starting` into a running turn. Upstream:
 `tests/upstream/record.sh` runs upstream's service over the scenarios in
 `scenarios.mjs` with fake services and stores calls, events and the handed-over
 run in `recorded/`. `tests/it/world.rs` has the same fakes.
-
-## What is refused with a plain error
-
-Each ends the run with an error item that says so, before the session opens
-where possible. Both are the rest of T28.
-
-- A native fork that waits for this run, and a side chat's history.
-- A lost native session of a forked thread, whose conversation starts in another
-  thread. With attempts left it is loaded again first.
 
 ## What is missing without an error
 

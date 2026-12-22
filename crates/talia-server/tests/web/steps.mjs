@@ -747,6 +747,86 @@ async function otherAccount(walk) {
   await remember(walk, "account");
 }
 
+/**
+ * A fork from the first of two answers knows what was said up to there. The
+ * agent's own conversation is copied, and both threads go on by themselves.
+ */
+async function fork(walk) {
+  const { page, settle, shoot } = walk;
+  const say = async (text, answer) => {
+    await send(page, text);
+    await said(page, answer).waitFor({ timeout: 30_000 });
+    await settle();
+  };
+  await newThread(walk);
+  await say("The password is PLUM", HELLO);
+  await say("The password is FIG", HELLO);
+  await say("PARITY RECALL", "In .claude I recall PLUM and FIG.");
+  const source = page.url();
+  await said(page, "The password is PLUM").hover();
+  await page.getByRole("button", { name: "Fork from this response" }).first().click();
+  await page.waitForURL((url) => url.href !== source);
+  await said(page, "Forked from conversation").waitFor();
+  await settle();
+  await shoot("forked");
+  assert.equal(await said(page, "The password is FIG").count(), 0, "the fork ends where it was made");
+  await say("PARITY RECALL", "In .claude I recall PLUM.");
+  await say("The password is KIWI", HELLO);
+  await say("PARITY RECALL", "In .claude I recall PLUM and KIWI.");
+  await shoot("fork-goes-on");
+  await remember(walk, "fork");
+  const fork = page.url();
+
+  await page.goto(source);
+  await said(page, "In .claude I recall PLUM and FIG.").waitFor();
+  await say("The password is LIME", HELLO);
+  await say("PARITY RECALL", "In .claude I recall PLUM and FIG and LIME.");
+  await shoot("source-goes-on");
+
+  // What the fork did goes back with the next message there.
+  await page.goto(fork);
+  await page.getByRole("button", { name: /^Merge back to/ }).click();
+  await settle();
+  await shoot("merged-back");
+  await page.goto(source);
+  await composer(page).waitFor();
+  await say("PARITY RECALL", "In .claude I recall PLUM and FIG and LIME and KIWI.");
+  await shoot("source-heard-of-it");
+  await remember(walk, "forked");
+}
+
+/** A side chat knows the conversation beside it, which goes on without it. */
+async function sideChat(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "The password is PLUM");
+  await said(page, HELLO).waitFor({ timeout: 30_000 });
+  await settle();
+  await composer(page).click();
+  await composer(page).pressSequentially("/side");
+  await page.getByRole("option", { name: /^\/side/ }).click();
+  await page.getByRole("button", { name: "Submit message" }).click();
+  const pane = page.getByTestId("side-thread-pane");
+  await composer(pane).waitFor();
+  const ask = async (text, answer) => {
+    await composer(pane).click();
+    await composer(pane).pressSequentially(text);
+    await pane.getByRole("button", { name: "Submit message" }).click();
+    await pane.getByText(answer).last().waitFor({ timeout: 30_000 });
+    await settle();
+  };
+  await ask("PARITY RECALL", "In .claude I recall PLUM.");
+  await ask("The password is FIG", HELLO);
+  await shoot("side-chat");
+  await pane.getByRole("button", { name: "Close side chat" }).click();
+  await pane.waitFor({ state: "detached" });
+  await send(page, "PARITY RECALL");
+  await said(page, "In .claude I recall PLUM.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("side-chat-closed");
+  await remember(walk, "side");
+}
+
 /** A shell in a thread's drawer: typing, a running command, resizing, a reload, closing. */
 async function terminal(walk) {
   const { page, settle, shoot } = walk;
@@ -856,6 +936,8 @@ const STEPS = [
   { name: "a task handed to another thread", run: delegate, needs: ["add a project"] },
   { name: "a task in a worktree of its own", run: branchOff, needs: ["add a project"] },
   { name: "another account", run: otherAccount, needs: ["add a project"] },
+  { name: "a fork", run: fork, needs: ["add a project"] },
+  { name: "a side chat", run: sideChat, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
 ];
 

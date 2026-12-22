@@ -99,14 +99,20 @@ function nextId(prefix) {
 }
 
 const usage = { input_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 8 };
-const envelope = (frame) => send({ ...frame, session_id: session, uuid: randomUUID() });
+const envelope = (frame) => send({ ...frame, session_id: session, uuid: frame.uuid ?? randomUUID() });
 
 const transcripts = join(
   process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"),
   "projects",
   process.cwd().replaceAll(/[^a-zA-Z0-9]/g, "-"),
 );
-let lastLine = null;
+const transcript = join(transcripts, `${session}.jsonl`);
+const readTranscript = () => {
+  const lines = existsSync(transcript) ? readFileSync(transcript, "utf8").split("\n").filter(Boolean) : [];
+  return lines.map((line) => JSON.parse(line));
+};
+// A resumed conversation goes on after its last line, or after the one named.
+let lastLine = flag("--resume-session-at") ?? readTranscript().findLast(({ message }) => message)?.uuid ?? null;
 function remember(type, message) {
   mkdirSync(transcripts, { recursive: true });
   const line = {
@@ -119,14 +125,15 @@ function remember(type, message) {
     uuid: (lastLine = randomUUID()),
     timestamp: new Date().toISOString(),
   };
-  appendFileSync(join(transcripts, `${session}.jsonl`), `${JSON.stringify(line)}\n`);
+  appendFileSync(transcript, `${JSON.stringify(line)}\n`);
 }
 const system = (subtype, fields) => envelope({ type: "system", subtype, ...fields });
 const stream = (event) => envelope({ type: "stream_event", event, parent_tool_use_id: null });
 const assistant = (id, content) => {
   const message = { model, id, type: "message", role: "assistant", content, stop_reason: null, stop_sequence: null, usage };
   remember("assistant", message);
-  envelope({ type: "assistant", message, parent_tool_use_id: null });
+  // A server names a point of the conversation by this id.
+  envelope({ type: "assistant", message, parent_tool_use_id: null, uuid: lastLine });
 };
 const toolResult = (toolUseId, content, isError) => {
   const message = { role: "user", content: [{ type: "tool_result", tool_use_id: toolUseId, content, is_error: isError }] };
@@ -229,9 +236,7 @@ async function callServer(name, input) {
 
 /** Every `The password is <word>` this agent was told: in its transcript, or in this prompt. */
 function recalled(prompt) {
-  const file = join(transcripts, `${session}.jsonl`);
-  const lines = existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
-  const told = lines.map((line) => JSON.parse(line)).filter(({ type }) => type === "user");
+  const told = readTranscript().filter(({ type }) => type === "user");
   const texts = told.map(({ message }) => (typeof message.content === "string" ? message.content : ""));
   const words = [...texts, prompt].flatMap((text) => [...text.matchAll(/The password is (\w+)/g)].map((found) => found[1]));
   return [...new Set(words)];
