@@ -17,6 +17,7 @@ use talia_app::{
     ServerOptions, Streaming, Unary, Want,
 };
 use talia_auth::SessionCheck;
+use talia_contracts::RepositoryIdentity;
 use talia_contracts_rpc::{
     PullRequestArtifactsInput, PullRequestCommentUpdateInput, PullRequestInvalidateInput,
     PullRequestLabelChangeInput, PullRequestReactionInput, PullRequestRef,
@@ -43,9 +44,9 @@ use crate::list::Listing;
 use talia_kernel::{
     BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause,
     CheckoutPullRequest, CloneProgress, CloneSource, CloneUrls, Dispatcher, Env, EventFilter,
-    EventSink, ForgeFailure, HostMedia, HostMediaAnswer, HostMediaRequest, HostMediaUrl,
-    NamedPullRequest, OpenPullRequest, OrchestrationRegistry, ProjectFolders, PublishedHead,
-    PullRequestActions, PullRequestCheckout, PullRequestCreation, PullRequestMerge,
+    EventSink, ForgeFailure, ForgeLogins, HostMedia, HostMediaAnswer, HostMediaRequest,
+    HostMediaUrl, NamedPullRequest, OpenPullRequest, OrchestrationRegistry, ProjectFolders,
+    PublishedHead, PullRequestActions, PullRequestCheckout, PullRequestCreation, PullRequestMerge,
     PullRequestReference, PullRequestSummary, Reactor, Reads, RepositoryCloner, SettingsReader,
     SettlementPullRequests, SignInStore, cause,
 };
@@ -54,7 +55,7 @@ use talia_model::{EventBody, Run, RunStatus, StoredEvent};
 use crate::branch::BranchLookup;
 use crate::clone::Repositories;
 use crate::detail::ref_key;
-use crate::discovery::Discovery;
+use crate::discovery::{Claims, Discovery};
 use crate::github::{
     AppConfig, EndpointsFor, GhProcess, GitHub, GitHubConfig, HostSettings, Web, api_endpoints,
     web_address,
@@ -157,6 +158,7 @@ struct Services {
     branches: Arc<BranchLookup>,
     summaries: Arc<Summaries>,
     discovery: Discovery,
+    claims: Claims,
     settlement: Settlement,
     repositories: Repositories,
     sign_in: Arc<SignIn>,
@@ -401,6 +403,7 @@ impl Needs {
             .iter()
             .filter_map(|(name, value)| Some((name.to_str()?.into(), value.to_str()?.into())))
             .collect();
+        let forge_env = self.environment.clone();
         let discovery = Discovery::new(
             github.clone(),
             settings,
@@ -426,6 +429,7 @@ impl Needs {
         .with_clock(Arc::clone(&env.clock))
         .with_gitlab(variables.clone());
         let sign_in = Arc::new(SignIn::new(github.clone()));
+        let claims = Claims::new(forge_env, Arc::clone(&env.clock), github.clone());
         let glab_env = variables.clone();
         let branches = Arc::new(BranchLookup::new(git.clone(), github.clone(), variables));
         let summaries = Arc::new(Summaries::new(
@@ -454,6 +458,7 @@ impl Needs {
         Services {
             github,
             branches,
+            claims,
             summaries,
             discovery,
             settlement,
@@ -486,6 +491,13 @@ impl HostMedia for Shared {
             request.repository = ours.map(str::to_owned);
         }
         self.0.media.fetch(&request).await
+    }
+}
+
+#[async_trait]
+impl ForgeLogins for Shared {
+    async fn refine(&self, identity: RepositoryIdentity) -> RepositoryIdentity {
+        self.0.claims.refine(identity).await
     }
 }
 
@@ -1272,6 +1284,7 @@ impl Feature for PullRequestsFeature {
         app.provides::<dyn PullRequestActions>(Arc::new(services.clone()));
         app.provides::<dyn RepositoryCloner>(Arc::new(services.clone()));
         app.provides::<dyn HostMedia>(Arc::new(services.clone()));
+        app.provides::<dyn ForgeLogins>(Arc::new(services.clone()));
         register_methods(app, &services);
         // The list, a pull request, its conversation and diff, and acting on
         // it are built; what the other names stand for is not.

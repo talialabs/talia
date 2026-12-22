@@ -71,7 +71,6 @@ person's message does this, not an agent's or a schedule's.
 - Prepared compactions are not used.
 - A start waits for an undo of files in its folder (`FolderLeases`), but not yet
   for a branch switch, a pull or a commit there.
-- There are no launch slots for delegated tasks.
 - After a change of model the stored context usage has no window from the new
   model (`getModelContextWindow`).
 - Codex only: message references, receipts for steers carried into a restart,

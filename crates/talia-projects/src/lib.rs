@@ -95,6 +95,18 @@ impl ProjectFolders for Projects {
         let identity = self.identities.read(folder).await?;
         Some(identity.canonical_key.to_string())
     }
+
+    async fn find_repository(&self, project_id: &ProjectId) {
+        match self.workspace_root(project_id).await {
+            Ok(Some(root)) => self.identities.find_missing(&root).await,
+            Ok(None) => {}
+            Err(error) => tracing::warn!(
+                %project_id,
+                %error,
+                "failed to refresh repository identity after run completion"
+            ),
+        }
+    }
 }
 
 /// The sidebar's projects.
@@ -264,6 +276,7 @@ impl Feature for ProjectsFeature {
             processes: std::env::vars_os().collect(),
             settings: app.wants(),
             dispatcher: app.wants(),
+            forges: app.wants(),
         });
         app.provides::<dyn ProjectFolders>(Arc::clone(&projects) as Arc<dyn ProjectFolders>);
         app.provides::<dyn ProjectShells>(Arc::clone(&projects) as Arc<dyn ProjectShells>);

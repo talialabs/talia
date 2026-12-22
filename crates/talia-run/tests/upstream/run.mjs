@@ -474,6 +474,15 @@ const failure = {
 };
 const failed = (extra = {}) =>
   terminal("failed", { failure, failureItemOrdinal: 109, ...extra });
+const spent = { class: "usage_limit", message: "Out of usage.", code: null, retryable: false };
+const errorItem = (millis, status, retry, extra) => ({
+  ...item("retry", 105, "error", millis, status, {
+    nodeId: root,
+    failure,
+    retry: { attempt: 1, maxAttempts: 3, retryDelayMs: null, ...retry },
+  }),
+  ...extra,
+});
 const paragraph = "First paragraph.\n\nSecond ";
 
 const scenarios = [
@@ -643,6 +652,52 @@ const scenarios = [
       { emit: childCommand(START, "completed") },
       { emit: subagent(START, "completed") },
       { emit: subagentItem(START, "completed") },
+    ],
+  },
+  // --- limits, which the starts of delegated tasks wait for
+  {
+    name: "limit-retried",
+    steps: [
+      ...begins,
+      { emit: errorItem(START, "running", { retryDelayMs: 1000 }, { rateLimited: true }) },
+      { advance: 1000 },
+      { emit: errorItem(START + 1000, "completed", {}, { retryModel: "claude-other" }) },
+      ...ends(START + 1000),
+    ],
+  },
+  {
+    name: "limit-without-a-time",
+    steps: [
+      ...begins,
+      { emit: failed({ rateLimited: true, modelCooldown: { resetAt: null, accountResetAt: null } }) },
+    ],
+  },
+  {
+    name: "limit-of-the-account",
+    steps: [...begins, { emit: failed({ failure: { ...spent, resetAt: at(60_000) } }) }],
+  },
+  {
+    name: "limit-of-a-model",
+    steps: [
+      ...begins,
+      {
+        emit: failed({
+          failure: spent,
+          modelCooldown: { resetAt: at(60_000), windowId: "seven_day_opus" },
+        }),
+      },
+    ],
+  },
+  {
+    name: "limit-of-both",
+    steps: [
+      ...begins,
+      {
+        emit: failed({
+          failure: { ...spent, resetAt: at(60_000) },
+          modelCooldown: { resetAt: at(90_000), accountResetAt: at(60_000) },
+        }),
+      },
     ],
   },
   { name: "refused-prompt", start: "fails", steps: [] },
@@ -1016,9 +1071,22 @@ const layerOf = (scenario, state) => {
         ingestor,
         positions,
         Layer.mock(DelegateLaunches.DelegateLaunches)({
-          observe: () => Effect.void,
-          accepted: () => Effect.void,
-          finish: () => Effect.void,
+          observe: (instance, item, context) =>
+            Effect.sync(() => {
+              state.log.push({
+                launch: "observe",
+                instance,
+                item: item.id,
+                resetAt: item.failure.resetAt ?? null,
+                model: context.model,
+                rateLimited: context.rateLimited,
+                cooldown: context.modelCooldown ?? null,
+              });
+            }),
+          accepted: (attempt) =>
+            Effect.sync(() => void state.log.push({ launch: "accepted", attempt })),
+          finish: (attempt, succeeded) =>
+            Effect.sync(() => void state.log.push({ launch: "finish", attempt, succeeded })),
         }),
         Layer.mock(CheckpointService.CheckpointServiceV2)({ captureBaseline: () => Effect.void }),
         Layer.succeed(ThreadViewers, {

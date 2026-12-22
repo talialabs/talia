@@ -42,6 +42,8 @@ pub use remove::RemoveWorktree;
 pub use unsaved::UnsavedWork;
 
 const PROJECT_FILE_NAME: &str = "t3.json";
+/// Of the hash in a worktree's folder name.
+const HASH_BYTES: usize = 8;
 /// UTF-8 bytes of the branch kept in a folder name.
 const FOLDER_PREFIX_MAX_BYTES: usize = 23;
 const MACOS_CHECKOUT_WORKERS_CAP: usize = 6;
@@ -180,6 +182,28 @@ pub fn worktrees_directory(settings: &WorktreeSettings) -> Option<PathBuf> {
     resolved.parent().is_some().then_some(resolved)
 }
 
+/// Whether the server's home lies in a linked worktree. Its data is then a copy,
+/// made for developing (`resolveWorktreeT3Home`), and names the real worktrees
+/// and the threads of the repository that both share. Upstream looks only
+/// beside the home.
+#[must_use]
+pub fn is_home_in_worktree(home: &Path) -> bool {
+    let real = std::fs::canonicalize(home).unwrap_or_else(|_| home.to_owned());
+    [home, &real]
+        .iter()
+        .flat_map(|home| home.ancestors().skip(1))
+        .any(|around| around.join(".git").is_file())
+}
+
+/// Whether a folder has a name as [`default_worktree_path`] gives.
+#[must_use]
+pub fn is_own_worktree_name(name: &str) -> bool {
+    name.rsplit_once('-').is_some_and(|(_, hash)| {
+        let is_hex = |c: u8| c.is_ascii_digit() || (b'a'..=b'f').contains(&c);
+        hash.len() == HASH_BYTES * 2 && hash.bytes().all(is_hex)
+    })
+}
+
 /// `<folder>/<repository>/<branch prefix>-<hash of repository and branch>`.
 fn default_worktree_path(parent: &Path, cwd: &Path, common: &str, branch: &str) -> PathBuf {
     let repository = resolve_path(cwd, "");
@@ -192,7 +216,11 @@ fn default_worktree_path(parent: &Path, cwd: &Path, common: &str, branch: &str) 
         prefix.push(c);
     }
     let digest = Sha256::digest(format!("{common}\0{branch}").as_bytes());
-    let hash: String = digest.iter().take(8).map(|b| format!("{b:02x}")).collect();
+    let hash: String = digest
+        .iter()
+        .take(HASH_BYTES)
+        .map(|b| format!("{b:02x}"))
+        .collect();
     let mut path = parent.to_owned();
     if let Some(name) = repository.file_name() {
         path.push(name);

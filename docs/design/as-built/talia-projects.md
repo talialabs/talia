@@ -97,6 +97,13 @@ server asks about them.
   also leaves a git that waits on the network running until it gives up
   (`talia-server/tests/it/clone_killed.rs`).
 
+- An identity goes through `dyn ForgeLogins` (`talia-pull-requests`), upstream's
+  `refine`: the forge of a host that no forge's name claims, from the login of
+  `gh`, `glab`, `fj` or `gt`, and the web address of a Forgejo or Cursor Origin
+  repository. A found identity is kept 15 minutes, as upstream keeps it. After a
+  run, `talia-checkpoints` has a project without a repository looked up again
+  (`ProjectFolders::find_repository`), for a first remote the run added.
+
 ## What others have to do
 
 - **`talia-settings`:** implement `dyn ProjectSettings` (new port in
@@ -118,10 +125,7 @@ and the settings overrides; `tests/it/scenario.rs` compares all of them.
   seconds to answer, so a network folder that hangs holds one blocking thread.
   It reads the folder of an imported session again, where upstream takes it
   from the import's record.
-- Favicons are not looked for. Identities are not refined by the forge's API
-  (upstream's `refine`: forks and canonical names), not pushed after a turn
-  that adds a first remote (the next read finds it), and a config file change
-  does not end the 15 minutes a found identity is kept.
+- Favicons are not looked for.
 - Upstream says in a project's favicon address whether its clone is still
   running (`projectCheckout`); there are no favicons here to say it of.
 - `isScratchProject` is not asked yet by the scheduled tasks.

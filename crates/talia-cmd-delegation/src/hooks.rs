@@ -143,6 +143,16 @@ impl DelegationHooks for Delegation {
         crate::disposal::parent_stopped(cx, command).await
     }
 
+    async fn wake_deleted(
+        &self,
+        cx: &mut Decide<'_>,
+        run: &RunId,
+        tasks: &[Subagent],
+        carried: &[NodeId],
+    ) -> Result<Vec<NodeId>, DispatchError> {
+        crate::share::hand_on(cx, run, tasks, carried, None).await
+    }
+
     async fn message_sent(
         &self,
         cx: &mut Decide<'_>,
