@@ -9,6 +9,7 @@ mod item;
 mod launch;
 pub(super) mod links;
 mod list;
+mod notice;
 mod organize;
 mod read;
 mod rows;

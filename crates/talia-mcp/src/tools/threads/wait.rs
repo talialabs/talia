@@ -76,6 +76,8 @@ struct Waited<'a> {
     until_output: bool,
     /// The run that is followed, once one is chosen.
     chosen: Option<RunId>,
+    /// How often it looks.
+    every: Duration,
 }
 
 impl Waited<'_> {
@@ -148,12 +150,34 @@ impl Waited<'_> {
             if look.settled {
                 return Ok(look);
             }
-            services.env.get().clock.sleep(POLL).await;
+            services.env.get().clock.sleep(self.every).await;
         }
     }
 }
 
 impl Services {
+    /// How a run and the work it delegated came to an end, however long that
+    /// takes (`waitForThread` with `untilDelegatedWorkSettled`).
+    pub(super) async fn work_end(
+        &self,
+        delegated: &Arc<dyn DelegatedTasks>,
+        thread: ThreadId,
+        run: RunId,
+        every: Duration,
+    ) -> Result<Option<RunStatus>, ToolError> {
+        let mut waited = Waited {
+            services: self,
+            delegated: Some(delegated),
+            thread,
+            named: Some(run),
+            until_output: false,
+            chosen: None,
+            every,
+        };
+        let look = waited.settled(self).await?;
+        Ok(look.result.or(look.run).as_ref().map(outcome))
+    }
+
     pub(super) async fn wait_for_thread(
         &self,
         caller: &Arc<Caller>,
@@ -187,6 +211,7 @@ impl Services {
             named: run_id.and_then(|id| RunId::new(id).ok()),
             until_output: arguments.get("untilOutput") == Some(&Value::Bool(true)),
             chosen: None,
+            every: POLL,
         };
         let clock = Arc::clone(&self.env.get().clock);
         let settled = clock::timeout(clock.as_ref(), limit, waited.settled(self)).await;

@@ -11,12 +11,13 @@ use talia_contracts::{OrchestrationProjectShell, OrchestrationV2ThreadLaunchInpu
 use talia_kernel::{
     AgentLaunch, AgentLaunchError, DelegatedTasks, InstanceModes, ServerLaunches, WorktreeRefusal,
 };
-use talia_model::{ModelSelection, ProviderInstanceId, ThreadId};
+use talia_model::{ModelSelection, ProviderInstanceId, RunId, ThreadId};
 use talia_prims::js;
 use talia_provider::McpCapability;
 
 use super::grouping::SpawnGroups;
 use super::links::thread_link;
+use super::notice::Launched;
 use super::{Services, output};
 use crate::caller::Caller;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
@@ -301,9 +302,11 @@ impl Launch {
             }
             return Err(unbuilt("scratch"));
         }
-        if flag("notifyOnCompletion") {
-            return Err(unbuilt("notifyOnCompletion"));
-        }
+        // The notice waits for the delegated work too.
+        let notify = flag("notifyOnCompletion")
+            .then(|| self.delegated.get().cloned())
+            .map(|delegated| delegated.ok_or_else(|| unbuilt("notifyOnCompletion")))
+            .transpose()?;
         let project_id = project_named.unwrap_or(thread.project_id.as_str());
 
         // A retry replays the accepted launch: it keeps the model it started
@@ -422,11 +425,23 @@ impl Launch {
         let environment = services.environment_id().await?;
         let id = thread["id"].as_str().unwrap_or_default();
         let title = thread["title"].as_str().unwrap_or_default();
+        let link = thread_link(environment, id, title);
+        if let Some(delegated) = notify
+            && let Some(run) = run.and_then(|run| run["id"].as_str())
+        {
+            let launched = Launched {
+                caller: ThreadId::new(caller.grant.thread_id.as_str()).map_err(unavailable)?,
+                thread: ThreadId::new(id).map_err(unavailable)?,
+                run: RunId::new(run).map_err(unavailable)?,
+                link: link.clone(),
+            };
+            services.notify_when_ended(delegated, launched);
+        }
         Ok(output(
             "t3_thread_launch",
             &json!({
                 "threadId": id,
-                "link": thread_link(environment, id, title),
+                "link": link,
                 "projectId": thread["projectId"],
                 "modelSelection": thread["modelSelection"],
                 "runId": run.map(|run| &run["id"]),

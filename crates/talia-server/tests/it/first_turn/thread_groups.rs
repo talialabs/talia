@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use super::agent_tools::call;
 use super::delegated::records;
-use super::restarts::{is_over, stored_until};
+use super::restarts::{all_done, is_over, stored_until};
 use super::worktree::make_repository;
 use super::{Steps, Stored, THREAD, Watch, use_fake_claude};
 use crate::client::Client;
@@ -97,6 +97,56 @@ async fn an_agent_creates_threads_and_groups_them() {
     let cards = records(&stored, &["turn-item.updated"]);
     let cards = cards.iter().filter(|item| item["type"] == "thread_created");
     assert_eq!(cards.count(), 2, "one card for each created thread");
+
+    let log = server.log.clone();
+    drop(watch);
+    drop(path);
+    server.stop().await;
+    let problems = Stored::read(&home).problems(&log.text());
+    assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
+}
+
+#[tokio::test]
+async fn an_agent_is_told_when_a_thread_it_launched_ends() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    make_repository(&home);
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+
+    let input = json!({"title": "Launched", "message": "Read the notes",
+        "notifyOnCompletion": true});
+    let launched = call(&mut path, &mut watch, "one", "t3_thread_launch", input).await;
+    let id = launched["threadId"].as_str().expect("an id");
+    let link = launched["link"].as_str().expect("a link");
+
+    // Upstream's words, sent to the caller as a system notice.
+    let told = format!(
+        "The thread you launched, {link}, ended: completed. Read it with t3_thread_read threadId {id}."
+    );
+    let notice = |stored: &Stored| {
+        let messages = records(stored, &["message.updated"]);
+        messages
+            .into_iter()
+            .find(|message| message["threadId"] == THREAD && message["text"] == told.as_str())
+    };
+    let arrived = |stored: &Stored| notice(stored).is_some() && all_done(stored);
+    let stored = stored_until(&mut path, &mut watch, "notice", arrived).await;
+    let notification = notice(&stored).expect("a notice")["notification"].clone();
+    assert_eq!(
+        notification,
+        json!({
+            "source": {"kind": "system", "launchedThreadId": id},
+            "outcome": "completed",
+            "summary": "Launched thread completed",
+        })
+    );
 
     let log = server.log.clone();
     drop(watch);
