@@ -100,9 +100,10 @@ pub struct Session {
     incoming: AdapterEvents,
     setup: Setup,
     turns: i64,
+    steers: i64,
 }
 
-fn selection(part: &Value) -> ModelSelection {
+pub fn selection(part: &Value) -> ModelSelection {
     let mut whole = part.clone();
     whole["instanceId"] = json!("claudeAgent");
     read(whole)
@@ -230,6 +231,7 @@ impl Session {
         )
         .await?;
         next.turns = self.turns;
+        next.steers = self.steers;
         Ok(next)
     }
 
@@ -284,6 +286,7 @@ impl Session {
             incoming: opened.events,
             setup,
             turns: 0,
+            steers: 0,
         })
     }
 
@@ -362,15 +365,43 @@ impl Session {
         soon("the start of a turn", self.runtime.start_turn(turn)).await
     }
 
-    /// Interrupts the last turn that an event was about.
-    pub async fn interrupt(&mut self, restart: bool) -> Result<(), AdapterError> {
+    /// The last turn that an event was about.
+    fn last_turn(&self) -> ProviderTurnId {
         let turns = self.events.iter().rev();
         let id = turns
             .map(|event| &event["providerTurn"]["id"])
             .find(|id| id.is_string());
+        read(id.unwrap().clone())
+    }
+
+    pub async fn steer(&mut self, options: &Value) -> Result<(), AdapterError> {
+        self.steers += 1;
+        let ordinal = self.turns;
+        let id = self.last_turn();
+        // The parts that a turn has too.
+        let like = self.turn(options);
+        self.turns = ordinal;
+        let input = SteerTurn {
+            thread_id: like.thread_id,
+            run_id: read(json!(format!("run-{ordinal}"))),
+            provider_thread: self.thread.clone(),
+            provider_turn_id: id,
+            message: TurnMessage {
+                message_id: read(json!(format!("steer-{}", self.steers))),
+                ..like.message
+            },
+            model_selection: options.get("selection").map(selection),
+            app_context: like.app_context,
+            requeued_if_unread: options["requeuedIfUnread"] == true,
+        };
+        soon("the steer", self.runtime.steer_turn(input)).await
+    }
+
+    /// Interrupts [`Self::last_turn`].
+    pub async fn interrupt(&mut self, restart: bool) -> Result<(), AdapterError> {
         let input = InterruptTurn {
             provider_thread: self.thread.clone(),
-            provider_turn_id: read(id.unwrap().clone()),
+            provider_turn_id: self.last_turn(),
             request_runtime_restart: restart,
         };
         soon("the interrupt", self.runtime.interrupt_turn(input)).await
@@ -448,7 +479,8 @@ pub fn summary(event: &Value) -> String {
     // The records have a status of their own; upstream has them last.
     let part = fields.values().find(|value| value["status"].is_string());
     let part = part.unwrap_or(&Value::Null);
-    let status = if event["type"] == "turn.terminal" {
+    let own = event["type"] == "turn.terminal" || event["type"] == "steer.updated";
+    let status = if own {
         &event["status"]
     } else {
         &part["status"]
@@ -456,6 +488,7 @@ pub fn summary(event: &Value) -> String {
     let words = [
         &event["type"],
         &part["type"],
+        &event["messageId"],
         status,
         &event["providerSession"]["startupPhase"],
     ];
@@ -466,6 +499,9 @@ pub fn summary(event: &Value) -> String {
         format!("({class}) {message}")
     });
     words.extend(failure.as_deref());
+    if event["atPromptStart"] == true {
+        words.push("at the start of an answer");
+    }
     words.join(" ")
 }
 

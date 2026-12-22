@@ -36,13 +36,16 @@ fn stored_title(title: &str) -> Option<&str> {
 }
 
 impl Shared {
-    /// Closes the CLI and the stream of events.
+    /// Ends the stream of events and closes the CLI.
     fn end(&self) {
         self.ended.cancel();
         let live = {
             let mut state = self.lock();
-            // Dropping the answers' senders ends the questions.
-            state.requests.clear();
+            // Upstream stops reading the CLI first, so the end of it is no news:
+            // a turn that runs is left as it is.
+            // Questions are closed, because nothing would read an answer.
+            state.cancel_requests(self.adapter.host.env.now());
+            state.out = None;
             state.mark_stopping()
         };
         if let Some((_, query, _)) = live {
@@ -168,6 +171,8 @@ impl SessionRuntime for ClaudeSession {
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
             resume_turn: true,
+            apply_model_selection: true,
+            apply_thread_title: true,
             background_tasks_end_with_process: true,
             ..SessionFeatures::default()
         }
@@ -226,6 +231,24 @@ impl SessionRuntime for ClaudeSession {
             thread: input.provider_thread.id,
             turn: input.provider_turn_id,
         })
+    }
+
+    async fn apply_model_selection(
+        &self,
+        thread: &ProviderThread,
+        selection: ModelSelection,
+    ) -> Result<(), AdapterError> {
+        self.0.select(thread, &selection).await;
+        Ok(())
+    }
+
+    async fn apply_thread_title(
+        &self,
+        thread: &ProviderThread,
+        title: String,
+    ) -> Result<(), AdapterError> {
+        self.0.retitle(thread, &title).await;
+        Ok(())
     }
 
     async fn interrupt_turn(&self, input: InterruptTurn) -> Result<(), AdapterError> {
@@ -307,6 +330,5 @@ impl SessionRuntime for ClaudeSession {
             let clock = &self.0.adapter.host.env.clock;
             talia_prims::clock::timeout(&**clock, TEN_SECONDS, closed.cancelled()).await;
         }
-        self.0.lock().out = None;
     }
 }

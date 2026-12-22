@@ -14,7 +14,9 @@ const FileSystem = await bare("effect/FileSystem");
 const Layer = await bare("effect/Layer");
 const Path = await bare("effect/Path");
 const Result = await bare("effect/Result");
+const Queue = await bare("effect/Queue");
 const Schema = await bare("effect/Schema");
+const Stream = await bare("effect/Stream");
 const SecureRandom = await bare("effect/crypto/SecureRandom");
 const NodeServices = await bare("@effect/platform-node/NodeServices");
 const NodeCrypto = await bare("@effect/platform-node/NodeCrypto");
@@ -56,10 +58,12 @@ const stable = (dir) => {
 
 const summary = (event) => {
   const part = Object.values(event).find((value) => typeof value?.status === "string");
-  const status = event.type === "turn.terminal" ? event.status : part?.status;
+  const own = event.type === "turn.terminal" || event.type === "steer.updated";
+  const status = own ? event.status : part?.status;
   const phase = event.providerSession?.startupPhase;
   const failure = event.failure && `(${event.failure.class}) ${event.failure.message}`;
-  return [event.type, part?.type, status, phase, failure].filter(Boolean).join(" ");
+  const start = event.atPromptStart && "at the start of an answer";
+  return [event.type, part?.type, event.type === "steer.updated" && event.messageId, status, phase, failure, start].filter(Boolean).join(" ");
 };
 /**
  * While a CLI is replaced, `launch` shows until `resume` does, but only if the
@@ -120,12 +124,26 @@ const play = (scenario, dir, steps, outcome, state) =>
     // thread by resuming it.
     let resumesTurn = false;
     let steered;
+    let live;
     const patched = {
       ...adapter,
       openSession: (input) =>
         adapter.openSession(input).pipe(
+          Effect.tap((session) =>
+            // What is said after the harness stopped listening counts too.
+            Effect.gen(function* () {
+              live = session;
+              state.heard = [];
+              state.relay = yield* Queue.unbounded();
+              yield* Stream.runForEach(session.events, (event) => {
+                state.heard.push(event);
+                return Queue.offer(state.relay, event);
+              }).pipe(Effect.ignore, Effect.forkDetach({ startImmediately: true }));
+            }),
+          ),
           Effect.map((session) => ({
             ...session,
+            events: Stream.fromQueue(state.relay),
             startTurn: (turn) => session.startTurn(resumesTurn ? { ...turn, resume: true } : turn),
             steerTurn: (steer) =>
               session.steerTurn(
@@ -166,13 +184,22 @@ const play = (scenario, dir, steps, outcome, state) =>
         seen += events.length;
         const error = result && Result.isFailure(result) ? { error: reason(result.failure) } : {};
         const cards = timeless(events.filter(isCard));
+        const budgets = events.flatMap((event) => {
+          const used = event.providerThread?.nativeMetadata?.claudeAttachmentBudget;
+          const notes = event.providerThread?.nativeMetadata?.claudeDeliveredAppContext;
+          if (!scenario.budgets || !used) return [];
+          const paths = (scenario.pathsInBudget ?? 0) * dir.length;
+          return [{ ...used, bytesUsed: Math.max(0, used.bytesUsed - paths), notes }];
+        });
         const usage = events.flatMap((event) => event.providerTurn?.turnTokenUsage ?? []);
         outcome.push({
           events: settled(events.map(summary)),
           ...error,
           ...(cards.length > 0 && { cards }),
           ...(usage.length > 0 && { usage }),
+          ...(budgets.length > 0 && { budgets }),
         });
+        state.seen = seen;
         state.thread = thread.currentProviderThread();
       });
     const act = (step) => {
@@ -185,6 +212,12 @@ const play = (scenario, dir, steps, outcome, state) =>
           ...step.respond,
         });
       }
+      const providerThread = thread.currentProviderThread();
+      if (step.select) {
+        const modelSelection = selection(step.select);
+        return live.applyModelSelection({ providerThread, modelSelection });
+      }
+      if (step.title) return live.applyThreadTitle({ providerThread, title: step.title });
       if (step.steer) {
         const { text, ...options } = step.steer;
         steered = options.attachments;
@@ -201,7 +234,7 @@ const play = (scenario, dir, steps, outcome, state) =>
         yield* report(yield* Effect.result(act(step)));
         continue;
       }
-      const { text, during, ...options } = step.turn;
+      const { text, during, leave, ...options } = step.turn;
       let from = harness.events().length;
       resumesTurn = options.resume === true;
       const started = yield* Effect.result(
@@ -233,6 +266,13 @@ const play = (scenario, dir, steps, outcome, state) =>
         const done = yield* Effect.result(act(action));
         if (Result.isFailure(done)) failed = done;
       }
+      if (leave) {
+        yield* harness
+          .awaitMatchingEvent((event) => summary(event) === leave, leave)
+          .pipe(Effect.timeout("20 seconds"));
+        yield* report();
+        return true;
+      }
       yield* turn.awaitTerminal().pipe(Effect.timeout("20 seconds"));
       yield* report(failed);
     }
@@ -256,6 +296,9 @@ const run = async (scenario, dir) => {
     }
     const exit = await play(scenario, dir, steps, outcome, state);
     if (Exit.isFailure(exit)) throw new Error(`${scenario.name}: ${exit.cause}`);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const late = (state.heard ?? []).slice(state.seen);
+    if (late.length > 0) outcome.at(-1).late = settled(late.map(summary));
     if (!exit.value) break;
     steps = [];
     if (step?.restart.transcript) {

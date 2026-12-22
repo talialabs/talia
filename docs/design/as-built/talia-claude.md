@@ -11,7 +11,8 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
 - `session/`: one adapter session. `mod.rs` holds the state behind one lock and
   does the `Action`s of the event translation; `open.rs` starts a turn and
   decides which CLI gets it (`openQuery`: keep, change live, or replace);
-  `runtime.rs` is `SessionRuntime`; `permissions.rs` answers the CLI.
+  `runtime.rs` is `SessionRuntime`; `permissions.rs` answers the CLI; `change.rs`
+  changes the model and the title of an open session.
 - What goes into a CLI: `settings` (instance, environment, Claude's settings
   files), `launch` (the user's arguments), `catalog` (models), `policy`
   (permission mode), `instructions` (system prompt), `prompt` (attachments, app
@@ -29,7 +30,8 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   resumes a cut-off one; permission requests (each decision, for the session,
   withdrawn, in each mode, interrupted or killed while a person is asked),
   questions, a proposed plan and the dialog before a costly resume, each with
-  the records of its card. `CASE="restart" cargo test …` runs one of them.
+  the records of its card;   a new selection or title while idle and during a turn, also refused; closing
+  the session during text, a command and a question. `CASE="restart" cargo test …` runs one of them.
 - One more turn runs over a real process, and `examples/live.rs` runs turns with
   the installed `claude`: one, or with `--stop` an interrupt during a command, a
   next turn, and a turn left behind and resumed by a new session. All of it works
@@ -45,15 +47,9 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
 - `tests/oracle/regenerate.sh` makes all expectations again. `upstream.mjs` can
   export upstream's private functions in memory (`exposing`).
 
-## Written, not tested
-
-- Closing a session while a turn runs.
-
 ## What is missing
 
 - A steer is declined, so the server sends it as a turn of its own.
-- `apply_model_selection` and `apply_thread_title` are not offered: a change of
-  either reaches the CLI with the next turn.
 - Answered with a plain error: compaction, rollback, fork, snapshots.
   Elicitations are cancelled.
 - Not there at all: MCP servers for the CLI, agent feedback and the hook for
@@ -98,5 +94,10 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   used nothing (`reserveClaudePdfBudget`).
 - While a CLI is replaced, upstream shows `launch` before `resume` only if the old
   one is gone early enough. The comparison leaves that event out.
+- Another model waits for the end of the turn, another effort does not. A failed
+  change leaves the model unknown, so the next turn sets it again.
+- An applied title is not an event: the next update of the thread carries it.
+- Closing a session says nothing about its running turn. Only open questions
+  are closed. Whoever closes has to end the turn in its own records.
 - The settings files are read by upstream (for the entrypoint and what is
   forbidden) and again by the CLI itself; nothing of them is on the command line.

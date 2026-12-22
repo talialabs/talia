@@ -206,6 +206,7 @@ const dialog = (name, ask, during, settings = {}) => ({
   play: [[[{ ask }, ...answer(10, "Hi.")]]],
 });
 
+const working = "turn_item.updated assistant_message completed";
 export const scenarios = [
   { ...base, name: "text" },
   { ...base, name: "tool", play: [[tool]] },
@@ -518,6 +519,94 @@ export const scenarios = [
       { turn: { text: "", resume: true } },
     ],
     play: [[[init, say(10, "Let me"), { exit: 1 }]], [answer(11, "Hi again.")]],
+  },
+  {
+    ...base,
+    name: "selection of an idle session",
+    selection: { ...sonnet, options: [{ id: "effort", value: "low" }] },
+    steps: [
+      hello,
+      { select: { ...sonnet, options: [{ id: "effort", value: "high" }] } },
+      { select: { ...sonnet, options: [{ id: "effort", value: "high" }] } },
+      { select: { model: "claude-opus-4-6", options: [{ id: "effort", value: "high" }] } },
+      again({ selection: { model: "claude-opus-4-6", options: [{ id: "effort", value: "high" }] } }),
+    ],
+    play: twice,
+  },
+  {
+    ...base,
+    name: "selection without a session",
+    steps: [{ select: { model: "claude-opus-4-6" } }, { title: "Another name" }, hello],
+  },
+  {
+    ...base,
+    name: "selection during a turn",
+    selection: { ...sonnet, options: [{ id: "effort", value: "low" }] },
+    steps: [
+      {
+        turn: {
+          text: "Hello",
+          during: [
+            { after: working, select: { ...sonnet, options: [{ id: "effort", value: "high" }] } },
+            { select: { model: "claude-opus-4-6", options: [{ id: "effort", value: "high" }] } },
+            { title: "Another name" },
+          ],
+        },
+      },
+      { title: "Another name" },
+      { title: "A third name" },
+    ],
+    play: [[[init, say(10, "Working."), { sleep: 700 }, result(10, "Working.")]]],
+  },
+  {
+    ...base,
+    name: "selection taken back during a turn",
+    steps: [
+      {
+        turn: {
+          text: "Hello",
+          during: [{ after: working, select: { model: "claude-opus-4-6" } }, { select: sonnet }],
+        },
+      },
+    ],
+    play: [[[init, say(10, "Working."), { sleep: 700 }, result(10, "Working.")]]],
+  },
+  {
+    ...base,
+    name: "selection that is refused",
+    selection: { ...sonnet, options: [{ id: "effort", value: "low" }] },
+    steps: [
+      hello,
+      { select: { ...sonnet, options: [{ id: "effort", value: "high" }] } },
+      again({ selection: { ...sonnet, options: [{ id: "effort", value: "high" }] } }),
+    ],
+    play: [[[...answer(10, "Hi."), { refuse: "apply_flag_settings" }]], [answer(11, "Hi again.")]],
+  },
+  {
+    ...base,
+    name: "title that is refused",
+    steps: [
+      { turn: { text: "Hello" } },
+      { title: "Another name" },
+      again(),
+    ],
+    play: [[[...answer(10, "Hi."), { refuse: "rename_session" }], answer(11, "Hi again.")]],
+  },
+  {
+    ...base,
+    name: "closed during text",
+    steps: [{ turn: { text: "Hello", leave: working } }],
+    play: [[[init, say(10, "Working.")]]],
+  },
+  {
+    ...base,
+    name: "closed during a command",
+    steps: [{ turn: { text: "Hello", leave: "turn_item.updated command_execution running" } }],
+    play: [[tool.slice(0, 2)]],
+  },
+  {
+    ...asks("closed while a person is asked", wants("Bash", bash), []),
+    steps: [{ turn: { text: "Hello", leave: pending } }],
   },
   answered("approval accepted", wants("Bash", bash, { title: "Claude wants to run rm" }), {
     decision: "accept",

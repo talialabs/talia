@@ -5,9 +5,13 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 use talia_claude_cli::fake::{Script, Step};
+use talia_prims::ManualClock;
 use talia_provider::AdapterError;
 
-use crate::session::{SHOWN, Scripts, Session, Setup, summaries, summary};
+use crate::session::{SHOWN, Scripts, Session, Setup, soon, summaries, summary};
+
+/// Opened once what happens during a turn has happened.
+const ACTED: &str = "acted";
 
 /// Answers as the oracle's fake did, in the order upstream asked.
 fn script(run: &Value, play: &Value) -> Script {
@@ -15,15 +19,27 @@ fn script(run: &Value, play: &Value) -> Script {
     let mut script = Script::new();
     let mut asked = 0;
     let mut after_interrupt: Option<&Value> = None;
+    let mut after_move: Option<&Value> = None;
+    let mut after_sleep: Vec<Step> = Vec::new();
+    let mut refused: Vec<&str> = Vec::new();
     for (index, line) in run["lines"].as_array().unwrap().iter().enumerate() {
         if line["type"] == "control_request" {
             let name = format!("request {index}");
             let subtype = line["request"]["subtype"].as_str().unwrap();
-            script = script
-                .expect_request(subtype, &name)
-                .reply(&name, json!({}));
-            if subtype == "interrupt" {
-                let said = after_interrupt.take().and_then(Value::as_array);
+            script = script.expect_request(subtype, &name);
+            script = if refused.contains(&subtype) {
+                let error = "Refused".to_owned();
+                script.step(Step::ReplyError { to: name, error })
+            } else {
+                script.reply(&name, json!({}))
+            };
+            let said = match subtype {
+                "interrupt" => after_interrupt.take(),
+                "background_tasks" => after_move.take(),
+                _ => None,
+            };
+            if let Some(said) = said {
+                let said = said.as_array();
                 for message in said.into_iter().flatten() {
                     script = script.send(message.clone());
                 }
@@ -33,7 +49,16 @@ fn script(run: &Value, play: &Value) -> Script {
         if line["type"] == "control_response" {
             continue;
         }
-        script = script.expect_user();
+        if line["type"] == "woke" {
+            script = script.step(Step::Wait(ACTED.to_owned()));
+            script.steps.append(&mut after_sleep);
+            continue;
+        }
+        script = script.step(Step::Expect {
+            pattern: json!({"type": "user"}),
+            save: Some("prompt".to_owned()),
+        });
+        let mut sleeps = false;
         for step in prompts
             .next()
             .and_then(Value::as_array)
@@ -49,6 +74,22 @@ fn script(run: &Value, play: &Value) -> Script {
                 } else {
                     script.expect_answer(&id)
                 };
+                continue;
+            }
+            if sleeps {
+                after_sleep.push(Step::Send(step.clone()));
+                continue;
+            }
+            if step.get("sleep").is_some() {
+                sleeps = true;
+                continue;
+            }
+            if let Some(messages) = step.get("moved") {
+                after_move = Some(messages);
+                continue;
+            }
+            if let Some(subtype) = step.get("refuse") {
+                refused.push(subtype.as_str().unwrap());
                 continue;
             }
             if let Some(messages) = step.get("interrupted") {
@@ -112,7 +153,8 @@ impl Stable {
 fn readable(run: &Value) -> String {
     let mut text = String::new();
     for part in ["argv", "lines"] {
-        for item in run[part].as_array().unwrap() {
+        let items = run[part].as_array().unwrap().iter();
+        for item in items.filter(|item| item["type"] != "woke") {
             text += &format!("{part} {item}\n");
         }
     }
@@ -153,8 +195,13 @@ fn events_of(outcome: &Value) -> String {
         for card in step["cards"].as_array().into_iter().flatten() {
             text += &format!("step {at} card {}\n", timeless(card));
         }
-        for usage in step["usage"].as_array().into_iter().flatten() {
-            text += &format!("step {at} usage {}\n", timeless(usage));
+        for part in ["usage", "budgets"] {
+            for value in step[part].as_array().into_iter().flatten() {
+                text += &format!("step {at} {part} {}\n", timeless(value));
+            }
+        }
+        for event in step["late"].as_array().into_iter().flatten() {
+            text += &format!("step {at} late {event}\n");
         }
         text += &format!("step {at} error {}\n", step["error"]);
     }
@@ -199,7 +246,7 @@ async fn play(case: &Value) -> Result<(), String> {
         }
         let from = session.events.len();
         let result = if let Some(turn) = step.get("turn") {
-            turn_of(&mut session, turn, from).await
+            turn_of(&mut session, turn, from, case["takesTime"] == true).await
         } else {
             act(&mut session, step).await
         };
@@ -218,15 +265,53 @@ async fn play(case: &Value) -> Result<(), String> {
             .map(|event| &event["providerTurn"]["turnTokenUsage"])
             .filter(|usage| !usage.is_null())
             .collect();
-        let mut done = json!({"events": summaries(events), "cards": cards, "usage": usage});
+        let budgets: Vec<Value> = events
+            .iter()
+            .filter(|_| case["budgets"] == true)
+            .map(|event| &event["providerThread"]["nativeMetadata"])
+            .filter(|metadata| metadata["claudeAttachmentBudget"].is_object())
+            .map(|metadata| {
+                let mut used = metadata["claudeAttachmentBudget"].clone();
+                // The folder's name is as long as it likes.
+                let paths = case["pathsInBudget"].as_u64().unwrap_or(0);
+                let bytes = used["bytesUsed"].as_u64().unwrap();
+                used["bytesUsed"] =
+                    json!(bytes.saturating_sub(paths * dir.as_os_str().len() as u64));
+                if metadata["claudeDeliveredAppContext"].is_object() {
+                    used["notes"] = metadata["claudeDeliveredAppContext"].clone();
+                }
+                used
+            })
+            .collect();
+        let mut done = json!({
+            "events": summaries(events), "cards": cards, "usage": usage, "budgets": budgets,
+        });
         if let Err(error) = result {
             done["error"] = json!(reason(&error));
         }
         outcome.push(done);
     }
+    // What follows an answer, such as a change of the model that waited for it.
+    let all: usize = runs.iter().map(|run| sent_lines(run).count()).sum();
+    let waits = async {
+        while scripts.played.lines().len() < all {
+            tokio::task::yield_now().await;
+        }
+    };
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), waits).await;
+    let from = session.events.len();
     session.runtime.close().await;
     session.rest().await;
+    if session.events.len() > from {
+        outcome.last_mut().unwrap()["late"] = json!(summaries(&session.events[from..]));
+    }
     compare(case, &dir, &scripts, &outcome)
+}
+
+/// The lines upstream sent, without the oracle's own marks.
+fn sent_lines(run: &Value) -> impl Iterator<Item = &Value> {
+    let lines = run["lines"].as_array().unwrap().iter();
+    lines.filter(|line| line["type"] != "woke")
 }
 
 /// The innermost reason, as the oracle takes it.
@@ -241,26 +326,49 @@ async fn act(session: &mut Session, step: &Value) -> Result<(), AdapterError> {
     if let Some(answer) = step.get("respond") {
         return session.respond(answer).await;
     }
+    if let Some(steer) = step.get("steer") {
+        return session.steer(steer).await;
+    }
+    let thread = session.thread.clone();
+    if let Some(selection) = step.get("select") {
+        let selection = crate::session::selection(selection);
+        let applied = session.runtime.apply_model_selection(&thread, selection);
+        return soon("the selection", applied).await;
+    }
+    if let Some(title) = step.get("title") {
+        let title = title.as_str().unwrap().to_owned();
+        return soon(
+            "the title",
+            session.runtime.apply_thread_title(&thread, title),
+        )
+        .await;
+    }
     let interrupt = step.get("interrupt").unwrap();
     let restart = interrupt["restart"] == true;
     if interrupt["silent"] != true {
         return session.interrupt(restart).await;
     }
     // Claude never says what the turn used, so time has to pass.
-    let clock = session.clock.clone();
-    let time = async {
-        loop {
-            tokio::task::yield_now().await;
-            clock.advance(std::time::Duration::from_millis(1)).await;
-        }
-    };
+    let time = passing(session.clock.clone());
     tokio::select! {
         done = session.interrupt(restart) => done,
         () = time => unreachable!(),
     }
 }
 
-async fn turn_of(session: &mut Session, turn: &Value, mut from: usize) -> Result<(), AdapterError> {
+async fn passing(clock: ManualClock) {
+    loop {
+        tokio::task::yield_now().await;
+        clock.advance(std::time::Duration::from_millis(1)).await;
+    }
+}
+
+async fn turn_of(
+    session: &mut Session,
+    turn: &Value,
+    mut from: usize,
+    takes_time: bool,
+) -> Result<(), AdapterError> {
     session.try_start(turn).await?;
     let mut result = Ok(());
     for action in turn["during"].as_array().into_iter().flatten() {
@@ -273,7 +381,16 @@ async fn turn_of(session: &mut Session, turn: &Value, mut from: usize) -> Result
         from = session.events.len();
         result = result.and(act(session, action).await);
     }
-    session.terminal().await;
+    session.scripts.played.gates.open(ACTED);
+    if let Some(last) = turn.get("leave") {
+        session.until(|event| *last == summary(event)).await;
+        return result;
+    }
+    let time = passing(session.clock.clone());
+    tokio::select! {
+        _ = session.terminal() => {}
+        () = time, if takes_time => {}
+    }
     result
 }
 
@@ -290,9 +407,7 @@ fn compare(case: &Value, dir: &Path, scripts: &Scripts, outcome: &[Value]) -> Re
     let mut ours = String::new();
     let mut theirs = String::new();
     for (at, command) in commands.iter().enumerate() {
-        let sent = runs
-            .get(at)
-            .map_or(0, |run| run["lines"].as_array().unwrap().len());
+        let sent = runs.get(at).map_or(0, |run| sent_lines(run).count());
         let sent: Vec<Value> = lines
             .by_ref()
             .take(sent)
