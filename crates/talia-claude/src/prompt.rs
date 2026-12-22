@@ -246,14 +246,10 @@ fn attachment<'a>(attachment: &'a ChatAttachment, dir: &Path) -> Attachment<'a> 
     }
 }
 
-fn blocks(draft: &Draft<'_>, budget: &mut Budget) -> Result<Vec<Value>, PromptError> {
-    let attachments: Vec<Attachment<'_>> = draft
-        .attachments
-        .iter()
-        .map(|item| attachment(item, draft.attachments_dir))
-        .collect();
-    let mut text = draft.text.to_owned();
-    for item in &attachments {
+/// `providerMessageTextWithAttachmentPaths`.
+fn with_paths(text: &str, attachments: &[Attachment<'_>]) -> String {
+    let mut text = text.to_owned();
+    for item in attachments {
         let Attachment { kind, id, name, .. } = item;
         let line = match &item.path {
             Some(path) => format!(
@@ -269,6 +265,44 @@ fn blocks(draft: &Draft<'_>, budget: &mut Budget) -> Result<Vec<Value>, PromptEr
         }
         text.push_str(&line);
     }
+    text
+}
+
+/// A message for an agent that takes its pictures as data URLs: the text with
+/// the place of every attachment, and the pictures. Reads files, so it belongs
+/// on a blocking thread.
+pub fn with_images(
+    text: &str,
+    attachments: &[ChatAttachment],
+    dir: &Path,
+) -> Result<(String, Vec<String>), PromptError> {
+    let attachments: Vec<Attachment<'_>> =
+        attachments.iter().map(|it| attachment(it, dir)).collect();
+    let mut images = Vec::new();
+    for item in &attachments {
+        if item.kind != "image" || !is_supported_image(item.mime) {
+            continue;
+        }
+        let Some(path) = &item.path else {
+            return Err(PromptError::Id(item.id.to_owned()));
+        };
+        let bytes = std::fs::read(path).map_err(|error| PromptError::Unreadable {
+            id: item.id.to_owned(),
+            reason: error.to_string(),
+        })?;
+        let mime = sniff_image(&bytes).unwrap_or(item.mime);
+        images.push(format!("data:{mime};base64,{}", STANDARD.encode(bytes)));
+    }
+    Ok((with_paths(text, &attachments), images))
+}
+
+fn blocks(draft: &Draft<'_>, budget: &mut Budget) -> Result<Vec<Value>, PromptError> {
+    let attachments: Vec<Attachment<'_>> = draft
+        .attachments
+        .iter()
+        .map(|item| attachment(item, draft.attachments_dir))
+        .collect();
+    let text = with_paths(draft.text, &attachments);
     let (leading, last) = match dispatch(draft, &text) {
         Some(Dispatch { leading, command }) => (leading, command),
         None => (None, text),

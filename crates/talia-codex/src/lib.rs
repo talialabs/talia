@@ -1,0 +1,36 @@
+//! Codex as a provider: what upstream's `CodexDriver.ts` and `CodexAdapter.ts`
+//! do on top of `codex app-server` (`talia-codex-client`).
+//!
+//! One app-server runs per session, and a session serves every thread of its
+//! instance. `events` turns what it reports into adapter events; `session`
+//! asks it for things. `docs/design/as-built/talia-codex.md` lists what is
+//! missing.
+
+// `AdapterError` is the size it is; every method of the interface returns it.
+#![allow(clippy::result_large_err)]
+
+/// A pattern that is compiled once.
+macro_rules! regex {
+    ($name:ident, $pattern:expr) => {
+        static $name: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+            regex::Regex::new($pattern).expect("the pattern is a constant")
+        });
+    };
+}
+
+mod adapter;
+mod approvals;
+mod events;
+mod feature;
+mod host;
+pub mod limits;
+#[cfg(test)]
+mod oracle_tests;
+pub mod params;
+mod session;
+pub mod settings;
+mod status;
+
+pub use adapter::{CodexFactory, capabilities};
+pub use feature::CodexFeature;
+pub use host::{Host, Spawn};

@@ -1,0 +1,29 @@
+//! What the server gives this driver.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use talia_codex_client::{Command, Connection, Env, Error};
+use talia_kernel::RateLimitReports;
+use talia_provider::{Continuations, McpSessions};
+
+/// Starts an app-server.
+pub type Spawn = Arc<dyn Fn(&Command) -> Result<Connection, Error> + Send + Sync>;
+
+#[derive(Clone)]
+pub struct Host {
+    pub env: talia_kernel::Env,
+    /// The environment of this server.
+    pub process_env: Env,
+    /// The user's home.
+    pub home: PathBuf,
+    pub attachments_dir: PathBuf,
+    /// How each thread's agent reaches this server's MCP endpoint. A thread
+    /// that is not in it gets no tools of the server.
+    pub mcp: Arc<McpSessions>,
+    /// Where a command that ends after its turn asks for a turn.
+    pub continuations: Arc<Continuations>,
+    /// Who is told what the account has left.
+    pub rate_limits: Option<Arc<dyn RateLimitReports>>,
+    pub spawn: Spawn,
+}

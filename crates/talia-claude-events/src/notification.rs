@@ -17,7 +17,7 @@ use crate::items::non_blank;
 const LABEL_MAX: usize = 80;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Kind {
+pub enum Kind {
     Subagent,
     Command,
     Monitor,
@@ -38,7 +38,7 @@ impl Kind {
 
 /// How one piece of background work ended.
 #[derive(Clone, Debug)]
-pub(crate) struct Report {
+pub struct Report {
     pub kind: Kind,
     pub label: Option<String>,
     pub outcome: Outcome,
@@ -212,7 +212,7 @@ fn source(reports: &[Report]) -> Source {
 }
 
 /// `None` without a report.
-pub(crate) fn notification(reports: &[Report]) -> Option<Notification> {
+pub fn notification(reports: &[Report]) -> Option<Notification> {
     let first = reports.first()?;
     // A command's label is the whole command when nothing describes it.
     let command = first
