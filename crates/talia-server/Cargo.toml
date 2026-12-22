@@ -70,12 +70,14 @@ talia-schema = { path = "../talia-schema" }
 talia-search = { path = "../talia-search" }
 talia-session-effects = { path = "../talia-session-effects" }
 talia-sessions = { path = "../talia-sessions" }
+talia-settlement = { path = "../talia-settlement" }
 talia-settings = { path = "../talia-settings" }
 talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
 talia-terminal = { path = "../talia-terminal" }
 talia-thread-stream = { path = "../talia-thread-stream" }
 talia-turn-start = { path = "../talia-turn-start" }
+talia-usage = { path = "../talia-usage" }
 talia-vcs = { path = "../talia-vcs" }
 talia-web = { path = "../talia-web" }
 tempfile.workspace = true

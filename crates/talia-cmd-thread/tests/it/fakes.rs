@@ -8,15 +8,18 @@ use async_trait::async_trait;
 use serde_json::Value;
 use talia_kernel::testing::FakeReads;
 use talia_kernel::{
-    CommandHandler, Decide, DispatchError, ReadError, Reads, RecordFilter, ReleaseReason,
-    SessionError, Sessions, TurnHold,
+    Cause, CommandHandler, Decide, DispatchError, ProjectFolders, ReadError, Reads, RecordFilter,
+    ReleaseReason, SessionError, Sessions, TurnHold,
 };
 use talia_model::*;
 use talia_provider::*;
 
 /// [`FakeReads`] with the single questions the thread commands ask.
 #[derive(Default)]
-pub struct TestReads(pub FakeReads);
+pub struct TestReads(
+    pub FakeReads,
+    /** A checkpoint is still being saved. */ pub bool,
+);
 
 #[async_trait]
 impl Reads for TestReads {
@@ -77,7 +80,7 @@ impl Reads for TestReads {
     }
 
     async fn has_unsettled_capture(&self, _thread_id: &ThreadId) -> Result<bool, ReadError> {
-        Ok(false)
+        Ok(self.1)
     }
 
     async fn live_nested_threads(
@@ -300,5 +303,17 @@ impl CommandHandler for Recorder {
             asked.push(serde_json::to_value(client).unwrap_or_default());
         }
         Ok(())
+    }
+}
+
+/// The projects the cases name. Upstream keeps them in the threads' folder,
+/// which "/" stands for: it only has to be there.
+pub struct Folders;
+
+#[async_trait]
+impl ProjectFolders for Folders {
+    async fn workspace_root(&self, project_id: &ProjectId) -> Result<Option<String>, Cause> {
+        let known = ["project:example", "project:other"];
+        Ok(known.contains(&project_id.as_str()).then(|| "/".to_owned()))
     }
 }

@@ -1,0 +1,3804 @@
+{
+ "named": [
+  {
+   "name": "My App",
+   "base": "{base}",
+   "calls": [
+    {
+     "git": [
+      "init",
+      "--initial-branch=main"
+     ]
+    },
+    {
+     "git": [
+      "-c",
+      "core.safecrlf=false",
+      "add",
+      "--force",
+      "--",
+      "README.md",
+      "assets/icon.svg"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "--message",
+      "Initial commit"
+     ]
+    },
+    {
+     "create": {
+      "commandId": "named-project:{id}",
+      "projectId": "{id}",
+      "title": "My App",
+      "workspaceRoot": "{base}/projects/my-app"
+     }
+    }
+   ],
+   "value": {
+    "success": {
+     "projectId": "{id}",
+     "workspaceRoot": "{base}/projects/my-app"
+    },
+    "readme": "<img src=\"assets/icon.svg\" width=\"64\" height=\"64\" alt=\"\">\n\n# My App\n\nCreated in [T3 Code](https://t3.codes).\n",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">\n  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#4f46e5\"/>\n  <text x=\"32\" y=\"32\" dy=\"0.35em\" text-anchor=\"middle\" font-family=\"ui-sans-serif, system-ui, -apple-system, sans-serif\" font-size=\"26\" font-weight=\"600\" fill=\"#ffffff\">MA</text>\n</svg>\n"
+   }
+  },
+  {
+   "name": "Łódź Café",
+   "base": "{base}",
+   "calls": [
+    {
+     "git": [
+      "init",
+      "--initial-branch=main"
+     ]
+    },
+    {
+     "git": [
+      "-c",
+      "core.safecrlf=false",
+      "add",
+      "--force",
+      "--",
+      "README.md",
+      "assets/icon.svg"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "--message",
+      "Initial commit"
+     ]
+    },
+    {
+     "create": {
+      "commandId": "named-project:{id}",
+      "projectId": "{id}",
+      "title": "Łódź Café",
+      "workspaceRoot": "{base}/projects/lodz-cafe"
+     }
+    }
+   ],
+   "value": {
+    "success": {
+     "projectId": "{id}",
+     "workspaceRoot": "{base}/projects/lodz-cafe"
+    },
+    "readme": "<img src=\"assets/icon.svg\" width=\"64\" height=\"64\" alt=\"\">\n\n# Łódź Café\n\nCreated in [T3 Code](https://t3.codes).\n",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">\n  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#dc2626\"/>\n  <text x=\"32\" y=\"32\" dy=\"0.35em\" text-anchor=\"middle\" font-family=\"ui-sans-serif, system-ui, -apple-system, sans-serif\" font-size=\"26\" font-weight=\"600\" fill=\"#ffffff\">ŁC</text>\n</svg>\n"
+   }
+  },
+  {
+   "name": "---",
+   "base": "{base}",
+   "calls": [
+    {
+     "git": [
+      "init",
+      "--initial-branch=main"
+     ]
+    },
+    {
+     "git": [
+      "-c",
+      "core.safecrlf=false",
+      "add",
+      "--force",
+      "--",
+      "README.md",
+      "assets/icon.svg"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "--message",
+      "Initial commit"
+     ]
+    },
+    {
+     "create": {
+      "commandId": "named-project:{id}",
+      "projectId": "{id}",
+      "title": "---",
+      "workspaceRoot": "{base}/projects/project"
+     }
+    }
+   ],
+   "value": {
+    "success": {
+     "projectId": "{id}",
+     "workspaceRoot": "{base}/projects/project"
+    },
+    "readme": "<img src=\"assets/icon.svg\" width=\"64\" height=\"64\" alt=\"\">\n\n# ---\n\nCreated in [T3 Code](https://t3.codes).\n",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">\n  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#dc2626\"/>\n  <text x=\"32\" y=\"32\" dy=\"0.35em\" text-anchor=\"middle\" font-family=\"ui-sans-serif, system-ui, -apple-system, sans-serif\" font-size=\"32\" font-weight=\"600\" fill=\"#ffffff\">-</text>\n</svg>\n"
+   }
+  },
+  {
+   "name": "con",
+   "base": "{base}",
+   "calls": [
+    {
+     "git": [
+      "init",
+      "--initial-branch=main"
+     ]
+    },
+    {
+     "git": [
+      "-c",
+      "core.safecrlf=false",
+      "add",
+      "--force",
+      "--",
+      "README.md",
+      "assets/icon.svg"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "--message",
+      "Initial commit"
+     ]
+    },
+    {
+     "create": {
+      "commandId": "named-project:{id}",
+      "projectId": "{id}",
+      "title": "con",
+      "workspaceRoot": "{base}/projects/con-project"
+     }
+    }
+   ],
+   "value": {
+    "success": {
+     "projectId": "{id}",
+     "workspaceRoot": "{base}/projects/con-project"
+    },
+    "readme": "<img src=\"assets/icon.svg\" width=\"64\" height=\"64\" alt=\"\">\n\n# con\n\nCreated in [T3 Code](https://t3.codes).\n",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">\n  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#0d9488\"/>\n  <text x=\"32\" y=\"32\" dy=\"0.35em\" text-anchor=\"middle\" font-family=\"ui-sans-serif, system-ui, -apple-system, sans-serif\" font-size=\"32\" font-weight=\"600\" fill=\"#ffffff\">C</text>\n</svg>\n"
+   }
+  },
+  {
+   "name": "LPT1",
+   "base": "{base}",
+   "calls": [
+    {
+     "git": [
+      "init",
+      "--initial-branch=main"
+     ]
+    },
+    {
+     "git": [
+      "-c",
+      "core.safecrlf=false",
+      "add",
+      "--force",
+      "--",
+      "README.md",
+      "assets/icon.svg"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "--message",
+      "Initial commit"
+     ]
+    },
+    {
+     "create": {
+      "commandId": "named-project:{id}",
+      "projectId": "{id}",
+      "title": "LPT1",
+      "workspaceRoot": "{base}/projects/lpt1-project"
+     }
+    }
+   ],
+   "value": {
+    "success": {
+     "projectId": "{id}",
+     "workspaceRoot": "{base}/projects/lpt1-project"
+    },
+    "readme": "<img src=\"assets/icon.svg\" width=\"64\" height=\"64\" alt=\"\">\n\n# LPT1\n\nCreated in [T3 Code](https://t3.codes).\n",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">\n  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#059669\"/>\n  <text x=\"32\" y=\"32\" dy=\"0.35em\" text-anchor=\"middle\" font-family=\"ui-sans-serif, system-ui, -apple-system, sans-serif\" font-size=\"32\" font-weight=\"600\" fill=\"#ffffff\">L</text>\n</svg>\n"
+   }
+  },
+  {
+   "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa b",
+   "base": "{base}",
+   "calls": [
+    {
+     "git": [
+      "init",
+      "--initial-branch=main"
+     ]
+    },
+    {
+     "git": [
+      "-c",
+      "core.safecrlf=false",
+      "add",
+      "--force",
+      "--",
+      "README.md",
+      "assets/icon.svg"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "--message",
+      "Initial commit"
+     ]
+    },
+    {
+     "create": {
+      "commandId": "named-project:{id}",
+      "projectId": "{id}",
+      "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa b",
+      "workspaceRoot": "{base}/projects/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     }
+    }
+   ],
+   "value": {
+    "success": {
+     "projectId": "{id}",
+     "workspaceRoot": "{base}/projects/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "readme": "<img src=\"assets/icon.svg\" width=\"64\" height=\"64\" alt=\"\">\n\n# aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa b\n\nCreated in [T3 Code](https://t3.codes).\n",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">\n  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#9333ea\"/>\n  <text x=\"32\" y=\"32\" dy=\"0.35em\" text-anchor=\"middle\" font-family=\"ui-sans-serif, system-ui, -apple-system, sans-serif\" font-size=\"26\" font-weight=\"600\" fill=\"#ffffff\">AB</text>\n</svg>\n"
+   }
+  },
+  {
+   "name": "日本 語",
+   "base": "{base}",
+   "calls": [
+    {
+     "git": [
+      "init",
+      "--initial-branch=main"
+     ]
+    },
+    {
+     "git": [
+      "-c",
+      "core.safecrlf=false",
+      "add",
+      "--force",
+      "--",
+      "README.md",
+      "assets/icon.svg"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "--message",
+      "Initial commit"
+     ]
+    },
+    {
+     "create": {
+      "commandId": "named-project:{id}",
+      "projectId": "{id}",
+      "title": "日本 語",
+      "workspaceRoot": "{base}/projects/project"
+     }
+    }
+   ],
+   "value": {
+    "success": {
+     "projectId": "{id}",
+     "workspaceRoot": "{base}/projects/project"
+    },
+    "readme": "<img src=\"assets/icon.svg\" width=\"64\" height=\"64\" alt=\"\">\n\n# 日本 語\n\nCreated in [T3 Code](https://t3.codes).\n",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">\n  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#7c3aed\"/>\n  <text x=\"32\" y=\"32\" dy=\"0.35em\" text-anchor=\"middle\" font-family=\"ui-sans-serif, system-ui, -apple-system, sans-serif\" font-size=\"26\" font-weight=\"600\" fill=\"#ffffff\">日語</text>\n</svg>\n"
+   }
+  },
+  {
+   "name": "Hello, World! <x> & \"y\"",
+   "base": "{base}",
+   "calls": [
+    {
+     "git": [
+      "init",
+      "--initial-branch=main"
+     ]
+    },
+    {
+     "git": [
+      "-c",
+      "core.safecrlf=false",
+      "add",
+      "--force",
+      "--",
+      "README.md",
+      "assets/icon.svg"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "--message",
+      "Initial commit"
+     ]
+    },
+    {
+     "create": {
+      "commandId": "named-project:{id}",
+      "projectId": "{id}",
+      "title": "Hello, World! <x> & \"y\"",
+      "workspaceRoot": "{base}/projects/hello-world-x-y"
+     }
+    }
+   ],
+   "value": {
+    "success": {
+     "projectId": "{id}",
+     "workspaceRoot": "{base}/projects/hello-world-x-y"
+    },
+    "readme": "<img src=\"assets/icon.svg\" width=\"64\" height=\"64\" alt=\"\">\n\n# Hello, World! <x> & \"y\"\n\nCreated in [T3 Code](https://t3.codes).\n",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">\n  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#0d9488\"/>\n  <text x=\"32\" y=\"32\" dy=\"0.35em\" text-anchor=\"middle\" font-family=\"ui-sans-serif, system-ui, -apple-system, sans-serif\" font-size=\"26\" font-weight=\"600\" fill=\"#ffffff\">HW</text>\n</svg>\n"
+   }
+  },
+  {
+   "name": "über-Tool 2.0",
+   "base": "{base}",
+   "calls": [
+    {
+     "git": [
+      "init",
+      "--initial-branch=main"
+     ]
+    },
+    {
+     "git": [
+      "-c",
+      "core.safecrlf=false",
+      "add",
+      "--force",
+      "--",
+      "README.md",
+      "assets/icon.svg"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "--message",
+      "Initial commit"
+     ]
+    },
+    {
+     "create": {
+      "commandId": "named-project:{id}",
+      "projectId": "{id}",
+      "title": "über-Tool 2.0",
+      "workspaceRoot": "{base}/projects/uber-tool-2-0"
+     }
+    }
+   ],
+   "value": {
+    "success": {
+     "projectId": "{id}",
+     "workspaceRoot": "{base}/projects/uber-tool-2-0"
+    },
+    "readme": "<img src=\"assets/icon.svg\" width=\"64\" height=\"64\" alt=\"\">\n\n# über-Tool 2.0\n\nCreated in [T3 Code](https://t3.codes).\n",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">\n  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#2563eb\"/>\n  <text x=\"32\" y=\"32\" dy=\"0.35em\" text-anchor=\"middle\" font-family=\"ui-sans-serif, system-ui, -apple-system, sans-serif\" font-size=\"26\" font-weight=\"600\" fill=\"#ffffff\">ÜT</text>\n</svg>\n"
+   }
+  },
+  {
+   "name": "🎉 party",
+   "base": "{base}",
+   "calls": [
+    {
+     "git": [
+      "init",
+      "--initial-branch=main"
+     ]
+    },
+    {
+     "git": [
+      "-c",
+      "core.safecrlf=false",
+      "add",
+      "--force",
+      "--",
+      "README.md",
+      "assets/icon.svg"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "--message",
+      "Initial commit"
+     ]
+    },
+    {
+     "create": {
+      "commandId": "named-project:{id}",
+      "projectId": "{id}",
+      "title": "🎉 party",
+      "workspaceRoot": "{base}/projects/party"
+     }
+    }
+   ],
+   "value": {
+    "success": {
+     "projectId": "{id}",
+     "workspaceRoot": "{base}/projects/party"
+    },
+    "readme": "<img src=\"assets/icon.svg\" width=\"64\" height=\"64\" alt=\"\">\n\n# 🎉 party\n\nCreated in [T3 Code](https://t3.codes).\n",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">\n  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#16a34a\"/>\n  <text x=\"32\" y=\"32\" dy=\"0.35em\" text-anchor=\"middle\" font-family=\"ui-sans-serif, system-ui, -apple-system, sans-serif\" font-size=\"32\" font-weight=\"600\" fill=\"#ffffff\">P</text>\n</svg>\n"
+   }
+  },
+  {
+   "name": "🎉",
+   "base": "{base}",
+   "calls": [
+    {
+     "git": [
+      "init",
+      "--initial-branch=main"
+     ]
+    },
+    {
+     "git": [
+      "-c",
+      "core.safecrlf=false",
+      "add",
+      "--force",
+      "--",
+      "README.md",
+      "assets/icon.svg"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "--message",
+      "Initial commit"
+     ]
+    },
+    {
+     "create": {
+      "commandId": "named-project:{id}",
+      "projectId": "{id}",
+      "title": "🎉",
+      "workspaceRoot": "{base}/projects/project"
+     }
+    }
+   ],
+   "value": {
+    "success": {
+     "projectId": "{id}",
+     "workspaceRoot": "{base}/projects/project"
+    },
+    "readme": "<img src=\"assets/icon.svg\" width=\"64\" height=\"64\" alt=\"\">\n\n# 🎉\n\nCreated in [T3 Code](https://t3.codes).\n",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">\n  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#0891b2\"/>\n  <text x=\"32\" y=\"32\" dy=\"0.35em\" text-anchor=\"middle\" font-family=\"ui-sans-serif, system-ui, -apple-system, sans-serif\" font-size=\"26\" font-weight=\"600\" fill=\"#ffffff\">🎉</text>\n</svg>\n"
+   }
+  },
+  {
+   "name": "!!!",
+   "base": "{base}",
+   "calls": [
+    {
+     "git": [
+      "init",
+      "--initial-branch=main"
+     ]
+    },
+    {
+     "git": [
+      "-c",
+      "core.safecrlf=false",
+      "add",
+      "--force",
+      "--",
+      "README.md",
+      "assets/icon.svg"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "--message",
+      "Initial commit"
+     ]
+    },
+    {
+     "create": {
+      "commandId": "named-project:{id}",
+      "projectId": "{id}",
+      "title": "!!!",
+      "workspaceRoot": "{base}/projects/project"
+     }
+    }
+   ],
+   "value": {
+    "success": {
+     "projectId": "{id}",
+     "workspaceRoot": "{base}/projects/project"
+    },
+    "readme": "<img src=\"assets/icon.svg\" width=\"64\" height=\"64\" alt=\"\">\n\n# !!!\n\nCreated in [T3 Code](https://t3.codes).\n",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">\n  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#4f46e5\"/>\n  <text x=\"32\" y=\"32\" dy=\"0.35em\" text-anchor=\"middle\" font-family=\"ui-sans-serif, system-ui, -apple-system, sans-serif\" font-size=\"32\" font-weight=\"600\" fill=\"#ffffff\">!</text>\n</svg>\n"
+   }
+  },
+  {
+   "name": "ǅ ß",
+   "base": "{base}",
+   "calls": [
+    {
+     "git": [
+      "init",
+      "--initial-branch=main"
+     ]
+    },
+    {
+     "git": [
+      "-c",
+      "core.safecrlf=false",
+      "add",
+      "--force",
+      "--",
+      "README.md",
+      "assets/icon.svg"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "--message",
+      "Initial commit"
+     ]
+    },
+    {
+     "create": {
+      "commandId": "named-project:{id}",
+      "projectId": "{id}",
+      "title": "ǅ ß",
+      "workspaceRoot": "{base}/projects/dz-ss"
+     }
+    }
+   ],
+   "value": {
+    "success": {
+     "projectId": "{id}",
+     "workspaceRoot": "{base}/projects/dz-ss"
+    },
+    "readme": "<img src=\"assets/icon.svg\" width=\"64\" height=\"64\" alt=\"\">\n\n# ǅ ß\n\nCreated in [T3 Code](https://t3.codes).\n",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">\n  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#16a34a\"/>\n  <text x=\"32\" y=\"32\" dy=\"0.35em\" text-anchor=\"middle\" font-family=\"ui-sans-serif, system-ui, -apple-system, sans-serif\" font-size=\"26\" font-weight=\"600\" fill=\"#ffffff\">ǄSS</text>\n</svg>\n"
+   }
+  },
+  {
+   "name": "Ⅻ ½ ٣",
+   "base": "{base}",
+   "calls": [
+    {
+     "git": [
+      "init",
+      "--initial-branch=main"
+     ]
+    },
+    {
+     "git": [
+      "-c",
+      "core.safecrlf=false",
+      "add",
+      "--force",
+      "--",
+      "README.md",
+      "assets/icon.svg"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "--message",
+      "Initial commit"
+     ]
+    },
+    {
+     "create": {
+      "commandId": "named-project:{id}",
+      "projectId": "{id}",
+      "title": "Ⅻ ½ ٣",
+      "workspaceRoot": "{base}/projects/xii-1-2"
+     }
+    }
+   ],
+   "value": {
+    "success": {
+     "projectId": "{id}",
+     "workspaceRoot": "{base}/projects/xii-1-2"
+    },
+    "readme": "<img src=\"assets/icon.svg\" width=\"64\" height=\"64\" alt=\"\">\n\n# Ⅻ ½ ٣\n\nCreated in [T3 Code](https://t3.codes).\n",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">\n  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#d97706\"/>\n  <text x=\"32\" y=\"32\" dy=\"0.35em\" text-anchor=\"middle\" font-family=\"ui-sans-serif, system-ui, -apple-system, sans-serif\" font-size=\"26\" font-weight=\"600\" fill=\"#ffffff\">Ⅻ½</text>\n</svg>\n"
+   }
+  },
+  {
+   "name": "𝔘nicode 𝔉raktur",
+   "base": "{base}",
+   "calls": [
+    {
+     "git": [
+      "init",
+      "--initial-branch=main"
+     ]
+    },
+    {
+     "git": [
+      "-c",
+      "core.safecrlf=false",
+      "add",
+      "--force",
+      "--",
+      "README.md",
+      "assets/icon.svg"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "--message",
+      "Initial commit"
+     ]
+    },
+    {
+     "create": {
+      "commandId": "named-project:{id}",
+      "projectId": "{id}",
+      "title": "𝔘nicode 𝔉raktur",
+      "workspaceRoot": "{base}/projects/unicode-fraktur"
+     }
+    }
+   ],
+   "value": {
+    "success": {
+     "projectId": "{id}",
+     "workspaceRoot": "{base}/projects/unicode-fraktur"
+    },
+    "readme": "<img src=\"assets/icon.svg\" width=\"64\" height=\"64\" alt=\"\">\n\n# 𝔘nicode 𝔉raktur\n\nCreated in [T3 Code](https://t3.codes).\n",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">\n  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#2563eb\"/>\n  <text x=\"32\" y=\"32\" dy=\"0.35em\" text-anchor=\"middle\" font-family=\"ui-sans-serif, system-ui, -apple-system, sans-serif\" font-size=\"26\" font-weight=\"600\" fill=\"#ffffff\">𝔘𝔉</text>\n</svg>\n"
+   }
+  },
+  {
+   "name": "My App",
+   "world": {
+    "commit": "Author identity unknown\n\n*** Please tell me who you are.\n"
+   },
+   "base": "{base}",
+   "calls": [
+    {
+     "git": [
+      "init",
+      "--initial-branch=main"
+     ]
+    },
+    {
+     "git": [
+      "-c",
+      "core.safecrlf=false",
+      "add",
+      "--force",
+      "--",
+      "README.md",
+      "assets/icon.svg"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "--message",
+      "Initial commit"
+     ]
+    },
+    {
+     "create": {
+      "commandId": "named-project:{id}",
+      "projectId": "{id}",
+      "title": "My App",
+      "workspaceRoot": "{base}/projects/my-app"
+     }
+    }
+   ],
+   "value": {
+    "success": {
+     "projectId": "{id}",
+     "workspaceRoot": "{base}/projects/my-app",
+     "commitError": "Git has no name or email on this machine. Set user.name and user.email, then commit."
+    },
+    "readme": "<img src=\"assets/icon.svg\" width=\"64\" height=\"64\" alt=\"\">\n\n# My App\n\nCreated in [T3 Code](https://t3.codes).\n",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">\n  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#4f46e5\"/>\n  <text x=\"32\" y=\"32\" dy=\"0.35em\" text-anchor=\"middle\" font-family=\"ui-sans-serif, system-ui, -apple-system, sans-serif\" font-size=\"26\" font-weight=\"600\" fill=\"#ffffff\">MA</text>\n</svg>\n"
+   }
+  },
+  {
+   "name": "My App",
+   "world": {
+    "commit": "fatal: no email was given and auto-detection is disabled\n"
+   },
+   "base": "{base}",
+   "calls": [
+    {
+     "git": [
+      "init",
+      "--initial-branch=main"
+     ]
+    },
+    {
+     "git": [
+      "-c",
+      "core.safecrlf=false",
+      "add",
+      "--force",
+      "--",
+      "README.md",
+      "assets/icon.svg"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "--message",
+      "Initial commit"
+     ]
+    },
+    {
+     "create": {
+      "commandId": "named-project:{id}",
+      "projectId": "{id}",
+      "title": "My App",
+      "workspaceRoot": "{base}/projects/my-app"
+     }
+    }
+   ],
+   "value": {
+    "success": {
+     "projectId": "{id}",
+     "workspaceRoot": "{base}/projects/my-app",
+     "commitError": "Git has no name or email on this machine. Set user.name and user.email, then commit."
+    },
+    "readme": "<img src=\"assets/icon.svg\" width=\"64\" height=\"64\" alt=\"\">\n\n# My App\n\nCreated in [T3 Code](https://t3.codes).\n",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">\n  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#4f46e5\"/>\n  <text x=\"32\" y=\"32\" dy=\"0.35em\" text-anchor=\"middle\" font-family=\"ui-sans-serif, system-ui, -apple-system, sans-serif\" font-size=\"26\" font-weight=\"600\" fill=\"#ffffff\">MA</text>\n</svg>\n"
+   }
+  },
+  {
+   "name": "My App",
+   "world": {
+    "commit": "error: gpg failed to sign the data\n\n  fatal: failed to write commit object  \n\n"
+   },
+   "base": "{base}",
+   "calls": [
+    {
+     "git": [
+      "init",
+      "--initial-branch=main"
+     ]
+    },
+    {
+     "git": [
+      "-c",
+      "core.safecrlf=false",
+      "add",
+      "--force",
+      "--",
+      "README.md",
+      "assets/icon.svg"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "--message",
+      "Initial commit"
+     ]
+    },
+    {
+     "create": {
+      "commandId": "named-project:{id}",
+      "projectId": "{id}",
+      "title": "My App",
+      "workspaceRoot": "{base}/projects/my-app"
+     }
+    }
+   ],
+   "value": {
+    "success": {
+     "projectId": "{id}",
+     "workspaceRoot": "{base}/projects/my-app",
+     "commitError": "fatal: failed to write commit object"
+    },
+    "readme": "<img src=\"assets/icon.svg\" width=\"64\" height=\"64\" alt=\"\">\n\n# My App\n\nCreated in [T3 Code](https://t3.codes).\n",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">\n  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#4f46e5\"/>\n  <text x=\"32\" y=\"32\" dy=\"0.35em\" text-anchor=\"middle\" font-family=\"ui-sans-serif, system-ui, -apple-system, sans-serif\" font-size=\"26\" font-weight=\"600\" fill=\"#ffffff\">MA</text>\n</svg>\n"
+   }
+  },
+  {
+   "name": "My App",
+   "world": {
+    "commit": ""
+   },
+   "base": "{base}",
+   "calls": [
+    {
+     "git": [
+      "init",
+      "--initial-branch=main"
+     ]
+    },
+    {
+     "git": [
+      "-c",
+      "core.safecrlf=false",
+      "add",
+      "--force",
+      "--",
+      "README.md",
+      "assets/icon.svg"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "--message",
+      "Initial commit"
+     ]
+    },
+    {
+     "create": {
+      "commandId": "named-project:{id}",
+      "projectId": "{id}",
+      "title": "My App",
+      "workspaceRoot": "{base}/projects/my-app"
+     }
+    }
+   ],
+   "value": {
+    "success": {
+     "projectId": "{id}",
+     "workspaceRoot": "{base}/projects/my-app",
+     "commitError": "Git could not make the first commit."
+    },
+    "readme": "<img src=\"assets/icon.svg\" width=\"64\" height=\"64\" alt=\"\">\n\n# My App\n\nCreated in [T3 Code](https://t3.codes).\n",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">\n  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#4f46e5\"/>\n  <text x=\"32\" y=\"32\" dy=\"0.35em\" text-anchor=\"middle\" font-family=\"ui-sans-serif, system-ui, -apple-system, sans-serif\" font-size=\"26\" font-weight=\"600\" fill=\"#ffffff\">MA</text>\n</svg>\n"
+   }
+  },
+  {
+   "name": "My App",
+   "world": {
+    "defaultBranch": "trunk"
+   },
+   "base": "{base}",
+   "calls": [
+    {
+     "git": [
+      "init",
+      "--initial-branch=trunk"
+     ]
+    },
+    {
+     "git": [
+      "-c",
+      "core.safecrlf=false",
+      "add",
+      "--force",
+      "--",
+      "README.md",
+      "assets/icon.svg"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "--message",
+      "Initial commit"
+     ]
+    },
+    {
+     "create": {
+      "commandId": "named-project:{id}",
+      "projectId": "{id}",
+      "title": "My App",
+      "workspaceRoot": "{base}/projects/my-app"
+     }
+    }
+   ],
+   "value": {
+    "success": {
+     "projectId": "{id}",
+     "workspaceRoot": "{base}/projects/my-app"
+    },
+    "readme": "<img src=\"assets/icon.svg\" width=\"64\" height=\"64\" alt=\"\">\n\n# My App\n\nCreated in [T3 Code](https://t3.codes).\n",
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\">\n  <rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#4f46e5\"/>\n  <text x=\"32\" y=\"32\" dy=\"0.35em\" text-anchor=\"middle\" font-family=\"ui-sans-serif, system-ui, -apple-system, sans-serif\" font-size=\"26\" font-weight=\"600\" fill=\"#ffffff\">MA</text>\n</svg>\n"
+   }
+  },
+  {
+   "name": "My App",
+   "world": {
+    "gitMissing": true
+   },
+   "base": "{base}",
+   "calls": [
+    {
+     "git": [
+      "init",
+      "--initial-branch=main"
+     ]
+    }
+   ],
+   "value": {
+    "failure": {
+     "_tag": "OrchestrationDispatchCommandError",
+     "message": "Git isn't installed on this machine. Install Git to create a project.",
+     "cause": {
+      "name": "NamedProjectFolderError",
+      "message": "Git isn't installed on this machine. Install Git to create a project.",
+      "cause": {
+       "name": "GitCommandError",
+       "message": "Git command failed in ManagedProjectFolders.init ({base}/projects/my-app): failed to spawn",
+       "cause": {
+        "name": "PlatformError",
+        "message": "NotFound: ChildProcess.spawn"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "My App",
+   "world": {
+    "createFails": true
+   },
+   "base": "{base}",
+   "calls": [
+    {
+     "git": [
+      "init",
+      "--initial-branch=main"
+     ]
+    },
+    {
+     "git": [
+      "-c",
+      "core.safecrlf=false",
+      "add",
+      "--force",
+      "--",
+      "README.md",
+      "assets/icon.svg"
+     ]
+    },
+    {
+     "git": [
+      "commit",
+      "--message",
+      "Initial commit"
+     ]
+    },
+    {
+     "create": {
+      "commandId": "named-project:{id}",
+      "projectId": "{id}",
+      "title": "My App",
+      "workspaceRoot": "{base}/projects/my-app"
+     }
+    }
+   ],
+   "value": {
+    "failure": {
+     "_tag": "OrchestrationDispatchCommandError",
+     "message": "Failed to create the project.",
+     "cause": {
+      "name": "NamedProjectCreateError",
+      "message": "Failed to create the project.",
+      "cause": {
+       "name": "ProjectInvalidError",
+       "message": "No such folder is allowed."
+      }
+     }
+    }
+   }
+  }
+ ],
+ "probe": [
+  {
+   "world": {},
+   "calls": [
+    {
+     "bootstrap": {
+      "commandId": "scratch-project:{id}",
+      "projectId": "{id}",
+      "title": "No project",
+      "workspaceRoot": "{base}/scratch"
+     }
+    },
+    {
+     "update": {
+      "commandId": "scratch-project-icon:{id}",
+      "projectId": "{id}",
+      "projectIcon": {
+       "kind": "lucide",
+       "name": "message-square-dashed",
+       "color": "gray"
+      }
+     }
+    }
+   ],
+   "root": "{base}/scratch",
+   "result": {
+    "success": {
+     "projectId": "{id}"
+    }
+   },
+   "made": true
+  },
+  {
+   "world": {
+    "probe": "{base}"
+   },
+   "calls": [],
+   "root": null,
+   "result": {
+    "failure": {
+     "_tag": "OrchestrationDispatchCommandError",
+     "message": "Threads without a project are off because the T3 home {base} is inside the Git repository {base}. If that repository was created by mistake, move {base}/.git out of the way; otherwise point T3CODE_HOME (or --base-dir) at a folder outside it. Then restart T3 Code.",
+     "cause": {
+      "name": "ScratchUnavailableError",
+      "message": "Threads without a project are off because the T3 home {base} is inside the Git repository {base}. If that repository was created by mistake, move {base}/.git out of the way; otherwise point T3CODE_HOME (or --base-dir) at a folder outside it. Then restart T3 Code."
+     }
+    }
+   },
+   "made": false
+  },
+  {
+   "world": {
+    "probe": "/somewhere/above"
+   },
+   "calls": [],
+   "root": null,
+   "result": {
+    "failure": {
+     "_tag": "OrchestrationDispatchCommandError",
+     "message": "Threads without a project are off because the T3 home {base} is inside the Git repository /somewhere/above. If that repository was created by mistake, move /somewhere/above/.git out of the way; otherwise point T3CODE_HOME (or --base-dir) at a folder outside it. Then restart T3 Code.",
+     "cause": {
+      "name": "ScratchUnavailableError",
+      "message": "Threads without a project are off because the T3 home {base} is inside the Git repository /somewhere/above. If that repository was created by mistake, move /somewhere/above/.git out of the way; otherwise point T3CODE_HOME (or --base-dir) at a folder outside it. Then restart T3 Code."
+     }
+    }
+   },
+   "made": false
+  },
+  {
+   "world": {
+    "probe": "missing"
+   },
+   "calls": [
+    {
+     "bootstrap": {
+      "commandId": "scratch-project:{id}",
+      "projectId": "{id}",
+      "title": "No project",
+      "workspaceRoot": "{base}/scratch"
+     }
+    },
+    {
+     "update": {
+      "commandId": "scratch-project-icon:{id}",
+      "projectId": "{id}",
+      "projectIcon": {
+       "kind": "lucide",
+       "name": "message-square-dashed",
+       "color": "gray"
+      }
+     }
+    }
+   ],
+   "root": "{base}/scratch",
+   "result": {
+    "success": {
+     "projectId": "{id}"
+    }
+   },
+   "made": true
+  },
+  {
+   "world": {
+    "bootstrapFails": true
+   },
+   "calls": [
+    {
+     "bootstrap": {
+      "commandId": "scratch-project:{id}",
+      "projectId": "{id}",
+      "title": "No project",
+      "workspaceRoot": "{base}/scratch"
+     }
+    }
+   ],
+   "root": "{base}/scratch",
+   "result": {
+    "failure": {
+     "_tag": "OrchestrationDispatchCommandError",
+     "message": "Failed to create the project for threads without a project.",
+     "cause": {
+      "name": "ScratchProjectError",
+      "message": "Failed to create the project for threads without a project.",
+      "cause": {
+       "name": "ProjectOperationError",
+       "message": "Project operation 'dispatch-project-command' failed for {id}.",
+       "cause": "the store is gone"
+      }
+     }
+    }
+   },
+   "made": true
+  },
+  {
+   "world": {
+    "conflict": "project-there-already"
+   },
+   "calls": [
+    {
+     "bootstrap": {
+      "commandId": "scratch-project:{id}",
+      "projectId": "{id}",
+      "title": "No project",
+      "workspaceRoot": "{base}/scratch"
+     }
+    }
+   ],
+   "root": "{base}/scratch",
+   "result": {
+    "success": {
+     "projectId": "project-there-already"
+    }
+   },
+   "made": true
+  },
+  {
+   "world": {
+    "projects": [
+     {
+      "id": "project-scratch",
+      "workspaceRoot": "{base}/scratch"
+     }
+    ]
+   },
+   "calls": [
+    {
+     "bootstrap": {
+      "commandId": "scratch-project:{id}",
+      "projectId": "{id}",
+      "title": "No project",
+      "workspaceRoot": "{base}/scratch"
+     }
+    }
+   ],
+   "root": "{base}/scratch",
+   "result": {
+    "success": {
+     "projectId": "project-scratch"
+    }
+   },
+   "made": true
+  }
+ ],
+ "folders": {
+  "made": [
+   {
+    "text": "Fix the login bug please, now and then some more",
+    "threadId": "thread:project-scratch:1234abcd-90ef-4000",
+    "folder": "2026-09-28-fix-the-login-bug-please-90ef4000"
+   },
+   {
+    "text": "Łódź ünïcode ß straße",
+    "threadId": "ABC",
+    "folder": "2026-09-28-lodz-unicode-ss-strasse-abc"
+   },
+   {
+    "text": "",
+    "threadId": "thread:x",
+    "folder": "2026-09-28-threadx"
+   },
+   {
+    "text": "!!!",
+    "threadId": "0123456789",
+    "folder": "2026-09-28-23456789"
+   },
+   {
+    "text": "wordywordywordywordywordywordywordywordywordywordywordywordywordywordywordywordywordywordywordywordy next",
+    "threadId": "thread-1",
+    "folder": "2026-09-28-wordywordywordywordywordywordywordywordywordywor-thread1"
+   },
+   {
+    "text": "one two three four five six",
+    "threadId": "thread-2",
+    "folder": "2026-09-28-one-two-three-four-five-thread2"
+   },
+   {
+    "text": "abcdefghij klmnopqrst uvwxyzabcd efghijklmn op q",
+    "threadId": "thread-3",
+    "folder": "2026-09-28-abcdefghij-klmnopqrst-uvwxyzabcd-efghijklmn-op-thread3"
+   },
+   {
+    "text": "Fix the login bug please, now and then some more",
+    "threadId": "thread:project-scratch:1234abcd-90ef-4000",
+    "folder": "2026-09-28-fix-the-login-bug-please-threadprojectscratch1234abcd90ef4000"
+   },
+   {
+    "text": "Fix the login bug please, now and then some more",
+    "threadId": "thread:project-scratch:1234abcd-90ef-4000",
+    "folder": "2026-09-28-fix-the-login-bug-please-threadprojectscratch1234abcd90ef4000-c0bd8ea1"
+   }
+  ],
+  "elsewhere": null
+ },
+ "promote": [
+  {
+   "why": "no such thread",
+   "threads": [],
+   "runs": {},
+   "projects": [
+    {
+     "id": "project-scratch",
+     "workspaceRoot": "{base}/scratch"
+    },
+    {
+     "id": "project-other",
+     "workspaceRoot": "{base}/elsewhere"
+    }
+   ],
+   "conflict": null,
+   "bootstrapFails": false,
+   "calls": [],
+   "result": {
+    "failure": {
+     "_tag": "OrchestrationDispatchCommandError",
+     "message": "Thread not found.",
+     "cause": {
+      "name": "ThreadWorkspaceError",
+      "message": "Thread not found."
+     }
+    }
+   }
+  },
+  {
+   "why": "a side chat",
+   "threads": [
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-main",
+     "projectId": "project-scratch",
+     "title": "Title of thread-main",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": "thread-main",
+      "relationshipToParent": "fork",
+      "rootThreadId": "thread-main",
+      "sideChat": true
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    }
+   ],
+   "runs": {},
+   "projects": [
+    {
+     "id": "project-scratch",
+     "workspaceRoot": "{base}/scratch"
+    },
+    {
+     "id": "project-other",
+     "workspaceRoot": "{base}/elsewhere"
+    }
+   ],
+   "conflict": null,
+   "bootstrapFails": false,
+   "calls": [],
+   "result": {
+    "failure": {
+     "_tag": "OrchestrationDispatchCommandError",
+     "message": "Side chats cannot change projects.",
+     "cause": {
+      "name": "ThreadWorkspaceError",
+      "message": "Side chats cannot change projects."
+     }
+    }
+   }
+  },
+  {
+   "why": "another project's thread",
+   "threads": [
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-main",
+     "projectId": "project-other",
+     "title": "Title of thread-main",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-main"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    }
+   ],
+   "runs": {},
+   "projects": [
+    {
+     "id": "project-scratch",
+     "workspaceRoot": "{base}/scratch"
+    },
+    {
+     "id": "project-other",
+     "workspaceRoot": "{base}/elsewhere"
+    }
+   ],
+   "conflict": null,
+   "bootstrapFails": false,
+   "calls": [],
+   "result": {
+    "failure": {
+     "_tag": "OrchestrationDispatchCommandError",
+     "message": "Only a No project thread with its own folder can become a project.",
+     "cause": {
+      "name": "ThreadWorkspaceError",
+      "message": "Only a No project thread with its own folder can become a project."
+     }
+    }
+   }
+  },
+  {
+   "why": "a thread in the scratch folder itself",
+   "threads": [
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-main",
+     "projectId": "project-scratch",
+     "title": "Title of thread-main",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-main"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    }
+   ],
+   "runs": {},
+   "projects": [
+    {
+     "id": "project-scratch",
+     "workspaceRoot": "{base}/scratch"
+    },
+    {
+     "id": "project-other",
+     "workspaceRoot": "{base}/elsewhere"
+    }
+   ],
+   "conflict": null,
+   "bootstrapFails": false,
+   "calls": [],
+   "result": {
+    "failure": {
+     "_tag": "OrchestrationDispatchCommandError",
+     "message": "Only a No project thread with its own folder can become a project.",
+     "cause": {
+      "name": "ThreadWorkspaceError",
+      "message": "Only a No project thread with its own folder can become a project."
+     }
+    }
+   }
+  },
+  {
+   "why": "a thread outside the scratch folder",
+   "threads": [
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-main",
+     "projectId": "project-scratch",
+     "title": "Title of thread-main",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/outside",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-main"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    }
+   ],
+   "runs": {},
+   "projects": [
+    {
+     "id": "project-scratch",
+     "workspaceRoot": "{base}/scratch"
+    },
+    {
+     "id": "project-other",
+     "workspaceRoot": "{base}/elsewhere"
+    }
+   ],
+   "conflict": null,
+   "bootstrapFails": false,
+   "calls": [],
+   "result": {
+    "failure": {
+     "_tag": "OrchestrationDispatchCommandError",
+     "message": "Only a No project thread with its own folder can become a project.",
+     "cause": {
+      "name": "ThreadWorkspaceError",
+      "message": "Only a No project thread with its own folder can become a project."
+     }
+    }
+   }
+  },
+  {
+   "why": "a busy thread",
+   "threads": [
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-main",
+     "projectId": "project-scratch",
+     "title": "Title of thread-main",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-main"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-newer",
+     "projectId": "project-scratch",
+     "title": "Title of thread-newer",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-newer"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:30:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-older",
+     "projectId": "project-scratch",
+     "title": "Title of thread-older",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-older"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:28:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-archived",
+     "projectId": "project-scratch",
+     "title": "Title of thread-archived",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-archived"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": "2026-09-28T23:29:30.000Z",
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-side",
+     "projectId": "project-scratch",
+     "title": "Title of thread-side",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": "thread-main",
+      "relationshipToParent": "fork",
+      "rootThreadId": "thread-main",
+      "sideChat": true
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-sub",
+     "projectId": "project-scratch",
+     "title": "Title of thread-sub",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": "thread-main",
+      "relationshipToParent": "subagent",
+      "rootThreadId": "thread-main"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-deleted",
+     "projectId": "project-scratch",
+     "title": "Title of thread-deleted",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-deleted"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": "2026-09-28T23:30:00.000Z"
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-elsewhere",
+     "projectId": "project-scratch",
+     "title": "Title of thread-elsewhere",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/another",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-elsewhere"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-other-project",
+     "projectId": "project-other",
+     "title": "Title of thread-other-project",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-other-project"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    }
+   ],
+   "runs": {
+    "thread-main": [
+     {
+      "id": "run:thread-main",
+      "threadId": "thread-main",
+      "ordinal": 1,
+      "providerInstanceId": "codex",
+      "modelSelection": {
+       "instanceId": "codex",
+       "model": "gpt-5.4"
+      },
+      "providerThreadId": null,
+      "userMessageId": "message:run:thread-main",
+      "rootNodeId": null,
+      "activeAttemptId": null,
+      "status": "running",
+      "queuePosition": null,
+      "requestedAt": "2026-09-28T23:30:00.000Z",
+      "startedAt": "2026-09-28T23:30:00.000Z",
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   },
+   "projects": [
+    {
+     "id": "project-scratch",
+     "workspaceRoot": "{base}/scratch"
+    },
+    {
+     "id": "project-other",
+     "workspaceRoot": "{base}/elsewhere"
+    }
+   ],
+   "conflict": null,
+   "bootstrapFails": false,
+   "calls": [],
+   "result": {
+    "failure": {
+     "_tag": "OrchestrationDispatchCommandError",
+     "message": "\"Title of thread-main\" is still working. Finish or stop it first.",
+     "cause": {
+      "name": "ThreadWorkspaceError",
+      "message": "\"Title of thread-main\" is still working. Finish or stop it first."
+     }
+    }
+   }
+  },
+  {
+   "why": "a busy neighbour",
+   "threads": [
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-main",
+     "projectId": "project-scratch",
+     "title": "Title of thread-main",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-main"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-newer",
+     "projectId": "project-scratch",
+     "title": "Title of thread-newer",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-newer"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:30:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-older",
+     "projectId": "project-scratch",
+     "title": "Title of thread-older",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-older"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:28:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-archived",
+     "projectId": "project-scratch",
+     "title": "Title of thread-archived",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-archived"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": "2026-09-28T23:29:30.000Z",
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-side",
+     "projectId": "project-scratch",
+     "title": "Title of thread-side",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": "thread-main",
+      "relationshipToParent": "fork",
+      "rootThreadId": "thread-main",
+      "sideChat": true
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-sub",
+     "projectId": "project-scratch",
+     "title": "Title of thread-sub",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": "thread-main",
+      "relationshipToParent": "subagent",
+      "rootThreadId": "thread-main"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-deleted",
+     "projectId": "project-scratch",
+     "title": "Title of thread-deleted",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-deleted"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": "2026-09-28T23:30:00.000Z"
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-elsewhere",
+     "projectId": "project-scratch",
+     "title": "Title of thread-elsewhere",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/another",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-elsewhere"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-other-project",
+     "projectId": "project-other",
+     "title": "Title of thread-other-project",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-other-project"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    }
+   ],
+   "runs": {
+    "thread-archived": [
+     {
+      "id": "run:thread-archived",
+      "threadId": "thread-archived",
+      "ordinal": 1,
+      "providerInstanceId": "codex",
+      "modelSelection": {
+       "instanceId": "codex",
+       "model": "gpt-5.4"
+      },
+      "providerThreadId": null,
+      "userMessageId": "message:run:thread-archived",
+      "rootNodeId": null,
+      "activeAttemptId": null,
+      "status": "running",
+      "queuePosition": null,
+      "requestedAt": "2026-09-28T23:30:00.000Z",
+      "startedAt": "2026-09-28T23:30:00.000Z",
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   },
+   "projects": [
+    {
+     "id": "project-scratch",
+     "workspaceRoot": "{base}/scratch"
+    },
+    {
+     "id": "project-other",
+     "workspaceRoot": "{base}/elsewhere"
+    }
+   ],
+   "conflict": null,
+   "bootstrapFails": false,
+   "calls": [],
+   "result": {
+    "failure": {
+     "_tag": "OrchestrationDispatchCommandError",
+     "message": "\"Title of thread-archived\" is still working. Finish or stop it first.",
+     "cause": {
+      "name": "ThreadWorkspaceError",
+      "message": "\"Title of thread-archived\" is still working. Finish or stop it first."
+     }
+    }
+   }
+  },
+  {
+   "why": "a busy side chat",
+   "threads": [
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-main",
+     "projectId": "project-scratch",
+     "title": "Title of thread-main",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-main"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-newer",
+     "projectId": "project-scratch",
+     "title": "Title of thread-newer",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-newer"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:30:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-older",
+     "projectId": "project-scratch",
+     "title": "Title of thread-older",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-older"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:28:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-archived",
+     "projectId": "project-scratch",
+     "title": "Title of thread-archived",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-archived"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": "2026-09-28T23:29:30.000Z",
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-side",
+     "projectId": "project-scratch",
+     "title": "Title of thread-side",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": "thread-main",
+      "relationshipToParent": "fork",
+      "rootThreadId": "thread-main",
+      "sideChat": true
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-sub",
+     "projectId": "project-scratch",
+     "title": "Title of thread-sub",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": "thread-main",
+      "relationshipToParent": "subagent",
+      "rootThreadId": "thread-main"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-deleted",
+     "projectId": "project-scratch",
+     "title": "Title of thread-deleted",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-deleted"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": "2026-09-28T23:30:00.000Z"
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-elsewhere",
+     "projectId": "project-scratch",
+     "title": "Title of thread-elsewhere",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/another",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-elsewhere"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-other-project",
+     "projectId": "project-other",
+     "title": "Title of thread-other-project",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-other-project"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    }
+   ],
+   "runs": {
+    "thread-side": [
+     {
+      "id": "run:thread-side",
+      "threadId": "thread-side",
+      "ordinal": 1,
+      "providerInstanceId": "codex",
+      "modelSelection": {
+       "instanceId": "codex",
+       "model": "gpt-5.4"
+      },
+      "providerThreadId": null,
+      "userMessageId": "message:run:thread-side",
+      "rootNodeId": null,
+      "activeAttemptId": null,
+      "status": "running",
+      "queuePosition": null,
+      "requestedAt": "2026-09-28T23:30:00.000Z",
+      "startedAt": "2026-09-28T23:30:00.000Z",
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   },
+   "projects": [
+    {
+     "id": "project-scratch",
+     "workspaceRoot": "{base}/scratch"
+    },
+    {
+     "id": "project-other",
+     "workspaceRoot": "{base}/elsewhere"
+    }
+   ],
+   "conflict": null,
+   "bootstrapFails": false,
+   "calls": [
+    {
+     "bootstrap": {
+      "commandId": "scratch-promotion-project:{id}",
+      "projectId": "{id}",
+      "title": "Title of thread-main",
+      "workspaceRoot": "{base}/scratch/2026-09-28-work-1234"
+     }
+    },
+    {
+     "moveThreadTasks": {
+      "threadIds": [
+       "thread-main",
+       "thread-older",
+       "thread-sub",
+       "thread-newer",
+       "thread-archived"
+      ],
+      "projectId": "{id}"
+     }
+    },
+    {
+     "dispatch": {
+      "type": "thread.project.adopt-folder",
+      "commandId": "scratch-promotion:{id}",
+      "threadId": "thread-main",
+      "projectId": "{id}"
+     }
+    },
+    {
+     "dispatch": {
+      "type": "thread.project.adopt-folder",
+      "commandId": "scratch-promotion:{id}",
+      "threadId": "thread-older",
+      "projectId": "{id}"
+     }
+    },
+    {
+     "dispatch": {
+      "type": "thread.project.adopt-folder",
+      "commandId": "scratch-promotion:{id}",
+      "threadId": "thread-sub",
+      "projectId": "{id}"
+     }
+    },
+    {
+     "dispatch": {
+      "type": "thread.project.adopt-folder",
+      "commandId": "scratch-promotion:{id}",
+      "threadId": "thread-newer",
+      "projectId": "{id}"
+     }
+    },
+    {
+     "dispatch": {
+      "type": "thread.project.adopt-folder",
+      "commandId": "scratch-promotion:{id}",
+      "threadId": "thread-archived",
+      "projectId": "{id}"
+     }
+    }
+   ],
+   "result": {
+    "success": {
+     "projectId": "{id}"
+    }
+   }
+  },
+  {
+   "why": "a family",
+   "threads": [
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-main",
+     "projectId": "project-scratch",
+     "title": "Title of thread-main",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-main"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-newer",
+     "projectId": "project-scratch",
+     "title": "Title of thread-newer",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-newer"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:30:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-older",
+     "projectId": "project-scratch",
+     "title": "Title of thread-older",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-older"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:28:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-archived",
+     "projectId": "project-scratch",
+     "title": "Title of thread-archived",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-archived"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": "2026-09-28T23:29:30.000Z",
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-side",
+     "projectId": "project-scratch",
+     "title": "Title of thread-side",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": "thread-main",
+      "relationshipToParent": "fork",
+      "rootThreadId": "thread-main",
+      "sideChat": true
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-sub",
+     "projectId": "project-scratch",
+     "title": "Title of thread-sub",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": "thread-main",
+      "relationshipToParent": "subagent",
+      "rootThreadId": "thread-main"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-deleted",
+     "projectId": "project-scratch",
+     "title": "Title of thread-deleted",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-deleted"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": "2026-09-28T23:30:00.000Z"
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-elsewhere",
+     "projectId": "project-scratch",
+     "title": "Title of thread-elsewhere",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/another",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-elsewhere"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-other-project",
+     "projectId": "project-other",
+     "title": "Title of thread-other-project",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-other-project"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    }
+   ],
+   "runs": {},
+   "projects": [
+    {
+     "id": "project-scratch",
+     "workspaceRoot": "{base}/scratch"
+    },
+    {
+     "id": "project-other",
+     "workspaceRoot": "{base}/elsewhere"
+    }
+   ],
+   "conflict": null,
+   "bootstrapFails": false,
+   "calls": [
+    {
+     "bootstrap": {
+      "commandId": "scratch-promotion-project:{id}",
+      "projectId": "{id}",
+      "title": "Title of thread-main",
+      "workspaceRoot": "{base}/scratch/2026-09-28-work-1234"
+     }
+    },
+    {
+     "moveThreadTasks": {
+      "threadIds": [
+       "thread-main",
+       "thread-older",
+       "thread-sub",
+       "thread-newer",
+       "thread-archived"
+      ],
+      "projectId": "{id}"
+     }
+    },
+    {
+     "dispatch": {
+      "type": "thread.project.adopt-folder",
+      "commandId": "scratch-promotion:{id}",
+      "threadId": "thread-main",
+      "projectId": "{id}"
+     }
+    },
+    {
+     "dispatch": {
+      "type": "thread.project.adopt-folder",
+      "commandId": "scratch-promotion:{id}",
+      "threadId": "thread-older",
+      "projectId": "{id}"
+     }
+    },
+    {
+     "dispatch": {
+      "type": "thread.project.adopt-folder",
+      "commandId": "scratch-promotion:{id}",
+      "threadId": "thread-sub",
+      "projectId": "{id}"
+     }
+    },
+    {
+     "dispatch": {
+      "type": "thread.project.adopt-folder",
+      "commandId": "scratch-promotion:{id}",
+      "threadId": "thread-newer",
+      "projectId": "{id}"
+     }
+    },
+    {
+     "dispatch": {
+      "type": "thread.project.adopt-folder",
+      "commandId": "scratch-promotion:{id}",
+      "threadId": "thread-archived",
+      "projectId": "{id}"
+     }
+    }
+   ],
+   "result": {
+    "success": {
+     "projectId": "{id}"
+    }
+   }
+  },
+  {
+   "why": "a folder that has a project",
+   "threads": [
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-main",
+     "projectId": "project-scratch",
+     "title": "Title of thread-main",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-main"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-newer",
+     "projectId": "project-scratch",
+     "title": "Title of thread-newer",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-newer"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:30:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-older",
+     "projectId": "project-scratch",
+     "title": "Title of thread-older",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-older"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:28:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-archived",
+     "projectId": "project-scratch",
+     "title": "Title of thread-archived",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-archived"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": "2026-09-28T23:29:30.000Z",
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-side",
+     "projectId": "project-scratch",
+     "title": "Title of thread-side",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": "thread-main",
+      "relationshipToParent": "fork",
+      "rootThreadId": "thread-main",
+      "sideChat": true
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-sub",
+     "projectId": "project-scratch",
+     "title": "Title of thread-sub",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": "thread-main",
+      "relationshipToParent": "subagent",
+      "rootThreadId": "thread-main"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-deleted",
+     "projectId": "project-scratch",
+     "title": "Title of thread-deleted",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-deleted"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": "2026-09-28T23:30:00.000Z"
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-elsewhere",
+     "projectId": "project-scratch",
+     "title": "Title of thread-elsewhere",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/another",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-elsewhere"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-other-project",
+     "projectId": "project-other",
+     "title": "Title of thread-other-project",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-other-project"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    }
+   ],
+   "runs": {},
+   "projects": [
+    {
+     "id": "project-scratch",
+     "workspaceRoot": "{base}/scratch"
+    },
+    {
+     "id": "project-other",
+     "workspaceRoot": "{base}/elsewhere"
+    }
+   ],
+   "conflict": "project-winner",
+   "bootstrapFails": false,
+   "calls": [
+    {
+     "bootstrap": {
+      "commandId": "scratch-promotion-project:{id}",
+      "projectId": "{id}",
+      "title": "Title of thread-main",
+      "workspaceRoot": "{base}/scratch/2026-09-28-work-1234"
+     }
+    },
+    {
+     "moveThreadTasks": {
+      "threadIds": [
+       "thread-main",
+       "thread-older",
+       "thread-sub",
+       "thread-newer",
+       "thread-archived"
+      ],
+      "projectId": "project-winner"
+     }
+    },
+    {
+     "dispatch": {
+      "type": "thread.project.adopt-folder",
+      "commandId": "scratch-promotion:{id}",
+      "threadId": "thread-main",
+      "projectId": "project-winner"
+     }
+    },
+    {
+     "dispatch": {
+      "type": "thread.project.adopt-folder",
+      "commandId": "scratch-promotion:{id}",
+      "threadId": "thread-older",
+      "projectId": "project-winner"
+     }
+    },
+    {
+     "dispatch": {
+      "type": "thread.project.adopt-folder",
+      "commandId": "scratch-promotion:{id}",
+      "threadId": "thread-sub",
+      "projectId": "project-winner"
+     }
+    },
+    {
+     "dispatch": {
+      "type": "thread.project.adopt-folder",
+      "commandId": "scratch-promotion:{id}",
+      "threadId": "thread-newer",
+      "projectId": "project-winner"
+     }
+    },
+    {
+     "dispatch": {
+      "type": "thread.project.adopt-folder",
+      "commandId": "scratch-promotion:{id}",
+      "threadId": "thread-archived",
+      "projectId": "project-winner"
+     }
+    }
+   ],
+   "result": {
+    "success": {
+     "projectId": "project-winner"
+    }
+   }
+  },
+  {
+   "why": "no project is made",
+   "threads": [
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-main",
+     "projectId": "project-scratch",
+     "title": "Title of thread-main",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-main"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-newer",
+     "projectId": "project-scratch",
+     "title": "Title of thread-newer",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-newer"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:30:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-older",
+     "projectId": "project-scratch",
+     "title": "Title of thread-older",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-older"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:28:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-archived",
+     "projectId": "project-scratch",
+     "title": "Title of thread-archived",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-archived"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": "2026-09-28T23:29:30.000Z",
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-side",
+     "projectId": "project-scratch",
+     "title": "Title of thread-side",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": "thread-main",
+      "relationshipToParent": "fork",
+      "rootThreadId": "thread-main",
+      "sideChat": true
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-sub",
+     "projectId": "project-scratch",
+     "title": "Title of thread-sub",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": "thread-main",
+      "relationshipToParent": "subagent",
+      "rootThreadId": "thread-main"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-deleted",
+     "projectId": "project-scratch",
+     "title": "Title of thread-deleted",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-deleted"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": "2026-09-28T23:30:00.000Z"
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-elsewhere",
+     "projectId": "project-scratch",
+     "title": "Title of thread-elsewhere",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/another",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-elsewhere"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-other-project",
+     "projectId": "project-other",
+     "title": "Title of thread-other-project",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-other-project"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    }
+   ],
+   "runs": {},
+   "projects": [
+    {
+     "id": "project-scratch",
+     "workspaceRoot": "{base}/scratch"
+    },
+    {
+     "id": "project-other",
+     "workspaceRoot": "{base}/elsewhere"
+    }
+   ],
+   "conflict": null,
+   "bootstrapFails": true,
+   "calls": [
+    {
+     "bootstrap": {
+      "commandId": "scratch-promotion-project:{id}",
+      "projectId": "{id}",
+      "title": "Title of thread-main",
+      "workspaceRoot": "{base}/scratch/2026-09-28-work-1234"
+     }
+    }
+   ],
+   "result": {
+    "failure": {
+     "_tag": "OrchestrationDispatchCommandError",
+     "message": "Could not create the project.",
+     "cause": {
+      "name": "ThreadWorkspaceError",
+      "message": "Could not create the project.",
+      "cause": {
+       "name": "ProjectOperationError",
+       "message": "Project operation 'dispatch-project-command' failed for {id}.",
+       "cause": "the store is gone"
+      }
+     }
+    }
+   }
+  },
+  {
+   "why": "a second try",
+   "threads": [
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-main",
+     "projectId": "project-new",
+     "title": "Title of thread-main",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-main"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread-older",
+     "projectId": "project-scratch",
+     "title": "Title of thread-older",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "{base}/scratch/2026-09-28-work-1234",
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread-older"
+     },
+     "forkedFrom": null,
+     "createdAt": "2026-09-28T23:29:00.000Z",
+     "updatedAt": "2026-09-28T23:29:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    }
+   ],
+   "runs": {},
+   "projects": [
+    {
+     "id": "project-scratch",
+     "workspaceRoot": "{base}/scratch"
+    },
+    {
+     "id": "project-other",
+     "workspaceRoot": "{base}/elsewhere"
+    },
+    {
+     "id": "project-new",
+     "workspaceRoot": "{base}/scratch/2026-09-28-work-1234"
+    }
+   ],
+   "conflict": null,
+   "bootstrapFails": false,
+   "calls": [
+    {
+     "bootstrap": {
+      "commandId": "scratch-promotion-project:{id}",
+      "projectId": "{id}",
+      "title": "Title of thread-main",
+      "workspaceRoot": "{base}/scratch/2026-09-28-work-1234"
+     }
+    },
+    {
+     "moveThreadTasks": {
+      "threadIds": [
+       "thread-older"
+      ],
+      "projectId": "project-new"
+     }
+    },
+    {
+     "dispatch": {
+      "type": "thread.project.adopt-folder",
+      "commandId": "scratch-promotion:{id}",
+      "threadId": "thread-older",
+      "projectId": "project-new"
+     }
+    }
+   ],
+   "result": {
+    "success": {
+     "projectId": "project-new"
+    }
+   }
+  }
+ ],
+ "taken": {
+  "base": "{base}",
+  "calls": [
+   {
+    "git": [
+     "init",
+     "--initial-branch=main"
+    ]
+   },
+   {
+    "git": [
+     "-c",
+     "core.safecrlf=false",
+     "add",
+     "--force",
+     "--",
+     "README.md",
+     "assets/icon.svg"
+    ]
+   },
+   {
+    "git": [
+     "commit",
+     "--message",
+     "Initial commit"
+    ]
+   },
+   {
+    "create": {
+     "commandId": "named-project:{id}",
+     "projectId": "{id}",
+     "title": "My App",
+     "workspaceRoot": "{base}/projects/my-app"
+    }
+   },
+   {
+    "git": [
+     "init",
+     "--initial-branch=main"
+    ]
+   },
+   {
+    "git": [
+     "-c",
+     "core.safecrlf=false",
+     "add",
+     "--force",
+     "--",
+     "README.md",
+     "assets/icon.svg"
+    ]
+   },
+   {
+    "git": [
+     "commit",
+     "--message",
+     "Initial commit"
+    ]
+   },
+   {
+    "create": {
+     "commandId": "named-project:{id}",
+     "projectId": "{id}",
+     "title": "My App",
+     "workspaceRoot": "{base}/projects/my-app-2"
+    }
+   },
+   {
+    "git": [
+     "init",
+     "--initial-branch=main"
+    ]
+   },
+   {
+    "git": [
+     "-c",
+     "core.safecrlf=false",
+     "add",
+     "--force",
+     "--",
+     "README.md",
+     "assets/icon.svg"
+    ]
+   },
+   {
+    "git": [
+     "commit",
+     "--message",
+     "Initial commit"
+    ]
+   },
+   {
+    "create": {
+     "commandId": "named-project:{id}",
+     "projectId": "{id}",
+     "title": "My App",
+     "workspaceRoot": "{base}/projects/my-app-3"
+    }
+   }
+  ],
+  "value": [
+   "{base}/projects/my-app",
+   "{base}/projects/my-app-2",
+   "{base}/projects/my-app-3"
+  ]
+ }
+}

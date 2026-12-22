@@ -208,6 +208,13 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
     /** Lets the turn that asked to be held back (`PARITY WAIT`) begin. */
     releaseClaude: () => writeFileSync(`${sandbox.claudeLog}.go`, ""),
 
+    /**
+     * How a `claude` for a thread starts from now on: it `hangs` while it
+     * connects to its MCP servers, or `connects` after a moment, which also
+     * ends the hanging of one that does.
+     */
+    startClaude: (how) => writeFileSync(`${sandbox.claudeLog}.start`, how),
+
     /** Until the fake `claude` has logged a matching entry. */
     async claudeReceived(predicate, what = "a message to claude") {
       const deadline = Date.now() + 30_000;

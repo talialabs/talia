@@ -4,9 +4,11 @@
 #![allow(clippy::unwrap_used, reason = "test helpers")]
 
 mod branch;
+mod clone;
 mod discovery;
 mod fake;
 mod github;
 mod links;
+mod list;
 mod settlement;
 mod summary;

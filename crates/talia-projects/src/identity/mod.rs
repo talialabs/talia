@@ -3,7 +3,7 @@
 //! what is known and asks for the rest, and every lookup that ends is
 //! published.
 
-mod remote;
+pub(crate) mod remote;
 mod resolve;
 
 use std::collections::{BTreeMap, HashMap};

@@ -153,6 +153,10 @@ pub trait ImportedWork: Send + Sync {
 pub trait ProjectFolders: Send + Sync {
     /// `None` for a project that does not exist or was deleted.
     async fn workspace_root(&self, project_id: &ProjectId) -> Result<Option<String>, Cause>;
+    /// Whether the project is put away (`archivedAt`): no thread moves into it.
+    async fn is_archived(&self, _project_id: &ProjectId) -> Result<bool, Cause> {
+        Ok(false)
+    }
 }
 
 /// The thread's mode is above what the organisation allows
@@ -277,6 +281,35 @@ pub trait ThreadShells: Send + Sync {
         let _ = ids;
         Err(cause("no thread rows"))
     }
+}
+
+/// The folders threads without a project work in (`ManagedProjectFolders`).
+/// `talia-projects`.
+#[async_trait]
+pub trait ScratchFolders: Send + Sync {
+    /// Whether this is the No project project.
+    async fn is_scratch_project(&self, project_id: &ProjectId) -> bool;
+
+    /// A new folder for a thread of the No project project, named after `text`;
+    /// `None` for any other project.
+    async fn folder_for_thread(
+        &self,
+        project_id: &ProjectId,
+        thread_id: &ThreadId,
+        text: &str,
+    ) -> Result<Option<String>, Cause>;
+}
+
+/// The scheduled tasks bound to threads. `talia-schedules`.
+#[async_trait]
+pub trait ThreadTasks: Send + Sync {
+    /// Moves the tasks of these threads to the project they now belong to
+    /// (`moveThreadTasks`).
+    async fn move_to_project(
+        &self,
+        thread_ids: &[ThreadId],
+        project_id: &ProjectId,
+    ) -> Result<(), Cause>;
 }
 
 /// A thread an agent's search found (`ThreadSearchHit`).
@@ -551,6 +584,15 @@ pub enum WorktreeEnd<'a> {
     Failed(&'a str),
 }
 
+/// What a delegated task may have missed ([`DelegationHooks::recover`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MissedEnd<'a> {
+    /// This run ended.
+    Run(&'a RunId),
+    /// A restart cut this run off, and it was carried on or will not be.
+    Continuation(&'a RunId),
+}
+
 /// Delegated tasks as the rest of the server sees them. Always `wants`.
 /// `talia-cmd-delegation`.
 #[async_trait]
@@ -592,6 +634,17 @@ pub trait DelegationHooks: Send + Sync {
         _cx: &mut Decide<'_>,
         _command: &Command,
         _message_id: &MessageId,
+    ) -> Result<(), DispatchError> {
+        Ok(())
+    }
+    /// Makes up for an end that no reaction saw, or whose reaction failed: a wake
+    /// this run answered is settled, and the parent gets the thread's result if it
+    /// has none (`recoverDelegatedTask`, `Orchestrator.ts:20474`). The caller holds
+    /// no thread lock, and tries again after an error.
+    async fn recover(
+        &self,
+        _thread_id: &ThreadId,
+        _missed: MissedEnd<'_>,
     ) -> Result<(), DispatchError> {
         Ok(())
     }
@@ -1370,4 +1423,78 @@ pub trait SourceControlModel: Send + Sync {
     /// The object the model answered with. The error is upstream's
     /// `TextGenerationError.detail`. Dropping the future stops the model.
     async fn ask(&self, question: ModelQuestion) -> Result<serde_json::Value, String>;
+}
+
+/// Where a branch's commits are published, as a pull request of it names them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PublishedHead {
+    pub local_branch: String,
+    /// The branch's name there.
+    pub head_branch: String,
+    /// The names a listing is asked for, the likeliest first.
+    pub selectors: Vec<String>,
+    pub remote_name: Option<String>,
+    /// `owner/name` of the repository it is published in.
+    pub repository: Option<String>,
+    pub owner: Option<String>,
+    /// Published in another repository than the one requests are opened in.
+    pub cross_repository: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenPullRequest {
+    pub number: i64,
+    pub title: String,
+    pub url: String,
+    pub base: String,
+    pub head: String,
+    pub draft: bool,
+}
+
+/// Why the forge did not answer, as its error goes over the wire.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ForgeFailure {
+    pub operation: &'static str,
+    pub reference: Option<String>,
+    pub detail: String,
+    pub reason: Option<&'static str>,
+    /// The failure underneath: its name and message.
+    pub cause: Option<(&'static str, String)>,
+}
+
+/// What a git action needs of GitHub to open a pull request. Implemented by
+/// `talia-pull-requests`.
+#[async_trait]
+pub trait PullRequestCreation: Send + Sync {
+    /// Where `branch` is published (`resolveBranchHeadContext`).
+    /// `remote_name` is read in place of the branch's configured remote.
+    async fn published_head(
+        &self,
+        cwd: &str,
+        branch: &str,
+        upstream_ref: Option<&str>,
+        remote_name: Option<&str>,
+    ) -> PublishedHead;
+
+    /// The open pull request of that head, and into `base` when one is named
+    /// (`findOpenPr`).
+    async fn open_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: Option<&str>,
+    ) -> Result<Option<OpenPullRequest>, ForgeFailure>;
+
+    /// The default branch of the repository requests are opened in.
+    async fn default_branch(&self, cwd: &str) -> Result<Option<String>, ForgeFailure>;
+
+    /// Opens a pull request of `head` into `base` (`createChangeRequest`).
+    async fn create_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: &str,
+        title: &str,
+        body: &str,
+    ) -> Result<(), ForgeFailure>;
 }

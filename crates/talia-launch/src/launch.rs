@@ -12,8 +12,8 @@ use talia_contracts::{
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     CheckpointScopes, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, EventSink,
-    PolicyResolver, ProjectFolders, ReadError, Reads, ReceiptStatus, RecordFilter, SettingsReader,
-    WorktreeLaunches, cause,
+    PolicyResolver, ProjectFolders, ReadError, Reads, ReceiptStatus, RecordFilter, ScratchFolders,
+    SettingsReader, WorktreeLaunches, cause,
 };
 use talia_model::*;
 use talia_prims::ids;
@@ -48,6 +48,8 @@ pub struct Launcher(Arc<Inner>);
 
 struct Inner {
     services: Services,
+    /// The folders of threads without a project.
+    scratch: OnceLock<Want<dyn ScratchFolders>>,
     git: OnceLock<GitDriver>,
     /// Launches whose folder is being prepared.
     scheduled: Mutex<HashSet<CommandId>>,
@@ -59,11 +61,24 @@ impl Launcher {
     pub fn new(services: Services) -> Self {
         Self(Arc::new(Inner {
             services,
+            scratch: OnceLock::new(),
             git: OnceLock::new(),
             scheduled: Mutex::default(),
             tasks: TaskTracker::new(),
             stop: CancellationToken::new(),
         }))
+    }
+
+    /// Gives each thread of the No project project a folder of its own.
+    #[must_use]
+    pub fn with_scratch(self, scratch: Want<dyn ScratchFolders>) -> Self {
+        // Only the first one given counts.
+        let _ = self.0.scratch.set(scratch);
+        self
+    }
+
+    pub(crate) fn scratch(&self) -> Option<&Arc<dyn ScratchFolders>> {
+        self.0.scratch.get().and_then(Want::get)
     }
 
     /// Refuses what cannot work, then creates or takes over the thread, sends
@@ -277,6 +292,33 @@ impl Launcher {
                 .await
                 .map_err(failed("update-thread"))?;
         }
+
+        // A thread without a project works in a folder of its own. A retry keeps
+        // the one it has.
+        let strategy = match (strategy, self.scratch()) {
+            (WorkspaceStrategy::Root(root), Some(scratch)) if receipt.is_none() => {
+                let text = input
+                    .initial_message
+                    .as_ref()
+                    .and_then(Option::as_ref)
+                    .map_or_else(|| input.title.as_str(), |message| message.text.as_str());
+                let folder = scratch
+                    .folder_for_thread(&project_id, &candidate, text)
+                    .await
+                    .map_err(|error| failed("provision-worktree")(Underlying::Port(error)))?;
+                match folder {
+                    Some(folder) => serde_json::from_value(json!({
+                        "type": "existing_worktree",
+                        "worktreePath": folder,
+                    }))
+                    .map_err(|error| {
+                        failed("provision-worktree")(Underlying::Port(cause(error)))
+                    })?,
+                    None => WorkspaceStrategy::Root(root),
+                }
+            }
+            (strategy, _) => strategy,
+        };
 
         // A launch into the project folder that names no branch records the
         // folder's, as the composer does.

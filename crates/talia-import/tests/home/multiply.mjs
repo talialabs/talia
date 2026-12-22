@@ -11,7 +11,7 @@ const SHARED = /project_id|instance_id/;
 const LONG = { orchestration_v2_projection_turn_items: "turn_item_id", orchestration_v2_projection_messages: "message_id" };
 const TIMES = 8;
 
-export function multiply(file, copies) {
+export function multiply(file, copies, thread = THREAD) {
   const db = new DatabaseSync(file);
   const columnsOf = (table) => db.prepare("SELECT name FROM pragma_table_info(?)").all(table).map((row) => row.name);
   const tables = db
@@ -24,7 +24,7 @@ export function multiply(file, copies) {
     const key = KEYS.find((name) => columns.includes(name));
     // Numbers that count over all threads are given out again.
     const written = columns.filter((column) => column !== "sequence");
-    const rows = db.prepare(`SELECT ${written.join(", ")} FROM ${table} WHERE ${key} = ?`).all(THREAD);
+    const rows = db.prepare(`SELECT ${written.join(", ")} FROM ${table} WHERE ${key} = ?`).all(thread);
     const marks = written.map(() => "?").join(", ");
     const insert = db.prepare(`INSERT INTO ${table} (${written.join(", ")}) VALUES (${marks})`);
     return { table, written, rows, insert };
