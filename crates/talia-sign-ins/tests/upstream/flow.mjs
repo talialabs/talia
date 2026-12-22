@@ -131,6 +131,33 @@ const cases = {
     steps: [["start", "own", "code"], ["logout"]],
   },
   "there are no methods": { methods: "none", steps: [["start", "own", null]] },
+  "a key typed in": [
+    ["start", "own", "fields"],
+    ["respond", "own", ""],
+    ["respond", "own", "good", "older"],
+    ["respond", "own"],
+    ["respond", "other", "good"],
+    ["complete", "own", "good"],
+    ["respond", "own", "good"],
+    ["respond", "own", "better"],
+    ["finish"],
+    ["respond", "own", "good"],
+  ],
+  "a key that takes a while to look at": [
+    ["start", "own", "fields"],
+    ["hold"],
+    ["respond", "own", "slow"],
+    ["respond", "own", "good"],
+    ["complete", "own", "good"],
+    ["release"],
+    ["respond", "own", "wrong"],
+    ["finish"],
+  ],
+  "a key where a code is wanted": [
+    ["start", "own", "code"],
+    ["respond", "own", "good"],
+    ["complete", "own", "good"],
+  ],
   "another instance changed the login": [
     ["invalidate"],
     ["start", "own", "code"],
@@ -159,7 +186,7 @@ const run = (options) =>
           : Effect.succeed(
               options.methods === "none"
                 ? []
-                : ["code", "page", "device", "broken", "crash"].map(method),
+                : ["code", "page", "device", "fields", "broken", "crash"].map(method),
             ),
       authenticate: (id, context) =>
         Effect.gen(function* () {
@@ -177,6 +204,16 @@ const run = (options) =>
           const url = "https://example.com/login";
           if (id === "device") {
             yield* context.setInteraction({ type: "deviceCode", id: "ask", url, userCode: "AB-12" });
+          } else if (id === "fields") {
+            const fields = [{ name: "key", label: "Key", secret: true }];
+            yield* context.setInteraction({ type: "credentials", id: "ask", fields }, (response) =>
+              Effect.gen(function* () {
+                const { key } = response.values;
+                if (!key) return yield* failure("respond", "Enter a key.");
+                if (key === "slow" && held) yield* Deferred.await(held);
+                code = key;
+              }),
+            );
           } else {
             const pasted = id === "code";
             yield* context.setInteraction(
@@ -245,12 +282,15 @@ const run = (options) =>
       start: (client, id) => controller.start(client, stopSessions, id ?? undefined),
       complete: (client, callbackUrl, stale) =>
         controller.complete(client, { instanceId, flowId: flowId(stale), callbackUrl }),
-      respond: (client) =>
+      respond: (client, key, interactionId = "ask") =>
         controller.respond(client, {
           instanceId,
           flowId: flowId(),
-          interactionId: "ask",
-          response: { type: "browser", action: "accept" },
+          interactionId,
+          response:
+            key === undefined
+              ? { type: "browser", action: "accept" }
+              : { type: "credentials", values: { key } },
         }),
       cancel: (client, stale) => controller.cancel(client, flowId(stale)),
       logout: () => controller.logout(stopSessions),

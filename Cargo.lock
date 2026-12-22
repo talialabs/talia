@@ -2868,6 +2868,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-editors"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "futures-util",
+ "regex",
+ "rustix",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-contracts-rpc",
+ "talia-kernel",
+ "talia-prims",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "talia-engine"
 version = "0.0.0"
 dependencies = [
@@ -3218,6 +3236,7 @@ dependencies = [
  "sha2",
  "talia-app",
  "talia-auth",
+ "talia-claude",
  "talia-cmd-control",
  "talia-cmd-delegation",
  "talia-cmd-fork",
@@ -3357,6 +3376,7 @@ dependencies = [
  "axum",
  "futures-util",
  "regex",
+ "rustix",
  "serde",
  "serde_json",
  "talia-app",
@@ -3677,6 +3697,7 @@ dependencies = [
  "talia-config",
  "talia-contracts",
  "talia-contracts-rpc",
+ "talia-editors",
  "talia-engine",
  "talia-files",
  "talia-fold",
@@ -3872,6 +3893,8 @@ dependencies = [
  "talia-app",
  "talia-claude",
  "talia-claude-cli",
+ "talia-codex",
+ "talia-codex-client",
  "talia-contracts",
  "talia-kernel",
  "talia-model",

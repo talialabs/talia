@@ -47,6 +47,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_web::WebFeature::new()),
         Box::new(talia_config::ConfigFeature::new()),
         Box::new(talia_files::FilesFeature),
+        Box::new(talia_editors::EditorsFeature::default()),
         Box::new(talia_vcs::VcsFeature::default()),
         Box::new(talia_terminal::TerminalFeature::default()),
         Box::new(talia_git_actions::GitActionsFeature::default()),

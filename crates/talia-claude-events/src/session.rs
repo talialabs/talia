@@ -108,6 +108,8 @@ pub struct ClaudeEvents {
     pub(crate) background: Background,
     /// The token of the next [`Action::OfferWake`].
     pub(crate) next_wake: u64,
+    /// The line in hand starts a turn that Claude's own wakeup may have caused.
+    pub(crate) scheduled_start: bool,
 }
 
 /// Keeps a set of announcements from growing for ever.
@@ -157,6 +159,7 @@ impl ClaudeEvents {
             held_plans: HashMap::new(),
             background: Background::default(),
             next_wake: 1,
+            scheduled_start: false,
         }
     }
 

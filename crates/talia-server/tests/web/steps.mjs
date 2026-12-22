@@ -61,6 +61,10 @@ const LOOKS = {
     openBranches: (page) => page.getByRole("combobox", { name: /^Branch: / }).first().click(),
     /** Shows the lines of a file above its first hunk. */
     expandAbove: (page) => page.locator("[data-expand-button]").first().click(),
+    /** The folder, in the editor of the server's machine. */
+    openInEditor: (page) => page.getByRole("button", { name: "Open in VS Code" }).first().click(),
+    /** What a settings page shows: the settings are a page of their own. */
+    settingsShown: (page) => page.locator("body"),
     /** An issue's page has the box for a comment at its end. */
     openIssueComment: async () => {},
     /** The terminal is below the conversation, so both are in sight. */
@@ -71,6 +75,10 @@ const LOOKS = {
     processRows: (page, pid) => page.getByRole("row").filter({ has: page.getByRole("cell", { name: pid, exact: true }) }),
   },
   redesign: {
+    /** The panel does not show the button for a new thread; the shortcut works there. */
+    openInEditor: (page) => page.keyboard.press("ControlOrMeta+o"),
+    /** The settings are a dialog over the thread, whose card may still be loading behind it. */
+    settingsShown: (page) => page.locator('[role="dialog"], [role="alertdialog"]'),
     /** The box for a comment on an issue opens from a button that floats over its page. */
     openIssueComment: (page) => page.getByRole("button", { name: "Add a comment" }).click(),
     /** The process id is part of the name's cell. */
@@ -1168,6 +1176,60 @@ async function claudeLogin(walk) {
   await settle();
 }
 
+/**
+ * Codex accounts from the settings: the first signs in with a key that is
+ * refused and one that is taken, in the browser and out again. The browser runs
+ * on the server's machine, so no code for another device is asked for.
+ */
+async function codexLogin(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  addCodex(sandbox);
+  await walk.restart();
+  await page.goto(`${origin}/settings/providers`);
+  await page.getByRole("button", { name: "Select Codex", exact: true }).click();
+  const setup = page.locator('[data-slot="settings-row"]').filter({ has: page.getByText("Account", { exact: true }) });
+  const button = (name) => setup.getByRole("button", { name, exact: true });
+  await page.getByRole("combobox", { name: "Sign-in method" }).click();
+  await page.getByRole("option", { name: "API key" }).click();
+  await button("Change account").click();
+  await page.getByLabel("OpenAI API key").fill("bad-key");
+  await shoot("codex-login-key");
+  await button("Connect").click();
+  await page.getByText("Codex did not accept the API key.").waitFor();
+  await button("Change account").click();
+  await page.getByLabel("OpenAI API key").fill("good-key");
+  await button("Connect").click();
+  await setup.getByText("Signed in.", { exact: true }).waitFor({ timeout: 30_000 });
+
+  await page.getByRole("combobox", { name: "Sign-in method" }).click();
+  await page.getByRole("option", { name: "ChatGPT account" }).click();
+  await button("Change account").click();
+  await button("Open browser").waitFor();
+  await shoot("codex-login-browser");
+  writeFileSync(`${sandbox.codexLog}.login`, "ok");
+  await setup.getByText("Signed in as").waitFor({ timeout: 30_000 });
+  await settle();
+  await button("Toggle account email visibility").click();
+  await setup.getByText("browser@localhost").waitFor();
+  await shoot("codex-login-changed");
+
+  await button("Sign out").click();
+  await page.getByText("This stops running threads that share this sign-in.").waitFor();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await button("Sign in").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("codex-login-signed-out");
+  await button("Sign in").click();
+  await button("Open browser").waitFor();
+  await button("Cancel sign-in").click();
+  await button("Retry sign-in").click();
+  await button("Open browser").waitFor();
+  writeFileSync(`${sandbox.codexLog}.login`, "ok");
+  await setup.getByText("Signed in as").waitFor({ timeout: 30_000 });
+  await page.goto(origin);
+  await settle();
+}
+
 /** A thread on another agent: text and a tool, a question, Stop, and a turn after it. */
 async function antigravity(walk) {
   const { page, settle, shoot } = walk;
@@ -1590,7 +1652,7 @@ const BROKEN =
  * for nothing that is missing without a reason.
  */
 async function everySettingsPage(walk) {
-  const { page, origin, settle, shoot, sandbox } = walk;
+  const { page, origin, settle, shoot, sandbox, detail } = walk;
   const server = (name) => JSON.stringify({ mcpServers: { [name]: { command: name } } });
   writeFileSync(join(sandbox.home, ".claude.json"), server("walk-server"));
   mkdirSync(join(sandbox.dir, "claude-other"), { recursive: true });
@@ -1609,12 +1671,20 @@ async function everySettingsPage(walk) {
 
   const wrong = [];
   const check = async (name) => {
-    const body = await page.locator("body").innerText();
+    const shown = LOOKS[walk.look].settingsShown(page);
+    await shown.first().waitFor();
+    const body = (await shown.allInnerTexts()).join("\n");
     for (const line of body.split("\n").map((line) => line.trim())) {
       if (LOADING.test(line) || BROKEN.test(line)) wrong.push(`${name}: ${line.slice(0, 200)}`);
     }
-    const spinning = await page.locator('[role="status"][aria-label="Loading"], [data-slot="skeleton"]').filter({ visible: true }).count();
-    if (spinning > 0) wrong.push(`${name}: ${spinning} spinners or placeholders`);
+    const spinners = shown.locator('[role="status"][aria-label="Loading"], [data-slot="skeleton"]').filter({ visible: true });
+    const spinning = await spinners.count();
+    if (spinning > 0) {
+      wrong.push(`${name}: ${spinning} spinners or placeholders`);
+      // Which ones, and what they are part of.
+      const where = (all) => all.map((one) => one.parentElement.parentElement.outerHTML.slice(0, 600));
+      detail(`${name}: ${(await spinners.evaluateAll(where)).join("\n  ")}`);
+    }
     await shoot(`settings-${name}`);
   };
   const visit = async (name) => {
@@ -2144,7 +2214,9 @@ async function gitlabIssues(walk) {
       .filter(({ method, status }) => method.startsWith("issues.") && (status === "FAILS" || status === "missing"))
       .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
     assert.deepEqual(failed, [], "every call of the page is answered");
-    // Away from the page: after a later restart it would be read again.
+    // The redesigned app keeps an open issue as a tab, and away from the page:
+    // after a later restart it would be read again.
+    await LOOKS[walk.look].closePanel(page);
     await page.goto(origin);
   } finally {
     git("remote", "remove", "origin");
@@ -2312,6 +2384,13 @@ async function pullRequestThreads(walk) {
     await page.waitForURL(/\/draft\//);
     await settle();
     await shoot("pull-request-task");
+    // The chip of the pull request in the composer shows its card when pointed at.
+    await composer(page).getByRole("button", { name: /^Open / }).first().hover();
+    const previewed = () => walk.calls.list.some((c) => c.method === "pullRequests.preview" && c.status === "ok");
+    await waitUntil(previewed, "the card of the pull request is read");
+    await settle();
+    await shoot("pull-request-card");
+    await page.mouse.move(0, 0);
     assert.deepEqual(worktrees(walk).filter((one) => !before.includes(one)), made, "the same worktree");
     await composer(page).click();
     await page.keyboard.press("Control+End");
@@ -2786,6 +2865,31 @@ eval "exec $last"
   git(sandbox.dir, "config", "--global", "--unset", "core.sshCommand");
 }
 
+/** The server's machine has an editor, a script that writes down how it was started. */
+async function openInEditor(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const log = join(sandbox.dir, "editor.log");
+  const editor = join(sandbox.bin, "code");
+  writeFileSync(editor, `#!/bin/sh\nprintf '%s\\n' "$@" >> '${log}'\n`, { mode: 0o755 });
+  try {
+    await walk.restart();
+    await page.goto(origin);
+    await newThread(walk);
+    await page.getByText("Changes").first().waitFor();
+    await settle();
+    await shoot("open-in-editor");
+    await LOOKS[walk.look].openInEditor(page);
+    await waitUntil(() => existsSync(log) && readFileSync(log, "utf8").endsWith("\n"), "the editor is started");
+    // The folder of the project or of the thread's worktree, in a window of its own.
+    const [flag, folder] = readFileSync(log, "utf8").split("\n");
+    assert.equal(flag, "--new-window");
+    assert.ok(folder.startsWith(sandbox.dir), "the folder is opened");
+    assert.ok(walk.calls.list.some(({ method, status }) => method === "shell.openInEditor" && status === "ok"));
+  } finally {
+    rmSync(editor, { force: true });
+  }
+}
+
 /**
  * `needs`: the steps before it that it cannot work without. `real`: whether the
  * real agent takes it too, or only that one. `small`: the same for a window as
@@ -2845,6 +2949,8 @@ const STEPS = [
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
+  { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
+  { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
   // Late: it leaves the app in a project of its own.
   { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.

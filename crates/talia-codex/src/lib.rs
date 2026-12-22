@@ -37,3 +37,4 @@ mod status;
 pub use adapter::{CodexFactory, capabilities};
 pub use feature::CodexFeature;
 pub use host::{Host, Spawn};
+pub use session::initialize_params;

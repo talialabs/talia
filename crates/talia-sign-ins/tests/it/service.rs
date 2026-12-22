@@ -10,7 +10,7 @@ use futures_util::stream::BoxStream;
 use serde_json::{Value, json};
 use talia_app::{ClientSession, RpcError, RpcRequest, RpcSink, SinkClosed, Streaming, Want};
 use talia_contracts::ServerSettings;
-use talia_kernel::testing::{self, id};
+use talia_kernel::testing::id;
 use talia_kernel::*;
 use talia_model::*;
 use talia_prims::ManualClock;
@@ -170,7 +170,7 @@ impl World {
         let sign_ins = SignIns::new(Deps {
             env: Env {
                 clock: Arc::new(clock.clone()),
-                ..testing::env()
+                uuids: crate::codex::random_ids(),
             },
             host: Host {
                 env: env.map(|(name, value)| (name.into(), value)).into(),
@@ -328,6 +328,39 @@ async fn instances_with_one_login_change_together() {
     assert!(world.admits("twin").is_ok());
 }
 
+/// Codex accounts share their threads, but each has a login of its own.
+#[tokio::test]
+async fn codex_accounts_are_told_apart_by_the_home_with_the_login() {
+    let world = World::new(vec![
+        ("first", "codex", "ready"),
+        ("again", "again", "ready"),
+        ("work", "work", "ready"),
+    ]);
+    let codex = world.folder.path().join("codex");
+    // Asks nothing and answers nothing.
+    std::fs::write(&codex, "#!/bin/sh\nread -r a\nread -r b\n").unwrap();
+    std::fs::set_permissions(&codex, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let account = |key: &str, home: &str| {
+        let mut config = json!({"binaryPath": codex});
+        config[key] = json!(home);
+        json!({"driver": "codex", "config": config})
+    };
+    world.configure(&json!({
+        "codex": account("homePath", ""), "again": account("homePath", "~/.codex"),
+        "work": account("shadowHomePath", "~/.codex-work"),
+    }));
+    let start = |instance: &str| world.call("start", json!({"instanceId": instance}));
+    start("codex").await.unwrap();
+    while world.released.0.lock().unwrap().len() < 2 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(*world.released.0.lock().unwrap(), ["first", "again"]);
+    assert!(world.admits("again").is_err());
+    assert!(world.admits("work").is_ok());
+    start("work").await.unwrap();
+    world.sign_ins.close().await;
+}
+
 #[tokio::test]
 async fn a_session_that_does_not_stop_stops_the_change() {
     let world = World::new(vec![("stuck", "claudeAgent", "ready")]);
@@ -418,14 +451,19 @@ async fn nothing_uses_a_login_that_still_ends() {
 #[tokio::test]
 async fn an_instance_without_a_sign_in_says_so() {
     let world = World::new(Vec::new());
-    let state = world.follow("codex").recv().await.unwrap();
-    assert_eq!(
-        (&state["phase"], &state["methods"]),
-        (&json!("idle"), &json!([]))
-    );
+    // The login of this one is not `codex`'s own, which must not be changed.
+    let managed = json!({"driver": "codex", "config": {"setupMode": "managed"}});
+    world.configure(&json!({"managed": managed}));
     let refused = |instance: &str| world.call("start", json!({"instanceId": instance}));
     let unsupported = "This provider does not support sign-in in T3 Code.";
-    assert_eq!(detail(refused("codex").await), unsupported);
+    for one in ["antigravity", "managed"] {
+        let state = world.follow(one).recv().await.unwrap();
+        assert_eq!(
+            (&state["phase"], &state["methods"]),
+            (&json!("idle"), &json!([]))
+        );
+        assert_eq!(detail(refused(one).await), unsupported);
+    }
     let unknown = "This provider instance is no longer available.";
     assert_eq!(detail(refused("nobody").await), unknown);
     let mut states = Vec::new();
