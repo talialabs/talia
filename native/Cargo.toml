@@ -32,7 +32,9 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea772
     "css-grid",
     "desktop-shell",
     "embedded-fonts",
+    "gif",
     "icons",
+    "jpeg",
     "layer-effects",
     "macos-standard-menus",
     "metal-backend",
@@ -45,6 +47,7 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea772
     "tt-hinting",
     "uber-shaders",
     "virtual-list",
+    "webp",
     "x11",
 ] }
 rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "45b360cafadc85dfea7727e9eb6ed7bcc23b887c", features = ["markdown", "syntax"] }

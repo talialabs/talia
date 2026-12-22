@@ -72,6 +72,8 @@ impl Spawner for Scripts {
         for step in &mut script.steps {
             if let Step::Send(line) = step
                 && !line["type"].as_str().unwrap().starts_with("control_")
+                // A line may name another session, as after `/clear`.
+                && line.get("session_id").is_none()
             {
                 line["session_id"] = json!(session);
             }
@@ -363,6 +365,11 @@ impl Session {
         let text = rows.collect::<String>();
         let text = text.replace("<dir>", &self.dir.display().to_string());
         std::fs::write(folder.join(format!("{native}.jsonl")), text).unwrap();
+    }
+
+    /// Every event since the thread was first opened.
+    pub fn all_events(&self) -> Vec<&Value> {
+        self.before.iter().chain(&self.events).collect()
     }
 
     fn turns(&self) -> Vec<ProviderTurn> {

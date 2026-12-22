@@ -13,7 +13,7 @@ use talia_rpc::{Chunk, Failure, RequestContext, Router, Sink};
 use talia_schema::{Schema, schema};
 use tokio_util::sync::CancellationToken;
 
-use crate::tracefile::{Span, Traces};
+use crate::tracefile::{FAILED, Span, Traces};
 
 /// The target of every line below: `RUST_LOG=methods=debug` shows all calls.
 const TARGET: &str = "methods";
@@ -53,10 +53,10 @@ impl MethodLog {
             RpcError::Interrupted => tracing::debug!(target: TARGET, "ended    {method}"),
             // `called` has said so.
             RpcError::Die(_) if !table.is_built(method) => {}
-            RpcError::Die(text) => tracing::error!(target: TARGET, "defect   {method}: {text}"),
+            RpcError::Die(text) => tracing::error!(target: FAILED, "defect   {method}: {text}"),
             RpcError::Fail(error) => {
                 let error = talia_json::stringify(error);
-                tracing::warn!(target: TARGET, "failed   {method}: {error}");
+                tracing::warn!(target: FAILED, "failed   {method}: {error}");
             }
         }
     }
@@ -130,7 +130,7 @@ impl Bridge {
                 RpcError::Fail(error) => talia_json::stringify(error),
                 other => other.to_string(),
             };
-            tracing::warn!(target: TARGET, "refused  {method}: {error}");
+            tracing::warn!(target: FAILED, "refused  {method}: {error}");
         })?;
         self.log.called(&self.table, method);
         Ok(RpcRequest {
@@ -186,7 +186,7 @@ pub fn router(
                     let _cancel = cancelled.clone().drop_guard();
                     let span = Span::start(bridge.traces.as_ref(), context.method());
                     let result = match bridge.admit(schema, &payload, &context, cancelled) {
-                        Ok(request) => bridge.table.call(request).await,
+                        Ok(request) => span.around(bridge.table.call(request)).await,
                         // `admit` has logged it.
                         Err(error) => {
                             span.end(Some(&error));

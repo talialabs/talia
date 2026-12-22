@@ -37,6 +37,24 @@ pub(crate) fn open(path: &Path, flags: OpenFlags) -> rusqlite::Result<Connection
     Ok(conn)
 }
 
+/// Opens a database that exists and is current, to add to it beside its owner.
+pub(crate) fn open_existing(path: &Path) -> Result<Connection> {
+    check_database_file(path)?;
+    let conn = open(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    let latest = migrations::check(&conn)?.latest;
+    if latest != migrations::HEAD {
+        return Err(Error::Migration(format!(
+            "The database at {} is at migration {latest}, and this talia build at {}. Use the \
+             talia that runs the server, or restart the server with this one.",
+            path.display(),
+            migrations::HEAD
+        )));
+    }
+    conn.pragma_update(None, "foreign_keys", "ON")?;
+    conn.execute_batch("PRAGMA synchronous = NORMAL; PRAGMA checkpoint_fullfsync = ON;")?;
+    Ok(conn)
+}
+
 /// Reads a database's migration history without writing to it: closing a
 /// writer could checkpoint the log a crashed server left, even without a
 /// single write.

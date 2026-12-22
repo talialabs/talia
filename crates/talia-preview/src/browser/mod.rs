@@ -4,6 +4,7 @@
 
 mod act;
 mod automation;
+mod chooser;
 mod clipboard;
 pub mod control;
 mod downloads;
@@ -13,6 +14,7 @@ mod masking;
 pub mod profiles;
 mod recording;
 pub mod reported;
+mod sign_in;
 mod snapshot;
 pub mod tab;
 mod text;
@@ -31,7 +33,9 @@ use serde_json::{Value, json};
 use talia_prims::{Clock, DateTimeUtc, UuidSource, timeout};
 use tokio::sync::{OnceCell, mpsc};
 
+pub(crate) use self::chooser::Sent;
 use self::downloads::Downloads;
+pub use self::sign_in::SignIn;
 use self::tab::{CLOSE_GRACE, CRASHED, Context, Place, Tab};
 use self::viewer::Output;
 use self::windows::Windows;

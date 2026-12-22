@@ -45,7 +45,7 @@ pub use api::{
     TurnError,
 };
 pub use background::Unmatched;
-pub use session::ClaudeEvents;
+pub use session::{ClaudeEvents, Memory};
 pub use subagents::{SubagentEnd, SubagentToStop};
 pub use suggestion::{can_suggest_prompt, offerable};
 

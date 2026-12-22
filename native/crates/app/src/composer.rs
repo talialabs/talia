@@ -4,7 +4,6 @@
 use rune::{El, FileDialogOptions, Key, KeyEvent, Tx, col, el, icon, row, text};
 use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::send::Picture;
 use talia_native_client::thread::Queued;
 
 use talia_native_client::requests::Reply;
@@ -12,9 +11,15 @@ use talia_native_client::requests::Reply;
 use crate::app::{App, Main, Screen};
 use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY, TINY_MEDIUM};
-use crate::{ask, choose, icons, limits};
+use crate::{ask, attachments, choose, icons, limits, mentions};
 
 pub const FIELD: &str = "message";
+
+/// Gives the message field the keyboard, as the web app does when a thread is opened
+/// (`useFocusComposerOnThreadOpen`).
+pub fn focus(tx: &mut Tx) {
+    tx.focus_when_shown(FIELD, false);
+}
 
 pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
     let look = app.look(dark);
@@ -31,6 +36,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
             Screen::Pairing(_) => &mut app.nowhere,
         })
         .on_key_preview(key)
+        .on_input_selection(typed)
         .on_submit(|app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 main.send(tx);
@@ -55,7 +61,7 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
         .children(crate::failed::strip(look, main))
         .children(limits::notice(look, main, app.now))
         .children(queue(look, main))
-        .children(pictures(look, main))
+        .children(attachments::view(look, main))
         .children(ask::panel(look, main))
         .children(notice)
         .child(
@@ -92,12 +98,27 @@ pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
                 })
                 .child(written)
                 .child(choose::line(look, main, details))
+                .children(main.suggestions().map(|shown| mentions::view(look, &shown)))
                 .on_key(choose::key),
         )
 }
 
-/// The keys the field does not take as text: the other way of sending, and pasting a picture.
+/// The field's text or caret changed.
+fn typed(app: &mut App, _: &mut Tx) {
+    let now = app.time();
+    if let Some(main) = app.main_mut() {
+        main.typed(now);
+    }
+}
+
+/// The keys the field does not take as text: those of an open list, the other way of sending, and
+/// pasting a picture.
 fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if let Some(main) = app.main_mut()
+        && main.suggestion_key(event, tx)
+    {
+        return true;
+    }
     if !event.mods.cmd {
         return false;
     }
@@ -170,64 +191,12 @@ fn queued(look: &Look, one: &Queued, running: bool) -> El {
         .child(button("remove-queued", "Remove", false))
 }
 
-/// The pictures that go with the next message.
-fn pictures(look: &Look, main: &Main) -> Option<El> {
-    let chips = main.pictures().iter().enumerate();
-    let chips = chips.map(|(index, picture)| chip(look, index, picture));
-    (!main.pictures().is_empty()).then(|| {
-        row()
-            .key("pictures")
-            .role("list")
-            .label("Attached pictures")
-            .flex_wrap()
-            .px(14.0)
-            .pt(10.0)
-            .gap(8.0)
-            .children(chips)
-    })
-}
-
-fn chip(look: &Look, index: usize, picture: &Picture) -> El {
-    let size = picture.bytes.len().div_ceil(1024);
-    let remove = el()
-        .key("remove-picture")
-        .role("button")
-        .focusable(true)
-        .label(format!("Remove {}", picture.name))
-        .size(18.0, 18.0)
-        .radius(5.0)
-        .center()
-        .child(icon(&icons::CLOSE, 12.0).color(look.muted))
-        .on_press(move |app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.detach(index);
-            }
-        });
-    row()
-        .key(format!("picture-{index}"))
-        .role("listitem")
-        .h(28.0)
-        .px(8.0)
-        .gap(6.0)
-        .items_center()
-        .radius(8.0)
-        .fill(look.code)
-        .child(icon(&icons::PICTURE, 14.0).color(look.muted))
-        .child(
-            text(picture.name.as_str())
-                .font(TINY_MEDIUM)
-                .color(look.text),
-        )
-        .child(text(format!("{size} KB")).font(TINY).color(look.muted))
-        .child(remove)
-}
-
 fn attach(look: &Look, on: bool) -> El {
     let button = el()
         .key("attach")
         .role("button")
         .focusable(true)
-        .label("Attach pictures")
+        .label("Attach files")
         .size(32.0, 32.0)
         .radius(10.0)
         .center()
@@ -276,7 +245,8 @@ fn takes_text(main: &Main) -> bool {
 
 fn action(look: &Look, main: &Main) -> El {
     // While a question is asked, its own buttons answer; the round one still stops the turn.
-    let has_text = !main.draft.text.trim().is_empty() || !main.pictures().is_empty();
+    let attached = !main.pictures().is_empty() || !main.files().is_empty();
+    let has_text = !main.draft.text.trim().is_empty() || attached;
     let connected = matches!(main.view.connection, Connection::Connected { .. });
     if main.is_running() && !has_text {
         return round(look, "stop", "Stop", &icons::STOP, true).on_press(|app: &mut App| {
@@ -285,7 +255,8 @@ fn action(look: &Look, main: &Main) -> El {
             }
         });
     }
-    let can = has_text && connected;
+    // A message waits until the server has its files.
+    let can = has_text && connected && main.files_ready();
     // Into the turn that runs, as the web app sends by default.
     let (name, sign) = if main.is_running() {
         ("Steer message", &icons::STEER)

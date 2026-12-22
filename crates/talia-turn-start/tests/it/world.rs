@@ -158,6 +158,8 @@ fn records(json: &Value) -> ThreadRecords {
 #[error("{0}")]
 struct Said(&'static str);
 
+type Watch = Box<dyn Fn(&str) + Send>;
+
 pub struct World {
     me: Weak<Self>,
     pub scenario: Scenario,
@@ -172,6 +174,8 @@ pub struct World {
     started: AtomicU64,
     session: ProviderSession,
     driver: ProviderDriverKind,
+    /// Hears of every write, and of the run's hand-over as "run".
+    pub watch: Mutex<Option<Watch>>,
     live_events: Mutex<Vec<tokio::sync::mpsc::UnboundedSender<Arc<StoredEvent>>>>,
     compactions: Arc<BackgroundCompactions>,
 }
@@ -198,6 +202,7 @@ impl World {
             root_run: Mutex::default(),
             clock: Arc::new(ManualClock::at(now)),
             started: AtomicU64::new(0),
+            watch: Mutex::default(),
             live_events: Mutex::default(),
             compactions: Arc::default(),
         })
@@ -277,6 +282,12 @@ impl World {
     pub fn call(&self, name: &str, mut input: Value) {
         input["call"] = json!(name);
         lock(&self.calls).push(input);
+    }
+
+    fn tell(&self, what: &str) {
+        if let Some(watch) = &*lock(&self.watch) {
+            watch(what);
+        }
     }
 
     fn failure(&self, name: &str) -> AdapterError {
@@ -464,6 +475,7 @@ impl Reads for World {
 #[async_trait]
 impl EventSink for World {
     async fn write(&self, write: Write) -> Result<Written, SinkError> {
+        self.tell("write");
         let (status, committed) = match &write.guard {
             Guard::None => (Value::Null, true),
             Guard::RunCurrent {
@@ -967,6 +979,7 @@ impl RunExecutor for World {
 
     /// What the oracle's executor does with the session.
     async fn start_root_run(&self, input: RootRun) -> Result<(), RunError> {
+        self.tell("run");
         let message = &input.message;
         let mut message_json = json!({
             "messageId": message.message_id,

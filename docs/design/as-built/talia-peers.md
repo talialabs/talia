@@ -30,6 +30,12 @@ machines that hand work both ways have two links.
 - A call there may last for minutes, but ends when nothing comes for 300 s, as Node's
   `fetch` does; the follower of a task then tries again.
 - `transport.rs` never follows a redirect and names a failed connection as Node does.
+- With `NODE_USE_ENV_PROXY=1`, `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` are followed
+  (`proxy.rs`), through a `CONNECT` tunnel. Over a plain `http` link the proxy can read
+  what passes, as upstream's can.
+- A launch there joins the launcher's group, and one made here for a link follows the
+  project's `t3.json`, takes the fallback model when the default's account is used up and
+  keeps `workflowRun` (`talia-mcp`, `talia-launch`).
 - The sessions and codes themselves are `talia-auth`'s (`LinkSessions`).
 
 A code or token leaves only for an address that has just answered as the
@@ -59,13 +65,11 @@ forgets a machine on the environments page.
   registration refuses any software id but a link's. `/oauth/mcp/authorize`,
   `/approval` and `/.well-known/oauth-*` are not there.
 - Handing a thread over to another machine and adopting one (`threadHandoff.*`).
-- A thread launched there does not join its launcher's group.
-- A launch here for a link that names no workspace follows the settings but not `t3.json`.
-  No fallback model when the account is used up; `workflowRun` is not kept.
 - An answer of the other side is checked for its rough shape only.
 - When several follow-ups share one answer and its wake is interrupted, no other one takes it over.
 - `PeerLinkError` has no `cause`. Field errors in a registration are not spelled out.
-- No HTTP proxy, and names are looked up without upstream's own worker.
+- A proxy reached over TLS or SOCKS is refused, a port in a `NO_PROXY` entry is not
+  understood, and names are looked up without upstream's own worker.
 - Upstream's `fetch` refuses some ports (1, 22, 25, ...) before connecting; talia tries them.
 
 ## Surprises

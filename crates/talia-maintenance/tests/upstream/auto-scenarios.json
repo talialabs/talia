@@ -1,0 +1,400 @@
+[
+ {
+  "name": "nothing while something speaks against it",
+  "instances": [
+   {
+    "id": "a",
+    "installation": "x"
+   }
+  ],
+  "steps": [
+   {
+    "sweep": true
+   },
+   {
+    "sweep": true,
+    "advance": 86400000,
+    "settings": {
+     "autoUpdateProviders": false
+    }
+   },
+   {
+    "sweep": true,
+    "settings": {
+     "autoUpdateProviders": true,
+     "enableProviderUpdateChecks": false
+    }
+   },
+   {
+    "sweep": true,
+    "settings": {
+     "enableProviderUpdateChecks": true
+    },
+    "work": true
+   },
+   {
+    "sweep": true,
+    "work": false,
+    "machine": true
+   },
+   {
+    "sweep": true,
+    "machine": false
+   }
+  ]
+ },
+ {
+  "name": "a day's wait, one retry a day later, then no more",
+  "instances": [
+   {
+    "id": "a",
+    "installation": "x"
+   }
+  ],
+  "steps": [
+   {
+    "sweep": true
+   },
+   {
+    "sweep": true,
+    "advance": 86399999
+   },
+   {
+    "sweep": true,
+    "advance": 1
+   },
+   {
+    "sweep": true
+   },
+   {
+    "sweep": true,
+    "advance": 86399999
+   },
+   {
+    "sweep": true,
+    "advance": 1
+   },
+   {
+    "sweep": true,
+    "advance": 86400000
+   },
+   {
+    "sweep": true,
+    "advance": 864000000
+   }
+  ]
+ },
+ {
+  "name": "accounts of one program share its record",
+  "instances": [
+   {
+    "id": "a",
+    "installation": "x"
+   },
+   {
+    "id": "a2",
+    "installation": "x"
+   },
+   {
+    "id": "b",
+    "installation": "y"
+   }
+  ],
+  "steps": [
+   {
+    "sweep": true
+   },
+   {
+    "sweep": true,
+    "advance": 86400000
+   },
+   {
+    "sweep": true,
+    "advance": 86400000
+   },
+   {
+    "sweep": true,
+    "advance": 86400000
+   }
+  ]
+ },
+ {
+  "name": "a dropped update counts for nothing",
+  "instances": [
+   {
+    "id": "a",
+    "installation": "x"
+   },
+   {
+    "id": "a2",
+    "installation": "x"
+   },
+   {
+    "id": "b",
+    "installation": "y"
+   }
+  ],
+  "steps": [
+   {
+    "sweep": true
+   },
+   {
+    "sweep": true,
+    "advance": 86400000,
+    "drop": [
+     "a",
+     "a2"
+    ]
+   },
+   {
+    "sweep": true,
+    "drop": [
+     "a"
+    ]
+   },
+   {
+    "sweep": true
+   },
+   {
+    "sweep": true,
+    "advance": 86400000
+   },
+   {
+    "sweep": true,
+    "advance": 86400000
+   }
+  ]
+ },
+ {
+  "name": "a release found incompatible starts its day again",
+  "instances": [
+   {
+    "id": "a",
+    "installation": "x"
+   }
+  ],
+  "steps": [
+   {
+    "sweep": true
+   },
+   {
+    "sweep": true,
+    "advance": 86400000,
+    "instances": {
+     "a": {
+      "compatibility": "broken"
+     }
+    }
+   },
+   {
+    "sweep": true,
+    "instances": {
+     "a": {
+      "compatibility": "supported"
+     }
+    }
+   },
+   {
+    "sweep": true,
+    "advance": 86399999
+   },
+   {
+    "sweep": true,
+    "advance": 1
+   },
+   {
+    "sweep": true,
+    "advance": 86400000,
+    "instances": {
+     "a": {
+      "compatibility": "unsupported"
+     }
+    }
+   },
+   {
+    "sweep": true,
+    "advance": 86400000,
+    "instances": {
+     "a": {
+      "compatibility": null
+     }
+    }
+   },
+   {
+    "sweep": true,
+    "advance": 86400000
+   }
+  ]
+ },
+ {
+  "name": "only an installation that is behind and can be updated",
+  "instances": [
+   {
+    "id": "off",
+    "installation": "a",
+    "enabled": false
+   },
+   {
+    "id": "current",
+    "installation": "b",
+    "status": "current"
+   },
+   {
+    "id": "unknown",
+    "installation": "c",
+    "status": "unknown"
+   },
+   {
+    "id": "manual",
+    "installation": "d",
+    "canUpdate": false
+   },
+   {
+    "id": "nameless",
+    "installation": "e",
+    "latest": null
+   },
+   {
+    "id": "empty",
+    "installation": "f",
+    "latest": ""
+   }
+  ],
+  "steps": [
+   {
+    "sweep": true
+   },
+   {
+    "sweep": true,
+    "advance": 86400000
+   }
+  ]
+ },
+ {
+  "name": "an installation talia cannot name is the account's own",
+  "instances": [
+   {
+    "id": "a"
+   },
+   {
+    "id": "b"
+   }
+  ],
+  "steps": [
+   {
+    "sweep": true
+   },
+   {
+    "sweep": true,
+    "advance": 86400000
+   },
+   {
+    "sweep": true,
+    "advance": 86400000
+   },
+   {
+    "sweep": true,
+    "advance": 86400000
+   }
+  ]
+ },
+ {
+  "name": "a newer release waits its own day, and so does one that comes back",
+  "instances": [
+   {
+    "id": "a",
+    "installation": "x"
+   }
+  ],
+  "steps": [
+   {
+    "sweep": true
+   },
+   {
+    "sweep": true,
+    "advance": 43200000,
+    "instances": {
+     "a": {
+      "latest": "1.1.0"
+     }
+    }
+   },
+   {
+    "sweep": true,
+    "advance": 43200000
+   },
+   {
+    "sweep": true,
+    "advance": 43200000
+   },
+   {
+    "sweep": true,
+    "advance": 86400000,
+    "instances": {
+     "a": {
+      "latest": "1.2.0"
+     }
+    }
+   },
+   {
+    "sweep": true,
+    "advance": 86400000
+   },
+   {
+    "sweep": true,
+    "advance": 86400000
+   },
+   {
+    "sweep": true,
+    "advance": 86400000,
+    "instances": {
+     "a": {
+      "latest": "1.1.0"
+     }
+    }
+   },
+   {
+    "sweep": true,
+    "advance": 86399999
+   },
+   {
+    "sweep": true,
+    "advance": 1
+   }
+  ]
+ },
+ {
+  "name": "work that starts in the middle of a sweep ends it",
+  "instances": [
+   {
+    "id": "a",
+    "installation": "x"
+   },
+   {
+    "id": "b",
+    "installation": "y"
+   },
+   {
+    "id": "c",
+    "installation": "z"
+   }
+  ],
+  "steps": [
+   {
+    "sweep": true
+   },
+   {
+    "sweep": true,
+    "advance": 86400000,
+    "busyFrom": 3
+   },
+   {
+    "sweep": true,
+    "busyFrom": 2
+   },
+   {
+    "sweep": true
+   }
+  ]
+ }
+]

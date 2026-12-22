@@ -21,7 +21,8 @@ use talia_auth::SessionCheck;
 use talia_contracts::SshDeviceHostConfig;
 use talia_kernel::OrchestrationRegistry as _;
 use talia_kernel::{
-    Cause, Env, ProjectFolders, Reactor, SettingsReader, SettingsWriter, ThreadShells,
+    Cause, DeviceHostFilter, Env, ProjectFolders, Reactor, SettingsReader, SettingsWriter,
+    ThreadShells,
 };
 use talia_mcp::{Tool, ToolCall, ToolError, ToolOutput, add_tool};
 use talia_model::{EventBody, StoredEvent, ThreadId};
@@ -30,6 +31,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::configured::ConfiguredHosts;
+use crate::eas::EasContext;
 use crate::env::{HostEnv, Os};
 use crate::error::DeviceError;
 use crate::host::{DeviceHost, OpenContext};
@@ -41,7 +43,7 @@ use crate::service::{Deps, DeviceService, Launchers, LocalInstaller};
 use crate::settings::{Flags, Settings};
 use crate::shim::{self, ShimLaunchers};
 use crate::simlock::{RENEW_INTERVAL, SimlockContext};
-use crate::ssh::{SshContext, assigned_here};
+use crate::ssh::{LocalAddresses, SshContext, assigned_here, other_machines};
 use crate::toolchain;
 use crate::tools::{self, DeviceTools, thread_workspace_root};
 use crate::{accounts, expo};
@@ -117,6 +119,20 @@ pub(crate) struct Devices {
 }
 
 impl Devices {
+    /// Whether the settings name a host whose devices cost money while they
+    /// run: such a host is made with the server, so that removing it or
+    /// stopping the server reaches what a server that is gone left running,
+    /// whether or not anyone has asked for devices.
+    fn bills(&self) -> bool {
+        !self
+            .needs
+            .settings
+            .get()
+            .current()
+            .eas_device_hosts
+            .is_empty()
+    }
+
     /// The service with the hosts the settings name.
     pub(crate) async fn get(&self) -> &Arc<DeviceService> {
         self.parts().await.0
@@ -133,10 +149,22 @@ impl Devices {
                 let ssh = Arc::new(ConfiguredHosts::new(
                     SshContext {
                         env: env.clone(),
-                        state_dir,
+                        state_dir: state_dir.clone(),
                         ports: needs.ports.clone(),
                         http: Http::default(),
                         launchers: Some(needs.launchers(env.clone())),
+                    },
+                    EasContext {
+                        env: env.clone(),
+                        state_dir,
+                        http: needs.accounts.clone(),
+                        api_url: needs.expo_url.clone(),
+                        uuids: needs.env.get().uuids.clone(),
+                        clock: needs.env.get().clock.clone(),
+                        settings: {
+                            let reader = needs.settings.get().clone();
+                            Arc::new(move || reader.current())
+                        },
                     },
                     SimlockContext {
                         env,
@@ -194,6 +222,17 @@ impl Devices {
                 .await
             })
             .await
+    }
+}
+
+/// Looks at the SSH hosts a client saves (`ws.ts`, `server.updateSettings`).
+struct Saved(Devices);
+
+#[async_trait]
+impl DeviceHostFilter for Saved {
+    async fn remote_hosts(&self, hosts: Vec<Value>) -> Vec<Value> {
+        let here: LocalAddresses = Arc::new(assigned_here);
+        other_machines(&self.0.needs.host_env(), &here, hosts).await
     }
 }
 
@@ -512,6 +551,7 @@ impl Feature for DeviceFeature {
             |service, request| async move { service.action(payload(&request)?).await.map_err(fail) },
         );
 
+        app.provides::<dyn DeviceHostFilter>(Arc::new(Saved(devices.clone())));
         hub_routes(app, &devices);
         app.reactor(Arc::new(Closed(devices.clone())));
         for name in tools::NAMES {
@@ -542,11 +582,17 @@ impl Feature for DeviceFeature {
                 // Subscribed here so that no change between start and the first
                 // poll of the task is missed.
                 let mut changes = devices.needs.settings.get().changes();
+                if devices.bills() {
+                    let devices = devices.clone();
+                    drop(applying.spawn(async move {
+                        devices.get().await;
+                    }));
+                }
                 tokio::spawn(stop.run_until_cancelled_owned(async move {
                     while changes.next().await.is_some() {
                         // Nothing to apply while nobody has asked for devices:
                         // the service reads the switches when it is made.
-                        if devices.service.get().is_some() {
+                        if devices.service.get().is_some() || devices.bills() {
                             let devices = devices.clone();
                             // A task of its own: the server's stop ends this
                             // loop, but must not leave a removed host half
@@ -572,7 +618,11 @@ impl Feature for DeviceFeature {
                 // Made here if nothing was asked: an agent daemon that a server
                 // which crashed left behind is stopped by the next one to stop.
                 // Making it only looks at files.
-                let service = devices.local().await;
+                let service = if devices.bills() {
+                    devices.get().await
+                } else {
+                    devices.local().await
+                };
                 // Every stop hook after this one waits for it, and a host that
                 // does not answer is not worth the server's leaving.
                 applying.close();
