@@ -20,6 +20,7 @@ use talia_native_client::vcs::Changes;
 use talia_native_client::wire::ContextUsage;
 use talia_native_client::{View, wire};
 
+use crate::app::right::Surface;
 use crate::app::{App, Main, Pairing, Screen, Server};
 
 /// 2026-12-21 12:00 UTC.
@@ -32,6 +33,8 @@ pub type Scene = fn(&mut App);
 pub const ALL: &[(&str, Scene)] = &[
     ("light", |app| tools(app, false)),
     ("dark", |app| tools(app, true)),
+    ("panel", |app| panel(app, false)),
+    ("panel-dark", |app| panel(app, true)),
     ("tools", |app| {
         let mut items = work("r1");
         items.push(answer(
@@ -366,6 +369,14 @@ fn tools(app: &mut App, dark: bool) {
     let mut items = work("r1");
     items.push(answer("answer", "r1", FIXED));
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+}
+
+/// The panel beside the thread, at the changes.
+fn panel(app: &mut App, dark: bool) {
+    tools(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_surface(Surface::Diff);
+    }
 }
 
 /// The card with the project's actions, one of them run.

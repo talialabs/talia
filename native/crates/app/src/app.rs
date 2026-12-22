@@ -10,6 +10,7 @@ mod fold;
 mod going;
 mod message;
 pub mod places;
+pub mod right;
 pub mod settings;
 pub mod threads;
 
@@ -128,6 +129,7 @@ pub struct Main {
     pub changes: changes::State,
     pub conversation: conversation::State,
     pub places: places::State,
+    pub right: right::State,
     pub settings: settings::State,
     pub threads: threads::State,
 }
@@ -418,6 +420,7 @@ impl Main {
             changes: changes::State::default(),
             conversation: conversation::State::default(),
             places: places::State::default(),
+            right: right::State::default(),
             settings: settings::State::default(),
             threads: threads::State::default(),
         }

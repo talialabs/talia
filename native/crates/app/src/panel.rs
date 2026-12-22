@@ -6,6 +6,7 @@ use rune::{Color, El, Icon, Shadow, col, el, icon, row, text};
 use talia_native_client::vcs::Changes;
 use talia_native_client::wire::ContextUsage;
 
+use crate::app::right::Surface;
 use crate::app::{App, Main};
 use crate::field::Menu;
 use crate::look::{Look, SMALL_MEDIUM};
@@ -137,6 +138,16 @@ fn changed(look: &Look, changes: &Changes) -> El {
         .pl(10.0)
         .pr(4.0)
         .items_center()
+        .key("changes")
+        .role("button")
+        .focusable(true)
+        .radius(7.0)
+        .hover_fill(look.hover)
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.open_surface(Surface::Diff);
+            }
+        })
         .label(format!(
             "Changes {base}: {} additions, {} deletions",
             changes.insertions, changes.deletions

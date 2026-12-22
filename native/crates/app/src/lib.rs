@@ -29,6 +29,7 @@ pub mod look;
 pub mod pairing;
 pub mod panel;
 pub mod printed;
+pub mod right_panel;
 pub mod rows;
 pub mod scenes;
 pub mod sidebar;
@@ -109,16 +110,25 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Screen::Main(main) => main,
     };
     let width = cx.window_size().0;
-    let offered = width >= panel::FITS && main.thread_row().is_some();
+    let open = main.thread_row().is_some() && main.panel_tabs().is_some();
+    // The panel takes the details card's place.
+    let offered = !open && width >= panel::FITS && main.thread_row().is_some();
     let details = offered && !main.details_hidden;
-    let thread = thread::view(app, main, dark, details);
+    let right = open.then(|| right_panel::width(main, width));
+    let thread = thread::view(app, main, dark, details || open);
     row()
         .w_full()
         .h_full()
         .fill(look.window)
         .child(sidebar::view(app, main, dark))
         // The details' column is the right part of the thread's panel, and its margin.
-        .child(if details { thread.pr(0.0) } else { thread })
+        .child(if details || open {
+            thread.pr(0.0)
+        } else {
+            thread
+        })
+        .children(open.then(|| right_panel::handle(main, width)))
+        .children(right.map(|wide| right_panel::column(app, main, dark, wide)))
         .children(details.then(|| panel::column(app, main, dark)))
         .children(offered.then(|| panel::toggle(look, width, details)))
 }
