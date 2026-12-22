@@ -1,0 +1,122 @@
+{
+  "prelude": [
+    "git init -q -b main",
+    "printf 'one\\n' > a.txt",
+    "git add a.txt",
+    "git commit -qm one"
+  ],
+  "snapshot": [
+    "echo '## status'; git status --porcelain=v1 -uall 2>&1",
+    "echo '## files'; find . -path ./.git -prune -o -type f -print | sort | xargs -r sha1sum",
+    "echo '## branches'; git for-each-ref refs/heads --format='%(refname:short) %(objectname)' 2>&1",
+    "echo '## worktrees'; git worktree list --porcelain 2>&1",
+    "echo '## made'; for f in ../t3/worktrees/project/*; do [ -d \"$f\" ] || continue; echo \"$f\"; ls -A \"$f\"; git -C \"$f\" status --porcelain -uall 2>&1; git -C \"$f\" rev-parse HEAD 2>&1; done"
+  ],
+  "cases": [
+    { "name": "clean", "input": { "branch": "wanted" }, "run": "run:1" },
+    { "name": "no run to resume", "input": { "branch": "wanted" } },
+    { "name": "with a prompt", "input": { "branch": "wanted", "continuationPrompt": "Carry on." }, "run": "run:1" },
+    {
+      "name": "uncommitted work",
+      "setup": [
+        "printf 'two\\n' >> a.txt",
+        "echo new > untracked.txt",
+        "echo staged > staged.txt",
+        "git add staged.txt"
+      ],
+      "input": { "branch": "wanted" }
+    },
+    {
+      "name": "unresolved conflict",
+      "setup": [
+        "git checkout -q -b other",
+        "printf 'theirs\\n' > a.txt",
+        "git commit -qam theirs",
+        "git checkout -q main",
+        "printf 'ours\\n' > a.txt",
+        "git commit -qam ours",
+        "git merge -q other >/dev/null 2>&1 || true"
+      ],
+      "input": { "branch": "wanted" }
+    },
+    { "name": "branch exists", "setup": ["git branch wanted"], "input": { "branch": "wanted" } },
+    {
+      "name": "branch is checked out",
+      "setup": ["git worktree add -q -b wanted ../elsewhere"],
+      "input": { "branch": "wanted" }
+    },
+    { "name": "detached head", "setup": ["git checkout -q --detach"], "input": { "branch": "wanted" } },
+    {
+      "name": "detached head with a base",
+      "setup": ["git checkout -q --detach"],
+      "input": { "branch": "wanted", "baseRef": "main" }
+    },
+    { "name": "not a repository", "setup": ["rm -rf .git"], "input": { "branch": "wanted" } },
+    { "name": "no such base", "input": { "branch": "wanted", "baseRef": "missing" } },
+    { "name": "bad branch name", "input": { "branch": "no..good" } },
+    {
+      "name": "the folder is taken",
+      "setup": [
+        "mkdir -p ../t3/worktrees/project/wanted",
+        "echo theirs > ../t3/worktrees/project/wanted/file",
+        "printf 'two\\n' >> a.txt"
+      ],
+      "input": { "branch": "wanted" }
+    },
+    {
+      "name": "a checkout hook fails",
+      "setup": [
+        "printf '#!/bin/sh\\nexit 1\\n' > .git/hooks/post-checkout",
+        "chmod +x .git/hooks/post-checkout",
+        "printf 'two\\n' >> a.txt"
+      ],
+      "input": { "branch": "wanted" }
+    },
+    {
+      "name": "hooks are off below full access",
+      "setup": [
+        "printf '#!/bin/sh\\nexit 1\\n' > .git/hooks/post-checkout",
+        "chmod +x .git/hooks/post-checkout"
+      ],
+      "input": { "branch": "wanted" },
+      "runtimeMode": "approval-required"
+    },
+    {
+      "name": "the move is refused",
+      "setup": ["printf 'two\\n' >> a.txt", "echo new > untracked.txt"],
+      "input": { "branch": "wanted" },
+      "run": "run:1",
+      "refuses": "Another run took over the thread during the worktree handoff."
+    },
+    {
+      "name": "archived meanwhile",
+      "setup": ["printf 'two\\n' >> a.txt"],
+      "input": { "branch": "wanted" },
+      "meanwhile": { "archived": true }
+    },
+    {
+      "name": "moved meanwhile",
+      "input": { "branch": "wanted" },
+      "meanwhile": { "worktreePath": "/elsewhere" }
+    },
+    { "name": "already in a worktree", "input": { "branch": "wanted" }, "thread": { "worktreePath": "/elsewhere" } },
+    { "name": "archived", "input": { "branch": "wanted" }, "thread": { "archived": true } },
+    {
+      "name": "from origin",
+      "setup": [
+        "git init -q --bare ../origin",
+        "git remote add origin ../origin",
+        "git push -q origin main",
+        "printf 'two\\n' >> a.txt",
+        "git commit -qam unpushed"
+      ],
+      "input": { "branch": "wanted", "startFromOrigin": true }
+    },
+    { "name": "from origin without one", "input": { "branch": "wanted", "startFromOrigin": true } },
+    {
+      "name": "the remote is gone",
+      "setup": ["git remote add origin ../gone", "printf 'two\\n' >> a.txt"],
+      "input": { "branch": "wanted", "startFromOrigin": true }
+    }
+  ]
+}

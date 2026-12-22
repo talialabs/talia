@@ -80,12 +80,14 @@ Not built, and said so or left out:
 - A URL is written from a repository and number for GitHub, GitLab, Forgejo and Bitbucket only; for Azure DevOps, GitCafe, Cursor Origin and TanStack Source the tool asks for `url`. A GitCafe URL is kept as given.
 - `watch_pull_request`, `unwatch_pull_request` and the tools that read and change pull requests are not built.
 
+The worktree tools are `tools/worktrees.rs` over the kernel's `ThreadWorktrees` (`talia-vcs`).
+
 ## Missing
 
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
 - `t3_thread_group`, `t3_thread_interrupt`, `t3_thread_update`, `t3_thread_search` and `create_threads`. Uncompiled drafts are on the local branch `wip/talia-mcp-thread-tools`.
-- Projects, worktrees, themes; preview, devices, issues and the pull request tools beyond links.
+- Projects, themes; preview, devices, issues and the pull request tools beyond links.
 - Clients from outside a thread and OAuth; the gateway for other MCP servers (`routeThroughGateway`); the methods for events and skills; variables looked up in a login shell; the report of the user's servers that failed to start.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.
