@@ -6,6 +6,7 @@ use std::cmp::Ordering;
 use std::collections::HashSet;
 
 use talia_contracts::{
+    OrchestrationV2PendingBackgroundTask as PendingTask,
     OrchestrationV2Actor as Actor, OrchestrationV2DelegatedCompletionTaskDeliveryState as Delivery,
     OrchestrationV2RestartCancelledBackgroundWorkKind as WorkKind,
     OrchestrationV2SubagentStatus as TaskStatus,
@@ -62,7 +63,16 @@ fn background_task_run(task: &PendingTask) -> Option<&RunId> {
     })
 }
 
-fn pending_tasks(thread: &ProviderThread) -> &[PendingTask] {
+pub(crate) fn pending_task_id(task: &PendingTask) -> &str {
+    match task {
+        PendingTask::Subagent(task) => &task.task_id,
+        PendingTask::Command(task) => &task.task_id,
+        PendingTask::Monitor(task) => &task.task_id,
+        PendingTask::BackgroundTask(task) => &task.task_id,
+    }
+}
+
+pub(crate) fn pending_tasks(thread: &ProviderThread) -> &[PendingTask] {
     &thread.pending_background_tasks
 }
 

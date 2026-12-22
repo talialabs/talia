@@ -275,6 +275,13 @@ pub trait DelegationHooks: Send + Sync {
     /// A run of a child thread ended: complete the parent's task and wake it.
     /// The caller holds no thread lock; this takes the parent's.
     async fn child_run_ended(&self, child: &ThreadId, run: &Run) -> Result<(), DispatchError>;
+    /// Any run ended, seen before the queue moves on. When it was the wake of
+    /// delegated tasks, they are delivered or wait for the next one
+    /// (`finalizeDelegatedCompletionDelivery`, `Orchestrator.ts:18335`). The caller
+    /// holds no thread lock; this takes the run's.
+    async fn run_ended(&self, _run: &Run) -> Result<(), DispatchError> {
+        Ok(())
+    }
     /// Part of the decision that stops or archives `cx.lock()`'s thread.
     async fn parent_stopped(
         &self,

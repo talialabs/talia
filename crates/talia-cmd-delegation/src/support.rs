@@ -1,8 +1,8 @@
 //! Errors, optional fields and event scopes, as every module here needs them.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use talia_kernel::{Decide, DispatchError, ReadError, Reads, RecordFilter, cause};
+use talia_kernel::{Decide, DispatchError, Env, ReadError, Reads, RecordFilter, cause};
 use talia_model::*;
 use talia_provider::{AdapterCatalog, ProviderAdapter};
 use talia_rules::provider_turn_for_run;
@@ -12,8 +12,15 @@ pub(crate) fn value<T>(field: &Option<Option<T>>) -> Option<&T> {
     field.as_ref().and_then(Option::as_ref)
 }
 
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// Upstream's `OrchestratorProjectionError`.
-pub(crate) fn projection(thread_id: &ThreadId, error: ReadError) -> DispatchError {
+pub(crate) fn projection(
+    thread_id: &ThreadId,
+    error: impl Into<Box<dyn std::error::Error + Send + Sync>>,
+) -> DispatchError {
     DispatchError::Projection {
         thread_id: thread_id.clone(),
         cause: Some(cause(error)),

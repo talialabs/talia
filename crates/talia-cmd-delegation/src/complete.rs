@@ -1,16 +1,14 @@
 //! A child's run ended: its result goes to the task in the parent, and the parent
 //! is woken or not (`finalizeAppOwnedSubagent`, `Orchestrator.ts:17763-18228`).
 
-use std::sync::Arc;
-
 use talia_contracts::{
     OrchestrationV2Actor as Actor, OrchestrationV2AppThreadForkedFrom as ForkedFrom,
     OrchestrationV2AppThreadLineageRelationshipToParent as Relationship,
     OrchestrationV2ContextTransferType as TransferType,
     OrchestrationV2DelegatedCompletionTaskDeliveryState as DeliveryState,
     OrchestrationV2ExecutionNodeStatus as NodeStatus,
-    OrchestrationV2ProviderSessionStatus as SessionStatus,
     OrchestrationV2RuntimeRequestKind as RequestKind,
+    OrchestrationV2RuntimeRequestKindVariant1 as OtherKind,
     OrchestrationV2RuntimeRequestStatus as RequestStatus, OrchestrationV2SubagentOrigin as Origin,
     OrchestrationV2SubagentStatus as TaskStatus, OrchestrationV2TurnItemStatus as ItemStatus,
 };
@@ -20,7 +18,7 @@ use talia_rules as rules;
 
 use crate::Delegation;
 use crate::plan::{self, ParentRecords, delivery_state, in_state};
-use crate::progress::{self, Progress, State, is_held, run_outcome};
+use crate::progress::{self, State, is_held, run_outcome};
 use crate::records::{Transfer, transfer};
 use crate::result::{self, result_of};
 use crate::support::{Records, Scope, value};
@@ -456,7 +454,7 @@ impl Delegation {
         }
         let is_open = |request: &&RuntimeRequest| {
             request.status == RequestStatus::Pending
-                && request.kind == RequestKind::UserInput
+                && request.kind == RequestKind::Variant1(OtherKind::UserInput)
                 && matches!(
                     request.response_capability,
                     talia_contracts::OrchestrationV2RuntimeRequestResponseCapability::Message(_)

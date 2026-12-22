@@ -146,6 +146,7 @@ impl Delegation {
         parent_run_id: &RunId,
         delivery: &Delivery,
     ) -> Result<Option<Retry>, DispatchError> {
+        let records = self.records();
         let fields = [
             RecordField::Runs,
             RecordField::Messages,
@@ -158,11 +159,11 @@ impl Delegation {
             turn_item_run_ids: Some(vec![Some(wake_run.id.clone())]),
             ..Default::default()
         };
-        let found = { self.records().of(&wake_run.thread_id, &fields, filter) }.await?;
+        let found = { records.of(&wake_run.thread_id, &fields, filter) }.await?;
         let unsent = |run: &Run| failed_before_prompt(run, &found.provider_turns);
         // These fail the same way however often they start.
         let hopeless = rules::latest_root_provider_failure(Some(wake_run), &found.turn_items)
-            .and_then(|failure| failure.class)
+            .map(|failure| failure.class)
             .is_some_and(|class| {
                 matches!(
                     class,
@@ -269,7 +270,7 @@ impl Delegation {
                 continue;
             };
             let named: HashSet<&NodeId> = { accepted.iter() }
-                .flat_map(|(.., owner)| &owner.task_ids)
+                .flat_map(|(_, _, owner)| owner.task_ids.iter())
                 .collect();
             let states: HashMap<_, _> = { parent.subagents.iter() }
                 .filter(|task| {

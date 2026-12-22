@@ -108,7 +108,7 @@ pub(crate) async fn wake_policy(
     let parent = ParentRecords::read(&records(cx), &sent.parent_thread_id, &updated).await?;
     let is_late = may_be_late && parent.run.as_ref().is_some_and(rules::is_live_run);
     let planned = match is_late {
-        true => { plan(&records(cx), &parent, &updated, updated.clone(), now) }.await?,
+        true => plan(&records(cx), &parent, &updated, updated.clone(), now).await?,
         false => Planned::unchanged(updated),
     };
     let instance = &parent.wake.thread.provider_instance_id;

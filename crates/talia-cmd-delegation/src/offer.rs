@@ -22,7 +22,7 @@ use tokio::task::JoinSet;
 use crate::Delegation;
 use crate::plan::{is_away, is_open, outstanding};
 use crate::records::{PlainMessage, plain_message};
-use crate::support::{lock, value};
+use crate::support::lock;
 
 /// Names one wake. The same wake may be offered more than once.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -106,7 +106,8 @@ impl Delegation {
             delegated_deliveries_only: true,
             ..Default::default()
         };
-        let found = { self.records().of(thread_id, &[RecordField::Runs], filter) }.await?;
+        let records = self.records();
+        let found = { records.of(thread_id, &[RecordField::Runs], filter) }.await?;
         for run in found.runs {
             self.offer(thread_id, &run.id, None).await?;
         }
@@ -124,7 +125,8 @@ impl Delegation {
             subagent_child_thread_ids: Some(vec![child_id.clone()]),
             ..Default::default()
         };
-        let found = { self.records().of(parent_id, &[RecordField::Subagents], filter) }.await?;
+        let records = self.records();
+        let found = { records.of(parent_id, &[RecordField::Subagents], filter) }.await?;
         let mut offered = HashSet::new();
         for run_id in found.subagents.into_iter().filter_map(|task| task.run_id) {
             if offered.insert(run_id.clone()) {
@@ -286,12 +288,15 @@ impl Delegation {
         if disabled {
             // The parent's agent is switched off, so nobody will read the result.
             for task_id in delivery.task_ids {
-                let command = InternalCommand::CompletionDeliveryDispose {
-                    command_id: self.command_id("dispose-disabled"),
-                    parent_thread_id: wake.thread_id.clone(),
-                    task_id,
-                };
-                self.dispatch(command.into()).await?;
+                let dispose = ClientCommand::DelegatedTaskCompletionDeliveryDispose(
+                    talia_contracts::OrchestrationV2CommandDelegatedTaskCompletionDeliveryDispose {
+                        r#type: Default::default(),
+                        command_id: self.command_id("dispose-disabled"),
+                        parent_thread_id: wake.thread_id.clone(),
+                        task_id,
+                    },
+                );
+                self.dispatch(dispose.into()).await?;
             }
         } else {
             let message = plain_message(PlainMessage {

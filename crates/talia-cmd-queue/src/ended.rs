@@ -78,6 +78,16 @@ impl Queue {
 
     async fn react(&self, run: &Run, after_failed_capture: bool) -> Result<(), DispatchError> {
         let thread_id = &run.thread_id;
+        if let Some(delegation) = self.services().delegation.get()
+            && let Err(error) = delegation.run_ended(run).await
+        {
+            tracing::warn!(
+                %thread_id,
+                run_id = %run.id,
+                error = &error as &dyn std::error::Error,
+                "failed to settle the wake of delegated tasks"
+            );
+        }
         let lock = { self.services().dispatcher.get() }
             .lock_thread(thread_id)
             .await;
