@@ -1,0 +1,296 @@
+//! What an open tool call shows: the command and what it printed, or what a tool was given and what
+//! it answered (the web app's `ShellCommandBlock`, `CommandOutputPanel` and `V2ItemInspector`).
+
+use rune::{Color, El, ScrollSpec, Span, Tx, col, hex, row, text};
+use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
+use talia_native_client::thread::{Tool, ToolKind};
+
+use crate::app::{App, Aside};
+use crate::look::{Look, TINY, TINY_MEDIUM};
+
+/// The lines of a command before "Show more".
+const COMMAND_LINES: usize = 4;
+/// The key that stands for "Show more" of an item.
+pub const WHOLE: &str = "whole:";
+
+/// Whether there is something to open.
+#[must_use]
+pub fn opens(tool: &Tool) -> bool {
+    match tool.kind {
+        ToolKind::Command => !tool.subject.is_empty(),
+        ToolKind::Edit => true,
+        ToolKind::Agent | ToolKind::Other => {
+            tool.omitted || !tool.output.is_empty() || !tool.args.is_empty()
+        }
+        ToolKind::Search | ToolKind::Web => tool.subject.contains('\n'),
+    }
+}
+
+pub fn body(look: &Look, id: &str, tool: &Tool, aside: &Aside) -> El {
+    let detail = aside.details.first().and_then(Option::as_deref);
+    match tool.kind {
+        ToolKind::Command => command(look, id, tool, aside.whole, detail),
+        ToolKind::Edit => changes(look, tool, detail),
+        ToolKind::Agent | ToolKind::Other => call(look, tool, detail),
+        ToolKind::Search | ToolKind::Web => boxed(look).child(mono(look, &tool.subject)),
+    }
+}
+
+fn boxed(look: &Look) -> El {
+    col().radius(8.0).fill(look.code)
+}
+
+fn mono(look: &Look, words: &str) -> El {
+    text(words)
+        .font(TINY.mono().lh(18.0))
+        .color(look.text)
+        .wrap_anywhere()
+        .selectable(true)
+}
+
+fn quiet(look: &Look, words: &str) -> El {
+    text(words).font(TINY.italic()).color(look.muted).wrap()
+}
+
+fn command(look: &Look, id: &str, tool: &Tool, whole: bool, detail: Option<&Detail>) -> El {
+    let lines = tool.subject.lines().count();
+    let long = lines > COMMAND_LINES;
+    let shown = if long && !whole {
+        let end = tool.subject.match_indices('\n').nth(COMMAND_LINES - 1);
+        &tool.subject[..end.map_or(tool.subject.len(), |(at, _)| at)]
+    } else {
+        &tool.subject
+    };
+    let exit = tool.exit_code.filter(|code| *code != 0);
+    let prompt = row()
+        .px(12.0)
+        .py(10.0)
+        .gap(8.0)
+        .child(text("$").font(TINY.mono().lh(18.0)).color(look.muted))
+        .child(col().grow(1.0).min_w(0.0).child(mono(look, shown)))
+        .children(exit.map(|exit| {
+            text(format!("exit {exit}"))
+                .font(TINY.mono().lh(18.0))
+                .color(look.failed)
+        }));
+    let more = long.then(|| {
+        let key = format!("{WHOLE}{id}");
+        let words = if whole { "Show less" } else { "Show more" };
+        row().px(12.0).pb(8.0).child(
+            text(words)
+                .key("more-command")
+                .role("button")
+                .font(TINY_MEDIUM)
+                .color(look.muted)
+                .on_press(move |app: &mut App, tx: &mut Tx| {
+                    tx.release_stick_bottom(crate::thread::SCROLL);
+                    if let Some(main) = app.main_mut() {
+                        main.toggle(&key);
+                    }
+                }),
+        )
+    });
+    // Nothing under the line until there is something to say.
+    let printed = printed(look, detail).map(|printed| {
+        col()
+            .border_sides([1.0, 0.0, 0.0, 0.0], look.line)
+            .px(12.0)
+            .py(10.0)
+            .child(printed)
+    });
+    boxed(look).child(prompt).children(more).children(printed)
+}
+
+/// The output of a command, following its end while it grows.
+fn printed(look: &Look, detail: Option<&Detail>) -> Option<El> {
+    let Some(detail) = detail else {
+        return Some(quiet(look, "Loading output…"));
+    };
+    if detail.output.text.is_empty() {
+        return match &detail.fetch {
+            Fetch::Failed(reason) => Some(failed(look, reason)),
+            Fetch::Loading => Some(quiet(look, "Loading output…")),
+            Fetch::Gone => Some(quiet(look, "Output is no longer available.")),
+            Fetch::Ready if detail.running => None,
+            Fetch::Ready => Some(quiet(look, "No output.")),
+        };
+    }
+    let earlier = detail
+        .truncated
+        .then(|| quiet(look, "Earlier output not shown"));
+    Some(
+        col()
+            .key("output")
+            .role("group")
+            .label("Output")
+            .max_h(320.0)
+            .scroll(ScrollSpec { stick_bottom: true })
+            .children(earlier)
+            .child(styled(look, &detail.output).color(look.muted)),
+    )
+}
+
+fn failed(look: &Look, reason: &str) -> El {
+    text(format!("Couldn't load output: {reason}"))
+        .font(TINY)
+        .color(look.failed)
+        .wrap()
+}
+
+/// What a tool was called with and what it answered.
+fn call(look: &Look, tool: &Tool, detail: Option<&Detail>) -> El {
+    let fetched = detail.filter(|detail| detail.fetch == Fetch::Ready);
+    let args = match fetched {
+        Some(detail) if !detail.args.is_empty() => &detail.args,
+        _ => &tool.args,
+    };
+    let args = args.iter().map(|(name, value)| {
+        row()
+            .gap(8.0)
+            .child(
+                text(name.as_str())
+                    .font(TINY.mono().lh(18.0))
+                    .color(look.muted),
+            )
+            .child(col().grow(1.0).min_w(0.0).child(mono(look, value)))
+    });
+    let output = match fetched {
+        Some(detail) if !detail.output.text.is_empty() => Some(mono(look, &detail.output.text)),
+        _ if !tool.output.is_empty() => Some(mono(look, &tool.output)),
+        Some(_) => Some(quiet(look, "No output.")),
+        None => match detail.map(|detail| &detail.fetch) {
+            Some(Fetch::Loading) => Some(quiet(look, "Loading output…")),
+            Some(Fetch::Failed(reason)) => Some(failed(look, reason)),
+            Some(Fetch::Gone) => Some(quiet(look, "Output is no longer available.")),
+            Some(Fetch::Ready) | None => None,
+        },
+    };
+    let output = output.map(|output| {
+        col()
+            .max_h(320.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .child(output)
+    });
+    boxed(look)
+        .px(12.0)
+        .py(10.0)
+        .gap(6.0)
+        .children(args)
+        .children(output)
+}
+
+/// What a file change did. The web app opens its diff panel; until there is one here, the diff is in
+/// the row.
+fn changes(look: &Look, tool: &Tool, detail: Option<&Detail>) -> El {
+    let fetched = detail.filter(|detail| !detail.output.text.is_empty());
+    let diff = fetched
+        .map(|detail| detail.output.text.as_str())
+        .or_else(|| (!tool.output.is_empty()).then_some(tool.output.as_str()));
+    let body = match diff {
+        Some(diff) => col()
+            .max_h(320.0)
+            .scroll(ScrollSpec {
+                stick_bottom: false,
+            })
+            .child(crate::approval::diff(look, diff)),
+        None => match detail.map(|detail| &detail.fetch) {
+            Some(Fetch::Failed(_)) => quiet(look, "Could not load diff."),
+            Some(Fetch::Ready | Fetch::Gone) => quiet(look, "Diff is unavailable."),
+            _ => quiet(look, "Loading diff…"),
+        },
+    };
+    boxed(look).px(12.0).py(10.0).child(body)
+}
+
+/// The sixteen colours of the web app's terminal, in the light and the dark look.
+const PALETTES: [[&str; 16]; 2] = [
+    [
+        "#24292f", "#cf222e", "#116329", "#7d4e00", "#0550ae", "#8250df", "#1b7c83", "#6e7781",
+        "#57606a", "#a40e26", "#1a7f37", "#633c01", "#0969da", "#6639ba", "#3192aa", "#8c959f",
+    ],
+    [
+        "#3b4048", "#f47067", "#57ab5a", "#c69026", "#539bf5", "#b083f0", "#39c5cf", "#adbac7",
+        "#768390", "#ff938a", "#6bc46d", "#daaa3f", "#6cb6ff", "#dcbdfb", "#56d4dd", "#cdd9e5",
+    ],
+];
+
+fn resolve(look: &Look, ink: Ink) -> Color {
+    match ink {
+        Ink::Palette(index) => {
+            let palette = &PALETTES[usize::from(look.kit.dark)];
+            let text = palette.get(usize::from(index)).copied().unwrap_or_default();
+            hex(text).unwrap_or(look.text)
+        }
+        Ink::Rgb(red, green, blue) => {
+            hex(&format!("#{red:02x}{green:02x}{blue:02x}")).unwrap_or(look.text)
+        }
+    }
+}
+
+/// How light a colour is, for the contrast of a text on it (WCAG).
+fn light(color: Color) -> f32 {
+    let channel = |value: f32| {
+        if value <= 0.039_28 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * channel(color.r) + 0.7152 * channel(color.g) + 0.0722 * channel(color.b)
+}
+
+fn span(look: &Look, start: usize, end: usize, style: Style) -> Span {
+    let mut span = Span::new(start, end);
+    let mut ink = style.color.map(|ink| resolve(look, ink));
+    let mut back = style.background.map(|ink| resolve(look, ink));
+    if style.inverse {
+        (ink, back) = (back, ink.or_else(|| Some(resolve(look, Ink::Palette(7)))));
+    }
+    // A badge such as "PASS" on green assumes the terminal's own text colour.
+    if let Some(back) = back {
+        let readable = ink.is_some_and(|ink| {
+            let (one, other) = (light(ink), light(back));
+            (one.max(other) + 0.05) / (one.min(other) + 0.05) >= 3.0
+        });
+        if !readable {
+            let dark = hex("#1f2328").unwrap_or(look.text);
+            ink = Some(if light(back) > 0.3 {
+                dark
+            } else {
+                Color::WHITE
+            });
+        }
+        span = span.bg(back, 0.0);
+    }
+    if style.dim {
+        ink = Some(ink.unwrap_or(look.muted).alpha(0.65));
+    }
+    if let Some(ink) = ink {
+        span = span.color(ink);
+    }
+    if style.bold {
+        span = span.weight(600.0);
+    }
+    if style.italic {
+        span = span.italic();
+    }
+    if style.underline {
+        span.underline = Some(ink.unwrap_or(look.muted));
+    }
+    span
+}
+
+fn styled(look: &Look, words: &Styled) -> El {
+    let spans: Vec<Span> = words
+        .runs
+        .iter()
+        .map(|(range, style)| span(look, range.start, range.end, *style))
+        .collect();
+    text(words.text.as_str())
+        .spans(spans)
+        .font(TINY.mono().lh(18.0))
+        .wrap_anywhere()
+        .selectable(true)
+}
