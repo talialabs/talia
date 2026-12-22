@@ -145,6 +145,27 @@ fn the_letters_of_the_launcher_open_what_they_stand_by() {
 }
 
 #[test]
+fn p_in_the_launcher_opens_the_threads_pull_request() {
+    let mut runtime = scene("pull");
+    runtime.click("add-surface");
+    settle(&mut runtime);
+    // Of another tab: the page itself is not what is asked for.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_diff();
+    });
+    settle(&mut runtime);
+    runtime.click("add-surface");
+    settle(&mut runtime);
+    press(&mut runtime, typed('p'));
+    let surface = main_of(&runtime).surface().cloned();
+    assert!(
+        matches!(surface, Some(Surface::PullRequest { number: 12, .. })),
+        "{surface:?}"
+    );
+}
+
+#[test]
 fn a_letter_typed_elsewhere_opens_nothing() {
     let mut runtime = scene("tools");
     press(&mut runtime, command('d'));

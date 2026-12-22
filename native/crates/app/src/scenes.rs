@@ -7,6 +7,7 @@ use rune::{Key, KeyEvent, TextEdit};
 use talia_native_client::Refusal;
 use talia_native_client::attached::{self, Source};
 use talia_native_client::catalog::{Branch, Catalog};
+use talia_native_client::commits::pulls::{self, PullRef};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
 use talia_native_client::requests::{Approval, Asked, Decision, File, Reply, Waiting};
@@ -58,6 +59,8 @@ pub const ALL: &[(&str, Scene)] = &[
             main.toggle_git_menu();
         }
     }),
+    ("pull", |app| pull(app, false)),
+    ("pull-dark", |app| pull(app, true)),
     ("commit", |app| {
         git(app, false);
         if let Some(main) = app.main_mut() {
@@ -84,6 +87,10 @@ pub const ALL: &[(&str, Scene)] = &[
     ("scheduled-delete", |app| {
         scheduled_scenes::delete(app, false)
     }),
+    ("scheduled-new", |app| {
+        scheduled_scenes::new_task(app, false)
+    }),
+    ("scheduled-edit", |app| scheduled_scenes::edit(app, true)),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
     }),
@@ -298,6 +305,67 @@ fn git(app: &mut App, dark: bool) {
         main.heard_git(&serde_json::json!({
             "_tag": "snapshot", "local": local, "remote": remote,
         }));
+    }
+}
+
+/// A thread with a pull request, its page open and answered.
+fn pull(app: &mut App, dark: bool) {
+    git(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let shell = Arc::make_mut(&mut main.view.shell);
+    if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
+        Arc::make_mut(row).pull = Some(PullRef {
+            repository: "keeper/lighthouse".to_owned(),
+            number: 12,
+            url: "https://github.com/keeper/lighthouse/pull/12".to_owned(),
+            title: Some("Start the fog signal at once".to_owned()),
+            state: Some("open".to_owned()),
+            ..PullRef::default()
+        });
+    }
+    main.open_pull();
+    let check = |name: &str, status: &str, description: &str| serde_json::json!({"name": name, "status": status, "description": description, "url": null});
+    let detail = serde_json::json!({
+        "title": "Start the fog signal at once",
+        "body": "The signal waited for **two** readings. It now starts with the first one.",
+        "url": "https://github.com/keeper/lighthouse/pull/12",
+        "author": {"login": "keeper"}, "state": "open", "isDraft": false,
+        "mergeability": "mergeable", "additions": 12, "deletions": 4, "changedFiles": 2,
+        "headBranch": "feat/fog-signal", "headSha": "abc123", "baseBranch": "main",
+        "checks": [check("build", "success", "Passed in 2m"), check("test", "pending", "Running")],
+        "capabilities": {"actions": ["merge"], "mergeMethods": ["merge", "squash", "rebase"]},
+        "viewerPermissions": {"actions": ["merge"]},
+        "mergeCapabilities": {"merge": true, "squash": true, "rebase": false},
+    });
+    let activity = serde_json::json!({"comments": [{
+        "author": {"login": "bea"}, "body": "Does it still stop after two clear readings?",
+        "createdAt": "2026-03-01T10:00:00Z",
+    }], "reviewThreads": []});
+    answer_pull(main, &detail, &activity);
+}
+
+/// Answers the page's two reads, which a scene's server never does.
+fn answer_pull(main: &mut Main, detail: &serde_json::Value, activity: &serde_json::Value) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let asked: Vec<(u64, serde_json::Value)> = actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.method == pulls::DETAIL => {
+                Some((*number, detail.clone()))
+            }
+            Action::Call { number, call } if call.method == pulls::ACTIVITY => {
+                Some((*number, activity.clone()))
+            }
+            _ => None,
+        })
+        .collect();
+    for (number, answer) in asked {
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(answer),
+        });
     }
 }
 

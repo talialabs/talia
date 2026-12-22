@@ -75,6 +75,22 @@ on the right (where the thread runs, its changed lines, the filled context).
 - The comparison reads no fill from the web for some elements (the approval
   card, for one): sample the picture there.
 
+## Git, editors and pull requests
+
+`client/src/commits.rs` (what is offered, the run of `git.runStackedAction`, its
+progress, recorded from the web's own code by `tests/upstream/commits.mjs`),
+`app/src/app/commits.rs` and `app/src/git_actions.rs` (the card's buttons, menu,
+commit dialog, default-branch question, list of editors), `…/pulls.rs` and
+`git_actions/pull.rs` (the card's pull request row and its page in the panel:
+reading only).
+
+- The web hides the card's git actions until they are switched on; the native
+  app has no such switch and shows them.
+- Not built: publishing a repository, cancelling a push, keeping the preferred
+  editor across starts; merging, commenting and reviewing on a pull request,
+  its diff.
+- Of several open links the web names the top of a stack; here the newest wins.
+
 ## What is missing
 
 See "Against the web app" in [`../native.md`](../native.md).
