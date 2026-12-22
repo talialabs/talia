@@ -16,6 +16,8 @@ const standard = (
 const Option = await import(pathToFileURL(requireFromServer.resolve("effect/Option")).href);
 const media = await import(pathToFileURL(join(upstream, "packages/shared/src/mediaPreview.ts")).href);
 const preview = await import(pathToFileURL(join(upstream, "packages/shared/src/filePreview.ts")).href);
+const toolOutput = await import(pathToFileURL(join(upstream, "packages/shared/src/toolOutput.ts")).href);
+const htmlRender = await import(pathToFileURL(join(upstream, "packages/shared/src/htmlRender.ts")).href);
 
 // Every extension any of the tables could know.
 const candidates = new Set(Object.values(standard).flat().map((extension) => extension.replace("*", "")));
@@ -150,6 +152,27 @@ const functions = {
     input: Buffer.from(bytes).toString("base64"),
     output: dimensions.readImageDimensions(Uint8Array.from(bytes)),
   })),
+  toolOutputImages: each(
+    [
+      null,
+      "a string",
+      { type: "image", mimeType: "image/png", data: "aGk=" },
+      { type: "image", mimeType: "IMAGE/JPEG", data: "aGk=" },
+      { type: "image", mimeType: "image/svg+xml", data: "aGk=" },
+      { type: "image", source: { type: "base64", media_type: "image/gif", data: "aGk=" } },
+      { type: "image", source: { type: "url", url: "x" }, mimeType: "image/png" },
+      { type: "image", source: null, mimeType: "image/webp", data: 3 },
+      { type: "text", text: "no" },
+      [{ type: "text" }, { type: "image", mimeType: "image/png" }, { type: "image", mimeType: "image/png", data: "eA==" }],
+      { content: [{ type: "image", mimeType: "image/png", data: "eQ==" }] },
+      { content: "x", type: "image", mimeType: "image/png", data: "eg==" },
+      Array.from({ length: 10 }, (_, i) => ({ type: "image", mimeType: "image/png", data: String(i) })),
+    ],
+    toolOutput.toolOutputImages,
+  ),
+  pageScripts: each(["scroll", "escape"], (name) =>
+    name === "scroll" ? htmlRender.FILE_PREVIEW_SCROLL_SCRIPT : htmlRender.HTML_RENDER_ESCAPE_SCRIPT,
+  ),
 };
 mkdirSync(join(here, "expected"), { recursive: true });
 writeFileSync(join(here, "expected/functions.json"), `${JSON.stringify(functions, null, 1)}\n`);

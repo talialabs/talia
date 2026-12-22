@@ -2,7 +2,8 @@
 //! is told what happened so far when it cannot read the native conversation.
 //! See `docs/design/as-built/talia-cmd-fork.md`.
 //!
-//! [`Forks`] decides `thread.fork`. The decisions that start turns
+//! [`Forks`] decides `thread.fork`, `thread.merge_back` and
+//! `provider-session.detach`. The decisions that start turns
 //! (`talia-cmd-message`, `talia-cmd-queue`) ask for what the next agent is told
 //! through [`ContextHandoffs`].
 
@@ -20,9 +21,11 @@ use talia_model::*;
 use talia_provider::AdapterCatalog;
 
 mod capture;
+mod detach;
 mod fork;
 mod helpers;
 mod history;
+mod merge;
 mod start;
 mod switch;
 
@@ -127,13 +130,17 @@ pub struct Services {
     pub outbox: Want<dyn Outbox>,
 }
 
-/// The handler of `thread.fork`.
+/// The handler of [`Forks::COMMANDS`].
 pub struct Forks {
     services: Services,
 }
 
 impl Forks {
-    pub const COMMANDS: [&str; 1] = ["thread.fork"];
+    pub const COMMANDS: [&str; 3] = [
+        "thread.fork",
+        "thread.merge_back",
+        "provider-session.detach",
+    ];
 
     #[must_use]
     pub fn new(services: Services) -> Self {
@@ -148,6 +155,12 @@ impl CommandHandler for Forks {
             Command::Client(client) => match client.as_ref() {
                 ClientCommand::ThreadFork(fork) => {
                     fork::fork(&self.services, cx, command, fork).await
+                }
+                ClientCommand::ThreadMergeBack(merge) => {
+                    merge::merge_back(cx, command, merge).await
+                }
+                ClientCommand::ProviderSessionDetach(detach) => {
+                    detach::detach(cx, command, detach).await
                 }
                 _ => Err(helpers::unbuilt(cx, command)),
             },

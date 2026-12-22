@@ -1,5 +1,5 @@
-//! The latest stable turn is the one with a checkpoint, so a fork right after a
-//! turn waits until that is taken (`awaitLatestRunCapture`,
+//! The latest stable turn is the one with a checkpoint, so a fork or a merge
+//! back right after a turn waits until that is taken (`awaitLatestRunCapture`,
 //! `Orchestrator.ts:4142-4176`). Outside the locks, which taking it needs.
 
 use talia_contracts::OrchestrationV2ThreadForkSourcePoint as SourcePoint;
@@ -16,6 +16,7 @@ pub(crate) async fn awaited(services: &Services, reads: &dyn Reads, command: &Co
     };
     let source = match command.as_ref() {
         ClientCommand::ThreadFork(fork) => (&fork.source_thread_id, &fork.source_point),
+        ClientCommand::ThreadMergeBack(merge) => (&merge.source_thread_id, &merge.source_point),
         _ => return,
     };
     let (thread_id, SourcePoint::LatestStable(_)) = source else {

@@ -64,8 +64,7 @@ pub(crate) async fn mutate(
     if update.worktree_path.as_ref().is_some_and(|path| {
         path.as_ref().map(|path| path.as_str()) != thread.worktree_path.as_ref().map(|path| path.as_str())
     }));
-    let detach =
-        sessions_to_detach(services, cx, command, client, &thread, workspace_changed).await?;
+    let detach = sessions_to_detach(services, cx, command, client, workspace_changed).await?;
 
     let now = cx.now();
     checks::at_time(cx, command, client, &thread, now, &mut computed).await?;
@@ -260,7 +259,6 @@ async fn sessions_to_detach(
     cx: &Decide<'_>,
     command: &Command,
     client: &ClientCommand,
-    thread: &Thread,
     workspace_changed: bool,
 ) -> Result<Detach, DispatchError> {
     let every_session = matches!(
@@ -276,15 +274,17 @@ async fn sessions_to_detach(
         return Ok(Detach::default());
     }
     let id = command.thread_id();
-    let records = cx
+    let mut records = cx
         .records(
             id,
             &[RecordField::ProviderSessions, RecordField::ProviderThreads],
             Default::default(),
         )
         .await?;
-    let mut sessions = records.provider_sessions;
+    let sessions = &mut records.provider_sessions;
     sessions.sort_by(|a, b| (a.updated_at, a.id.as_str()).cmp(&(b.updated_at, b.id.as_str())));
+
+    let sessions = &records.provider_sessions;
 
     let mut detach = Detach::default();
     let ids: Vec<ProviderSessionId> = match client {
@@ -300,17 +300,8 @@ async fn sessions_to_detach(
             .map(|session| session.id.clone())
             .collect(),
         ClientCommand::ThreadModelSelectionSet(set) => {
-            let plan = model::plan(
-                services.adapters.get().map(std::convert::AsRef::as_ref),
-                cx,
-                command,
-                thread,
-                &sessions,
-                &records.provider_threads,
-                &set.model_selection,
-            )
-            .await?;
-            if plan.instance_changed || !plan.release.is_empty() {
+            let plan = model::plan(services, cx, command, &records, &set.model_selection).await?;
+            if plan.instance_changed || !plan.releases.is_empty() {
                 let runs = cx
                     .records(id, &[RecordField::Runs], Default::default())
                     .await?;
@@ -324,7 +315,7 @@ async fn sessions_to_detach(
                 detach.apply_model_selection =
                     apply_model_selection(services, cx, command, &set.model_selection).await?;
             }
-            plan.release
+            plan.releases
         }
         _ => Vec::new(),
     };

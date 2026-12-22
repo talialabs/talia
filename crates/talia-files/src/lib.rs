@@ -2,6 +2,7 @@
 //! folder picker and what goes with them, as upstream's `apps/server/src/
 //! workspace/` answers them.
 
+mod assets;
 mod browse;
 mod directory;
 mod entries;
@@ -22,11 +23,11 @@ mod search;
 mod workspace_paths;
 mod write;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use serde_json::{Value, json};
 use talia_app::{Feature, Need, Registry, RpcError, RpcRequest, ServerOptions, Want};
-use talia_kernel::{Env, ProjectFavicons, SettingsReader};
+use talia_kernel::{Env, FileAssets, ProjectFavicons, SettingsReader};
 use talia_store::Store;
 use tokio::sync::Semaphore;
 
@@ -50,6 +51,9 @@ pub struct Files {
     indexes: Indexes,
     store: Need<Store>,
     settings: Want<dyn SettingsReader>,
+    /// The HTML pages opened in the app, to tell an edited one.
+    previews: Arc<Mutex<assets::Previews>>,
+    preview_process: OnceLock<String>,
 }
 
 impl Files {
@@ -67,6 +71,8 @@ impl Files {
             indexes: Indexes::default(),
             store,
             settings,
+            previews: Arc::default(),
+            preview_process: OnceLock::new(),
             env,
             options,
             home,
@@ -74,6 +80,13 @@ impl Files {
             reads: Arc::new(Semaphore::new(read::LANES)),
             links: Arc::new(Semaphore::new(browse::PENDING_LINKS)),
         })
+    }
+
+    /// Files of the machine for signed URLs, which `talia-web` signs and
+    /// serves.
+    #[must_use]
+    pub fn assets(self: &Arc<Self>) -> Arc<dyn FileAssets> {
+        Arc::new(assets::Assets(Arc::clone(self)))
     }
 
     /// The server's own state, which is not served.
@@ -302,6 +315,7 @@ impl Feature for FilesFeature {
                 .unwrap_or_else(|_| "/".to_owned()),
         );
         app.provides::<dyn ProjectFavicons>(files.favicons());
+        app.provides::<dyn FileAssets>(files.assets());
         let service = Arc::clone(&files);
         app.unary("projects.readFile", move |request: RpcRequest| {
             let files = Arc::clone(&service);

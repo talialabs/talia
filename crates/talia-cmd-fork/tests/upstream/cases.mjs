@@ -27,6 +27,35 @@ const failed = (n) => [
   { work: true },
   { advance: 1000 },
 ];
+const on = (thread, steps) =>
+  steps.map((step) => {
+    if (step.dispatch) return { dispatch: { ...step.dispatch, threadId: thread } };
+    if (step.emit) return { emit: [step.emit[0], thread, ...step.emit.slice(2)] };
+    return step;
+  });
+const inFork = (steps) => on(forkId, steps);
+const forkRun = (n) => ({ type: "run", runId: `run:thread:${encodeURIComponent(forkId)}:ordinal:${n}` });
+const merge = (over = {}) => ({
+  type: "thread.merge_back",
+  commandId: "command:merge",
+  sourceThreadId: forkId,
+  targetThreadId: threadId,
+  sourcePoint: { type: "latest_stable" },
+  createdBy: "user",
+  creationSource: "web",
+  ...over,
+});
+const two = [...thread, ...finished(1), { dispatch: fork() }, ...inFork(finished(2))];
+const merged = (name, over = {}) => ({
+  name: `merge-${name}`, settings: ungrouped, prepare: two, command: merge(), ...over,
+});
+const detach = (over = {}) => ({
+  type: "provider-session.detach", commandId: "command:detach", threadId,
+  providerSessionId: "provider-session:none", ...over,
+});
+// Drawn from the same stream in every run.
+const sessionOf =
+  "provider-session:provider-instance:claudeAgent:thread:thread%3Amessage:f2604e9d-55b7-45de-a716-838867faae7e";
 const forked = { name: "fork", settings: ungrouped, prepare: [...thread, ...finished(1)], command: fork() };
 const named = (name, over) => ({ ...forked, name, ...over });
 
@@ -104,4 +133,48 @@ export default [
   }),
   named("fork-above-limit", { limit: { runtimeMode: "approval-required", interactionMode: "default" } }),
   named("fork-created-at", { command: fork({ createdAt: "1970-01-01T00:00:09.000Z", createdBy: "agent", creationSource: "mcp" }) }),
+  merged("plain"),
+  merged("run", {
+    prepare: [...two, ...inFork(finished(3))],
+    command: merge({ sourcePoint: forkRun(1), createdAt: "1970-01-01T00:00:09.000Z", createdBy: "agent", creationSource: "mcp" }),
+  }),
+  merged("again", { prepare: [...two, { dispatch: merge() }, { advance: 5 }], command: merge({ commandId: "command:merge:2" }) }),
+  merged("side-chat", {
+    prepare: [...thread, ...finished(1), { dispatch: fork({ sideChat: true }) }, ...inFork(finished(2))],
+  }),
+  merged("other-pending", {
+    prepare: [
+      ...two,
+      { dispatch: fork({ targetThreadId: "thread:fork:2" }) },
+      { dispatch: merge() },
+      ...on("thread:fork:2", finished(3)),
+    ],
+    command: merge({ commandId: "command:merge:2", sourceThreadId: "thread:fork:2" }),
+  }),
+  merged("not-a-fork", { command: merge({ sourceThreadId: threadId, targetThreadId: forkId }) }),
+  merged("source-deleted", { prepare: [...two, other("thread.delete", { threadId: forkId })] }),
+  merged("target-archived", { prepare: [...two, other("thread.archive")] }),
+  merged("target-deleted", { prepare: [...two, other("thread.delete")] }),
+  merged("target-busy", { prepare: [...two, ...running(4)] }),
+  merged("nothing-finished", { prepare: [...thread, ...finished(1), { dispatch: fork() }] }),
+  merged("running", {
+    prepare: [...thread, ...finished(1), { dispatch: fork() }, ...inFork(running(2))],
+    command: merge({ sourcePoint: forkRun(1) }),
+  }),
+  merged("failed-turn", {
+    prepare: [...thread, ...finished(1), { dispatch: fork() }, ...inFork(failed(2))],
+    command: merge({ sourcePoint: forkRun(1) }),
+  }),
+  merged("unknown-run", { command: merge({ sourcePoint: forkRun(9) }) }),
+  merged("no-fork-transfer", {
+    prepare: [...two, { sql: "DELETE FROM orchestration_v2_projection_context_transfers" }],
+  }),
+  merged("above-limit", {
+    // Its own thread is allowed; the fork copied the modes it had before.
+    prepare: [...two, other("thread.runtime-mode.set", { runtimeMode: "approval-required" })],
+    limit: { runtimeMode: "approval-required", interactionMode: "default" },
+  }),
+  { name: "detach", prepare: [...thread, ...finished(1)], command: detach({ providerSessionId: sessionOf, reason: "Enough." }) },
+  { name: "detach-running", prepare: [...thread, ...running(1)], command: detach({ providerSessionId: sessionOf }) },
+  { name: "detach-unknown", prepare: [...thread, ...finished(1)], command: detach() },
 ];

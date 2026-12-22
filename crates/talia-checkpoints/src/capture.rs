@@ -9,8 +9,8 @@ use talia_contracts::{
     OrchestrationV2CheckpointStatus as Status, OrchestrationV2ExecutionNodeStatus as NodeStatus,
 };
 use talia_kernel::{
-    CommandCommit, DispatchError, EffectError, EffectHandler, EffectRequest, PendingEffect,
-    ReadError, RecordFilter, SinkError, cause,
+    CommandCommit, DispatchError, EffectError, EffectHandler, EffectRequest, MissedEnd,
+    PendingEffect, ReadError, RecordFilter, SinkError, cause,
 };
 use talia_model::*;
 use tokio_util::sync::CancellationToken;
@@ -310,7 +310,7 @@ impl CaptureEffect {
             return Ok(());
         }
         self.refresh(thread_id, scope_id).await?;
-        self.tell_parent(thread_id, run_id).await
+        self.recover_task(thread_id, run_id).await
     }
 
     /// Also after a repeat with nothing to do, as upstream.
@@ -335,25 +335,12 @@ impl CaptureEffect {
 
     /// The completion of a delegated task must survive that nobody saw the run
     /// end (`recoverDelegatedTask`). Also after a repeat with nothing to do.
-    async fn tell_parent(&self, thread_id: &ThreadId, run_id: &RunId) -> Result<(), CaptureError> {
+    async fn recover_task(&self, thread_id: &ThreadId, run_id: &RunId) -> Result<(), CaptureError> {
         let Some(delegation) = self.services.delegation.get() else {
             return Ok(());
         };
-        let filter = RecordFilter {
-            run_ids: Some(vec![run_id.clone()]),
-            ..RecordFilter::default()
-        };
-        let reads = self.services.reads.get();
-        let fields = [RecordField::Runs];
-        let found = reads.thread_records(thread_id, &fields, filter).await?;
-        if found.thread.lineage.parent_thread_id.is_none() {
-            return Ok(());
-        }
-        let Some(run) = found.runs.first() else {
-            return Ok(());
-        };
-        let told = delegation.child_run_ended(thread_id, run).await;
-        told.map_err(CaptureError::Parent)
+        let told = delegation.recover(thread_id, MissedEnd::Run(run_id));
+        told.await.map_err(CaptureError::Parent)
     }
 }
 

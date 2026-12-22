@@ -241,3 +241,45 @@ fn tiff_swaps_axes(bytes: &[u8], tiff: usize, end: usize) -> bool {
     }
     false
 }
+
+/// The PNG of an `.icns` closest to `min_size` from above, or else the largest
+/// (`extractIcnsPng`).
+pub(crate) fn icns_png(bytes: &[u8], min_size: u32) -> Option<&[u8]> {
+    let number = |at: usize| {
+        bytes
+            .get(at..at + 4)
+            .and_then(|b| b.try_into().ok())
+            .map(u32::from_be_bytes)
+    };
+    if number(0)? != u32::from_be_bytes(*b"icns") {
+        return None;
+    }
+    let end = usize::try_from(number(4)?).ok()?.min(bytes.len());
+    let mut best: Option<(&[u8], u32)> = None;
+    let mut at = 8;
+    while at + 8 <= end {
+        let length = usize::try_from(number(at + 4)?).ok()?;
+        if length < 8 || at + length > end {
+            break;
+        }
+        let entry = &bytes[at + 8..at + length];
+        at += length;
+        if !entry.starts_with(b"\x89PNG") {
+            continue;
+        }
+        let Some((width, _)) = dimensions(entry) else {
+            continue;
+        };
+        let better = best.is_none_or(|(_, best)| {
+            if best < min_size {
+                width > best
+            } else {
+                width >= min_size && width < best
+            }
+        });
+        if better {
+            best = Some((entry, width));
+        }
+    }
+    best.map(|(png, _)| png)
+}

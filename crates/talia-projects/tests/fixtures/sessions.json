@@ -1,0 +1,592 @@
+{
+ "accounts": {
+  "second": {
+   "driver": "claudeAgent",
+   "config": {
+    "homePath": "~/second"
+   }
+  },
+  "again": {
+   "driver": "claudeAgent",
+   "config": {
+    "homePath": "{root}/home/again"
+   }
+  },
+  "off": {
+   "driver": "claudeAgent",
+   "enabled": false,
+   "config": {
+    "homePath": "~/off"
+   }
+  },
+  "named": {
+   "driver": "claudeAgent",
+   "environment": [
+    {
+     "name": "CLAUDE_CONFIG_DIR",
+     "value": "~/named",
+     "sensitive": false
+    }
+   ]
+  },
+  "pi": {
+   "driver": "pi",
+   "enabled": true
+  },
+  "flat": {
+   "driver": "pi",
+   "enabled": true,
+   "environment": [
+    {
+     "name": "PI_CODING_AGENT_SESSION_DIR",
+     "value": "~/flat",
+     "sensitive": false
+    }
+   ]
+  }
+ },
+ "projects": {
+  "p-app": "{root}/work/app",
+  "p-broken": "{root}/work/project-alias",
+  "p-other": "{root}/work/moved/none"
+ },
+ "steps": [
+  {
+   "name": "a used home",
+   "tree": {
+    "folders": {
+     "home/tilde": true,
+     "home/Downloads/thing": true,
+     "home/Documents/Codex/chat": true,
+     "home/Documents/Codex/loose": true,
+     "tmp": true,
+     "base/worktrees/x": true,
+     "base/scratch": true,
+     "else/.t3/worktrees/y": true,
+     "work/plain": true,
+     "work/payload": true,
+     "work/space ": true,
+     "work/app/packages/ui": true,
+     "work/second": true,
+     "work/off": true,
+     "work/named": true,
+     "work/moved": true,
+     "work/pi-flat": true,
+     "work/packed": true,
+     "home/.claude/projects/app/folder.jsonl": true
+    },
+    "files": {
+     "home/.claude/projects/app/one.jsonl": "{\"type\":\"summary\",\"summary\":\"x\"}\n\n{\"type\":\"user\",\"cwd\":\"\"}\n{\"type\":\"user\",\"cwd\":\"{root}/work/app\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/.claude/projects/app/two.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/work/app/\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/.claude/projects/app/notes.txt": "{\"type\":\"user\",\"cwd\":\"{root}/work/plain\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/.claude/projects/app/empty.jsonl": "",
+     "home/.claude/projects/app/deep/three.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/work/plain\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/.claude/projects/image/one.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/work/image\",\"message\":{\"content\":\"{2 MB}\"}}\n",
+     "home/.claude/projects/image/two.jsonl": "{\"type\":\"user\",\"message\":\"{20 kB}\",\"cwd\":\"{root}/work/image\"}\n",
+     "home/.claude/projects/broken/one.jsonl": "not json\n{\"cwd\": 3}\n[1,2]\n{\"type\":\"user\",\"cwd\":\"{root}/work/bro\n{\"type\":\"user\",\"cwd\":\"{root}/work/broken\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/.claude/projects/broken/two.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/work/broken\"}",
+     "home/.claude/projects/broken/three.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/work/broken\",\"message\":\"cut",
+     "home/.claude/projects/broken/four.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/work/bro",
+     "home/.claude/projects/payload/one.jsonl": "{\"type\":\"x\",\"payload\":3}\n{\"type\":\"x\",\"payload\":{\"text\":\"é\",\"cwd\":\"{root}/work/payload\"}}\n",
+     "home/.claude/projects/linked/one.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/work/alias\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/.claude/projects/tree/one.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/work/app-tree\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/.claude/projects/tree/two.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/work/bare-tree\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/.claude/projects/tree/three.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/work/lost-tree\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/.claude/projects/sub/one.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/work/app/sub\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/.claude/projects/below/one.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/work/app/packages/ui\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/.claude/projects/tilde/one.jsonl": "{\"type\":\"user\",\"cwd\":\"~/tilde\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/.claude/projects/never/home.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/home\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/.claude/projects/never/tmp.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/tmp\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/.claude/projects/never/downloads.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/home/Downloads/thing\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/.claude/projects/never/own.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/base/worktrees/x\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/.claude/projects/never/hidden.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/work/hidden\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/.claude/projects/never/other.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/else/.t3/worktrees/y\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/.claude/projects/never/gone.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/work/gone\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/.claude/projects/never/file.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/work/file\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/.claude/projects/never/relative.jsonl": "{\"type\":\"user\",\"cwd\":\"work/app\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/.claude/projects/never/space.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/work/space \",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/second/projects/a/one.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/work/second\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n{\"type\":\"user\",\"cwd\":\"{root}/work/app\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/second/projects/a/two.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/work/app\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/off/projects/a/one.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/work/off\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/named/projects/a/one.jsonl": "{\"type\":\"user\",\"cwd\":\"{root}/work/named\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n",
+     "home/.codex/sessions/2026/12/01/rollout-2026-12-01T10-00-00-019a0000-0000-7000-8000-000000000001.jsonl": "{\"timestamp\":\"2026-12-01T10:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"x\",\"cwd\":\"{root}/work/app\"}}\n{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[]}}\n",
+     "home/.codex/sessions/2026/12/01/rollout-2026-12-01T10-00-00-019a0000-0000-7000-8000-000000000002.jsonl": "{\"timestamp\":\"2026-12-01T10:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"x\",\"cwd\":\"{root}/work/codex\",\"source\":\"cli\",\"base_instructions\":\"{20 kB}\"}}\n{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[]}}\n",
+     "home/.codex/sessions/2026/12/02/rollout-2026-12-02T10-00-00-019a0000-0000-7000-8000-000000000002_019a0000-0000-7000-8000-000000000003.jsonl": "{\"timestamp\":\"2026-12-01T10:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"x\",\"cwd\":\"{root}/work/codex\"}}\n{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[]}}\n",
+     "home/.codex/sessions/2026/12/02/rollout-2026-12-02T10-00-00-019a0000-0000-7000-8000-000000000004.jsonl": "{\"timestamp\":\"2026-12-01T10:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"x\",\"cwd\":\"{root}/work/codex\",\"source\":{\"subagent\":\"review\"}}}\n{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[]}}\n",
+     "home/.codex/sessions/2026/12/02/rollout-2026-12-02T10-00-00-019a0000-0000-7000-8000-000000000005.jsonl": "{\"timestamp\":\"2026-12-01T10:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"x\",\"cwd\":\"{root}/home/Documents/Codex/chat\"}}\n{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[]}}\n",
+     "home/.codex/sessions/2026/12/03/rollout-2026-12-03T10-00-00-019a0000-0000-7000-8000-000000000006.jsonl": "{\"timestamp\":\"2026-12-01T10:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"x\",\"cwd\":\"{root}/home/Documents/Codex/loose\"}}\n{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[]}}\n",
+     "home/.codex/sessions/2026/12/03/rollout-2026-12-03T10-00-00-019a0000-0000-7000-8000-000000000007.jsonl": "{\"timestamp\":\"2026-12-01T10:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"x\",\"cwd\":\"{root}/base/scratch\"}}\n{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[]}}\n",
+     "home/.codex/sessions/2026/12/03/other.jsonl": "{\"timestamp\":\"2026-12-01T10:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"x\",\"cwd\":\"{root}/work/plain\"}}\n{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[]}}\n",
+     "home/.pi/agent/sessions/--work--/one.jsonl": "{\"type\":\"session\",\"version\":3,\"id\":\"s\",\"cwd\":\"{root}/work/pi\"}\n{\"type\":\"message\",\"id\":\"m\"}\n",
+     "home/.pi/agent/sessions/--work--/two.jsonl": "{\"type\":\"message\",\"cwd\":\"{root}/work/plain\"}\n{\"type\":\"session\",\"version\":3,\"id\":\"s\",\"cwd\":\"{root}/work/pi\"}\n{\"type\":\"message\",\"id\":\"m\"}\n",
+     "home/.pi/agent/sessions/flat.jsonl": "{\"type\":\"session\",\"cwd\":\"{root}/work/app\"",
+     "home/flat/one.jsonl": "{\"type\":\"session\",\"version\":3,\"id\":\"s\",\"cwd\":\"{root}/work/pi-flat\"}\n{\"type\":\"message\",\"id\":\"m\"}\n",
+     "work/file": "",
+     "work/app/.git/config": "[core]\n\tbare = false\n[remote \"fork\"]\n\turl = https://github.com/someone/app.git\n\tfetch = +refs/heads/*:refs/remotes/fork/*\n[remote \"origin\"]\n\turl = git@github.com:Example/App.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n",
+     "work/app/.git/worktrees/app-tree/commondir": "../..\n",
+     "work/app-tree/.git": "gitdir: {root}/work/app/.git/worktrees/app-tree\n",
+     "work/app/sub/.git": "gitdir: ../.git/modules/sub\n",
+     "work/app/.git/modules/sub/config": "[core]\n\tbare = false\n[remote \"origin\"]\n\turl = \"https://gitlab.com/group/part/sub.git\" ; comment\n",
+     "work/store.git/config": "[core]\n\tbare\n[remote \"origin\"]\n\turl = https://user:secret@example.test/team/store\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n",
+     "work/store.git/worktrees/bare-tree/commondir": "../..",
+     "work/bare-tree/.git": "gitdir: ../store.git/worktrees/bare-tree",
+     "work/lost-tree/.git": "gitdir: {root}/work/nowhere/.git/worktrees/lost-tree\n",
+     "work/image/.git/config": "[core]\n\tbare = false\n[remote \"upstream\"]\n\turl = ssh://git@ssh.dev.azure.com/v3/org/project/repo\n\tfetch = +refs/heads/*:refs/remotes/upstream/*\n",
+     "work/broken/.git/config": "[core]\n\tbare = false\n\n",
+     "work/codex/.git/config": "[core]\n\tbare = false\n[remote \"origin\"] url = /srv/git/codex.git\n",
+     "work/pi/.git": "nothing"
+    },
+    "compressed": {
+     "home/.codex/sessions/2026/12/04/rollout-2026-12-04T10-00-00-019a0000-0000-7000-8000-000000000008.jsonl.zst": "{\"timestamp\":\"2026-12-01T10:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"x\",\"cwd\":\"{root}/work/packed\"}}\n{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[]}}\n"
+    },
+    "links": {
+     "work/alias": "app",
+     "work/hidden": "../base/worktrees/x",
+     "work/project-alias": "broken",
+     "home/again": ".claude"
+    },
+    "databases": {
+     "home/.codex/state_5.sqlite": "\n    CREATE TABLE threads (id TEXT PRIMARY KEY, project_id TEXT);\n    CREATE TABLE project_roots (project_id TEXT, path TEXT, position INTEGER);\n    INSERT INTO threads VALUES ('019a0000-0000-7000-8000-000000000005', 'p'), ('019a0000-0000-7000-8000-000000000007', 'p'), ('019a0000-0000-7000-8000-000000000001', 'p');\n    INSERT INTO project_roots VALUES ('p', '{root}/work/plain', 1), ('p', '{root}/work/moved', 0);"
+    },
+    "times": {
+     "home/.claude/projects/app/one.jsonl": 1796889600000,
+     "home/.claude/projects/app/two.jsonl": 1796889661007,
+     "home/.claude/projects/app/empty.jsonl": 1796889722014,
+     "home/.claude/projects/app/deep/three.jsonl": 1796889783021,
+     "home/.claude/projects/image/one.jsonl": 1796889844028,
+     "home/.claude/projects/image/two.jsonl": 1796889905035,
+     "home/.claude/projects/broken/one.jsonl": 1796889966042,
+     "home/.claude/projects/broken/two.jsonl": 1796890027049,
+     "home/.claude/projects/broken/three.jsonl": 1796890088056,
+     "home/.claude/projects/broken/four.jsonl": 1796890149063,
+     "home/.claude/projects/payload/one.jsonl": 1796890210070,
+     "home/.claude/projects/linked/one.jsonl": 1796890271077,
+     "home/.claude/projects/tree/one.jsonl": 1796890332084,
+     "home/.claude/projects/tree/two.jsonl": 1796890393091,
+     "home/.claude/projects/tree/three.jsonl": 1796890454098,
+     "home/.claude/projects/sub/one.jsonl": 1796890515105,
+     "home/.claude/projects/below/one.jsonl": 1796890576112,
+     "home/.claude/projects/tilde/one.jsonl": 1796890637119,
+     "home/.claude/projects/never/home.jsonl": 1796890698126,
+     "home/.claude/projects/never/tmp.jsonl": 1796890759133,
+     "home/.claude/projects/never/downloads.jsonl": 1796890820140,
+     "home/.claude/projects/never/own.jsonl": 1796890881147,
+     "home/.claude/projects/never/hidden.jsonl": 1796890942154,
+     "home/.claude/projects/never/other.jsonl": 1796891003161,
+     "home/.claude/projects/never/gone.jsonl": 1796891064168,
+     "home/.claude/projects/never/file.jsonl": 1796891125175,
+     "home/.claude/projects/never/relative.jsonl": 1796891186182,
+     "home/.claude/projects/never/space.jsonl": 1796891247189,
+     "home/second/projects/a/one.jsonl": 1796891308196,
+     "home/second/projects/a/two.jsonl": 1796891369203,
+     "home/off/projects/a/one.jsonl": 1796891430210,
+     "home/named/projects/a/one.jsonl": 1796891491217,
+     "home/.codex/sessions/2026/12/01/rollout-2026-12-01T10-00-00-019a0000-0000-7000-8000-000000000001.jsonl": 1796891552224,
+     "home/.codex/sessions/2026/12/01/rollout-2026-12-01T10-00-00-019a0000-0000-7000-8000-000000000002.jsonl": 1796891613231,
+     "home/.codex/sessions/2026/12/02/rollout-2026-12-02T10-00-00-019a0000-0000-7000-8000-000000000002_019a0000-0000-7000-8000-000000000003.jsonl": 1796891674238,
+     "home/.codex/sessions/2026/12/02/rollout-2026-12-02T10-00-00-019a0000-0000-7000-8000-000000000004.jsonl": 1796891735245,
+     "home/.codex/sessions/2026/12/02/rollout-2026-12-02T10-00-00-019a0000-0000-7000-8000-000000000005.jsonl": 1796891796252,
+     "home/.codex/sessions/2026/12/03/rollout-2026-12-03T10-00-00-019a0000-0000-7000-8000-000000000006.jsonl": 1796891857259,
+     "home/.codex/sessions/2026/12/03/rollout-2026-12-03T10-00-00-019a0000-0000-7000-8000-000000000007.jsonl": 1796891918266,
+     "home/.codex/sessions/2026/12/03/other.jsonl": 1796891979273,
+     "home/.pi/agent/sessions/--work--/one.jsonl": 1796889600000,
+     "home/.pi/agent/sessions/--work--/two.jsonl": 1796889600000,
+     "home/.pi/agent/sessions/flat.jsonl": 1796892162294,
+     "home/flat/one.jsonl": 1796889600000,
+     "home/.codex/sessions/2026/12/04/rollout-2026-12-04T10-00-00-019a0000-0000-7000-8000-000000000008.jsonl.zst": 1796892284308
+    }
+   },
+   "answer": {
+    "candidates": [
+     {
+      "path": "{root}/work/packed",
+      "title": "packed",
+      "sources": [
+       "codex"
+      ],
+      "threadCount": 1,
+      "lastActiveAt": "2026-12-10T08:44:44.308Z",
+      "alreadyImported": false,
+      "git": null
+     },
+     {
+      "path": "{root}/work/moved",
+      "title": "moved",
+      "sources": [
+       "codex"
+      ],
+      "threadCount": 1,
+      "lastActiveAt": "2026-12-10T08:36:36.252Z",
+      "alreadyImported": false,
+      "git": null
+     },
+     {
+      "path": "{root}/work/codex",
+      "title": "codex",
+      "sources": [
+       "codex"
+      ],
+      "threadCount": 1,
+      "lastActiveAt": "2026-12-10T08:34:34.238Z",
+      "alreadyImported": false,
+      "git": {
+       "remoteKey": "/srv/git/codex",
+       "repository": null
+      }
+     },
+     {
+      "path": "{root}/work/app",
+      "title": "app",
+      "projectId": "p-app",
+      "sources": [
+       "claudeAgent",
+       "codex"
+      ],
+      "threadCount": 6,
+      "lastActiveAt": "2026-12-10T08:32:32.224Z",
+      "alreadyImported": true,
+      "git": {
+       "remoteKey": "github.com/example/app",
+       "repository": "Example/App"
+      }
+     },
+     {
+      "path": "{root}/work/named",
+      "title": "named",
+      "sources": [
+       "claudeAgent"
+      ],
+      "threadCount": 1,
+      "lastActiveAt": "2026-12-10T08:31:31.217Z",
+      "alreadyImported": false,
+      "git": null
+     },
+     {
+      "path": "{root}/work/second",
+      "title": "second",
+      "sources": [
+       "claudeAgent"
+      ],
+      "threadCount": 1,
+      "lastActiveAt": "2026-12-10T08:28:28.196Z",
+      "alreadyImported": false,
+      "git": null
+     },
+     {
+      "path": "{root}/home/tilde",
+      "title": "tilde",
+      "sources": [
+       "claudeAgent"
+      ],
+      "threadCount": 1,
+      "lastActiveAt": "2026-12-10T08:17:17.119Z",
+      "alreadyImported": false,
+      "git": null
+     },
+     {
+      "path": "{root}/work/app/packages/ui",
+      "title": "ui",
+      "sources": [
+       "claudeAgent"
+      ],
+      "threadCount": 1,
+      "lastActiveAt": "2026-12-10T08:16:16.112Z",
+      "alreadyImported": false,
+      "git": null
+     },
+     {
+      "path": "{root}/work/app/sub",
+      "title": "sub",
+      "sources": [
+       "claudeAgent"
+      ],
+      "threadCount": 1,
+      "lastActiveAt": "2026-12-10T08:15:15.105Z",
+      "alreadyImported": false,
+      "git": {
+       "remoteKey": "gitlab.com/group/part/sub",
+       "repository": "group/part/sub"
+      }
+     },
+     {
+      "path": "{root}/work/bare-tree",
+      "title": "bare-tree",
+      "sources": [
+       "claudeAgent"
+      ],
+      "threadCount": 1,
+      "lastActiveAt": "2026-12-10T08:13:13.091Z",
+      "alreadyImported": false,
+      "git": {
+       "remoteKey": "example.test/team/store",
+       "repository": "team/store"
+      }
+     },
+     {
+      "path": "{root}/work/payload",
+      "title": "payload",
+      "sources": [
+       "claudeAgent"
+      ],
+      "threadCount": 1,
+      "lastActiveAt": "2026-12-10T08:10:10.070Z",
+      "alreadyImported": false,
+      "git": null
+     },
+     {
+      "path": "{root}/work/project-alias",
+      "title": "project-alias",
+      "projectId": "p-broken",
+      "sources": [
+       "claudeAgent"
+      ],
+      "threadCount": 3,
+      "lastActiveAt": "2026-12-10T08:08:08.056Z",
+      "alreadyImported": true,
+      "git": {
+       "remoteKey": null,
+       "repository": null
+      }
+     },
+     {
+      "path": "{root}/work/image",
+      "title": "image",
+      "sources": [
+       "claudeAgent"
+      ],
+      "threadCount": 2,
+      "lastActiveAt": "2026-12-10T08:05:05.035Z",
+      "alreadyImported": false,
+      "git": {
+       "remoteKey": "dev.azure.com/org/project/_git/repo",
+       "repository": "v3/org/project/repo"
+      }
+     },
+     {
+      "path": "{root}/work/pi",
+      "title": "pi",
+      "sources": [
+       "pi"
+      ],
+      "threadCount": 2,
+      "lastActiveAt": "2026-12-10T08:00:00.000Z",
+      "alreadyImported": false,
+      "git": null
+     },
+     {
+      "path": "{root}/work/pi-flat",
+      "title": "pi-flat",
+      "sources": [
+       "pi"
+      ],
+      "threadCount": 1,
+      "lastActiveAt": "2026-12-10T08:00:00.000Z",
+      "alreadyImported": false,
+      "git": null
+     }
+    ],
+    "scannedAt": "now"
+   }
+  },
+  {
+   "name": "a session whose folder comes too late",
+   "tree": {
+    "files": {
+     "home/.claude/projects/late/one.jsonl": "{\"type\":\"x\",\"text\":\"{2 MB}\"}\n{\"type\":\"user\",\"cwd\":\"{root}/work/plain\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n"
+    }
+   },
+   "answer": {
+    "candidates": [
+     {
+      "path": "{root}/work/packed",
+      "title": "packed",
+      "sources": [
+       "codex"
+      ],
+      "threadCount": 1,
+      "lastActiveAt": "2026-12-10T08:44:44.308Z",
+      "alreadyImported": false,
+      "git": null
+     },
+     {
+      "path": "{root}/work/moved",
+      "title": "moved",
+      "sources": [
+       "codex"
+      ],
+      "threadCount": 1,
+      "lastActiveAt": "2026-12-10T08:36:36.252Z",
+      "alreadyImported": false,
+      "git": null
+     },
+     {
+      "path": "{root}/work/codex",
+      "title": "codex",
+      "sources": [
+       "codex"
+      ],
+      "threadCount": 1,
+      "lastActiveAt": "2026-12-10T08:34:34.238Z",
+      "alreadyImported": false,
+      "git": {
+       "remoteKey": "/srv/git/codex",
+       "repository": null
+      }
+     },
+     {
+      "path": "{root}/work/app",
+      "title": "app",
+      "projectId": "p-app",
+      "sources": [
+       "claudeAgent",
+       "codex"
+      ],
+      "threadCount": 6,
+      "lastActiveAt": "2026-12-10T08:32:32.224Z",
+      "alreadyImported": true,
+      "git": {
+       "remoteKey": "github.com/example/app",
+       "repository": "Example/App"
+      }
+     },
+     {
+      "path": "{root}/work/named",
+      "title": "named",
+      "sources": [
+       "claudeAgent"
+      ],
+      "threadCount": 1,
+      "lastActiveAt": "2026-12-10T08:31:31.217Z",
+      "alreadyImported": false,
+      "git": null
+     },
+     {
+      "path": "{root}/work/second",
+      "title": "second",
+      "sources": [
+       "claudeAgent"
+      ],
+      "threadCount": 1,
+      "lastActiveAt": "2026-12-10T08:28:28.196Z",
+      "alreadyImported": false,
+      "git": null
+     },
+     {
+      "path": "{root}/home/tilde",
+      "title": "tilde",
+      "sources": [
+       "claudeAgent"
+      ],
+      "threadCount": 1,
+      "lastActiveAt": "2026-12-10T08:17:17.119Z",
+      "alreadyImported": false,
+      "git": null
+     },
+     {
+      "path": "{root}/work/app/packages/ui",
+      "title": "ui",
+      "sources": [
+       "claudeAgent"
+      ],
+      "threadCount": 1,
+      "lastActiveAt": "2026-12-10T08:16:16.112Z",
+      "alreadyImported": false,
+      "git": null
+     },
+     {
+      "path": "{root}/work/app/sub",
+      "title": "sub",
+      "sources": [
+       "claudeAgent"
+      ],
+      "threadCount": 1,
+      "lastActiveAt": "2026-12-10T08:15:15.105Z",
+      "alreadyImported": false,
+      "git": {
+       "remoteKey": "gitlab.com/group/part/sub",
+       "repository": "group/part/sub"
+      }
+     },
+     {
+      "path": "{root}/work/bare-tree",
+      "title": "bare-tree",
+      "sources": [
+       "claudeAgent"
+      ],
+      "threadCount": 1,
+      "lastActiveAt": "2026-12-10T08:13:13.091Z",
+      "alreadyImported": false,
+      "git": {
+       "remoteKey": "example.test/team/store",
+       "repository": "team/store"
+      }
+     },
+     {
+      "path": "{root}/work/payload",
+      "title": "payload",
+      "sources": [
+       "claudeAgent"
+      ],
+      "threadCount": 1,
+      "lastActiveAt": "2026-12-10T08:10:10.070Z",
+      "alreadyImported": false,
+      "git": null
+     },
+     {
+      "path": "{root}/work/project-alias",
+      "title": "project-alias",
+      "projectId": "p-broken",
+      "sources": [
+       "claudeAgent"
+      ],
+      "threadCount": 3,
+      "lastActiveAt": "2026-12-10T08:08:08.056Z",
+      "alreadyImported": true,
+      "git": {
+       "remoteKey": null,
+       "repository": null
+      }
+     },
+     {
+      "path": "{root}/work/image",
+      "title": "image",
+      "sources": [
+       "claudeAgent"
+      ],
+      "threadCount": 2,
+      "lastActiveAt": "2026-12-10T08:05:05.035Z",
+      "alreadyImported": false,
+      "git": {
+       "remoteKey": "dev.azure.com/org/project/_git/repo",
+       "repository": "v3/org/project/repo"
+      }
+     },
+     {
+      "path": "{root}/work/pi",
+      "title": "pi",
+      "sources": [
+       "pi"
+      ],
+      "threadCount": 2,
+      "lastActiveAt": "2026-12-10T08:00:00.000Z",
+      "alreadyImported": false,
+      "git": null
+     },
+     {
+      "path": "{root}/work/pi-flat",
+      "title": "pi-flat",
+      "sources": [
+       "pi"
+      ],
+      "threadCount": 1,
+      "lastActiveAt": "2026-12-10T08:00:00.000Z",
+      "alreadyImported": false,
+      "git": null
+     }
+    ],
+    "scannedAt": "now",
+    "truncated": true
+   }
+  }
+ ]
+}

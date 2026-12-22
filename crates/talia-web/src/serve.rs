@@ -1,0 +1,454 @@
+//! `GET /api/assets/<token>/<name>` (`http.ts:117-466`, `842-923`): the types,
+//! sandbox headers, validators and ranges of a signed file.
+
+use std::fs::File;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use axum::body::Bytes;
+use axum::http::{HeaderMap, HeaderName, Method, StatusCode, header};
+use sha2::{Digest as _, Sha256};
+use talia_kernel::FaviconSource;
+use tokio::io::AsyncReadExt as _;
+
+use crate::Web;
+use crate::assets::{self, Claims, Signed, content_disposition};
+use crate::mime;
+use crate::reply::{Body, Reply};
+use crate::static_files::{http_date, matches_etag, weak_etag};
+use crate::store;
+
+/// The image of an `.icns` that is served: the smallest this wide.
+const ICNS_MIN_SIZE: u32 = 96;
+const HTML_TYPE: &str = "text/html; charset=utf-8";
+/// Opaque origin blocks cookies, storage and API access while allowing
+/// scripts. No modals: a page an agent made can open without a click.
+const HTML_POLICY: &str = "sandbox allow-scripts allow-forms allow-popups allow-downloads";
+const SVG_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+const DOWNLOAD_POLICY: &str = "default-src 'none'; sandbox";
+/// `MCP_APP_MAX_HTML_BYTES`: what is hashed or amended in memory.
+const MAX_HASHED: u64 = 5 * 1024 * 1024;
+/// A page a little larger still gets the scroll script.
+const MAX_PAGE: u64 = MAX_HASHED + 128 * 1024;
+/// A page larger than this goes out without the script that leaves fullscreen.
+const MAX_ESCAPED: u64 = 32 * 1024 * 1024;
+
+/// `FILE_PREVIEW_SCROLL_SCRIPT` and `HTML_RENDER_ESCAPE_SCRIPT`, checked
+/// against upstream's by `upstream_cases`.
+pub(crate) const SCROLL_SCRIPT: &str = include_str!("scripts/file-preview-scroll.html");
+pub(crate) const ESCAPE_SCRIPT: &str = include_str!("scripts/html-render-escape.html");
+
+/// A file that a signed URL turned out to name.
+struct Asset {
+    path: PathBuf,
+    /// Read from this instead of the path.
+    file: Option<File>,
+    /// The type the claims name.
+    mime_type: Option<String>,
+    download: bool,
+    file_name: Option<String>,
+    /// `renderIntent: "file-preview"`.
+    preview: bool,
+}
+
+impl Asset {
+    fn plain(path: PathBuf) -> Self {
+        Self {
+            path,
+            file: None,
+            mime_type: None,
+            download: false,
+            file_name: None,
+            preview: false,
+        }
+    }
+}
+
+fn token_char(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b"_!#$&^.+-".contains(&b)
+}
+
+/// `^[\w!#$&^.+-]+/[\w!#$&^.+-]+$`.
+pub(crate) fn plain_mime(mime_type: &str) -> bool {
+    mime_type.split_once('/').is_some_and(|(kind, sub)| {
+        !kind.is_empty()
+            && !sub.is_empty()
+            && kind.bytes().all(token_char)
+            && sub.bytes().all(token_char)
+    })
+}
+
+/// Types that render as XML documents.
+fn xml_document(mime_type: &str) -> bool {
+    let lower = mime_type.to_ascii_lowercase();
+    lower.ends_with("/xml") || lower.contains("/xml-") || lower.ends_with("+xml")
+}
+
+/// `assetResponseHeaders`. The served type and its sandbox come from one
+/// answer, so they cannot disagree. Returns the type.
+fn asset_headers(reply: &mut Reply, asset: &Asset) -> String {
+    reply.set(header::CACHE_CONTROL, "private, max-age=3600");
+    reply.set(header::X_CONTENT_TYPE_OPTIONS, "nosniff");
+    let claimed = asset.mime_type.as_deref();
+    if asset.download {
+        let safe = claimed.filter(|m| {
+            plain_mime(m) && !m.trim().eq_ignore_ascii_case("text/html") && !xml_document(m.trim())
+        });
+        reply.set(
+            header::CONTENT_DISPOSITION,
+            &content_disposition(asset.file_name.as_deref()),
+        );
+        reply.set(header::CONTENT_SECURITY_POLICY, DOWNLOAD_POLICY);
+        let served = safe.unwrap_or("application/octet-stream").to_owned();
+        reply.set(header::CONTENT_TYPE, &served);
+        return served;
+    }
+    let claimed = claimed
+        .map(|m| talia_prims::js::trim(m.split(';').next().unwrap_or_default()).to_lowercase())
+        .filter(|m| plain_mime(m));
+    let path = asset.path.to_string_lossy();
+    let served = claimed
+        .or_else(|| mime::preview(&path).map(str::to_owned))
+        .or_else(|| mime::standard(&path).map(str::to_owned))
+        .unwrap_or_else(|| "application/octet-stream".to_owned());
+    if served == "text/html" {
+        reply.set(header::CONTENT_TYPE, HTML_TYPE);
+        reply.set(header::CONTENT_SECURITY_POLICY, HTML_POLICY);
+        return HTML_TYPE.to_owned();
+    }
+    reply.set(header::CONTENT_TYPE, &served);
+    if xml_document(&served) {
+        reply.set(header::CONTENT_SECURITY_POLICY, SVG_POLICY);
+    }
+    served
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Range {
+    Unsatisfiable,
+    Part { start: u64, end: u64 },
+}
+
+/// `assetByteRange`: one range of bytes, anything else is ignored.
+pub(crate) fn byte_range(header: &str, size: u64) -> Option<Range> {
+    let header = header.trim();
+    let spec = header
+        .get(..6)
+        .filter(|unit| unit.eq_ignore_ascii_case("bytes="))
+        .map(|_| &header[6..])?;
+    let (first, last) = spec.split_once('-')?;
+    let number = |text: &str| -> Option<Option<u64>> {
+        if !text.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        Some((!text.is_empty()).then(|| text.parse().unwrap_or(u64::MAX)))
+    };
+    let (first, last) = (number(first)?, number(last)?);
+    if first.is_none() && last.is_none() || first.zip(last).is_some_and(|(f, l)| l < f) {
+        return None;
+    }
+    if size == 0 || first.is_some_and(|f| f >= size) || (first.is_none() && last == Some(0)) {
+        return Some(Range::Unsatisfiable);
+    }
+    let start = first.unwrap_or_else(|| size.saturating_sub(last.unwrap_or(0)));
+    let end = match (first, last) {
+        (Some(_), Some(last)) if last < size => last,
+        _ => size - 1,
+    };
+    Some(Range::Part { start, end })
+}
+
+fn value(request: &HeaderMap, name: HeaderName) -> Option<&str> {
+    request.get(name).and_then(|v| v.to_str().ok())
+}
+
+/// A 304 for a validator the client already has.
+fn unchanged(mut reply: Reply) -> Reply {
+    reply.status = StatusCode::NOT_MODIFIED;
+    reply.set(header::VARY, "Accept-Encoding");
+    reply
+}
+
+/// Narrows an answer to the asked part. `None` means the whole file goes out.
+fn apply_range(reply: &mut Reply, range: &str, size: u64) -> Option<(u64, u64)> {
+    match byte_range(range, size)? {
+        Range::Unsatisfiable => {
+            reply.status = StatusCode::RANGE_NOT_SATISFIABLE;
+            reply.set(header::CONTENT_RANGE, &format!("bytes */{size}"));
+            Some((0, 0))
+        }
+        Range::Part { start, end } => {
+            reply.status = StatusCode::PARTIAL_CONTENT;
+            reply.set(
+                header::CONTENT_RANGE,
+                &format!("bytes {start}-{end}/{size}"),
+            );
+            Some((start, end - start + 1))
+        }
+    }
+}
+
+fn hex32(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .take(16)
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// `filePreviewHashedResponse`: a workspace file keeps its URL while it is
+/// edited, so its validator is made of its bytes.
+fn hashed(
+    mut reply: Reply,
+    body: Vec<u8>,
+    request: &HeaderMap,
+    accept_ranges: bool,
+    range: Option<&str>,
+) -> Reply {
+    let etag = format!("W/\"fp-{}\"", hex32(&body));
+    if matches_etag(value(request, header::IF_NONE_MATCH), &etag) {
+        reply.set(header::ETAG, &etag);
+        return unchanged(reply);
+    }
+    if accept_ranges {
+        reply.set(header::ACCEPT_RANGES, "bytes");
+    }
+    let size = body.len() as u64;
+    let body = Bytes::from(body);
+    if let Some((start, len)) = range.and_then(|range| apply_range(&mut reply, range, size)) {
+        if reply.status == StatusCode::PARTIAL_CONTENT {
+            let start = usize::try_from(start).unwrap_or(usize::MAX);
+            let end = start.saturating_add(usize::try_from(len).unwrap_or(usize::MAX));
+            reply.body = Body::Bytes(body.slice(start.min(body.len())..end.min(body.len())));
+        }
+        return reply;
+    }
+    reply.set(header::ETAG, &etag);
+    reply.body = Body::Bytes(body);
+    reply
+}
+
+/// The whole file, or `None` when it is larger than `limit`.
+async fn read_bounded(path: &Path, limit: u64) -> std::io::Result<Option<Vec<u8>>> {
+    let file = tokio::fs::File::open(path).await?;
+    if file.metadata().await?.len() > limit {
+        return Ok(None);
+    }
+    let mut bytes = Vec::new();
+    file.take(limit + 1).read_to_end(&mut bytes).await?;
+    Ok((bytes.len() as u64 <= limit).then_some(bytes))
+}
+
+fn read_failed(error: &std::io::Error) -> Reply {
+    tracing::error!(%error, "could not read a file to serve");
+    Reply::text(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error")
+}
+
+/// `assetFileResponse`.
+async fn file_response(asset: Asset, method: &Method, request: &HeaderMap, escape: bool) -> Reply {
+    let mut reply = Reply::empty(StatusCode::OK);
+    let served = asset_headers(&mut reply, &asset);
+    if asset.preview {
+        // The URL stays while the file changes, so a reload must ask.
+        reply.set(header::CACHE_CONTROL, "private, no-cache");
+    }
+    let page = !asset.download && served == HTML_TYPE;
+    let preview_page = asset.preview && page;
+    if preview_page {
+        match read_bounded(&asset.path, MAX_PAGE).await {
+            Ok(Some(mut body)) => {
+                body.extend_from_slice(SCROLL_SCRIPT.as_bytes());
+                return hashed(reply, body, request, false, None);
+            }
+            // Too large to hold: as it is.
+            Ok(None) => {}
+            Err(error) => return read_failed(&error),
+        }
+    }
+    if escape && page {
+        if method == Method::HEAD {
+            return reply;
+        }
+        match read_bounded(&asset.path, MAX_ESCAPED).await {
+            Ok(Some(mut body)) => {
+                body.extend_from_slice(ESCAPE_SCRIPT.as_bytes());
+                reply.body = Body::Bytes(body.into());
+                return reply;
+            }
+            Ok(None) => {}
+            Err(error) => return read_failed(&error),
+        }
+    }
+    let audible = |m: &str| {
+        let lower = m.to_ascii_lowercase();
+        lower.starts_with("audio/") || lower.starts_with("video/")
+    };
+    let media = asset.mime_type.as_deref().is_some_and(audible);
+    if media {
+        // A file without an identity cannot promise the same bytes twice.
+        reply.set(header::CACHE_CONTROL, "private, no-store");
+    }
+    let range = value(request, header::RANGE)
+        .filter(|range| !range.is_empty())
+        .filter(|_| method == Method::GET && !request.contains_key(header::IF_RANGE));
+    if asset.preview
+        && !preview_page
+        && asset.file.is_none()
+        && !media
+        && !audible(&served)
+        && (range.is_none() || request.contains_key(header::IF_NONE_MATCH))
+    {
+        match read_bounded(&asset.path, MAX_HASHED).await {
+            Ok(Some(body)) => return hashed(reply, body, request, true, range),
+            Ok(None) => {}
+            Err(error) => return read_failed(&error),
+        }
+    }
+    let info = match &asset.file {
+        Some(file) => file.metadata(),
+        None => tokio::fs::metadata(&asset.path).await,
+    };
+    let Ok(info) = info else {
+        return Reply::not_found();
+    };
+    if !info.is_file() {
+        return Reply::not_found();
+    }
+    let size = info.len();
+    if !media && !asset.preview {
+        let modified = info.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+        let etag = weak_etag(size, modified);
+        reply.set(header::LAST_MODIFIED, &http_date(modified));
+        reply.set(header::ETAG, &etag);
+        // Dates have whole seconds, so only the entity tag revalidates.
+        if matches_etag(value(request, header::IF_NONE_MATCH), &etag) {
+            return unchanged(reply);
+        }
+    }
+    reply.set(header::ACCEPT_RANGES, "bytes");
+    let (mut offset, mut len) = (0, size);
+    if let Some(part) = range.and_then(|range| apply_range(&mut reply, range, size)) {
+        if reply.status == StatusCode::RANGE_NOT_SATISFIABLE {
+            return reply;
+        }
+        (offset, len) = part;
+    }
+    reply.body = match asset.file {
+        _ if len == 0 => Body::Bytes(Bytes::new()),
+        Some(file) => Body::Open { file, offset, len },
+        None => Body::File {
+            path: asset.path,
+            offset,
+            len,
+        },
+    };
+    reply
+}
+
+/// Bytes made for this answer, as an image of a tool or of an icon.
+fn bytes_response(bytes: Vec<u8>, mime_type: &str, request: &HeaderMap) -> Reply {
+    let etag = format!("W/\"b-{}\"", hex32(&bytes));
+    let mut reply = Reply::empty(StatusCode::OK);
+    reply.set(header::CACHE_CONTROL, "private, max-age=3600");
+    reply.set(header::X_CONTENT_TYPE_OPTIONS, "nosniff");
+    reply.set(header::ETAG, &etag);
+    if matches_etag(value(request, header::IF_NONE_MATCH), &etag) {
+        return unchanged(reply);
+    }
+    reply.set(header::CONTENT_TYPE, mime_type);
+    reply.body = Body::Bytes(bytes.into());
+    reply
+}
+
+/// The image inside an `.icns` icon.
+async fn serve_icns(path: &Path, request: &HeaderMap) -> Reply {
+    let Ok(bytes) = tokio::fs::read(path).await else {
+        return Reply::not_found();
+    };
+    match crate::images::icns_png(&bytes, ICNS_MIN_SIZE) {
+        Some(png) => bytes_response(png.to_vec(), "image/png", request),
+        None => Reply::not_found(),
+    }
+}
+
+fn attachment(path: PathBuf, claims: Claims) -> Asset {
+    Asset {
+        path,
+        file: None,
+        mime_type: claims.mime_type,
+        download: claims.download == Some(true),
+        file_name: claims.file_name,
+        preview: false,
+    }
+}
+
+/// `suffix` is the path below the route, as the URL parser leaves it, and
+/// `escape` whether the query asks for the fullscreen script. The name of an
+/// attachment or an icon is not checked.
+pub(crate) async fn serve(
+    web: &Web,
+    suffix: &str,
+    escape: bool,
+    method: &Method,
+    request: &HeaderMap,
+) -> Reply {
+    let Some((token, name)) = suffix
+        .split_once('/')
+        .filter(|(token, _)| !token.is_empty())
+    else {
+        return Reply::not_found();
+    };
+    let asset = match assets::signed(web, token).await {
+        Some(Signed::Attachment(claims)) => {
+            let attachments = web.attachments_dir();
+            let Some(path) = store::path_by_id(&attachments, &claims.attachment_id).await else {
+                return Reply::not_found();
+            };
+            attachment(path, claims)
+        }
+        Some(Signed::Favicon(source)) => match favicon(web, &source).await {
+            Some(path) if path.to_string_lossy().to_lowercase().ends_with(".icns") => {
+                return serve_icns(&path, request).await;
+            }
+            // Served as a plain file: nothing claims a type or a download.
+            Some(path) => Asset::plain(path),
+            None => return Reply::not_found(),
+        },
+        Some(Signed::File(source)) => {
+            let found = match web.files.get() {
+                Some(files) => files.open(&source, name).await,
+                None => None,
+            };
+            let Some(found) = found else {
+                return Reply::not_found();
+            };
+            let file_name = found.download.then(|| {
+                found
+                    .path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            });
+            Asset {
+                path: found.path,
+                file: found.file,
+                mime_type: found.mime_type.map(str::to_owned),
+                download: found.download,
+                file_name,
+                preview: found.preview,
+            }
+        }
+        Some(Signed::ToolImage(wanted)) => {
+            return match assets::tool_image(web, &wanted).await {
+                Ok(Some((mime_type, bytes))) => bytes_response(bytes, &mime_type, request),
+                _ => Reply::not_found(),
+            };
+        }
+        None => return Reply::not_found(),
+    };
+    file_response(asset, method, request, escape).await
+}
+
+async fn favicon(web: &Web, source: &FaviconSource) -> Option<PathBuf> {
+    web.favicons.get()?.file(source).await
+}

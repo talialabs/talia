@@ -279,6 +279,35 @@ pub trait ThreadShells: Send + Sync {
     }
 }
 
+/// The folders threads without a project work in (`ManagedProjectFolders`).
+/// `talia-projects`.
+#[async_trait]
+pub trait ScratchFolders: Send + Sync {
+    /// Whether this is the No project project.
+    async fn is_scratch_project(&self, project_id: &ProjectId) -> bool;
+
+    /// A new folder for a thread of the No project project, named after `text`;
+    /// `None` for any other project.
+    async fn folder_for_thread(
+        &self,
+        project_id: &ProjectId,
+        thread_id: &ThreadId,
+        text: &str,
+    ) -> Result<Option<String>, Cause>;
+}
+
+/// The scheduled tasks bound to threads. `talia-schedules`.
+#[async_trait]
+pub trait ThreadTasks: Send + Sync {
+    /// Moves the tasks of these threads to the project they now belong to
+    /// (`moveThreadTasks`).
+    async fn move_to_project(
+        &self,
+        thread_ids: &[ThreadId],
+        project_id: &ProjectId,
+    ) -> Result<(), Cause>;
+}
+
 /// A thread an agent's search found (`ThreadSearchHit`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ThreadHit {
@@ -551,6 +580,15 @@ pub enum WorktreeEnd<'a> {
     Failed(&'a str),
 }
 
+/// What a delegated task may have missed ([`DelegationHooks::recover`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MissedEnd<'a> {
+    /// This run ended.
+    Run(&'a RunId),
+    /// A restart cut this run off, and it was carried on or will not be.
+    Continuation(&'a RunId),
+}
+
 /// Delegated tasks as the rest of the server sees them. Always `wants`.
 /// `talia-cmd-delegation`.
 #[async_trait]
@@ -592,6 +630,17 @@ pub trait DelegationHooks: Send + Sync {
         _cx: &mut Decide<'_>,
         _command: &Command,
         _message_id: &MessageId,
+    ) -> Result<(), DispatchError> {
+        Ok(())
+    }
+    /// Makes up for an end that no reaction saw, or whose reaction failed: a wake
+    /// this run answered is settled, and the parent gets the thread's result if it
+    /// has none (`recoverDelegatedTask`, `Orchestrator.ts:20474`). The caller holds
+    /// no thread lock, and tries again after an error.
+    async fn recover(
+        &self,
+        _thread_id: &ThreadId,
+        _missed: MissedEnd<'_>,
     ) -> Result<(), DispatchError> {
         Ok(())
     }
@@ -1248,6 +1297,63 @@ pub trait ProjectFavicons: Send + Sync {
     /// The file to serve for a signed source, checked again: a link can be
     /// repointed after the URL was issued.
     async fn file(&self, source: &FaviconSource) -> Option<PathBuf>;
+}
+
+/// What a signed URL of a file on this machine names (`AssetAccess.ts`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AssetSource {
+    /// One file anywhere, by its identity when the URL was issued.
+    MediaFile {
+        path: String,
+        download: bool,
+        device: String,
+        inode: String,
+    },
+    /// One file of a workspace.
+    WorkspaceFile { root: String, relative: String },
+    /// An HTML page of a workspace and the files beside it. `base` is the
+    /// page's folder, `entry` its name.
+    Preview {
+        root: String,
+        base: String,
+        entry: Option<String>,
+    },
+}
+
+/// A file that may be served, for `assets.createUrl` to sign.
+#[derive(Debug)]
+pub struct LocatedAsset {
+    pub source: AssetSource,
+    /// The last part of the URL.
+    pub name: String,
+    /// The file as it was checked, to read an image's size from.
+    pub image: Option<std::fs::File>,
+    pub revision: Option<String>,
+}
+
+/// The file a signed URL asks for.
+#[derive(Debug)]
+pub struct ServedAsset {
+    pub path: PathBuf,
+    /// Set when the answer must come from this descriptor, not from the path.
+    pub file: Option<std::fs::File>,
+    pub mime_type: Option<&'static str>,
+    pub download: bool,
+    /// A page of a workspace or a file it loads (`file-preview`).
+    pub preview: bool,
+}
+
+/// Files of this machine as assets. `talia-files`; `talia-web` signs and
+/// serves them.
+#[async_trait]
+pub trait FileAssets: Send + Sync {
+    /// For a `media-file`, `workspace-file` or `draft-workspace-file` resource
+    /// as decoded. The error is the wire one.
+    async fn locate(&self, resource: &serde_json::Value)
+    -> Result<LocatedAsset, serde_json::Value>;
+    /// The file to serve under a signed source for the name in the URL, still
+    /// percent-encoded; every check is made again.
+    async fn open(&self, source: &AssetSource, name: &str) -> Option<ServedAsset>;
 }
 
 /// A new thread and its first message, started by the server itself for a

@@ -1,26 +1,25 @@
-//! Signed URLs for attachments and projects' icons, and serving them
-//! (`assets/AssetAccess.ts`, `http.ts:117-466`, `842-923`). Workspace files and
-//! other asset kinds are not served yet. Without somebody to look for icons,
+//! `assets.createUrl` (`assets/AssetAccess.ts`, `ws.ts:4734-4815`): what a
+//! signed URL names. [`crate::serve`] answers it. Which files of the machine
+//! may be named is `talia-files`' to say. Without somebody to look for icons,
 //! every project gets the answer upstream gives one without, and the app draws
 //! its initials.
 
 use std::path::Path;
 
-use axum::body::Bytes;
-use axum::http::{HeaderMap, Method, StatusCode, header};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD_NO_PAD;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
-use sha2::{Digest as _, Sha256};
+use serde_json::{Map, Value, json};
 use talia_app::RpcError;
-use talia_kernel::{Favicon, FaviconSource};
+use talia_kernel::{AssetSource, Favicon, FaviconSource};
+use talia_model::{ThreadId, TurnItem, TurnItemId};
 use tokio::io::AsyncReadExt as _;
 
 use crate::Web;
 use crate::images;
 use crate::input::Fields;
 use crate::mime;
-use crate::reply::{Body, Reply};
-use crate::static_files::{http_date, matches_etag, weak_etag};
+use crate::serve::plain_mime;
 use crate::store;
 
 pub(crate) const ROUTE: &str = "/api/assets/";
@@ -36,42 +35,32 @@ const EXTERNAL_FAVICON: &str = "project-favicon-external";
 const NO_FAVICON: &str = "project-favicon-missing";
 /// Icon URLs last to the end of the next half hour, so reloads hit the cache.
 const FAVICON_BUCKET_MILLIS: i64 = 30 * 60_000;
-/// The image of an `.icns` that is served: the smallest this wide.
-const ICNS_MIN_SIZE: u32 = 96;
+const MEDIA_FILE: &str = "media-file";
+const WORKSPACE_FILE: &str = "workspace-file";
+const DRAFT_FILE: &str = "draft-workspace-file";
+const EXACT_MEDIA: &str = "media-file-exact";
+const EXACT_WORKSPACE: &str = "workspace-file-exact";
+const TOOL_IMAGE: &str = "tool-output-image";
+/// The tag of `AssetSourceControlMediaUrlValidationError`.
+const NO_HOST_MEDIA: &str = "AssetGitHubMediaUrlValidationError";
+const MAX_PATH: usize = 4096;
+const MAX_TOOL_IMAGES: usize = 8;
+/// `MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH`.
+const MAX_TOOL_IMAGE: usize = (10 * 1024 * 1024usize).div_ceil(3) * 4;
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Claims {
+pub(crate) struct Claims {
     version: u8,
     kind: String,
-    attachment_id: String,
+    pub(crate) attachment_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    download: Option<bool>,
+    pub(crate) download: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    file_name: Option<String>,
+    pub(crate) file_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    mime_type: Option<String>,
+    pub(crate) mime_type: Option<String>,
     expires_at: i64,
-}
-
-fn token_char(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b"_!#$&^.+-".contains(&b)
-}
-
-/// `^[\w!#$&^.+-]+/[\w!#$&^.+-]+$`.
-fn plain_mime(mime_type: &str) -> bool {
-    mime_type.split_once('/').is_some_and(|(kind, sub)| {
-        !kind.is_empty()
-            && !sub.is_empty()
-            && kind.bytes().all(token_char)
-            && sub.bytes().all(token_char)
-    })
-}
-
-/// Types that render as XML documents.
-fn xml_document(mime_type: &str) -> bool {
-    let lower = mime_type.to_ascii_lowercase();
-    lower.ends_with("/xml") || lower.contains("/xml-") || lower.ends_with("+xml")
 }
 
 fn inline_preview_type(extension: &str) -> Option<&'static str> {
@@ -228,13 +217,24 @@ async fn favicon(web: &Web, payload: &Value, resource: &Fields<'_>) -> Result<Va
 pub(crate) async fn create_url(web: &Web, payload: &Value) -> Result<Value, RpcError> {
     let resource = Fields::of(payload)?.object("resource")?;
     let tag = resource.string("_tag")?;
-    if tag == FAVICON {
-        return favicon(web, payload, &resource).await;
-    }
-    if tag != KIND {
-        return Err(RpcError::Die(format!(
-            "Assets of kind {tag} are not available on this server yet"
-        )));
+    match tag {
+        FAVICON => return favicon(web, payload, &resource).await,
+        MEDIA_FILE | WORKSPACE_FILE | DRAFT_FILE => return file(web, &resource, tag).await,
+        TOOL_IMAGE => return tool_image_url(web, &resource).await,
+        // Nothing to look at: fetching it finds no icon or background here.
+        "native-app-icon" => return unserved(web, payload, tag, "native-app-icon.png").await,
+        "environment-theme-background" => {
+            let name = format!("{}-background", resource.name("themeId", 256)?);
+            return unserved(web, payload, tag, &name).await;
+        }
+        // The app then loads the address as the pull request wrote it.
+        "github-media" => return Err(RpcError::Fail(json!({ "_tag": NO_HOST_MEDIA }))),
+        KIND => {}
+        _ => {
+            return Err(RpcError::Die(format!(
+                "Assets of kind {tag} are not available on this server yet"
+            )));
+        }
     }
     let id = resource.name("attachmentId", 256)?;
     let Some(path) = store::path_by_id(&web.attachments_dir(), id).await else {
@@ -252,7 +252,7 @@ pub(crate) async fn create_url(web: &Web, payload: &Value) -> Result<Value, RpcE
         .map(|m| talia_prims::js::trim(m.split(';').next().unwrap_or_default()))
         .filter(|m| {
             m.split_once('/').is_some_and(|(kind, sub)| {
-                kind.eq_ignore_ascii_case("video") && !sub.is_empty() && sub.bytes().all(token_char)
+                kind.eq_ignore_ascii_case("video") && plain_mime(&format!("video/{sub}"))
             })
         });
     let inline = extension
@@ -304,93 +304,284 @@ pub(crate) async fn create_url(web: &Web, payload: &Value) -> Result<Value, RpcE
     Ok(result)
 }
 
-/// `assetResponseHeaders`.
-fn response_headers(reply: &mut Reply, path: &str, claims: &Claims) {
-    reply.set(header::CACHE_CONTROL, "private, max-age=3600");
-    reply.set(header::X_CONTENT_TYPE_OPTIONS, "nosniff");
-    let claimed = claims.mime_type.as_deref();
-    if claims.download == Some(true) {
-        let safe = claimed.filter(|m| {
-            plain_mime(m) && !m.trim().eq_ignore_ascii_case("text/html") && !xml_document(m.trim())
-        });
-        reply.set(
-            header::CONTENT_DISPOSITION,
-            &content_disposition(claims.file_name.as_deref()),
-        );
-        reply.set(
-            header::CONTENT_SECURITY_POLICY,
-            "default-src 'none'; sandbox",
-        );
-        reply.set(
-            header::CONTENT_TYPE,
-            safe.unwrap_or("application/octet-stream"),
-        );
-        return;
+/// `resource` as upstream decodes it: trimmed, and nothing it does not know.
+fn decoded(resource: &Fields<'_>, tag: &str) -> Result<Value, RpcError> {
+    let mut fields = Map::new();
+    fields.insert("_tag".into(), tag.into());
+    if tag == DRAFT_FILE {
+        fields.insert("cwd".into(), resource.name("cwd", MAX_PATH)?.into());
+    } else {
+        let thread = resource.name("threadId", usize::MAX)?;
+        fields.insert("threadId".into(), thread.into());
     }
-    let mime_type = claimed
-        .filter(|m| plain_mime(m))
-        .or_else(|| mime::preview(path))
-        .or_else(|| mime::standard(path))
-        .unwrap_or("application/octet-stream");
-    if mime_type == "text/html" {
-        reply.set(header::CONTENT_TYPE, "text/html; charset=utf-8");
-        reply.set(
-            header::CONTENT_SECURITY_POLICY,
-            "sandbox allow-scripts allow-forms allow-popups allow-downloads",
-        );
-        return;
-    }
-    reply.set(header::CONTENT_TYPE, mime_type);
-    if xml_document(mime_type) {
-        reply.set(
-            header::CONTENT_SECURITY_POLICY,
-            "default-src 'none'; style-src 'unsafe-inline'; sandbox",
-        );
-    }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum Range {
-    Unsatisfiable,
-    Part { start: u64, end: u64 },
-}
-
-/// `assetByteRange`: one range of bytes, anything else is ignored.
-fn byte_range(header: &str, size: u64) -> Option<Range> {
-    let header = header.trim();
-    let spec = header
-        .get(..6)
-        .filter(|unit| unit.eq_ignore_ascii_case("bytes="))
-        .map(|_| &header[6..])?;
-    let (first, last) = spec.split_once('-')?;
-    let number = |text: &str| -> Option<Option<u64>> {
-        if !text.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
+    fields.insert("path".into(), resource.name("path", MAX_PATH)?.into());
+    if tag != WORKSPACE_FILE {
+        match resource.optional("disposition")? {
+            None => {}
+            Some("attachment") => {
+                fields.insert("disposition".into(), "attachment".into());
+            }
+            Some(_) => {
+                return Err(RpcError::Die(
+                    "Expected \"attachment\"\n  at [\"disposition\"]".to_owned(),
+                ));
+            }
         }
-        Some((!text.is_empty()).then(|| text.parse().unwrap_or(u64::MAX)))
+    }
+    if tag == MEDIA_FILE && resource.flag("hostOnly")? {
+        fields.insert("hostOnly".into(), true.into());
+    }
+    Ok(fields.into())
+}
+
+async fn dimensions_of(file: std::fs::File) -> Option<(u32, u32)> {
+    let mut bytes = Vec::new();
+    tokio::fs::File::from_std(file)
+        .take(images::HEADER_BYTES)
+        .read_to_end(&mut bytes)
+        .await
+        .ok()?;
+    images::dimensions(&bytes)
+}
+
+/// The claims of `values`, signed, as the answer for `name`.
+async fn answer(web: &Web, mut values: Map<String, Value>, name: &str) -> Result<Value, RpcError> {
+    let expires_at = web.env.get().clock.now_millis() + URL_TTL_MILLIS;
+    values.insert("expiresAt".into(), expires_at.into());
+    let claims = talia_json::to_vec(&values).map_err(internal)?;
+    let token = web.signer.token(&claims).await.map_err(internal)?;
+    Ok(json!({
+        "relativeUrl": format!("{ROUTE}{token}/{}", encode(name)),
+        "expiresAt": expires_at,
+    }))
+}
+
+fn claims_of(kind: &str) -> Map<String, Value> {
+    let mut values = Map::new();
+    values.insert("version".into(), 1.into());
+    values.insert("kind".into(), kind.into());
+    values
+}
+
+/// A file of the machine: `media-file`, `workspace-file`, `draft-workspace-file`.
+async fn file(web: &Web, resource: &Fields<'_>, tag: &str) -> Result<Value, RpcError> {
+    let Some(files) = web.files.get() else {
+        return Err(RpcError::Die(
+            "Files are not served on this server".to_owned(),
+        ));
     };
-    let (first, last) = (number(first)?, number(last)?);
-    if first.is_none() && last.is_none() || first.zip(last).is_some_and(|(f, l)| l < f) {
+    let located = files
+        .locate(&decoded(resource, tag)?)
+        .await
+        .map_err(RpcError::Fail)?;
+    let values = match located.source {
+        AssetSource::MediaFile {
+            path,
+            download,
+            device,
+            inode,
+        } => {
+            let mut values = claims_of(EXACT_MEDIA);
+            values.insert("filePath".into(), path.into());
+            if download {
+                values.insert("download".into(), true.into());
+            }
+            values.insert("device".into(), device.into());
+            values.insert("inode".into(), inode.into());
+            values
+        }
+        AssetSource::WorkspaceFile { root, relative } => {
+            let mut values = claims_of(EXACT_WORKSPACE);
+            values.insert("workspaceRoot".into(), root.into());
+            values.insert("relativePath".into(), relative.into());
+            values
+        }
+        AssetSource::Preview { root, base, entry } => {
+            let mut values = claims_of(WORKSPACE_FILE);
+            values.insert("workspaceRoot".into(), root.into());
+            values.insert("baseRelativePath".into(), base.into());
+            if let Some(entry) = entry {
+                values.insert("entryFileName".into(), entry.into());
+            }
+            values
+        }
+    };
+    let dimensions = match located.image {
+        Some(file) => dimensions_of(file).await,
+        None => None,
+    };
+    let mut result = answer(web, values, &located.name).await?;
+    if let Some((width, height)) = dimensions {
+        result["imageDimensions"] = json!({ "width": width, "height": height });
+    }
+    if let Some(revision) = located.revision {
+        result["fileRevision"] = revision.into();
+    }
+    Ok(result)
+}
+
+/// A kind with nothing behind it on this server.
+async fn unserved(web: &Web, payload: &Value, tag: &str, name: &str) -> Result<Value, RpcError> {
+    let mut values = claims_of(tag);
+    values.insert("resource".into(), payload["resource"].clone());
+    answer(web, values, name).await
+}
+
+/// One image in the output of a tool.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ToolImage {
+    thread_id: String,
+    item_id: String,
+    index: u64,
+}
+
+/// `readToolOutputImage`.
+fn output_image(block: &Value) -> Option<(String, Option<&str>)> {
+    if block.get("type")? != "image" {
         return None;
     }
-    if size == 0 || first.is_some_and(|f| f >= size) || (first.is_none() && last == Some(0)) {
-        return Some(Range::Unsatisfiable);
+    let source = block.get("source").filter(|source| source.is_object());
+    if source.is_some_and(|source| source["type"] != "base64") {
+        return None;
     }
-    let start = first.unwrap_or_else(|| size.saturating_sub(last.unwrap_or(0)));
-    let end = match (first, last) {
-        (Some(_), Some(last)) if last < size => last,
-        _ => size - 1,
+    let (mime_type, data) = match source {
+        Some(source) => (source.get("media_type"), source.get("data")),
+        None => (block.get("mimeType"), block.get("data")),
     };
-    Some(Range::Part { start, end })
+    let mime_type = mime_type?.as_str()?.to_lowercase();
+    matches!(
+        mime_type.as_str(),
+        "image/gif" | "image/jpeg" | "image/png" | "image/webp"
+    )
+    .then_some((mime_type, data.and_then(Value::as_str)))
+}
+
+/// `toolOutputImages` (`shared/toolOutput.ts`): the raster images of a result,
+/// with their data where they carry it. Agent SVG or HTML is never one.
+pub(crate) fn output_images(output: &Value) -> Vec<(String, Option<&str>)> {
+    let blocks: &[Value] = match output {
+        Value::Array(blocks) => blocks,
+        _ => match output.get("content") {
+            Some(Value::Array(blocks)) => blocks,
+            _ => std::slice::from_ref(output),
+        },
+    };
+    blocks
+        .iter()
+        .filter_map(output_image)
+        .take(MAX_TOOL_IMAGES)
+        .collect()
+}
+
+/// `Buffer.from(text, "base64")`: what is not of the alphabet is skipped.
+fn lenient_base64(text: &str) -> Option<Vec<u8>> {
+    let mut clean: Vec<u8> = text
+        .bytes()
+        .take_while(|&b| b != b'=')
+        .filter_map(|b| match b {
+            b'-' => Some(b'+'),
+            b'_' => Some(b'/'),
+            _ => (b.is_ascii_alphanumeric() || b == b'+' || b == b'/').then_some(b),
+        })
+        .collect();
+    if clean.len() % 4 == 1 {
+        clean.pop();
+    }
+    let engine = base64::engine::GeneralPurpose::new(
+        &base64::alphabet::STANDARD,
+        STANDARD_NO_PAD
+            .config()
+            .with_decode_allow_trailing_bits(true),
+    );
+    engine.decode(clean).ok()
+}
+
+/// The type and bytes of the image, `None` when there is no such one. `Err` when
+/// the item could not be read.
+pub(crate) async fn tool_image(
+    web: &Web,
+    wanted: &ToolImage,
+) -> Result<Option<(String, Vec<u8>)>, String> {
+    let Some(reads) = web.reads.get() else {
+        return Ok(None);
+    };
+    let (Ok(thread), Ok(item)) = (
+        ThreadId::new(wanted.thread_id.clone()),
+        TurnItemId::new(wanted.item_id.clone()),
+    ) else {
+        return Ok(None);
+    };
+    let item = reads
+        .turn_item(&thread, &item)
+        .await
+        .map_err(|error| error.to_string())?;
+    let Some(TurnItem::DynamicTool(tool)) = item else {
+        return Ok(None);
+    };
+    let Some(output) = tool.output.flatten() else {
+        return Ok(None);
+    };
+    let index = usize::try_from(wanted.index).unwrap_or(usize::MAX);
+    Ok(output_images(&output)
+        .into_iter()
+        .nth(index)
+        .and_then(|(mime_type, data)| {
+            let data = data.filter(|data| data.len() <= MAX_TOOL_IMAGE)?;
+            Some((mime_type, lenient_base64(data)?))
+        }))
+}
+
+async fn tool_image_url(web: &Web, resource: &Fields<'_>) -> Result<Value, RpcError> {
+    let wanted = ToolImage {
+        thread_id: resource.name("threadId", usize::MAX)?.to_owned(),
+        item_id: resource.name("itemId", usize::MAX)?.to_owned(),
+        index: resource.integer("index", 0, (1 << 53) - 1)?,
+    };
+    let echoed = json!({
+        "_tag": TOOL_IMAGE,
+        "threadId": wanted.thread_id,
+        "itemId": wanted.item_id,
+        "index": wanted.index,
+    });
+    let image = tool_image(web, &wanted).await.map_err(|error| {
+        RpcError::Fail(json!({
+            "_tag": "AssetWorkspaceAssetInspectionError",
+            "resource": echoed,
+            "cause": { "name": "OrchestratorProjectionError", "message": error },
+        }))
+    })?;
+    let Some((mime_type, bytes)) = image else {
+        return Err(RpcError::Fail(json!({
+            "_tag": "AssetWorkspaceAssetNotFoundError",
+            "resource": echoed,
+        })));
+    };
+    let mut values = claims_of(TOOL_IMAGE);
+    values.insert("threadId".into(), wanted.thread_id.into());
+    values.insert("itemId".into(), wanted.item_id.into());
+    values.insert("index".into(), wanted.index.into());
+    let name = format!(
+        "image-{}.{}",
+        wanted.index + 1,
+        mime_type.get("image/".len()..).unwrap_or_default()
+    );
+    let mut result = answer(web, values, &name).await?;
+    if let Some((width, height)) = images::dimensions(&bytes) {
+        result["imageDimensions"] = json!({ "width": width, "height": height });
+    }
+    Ok(result)
 }
 
 /// What a token was signed for.
-enum Signed {
+pub(crate) enum Signed {
     Attachment(Claims),
     Favicon(FaviconSource),
+    File(AssetSource),
+    ToolImage(ToolImage),
 }
 
-async fn signed(web: &Web, token: &str) -> Option<Signed> {
+pub(crate) async fn signed(web: &Web, token: &str) -> Option<Signed> {
     let mut parts = token.split('.');
     let payload = parts.next().filter(|p| !p.is_empty())?;
     let signature = parts.next().filter(|p| !p.is_empty())?;
@@ -411,175 +602,22 @@ async fn signed(web: &Web, token: &str) -> Option<Signed> {
         EXTERNAL_FAVICON => Some(Signed::Favicon(FaviconSource::External {
             path: text("filePath")?,
         })),
+        EXACT_MEDIA => Some(Signed::File(AssetSource::MediaFile {
+            path: text("filePath")?,
+            download: claims["download"] == true,
+            device: text("device")?,
+            inode: text("inode")?,
+        })),
+        EXACT_WORKSPACE => Some(Signed::File(AssetSource::WorkspaceFile {
+            root: text("workspaceRoot")?,
+            relative: text("relativePath")?,
+        })),
+        WORKSPACE_FILE => Some(Signed::File(AssetSource::Preview {
+            root: text("workspaceRoot")?,
+            base: text("baseRelativePath")?,
+            entry: text("entryFileName"),
+        })),
+        TOOL_IMAGE => serde_json::from_value(claims).ok().map(Signed::ToolImage),
         _ => None,
     }
-}
-
-/// The PNG of an `.icns` closest to `min_size` from above, or else the largest
-/// (`extractIcnsPng`).
-fn icns_png(bytes: &[u8], min_size: u32) -> Option<&[u8]> {
-    let number = |at: usize| {
-        bytes
-            .get(at..at + 4)
-            .and_then(|b| b.try_into().ok())
-            .map(u32::from_be_bytes)
-    };
-    if number(0)? != u32::from_be_bytes(*b"icns") {
-        return None;
-    }
-    let end = usize::try_from(number(4)?).ok()?.min(bytes.len());
-    let mut best: Option<(&[u8], u32)> = None;
-    let mut at = 8;
-    while at + 8 <= end {
-        let length = usize::try_from(number(at + 4)?).ok()?;
-        if length < 8 || at + length > end {
-            break;
-        }
-        let entry = &bytes[at + 8..at + length];
-        at += length;
-        if !entry.starts_with(b"\x89PNG") {
-            continue;
-        }
-        let Some((width, _)) = images::dimensions(entry) else {
-            continue;
-        };
-        let better = best.is_none_or(|(_, best)| {
-            if best < min_size {
-                width > best
-            } else {
-                width >= min_size && width < best
-            }
-        });
-        if better {
-            best = Some((entry, width));
-        }
-    }
-    best.map(|(png, _)| png)
-}
-
-/// The image inside an `.icns` icon.
-async fn serve_icns(path: &Path, request: &HeaderMap) -> Reply {
-    let Ok(bytes) = tokio::fs::read(path).await else {
-        return Reply::not_found();
-    };
-    let Some(png) = icns_png(&bytes, ICNS_MIN_SIZE) else {
-        return Reply::not_found();
-    };
-    let hash: String = Sha256::digest(png)
-        .iter()
-        .take(16)
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    let etag = format!("W/\"b-{hash}\"");
-    let mut reply = Reply::empty(StatusCode::OK);
-    reply.set(header::CACHE_CONTROL, "private, max-age=3600");
-    reply.set(header::X_CONTENT_TYPE_OPTIONS, "nosniff");
-    reply.set(header::ETAG, &etag);
-    let asked = request
-        .get(header::IF_NONE_MATCH)
-        .and_then(|v| v.to_str().ok());
-    if matches_etag(asked, &etag) {
-        reply.status = StatusCode::NOT_MODIFIED;
-        reply.set(header::VARY, "Accept-Encoding");
-        return reply;
-    }
-    reply.set(header::CONTENT_TYPE, "image/png");
-    reply.body = Body::Bytes(Bytes::copy_from_slice(png));
-    reply
-}
-
-/// `GET /api/assets/<token>/<name>`; the name of an attachment is not checked.
-pub(crate) async fn serve(web: &Web, suffix: &str, method: &Method, request: &HeaderMap) -> Reply {
-    let Some((token, _)) = suffix
-        .split_once('/')
-        .filter(|(token, _)| !token.is_empty())
-    else {
-        return Reply::not_found();
-    };
-    let (path, claims) = match signed(web, token).await {
-        Some(Signed::Attachment(claims)) => {
-            let attachments = web.attachments_dir();
-            let Some(path) = store::path_by_id(&attachments, &claims.attachment_id).await else {
-                return Reply::not_found();
-            };
-            (path, claims)
-        }
-        Some(Signed::Favicon(source)) => {
-            let Some(favicons) = web.favicons.get() else {
-                return Reply::not_found();
-            };
-            let Some(path) = favicons.file(&source).await else {
-                return Reply::not_found();
-            };
-            if path.to_string_lossy().to_lowercase().ends_with(".icns") {
-                return serve_icns(&path, request).await;
-            }
-            // Served as a plain file: nothing claims a type or a download.
-            let claims = Claims {
-                version: 1,
-                kind: FAVICON.to_owned(),
-                attachment_id: String::new(),
-                download: None,
-                file_name: None,
-                mime_type: None,
-                expires_at: 0,
-            };
-            (path, claims)
-        }
-        None => return Reply::not_found(),
-    };
-    let Ok(meta) = tokio::fs::metadata(&path).await else {
-        return Reply::not_found();
-    };
-    if !meta.is_file() {
-        return Reply::not_found();
-    }
-    let size = meta.len();
-
-    let mut reply = Reply::empty(StatusCode::OK);
-    response_headers(&mut reply, &path.to_string_lossy(), &claims);
-    let media = claims.mime_type.as_deref().is_some_and(|m| {
-        let lower = m.to_ascii_lowercase();
-        lower.starts_with("audio/") || lower.starts_with("video/")
-    });
-    let value = |name| request.get(name).and_then(|v| v.to_str().ok());
-    if media {
-        // A file without an identity cannot promise the same bytes twice.
-        reply.set(header::CACHE_CONTROL, "private, no-store");
-    } else if let Ok(modified) = meta.modified() {
-        let etag = weak_etag(size, modified);
-        reply.set(header::LAST_MODIFIED, &http_date(modified));
-        reply.set(header::ETAG, &etag);
-        if matches_etag(value(header::IF_NONE_MATCH), &etag) {
-            reply.status = StatusCode::NOT_MODIFIED;
-            reply.set(header::VARY, "Accept-Encoding");
-            return reply;
-        }
-    }
-    reply.set(header::ACCEPT_RANGES, "bytes");
-    let (mut offset, mut len) = (0, size);
-    let range = value(header::RANGE)
-        .filter(|_| method == Method::GET && !request.contains_key(header::IF_RANGE));
-    match range.and_then(|range| byte_range(range, size)) {
-        Some(Range::Unsatisfiable) => {
-            reply.status = StatusCode::RANGE_NOT_SATISFIABLE;
-            reply.set(header::CONTENT_RANGE, &format!("bytes */{size}"));
-            return reply;
-        }
-        Some(Range::Part { start, end }) => {
-            reply.status = StatusCode::PARTIAL_CONTENT;
-            reply.set(
-                header::CONTENT_RANGE,
-                &format!("bytes {start}-{end}/{size}"),
-            );
-            (offset, len) = (start, end - start + 1);
-        }
-        None => {}
-    }
-    reply.body = if len == 0 {
-        Body::Bytes(Bytes::new())
-    } else {
-        Body::File { path, offset, len }
-    };
-    reply
 }
