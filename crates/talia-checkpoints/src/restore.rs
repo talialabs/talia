@@ -226,12 +226,7 @@ impl From<Stopped> for RestoreFailure {
 }
 
 /// Whether the folder without its submodules is as `before` has it.
-async fn is_as_saved(
-    git: &GitDriver,
-    cwd: &Path,
-    before: &str,
-    exclude_paths: &[String],
-) -> bool {
+async fn is_as_saved(git: &GitDriver, cwd: &Path, before: &str, exclude_paths: &[String]) -> bool {
     let now = Capture {
         cwd: cwd.to_owned(),
         checkpoint_ref: format!("{before}-now"),

@@ -128,6 +128,28 @@ impl Late {
 
     /// What a rewind with files to run `to`, after `last` runs, could not take back.
     async fn undo(&self, to: u64, last: u64) -> Result<Vec<String>, RollbackError> {
+        Ok(self.undone(to, last).await?.1)
+    }
+
+    /// The same, and the runs are gone.
+    async fn rewind(&mut self, to: u64, last: u64) -> Vec<String> {
+        let (folders, left) = self.undone(to, last).await.unwrap();
+        let records = self.records(last);
+        let root = &records.checkpoint_scopes[0];
+        let gone: Vec<_> = (to + 1..=last).collect();
+        folders
+            .discard(&self.checkpoints, &records.thread, root, &gone)
+            .await;
+        let own = { self.captured.iter() }
+            .filter(|it| it.scope_id == root.id && it.ordinal_within_scope > to);
+        let own: Vec<_> = own.cloned().collect();
+        let deleted = self.checkpoints.delete_stale_refs(root, &own).await;
+        deleted.unwrap();
+        self.captured.retain(|it| it.ordinal_within_scope <= to);
+        left
+    }
+
+    async fn undone(&self, to: u64, last: u64) -> Result<(Folders, Vec<String>), RollbackError> {
         let records = self.records(last);
         let thread = records.thread.clone();
         let root = records.checkpoint_scopes[0].clone();
@@ -145,7 +167,8 @@ impl Late {
         let left = folders.restore(&self.checkpoints, &id(UNDO)).await?;
         self.checkpoints.restore_recorded(UNDO, &root).await;
         let left = left.into_iter().flat_map(|it| it.repositories);
-        Ok(left.map(|name| name.to_string()).collect())
+        let left = left.map(|name| name.to_string()).collect();
+        Ok((folders, left))
     }
 
     fn file(&self, name: &str) -> String {
@@ -201,6 +224,33 @@ async fn one_from_the_middle_of_a_turn_is_shown_and_named() {
     }
 }
 
+/// The next run did not make what the discarded ones left there.
+#[tokio::test]
+async fn the_run_after_an_undo_shows_only_its_own_work() {
+    let and_commits = "echo next >> api/next.txt; git -C api add -A; git -C api commit -qm all";
+    for work in ["echo next >> api/next.txt", and_commits] {
+        let mut thread = Late::new();
+        thread.turn(1, "echo 1 >> api/file.txt").await;
+        thread.turn(2, "echo 2 >> api/file.txt").await;
+        for _ in 0..2 {
+            assert_eq!(thread.rewind(1, 2).await, ["api"], "{work}");
+            thread.turn(2, work).await;
+            let diffs = thread.diffs(1, 2, 2).await;
+            assert_eq!(diffs.len(), 1, "{work}");
+            assert!(diffs[0].1.contains("+next"), "{work}");
+            assert!(!diffs[0].1.contains("file.txt"), "{}", diffs[0].1);
+            let of_run = thread.captured.iter().rfind(|it| !it.files.is_empty());
+            let paths: Vec<_> = of_run.unwrap().files.iter().map(|it| &it.path).collect();
+            assert_eq!(paths, ["next.txt"], "{work}");
+        }
+
+        assert_eq!(thread.rewind(1, 2).await, ["api"], "{work}");
+        thread.turn(2, "echo 2 >> repo/a.txt").await;
+        assert!(thread.diffs(1, 2, 2).await.is_empty(), "{work}");
+        assert!(thread.rewind(1, 2).await.is_empty(), "{work}");
+    }
+}
+
 /// A message to a working agent starts its run again. How the repository is
 /// then is not how the run found it.
 #[tokio::test]
@@ -244,7 +294,9 @@ async fn a_submodule_goes_back_with_the_folder_or_is_named() {
         let reach = json!({ "submodules": [{ "name": "sub", "path": "repo/sub" }] });
         thread.reached.set(&thread.place, &reach);
         thread.turn(1, "echo 1 >> repo/sub/file.txt").await;
-        thread.turn(2, "echo 2 | tee -a repo/a.txt >> repo/sub/file.txt").await;
+        thread
+            .turn(2, "echo 2 | tee -a repo/a.txt >> repo/sub/file.txt")
+            .await;
         assert_eq!(thread.diffs(1, 2, 2).await[0].0, "sub");
         if !is_known {
             let of_folder = &thread.records(2).checkpoint_scopes[0].id;

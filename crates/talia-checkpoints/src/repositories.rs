@@ -15,7 +15,7 @@ use talia_contracts::{
     NonBlankString, OrchestrationV2CheckpointScopeKind as ScopeKind,
     OrchestrationV2CheckpointStatus as Status, TrimmedNonEmptyString,
 };
-use talia_git::{Capture, gitmodules_paths, resolve_path};
+use talia_git::{Capture, gitmodules_paths, resolve_path, turn_start_ref};
 use talia_kernel::ThreadRepository;
 use talia_model::*;
 use tokio::task::spawn_blocking;
@@ -445,26 +445,52 @@ impl Checkpoints {
     /// Drops the snapshots of these runs in every repository the thread reaches.
     /// The next runs take the same ordinals, and one left behind would pass for
     /// a baseline. Most have no record (`discardRepositorySnapshots`).
+    ///
+    /// Those of `left` keep what the runs changed, so the next run starts from
+    /// that: compared with the last run that is left it would be its work.
     pub(crate) async fn discard_repository_snapshots(
         &self,
         root: &CheckpointScope,
         thread: Whereabouts<'_>,
         ordinals: &[u64],
+        left: &[CheckpointScope],
     ) {
         // The next run can have the number of a discarded one.
         self.at_start().remove(&root.thread_id);
-        if ordinals.is_empty() {
+        let Some(next) = ordinals.iter().min() else {
             return;
-        }
+        };
         let scopes = self.repository_scopes(root, thread).await;
+        let nested = if left.is_empty() {
+            Nested::new()
+        } else {
+            let all = std::iter::once(root).chain(&scopes);
+            self.nested_scope_paths(all).await
+        };
+        let nested = &nested;
         let all = scopes.iter().map(|scope| async move {
             let _writer = self.writer(scope).await;
             self.forget(&scope.id);
-            let refs = ordinals.iter().map(|ordinal| self.ref_of(scope, *ordinal));
+            let refs = ordinals.iter().flat_map(|ordinal| {
+                let name = self.ref_of(scope, *ordinal);
+                [turn_start_ref(&name), name]
+            });
             let refs: Vec<_> = refs.collect();
             let deleted = self.git.delete_checkpoint_refs(folder(scope), &refs).await;
             if let Err(error) = deleted {
                 tracing::warn!(scope = %scope.id, %error, "stale snapshots of a repository stay");
+            }
+            if left.iter().any(|it| it.id == scope.id) {
+                let start = Capture {
+                    cwd: folder(scope).to_owned(),
+                    checkpoint_ref: turn_start_ref(&self.ref_of(scope, *next)),
+                    exclude_paths: nested.get(&scope.id).cloned().unwrap_or_default(),
+                    ..Capture::default()
+                };
+                let made = self.snapshot(scope.cwd.as_str(), start, false).await;
+                if let Err(error) = made {
+                    tracing::warn!(scope = %scope.id, %error, "the next run shows what a repository was left with");
+                }
             }
         });
         let all: Vec<_> = all.map(Box::pin).collect();

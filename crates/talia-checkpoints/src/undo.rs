@@ -112,8 +112,12 @@ impl Folders {
         let reached = Whereabouts::of(thread);
         let reached = match task {
             // Unknown repositories are not none: they are not left out then.
-            Some(_) => { checkpoints.repository_scopes_if_readable(root, reached).await }
-                .ok_or(RollbackError::RepositoriesUnreadable)?,
+            Some(_) => {
+                checkpoints
+                    .repository_scopes_if_readable(root, reached)
+                    .await
+            }
+            .ok_or(RollbackError::RepositoriesUnreadable)?,
             None => checkpoints.repository_scopes(root, reached).await,
         };
         let fields = [RecordField::Checkpoints, RecordField::CheckpointScopes];
@@ -179,6 +183,21 @@ impl Folders {
             request_id: request_id.clone(),
             repositories: names,
         }))
+    }
+
+    /// Drops the repositories' snapshots of the discarded runs. The next run
+    /// starts from how the repositories were left.
+    pub async fn discard(
+        &self,
+        checkpoints: &Checkpoints,
+        thread: &Thread,
+        root: &CheckpointScope,
+        ordinals: &[u64],
+    ) {
+        let thread = Whereabouts::of(thread);
+        let discard =
+            checkpoints.discard_repository_snapshots(root, thread, ordinals, &self.changed);
+        discard.await;
     }
 
     /// To call when the rewind is in the thread's history.

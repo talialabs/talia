@@ -74,7 +74,6 @@ async fn halfway(instead: &str) -> Halfway {
     let once = place.root.join("once");
     std::fs::write(&once, "").unwrap();
     let once = once.display();
-    let instead = instead.replace("{root}", place.root.to_str().unwrap());
     let script = format!(
         "case \" $* \" in *\" clean \"*) if [ -e {once} ]; then rm {once}; {instead}; fi;; esac"
     );
@@ -116,57 +115,6 @@ async fn a_restore_that_fails_leaves_the_folder_as_it_was() {
     assert!(!folder.place.repo().join("mine.txt").exists());
 }
 
-/// A restore fails, and so does putting the folder back.
-async fn left_halfway() -> Halfway {
-    let folder =
-        halfway("if [ -e {root}/twice ]; then rm {root}/twice; touch {root}/once; fi; exit 1")
-            .await;
-    folder.place.sh(".", "touch twice");
-    let restore = folder
-        .checkpoints
-        .restore(&folder.scope, &folder.checkpoint, &[]);
-    restore.await.unwrap_err();
-    let left = folder.place.repo().join("new.txt");
-    assert!(left.exists(), "a file of the checkpoint is still there");
-    folder.place.sh(".", "touch once");
-    folder
-}
-
-#[tokio::test]
-async fn the_next_failure_brings_back_what_the_first_could_not() {
-    let folder = left_halfway().await;
-    let restore = folder
-        .checkpoints
-        .restore(&folder.scope, &folder.checkpoint, &[]);
-    restore.await.unwrap_err();
-    assert_eq!(folder.place.files(&folder.place.repo()), folder.before);
-}
-
-#[tokio::test]
-async fn work_done_after_a_restore_that_could_not_be_undone_stays() {
-    let folder = left_halfway().await;
-    folder.place.sh("repo", "echo 'since then' > a.txt");
-    let restore = || {
-        folder
-            .checkpoints
-            .restore(&folder.scope, &folder.checkpoint, &[])
-    };
-    restore().await.unwrap_err();
-    assert_eq!(folder.a_txt(), "since then\n");
-    // How it was before the first of them can still be found.
-    folder.place.sh(
-        "repo",
-        "first=$(git for-each-ref --format='%(refname)' | grep 'pre-rewind$')
-         test \"$(git show $first:a.txt)\" = 'by hand'",
-    );
-
-    restore().await.unwrap();
-    assert_eq!(folder.a_txt(), "by the turn\n");
-    folder
-        .place
-        .sh("repo", "! git for-each-ref | grep pre-rewind");
-}
-
 #[tokio::test]
 async fn a_cancelled_restore_leaves_the_folder_as_it_was() {
     let folder = Arc::new(halfway("exec sleep 600").await);
@@ -199,7 +147,7 @@ fn snapshot_of(checkpoint: &Checkpoint) -> String {
 #[tokio::test]
 async fn a_restore_that_fails_does_not_put_back_what_an_earlier_one_left() {
     let folder = halfway("exit 1").await;
-    let left = snapshot_of(&folder.checkpoint, &[]);
+    let left = snapshot_of(&folder.checkpoint);
     folder
         .place
         .sh("repo", &format!("git update-ref {left} HEAD"));

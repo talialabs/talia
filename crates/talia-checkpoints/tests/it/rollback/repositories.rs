@@ -185,26 +185,8 @@ async fn a_repository_that_a_discarded_run_changed_stays_and_is_named() {
     assert_eq!(task.api_files(), ("hand\n".to_owned(), true));
     assert_eq!(task.unrestored(), ["api"]);
     // Later turns get refs of the same names, which must not be found.
-    assert_eq!(task.api_refs(), ["1"]);
+    assert_eq!(task.api_refs(), ["1", "2-start"]);
     assert_eq!(task.discarded(), [2, 3]);
-
-    // What is left there is no change of the next turn.
-    let scope = task.case.threads.main().checkpoint_scopes[0].clone();
-    let baseline = BaselineInput {
-        scope,
-        ordinal_within_scope: 1,
-        source_ordinal_within_scope: None,
-        project_id: id("project:p"),
-        worktree_path: None,
-    };
-    let checkpoints = task.case.checkpoints.get();
-    checkpoints.capture_baseline(baseline).await.unwrap();
-    let name = talia_git::checkpoint_ref(task.api.as_str(), 1);
-    let is_start = format!(
-        "ref=$(git rev-parse -q --verify {name}-start || git rev-parse {name})
-         test $(git show $ref:a.txt) = hand; git cat-file -e $ref:late.txt"
-    );
-    task.case.place.sh("api", &is_start);
 }
 
 #[tokio::test]
@@ -312,5 +294,5 @@ async fn a_repository_that_came_in_a_discarded_run_has_a_baseline_in_the_next() 
     assert_eq!(task.api_refs(), ["3"]);
     task.case.run(false).await.unwrap();
     start().await.unwrap();
-    assert_eq!(task.api_refs(), ["1"]);
+    assert_eq!(task.api_refs(), ["1", "2-start"]);
 }

@@ -453,9 +453,18 @@ impl RollbackEffect {
                 "a rewind kept the refs of discarded checkpoints"
             );
         }
-        let thread = Whereabouts::of(&gone.thread);
-        let discard = checkpoints.discard_repository_snapshots(scope, thread, &gone.ordinals);
-        discard.await;
+        let (thread, ordinals) = (&gone.thread, &gone.ordinals);
+        match &folders {
+            Some(folders) => {
+                folders.discard(checkpoints, thread, scope, ordinals).await;
+            }
+            None => {
+                let thread = Whereabouts::of(thread);
+                let discard =
+                    checkpoints.discard_repository_snapshots(scope, thread, ordinals, &[]);
+                discard.await;
+            }
+        }
         Ok(())
     }
 

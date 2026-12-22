@@ -233,7 +233,7 @@ impl Checkpoints {
     }
 
     /// `captureWorkspaceCheckpoint`. The caller holds the folder's lock.
-    async fn snapshot(
+    pub(crate) async fn snapshot(
         &self,
         cwd: &str,
         capture: Capture,
@@ -422,6 +422,9 @@ impl Checkpoints {
         }
         let previous = place.ordinal.checked_sub(1);
         let previous = previous.map(|ordinal| self.ref_of(scope, ordinal));
+        // A repository has one only after an undo that left it as it was.
+        let has_starts = scope.kind == ScopeKind::RootRun || scope.repository_path.is_some();
+        let own_start = (place.ordinal > 1 && has_starts).then(|| turn_start_ref(&checkpoint_ref));
         let captured = match input.clean_head {
             Some(head) => {
                 let cwd = folder(scope);
@@ -431,12 +434,11 @@ impl Checkpoints {
                 made.await.map(|()| None).map_err(Into::into)
             }
             None => {
-                let own_start = place.ordinal > 1 && scope.kind == ScopeKind::RootRun;
                 let capture = Capture {
                     cwd: folder(scope).to_owned(),
                     checkpoint_ref: checkpoint_ref.clone(),
                     previous_checkpoint_ref: previous.clone(),
-                    turn_start_ref: own_start.then(|| turn_start_ref(&checkpoint_ref)),
+                    turn_start_ref: own_start.clone(),
                     exclude_paths: input.exclude_paths.to_vec(),
                 };
                 self.snapshot(scope.cwd.as_str(), capture, false).await
@@ -466,9 +468,14 @@ impl Checkpoints {
                 ..captured
             });
         }
-        let Some(previous) = previous else {
+        let Some(mut previous) = previous else {
             return record(Status::Ready, no_files());
         };
+        if let (Some(start), Some(_)) = (own_start, input.clean_head)
+            && self.has_previous(scope, &start).await?
+        {
+            previous = start;
+        }
         let has_previous = match (&range, input.clean_head) {
             (Some(range), _) => !range.unchanged,
             (None, None) => false,
