@@ -7,6 +7,7 @@ mod stop;
 mod web;
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -47,6 +48,10 @@ pub struct Machine {
     pub signal_group: SignalGroup,
     /// Signals one process.
     pub signal_process: SignalProcess,
+    /// The `PATH` that other programs are found on.
+    pub programs: OsString,
+    /// Where npm's public registry is.
+    pub registry: String,
 }
 
 impl Machine {
@@ -58,6 +63,8 @@ impl Machine {
             listeners: std::env::var_os("T3CODE_PORT_DISCOVERY").is_none_or(|set| set != "0"),
             signal_group: stop::signal_group(),
             signal_process: crate::signal::signal_process(),
+            programs: std::env::var_os("PATH").unwrap_or_default(),
+            registry: "https://registry.npmjs.org".to_owned(),
         }
     }
 }
