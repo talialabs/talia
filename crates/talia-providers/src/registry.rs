@@ -11,7 +11,7 @@ use futures_util::future::join_all;
 use serde_json::Value;
 use talia_contracts::ServerProvidersItem;
 use talia_kernel::{ProviderStatus, SettingsReader};
-use talia_maintenance::{Maintenance, Program};
+use talia_maintenance::{Maintenance, Program, installed_version};
 use talia_prims::{Clock, collate};
 use tokio::sync::watch;
 use tokio::task::JoinSet;
@@ -227,7 +227,7 @@ impl Providers {
 
     pub(crate) fn program(&self, instance: &str) -> Option<Program> {
         let slot = self.slot(instance)?;
-        let version = lock(&slot.snapshot)["version"].as_str().map(str::to_owned);
+        let version = installed_version(&lock(&slot.snapshot)).map(str::to_owned);
         self.updatable(&slot, version)
     }
 
@@ -267,12 +267,16 @@ impl Providers {
         };
         let (program, look) = {
             let snapshot = lock(&slot.snapshot);
-            let version = snapshot["version"].as_str().map(str::to_owned);
+            // Upstream says it only of an instance that is on.
+            if snapshot["enabled"] != true {
+                return;
+            }
+            let version = installed_version(&snapshot).map(str::to_owned);
             let program = self.updatable(slot, version);
-            let on = snapshot["enabled"] == true && snapshot["installed"] == true;
+            let installed = snapshot["installed"] == true;
             (
                 program,
-                on && (self.settings)().enable_provider_update_checks,
+                installed && (self.settings)().enable_provider_update_checks,
             )
         };
         let Some(program) = program else {
@@ -285,7 +289,7 @@ impl Providers {
             {
                 let mut snapshot = lock(&slot.snapshot);
                 // A later check has found another version.
-                if snapshot["version"].as_str() != program.version.as_deref() {
+                if installed_version(&snapshot) != program.version.as_deref() {
                     return;
                 }
                 let mut next = snapshot.clone();
@@ -455,7 +459,7 @@ impl Providers {
             // What was found about newer releases stands until it is asked
             // again, so that an update does not blink out of the settings.
             if self.maintenance.get().is_some()
-                && next["version"] == snapshot["version"]
+                && installed_version(&next) == installed_version(&snapshot)
                 && !snapshot["versionAdvisory"]["latestVersion"].is_null()
             {
                 next["versionAdvisory"] = snapshot["versionAdvisory"].clone();
