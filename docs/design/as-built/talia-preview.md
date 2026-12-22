@@ -87,7 +87,9 @@ Not built:
 
 - Downloads and uploads by the person, with their two HTTP routes; an address that is a download
   is a failed load (-3, `ERR_ABORTED`), with no file offered.
-- HTTP sign-in, copying to the person's clipboard, PDF pages.
+- HTTP sign-in, PDF pages.
+- Copying from a frame of another site that Chromium runs in a process of its own: copy and cut
+  reach the person's clipboard from the other frames (upstream gives each such frame a session).
 
 Less than upstream:
 

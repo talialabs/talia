@@ -266,12 +266,22 @@ pub(crate) async fn reason_to_keep(
     worktree: &Path,
     force: bool,
 ) -> Option<String> {
+    reason_to_keep_beside(git, worktree, force, &[]).await
+}
+
+/// [`reason_to_keep`] without what is at `nested`, paths below `worktree`.
+pub(crate) async fn reason_to_keep_beside(
+    git: &GitDriver,
+    worktree: &Path,
+    force: bool,
+    nested: &[PathBuf],
+) -> Option<String> {
     match tokio::fs::symlink_metadata(worktree.join(".git")).await {
         Ok(git) if git.is_dir() => return None,
         Err(error) if error.kind() == ErrorKind::NotFound => return None,
         _ => {}
     }
-    let lost = match what_would_be_lost(git, worktree).await {
+    let lost = match what_would_be_lost_beside(git, worktree, nested).await {
         Ok(_) => return None,
         Err(Loss::Unknown(error)) => {
             return Some(format!(
