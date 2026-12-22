@@ -10,10 +10,11 @@ Upstream: `serverSettings.ts`, `shared/serverSettings.ts` (the patch), `shared/b
 - Edits of the file made beside the server: it is looked at every 100 ms and read once it stops changing.
 - `SecretFiles`: `<state>/secrets/<name>.bin`.
 - The client's redacted form and `settingsUpdated` events.
+- A state folder without `keybindings.json` gets upstream's default one at start, and `keybindings-migrations`, both byte for byte; a failure is only logged (`record-keybindings.mjs`).
 
 ## What is missing
 
-- Keybindings.
+- Keybindings beyond those first files: an existing file is not read, backfilled or served.
 - The sparse settings form (`sparseResult`, `sparseSettings`, `settingsPatched`): every client gets the full settings.
 - The SSH probe of `deviceHosts` in `ws.ts`; the patch is stored as sent.
 - Upstream's sweep, at start, of entries whose project is gone (`ProjectSettingsOverrideSweep.ts`).

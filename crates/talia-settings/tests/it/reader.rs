@@ -51,14 +51,14 @@ fn options(state_dir: &std::path::Path) -> Arc<ServerOptions> {
 }
 
 /// The feature, started on a state folder.
-struct Started {
+pub(crate) struct Started {
     app: App,
     server: Server,
     shutdown: CancellationToken,
 }
 
 impl Started {
-    async fn new(state: &Path) -> Self {
+    pub(crate) async fn new(state: &Path) -> Self {
         let server = Server {
             options: options(state),
             reader: Arc::default(),

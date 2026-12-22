@@ -10,6 +10,7 @@ mod decode;
 mod error;
 mod file;
 mod instances;
+mod keybindings;
 mod migrate;
 mod patch;
 mod schema;
@@ -41,7 +42,8 @@ pub use slots::SECRET_REDACTED;
 
 /// Registers [`SettingsReader`] and [`ProjectSettings`] over
 /// `<state>/settings.json`, `server.getSettings`, `server.updateSettings` and
-/// the settings of the config item.
+/// the settings of the config item, and writes the default `keybindings.json`
+/// into a state folder that has none.
 pub struct Settings;
 
 impl Feature for Settings {
@@ -81,8 +83,19 @@ impl Feature for Settings {
             }
         });
         app.on_start(Phase::Configure, move |shutdown| {
+            let state_dir = service.options.get().state_dir.clone();
             let service = service.get().clone();
             async move {
+                // As upstream: without keybindings the server still starts.
+                let written = tokio::task::spawn_blocking(move || {
+                    keybindings::write_defaults_if_missing(&state_dir)
+                })
+                .await
+                .map_err(std::io::Error::other)
+                .and_then(|written| written);
+                if let Err(error) = written {
+                    tracing::warn!(%error, "failed to write the default keybindings");
+                }
                 // Seen before the read, so that no later edit goes unnoticed.
                 let seen = watch::fingerprint(service.path());
                 service.load().await?;
