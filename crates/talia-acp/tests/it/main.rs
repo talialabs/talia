@@ -2,5 +2,6 @@
 
 #![allow(clippy::unwrap_used)]
 
+mod identity;
 mod prompt;
 mod session;

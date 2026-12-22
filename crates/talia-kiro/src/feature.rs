@@ -26,6 +26,7 @@ impl Feature for KiroFeature {
     }
 
     fn register(&self, app: &mut Registry) {
+        talia_acp::remember_program();
         let driver = Driver {
             env: app.needs::<Env>(),
             options: app.needs::<ServerOptions>(),
