@@ -3,8 +3,10 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock};
 
+use talia_native_client::Script;
 use talia_native_client::connection::State;
 use talia_native_client::send::Outgoing;
+use talia_native_client::shell::ProjectAction;
 use talia_native_client::thread::{Item, Kind, Older, RunStatus, ThreadView};
 use talia_native_client::{Action, Client, Event, Store, View};
 use talia_native_testing::{Home, PATIENCE, Server};
@@ -259,4 +261,79 @@ async fn a_session_the_server_does_not_know_asks_to_pair_again() {
         )
     })
     .await;
+}
+
+fn git(folder: &std::path::Path, args: &[&str]) {
+    let done = std::process::Command::new("git")
+        .args([
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.invalid",
+        ])
+        .args(args)
+        .current_dir(folder)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .expect("git");
+    assert!(done.status.success(), "{args:?}: {done:?}");
+}
+
+#[tokio::test]
+async fn the_card_counts_against_the_base_and_runs_an_action() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let project = home.path().join("project");
+    git(&project, &["init", "-q", "-b", "main"]);
+    std::fs::write(project.join("a"), "one\n").expect("a file");
+    git(&project, &["add", "a"]);
+    git(&project, &["commit", "-qm", "first"]);
+    git(&project, &["switch", "-qc", "feature"]);
+    std::fs::write(project.join("a"), "two\nthree\n").expect("a file");
+    git(&project, &["commit", "-qam", "second"]);
+
+    let server = Server::start(&home, 0).await;
+    let session = server.pair().await;
+    server.create_project(&home, &session).await;
+    server.create_thread(&session, THREAD, "First thread").await;
+    let mut client = Client::start(session, || {}).expect("a thread");
+    client.act(Action::Open(Some(THREAD.to_owned())));
+
+    let view = until(&mut client, "the lines against main", |view| {
+        { view.changes.as_ref() }.is_some_and(|changes| changes.insertions > 0)
+    })
+    .await;
+    let changes = view.changes.expect("changes");
+    assert_eq!(changes.base.as_deref(), Some("main"));
+    assert_eq!((changes.insertions, changes.deletions), (2, 1));
+
+    // An action is saved with the project, then run in the thread's folder.
+    let row = view.shell.thread(THREAD).expect("the thread");
+    let action = ProjectAction::new("Say", "echo from-the-action-$((40+2))", &row.actions);
+    client.act(Action::SaveScripts {
+        project: row.project_id.clone(),
+        scripts: vec![action.raw.clone()],
+    });
+    let view = until(&mut client, "the action is listed", |view| {
+        let row = view.shell.thread(THREAD);
+        row.is_some_and(|row| row.actions.len() == 1)
+    })
+    .await;
+    let row = view.shell.thread(THREAD).expect("the thread");
+    client.act(Action::Run(Script {
+        thread: THREAD.to_owned(),
+        name: row.actions[0].name.clone(),
+        command: row.actions[0].command.clone(),
+        cwd: row.cwd.clone(),
+        root: row.root.clone(),
+        worktree: row.worktree,
+    }));
+    until(&mut client, "what the action printed", |view| {
+        let run = view.run.as_ref();
+        run.is_some_and(|run| run.detail.output.text.contains("from-the-action-42"))
+    })
+    .await;
+    client.act(Action::CloseRun);
+    until(&mut client, "it is put away", |view| view.run.is_none()).await;
 }

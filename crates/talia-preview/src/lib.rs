@@ -7,6 +7,7 @@ pub mod cdp;
 pub mod chrome;
 mod feature;
 pub mod model;
+mod open_route;
 mod rpc;
 pub mod sessions;
 pub mod stream;
