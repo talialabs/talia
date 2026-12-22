@@ -408,6 +408,27 @@ pub(crate) fn next_turn_item_ordinal(
     Ok(next.and_then(|next| u64::try_from(next).ok()).unwrap_or(1))
 }
 
+pub(crate) fn app_owned_task_thread(
+    conn: &Connection,
+    task_id: &NodeId,
+) -> Result<Option<ThreadId>, Failure> {
+    let mut sql = Sql::new(
+        "SELECT thread_id FROM orchestration_v2_projection_subagents WHERE origin = 'app_owned'
+        AND subagent_id =",
+    );
+    sql.bind(task_id.as_str()).push("LIMIT 1");
+    let owner = sql.column::<String>(conn)?.into_iter().next();
+    owner.map(to_thread_id).transpose()
+}
+
+fn to_thread_id(id: String) -> Result<ThreadId, Failure> {
+    ThreadId::new(id).map_err(|error| {
+        Failure::Read(ReadError::Failed {
+            cause: cause(error),
+        })
+    })
+}
+
 pub(crate) fn app_owned_children(
     conn: &Connection,
     thread_id: &ThreadId,
@@ -423,13 +444,7 @@ pub(crate) fn app_owned_children(
     sql.column::<String>(conn)?
         .into_iter()
         .filter(|id| seen.insert(id.clone()))
-        .map(|id| {
-            ThreadId::new(id).map_err(|error| {
-                Failure::Read(ReadError::Failed {
-                    cause: cause(error),
-                })
-            })
-        })
+        .map(to_thread_id)
         .collect()
 }
 
