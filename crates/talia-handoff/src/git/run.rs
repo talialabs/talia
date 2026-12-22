@@ -1,10 +1,12 @@
-//! One `git` command of a move: hooks off, never asking for a password.
+//! One `git` command of a move: hooks and fsmonitor off, never asking for a
+//! password.
 
 use std::ffi::OsString;
 use std::path::Path;
 use std::time::Duration;
 
 use talia_git::{Done, Env, GitDriver, Invoke};
+use tokio_util::sync::CancellationToken;
 
 use crate::refusal::Refusal;
 
@@ -50,6 +52,8 @@ impl Repo {
     pub fn new(driver: GitDriver) -> Self {
         let mut config = vec!["core.hooksPath=/dev/null".to_owned()];
         config.extend(HOOK_EVENTS.map(|event| format!("hook.{event}.enabled=false")));
+        // A relative one would run a file the other side sent.
+        config.push("core.fsmonitor=false".to_owned());
         config.push("submodule.recurse=false".to_owned());
         let env = [
             ("GCM_INTERACTIVE", "never"),
@@ -64,6 +68,14 @@ impl Repo {
             config,
             env: env.map(|(name, value)| (name, value.into())).into(),
         }
+    }
+
+    /// A handle whose commands are stopped, process group and all, when
+    /// `stop` fires.
+    pub fn stopped_by(&self, stop: &CancellationToken) -> Self {
+        let mut repo = self.clone();
+        repo.driver = self.driver.with_cancel(stop.clone());
+        repo
     }
 
     pub fn var(&self, name: &'static str, value: impl Into<OsString>) -> Self {
@@ -175,6 +187,51 @@ impl Repo {
         }
         for name in names {
             self.config.push(format!("hook.{name}.enabled=false"));
+        }
+        Ok(self)
+    }
+
+    /// Every filter named in the configuration seen from `cwd`, off: a
+    /// filter whose command is a path would run a file the other side sent.
+    pub async fn without_filters_of(mut self, cwd: &Path) -> Result<Self, Refusal> {
+        let unread = || Refusal::refused("Could not read Git filter configuration.");
+        let args = [
+            "config",
+            "--null",
+            "--name-only",
+            "--get-regexp",
+            "^filter\\..+\\.(clean|smudge|process|required)$",
+        ];
+        let listed = self.answer(cwd, &args).await?;
+        if listed.exit_code == 1 && listed.stdout.is_empty() {
+            return Ok(self);
+        }
+        if listed.exit_code != 0 || listed.stdout_truncated {
+            return Err(unread());
+        }
+        let mut names: Vec<&str> = Vec::new();
+        for key in listed.stdout.split('\0').filter(|it| !it.is_empty()) {
+            let name = key
+                .strip_prefix("filter.")
+                .and_then(|rest| rest.rsplit_once('.'))
+                .map(|(name, _)| name)
+                // `-c` cuts an entry at its first `=`.
+                .filter(|name| !name.is_empty() && !name.contains('='));
+            let name = name.ok_or_else(unread)?;
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        for name in names {
+            for (variable, value) in [
+                ("clean", ""),
+                ("smudge", ""),
+                ("process", ""),
+                ("required", "false"),
+            ] {
+                self.config
+                    .push(format!("filter.{name}.{variable}={value}"));
+            }
         }
         Ok(self)
     }
