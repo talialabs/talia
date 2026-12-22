@@ -46,6 +46,10 @@ pub struct Decide<'a> {
     /// Set by a handler around a nested `message.dispatch` that must leave a
     /// held queue held (`preserveQueueHold`).
     pub preserve_queue_hold: bool,
+    /// The live threads that an archive, unarchive or delete takes along,
+    /// parents before their children. The engine found them and holds their
+    /// locks. Empty for other commands.
+    pub cascade: Vec<ThreadId>,
     lock: &'a ThreadGuard,
     overlay: &'a Arc<dyn Overlay>,
     commands: &'a CommandTable,
@@ -66,6 +70,7 @@ impl<'a> Decide<'a> {
             mode_limit: None,
             can_remember_project_approval: false,
             preserve_queue_hold: false,
+            cascade: Vec::new(),
             lock,
             overlay,
             commands,

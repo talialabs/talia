@@ -1,28 +1,72 @@
 //! The part of a thread that recovery decides about
 //! (`getRuntimeRecoveryProjection`, `ProjectionStore.ts:8182-8535`), taken from
-//! a complete read. Same records in the same order as upstream's queries.
+//! a complete read, so that the recovery can also run on states it wrote itself.
+//! `talia-reads` has the real query.
 
 use std::collections::HashSet;
 
+use serde::Serialize;
+use serde_json::{Value, json};
+use talia_contracts::{
+    OrchestrationV2ExecutionNodeKind as NodeKind,
+    OrchestrationV2ProviderSessionStatus as SessionStatus,
+    OrchestrationV2ProviderThreadStatus as ProviderThreadStatus,
+    OrchestrationV2RuntimeRequestStatus as RequestStatus,
+    OrchestrationV2SubagentOrigin as SubagentOrigin,
+    OrchestrationV2SubagentStatus as SubagentStatus,
+};
 use talia_model::*;
 use talia_rules::never_started;
 
-use crate::items::{Open, can_run_in_background, head};
-use crate::names::*;
+use crate::snapshot::{cases, read, records};
 
-/// The lists recovery needs.
-pub(crate) const FIELDS: [RecordField; 10] = [
-    RecordField::Runs,
-    RecordField::Attempts,
-    RecordField::Nodes,
-    RecordField::Subagents,
-    RecordField::ProviderSessions,
-    RecordField::ProviderThreads,
-    RecordField::ProviderTurns,
-    RecordField::RuntimeRequests,
-    RecordField::Messages,
-    RecordField::TurnItems,
-];
+/// For every status type.
+trait Open {
+    fn is_open(&self) -> bool;
+}
+
+impl<T: Serialize> Open for T {
+    fn is_open(&self) -> bool {
+        let status = json!(self);
+        ["pending", "running", "waiting"].contains(&status.as_str().expect("a status"))
+    }
+}
+
+/// What all turn items have in common.
+struct Head {
+    id: String,
+    run_id: Option<RunId>,
+    node_id: Option<NodeId>,
+    provider_thread_id: Option<ProviderThreadId>,
+    ordinal: u64,
+    status: Value,
+}
+
+fn head(item: &TurnItem) -> Head {
+    let item = json!(item);
+    Head {
+        id: read(&item["id"]),
+        run_id: read(&item["runId"]),
+        node_id: read(&item["nodeId"]),
+        provider_thread_id: read(&item["providerThreadId"]),
+        ordinal: read(&item["ordinal"]),
+        status: item["status"].clone(),
+    }
+}
+
+fn can_run_in_background(item: &TurnItem) -> bool {
+    matches!(
+        item,
+        TurnItem::CommandExecution(_) | TurnItem::DynamicTool(_) | TurnItem::Subagent(_)
+    )
+}
+
+fn is_live(session: &ProviderSession) -> bool {
+    !matches!(
+        session.status,
+        SessionStatus::Stopped | SessionStatus::Error
+    )
+}
 
 fn unfinished(run: &Run) -> bool {
     matches!(
@@ -61,7 +105,7 @@ fn owners_of_background_work(all: &ThreadRecords) -> HashSet<RunId> {
         .collect()
 }
 
-pub(crate) fn narrow(mut all: ThreadRecords) -> ThreadRecords {
+pub fn narrow(mut all: ThreadRecords) -> ThreadRecords {
     let thread_id = all.thread.id.clone();
     let open_runs: HashSet<RunId> = {
         let open = all.runs.iter().filter(|run| unfinished(run));
@@ -76,7 +120,7 @@ pub(crate) fn narrow(mut all: ThreadRecords) -> ThreadRecords {
     all.runtime_requests
         .retain(|request| request.status == RequestStatus::Pending);
     let questions = || {
-        let user_input = |request: &&RuntimeRequest| is_user_input(&request.kind);
+        let user_input = |request: &&RuntimeRequest| json!(request.kind) == "user_input";
         all.runtime_requests.iter().filter(user_input)
     };
     let question_ids: HashSet<_> = questions().map(|request| request.id.clone()).collect();
@@ -99,9 +143,9 @@ pub(crate) fn narrow(mut all: ThreadRecords) -> ThreadRecords {
         let items = all_open.iter();
         items.filter(|item| can_run_in_background(item)).collect()
     };
-    let background_runs: HashSet<&RunId> =
+    let background_runs: HashSet<RunId> =
         background.iter().filter_map(|i| head(i).run_id).collect();
-    let background_nodes: HashSet<&NodeId> =
+    let background_nodes: HashSet<NodeId> =
         background.iter().filter_map(|i| head(i).node_id).collect();
     let item_subagents: HashSet<&NodeId> = {
         let ids = all_open.iter().filter_map(|item| match item {
@@ -135,9 +179,12 @@ pub(crate) fn narrow(mut all: ThreadRecords) -> ThreadRecords {
         .iter()
         .flat_map(|item| {
             let of = head(item);
-            let run = all.runs.iter().find(|run| Some(&run.id) == of.run_id);
+            let run = all
+                .runs
+                .iter()
+                .find(|run| Some(&run.id) == of.run_id.as_ref());
             [
-                of.provider_thread_id.cloned(),
+                of.provider_thread_id,
                 run.and_then(|run| run.provider_thread_id.clone()),
             ]
         })
@@ -235,92 +282,71 @@ pub(crate) fn narrow(mut all: ThreadRecords) -> ThreadRecords {
     all.turn_items = {
         let kept = all_open.iter().filter(|item| {
             let of = head(item);
-            in_open_run(of.run_id)
+            in_open_run(of.run_id.as_ref())
                 || can_run_in_background(item)
                 || matches!(item, TurnItem::UserInputRequest(question)
                     if question_ids.contains(&question.request_id))
-                || (of.run_id.is_none() && of.node_id.is_some_and(|n| runless_roots.contains(n)))
+                || (of.run_id.is_none() && of.node_id.is_some_and(|n| runless_roots.contains(&n)))
         });
         kept.cloned().collect()
     };
     all.turn_items.sort_by(|a, b| {
         let (a, b) = (head(a), head(b));
-        (a.ordinal, a.id).cmp(&(b.ordinal, b.id))
+        (a.ordinal, &a.id).cmp(&(b.ordinal, &b.id))
     });
     all
 }
 
-pub(crate) fn is_user_input(kind: &RequestKind) -> bool {
-    *kind == RequestKind::Variant1(OtherRequestKind::UserInput)
+/// A thread's records with the sessions it has detached from.
+fn complete(state: &Value, thread_id: &str) -> ThreadRecords {
+    let mut all = records(&state["threads"][thread_id]);
+    let detached: Vec<ProviderSession> = read(&state["detached"][thread_id]);
+    all.provider_sessions.extend(detached);
+    all
 }
 
-/// Neither stopped nor failed.
-pub(crate) fn is_live(session: &ProviderSession) -> bool {
-    !matches!(
-        session.status,
-        SessionStatus::Stopped | SessionStatus::Error
-    )
+/// The recorded states of a case, in time order.
+fn states(case: &Value) -> Vec<&Value> {
+    let states = [
+        &case["shutdown"]["before"],
+        &case["shutdown"]["between"],
+        &case["startup"]["before"],
+    ];
+    states
+        .into_iter()
+        .filter(|state| !state.is_null())
+        .collect()
 }
 
-#[cfg(test)]
-mod tests {
-    use serde_json::{Value, json};
-
-    use super::*;
-    use crate::snapshot;
-
-    /// The recorded states of a case, in time order.
-    fn states(case: &Value) -> Vec<&Value> {
-        let states = [
-            &case["shutdown"]["before"],
-            &case["shutdown"]["between"],
-            &case["startup"]["before"],
-        ];
-        states
-            .into_iter()
-            .filter(|state| !state.is_null())
-            .collect()
-    }
-
-    /// Sessions a thread detached from are not in a complete read; upstream's
-    /// own query finds them by their first thread.
-    #[test]
-    fn finds_the_records_upstream_reads() {
-        for (name, case) in snapshot::cases() {
-            for state in states(&case) {
-                for (thread_id, expected) in state["recovery"].as_object().expect("threads") {
-                    let all = snapshot::records(&state["threads"][thread_id]);
-                    let known: Vec<Value> = {
-                        let sessions = all.provider_sessions.iter();
-                        sessions.map(|session| json!(session.id)).collect()
+#[test]
+fn finds_the_records_upstream_reads() {
+    for (name, case) in cases() {
+        for state in states(&case) {
+            for (thread_id, expected) in state["recovery"].as_object().expect("threads") {
+                let all = complete(state, thread_id);
+                let narrow = narrow(all);
+                macro_rules! ids {
+                    ($list:ident) => {
+                        narrow.$list.iter().map(|r| json!(r.id)).collect::<Vec<_>>()
                     };
-                    let narrow = narrow(all);
-                    macro_rules! ids {
-                        ($list:ident) => {
-                            narrow.$list.iter().map(|r| json!(r.id)).collect::<Vec<_>>()
-                        };
-                    }
-                    let items: Vec<Value> = {
-                        let items = narrow.turn_items.iter();
-                        items.map(|item| json!(head(item).id)).collect()
-                    };
-                    let mut expected = expected.clone();
-                    let sessions = expected["providerSessions"].as_array_mut();
-                    sessions.expect("a list").retain(|id| known.contains(id));
-                    let found = json!({
-                        "runs": ids!(runs),
-                        "attempts": ids!(attempts),
-                        "nodes": ids!(nodes),
-                        "subagents": ids!(subagents),
-                        "providerSessions": ids!(provider_sessions),
-                        "providerThreads": ids!(provider_threads),
-                        "providerTurns": ids!(provider_turns),
-                        "runtimeRequests": ids!(runtime_requests),
-                        "messages": ids!(messages),
-                        "turnItems": items,
-                    });
-                    assert_eq!(found, expected, "{name}, {thread_id} at {}", state["now"]);
                 }
+                let items: Vec<Value> = {
+                    let items = narrow.turn_items.iter();
+                    items.map(|item| json!(head(item).id)).collect()
+                };
+                let found = json!({
+                    "runs": ids!(runs),
+                    "attempts": ids!(attempts),
+                    "nodes": ids!(nodes),
+                    "subagents": ids!(subagents),
+                    "providerSessions": ids!(provider_sessions),
+                    "providerThreads": ids!(provider_threads),
+                    "providerTurns": ids!(provider_turns),
+                    "runtimeRequests": ids!(runtime_requests),
+                    "messages": ids!(messages),
+                    "turnItems": items,
+                });
+                assert_eq!(&found, expected, "{name}, {thread_id} at {}", state["now"]);
             }
         }
     }

@@ -107,6 +107,28 @@ impl Reads for FakeReads {
         Ok(records)
     }
 
+    /// Every nested thread there is, whatever its family.
+    async fn live_nested_threads(
+        &self,
+        _thread_id: &ThreadId,
+    ) -> Result<Vec<(ThreadId, ThreadId)>, ReadError> {
+        let live = self.threads.values().map(|records| &records.thread);
+        let live = live.filter(|thread| thread.deleted_at.is_none());
+        let mut nested: Vec<_> = live
+            .filter_map(|thread| {
+                let lineage = serde_json::to_value(&thread.lineage).ok()?;
+                let nested =
+                    lineage["relationshipToParent"] == "subagent" || lineage["sideChat"] == true;
+                let parent = thread.lineage.parent_thread_id.clone();
+                parent
+                    .filter(|_| nested)
+                    .map(|parent| (thread.id.clone(), parent))
+            })
+            .collect();
+        nested.sort();
+        Ok(nested)
+    }
+
     async fn turn_item(
         &self,
         thread_id: &ThreadId,

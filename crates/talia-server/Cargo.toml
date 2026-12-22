@@ -36,11 +36,14 @@ talia-engine = { path = "../talia-engine" }
 talia-fold = { path = "../talia-fold" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
+talia-launch = { path = "../talia-launch" }
 talia-log = { path = "../talia-log" }
+talia-placeholders = { path = "../talia-placeholders" }
 talia-prims = { path = "../talia-prims" }
 talia-projects = { path = "../talia-projects" }
 talia-providers = { path = "../talia-providers" }
 talia-reads = { path = "../talia-reads" }
+talia-recovery = { path = "../talia-recovery" }
 talia-rpc = { path = "../talia-rpc" }
 talia-run = { path = "../talia-run" }
 talia-schema = { path = "../talia-schema" }

@@ -89,12 +89,12 @@ impl Launcher {
         match self
             .0
             .tasks
-            .spawn(async move { this.run(input).await })
+            .spawn(async move { this.intake(input).await })
             .await
         {
             Ok(result) => result,
             Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
-            Err(_) => Err(LaunchError::Unbuilt("The server is stopping.")),
+            Err(_) => Err(LaunchError::Stopped),
         }
     }
 
@@ -109,6 +109,10 @@ impl Launcher {
     pub async fn shutdown(&self) {
         self.0.stop.cancel();
         self.settled().await;
+    }
+
+    pub(crate) fn services(&self) -> &Services {
+        &self.0.services
     }
 
     pub(crate) fn tasks(&self) -> &TaskTracker {
@@ -187,7 +191,7 @@ impl Launcher {
             .map_err(|error| projection_error(thread_id, error))
     }
 
-    async fn run(&self, input: LaunchInput) -> Result<Value, LaunchError> {
+    pub(crate) async fn run(&self, input: LaunchInput) -> Result<Value, LaunchError> {
         let strategy = match &input.workspace_strategy {
             WireStrategy::OrchestrationV2ThreadLaunchWorkspaceStrategyRoot(root) => {
                 root.branch.clone().flatten().map(String::from)
