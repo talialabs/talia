@@ -25,6 +25,7 @@ use crate::cloud::catalog::Catalogs;
 use crate::cloud::net::Net;
 use crate::platform;
 use crate::store::Store;
+use crate::streams::Streams;
 
 /// The most a request that is JSON may be.
 const JSON_LIMIT: usize = 1 << 20;
@@ -41,6 +42,7 @@ pub(crate) struct Speech {
     /// Whether an engine here writes speech down. None does yet.
     pub engine: bool,
     pub cleanup: Want<dyn TranscriptCleanup>,
+    pub streams: Streams,
 }
 
 /// Why a request is not answered with what it asked for.

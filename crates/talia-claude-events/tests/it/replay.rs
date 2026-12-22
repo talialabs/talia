@@ -86,6 +86,12 @@ impl Lookup for Files {
     }
 
     /// The whole lines after `from`, without the checks of the real reader.
+    fn agent_launch_call(&self, _cwd: Option<&str>, folder: &str, agent: &str) -> Option<String> {
+        let path = Path::new(folder).join(format!("agent-{agent}.meta.json"));
+        let meta: Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
+        Some(meta.get("toolUseId")?.as_str()?.to_owned())
+    }
+
     fn agent_transcript(
         &self,
         _cwd: Option<&str>,
@@ -613,6 +619,7 @@ recordings! {
     prompt_too_long
     proposed_plan
     reasoning_streaming
+    resumed_subagent
     scheduled_jobs
     several_tasks_end
     signed_out

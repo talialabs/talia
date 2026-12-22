@@ -135,7 +135,11 @@ async fn answer(State(server): State<Server>, request: Request) -> Response {
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or_default().to_owned()))
             .collect(),
-        body: serde_json::from_slice(&body).unwrap_or(Value::Null),
+        // A form, unlike JSON, stays the text it was.
+        body: serde_json::from_slice(&body).unwrap_or_else(|_| match body.is_empty() {
+            true => Value::Null,
+            false => Value::String(String::from_utf8_lossy(&body).into_owned()),
+        }),
     };
     let answer = {
         let mut log = server.log();

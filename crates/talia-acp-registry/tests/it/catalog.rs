@@ -2,8 +2,11 @@
 //! (`tests/oracle/catalog.mjs`), and what it does when the registry is gone.
 
 use std::collections::VecDeque;
+use std::future::Future as _;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -181,4 +184,63 @@ async fn answers_from_the_last_index_that_came_when_the_network_is_gone() {
         refusal.message,
         "Could not fetch ACP Registry index from https://registry.test/registry.json."
     );
+}
+
+/// The first request is answered, the next one never is.
+struct Once(Vec<u8>, AtomicUsize);
+
+#[async_trait]
+impl Fetch for Once {
+    async fn get(&self, _url: &str) -> Result<Box<dyn Body>, FetchError> {
+        match self.1.fetch_add(1, Ordering::SeqCst) {
+            0 => Ok(Box::new(Whole(Some(self.0.clone())))),
+            _ => std::future::pending().await,
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_held_index_is_given_while_a_newer_one_is_on_its_way() {
+    let index = json!({"version": "1", "agents": []}).to_string();
+    let temp = tempfile::tempdir().expect("a folder");
+    let clock = ManualClock::at(0);
+    let fetch = Arc::new(Once(index.into_bytes(), AtomicUsize::new(0)));
+    let catalog = Arc::new(Catalog::new(
+        URL,
+        temp.path(),
+        Arc::clone(&fetch) as _,
+        Arc::new(clock.clone()),
+    ));
+    catalog.recent().await.expect("the first");
+    clock.advance(Duration::from_secs(5 * 60)).await;
+    let slow = Arc::clone(&catalog);
+    let search = tokio::spawn(async move { slow.recent().await.map(|_| ()) });
+    while fetch.1.load(Ordering::SeqCst) < 2 {
+        tokio::task::yield_now().await;
+    }
+    let mut loaded = std::pin::pin!(catalog.loaded());
+    let polled = loaded
+        .as_mut()
+        .poll(&mut Context::from_waker(Waker::noop()));
+    assert!(matches!(polled, Poll::Ready(Ok(_))), "a start waits for it");
+    search.abort();
+}
+
+#[tokio::test]
+async fn a_check_renews_an_old_index_and_leaves_a_dead_registry_alone() {
+    let index = json!({"version": "1", "agents": []}).to_string();
+    let temp = tempfile::tempdir().expect("a folder");
+    let clock = ManualClock::at(0);
+    let served = Served::new([Some(index.as_str()), None, Some(index.as_str())]);
+    let catalog = catalog(temp.path(), &served, &clock);
+    catalog.renew().await;
+    catalog.renew().await;
+    assert_eq!(served.asked(), 1);
+    clock.advance(Duration::from_secs(15 * 60)).await;
+    catalog.renew().await;
+    catalog.renew().await;
+    assert_eq!(served.asked(), 2, "it did not answer: not at once again");
+    clock.advance(Duration::from_secs(60)).await;
+    catalog.renew().await;
+    assert_eq!(served.asked(), 3);
 }

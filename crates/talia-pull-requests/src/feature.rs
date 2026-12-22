@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, OnceLock};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use axum::http::Method;
@@ -12,8 +13,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_app::{
-    EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest, RpcSink, ServerOptions,
-    Streaming, Unary, Want,
+    EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcError, RpcRequest, RpcSink,
+    ServerOptions, Streaming, Unary, Want,
 };
 use talia_auth::SessionCheck;
 use talia_contracts_rpc::{
@@ -26,9 +27,14 @@ use talia_contracts_rpc::{
     PullRequestDiffFileContentsInput, PullRequestFilterOptionsInput, PullRequestReportStateInput,
     PullRequestRoutingIdentityInput, PullRequestThreadCommentsInput,
 };
+use talia_contracts_rpc::{
+    SourceControlAppAccessInput, SourceControlPublishHostInput,
+    SourceControlPublishRepositoryInput, SourceControlSignInInput, SourceControlStarredInput,
+};
 use talia_git::{GitDriver, GitSettings};
 use talia_shell::ProjectShells;
 use talia_store::Store;
+use talia_vcs::GitActionHost;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio_util::sync::CancellationToken;
 
@@ -36,11 +42,11 @@ use crate::linked::linked_threads;
 use crate::list::Listing;
 use talia_kernel::{
     BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause,
-    CheckoutPullRequest, CloneProgress, CloneSource, CloneUrls, Env, EventFilter, EventSink,
-    ForgeFailure, NamedPullRequest, OpenPullRequest, OrchestrationRegistry, ProjectFolders,
-    PublishedHead, PullRequestActions, PullRequestCheckout, PullRequestCreation, PullRequestMerge,
-    PullRequestReference, PullRequestSummary, Reactor, Reads, RepositoryCloner, SettingsReader,
-    SettlementPullRequests, cause,
+    CheckoutPullRequest, CloneProgress, CloneSource, CloneUrls, Dispatcher, Env, EventFilter,
+    EventSink, ForgeFailure, NamedPullRequest, OpenPullRequest, OrchestrationRegistry,
+    ProjectFolders, PublishedHead, PullRequestActions, PullRequestCheckout, PullRequestCreation,
+    PullRequestMerge, PullRequestReference, PullRequestSummary, Reactor, Reads, RepositoryCloner,
+    SettingsReader, SettlementPullRequests, SignInStore, cause,
 };
 use talia_model::{EventBody, Run, RunStatus, StoredEvent};
 
@@ -48,11 +54,16 @@ use crate::branch::BranchLookup;
 use crate::clone::Repositories;
 use crate::detail::ref_key;
 use crate::discovery::Discovery;
-use crate::github::{EndpointsFor, GhProcess, GitHub, GitHubConfig, HostSettings, api_endpoints};
+use crate::github::{
+    AppConfig, EndpointsFor, GhProcess, GitHub, GitHubConfig, HostSettings, Web, api_endpoints,
+    web_address,
+};
 use crate::links::{self, PullRequestCommands};
 use crate::live::Live;
 use crate::settlement::Settlement;
-use crate::summary::Summaries;
+use crate::sign_in::SignIn;
+use crate::summary::{ReadFailure, Summaries};
+use crate::watch::{self, Fingerprint, WatchHost, Watcher};
 
 /// The server's client for GitHub, which what else asks GitHub goes through,
 /// so that it shares the login, the quota and the pauses.
@@ -66,6 +77,78 @@ impl GitHubClient for Shared {
     }
 }
 
+#[async_trait]
+impl WatchHost for Shared {
+    async fn detail(&self, reference: &Value) -> Result<Value, ReadFailure> {
+        self.0.listing.fresh_detail(reference).await
+    }
+
+    async fn activity(&self, reference: &Value) -> Result<Value, ReadFailure> {
+        self.0.listing.fresh_activity(reference).await
+    }
+
+    async fn thread_comments(&self, input: &Value) -> Result<Value, ReadFailure> {
+        let page = self.0.listing.thread_comments(input).await;
+        page.map_err(|error| ReadFailure::of_wire(&error))
+    }
+
+    async fn fingerprint(&self, reference: &Value) -> Result<Option<Fingerprint>, ReadFailure> {
+        self.0.listing.watch_fingerprint(reference).await
+    }
+
+    async fn invalidate(&self, reference: &Value) {
+        let named = serde_json::from_value::<PullRequestRef>(reference.clone()).ok();
+        self.0.summaries.invalidate(named.as_ref());
+        self.0.listing.forget_detail(reference).await;
+    }
+}
+
+/// Starts reading watched pull requests: at once, then every two minutes, until
+/// the server stops.
+fn watch_pull_requests(app: &mut Registry, services: &Shared) {
+    let watcher = Arc::new(OnceLock::new());
+    app.reactor(Arc::new(watch::Follow(Arc::clone(&watcher))));
+    let services = services.clone();
+    let store = app.needs::<Store>();
+    let env = app.needs::<Env>();
+    let dispatcher = app.wants::<dyn Dispatcher>();
+    app.on_start(Phase::Background, move |stopping| {
+        let (services, store, env) = (services.clone(), store.clone(), env.clone());
+        let (watcher, dispatcher) = (Arc::clone(&watcher), dispatcher.clone());
+        async move {
+            let Some(dispatcher) = dispatcher.get() else {
+                return Ok(());
+            };
+            let env = Env::clone(env.get());
+            let watcher = watcher.get_or_init(|| {
+                Arc::new(Watcher::new(
+                    Arc::new(services),
+                    Arc::new(watch::StoreThreads(store.get().as_ref().clone())),
+                    Arc::clone(dispatcher),
+                    env.clone(),
+                ))
+            });
+            let watcher = Arc::clone(watcher);
+            tokio::spawn(async move {
+                loop {
+                    let pause = env
+                        .clock
+                        .sleep(Duration::from_millis(watch::watcher::SWEEP_MS));
+                    tokio::select! {
+                        () = stopping.cancelled() => break,
+                        () = watcher.sweep() => {}
+                    }
+                    tokio::select! {
+                        () = stopping.cancelled() => break,
+                        () = pause => {}
+                    }
+                }
+            });
+            Ok(())
+        }
+    });
+}
+
 /// What the parts work with, once per server.
 struct Services {
     github: GitHub,
@@ -74,6 +157,7 @@ struct Services {
     discovery: Discovery,
     settlement: Settlement,
     repositories: Repositories,
+    sign_in: Arc<SignIn>,
     listing: Listing,
     live: Arc<Live>,
     settings: Arc<dyn SettingsReader>,
@@ -276,6 +360,8 @@ struct Needs {
     settings: Need<dyn SettingsReader>,
     projects: Want<dyn ProjectFolders>,
     shells: Want<dyn ProjectShells>,
+    sign_ins: Want<dyn SignInStore>,
+    web: Web,
 }
 
 impl Needs {
@@ -284,7 +370,7 @@ impl Needs {
         let options = self.options.get();
         let base = options.base_dir.clone();
         let settings: Arc<dyn HostSettings> = Arc::new(Hosts(Arc::clone(self.settings.get())));
-        let github = GitHub::new(GitHubConfig {
+        let mut github = GitHub::new(GitHubConfig {
             gh: GhProcess {
                 program: "gh".into(),
                 env: self.environment.clone(),
@@ -294,6 +380,19 @@ impl Needs {
             settings: Arc::clone(&settings),
             endpoints: self.endpoints,
         });
+        // The sign-in needs the app this server is told of.
+        let flags = self
+            .environment
+            .iter()
+            .find(|(name, _)| name == "T3CODE_FEATURE_FLAGS")
+            .and_then(|(_, value)| value.to_str());
+        if let (Some(client_id), Some(store)) = (app_client_id(flags), self.sign_ins.get()) {
+            github = github.with_app(AppConfig {
+                client_id,
+                store: Arc::clone(store),
+                web: self.web,
+            });
+        }
         let variables: HashMap<String, String> = self
             .environment
             .iter()
@@ -321,7 +420,10 @@ impl Needs {
             options.cwd.clone(),
             default_host,
         )
-        .with_clock(Arc::clone(&env.clock));
+        .with_clock(Arc::clone(&env.clock))
+        .with_gitlab(variables.clone());
+        let sign_in = Arc::new(SignIn::new(github.clone()));
+        let glab_env = variables.clone();
         let branches = Arc::new(BranchLookup::new(git.clone(), github.clone(), variables));
         let summaries = Arc::new(Summaries::new(
             git.clone(),
@@ -334,7 +436,9 @@ impl Needs {
             git.clone(),
             self.shells,
             Arc::clone(&env.clock),
-        );
+        )
+        .with_gitlab(glab_env)
+        .with_sign_in(Arc::clone(&sign_in));
         let live = Arc::new(Live::new(Arc::clone(&env.clock), env.uuids.v4()));
         let settlement = Settlement::new(
             Arc::clone(&summaries),
@@ -349,6 +453,7 @@ impl Needs {
             discovery,
             settlement,
             repositories,
+            sign_in,
             listing,
             live,
             settings: Arc::clone(self.settings.get()),
@@ -591,10 +696,20 @@ fn operation_failed(operation: &str, detail: &str) -> Value {
     json!({ "_tag": "PullRequestOperationError", "operation": operation, "detail": detail })
 }
 
+/// `github_app_client_id` of the `T3CODE_FEATURE_FLAGS` list.
+fn app_client_id(flags: Option<&str>) -> Option<String> {
+    let entry = flags?.split(',').rev().find_map(|entry| {
+        let (name, value) = entry.split_once('=').unwrap_or((entry, "true"));
+        (name.trim() == "github_app_client_id").then(|| value.trim().to_owned())
+    })?;
+    (!entry.is_empty()).then_some(entry)
+}
+
 /// The pull request of each branch a status is shown for.
 pub struct PullRequestsFeature {
     environment: Vec<(OsString, OsString)>,
     endpoints: EndpointsFor,
+    web: Web,
 }
 
 impl PullRequestsFeature {
@@ -604,7 +719,15 @@ impl PullRequestsFeature {
         Self {
             environment: environment.into_iter().collect(),
             endpoints: Arc::new(api_endpoints),
+            web: Arc::new(web_address),
         }
+    }
+
+    /// Where the sign-in pages of a host are, for such a test.
+    #[must_use]
+    pub fn with_web(mut self, web: Web) -> Self {
+        self.web = web;
+        self
     }
 
     /// Where the requests for a host go, for a test with a GitHub of its own.
@@ -684,6 +807,7 @@ fn register_methods(app: &mut Registry, services: &Shared) {
             async move { shared.act(method, request.payload).await }
         });
     }
+    register_source_control(app, services);
     register_talk(app, services);
     register_viewed(app, services);
     register_page(app, services);
@@ -729,6 +853,87 @@ fn register_methods(app: &mut Registry, services: &Shared) {
     });
 }
 
+/// `sourceControl.*` but for finding and cloning, which the projects share.
+fn register_source_control(app: &mut Registry, services: &Shared) {
+    // GitHub's host is always github.com, so no checkout is asked for one.
+    app.unary("sourceControl.publishHost", |request: RpcRequest| async {
+        read_as::<SourceControlPublishHostInput>(request.payload)?;
+        Ok(json!({ "host": null }))
+    });
+    let shared = services.clone();
+    let shells = app.wants::<dyn ProjectShells>();
+    let checkouts = app.wants::<dyn GitActionHost>();
+    app.unary(
+        "sourceControl.publishRepository",
+        move |request: RpcRequest| {
+            let shared = shared.clone();
+            let (shells, checkouts) = (shells.clone(), checkouts.clone());
+            async move {
+                let input = read_as::<SourceControlPublishRepositoryInput>(request.payload)?;
+                let done = shared.0.repositories.publish(&input).await;
+                // A failed push still leaves the new remote added.
+                let cwd = input["cwd"].as_str().unwrap_or_default();
+                if let Some(shells) = shells.get() {
+                    shells.refresh_identity(cwd).await;
+                }
+                if let Some(checkouts) = checkouts.get() {
+                    checkouts.refresh_status(cwd).await;
+                }
+                done.map_err(RpcError::Fail)
+            }
+        },
+    );
+    let shared = services.clone();
+    app.unary("sourceControl.appAccess", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<SourceControlAppAccessInput>(request.payload)?;
+            Ok(shared.0.sign_in.access(&input).await)
+        }
+    });
+    let shared = services.clone();
+    app.unary("sourceControl.signInStart", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<SourceControlSignInInput>(request.payload)?;
+            shared.0.sign_in.start(&input).await.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
+    app.unary("sourceControl.signInWait", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<SourceControlSignInInput>(request.payload)?;
+            shared.0.sign_in.wait(&input).await.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
+    app.unary("sourceControl.signInCancel", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<SourceControlSignInInput>(request.payload)?;
+            let done = shared.0.sign_in.cancel(&input).await;
+            done.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
+    app.unary("sourceControl.starred", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<SourceControlStarredInput>(request.payload)?;
+            Ok(Value::Bool(shared.0.repositories.starred(&input).await))
+        }
+    });
+    let shared = services.clone();
+    app.unary("sourceControl.star", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<SourceControlStarredInput>(request.payload)?;
+            Ok(Value::Bool(shared.0.repositories.star(&input).await))
+        }
+    });
+}
+
 /// A method about one pull request, which a client may ask to have answered as
 /// one account (`withPullRequestViewer`, `ws.ts`).
 struct Guarded<H> {
@@ -741,8 +946,10 @@ impl<H: Unary> Unary for Guarded<H> {
     async fn call(&self, request: RpcRequest) -> Result<Value, RpcError> {
         let listing = &self.services.0.listing;
         let verified = listing.verify_route(&request.payload).await;
-        verified.map_err(RpcError::Fail)?;
-        self.handler.call(request).await
+        match verified.map_err(RpcError::Fail)? {
+            Some(route) => route.keep(self.handler.call(request)).await,
+            None => self.handler.call(request).await,
+        }
     }
 }
 
@@ -1025,6 +1232,8 @@ impl Feature for PullRequestsFeature {
             settings: app.needs::<dyn SettingsReader>(),
             projects: app.wants::<dyn ProjectFolders>(),
             shells: app.wants::<dyn ProjectShells>(),
+            sign_ins: app.wants::<dyn SignInStore>(),
+            web: Arc::clone(&self.web),
         };
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
         app.provides::<dyn GitHubClient>(Arc::new(services.clone()));
@@ -1055,5 +1264,6 @@ impl Feature for PullRequestsFeature {
         for kind in links::TYPES {
             app.command(kind, commands.clone());
         }
+        watch_pull_requests(app, &services);
     }
 }

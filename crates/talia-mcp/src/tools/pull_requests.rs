@@ -1,5 +1,6 @@
 //! `link_pull_request`, `link_pull_requests`, `unlink_pull_request`,
-//! `unlink_pull_requests` and `list_thread_pull_requests`
+//! `unlink_pull_requests`, `list_thread_pull_requests`, `watch_pull_request`
+//! and `unwatch_pull_request`
 //! (`toolkits/pullRequests/handlers.ts`, `pullRequest/pullRequestTarget.ts`).
 //!
 //! These tools declare their failures as errors, so the agent reads the
@@ -9,18 +10,21 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
-use talia_app::Registry;
+use talia_app::{Registry, Want};
+use talia_contracts::ThreadPullRequestLinkSource as Source;
 use talia_contracts::{
     OrchestrationProjectShell, OrchestrationV2AppThreadLineageRelationshipToParent as Relationship,
     PullRequestState, RepositoryIdentity, SourceControlProviderKind,
 };
 use talia_fold::{PullRequestKey, change_request_key, pull_request_key, pull_request_links};
+use talia_kernel::PullRequestActions;
 use talia_model::{PullRequestLink, Thread, ThreadId};
 use talia_prims::js;
 use talia_settlement::{Chain, resolve_chains, visible};
 use url::Url;
 
 use super::access::{Calling, DispatchFailure, Services, id_argument, own_or, unavailable};
+use super::forge::message_of;
 use super::output;
 use super::routed::{Check, add_routed_with};
 use crate::caller::Caller;
@@ -40,14 +44,19 @@ enum Which {
     Unlink,
     UnlinkMany,
     List,
+    Watch,
+    Unwatch,
 }
 
 struct PullRequestTool {
     services: Arc<Services>,
+    /// Watching reads the pull request before it starts.
+    actions: Want<dyn PullRequestActions>,
     which: Which,
 }
 
 pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
+    let actions = app.wants::<dyn PullRequestActions>();
     // Its refusals are plain text, also those of a linked environment.
     for (name, which) in [
         ("link_pull_request", Which::Link),
@@ -55,6 +64,8 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         ("unlink_pull_request", Which::Unlink),
         ("unlink_pull_requests", Which::UnlinkMany),
         ("list_thread_pull_requests", Which::List),
+        ("watch_pull_request", Which::Watch),
+        ("unwatch_pull_request", Which::Unwatch),
     ] {
         let check = match which {
             Which::List => Check::Reads,
@@ -62,6 +73,7 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         };
         let tool = PullRequestTool {
             services: Arc::clone(services),
+            actions: actions.clone(),
             which,
         };
         add_routed_with(app, services, name, check, plain, tool);
@@ -574,6 +586,154 @@ impl PullRequestTool {
         })
     }
 
+    /// `PullRequestWatchService.setWatching`.
+    async fn set_watching(
+        &self,
+        calling: &Calling,
+        thread: &Thread,
+        input: &Map<String, Value>,
+        watching: bool,
+    ) -> Result<Value, ToolError> {
+        let failed = || {
+            failure(
+                "PullRequestWatchFailedError",
+                "Could not change whether the pull request is watched.",
+            )
+        };
+        let project = self.project_of(thread).await?;
+        let target = resolve(input, project.as_ref())?;
+        let links = pull_request_links(thread);
+        let shown = || {
+            links
+                .iter()
+                .filter(|link| link.source != Source::StackDismissed)
+        };
+        // A link made before a repository rename keeps the old name, while its
+        // URL names the new one.
+        let before = shown().find(|link| key_of(link) == target.key).or_else(|| {
+            shown().find(|link| change_request_key(&link.url) == Some(target.key.clone()))
+        });
+        let key = before.map_or_else(|| target.key.clone(), key_of);
+        if watching && thread.lineage.relationship_to_parent == Some(Relationship::Subagent) {
+            return Err(failure(
+                "PullRequestWatchFromSubagentError",
+                "This thread is a subagent, so it cannot watch pull requests. Its parent thread owns the pull request: finish your task and report back instead.",
+            ));
+        }
+        let watched = |link: &PullRequestLink| link.watch.as_ref().is_some_and(Option::is_some);
+        let was_watching = before.is_some_and(watched);
+        let mut result = json!({
+            "host": target.key.host,
+            "repository": target.key.repository,
+            "number": target.key.number,
+            "url": target.url,
+            "watching": false,
+            "wasWatching": was_watching,
+        });
+        // A watch on an ended pull request could only report that it ended, so
+        // that is reported now.
+        let ended = |mut result: Value, state: &str| {
+            result["state"] = state.into();
+            result["next"] = format!(
+                "This PR is already {state}, so there is nothing to watch. Report that and end your turn."
+            )
+            .into();
+            result
+        };
+        // A closed snapshot still gets a read, since it may have reopened.
+        let merged = before
+            .and_then(|link| link.snapshot.as_ref())
+            .is_some_and(|snapshot| snapshot.state == PullRequestState::Merged);
+        if watching && merged {
+            return Ok(ended(result, "merged"));
+        }
+        let mut checks_state = None;
+        let mut checks_pending = None;
+        if watching && !was_watching {
+            let actions = self
+                .actions
+                .get()
+                .ok_or_else(|| unavailable("no pull request service"))?;
+            let asked = json!({
+                "projectId": thread.project_id,
+                "host": target.key.host,
+                "repository": target.key.repository,
+                "number": target.key.number,
+                "allowStale": false,
+            });
+            match actions.pull_requests("summary", asked).await {
+                Ok(read) => {
+                    if let Some(state @ ("merged" | "closed")) = read["state"].as_str() {
+                        return Ok(ended(result, state));
+                    }
+                    checks_pending = Some(read["checksState"] == "pending");
+                    checks_state = read["checksState"].as_str().map(str::to_owned);
+                }
+                // Host and transport errors can recover while the watch is on.
+                Err(error) if error["_tag"] == "PullRequestOperationError" => {}
+                Err(error) => {
+                    return Err(failure("PullRequestUnavailableError", &message_of(&error)));
+                }
+            }
+        }
+        let uuid = self.services.env.get().uuids.v4();
+        let mut command = json!({
+            "type": "thread.pull-request.watch",
+            "commandId": format!("server:mcp-pr-watch:{}:{uuid}", thread.id),
+            "threadId": thread.id,
+            "host": key.host,
+            "repository": key.repository,
+            "number": key.number,
+            "watching": watching,
+        });
+        if watching {
+            command["link"] = json!({ "url": target.url, "source": "agent" });
+            if let Some(until) = input.get("until") {
+                command["until"] = until.clone();
+            }
+            // A stop that comes after this look ends another watch than this.
+            let seen = before
+                .and_then(|link| link.ended_watch.as_ref()?.as_ref())
+                .map(|watch| watch.started_at.as_str());
+            command["expectedEndedWatch"] = json!(seen);
+            if let Some(pending) = checks_pending {
+                command["checksPending"] = pending.into();
+            }
+        }
+        self.services
+            .dispatch(calling, command)
+            .await
+            .map_err(|_| failed())?;
+        let after = self.services.reads()?.find_thread(&thread.id).await;
+        let after = after.map_err(unavailable)?.ok_or_else(failed)?;
+        let now = pull_request_links(&after);
+        result["watching"] = now
+            .iter()
+            .any(|link| {
+                link.source != Source::StackDismissed && key_of(link) == key && watched(link)
+            })
+            .into();
+        let snoozed = after.snoozed_until.flatten().filter(|until| {
+            !watching && until.epoch_millis() > self.services.env.get().clock.now_millis()
+        });
+        if let Some(state) = checks_state {
+            if state == "passing" {
+                result["next"] = "Checks already pass on this head, so no wake will come for them. Act on that now; the watch still wakes you on later changes.".into();
+            }
+            result["checksState"] = state.into();
+        }
+        if let Some(until) = snoozed {
+            if result.get("next").is_none() {
+                result["next"] = format!(
+                    "This thread stays snoozed until {until}, so it is not back in the user's inbox. If you hand the work back, say the thread is snoozed rather than in their inbox."
+                )
+                .into();
+            }
+            result["snoozedUntil"] = until.to_string().into();
+        }
+        Ok(result)
+    }
+
     async fn run(
         &self,
         caller: &Arc<Caller>,
@@ -588,6 +748,8 @@ impl PullRequestTool {
         };
         match self.which {
             Which::List => Ok(listed(&links, input)),
+            Which::Watch => self.set_watching(&calling, &thread, input, true).await,
+            Which::Unwatch => self.set_watching(&calling, &thread, input, false).await,
             Which::Link => {
                 let project = self.project_of(&thread).await?;
                 let target = resolve(input, project.as_ref())?;
@@ -691,6 +853,10 @@ impl PullRequestTool {
 
 #[async_trait]
 impl Tool for PullRequestTool {
+    fn is_available(&self) -> bool {
+        !matches!(self.which, Which::Watch | Which::Unwatch) || self.actions.get().is_some()
+    }
+
     async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError> {
         let name = match self.which {
             Which::Link => "link_pull_request",
@@ -698,6 +864,8 @@ impl Tool for PullRequestTool {
             Which::Unlink => "unlink_pull_request",
             Which::UnlinkMany => "unlink_pull_requests",
             Which::List => "list_thread_pull_requests",
+            Which::Watch => "watch_pull_request",
+            Which::Unwatch => "unwatch_pull_request",
         };
         let result = self.run(&call.caller, &call.arguments).await?;
         Ok(output(name, &result))

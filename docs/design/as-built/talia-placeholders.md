@@ -14,13 +14,8 @@ not listed stay open and silent through `talia-app`.
 | Method | Built by | True with several Claude accounts, MCP servers, worktrees, a home? |
 | --- | --- | --- |
 | `agentSessions.import` | no task | Refuses, truly. No account's history is imported; T3 Code's threads come with `talia import`. |
-| `preview.reportProfiles` | no task | True: accepted and dropped. |
 | `server.getTraceDiagnostics` | no task | Says that no trace files are written. |
 | `server.reclaimDatabaseSpace` | no task | Refuses with the reason. |
-| `server.searchAcpRegistry` | no task | Says that the registry is not built. |
-| `sourceControl.starred` | nobody | Untrue on purpose: "starred", so the app does not ask for a star upstream wants. |
-| `workspace.layoutCommands` | no task | Not for a `t3.json` with a `worktreeLayout`: its commands are neither shown for approval nor run. |
-| `workspace.taskFolder` | no task | The same project gets no task folder. A plain project's worktrees are right. |
 
 The trace diagnostics and reclaim answers are registered by `talia-host`, the
 rest here. This crate also still registers `orchestration.subscribeShell`,

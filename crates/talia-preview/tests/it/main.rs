@@ -6,6 +6,7 @@ mod broker;
 mod calls;
 mod install;
 mod lifetimes;
+mod reported;
 mod sessions;
 mod stream;
 mod support;

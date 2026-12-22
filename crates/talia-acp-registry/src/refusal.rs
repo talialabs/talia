@@ -11,6 +11,10 @@ pub struct Refusal {
     pub message: String,
     /// What made it so, by name and words, where upstream's can be told.
     cause: Option<(&'static str, String)>,
+    /// Upstream makes this one itself rather than from an `AcpRegistryError`.
+    own: bool,
+    /// The thread that holds a session whose history could not be copied.
+    thread: Option<String>,
 }
 
 impl Refusal {
@@ -20,7 +24,24 @@ impl Refusal {
             reason,
             message: message.into(),
             cause: None,
+            own: false,
+            thread: None,
         }
+    }
+
+    /// A refusal that carries no `AcpRegistryError`, only what caused it.
+    #[must_use]
+    pub fn bare(reason: Reason, message: impl Into<String>) -> Self {
+        Self {
+            own: true,
+            ..Self::new(reason, message)
+        }
+    }
+
+    #[must_use]
+    pub fn about(mut self, thread: impl Into<String>) -> Self {
+        self.thread = Some(thread.into());
+        self
     }
 
     #[must_use]
@@ -32,15 +53,31 @@ impl Refusal {
     /// The `AcpRegistryOperationError` on the wire.
     #[must_use]
     pub fn wire(&self) -> Value {
-        let mut own = json!({"name": "AcpRegistryError", "message": self.message});
-        if let Some((name, message)) = &self.cause {
-            own["cause"] = json!({"name": name, "message": message});
-        }
-        json!({
+        let mut wire = json!({
             "_tag": "AcpRegistryOperationError",
             "reason": self.reason,
             "message": self.message,
-            "cause": own,
-        })
+        });
+        if let Some(thread) = &self.thread {
+            wire["threadId"] = json!(thread);
+        }
+        let cause = self
+            .cause
+            .as_ref()
+            .map(|(name, message)| json!({"name": name, "message": message}));
+        let cause = match (self.own, cause) {
+            (true, cause) => cause,
+            (false, deeper) => {
+                let mut own = json!({"name": "AcpRegistryError", "message": self.message});
+                if let Some(deeper) = deeper {
+                    own["cause"] = deeper;
+                }
+                Some(own)
+            }
+        };
+        if let Some(cause) = cause {
+            wire["cause"] = cause;
+        }
+        wire
     }
 }

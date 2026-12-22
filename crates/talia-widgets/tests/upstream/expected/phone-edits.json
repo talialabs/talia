@@ -1,0 +1,167 @@
+{
+ "answers": [
+  {
+   "ok": {
+    "id": "home-widget:01010101-0101-4101-8101-010101010101",
+    "title": "Game",
+    "elements": [
+     {
+      "type": "counter",
+      "label": "Home",
+      "value": 1
+     },
+     {
+      "type": "list",
+      "items": [
+       {
+        "text": "Warm up"
+       },
+       {
+        "text": "Play",
+        "detail": "20 min",
+        "done": true
+       }
+      ],
+      "toggleable": true
+     },
+     {
+      "type": "list",
+      "items": [
+       {
+        "text": "Fixed"
+       }
+      ]
+     },
+     {
+      "type": "text",
+      "text": "Home"
+     }
+    ],
+    "threadId": "thread-2",
+    "createdAt": "2026-01-02T03:04:05.006Z",
+    "updatedAt": "2026-01-02T03:04:05.006Z"
+   }
+  },
+  {
+   "ok": {
+    "applied": 2,
+    "updatedAt": "2026-01-02T03:04:05.007Z"
+   }
+  },
+  {
+   "ok": {
+    "widgets": [
+     {
+      "id": "home-widget:01010101-0101-4101-8101-010101010101",
+      "title": "Game",
+      "elements": [
+       {
+        "type": "counter",
+        "label": "Home",
+        "value": 4
+       },
+       {
+        "type": "list",
+        "items": [
+         {
+          "text": "Warm up",
+          "done": true
+         },
+         {
+          "text": "Play",
+          "detail": "20 min",
+          "done": true
+         }
+        ],
+        "toggleable": true
+       },
+       {
+        "type": "list",
+        "items": [
+         {
+          "text": "Fixed"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "Home"
+       }
+      ],
+      "threadId": "thread-2",
+      "createdAt": "2026-01-02T03:04:05.006Z",
+      "updatedAt": "2026-01-02T03:04:05.007Z"
+     }
+    ]
+   }
+  },
+  {
+   "ok": {
+    "applied": 0
+   }
+  },
+  {
+   "ok": {
+    "applied": 1,
+    "updatedAt": "2026-01-02T03:04:07.006Z"
+   }
+  },
+  {
+   "ok": {
+    "widgets": [
+     {
+      "id": "home-widget:01010101-0101-4101-8101-010101010101",
+      "title": "Game",
+      "elements": [
+       {
+        "type": "counter",
+        "label": "Home",
+        "value": 4
+       },
+       {
+        "type": "list",
+        "items": [
+         {
+          "text": "Warm up",
+          "done": true
+         },
+         {
+          "text": "Play",
+          "detail": "20 min",
+          "done": false
+         }
+        ],
+        "toggleable": true
+       },
+       {
+        "type": "list",
+        "items": [
+         {
+          "text": "Fixed"
+         }
+        ]
+       },
+       {
+        "type": "text",
+        "text": "Home"
+       }
+      ],
+      "threadId": "thread-2",
+      "createdAt": "2026-01-02T03:04:05.006Z",
+      "updatedAt": "2026-01-02T03:04:07.006Z"
+     }
+    ]
+   }
+  }
+ ],
+ "rows": [
+  {
+   "widget_id": "home-widget:01010101-0101-4101-8101-010101010101",
+   "title": "Game",
+   "elements_json": "[{\"type\":\"counter\",\"label\":\"Home\",\"value\":4},{\"type\":\"list\",\"items\":[{\"text\":\"Warm up\",\"done\":true},{\"text\":\"Play\",\"detail\":\"20 min\",\"done\":false}],\"toggleable\":true},{\"type\":\"list\",\"items\":[{\"text\":\"Fixed\"}]},{\"type\":\"text\",\"text\":\"Home\"}]",
+   "thread_id": "thread-2",
+   "created_at": "2026-01-02T03:04:05.006Z",
+   "updated_at": "2026-01-02T03:04:07.006Z"
+  }
+ ]
+}

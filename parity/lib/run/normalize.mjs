@@ -42,6 +42,8 @@ export function createNormalizer({ dir, port, startMs, endMs, literals = new Set
       // An id that ends in the time it was made (`server:force-stop:<run>:<ms>`).
       `(?<=server:force-stop:\\S{1,300}:)(?<ms>\\d{13})(?!\\d)`,
       `(?<uuid>${UUID})`,
+      // The id a server gives a prompt for OpenCode: the time, then chance.
+      "(?<opencode>msg_[0-9a-f]{12}[0-9A-Za-z]{14,})",
       `(?<hex>${HEX})`,
     ];
     return (pattern = new RegExp(parts.join("|"), "g"));
@@ -73,6 +75,7 @@ export function createNormalizer({ dir, port, startMs, endMs, literals = new Set
       if (groups.signed !== undefined) return hole("signed", match);
       if (groups.ms !== undefined) return "<epoch-ms>";
       if (groups.uuid !== undefined) return hole("uuid", match.toLowerCase());
+      if (groups.opencode !== undefined) return hole("opencode", match);
       if (groups.hex !== undefined) return literals.has(match) ? match : hole(`hex${match.length}`, match);
       if (groups.cookie !== undefined) return `t3_session_<port>_${hole("hex12", match.slice(-12))}`;
       if (groups.httptime !== undefined) {

@@ -15,6 +15,9 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
   through `talia_kernel::TranscriptCleanup`, which `talia-launch` answers with the model of
   `speechPostProcessingModelSelection`. Its prompt and answers are compared with upstream's own
   `SpeechPostProcessing` (`tests/upstream/record-cleanup.mjs`).
+- Reading aloud through xAI, OpenRouter or ElevenLabs (`cloud/synthesize.rs`, `streams.rs`,
+  `words.rs`): the text in pieces, one stream of MP3 that the player can read again from a time,
+  and ElevenLabs' word times. PCM is encoded here (`mp3.rs`, `rusty_mp3`).
 - `tests/upstream/record.sh` records what upstream's server answers (with no network and a fake
   provider) into `expected.json`; `tests/it/replay.rs` sends the same requests here.
 
@@ -25,7 +28,8 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
   engines do not run, so the page offers no model to download. `speech_unavailable` answers
   download, link, prepare and unload. `SpeechFeature::with_engine` is for the tests, which compare
   with upstream where an engine runs.
-- Reading aloud through a provider: the stream route answers `unavailable`.
+- Word times for xAI and OpenRouter: upstream finds them with a local speech model. Those
+  readings carry the loudness (PCM) and no words, as upstream's do without that model.
 - A key that names a secret in a vault is not read (`unreadable-key`).
 - `POST /api/voice/synthesis/math`, `POST /api/voice/synthesis/local/models/link`, the OpenRouter
   sign-in, the local model store's downloads.
@@ -34,4 +38,6 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
 
 - Upstream lets only those who may operate read anything of speech, and names the older scope as
   `requiredScope` beside the fine one.
+- The encoder is not upstream's LAME: its delay is 1057 samples against 1105, so encoded audio
+  differs in bytes and by milliseconds in length. Passed-through MP3 is the same byte for byte.
 - `voiceM4a` is `passthrough` here: there is no decoder, so M4A only goes on to providers.
