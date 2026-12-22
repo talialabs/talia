@@ -24,7 +24,7 @@ const AppSignIn = await file(`${github}/GitHubAppSignIn.ts`);
 const RateLimit = await file("packages/source-control-core/src/server/SourceControlRateLimit.ts");
 const TestHost = await file("packages/source-control-testing/src/TestSourceControlHost.ts");
 
-export { Effect, Option };
+export { Effect, Layer, ManagedRuntime, Option, RateLimit };
 export const now = 1_700_000_000_000;
 
 /**
@@ -32,7 +32,7 @@ export const now = 1_700_000_000_000;
  * body}`. Returns `{run, requests, dispose}`; `run` runs an effect over the
  * API client.
  */
-export const api = async (answer) => {
+export const layers = (answer) => {
   const requests = [];
   const http = Layer.succeed(
     HttpClient.HttpClient,
@@ -89,6 +89,11 @@ export const api = async (answer) => {
     Layer.provide(TestHost.layer()),
     Layer.provide(NodeServices.layer),
   );
+  return { requests, layer };
+};
+
+export const api = async (answer) => {
+  const { requests, layer } = layers(answer);
   const runtime = ManagedRuntime.make(layer);
   return {
     requests,
