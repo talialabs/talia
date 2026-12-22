@@ -248,6 +248,7 @@ async fn clean_one(
         // `judge` keeps those.
         Due::NotYet(_) => return Ok(()),
     };
+    let dry_run = ports.dry_run.then(|| reason.clone());
     let (again, asked) = (Arc::clone(ports), Arc::new(candidate.clone()));
     let threads = candidate.threads.iter().filter(|bound| !bound.deleted);
     let request = UnneededWorktree {
@@ -261,6 +262,7 @@ async fn clean_one(
         kept_since: Arc::new(move || {
             let (ports, candidate) = (Arc::clone(&again), Arc::clone(&asked));
             let (branch, root) = (branch.clone(), root.clone());
+            let dry_run = dry_run.clone();
             Box::pin(async move {
                 match judge(&ports, &candidate).await {
                     Err(error) => Some(error.to_string()),
@@ -280,7 +282,10 @@ async fn clean_one(
                             && of == root
                             && now == keep_when
                             && (rule.is_none() || rule == only_if);
-                        (!is_same).then(|| "thread or cleanup settings changed since check".into())
+                        if is_same {
+                            return dry_run.map(|why| format!("would be removed: {why}"));
+                        }
+                        Some("thread or cleanup settings changed since check".into())
                     }
                 }
             })

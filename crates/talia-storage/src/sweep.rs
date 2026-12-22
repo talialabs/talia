@@ -18,6 +18,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::files::{Files, Removed, remove_old};
 use crate::rules::DAY_MS;
+use crate::snapshots::{Cleaned, Snapshots};
 use crate::worktrees::{Swept, clean, plain_entry};
 
 const MOST_ENTRIES: usize = 200;
@@ -34,6 +35,54 @@ pub(crate) struct Ports {
     pub sessions: Option<Arc<dyn Sessions>>,
     pub terminals: Option<Arc<dyn TerminalActivity>>,
     pub holds: Option<Arc<dyn WorkspaceHolds>>,
+    pub snapshots: Option<Snapshots>,
+    /// Only say what would be deleted.
+    pub dry_run: bool,
+}
+
+/// The undo snapshots of deleted threads. No rule of the user's is about them
+/// and the report does not name them, so the log does.
+async fn old_snapshots(ports: &Ports, stopping: &CancellationToken) {
+    let Some(snapshots) = &ports.snapshots else {
+        return;
+    };
+    let plan = match snapshots.plan().await {
+        Ok(plan) => plan,
+        Err(error) => {
+            tracing::warn!(%error, "could not look for undo snapshots of deleted threads");
+            return;
+        }
+    };
+    for doomed in &plan {
+        let refs: usize = { doomed.repositories.iter() }
+            .map(|repository| repository.names.len())
+            .sum();
+        let (thread, deleted_at) = (&doomed.thread, &doomed.deleted_at);
+        let scopes = doomed.scopes.len();
+        if refs + scopes > 0 {
+            tracing::info!(
+                thread,
+                deleted_at,
+                refs,
+                scopes,
+                dry_run = ports.dry_run,
+                "undo snapshots go: their thread was deleted"
+            );
+        }
+        for reason in &doomed.kept {
+            tracing::debug!(thread, reason, "undo snapshots of a deleted thread stay");
+        }
+    }
+    if !ports.dry_run {
+        let cleaned = snapshots.clean(&plan, stopping).await;
+        if cleaned != Cleaned::default() {
+            tracing::info!(
+                refs = cleaned.refs,
+                scopes = cleaned.scopes,
+                "removed undo snapshots of deleted threads"
+            );
+        }
+    }
 }
 
 #[allow(clippy::cast_precision_loss)]
@@ -49,6 +98,7 @@ pub(crate) async fn sweep(
     stopping: &CancellationToken,
 ) -> (StorageCleanupReport, bool) {
     let started_at = ports.env.now();
+    old_snapshots(ports, stopping).await;
     let Swept { mut entries, waits } = match clean(ports, stopping).await {
         Ok(swept) => swept,
         Err(error) => {
@@ -127,10 +177,11 @@ async fn old_files(ports: &Ports, kind: Kind) -> Option<Entry> {
     let before = ports.env.clock.now_millis().checked_sub(age)?;
     let (home, root) = (ports.home.clone(), ports.state.join(folder));
     let settings = Arc::clone(&ports.settings);
+    let dry_run = ports.dry_run;
     let work = tokio::task::spawn_blocking(move || {
         let mut removed = Removed::default();
         let still = || days_of(settings.as_ref(), kind) == Some(days);
-        let done = remove_old(&home, &root, which, before, &still, &mut removed);
+        let done = remove_old(&home, &root, which, before, dry_run, &still, &mut removed);
         (done.map_err(|error| error.to_string()), removed)
     });
     let (done, removed) = match work.await {
@@ -145,6 +196,10 @@ async fn old_files(ports: &Ports, kind: Kind) -> Option<Entry> {
         (Ok(()), 0) => plain_entry(Outcome::Kept, kind, "no expired files"),
         (Ok(()), count) => {
             let noun = if count == 1 { one } else { many };
+            if dry_run {
+                let reason = format!("would remove {count} {noun}");
+                return Some(plain_entry(Outcome::Kept, kind, &reason));
+            }
             plain_entry(Outcome::Removed, kind, &format!("removed {count} {noun}"))
         }
     };

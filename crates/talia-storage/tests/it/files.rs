@@ -47,3 +47,20 @@ async fn a_folder_that_leads_elsewhere_is_left_alone() -> Result<()> {
     assert_eq!(outcomes["browser-artifacts"], "kept: No expired files");
     server.sh("test -e pictures/old.png")
 }
+
+#[tokio::test]
+async fn a_dry_run_says_what_would_go_and_deletes_nothing() -> Result<()> {
+    let old = rules(json!({ "logsAfterDays": 3, "worktreeAfterDays": 7 }));
+    let server = Server::with(old, true).await?;
+    server.thread("old", 9, json!({})).await?;
+    server.sh("mkdir $STATE/logs; echo x > $STATE/logs/server.log.1; \
+         touch -d '5 days ago' $STATE/logs/server.log.1")?;
+    let outcomes = server.outcomes().await?;
+    assert_eq!(outcomes["logs"], "kept: Would remove 1 rotated log");
+    assert_eq!(
+        outcomes["old"],
+        "kept: Would be removed: inactive for 9 days"
+    );
+    assert!(server.is_there("old"));
+    server.sh("test -e $STATE/logs/server.log.1")
+}

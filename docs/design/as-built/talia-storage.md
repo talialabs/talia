@@ -16,6 +16,10 @@ user's rules. It deletes only this server's own things, and all rules are off un
   `talia-vcs` behind the kernel's `WorktreeCleanup`; it asks here once more (`kept_since`) right before.
 - `files.rs`: files straight in `userdata/browser-artifacts`, and `*.log.N` and `*.ndjson.N` below `userdata/logs`,
   which includes the older parts of `talia.log`.
+- `snapshots.rs`: the undo snapshots of deleted threads, git refs and their rows, in every sweep and under no rule, as
+  upstream. What keeps one is listed at its top with upstream's lines. It is not in the report, only in the log.
+- `TALIA_CLEANUP_DRY_RUN=1`: nothing of all this is deleted; the log (`undo snapshots go`) and the report ("Would be
+  removed: ...") say what would be. A real run logs the same lines first.
 - Folders below `worktrees/` that no thread ever had are reported and never removed, as upstream.
 
 ## What guards a deletion
@@ -33,6 +37,13 @@ A worktree goes only if a rule that is on says so and all of this holds, twice:
   `what_would_be_lost` of `talia-vcs`, the same function that answers "Delete the worktree too?";
 - on a detached `HEAD` it stays. Commits of the branch are no reason, pushed or not: the branch is never deleted.
 
+An undo snapshot goes only if its thread is deleted, no live thread was forked from it (also through other forks), waits
+to merge back from it or for its task, none of its effects waits or runs, and all of that still holds under the thread's
+lock. Of an imported thread only the refs go that this server named: the others are the old server's too. Who reads them:
+undo, the diffs of a thread and the capture of the next run, all by the thread's own scopes or those of a source it was
+forked from by run. A recovery after a restart finds its captures as waiting effects. Events are not touched, so a client
+that comes back reads the same.
+
 `git worktree remove` then runs without `--force`. A file goes only if it is a regular file with one of those names, old
 enough, in a folder that is no link and really inside the home, and the setting is still on when its turn comes.
 
@@ -45,15 +56,19 @@ enough, in a folder that is no link and really inside the home, and the setting 
 - A thread that stopped at a usage limit keeps its worktree for up to 8 days, or while its retry is planned.
 - "Unchanged" compares with what was last fetched, by ancestry only: no fetch and no patch comparison, so more stays.
   A subagent's worktree does not count as merged through its parent's pull request.
-- Not built: deleting checkpoint refs of deleted threads, scratch folders ("Thread has no branch"), task folders, git
+- An undo snapshot under a name that no capture gives stays, and the rows with it; upstream deletes the rows. The kept
+  capture indexes (`t3-checkpoint-indexes`) of an older server are left: talia writes none.
+- Refs of a snapshot inside submodules are left, as upstream leaves them.
+- Not built: scratch folders ("Thread has no branch"), task folders, git
   metadata left over by a failed removal, correcting a thread's stored branch, provider logs of deleted threads (talia
   writes none), and registered worktrees deeper inside a plain folder in the report of unused folders.
 
 ## Proof
 
-`tests/it` runs the rules against real repositories. The walk step "worktrees that a rule cleans up" passes on talia in
+`tests/upstream/record.sh` runs upstream's cleanup of undo snapshots on 70 made-up threads and real refs;
+`tests/it/snapshots.rs` compares every ref and row that is left. `tests/it` runs the rules against real repositories. The walk step "worktrees that a rule cleans up" passes on talia in
 both looks and on upstream's server (`--upstream`), so the page and the report's words are the same for it. There is
-no recording of upstream's sweep: every other rule is compared with its code by reading only.
+no recording of upstream's sweep of worktrees: every other rule is compared with its code by reading only.
 
 ## Surprises
 

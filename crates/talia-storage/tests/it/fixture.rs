@@ -275,6 +275,10 @@ pub fn rules(storage: Value) -> Value {
 impl Server {
     /// A project `repo` in `$ROOT/repo`.
     pub async fn new(settings: Value) -> Result<Self> {
+        Self::with(settings, false).await
+    }
+
+    pub async fn with(settings: Value, dry_run: bool) -> Result<Self> {
         let directory = tempfile::tempdir()?;
         let top = directory.path().canonicalize()?;
         let [root, base, home] = ["root", "base", "home"].map(|name| top.join(name));
@@ -322,7 +326,7 @@ impl Server {
             reactors: OnceLock::new(),
         };
         let git = VcsFeature::new(environment.clone());
-        let app = assemble(&[&around, &git, &StorageFeature])?;
+        let app = assemble(&[&around, &git, &StorageFeature { dry_run }])?;
         let reactors = around
             .reactors
             .get()
