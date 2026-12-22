@@ -39,6 +39,11 @@ export async function prepare(home: string, checkout: string) {
       commandArgs: [join(checkout, "apps/server/scripts/dev-replay-agent.ts")],
     },
   };
+  // talia does not read T3CODE_ENVIRONMENT_LABEL, which names upstream's server in a scenario.
+  // Its `environmentName` setting does the same, and scenarios look the machine up by that name.
+  if (process.env.TALIA_SCN_SERVER === "talia") {
+    settings.environmentName = SCENARIO_MACHINE_ENV.T3CODE_ENVIRONMENT_LABEL;
+  }
   writeFileSync(file, JSON.stringify(settings));
 }
 

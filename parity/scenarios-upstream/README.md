@@ -38,6 +38,8 @@ exit 1: something that passed no longer does. The list is grouped by cause.
   command themselves fail;
 - scenarios that import the web app's source in the browser need the dev server
   and are not applicable (`not-applicable.tsv`);
+- talia does not read `T3CODE_ENVIRONMENT_LABEL`, so its machine is named
+  through the `environmentName` setting;
 - before each picture, times, ids, ports and temporary folders are replaced by a
   fixed word and animations are stopped;
 - every scenario gets a server and a home of its own.
