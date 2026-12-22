@@ -16,6 +16,7 @@ use talia_kernel::{
 };
 
 use crate::branch::BranchLookup;
+use crate::discovery::Discovery;
 use crate::github::{GhProcess, GitHub, GitHubConfig, HostSettings, api_endpoints};
 use crate::links::{self, PullRequestCommands};
 use crate::summary::Summaries;
@@ -24,6 +25,7 @@ use crate::summary::Summaries;
 struct Services {
     branches: BranchLookup,
     summaries: Summaries,
+    discovery: Discovery,
 }
 
 /// Made at its first use: features get their services only after all have
@@ -56,7 +58,9 @@ struct Needs {
 impl Needs {
     fn build(self) -> Services {
         let env = self.env.get();
-        let base = self.options.get().base_dir.clone();
+        let options = self.options.get();
+        let base = options.base_dir.clone();
+        let settings: Arc<dyn HostSettings> = Arc::new(Hosts(Arc::clone(self.settings.get())));
         let github = GitHub::new(GitHubConfig {
             gh: GhProcess {
                 program: "gh".into(),
@@ -64,7 +68,7 @@ impl Needs {
                 cwd: base.clone(),
             },
             clock: Arc::clone(&env.clock),
-            settings: Arc::new(Hosts(Arc::clone(self.settings.get()))),
+            settings: Arc::clone(&settings),
             endpoints: Arc::new(api_endpoints),
         });
         let variables: HashMap<String, String> = self
@@ -72,6 +76,13 @@ impl Needs {
             .iter()
             .filter_map(|(name, value)| Some((name.to_str()?.into(), value.to_str()?.into())))
             .collect();
+        let discovery = Discovery::new(
+            github.clone(),
+            settings,
+            self.environment.clone(),
+            options.cwd.clone(),
+            Arc::clone(&env.clock),
+        );
         let mut git = GitSettings::new(self.environment.into_iter().collect());
         // A folder under the state directory never belongs to a repository
         // around it.
@@ -81,6 +92,7 @@ impl Needs {
         Services {
             branches: BranchLookup::new(git.clone(), github.clone(), variables),
             summaries: Summaries::new(git, github, self.projects, clock),
+            discovery,
         }
     }
 }
@@ -129,6 +141,11 @@ fn decode<T: DeserializeOwned>(payload: Value) -> Result<T, RpcError> {
 }
 
 fn register_methods(app: &mut Registry, services: &Shared) {
+    let shared = services.clone();
+    app.unary("server.discoverSourceControl", move |_: RpcRequest| {
+        let shared = shared.clone();
+        async move { Ok(shared.0.discovery.discover().await) }
+    });
     let shared = services.clone();
     app.unary("pullRequests.summary", move |request: RpcRequest| {
         let shared = shared.clone();
