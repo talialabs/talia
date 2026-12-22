@@ -10,7 +10,7 @@ use talia_contracts::stored;
 use talia_kernel::testing::id;
 use talia_kernel::*;
 use talia_model::*;
-use talia_provider::{ContinuationRequest, Continuations};
+use talia_provider::{ContinuationDelivery, ContinuationRequest, Continuations};
 use talia_session_effects::{ContinuationService, Services};
 
 use crate::world::{Scenario, World, read, recording};
@@ -118,6 +118,7 @@ impl Started {
     fn offer_as(&self, detail: Option<&str>, notification: Option<Value>, current: bool) {
         let retired = Arc::clone(&self.retired);
         self.requests.offer(ContinuationRequest {
+            delivery: ContinuationDelivery::Buffered,
             thread_id: id("thread:1"),
             provider_thread_id: id("provider-thread:main"),
             driver: id("claudeAgent"),

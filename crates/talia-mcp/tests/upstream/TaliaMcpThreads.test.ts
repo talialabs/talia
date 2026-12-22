@@ -43,6 +43,10 @@ import * as LegacyV1ThreadImporter from "../orchestration-v2/legacy/LegacyV1Thre
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as FeedbackStore from "../feedback/FeedbackStore.ts";
+import * as Providers from "../provider/ProviderRegistry.ts";
+import * as Analytics from "../telemetry/AnalyticsService.ts";
+import * as ToolFailures from "./ToolFailures.ts";
 import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { ProjectService } from "../project/ProjectService.ts";
@@ -509,6 +513,31 @@ const forceCalls = [
   force("a run that is not the newest", "t-done", "run:t-done:1"),
   force("a finished run", "t-done", "run:t-done:2"),
   force("a running run", "t-running", "run:t-running:1"),
+];
+
+const report = (label: string, args: Record<string, unknown>) =>
+  ({
+    tool: "t3_feedback",
+    label,
+    arguments: {
+      kind: "bug",
+      subject: "t3_thread_read",
+      expected: "The thread.",
+      actual: "Nothing came back.",
+      workaround: "",
+      ...args,
+    },
+  }) as const;
+const reportCalls = [
+  report("with what no report may hold", {
+    expected: "project:one, Project one and t-running stay here",
+    actual: "mail a.person@example.com, key ghp_abcdefgh12345678 and /srv/deep/er/file.ts broke",
+    workaround: 'read "/srv/a b/c.txt" by\nhand with 0123456789abcdef0123456789abcdef',
+  }),
+  report("a harness's name for a tool", { subject: "mcp__t3-code__t3_thread_list" }),
+  report("a command", { subject: " t3 thread list " }),
+  report("a fourth in one turn", { subject: "something else" }),
+  report("one the user asked for", { userRequested: true, turns: 2 }),
 ];
 
 const PROJECTS = ["one", "two"].map(
@@ -1110,8 +1139,32 @@ const record = (
         Layer.provide(base),
         Layer.provide(NodeServices.layer),
       );
+      // Upstream's own store of reports, with telemetry off.
+      const feedback = FeedbackStore.layer.pipe(
+        Layer.provide(base),
+        Layer.provide(
+          Layer.succeed(
+            Analytics.AnalyticsService,
+            Analytics.AnalyticsService.of({
+              record: () => Effect.succeed(false),
+              flush: Effect.void,
+              recordOwners: () => Effect.void,
+            }),
+          ),
+        ),
+        Layer.provide(Providers.layerEmpty),
+        Layer.provide(NodeServices.layer),
+      );
       const real = yield* Layer.build(
-        file.startsWith("wire/theme-")
+        file.startsWith("wire/feedback-")
+          ? Layer.mergeAll(
+              base,
+              feedback,
+              Providers.layerEmpty,
+              ToolFailures.layer,
+              NodeCrypto.layerSecureRandom,
+            )
+          : file.startsWith("wire/theme-")
           ? Layer.mergeAll(base, themes)
           : file.startsWith("wire/attachment-")
             ? Layer.mergeAll(
@@ -1595,6 +1648,19 @@ const themeCalls = [
   themeRead("a theme that is not published", { themeId: "nope" }),
 ];
 
+it.live(
+  "talia: feedback",
+  () => record("wire/feedback-tools.json", { agentFeedback: { mode: "auto" } }, scope, reportCalls),
+  120_000,
+);
+it.live(
+  "talia: feedback when asked only",
+  () =>
+    record("wire/feedback-on-request.json", { agentFeedback: { mode: "on-request" } }, scope, [
+      report("nobody asked", {}),
+    ]),
+  120_000,
+);
 it.live(
   "talia: force stop",
   () => record("wire/force-stop.json", {}, clientScope(environmentId, "full-access", false), forceCalls),

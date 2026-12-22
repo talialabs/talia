@@ -500,6 +500,21 @@ impl Shared {
         self.prepare(&native, selection, policy)
             .await
             .map_err(|error| refused(self.cause(error)))?;
+        // The agent may have dropped the model since it was set.
+        if let Some(runtime) = self.runtime() {
+            let checked = self.adapter.flavor.check_model(&runtime, selection);
+            checked.map_err(|error| {
+                let mut error = refused(self.cause(error));
+                if let AdapterError::TurnStart {
+                    refused_before_prompt,
+                    ..
+                } = &mut error
+                {
+                    *refused_before_prompt = true;
+                }
+                error
+            })?;
+        }
         let message = &input.message;
         let by_agent = message.created_by == "agent";
         let works = self.adapter.flavor.works_after_prompt();

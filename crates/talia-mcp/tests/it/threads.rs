@@ -19,7 +19,7 @@ use talia_cmd_delegation::CmdDelegation;
 use talia_contracts::OrchestrationProjectShell;
 use talia_fold::Fold;
 use talia_kernel::{
-    AgentLaunch, AgentLaunchError, Cause, EventSink, PolicyResolver, ProviderSnapshot,
+    AgentLaunch, AgentLaunchError, Cause, Dispatcher, EventSink, PolicyResolver, ProviderSnapshot,
     ProviderSnapshots, ServerLaunch, ServerLaunches, WorkflowFilter, WorkflowRefusal, WorkflowRuns,
     WorktreeRestore, Write, cause,
 };
@@ -282,6 +282,9 @@ struct Stack {
     links: Arc<Links>,
     workspaces: Arc<Workspaces>,
     sink: Mutex<Option<Need<dyn EventSink>>>,
+    dispatcher: Mutex<Option<Need<dyn Dispatcher>>>,
+    /// The server also signs MCP servers in.
+    signing: bool,
 }
 
 impl Feature for Stack {
@@ -310,6 +313,7 @@ impl Feature for Stack {
         }));
         CmdDelegation.register(app);
         talia_cmd_control::CmdControl.register(app);
+        talia_feedback::FeedbackFeature.register(app);
         talia_themes::ThemesFeature.register(app);
         talia_search::SearchFeature.register(app);
         // Who reads the members of a thread group.
@@ -318,6 +322,10 @@ impl Feature for Stack {
         // Who stops a workflow for an agent.
         talia_claude::ClaudeFeature.register(app);
         *self.sink.lock().unwrap() = Some(app.needs());
+        *self.dispatcher.lock().unwrap() = Some(app.needs());
+        if self.signing {
+            talia_mcp::McpSignInFeature::default().register(app);
+        }
     }
 }
 
@@ -340,6 +348,46 @@ pub struct Stage {
 }
 
 pub async fn stage(name: &str, settings: Value) -> Stage {
+    staged(name, settings, false).await
+}
+
+/// [`stage`] on a server that signs MCP servers in too.
+pub async fn signing_stage(name: &str, settings: Value) -> Stage {
+    staged(name, settings, true).await
+}
+
+impl Stage {
+    pub fn dispatcher(&self) -> Arc<dyn Dispatcher> {
+        let dispatcher = self.stack.dispatcher.lock().unwrap();
+        Arc::clone(dispatcher.as_ref().unwrap().get())
+    }
+
+    /// As the engine records it.
+    pub async fn record(&self, event: Value) {
+        let write = Write {
+            events: vec![serde_json::from_value(event).unwrap()],
+            ..Write::default()
+        };
+        self.sink.get().write(write).await.unwrap();
+    }
+
+    /// The cards of a thread that ask for a sign-in.
+    pub async fn sign_in_cards(&self, thread: &str) -> Vec<Value> {
+        let thread = thread.to_owned();
+        let read = self.stack.store.read(move |conn| {
+            let sql = "SELECT payload_json FROM orchestration_v2_projection_turn_items \
+                 WHERE thread_id = ?1 AND payload_json LIKE '%\"mcpSignIn\"%'";
+            let mut statement = conn.prepare(sql)?;
+            let rows = statement.query_map([thread], |row| row.get::<_, String>(0))?;
+            Ok::<_, talia_store::Error>(rows.collect::<Result<Vec<_>, _>>()?)
+        });
+        let cards = read.await.unwrap();
+        let cards = cards.iter().map(|card| serde_json::from_str(card).unwrap());
+        cards.collect()
+    }
+}
+
+async fn staged(name: &str, settings: Value, signing: bool) -> Stage {
     let recorded = fixture(name);
     let directory = tempfile::tempdir().unwrap();
     let environment = recorded["environmentId"].as_str().unwrap();
@@ -361,6 +409,8 @@ pub async fn stage(name: &str, settings: Value) -> Stage {
         workspaces: Arc::default(),
         store: Arc::new(store.await.unwrap()),
         sink: Mutex::default(),
+        dispatcher: Mutex::default(),
+        signing,
     };
     let world = World::stored(directory.path(), &stack);
     world.set(settings);
@@ -666,7 +716,7 @@ async fn a_send_to_a_thread_whose_workspace_cannot_come_back_is_refused() {
 fn each_side_its_own(value: Value) -> Value {
     static GROUP: LazyLock<Regex> = LazyLock::new(|| {
         // A UUID, or what the test's source of random ids writes in its place.
-        Regex::new(r"^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|v4-\d+)$")
+        Regex::new(r"^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|v[47]-\d+)$")
             .unwrap()
     });
     static TIME: LazyLock<Regex> =
@@ -722,6 +772,13 @@ fn said(answer: &Value) -> Value {
 async fn force_stop_answers_as_upstreams_does() {
     replay("wire/force-stop.json", json!({})).await;
     replay("wire/force-stop-agent.json", json!({})).await;
+}
+
+#[tokio::test]
+async fn feedback_is_answered_as_upstream_answers_it() {
+    let auto = json!({ "agentFeedback": { "mode": "auto" } });
+    replay("wire/feedback-tools.json", auto).await;
+    replay("wire/feedback-on-request.json", json!({})).await;
 }
 
 #[tokio::test]

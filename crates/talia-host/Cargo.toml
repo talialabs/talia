@@ -25,9 +25,9 @@ talia-providers = { path = "../talia-providers" }
 talia-store = { path = "../talia-store" }
 tokio.workspace = true
 toml.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
-async-trait.workspace = true
 serde.workspace = true
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 talia-json = { path = "../talia-json" }

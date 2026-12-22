@@ -368,6 +368,7 @@ fn host_of(url: &str) -> String {
 fn repository_url_of(url: &str) -> Option<&str> {
     let split = url.rsplit_once("/-/merge_requests/");
     split
+        .or_else(|| url.rsplit_once("/pulls/"))
         .or_else(|| url.rsplit_once("/pull/"))
         .map(|(url, _)| url)
 }
@@ -950,6 +951,7 @@ mod tests {
         for url in [
             "https://gitlab.com/group/sub/app/-/merge_requests/4",
             "https://github.com/group/sub/app/pull/4",
+            "https://forgejo.example.test/group/sub/app/pulls/4",
         ] {
             let repository = repository_url_of(url).expect("a repository");
             assert!(

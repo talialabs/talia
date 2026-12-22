@@ -1,0 +1,1085 @@
+{
+  "credentials": [
+    {
+      "name": "saved",
+      "saved": "  saved-token  ",
+      "env": "env-token",
+      "state": "{\"auth\":{\"sessionSecret\":\"s\"}}",
+      "result": {
+        "source": "settings",
+        "header": "authorization",
+        "value": "Bearer saved-token"
+      }
+    },
+    {
+      "name": "env",
+      "saved": " ",
+      "env": " env-token ",
+      "state": "{\"auth\":{\"sessionSecret\":\"s\"}}",
+      "result": {
+        "source": "env",
+        "header": "authorization",
+        "value": "Bearer env-token"
+      }
+    },
+    {
+      "name": "eas login",
+      "saved": "",
+      "env": "  ",
+      "state": "{\"auth\":{\"sessionSecret\":\" {\\\"id\\\":\\\"s\\\"} \"}}",
+      "result": {
+        "source": "eas-login",
+        "header": "expo-session",
+        "value": "{\"id\":\"s\"}"
+      }
+    },
+    {
+      "name": "signed out",
+      "saved": "",
+      "state": "{\"auth\":null}",
+      "result": {
+        "error": "No Expo credential on the server: save an access token for this host, set EXPO_TOKEN, or run `eas login`."
+      }
+    },
+    {
+      "name": "empty secret",
+      "saved": "",
+      "state": "{\"auth\":{\"sessionSecret\":\" \"}}",
+      "result": {
+        "error": "No Expo credential on the server: save an access token for this host, set EXPO_TOKEN, or run `eas login`."
+      }
+    },
+    {
+      "name": "broken state",
+      "saved": "",
+      "state": "{",
+      "result": {
+        "error": "No Expo credential on the server: save an access token for this host, set EXPO_TOKEN, or run `eas login`."
+      }
+    },
+    {
+      "name": "no state",
+      "saved": "",
+      "result": {
+        "error": "No Expo credential on the server: save an access token for this host, set EXPO_TOKEN, or run `eas login`."
+      }
+    },
+    {
+      "name": "unusable saved",
+      "saved": "two words",
+      "result": {
+        "error": "The access token saved for this host is not a usable Expo credential. Replace it."
+      }
+    },
+    {
+      "name": "unusable env",
+      "saved": "",
+      "env": "line\nbreak",
+      "result": {
+        "error": "EXPO_TOKEN is not a usable Expo credential. Replace it."
+      }
+    },
+    {
+      "name": "unusable session",
+      "saved": "",
+      "state": "{\"auth\":{\"sessionSecret\":\"é\"}}",
+      "result": {
+        "error": "The eas login session is not a usable Expo credential. Replace it."
+      }
+    }
+  ],
+  "viewer": [
+    {
+      "name": "user",
+      "answer": {
+        "body": "{\"data\":{\"meActor\":{\"__typename\":\"User\",\"username\":\"ada\",\"accounts\":[{\"name\":\"ada\",\"appsPaginated\":{\"edges\":[{\"node\":{\"id\":\"app-1\",\"fullName\":\"@ada/one\"}}]}},{\"name\":\"team\",\"appsPaginated\":{\"edges\":[{\"node\":{\"id\":\"app-2\",\"fullName\":\"@team/two\"}}]}}]}}}"
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "https://api.expo.dev/graphql",
+          "headers": {
+            "authorization": "Bearer saved-token",
+            "accept": "application/graphql-response+json, application/json",
+            "content-type": "application/json",
+            "content-length": "209",
+            "b3": "50e33d1e1f3627a63fa71f22b409a6db-f720452ad84c70d9-1-419dc9bed6919529",
+            "traceparent": "00-50e33d1e1f3627a63fa71f22b409a6db-f720452ad84c70d9-01"
+          },
+          "body": {
+            "query": "query T3ExpoViewer{meActor{__typename...on UserActor{username}...on Robot{firstName}accounts{name appsPaginated(first:100){edges{node{id fullName}}}}}}",
+            "operationName": "T3ExpoViewer",
+            "variables": {}
+          }
+        }
+      ],
+      "result": {
+        "account": {
+          "signedInAs": "ada",
+          "credentialSource": "settings",
+          "apps": [
+            {
+              "id": "app-1",
+              "fullName": "@ada/one"
+            },
+            {
+              "id": "app-2",
+              "fullName": "@team/two"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "sso user",
+      "answer": {
+        "body": "{\"data\":{\"meActor\":{\"__typename\":\"SSOUser\",\"username\":\"sso\",\"accounts\":[]}}}"
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "https://api.expo.dev/graphql",
+          "headers": {
+            "authorization": "Bearer saved-token",
+            "accept": "application/graphql-response+json, application/json",
+            "content-type": "application/json",
+            "content-length": "209",
+            "b3": "14fe66ff399439f5575b14a4bf6b135d-69c652fd7fa164ae-1-e9726c567156be4e",
+            "traceparent": "00-14fe66ff399439f5575b14a4bf6b135d-69c652fd7fa164ae-01"
+          },
+          "body": {
+            "query": "query T3ExpoViewer{meActor{__typename...on UserActor{username}...on Robot{firstName}accounts{name appsPaginated(first:100){edges{node{id fullName}}}}}}",
+            "operationName": "T3ExpoViewer",
+            "variables": {}
+          }
+        }
+      ],
+      "result": {
+        "account": {
+          "signedInAs": "sso",
+          "credentialSource": "settings",
+          "apps": []
+        }
+      }
+    },
+    {
+      "name": "robot",
+      "answer": {
+        "body": "{\"data\":{\"meActor\":{\"__typename\":\"Robot\",\"firstName\":\"Builder\",\"accounts\":[]}}}"
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "https://api.expo.dev/graphql",
+          "headers": {
+            "authorization": "Bearer saved-token",
+            "accept": "application/graphql-response+json, application/json",
+            "content-type": "application/json",
+            "content-length": "209",
+            "b3": "25d4690cd064a2380fe72b33a1818f3c-c1165a2228dfb5f5-1-727ddb67cdbe0507",
+            "traceparent": "00-25d4690cd064a2380fe72b33a1818f3c-c1165a2228dfb5f5-01"
+          },
+          "body": {
+            "query": "query T3ExpoViewer{meActor{__typename...on UserActor{username}...on Robot{firstName}accounts{name appsPaginated(first:100){edges{node{id fullName}}}}}}",
+            "operationName": "T3ExpoViewer",
+            "variables": {}
+          }
+        }
+      ],
+      "result": {
+        "account": {
+          "signedInAs": "Builder",
+          "credentialSource": "settings",
+          "apps": []
+        }
+      }
+    },
+    {
+      "name": "nameless robot",
+      "answer": {
+        "body": "{\"data\":{\"meActor\":{\"__typename\":\"Robot\",\"firstName\":null,\"accounts\":[]}}}"
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "https://api.expo.dev/graphql",
+          "headers": {
+            "authorization": "Bearer saved-token",
+            "accept": "application/graphql-response+json, application/json",
+            "content-type": "application/json",
+            "content-length": "209",
+            "b3": "4ce063e2e3b444d1759039c1e0d5d28a-ddf69a9633e0432a-1-cfb0910b934a160e",
+            "traceparent": "00-4ce063e2e3b444d1759039c1e0d5d28a-ddf69a9633e0432a-01"
+          },
+          "body": {
+            "query": "query T3ExpoViewer{meActor{__typename...on UserActor{username}...on Robot{firstName}accounts{name appsPaginated(first:100){edges{node{id fullName}}}}}}",
+            "operationName": "T3ExpoViewer",
+            "variables": {}
+          }
+        }
+      ],
+      "result": {
+        "account": {
+          "signedInAs": "Robot",
+          "credentialSource": "settings",
+          "apps": []
+        }
+      }
+    },
+    {
+      "name": "no actor",
+      "answer": {
+        "body": "{\"data\":{\"meActor\":null}}"
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "https://api.expo.dev/graphql",
+          "headers": {
+            "authorization": "Bearer saved-token",
+            "accept": "application/graphql-response+json, application/json",
+            "content-type": "application/json",
+            "content-length": "209",
+            "b3": "75f42a2c5e6fa308d8f27a1cad8c3b55-60b0495981840c6c-1-b4b7a2d83e07411a",
+            "traceparent": "00-75f42a2c5e6fa308d8f27a1cad8c3b55-60b0495981840c6c-01"
+          },
+          "body": {
+            "query": "query T3ExpoViewer{meActor{__typename...on UserActor{username}...on Robot{firstName}accounts{name appsPaginated(first:100){edges{node{id fullName}}}}}}",
+            "operationName": "T3ExpoViewer",
+            "variables": {}
+          }
+        }
+      ],
+      "result": {
+        "reason": "Could not complete the Expo account check.",
+        "detail": "no account is signed in"
+      }
+    },
+    {
+      "name": "not json",
+      "answer": {
+        "body": "<html>"
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "https://api.expo.dev/graphql",
+          "headers": {
+            "authorization": "Bearer saved-token",
+            "accept": "application/graphql-response+json, application/json",
+            "content-type": "application/json",
+            "content-length": "209",
+            "b3": "3c36a8a35e9be83f7c1e58b215f5e80f-2ffab17b575e3c85-1-9d2138eb740c1f93",
+            "traceparent": "00-3c36a8a35e9be83f7c1e58b215f5e80f-2ffab17b575e3c85-01"
+          },
+          "body": {
+            "query": "query T3ExpoViewer{meActor{__typename...on UserActor{username}...on Robot{firstName}accounts{name appsPaginated(first:100){edges{node{id fullName}}}}}}",
+            "operationName": "T3ExpoViewer",
+            "variables": {}
+          }
+        }
+      ],
+      "result": {
+        "reason": "Could not complete the Expo account check.",
+        "detail": "unexpected response (HTTP 200)"
+      }
+    },
+    {
+      "name": "another shape",
+      "answer": {
+        "body": "{\"data\":{\"meActor\":{\"accounts\":3}}}"
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "https://api.expo.dev/graphql",
+          "headers": {
+            "authorization": "Bearer saved-token",
+            "accept": "application/graphql-response+json, application/json",
+            "content-type": "application/json",
+            "content-length": "209",
+            "b3": "b3815e361a3a7a1028b61ca232f63fb6-02ee880af4ff29c1-1-9df18b34ddd48fe9",
+            "traceparent": "00-b3815e361a3a7a1028b61ca232f63fb6-02ee880af4ff29c1-01"
+          },
+          "body": {
+            "query": "query T3ExpoViewer{meActor{__typename...on UserActor{username}...on Robot{firstName}accounts{name appsPaginated(first:100){edges{node{id fullName}}}}}}",
+            "operationName": "T3ExpoViewer",
+            "variables": {}
+          }
+        }
+      ],
+      "result": {
+        "reason": "Could not complete the Expo account check.",
+        "detail": "unexpected response"
+      }
+    },
+    {
+      "name": "unreachable",
+      "answer": {
+        "unreachable": true
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "https://api.expo.dev/graphql",
+          "headers": {
+            "authorization": "Bearer saved-token",
+            "accept": "application/graphql-response+json, application/json",
+            "content-type": "application/json",
+            "content-length": "209",
+            "b3": "6aa390d5c18326195d9473f47cd867c2-4268c9cedebc3fd1-1-fceeaec14b0b91ba",
+            "traceparent": "00-6aa390d5c18326195d9473f47cd867c2-4268c9cedebc3fd1-01"
+          },
+          "body": {
+            "query": "query T3ExpoViewer{meActor{__typename...on UserActor{username}...on Robot{firstName}accounts{name appsPaginated(first:100){edges{node{id fullName}}}}}}",
+            "operationName": "T3ExpoViewer",
+            "variables": {}
+          }
+        }
+      ],
+      "result": {
+        "reason": "Could not complete the Expo account check.",
+        "detail": "Expo's API is unreachable"
+      }
+    },
+    {
+      "name": "401",
+      "answer": {
+        "status": 401,
+        "body": "no"
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "https://api.expo.dev/graphql",
+          "headers": {
+            "authorization": "Bearer saved-token",
+            "accept": "application/graphql-response+json, application/json",
+            "content-type": "application/json",
+            "content-length": "209",
+            "b3": "5fd075b4024a70269d0fbaf21c47bb6c-a18a23ac9bde7a29-1-621b3d2f80923683",
+            "traceparent": "00-5fd075b4024a70269d0fbaf21c47bb6c-a18a23ac9bde7a29-01"
+          },
+          "body": {
+            "query": "query T3ExpoViewer{meActor{__typename...on UserActor{username}...on Robot{firstName}accounts{name appsPaginated(first:100){edges{node{id fullName}}}}}}",
+            "operationName": "T3ExpoViewer",
+            "variables": {}
+          }
+        }
+      ],
+      "result": {
+        "reason": "Expo rejected the credential (HTTP 401).",
+        "detail": "the access token was rejected (HTTP 401)"
+      }
+    },
+    {
+      "name": "403",
+      "answer": {
+        "status": 403,
+        "body": "{\"errors\":[{\"message\":\"go away\"}]}"
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "https://api.expo.dev/graphql",
+          "headers": {
+            "authorization": "Bearer saved-token",
+            "accept": "application/graphql-response+json, application/json",
+            "content-type": "application/json",
+            "content-length": "209",
+            "b3": "108d321be787b152fa7ce45e0dbd3e1a-4b99b99044e6f412-1-3a95dc8a4f6084b2",
+            "traceparent": "00-108d321be787b152fa7ce45e0dbd3e1a-4b99b99044e6f412-01"
+          },
+          "body": {
+            "query": "query T3ExpoViewer{meActor{__typename...on UserActor{username}...on Robot{firstName}accounts{name appsPaginated(first:100){edges{node{id fullName}}}}}}",
+            "operationName": "T3ExpoViewer",
+            "variables": {}
+          }
+        }
+      ],
+      "result": {
+        "reason": "Expo rejected the credential (HTTP 403).",
+        "detail": "the access token was rejected (HTTP 403)"
+      }
+    },
+    {
+      "name": "404",
+      "answer": {
+        "status": 404,
+        "body": ""
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "https://api.expo.dev/graphql",
+          "headers": {
+            "authorization": "Bearer saved-token",
+            "accept": "application/graphql-response+json, application/json",
+            "content-type": "application/json",
+            "content-length": "209",
+            "b3": "180b2ff95f521af1fae8c996e3f3eb6e-bdd970a5d1dcb60f-1-c8030d9743fd5ea4",
+            "traceparent": "00-180b2ff95f521af1fae8c996e3f3eb6e-bdd970a5d1dcb60f-01"
+          },
+          "body": {
+            "query": "query T3ExpoViewer{meActor{__typename...on UserActor{username}...on Robot{firstName}accounts{name appsPaginated(first:100){edges{node{id fullName}}}}}}",
+            "operationName": "T3ExpoViewer",
+            "variables": {}
+          }
+        }
+      ],
+      "result": {
+        "reason": "Expo refused the account check.",
+        "detail": "unexpected response (HTTP 404)"
+      }
+    },
+    {
+      "name": "429",
+      "answer": {
+        "status": 429,
+        "body": "{\"errors\":[{\"message\":\"slow down\",\"extensions\":{\"errorType\":\"USER\"}}]}"
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "https://api.expo.dev/graphql",
+          "headers": {
+            "authorization": "Bearer saved-token",
+            "accept": "application/graphql-response+json, application/json",
+            "content-type": "application/json",
+            "content-length": "209",
+            "b3": "4ddf3f9c1e7b68c7a48581c8359f1dde-ceeab28be39e382b-1-7dcab2997777b64a",
+            "traceparent": "00-4ddf3f9c1e7b68c7a48581c8359f1dde-ceeab28be39e382b-01"
+          },
+          "body": {
+            "query": "query T3ExpoViewer{meActor{__typename...on UserActor{username}...on Robot{firstName}accounts{name appsPaginated(first:100){edges{node{id fullName}}}}}}",
+            "operationName": "T3ExpoViewer",
+            "variables": {}
+          }
+        }
+      ],
+      "result": {
+        "reason": "Expo refused the account check.",
+        "detail": "slow down"
+      }
+    },
+    {
+      "name": "500",
+      "answer": {
+        "status": 500,
+        "body": "boom"
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "https://api.expo.dev/graphql",
+          "headers": {
+            "authorization": "Bearer saved-token",
+            "accept": "application/graphql-response+json, application/json",
+            "content-type": "application/json",
+            "content-length": "209",
+            "b3": "b58d0c8667245c9115fd4cd6d3d2f21e-9aedfbc6ed7006b3-1-1248e48000a983bb",
+            "traceparent": "00-b58d0c8667245c9115fd4cd6d3d2f21e-9aedfbc6ed7006b3-01"
+          },
+          "body": {
+            "query": "query T3ExpoViewer{meActor{__typename...on UserActor{username}...on Robot{firstName}accounts{name appsPaginated(first:100){edges{node{id fullName}}}}}}",
+            "operationName": "T3ExpoViewer",
+            "variables": {}
+          }
+        }
+      ],
+      "result": {
+        "reason": "Could not complete the Expo account check.",
+        "detail": "unexpected response (HTTP 500)"
+      }
+    },
+    {
+      "name": "user error",
+      "answer": {
+        "body": "{\"data\":null,\"errors\":[{\"message\":\"No such account\",\"extensions\":{\"errorType\":\"USER\"}}]}"
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "https://api.expo.dev/graphql",
+          "headers": {
+            "authorization": "Bearer saved-token",
+            "accept": "application/graphql-response+json, application/json",
+            "content-type": "application/json",
+            "content-length": "209",
+            "b3": "f552adf1c30fce5a4e347cff183a832e-6c2c025c0d1d764e-1-240b7ee5a8e0812b",
+            "traceparent": "00-f552adf1c30fce5a4e347cff183a832e-6c2c025c0d1d764e-01"
+          },
+          "body": {
+            "query": "query T3ExpoViewer{meActor{__typename...on UserActor{username}...on Robot{firstName}accounts{name appsPaginated(first:100){edges{node{id fullName}}}}}}",
+            "operationName": "T3ExpoViewer",
+            "variables": {}
+          }
+        }
+      ],
+      "result": {
+        "reason": "Expo refused the account check.",
+        "detail": "No such account"
+      }
+    },
+    {
+      "name": "user error without data",
+      "answer": {
+        "body": "{\"errors\":[{\"message\":\"No such account\",\"extensions\":{\"errorType\":\"USER\"}}]}"
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "https://api.expo.dev/graphql",
+          "headers": {
+            "authorization": "Bearer saved-token",
+            "accept": "application/graphql-response+json, application/json",
+            "content-type": "application/json",
+            "content-length": "209",
+            "b3": "1be55f0e18a487b905c0dffab7e60795-d5c80098fe1be5c0-1-a0a66b0fc99e82ae",
+            "traceparent": "00-1be55f0e18a487b905c0dffab7e60795-d5c80098fe1be5c0-01"
+          },
+          "body": {
+            "query": "query T3ExpoViewer{meActor{__typename...on UserActor{username}...on Robot{firstName}accounts{name appsPaginated(first:100){edges{node{id fullName}}}}}}",
+            "operationName": "T3ExpoViewer",
+            "variables": {}
+          }
+        }
+      ],
+      "result": {
+        "reason": "Expo refused the account check.",
+        "detail": "No such account"
+      }
+    },
+    {
+      "name": "400 user error",
+      "answer": {
+        "status": 400,
+        "body": "{\"errors\":[{\"message\":\"bad\",\"extensions\":{\"errorType\":\"USER\"}}]}"
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "https://api.expo.dev/graphql",
+          "headers": {
+            "authorization": "Bearer saved-token",
+            "accept": "application/graphql-response+json, application/json",
+            "content-type": "application/json",
+            "content-length": "209",
+            "b3": "f4fd7e87db1a6e60fc67dc244740f3c4-c6ceeb184dcd077c-1-5143b9544a0e927e",
+            "traceparent": "00-f4fd7e87db1a6e60fc67dc244740f3c4-c6ceeb184dcd077c-01"
+          },
+          "body": {
+            "query": "query T3ExpoViewer{meActor{__typename...on UserActor{username}...on Robot{firstName}accounts{name appsPaginated(first:100){edges{node{id fullName}}}}}}",
+            "operationName": "T3ExpoViewer",
+            "variables": {}
+          }
+        }
+      ],
+      "result": {
+        "reason": "Expo refused the account check.",
+        "detail": "bad"
+      }
+    },
+    {
+      "name": "400 internal",
+      "answer": {
+        "status": 400,
+        "body": "{\"errors\":[{\"message\":\"bad\",\"extensions\":{\"errorCode\":\"INTERNAL_SERVER_ERROR\"}}]}"
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "https://api.expo.dev/graphql",
+          "headers": {
+            "authorization": "Bearer saved-token",
+            "accept": "application/graphql-response+json, application/json",
+            "content-type": "application/json",
+            "content-length": "209",
+            "b3": "dc95e338ff3e4898e7b2a07a67692cfd-416ba682d9e2a5ff-1-78f579be1d81d2eb",
+            "traceparent": "00-dc95e338ff3e4898e7b2a07a67692cfd-416ba682d9e2a5ff-01"
+          },
+          "body": {
+            "query": "query T3ExpoViewer{meActor{__typename...on UserActor{username}...on Robot{firstName}accounts{name appsPaginated(first:100){edges{node{id fullName}}}}}}",
+            "operationName": "T3ExpoViewer",
+            "variables": {}
+          }
+        }
+      ],
+      "result": {
+        "reason": "Could not complete the Expo account check.",
+        "detail": "bad"
+      }
+    },
+    {
+      "name": "server fault",
+      "answer": {
+        "body": "{\"data\":null,\"errors\":[{\"message\":\"Expo broke\",\"extensions\":{\"isTransient\":true}}]}"
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "https://api.expo.dev/graphql",
+          "headers": {
+            "authorization": "Bearer saved-token",
+            "accept": "application/graphql-response+json, application/json",
+            "content-type": "application/json",
+            "content-length": "209",
+            "b3": "9482719f1b40f6c77c52646b68b81417-b4eb5092de3eb11e-1-d381c9933a9b6e83",
+            "traceparent": "00-9482719f1b40f6c77c52646b68b81417-b4eb5092de3eb11e-01"
+          },
+          "body": {
+            "query": "query T3ExpoViewer{meActor{__typename...on UserActor{username}...on Robot{firstName}accounts{name appsPaginated(first:100){edges{node{id fullName}}}}}}",
+            "operationName": "T3ExpoViewer",
+            "variables": {}
+          }
+        }
+      ],
+      "result": {
+        "reason": "Could not complete the Expo account check.",
+        "detail": "Expo broke"
+      }
+    },
+    {
+      "name": "errors without extensions",
+      "answer": {
+        "body": "{\"errors\":[{\"message\":\"first\"},{\"message\":\"second\"}]}"
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "https://api.expo.dev/graphql",
+          "headers": {
+            "authorization": "Bearer saved-token",
+            "accept": "application/graphql-response+json, application/json",
+            "content-type": "application/json",
+            "content-length": "209",
+            "b3": "b7b79462c8d6d0a909523c2b7aab8da5-ea6d32f2ea2b20b8-1-af9f2e1fe6b4ae3e",
+            "traceparent": "00-b7b79462c8d6d0a909523c2b7aab8da5-ea6d32f2ea2b20b8-01"
+          },
+          "body": {
+            "query": "query T3ExpoViewer{meActor{__typename...on UserActor{username}...on Robot{firstName}accounts{name appsPaginated(first:100){edges{node{id fullName}}}}}}",
+            "operationName": "T3ExpoViewer",
+            "variables": {}
+          }
+        }
+      ],
+      "result": {
+        "reason": "Expo refused the account check.",
+        "detail": "first; second"
+      }
+    }
+  ],
+  "environments": [
+    {
+      "AGENT_DEVICE_DAEMON_BASE_URL": " http://gateway.example:4700/v1/agent-device/ ",
+      "AGENT_DEVICE_DAEMON_AUTH_TOKEN": " machine-token "
+    },
+    {},
+    {
+      "AGENT_DEVICE_DAEMON_BASE_URL": " http://gateway.example:4700/v1/agent-device/ ",
+      "AGENT_DEVICE_DAEMON_AUTH_TOKEN": " "
+    },
+    {
+      "AGENT_DEVICE_DAEMON_BASE_URL": "http://gateway.example:4700",
+      "AGENT_DEVICE_DAEMON_AUTH_TOKEN": " machine-token "
+    },
+    {
+      "AGENT_DEVICE_DAEMON_BASE_URL": "nonsense/v1/agent-device",
+      "AGENT_DEVICE_DAEMON_AUTH_TOKEN": " machine-token "
+    },
+    {
+      "AGENT_DEVICE_DAEMON_BASE_URL": "https://Gateway.Example:443/base/v1/agent-device",
+      "AGENT_DEVICE_DAEMON_AUTH_TOKEN": " machine-token "
+    }
+  ],
+  "tokens": [
+    {
+      "url": "http://gateway.example:4700",
+      "env": 0,
+      "machine": {
+        "gatewayUrl": "http://gateway.example:4700",
+        "agentToken": "machine-token"
+      },
+      "found": {
+        "agentToken": "machine-token",
+        "source": "env"
+      }
+    },
+    {
+      "url": "http://gateway.example:4700/other/path",
+      "env": 0,
+      "machine": {
+        "gatewayUrl": "http://gateway.example:4700",
+        "agentToken": "machine-token"
+      },
+      "found": {
+        "agentToken": "machine-token",
+        "source": "env"
+      }
+    },
+    {
+      "url": "http://GATEWAY.example:4700",
+      "env": 0,
+      "machine": {
+        "gatewayUrl": "http://gateway.example:4700",
+        "agentToken": "machine-token"
+      },
+      "found": {
+        "agentToken": "machine-token",
+        "source": "env"
+      }
+    },
+    {
+      "url": "http://gateway.example:4701",
+      "env": 0,
+      "machine": {
+        "gatewayUrl": "http://gateway.example:4700",
+        "agentToken": "machine-token"
+      },
+      "found": null
+    },
+    {
+      "url": "https://gateway.example:4700",
+      "env": 0,
+      "machine": {
+        "gatewayUrl": "http://gateway.example:4700",
+        "agentToken": "machine-token"
+      },
+      "found": null
+    },
+    {
+      "url": "http://gateway.example.evil:4700",
+      "env": 0,
+      "machine": {
+        "gatewayUrl": "http://gateway.example:4700",
+        "agentToken": "machine-token"
+      },
+      "found": null
+    },
+    {
+      "url": "http://gateway.example:4700@evil.example",
+      "env": 0,
+      "machine": {
+        "gatewayUrl": "http://gateway.example:4700",
+        "agentToken": "machine-token"
+      },
+      "found": null
+    },
+    {
+      "url": "gateway.example:4700",
+      "env": 0,
+      "machine": {
+        "gatewayUrl": "http://gateway.example:4700",
+        "agentToken": "machine-token"
+      },
+      "found": null
+    },
+    {
+      "url": "not a url",
+      "env": 0,
+      "machine": {
+        "gatewayUrl": "http://gateway.example:4700",
+        "agentToken": "machine-token"
+      },
+      "found": null
+    },
+    {
+      "url": "http://gateway.example:4700",
+      "env": 1,
+      "machine": null,
+      "found": null
+    },
+    {
+      "url": "http://gateway.example:4700",
+      "env": 2,
+      "machine": null,
+      "found": null
+    },
+    {
+      "url": "http://gateway.example:4700",
+      "env": 3,
+      "machine": null,
+      "found": null
+    },
+    {
+      "url": "https://gateway.example",
+      "env": 5,
+      "machine": {
+        "gatewayUrl": "https://Gateway.Example:443/base",
+        "agentToken": "machine-token"
+      },
+      "found": {
+        "agentToken": "machine-token",
+        "source": "env"
+      }
+    },
+    {
+      "url": "http://gateway.example:4700",
+      "saved": {
+        "gatewayUrl": "http://gateway.example:4700/",
+        "agentToken": "saved-token"
+      },
+      "env": 0,
+      "machine": {
+        "gatewayUrl": "http://gateway.example:4700",
+        "agentToken": "machine-token"
+      },
+      "found": {
+        "agentToken": "saved-token",
+        "source": "settings"
+      }
+    },
+    {
+      "url": "http://gateway.example:4700",
+      "saved": {
+        "gatewayUrl": "http://elsewhere.example",
+        "agentToken": "saved-token"
+      },
+      "env": 0,
+      "machine": {
+        "gatewayUrl": "http://gateway.example:4700",
+        "agentToken": "machine-token"
+      },
+      "found": {
+        "agentToken": "machine-token",
+        "source": "env"
+      }
+    },
+    {
+      "url": "http://gateway.example:4700",
+      "saved": {
+        "gatewayUrl": "http://gateway.example:4700",
+        "agentToken": ""
+      },
+      "env": 0,
+      "machine": {
+        "gatewayUrl": "http://gateway.example:4700",
+        "agentToken": "machine-token"
+      },
+      "found": {
+        "agentToken": "machine-token",
+        "source": "env"
+      }
+    },
+    {
+      "url": "http://elsewhere.example",
+      "saved": {
+        "gatewayUrl": "http://gateway.example:4700",
+        "agentToken": "saved-token"
+      },
+      "env": 0,
+      "machine": {
+        "gatewayUrl": "http://gateway.example:4700",
+        "agentToken": "machine-token"
+      },
+      "found": null
+    },
+    {
+      "url": "not a url",
+      "saved": {
+        "gatewayUrl": "not a url",
+        "agentToken": "saved-token"
+      },
+      "env": 1,
+      "machine": null,
+      "found": null
+    }
+  ],
+  "identity": [
+    {
+      "name": "agent",
+      "answer": {
+        "body": "{\"name\":\"laptop\",\"role\":\"agent\",\"more\":1}"
+      },
+      "sent": [
+        {
+          "method": "GET",
+          "url": "http://gateway.example:4700/v1/identity",
+          "headers": {
+            "authorization": "Bearer agent-token",
+            "b3": "4d8f642cf77e7d1c342a7f0b8ae675a2-e21b771881cfb22d-1-21b1ccf4e0f3637a",
+            "traceparent": "00-4d8f642cf77e7d1c342a7f0b8ae675a2-e21b771881cfb22d-01"
+          },
+          "body": null
+        }
+      ],
+      "result": {
+        "identity": {
+          "name": "laptop",
+          "role": "agent"
+        }
+      }
+    },
+    {
+      "name": "admin",
+      "answer": {
+        "body": "{\"name\":\"root\",\"role\":\"admin\"}"
+      },
+      "sent": [
+        {
+          "method": "GET",
+          "url": "http://gateway.example:4700/v1/identity",
+          "headers": {
+            "authorization": "Bearer agent-token",
+            "b3": "e6ba2c349766e3207ff74c5e0f9a55b2-772e65f317c07ca0-1-3057aadf4227966d",
+            "traceparent": "00-e6ba2c349766e3207ff74c5e0f9a55b2-772e65f317c07ca0-01"
+          },
+          "body": null
+        }
+      ],
+      "result": {
+        "identity": {
+          "name": "root",
+          "role": "admin"
+        }
+      }
+    },
+    {
+      "name": "401",
+      "answer": {
+        "status": 401
+      },
+      "sent": [
+        {
+          "method": "GET",
+          "url": "http://gateway.example:4700/v1/identity",
+          "headers": {
+            "authorization": "Bearer agent-token",
+            "b3": "7c58bd337d7e3389eb82ba1519b154d8-55dcc6915988d33c-1-ee22b7b47e32c7e5",
+            "traceparent": "00-7c58bd337d7e3389eb82ba1519b154d8-55dcc6915988d33c-01"
+          },
+          "body": null
+        }
+      ],
+      "result": {
+        "reason": "The Simlock gateway refused the agent token for this machine."
+      }
+    },
+    {
+      "name": "403",
+      "answer": {
+        "status": 403
+      },
+      "sent": [
+        {
+          "method": "GET",
+          "url": "http://gateway.example:4700/v1/identity",
+          "headers": {
+            "authorization": "Bearer agent-token",
+            "b3": "a06141df3e4c185278f26e1fb81ecd1d-57d30bcfceb0a461-1-dd8c18b47e727b1e",
+            "traceparent": "00-a06141df3e4c185278f26e1fb81ecd1d-57d30bcfceb0a461-01"
+          },
+          "body": null
+        }
+      ],
+      "result": {
+        "reason": "The Simlock gateway refused the agent token for this machine."
+      }
+    },
+    {
+      "name": "404",
+      "answer": {
+        "status": 404
+      },
+      "sent": [
+        {
+          "method": "GET",
+          "url": "http://gateway.example:4700/v1/identity",
+          "headers": {
+            "authorization": "Bearer agent-token",
+            "b3": "5f53767d57935f91795d0efe09b6cdcf-c6af9393fde33c80-1-fcbff48b08dcb3cb",
+            "traceparent": "00-5f53767d57935f91795d0efe09b6cdcf-c6af9393fde33c80-01"
+          },
+          "body": null
+        }
+      ],
+      "result": {
+        "reason": "The Simlock gateway at http://gateway.example:4700 answered HTTP 404."
+      }
+    },
+    {
+      "name": "500",
+      "answer": {
+        "status": 500
+      },
+      "sent": [
+        {
+          "method": "GET",
+          "url": "http://gateway.example:4700/v1/identity",
+          "headers": {
+            "authorization": "Bearer agent-token",
+            "b3": "c963e461eb4cddc472e18ca1e10eeed2-a57c408d00ff4ff8-1-6e0f6fe62edac984",
+            "traceparent": "00-c963e461eb4cddc472e18ca1e10eeed2-a57c408d00ff4ff8-01"
+          },
+          "body": null
+        }
+      ],
+      "result": {
+        "reason": "The Simlock gateway at http://gateway.example:4700 answered HTTP 500."
+      }
+    },
+    {
+      "name": "not json",
+      "answer": {
+        "body": "<html>"
+      },
+      "sent": [
+        {
+          "method": "GET",
+          "url": "http://gateway.example:4700/v1/identity",
+          "headers": {
+            "authorization": "Bearer agent-token",
+            "b3": "ef7b8c1d8c858966b594e8103955ea35-a86548ac5c689c5a-1-2e0a3703ba1d1fe6",
+            "traceparent": "00-ef7b8c1d8c858966b594e8103955ea35-a86548ac5c689c5a-01"
+          },
+          "body": null
+        }
+      ],
+      "result": {
+        "reason": "The Simlock gateway at http://gateway.example:4700 sent an answer T3 could not read."
+      }
+    },
+    {
+      "name": "another shape",
+      "answer": {
+        "body": "{\"name\":\"x\"}"
+      },
+      "sent": [
+        {
+          "method": "GET",
+          "url": "http://gateway.example:4700/v1/identity",
+          "headers": {
+            "authorization": "Bearer agent-token",
+            "b3": "48061d975db2c1a0df2661d4047128f9-83a5573d4e22b462-1-faf1f25f82160669",
+            "traceparent": "00-48061d975db2c1a0df2661d4047128f9-83a5573d4e22b462-01"
+          },
+          "body": null
+        }
+      ],
+      "result": {
+        "reason": "The Simlock gateway at http://gateway.example:4700 sent an answer T3 could not read."
+      }
+    },
+    {
+      "name": "unreachable",
+      "answer": {
+        "unreachable": true
+      },
+      "sent": [
+        {
+          "method": "GET",
+          "url": "http://gateway.example:4700/v1/identity",
+          "headers": {
+            "authorization": "Bearer agent-token",
+            "b3": "ed9abd2a0ff59eb8854712ba3b34e073-b7af8e046da9f71e-1-72821d958ffe4725",
+            "traceparent": "00-ed9abd2a0ff59eb8854712ba3b34e073-b7af8e046da9f71e-01"
+          },
+          "body": null
+        }
+      ],
+      "result": {
+        "reason": "Could not reach the Simlock gateway at http://gateway.example:4700."
+      }
+    }
+  ]
+}

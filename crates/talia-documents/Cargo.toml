@@ -1,0 +1,33 @@
+[package]
+name = "talia-documents"
+version = "0.0.0"
+description = "The text of an attached document, as upstream's document-text worker reads it"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[dependencies]
+# Parts and RTF runs come in UTF-16 and legacy code pages, decoded as `TextDecoder` does.
+encoding_rs.workspace = true
+flate2.workspace = true
+# The width of a character, to replay a notebook's saved terminal output.
+icu_properties.workspace = true
+indexmap.workspace = true
+regex.workspace = true
+serde_json.workspace = true
+talia-json = { path = "../talia-json" }
+talia-prims = { path = "../talia-prims" }
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -63,6 +63,8 @@ pub struct Instance {
     pub distribution: Option<Kind>,
     pub env: Env,
     pub home: PathBuf,
+    /// What the instance itself sets in `env`, by name.
+    pub variables: std::collections::BTreeMap<String, Option<String>>,
 }
 
 impl Instance {
@@ -74,7 +76,12 @@ impl Instance {
         };
         let config = entry.config.unwrap_or_default();
         let trimmed = |text: &str| trim(text).to_owned();
-        let env = environment(host, entry.environment.unwrap_or_default(), home);
+        let set_here = entry.environment.unwrap_or_default();
+        let variables = set_here
+            .iter()
+            .map(|it| (it.name.clone(), it.value.clone()))
+            .collect();
+        let env = environment(host, set_here, home);
         let home = var(&env, "HOME")
             .filter(|home| !home.is_empty())
             .map_or(home.into(), PathBuf::from);
@@ -98,6 +105,7 @@ impl Instance {
             },
             env,
             home,
+            variables,
         })
     }
 
