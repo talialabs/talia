@@ -204,7 +204,8 @@ fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El 
     match surface {
         Surface::Diff => diff_panel::view(app, main, dark, wide),
         Surface::File(path) => crate::file_view::view(look, app, path, dark),
-        Surface::Terminal(_) | Surface::PullRequest { .. } => col()
+        Surface::PullRequest { .. } => crate::git_actions::pull::view(look, main),
+        Surface::Terminal(_) => col()
             .grow(1.0)
             .center()
             .child(text(surface.title()).font(SMALL).color(look.muted)),
@@ -222,13 +223,25 @@ struct Opens {
 /// "Open a surface": what can be opened here.
 fn launcher(look: &Look, main: &Main) -> El {
     let repository = main.view.changes.is_some();
-    let offered = [Opens {
+    let diff = Opens {
         surface: Surface::Diff,
         letter: "D",
         unavailable: (!repository).then_some("Available for Git repositories."),
-    }];
-    let rows = offered.into_iter().map(|one| {
-        let title = one.surface.title();
+    };
+    let pull = main.thread_pull().map(|pull| Opens {
+        surface: Surface::PullRequest {
+            repository: pull.repository,
+            number: pull.number,
+        },
+        letter: "P",
+        unavailable: None,
+    });
+    let offered = std::iter::once(diff).chain(pull);
+    let rows = offered.map(|one| {
+        let title = match &one.surface {
+            Surface::PullRequest { number, .. } => format!("Pull request #{number}"),
+            surface => surface.title(),
+        };
         let line = row()
             .key(format!("open:{}", one.surface.id()))
             .role("button")

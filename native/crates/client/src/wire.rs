@@ -113,6 +113,9 @@ pub struct Thread {
     pub archived_at: Option<String>,
     pub deleted_at: Option<String>,
     pub pinned_at: Option<String>,
+    pub pull_requests: Vec<crate::commits::pulls::Link>,
+    pub linked_pull_request: Option<crate::commits::pulls::Linked>,
+    pub branch_pull_request: Option<crate::commits::pulls::Linked>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

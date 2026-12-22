@@ -4,6 +4,7 @@ use std::path::Path;
 
 use rune::{Env, Runtime};
 use serde_json::{Value, json};
+use talia_native::app::right::Surface;
 use talia_native::app::{App, Server};
 use talia_native::{SIZE, host_with};
 use talia_native_client::{Action, Event, News, Refusal, Store};
@@ -238,6 +239,138 @@ fn the_folder_and_a_changed_file_open_in_an_editor() {
     click(&mut runtime, "file:docs/signal.md/open");
     assert_eq!(opened(&runtime)["cwd"], "/work/lighthouse/docs/signal.md");
     assert_eq!(opened(&runtime)["editor"], "vscode");
+}
+
+/// The payload of the last request with this method.
+fn asked(runtime: &Runtime<App>, method: &str) -> Option<Value> {
+    actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Call { call, .. } if call.method == method => Some(call.payload.clone()),
+            _ => None,
+        })
+}
+
+#[test]
+fn the_card_names_the_pull_request_and_its_page_shows_what_was_read() {
+    let mut runtime = scene("pull");
+    assert_eq!(
+        asked(&runtime, "pullRequests.detail"),
+        Some(json!({"projectId": "p", "repository": "keeper/lighthouse", "number": 12}))
+    );
+    for words in [
+        "Start the fog signal at once",
+        "No conflicts with main",
+        "1 of 2 running",
+        "Conversation",
+    ] {
+        assert!(says(&runtime, words), "no {words}");
+    }
+    // The page is there again without asking twice.
+    let before = actions(&runtime).len();
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.close_surface("pull-request:keeper/lighthouse#12");
+    });
+    settle(&mut runtime);
+    assert!(runtime.find("pull-page").is_none());
+    assert!(says(&runtime, "#12: Start the fog signal at once"));
+    click(&mut runtime, "thread-pull");
+    assert!(runtime.find("pull-checks").is_some());
+    assert_eq!(actions(&runtime).len(), before);
+}
+
+#[test]
+fn a_merge_is_asked_for_twice_and_a_refusal_is_said() {
+    let mut runtime = scene("pull");
+    click(&mut runtime, "pull-method:squash");
+    click(&mut runtime, "pull-merge");
+    assert!(says(&runtime, "Confirm merge?"));
+    assert_eq!(asked(&runtime, "pullRequests.runAction"), None);
+    click(&mut runtime, "pull-merge");
+    assert_eq!(
+        asked(&runtime, "pullRequests.runAction"),
+        Some(
+            json!({"projectId": "p", "repository": "keeper/lighthouse", "number": 12,
+            "action": "merge", "mergeMethod": "squash", "expectedHeadSha": "abc123"})
+        )
+    );
+    assert!(says(&runtime, "Merging..."));
+    let number = actions(&runtime)
+        .iter()
+        .find_map(|action| match action {
+            Action::Call { number, call } if call.method == "pullRequests.runAction" => {
+                Some(*number)
+            }
+            _ => None,
+        })
+        .expect("the merge");
+    let refusal = Refusal {
+        tag: "PullRequestError".to_owned(),
+        text: r#"{"detail":"A required check has not passed."}"#.to_owned(),
+    };
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.heard(Event::Answered {
+            number,
+            answer: Err(refusal),
+        });
+    });
+    settle(&mut runtime);
+    let main = runtime.state.main().expect("the main screen");
+    assert_eq!(
+        main.notice.as_deref(),
+        Some("Could not merge this pull request. A required check has not passed.")
+    );
+}
+
+#[test]
+fn the_server_understands_the_read_of_a_pull_request() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let user = home.path().join("home");
+    let (server, link) = tokio.block_on(async {
+        let server = talia_native_testing::Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&user);
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread_row().is_some())
+    });
+    // This server can neither link a pull request nor make one without a forge: the page is
+    // opened by hand.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_surface(Surface::PullRequest {
+            repository: "keeper/lamp".to_owned(),
+            number: 7,
+        });
+    });
+    runtime.frame(FRAME);
+    // The project has no forge, so the server says why it cannot read it; it says so only to a
+    // request it understood.
+    until(&mut runtime, "the server's answer", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        main.pull_page().is_some_and(|page| page.error.is_some())
+    });
+    let main = runtime.state.main().expect("the main screen");
+    let error = main.pull_page().and_then(|page| page.error.clone());
+    let error = error.unwrap_or_default();
+    assert!(!error.contains("Expected"), "not understood: {error}");
+    eprintln!("the server's words: {error}");
+    drop(runtime);
+    tokio.block_on(server.kill());
 }
 
 /// Runs git in `folder` with the temporary home and returns what it prints.

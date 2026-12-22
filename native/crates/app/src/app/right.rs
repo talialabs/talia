@@ -141,6 +141,7 @@ impl Main {
     fn shown_surface(&mut self) {
         self.follow_diff();
         self.load_shown_file();
+        self.load_shown_pull();
     }
 
     /// A tab has gone.

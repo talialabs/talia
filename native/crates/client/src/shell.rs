@@ -117,6 +117,8 @@ pub struct ThreadRow {
     /// When the running turn began.
     pub since: Option<Millis>,
     pub marks: Watermarks,
+    /// The pull request its card names.
+    pub pull: Option<crate::commits::pulls::PullRef>,
     /// What its section is sorted by, newest first.
     order: Millis,
 }
@@ -149,6 +151,7 @@ impl ThreadRow {
             at,
             since: (state == ThreadState::Working).then_some(at),
             marks: Watermarks::default(),
+            pull: None,
             order: at,
         }
     }
@@ -278,7 +281,13 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             .unwrap_or_default(),
         Section::Settled => optional(thread.settled_at.as_ref()).unwrap_or(at),
     };
+    let pull = crate::commits::pulls::of_thread(
+        &thread.pull_requests,
+        thread.linked_pull_request.as_ref(),
+        thread.branch_pull_request.as_ref(),
+    );
     ThreadRow {
+        pull,
         id: thread.id.clone(),
         title: thread.title.clone(),
         project: project.map_or_else(String::new, |project| project.title.clone()),
