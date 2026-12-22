@@ -29,6 +29,7 @@ doc = false
 anyhow.workspace = true
 async-trait.workspace = true
 axum.workspace = true
+regex.workspace = true
 rustix = { workspace = true, features = ["system"] }
 serde.workspace = true
 serde_json.workspace = true
@@ -38,6 +39,7 @@ talia-auth = { path = "../talia-auth" }
 talia-checkpoints = { path = "../talia-checkpoints" }
 talia-claude = { path = "../talia-claude" }
 talia-claude-cli = { path = "../talia-claude-cli" }
+talia-codex = { path = "../talia-codex" }
 talia-cmd-control = { path = "../talia-cmd-control" }
 talia-cmd-delegation = { path = "../talia-cmd-delegation" }
 talia-cmd-fork = { path = "../talia-cmd-fork" }
@@ -93,7 +95,6 @@ url.workspace = true
 base64.workspace = true
 flate2.workspace = true
 futures-util.workspace = true
-regex.workspace = true
 rustix = { workspace = true, features = ["process"] }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 talia-schema = { path = "../talia-schema" }

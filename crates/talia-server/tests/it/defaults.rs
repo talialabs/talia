@@ -8,6 +8,14 @@ use std::path::{Path, PathBuf};
 /// Defaults the services may keep for now, as `Trait::method`. Remove a line
 /// when the method is built; add one only with the reason.
 const KNOWN: &[&str] = &[
+    // talia-claude: Claude's own are in talia-providers and talia-launch.
+    "DriverFactory::status",
+    "DriverFactory::text_generator",
+    // talia-codex: not built yet, see docs/design/as-built/talia-codex.md.
+    "ProviderStatus::folder",
+    "ProviderStatus::limits",
+    // talia-codex reports windows in the form of the list already.
+    "ProviderStatus::reported",
     // talia-turn-start: background work is left out so far.
     "RunControls::inherited_background_items",
     // talia-import: one pass over a copied home, during which no settings change.

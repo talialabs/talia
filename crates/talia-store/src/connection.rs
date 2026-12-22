@@ -7,6 +7,7 @@ use std::time::Duration;
 use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OpenFlags};
 
+use crate::backup;
 use crate::error::{Error, Result, is_busy, is_damaged};
 use crate::files;
 use crate::migrations::{self, Applied, MigrationProgress};
@@ -76,6 +77,7 @@ pub(crate) fn open_writer(
     path: &Path,
     migrate_through: u32,
     progress: &mut dyn FnMut(MigrationProgress),
+    backup: Option<&mut (dyn FnMut(&str) + Send + 'static)>,
 ) -> Result<Writer> {
     if let Some(directory) = path.parent() {
         std::fs::create_dir_all(directory).map_err(Error::io(format!(
@@ -91,13 +93,14 @@ pub(crate) fn open_writer(
             }
         }
     }
-    set_up(path, migrate_through, progress).map_err(|error| damaged(path, error))
+    set_up(path, migrate_through, progress, backup).map_err(|error| damaged(path, error))
 }
 
 fn set_up(
     path: &Path,
     migrate_through: u32,
     progress: &mut dyn FnMut(MigrationProgress),
+    backup: Option<&mut (dyn FnMut(&str) + Send + 'static)>,
 ) -> Result<Writer> {
     let mut conn = open(
         path,
@@ -105,6 +108,14 @@ fn set_up(
     )?;
     // Refuse a history this build cannot continue before changing anything.
     let latest = migrations::check(&conn)?.latest;
+    // A new database has nothing to go back to.
+    if let Some(tell) = backup
+        && latest > 0
+        && latest < migrate_through
+        && let Some((first, _)) = migrations::manifest().find(|(id, _)| *id > latest)
+    {
+        backup::before_migration(&conn, path, first, tell)?;
+    }
     conn.pragma_update(None, "foreign_keys", "ON")?;
     let tables: i64 = conn.query_row(
         "SELECT COUNT(*) FROM sqlite_schema WHERE type = 'table'",

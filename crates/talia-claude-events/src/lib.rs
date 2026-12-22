@@ -41,3 +41,12 @@ pub use api::{
 };
 pub use background::Unmatched;
 pub use session::ClaudeEvents;
+
+/// What every agent's events are written with: names of tools, paths in a patch
+/// and the words of a message about finished background work.
+pub mod shared {
+    pub use crate::notification::{Kind, Report, notification};
+    pub use crate::present::{
+        dynamic_title, http_url, is_own_server, is_own_tool, normalize, quote_patch_path, words,
+    };
+}

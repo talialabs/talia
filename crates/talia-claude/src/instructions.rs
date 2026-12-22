@@ -28,7 +28,7 @@ const WORKSPACE_MAX_BYTES: i64 = 3_600;
 const FOLDER_NAME_MAX: usize = 64;
 
 /// `buildWorkspaceInstructions`: the folders of a thread with several.
-fn workspace_instructions(cwd: Option<&str>, workspace: &Workspace) -> String {
+pub fn workspace_instructions(cwd: Option<&str>, workspace: &Workspace) -> String {
     let mut lines = vec![
         "<workspace_folders>".to_owned(),
         "This project spans several folders. Each Git repository has its own history and branches: run Git commands inside the repository you change, and commit each one separately.".to_owned(),

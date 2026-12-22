@@ -1,0 +1,202 @@
+//! The driver as the server sees it: `CodexDriver.ts` and `makeCodexAdapter`.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+
+use async_trait::async_trait;
+use serde_json::Value;
+use talia_kernel::{Cause, DriverFactory, ProviderStatus};
+use talia_model::*;
+use talia_provider::{
+    AdapterError, OpenAdapterSession, OpenSession, ProviderAdapter, SelectionTransition,
+};
+
+use crate::host::Host;
+use crate::session;
+use crate::settings::{Instance, parse_instance};
+use crate::status::{Models, Status};
+
+pub(crate) const DRIVER: &str = "codex";
+
+pub(crate) fn driver() -> ProviderDriverKind {
+    ProviderDriverKind::try_from(DRIVER.to_owned()).expect("the name is not blank")
+}
+
+/// A protocol error, the kind upstream wraps its own findings in.
+pub(crate) fn protocol(detail: impl Into<String>) -> AdapterError {
+    AdapterError::Protocol {
+        driver: driver(),
+        detail: detail.into(),
+        reason: None,
+        payload: None,
+        cause: None,
+    }
+}
+
+/// `CodexProviderCapabilities`.
+pub fn capabilities() -> &'static ProviderCapabilities {
+    static CAPABILITIES: OnceLock<ProviderCapabilities> = OnceLock::new();
+    CAPABILITIES.get_or_init(|| {
+        serde_json::from_str(include_str!("../data/capabilities.json"))
+            .expect("the embedded capabilities are generated and tested")
+    })
+}
+
+pub struct CodexFactory {
+    host: Host,
+    /// By instance. What a check finds, the adapter reads.
+    models: Mutex<HashMap<ProviderInstanceId, Models>>,
+}
+
+impl CodexFactory {
+    fn models(&self, instance: &ProviderInstanceId) -> Models {
+        let mut models = self.models.lock().unwrap_or_else(PoisonError::into_inner);
+        Arc::clone(models.entry(instance.clone()).or_default())
+    }
+
+    fn instance(&self, config: &Value) -> Result<Instance, Cause> {
+        let (settings, variables) = parse_instance(config).map_err(talia_kernel::cause)?;
+        let Host {
+            process_env, home, ..
+        } = &self.host;
+        Ok(Instance::new(settings, &variables, process_env, home))
+    }
+
+    pub fn new(host: Host) -> Self {
+        Self {
+            host,
+            models: Mutex::default(),
+        }
+    }
+}
+
+impl DriverFactory for CodexFactory {
+    fn driver(&self) -> &'static str {
+        DRIVER
+    }
+
+    fn adapter(
+        &self,
+        instance: &ProviderInstanceId,
+        config: &Value,
+    ) -> Result<Arc<dyn ProviderAdapter>, Cause> {
+        let settings = self.instance(config)?;
+        if let Some(reason) = settings.refused() {
+            return Err(talia_kernel::cause(reason));
+        }
+        Ok(Arc::new(CodexAdapter(Arc::new(Adapter {
+            id: instance.clone(),
+            driver: driver(),
+            instance: settings,
+            models: self.models(instance),
+            host: self.host.clone(),
+        }))))
+    }
+
+    fn status(
+        &self,
+        instance: &ProviderInstanceId,
+        config: &Value,
+    ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
+        Ok(Some(Arc::new(Status {
+            host: self.host.clone(),
+            instance: self.instance(config)?,
+            models: self.models(instance),
+        })))
+    }
+}
+
+/// What all sessions of an instance share.
+pub(crate) struct Adapter {
+    pub id: ProviderInstanceId,
+    pub driver: ProviderDriverKind,
+    pub instance: Instance,
+    /// The models of the provider list, for the defaults of their options.
+    models: Models,
+    pub host: Host,
+}
+
+impl Adapter {
+    pub fn models(&self) -> Arc<Vec<Value>> {
+        let models = self.models.read().unwrap_or_else(PoisonError::into_inner);
+        Arc::clone(&models)
+    }
+}
+
+struct CodexAdapter(Arc<Adapter>);
+
+#[async_trait]
+impl ProviderAdapter for CodexAdapter {
+    fn instance_id(&self) -> &ProviderInstanceId {
+        &self.0.id
+    }
+
+    fn driver(&self) -> &ProviderDriverKind {
+        &self.0.driver
+    }
+
+    fn continuation_key(&self) -> String {
+        self.0.instance.continuation_key()
+    }
+
+    async fn capabilities(&self) -> Result<ProviderCapabilities, AdapterError> {
+        Ok(capabilities().clone())
+    }
+
+    /// `turnScopedSelectionTransition`: a turn starts with its own selection.
+    async fn plan_selection_transition(
+        &self,
+        _current: &ModelSelection,
+        _target: &ModelSelection,
+        _session: &ProviderCapabilities,
+    ) -> Result<SelectionTransition, AdapterError> {
+        Ok(SelectionTransition::ApplyOnNextTurn)
+    }
+
+    async fn open_session(&self, input: OpenSession) -> Result<OpenAdapterSession, AdapterError> {
+        session::open(Arc::clone(&self.0), &input).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use talia_kernel::testing::CountingUuids;
+    use talia_prims::ManualClock;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn an_account_with_a_folder_of_its_own_is_not_run_with_another_login() {
+        let factory = CodexFactory::new(Host {
+            env: talia_kernel::Env {
+                clock: Arc::new(ManualClock::at(0)),
+                uuids: Arc::new(CountingUuids::default()),
+            },
+            process_env: Default::default(),
+            home: "/home/u".into(),
+            attachments_dir: "/home/u/attachments".into(),
+            mcp: Default::default(),
+            continuations: Default::default(),
+            rate_limits: None,
+            spawn: Arc::new(|_| panic!("nothing is started")),
+        });
+        let id: ProviderInstanceId = serde_json::from_value(json!("codex_work")).unwrap();
+        let config = |shadow: &str| json!({"enabled": true, "config": {"shadowHomePath": shadow}});
+        assert!(factory.adapter(&id, &config(" ")).is_ok());
+        let error = factory
+            .adapter(&id, &config("~/.codex-work"))
+            .err()
+            .unwrap();
+        assert!(error.to_string().contains("shadow home"), "{error}");
+        let status = factory.status(&id, &config("~/.codex-work")).unwrap();
+        let snapshot = status.unwrap().check(0).await;
+        assert_eq!(snapshot["status"], "error");
+        assert!(
+            snapshot["message"]
+                .as_str()
+                .unwrap()
+                .contains("shadow home")
+        );
+    }
+}

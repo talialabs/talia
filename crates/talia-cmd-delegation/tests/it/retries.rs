@@ -85,7 +85,20 @@ impl Told {
         self.world.events_after(self.from).await
     }
 
+    /// Lets a wait for the next try go on. On a busy machine the wait can begin
+    /// after everything else went quiet, and would then start from the new time.
     async fn advance(&self, millis: u64) {
+        let waits = async {
+            while self.world.clock.sleepers() == 0 {
+                tokio::task::yield_now().await;
+            }
+        };
+        let waits = tokio::time::timeout(Duration::from_secs(20), waits).await;
+        waits.expect("something waits for its next try");
+        self.pass(millis).await;
+    }
+
+    async fn pass(&self, millis: u64) {
         self.world.quiet().await;
         let millis = Duration::from_millis(millis);
         self.world.clock.advance(millis).await;
@@ -102,7 +115,7 @@ impl Told {
             .delegation
             .child_run_ended(&self.child.thread_id, &self.child);
         told.await.unwrap();
-        self.advance(60_000).await;
+        self.pass(60_000).await;
         let types = |rows: &[Value]| -> Vec<Value> {
             rows.iter().map(|row| row["event_type"].clone()).collect()
         };

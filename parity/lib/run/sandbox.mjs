@@ -27,8 +27,18 @@ export function removeRoot(root) {
   rmSync(root, { recursive: true, force: true, maxRetries: 3 });
 }
 
-/** A fresh sandbox at `<root>/<side>`; sides of one root have paths of equal length. */
-export function createSandbox(root, side) {
+/** Puts the scripted `codex` on the PATH of a sandbox. */
+export function addCodex({ bin }) {
+  const path = join(bin, "codex");
+  writeFileSync(path, `#!/bin/sh\nexec '${process.execPath}' '${join(PARITY, "fake-codex", "codex.mjs")}' "$@"\n`);
+  chmodSync(path, 0o755);
+}
+
+/**
+ * A fresh sandbox at `<root>/<side>`; sides of one root have paths of equal
+ * length. `codex` puts a scripted one beside the `claude`.
+ */
+export function createSandbox(root, side, { codex = false } = {}) {
   const dir = join(root, side);
   const paths = {
     dir,
@@ -38,6 +48,7 @@ export function createSandbox(root, side) {
     bin: join(dir, "bin"),
     tmp: join(dir, "tmp"),
     claudeLog: join(dir, "claude.log"),
+    codexLog: join(dir, "codex.log"),
     serverLog: join(dir, "server.log"),
   };
   for (const path of [paths.home, paths.base, paths.project, paths.bin, paths.tmp, join(paths.base, "userdata")]) {
@@ -49,6 +60,7 @@ export function createSandbox(root, side) {
   const claude = join(paths.bin, "claude");
   writeFileSync(claude, `#!/bin/sh\nexec '${process.execPath}' '${join(PARITY, "fake-claude", "claude.mjs")}' "$@"\n`);
   chmodSync(claude, 0o755);
+  if (codex) addCodex(paths);
 
   const gitconfig = join(paths.home, ".gitconfig");
   writeFileSync(
@@ -80,6 +92,7 @@ export function createSandbox(root, side) {
     no_proxy: "127.0.0.1,localhost",
     NODE_USE_ENV_PROXY: "1",
     PARITY_CLAUDE_LOG: paths.claudeLog,
+    PARITY_CODEX_LOG: paths.codexLog,
     // How stragglers of this sandbox are found when it is stopped.
     PARITY_SANDBOX: dir,
   };

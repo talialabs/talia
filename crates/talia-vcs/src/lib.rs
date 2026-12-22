@@ -2,6 +2,7 @@
 //! change them (`vcs/` and `git/` of upstream's server).
 
 mod actions;
+mod at_risk;
 mod broadcaster;
 mod changes;
 mod error;

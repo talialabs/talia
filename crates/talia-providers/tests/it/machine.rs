@@ -124,6 +124,7 @@ impl Machine {
         Providers::new(
             self.host(timeouts),
             Arc::new(move || Arc::clone(&settings.lock().unwrap())),
+            Arc::new(talia_kernel::DriverList::default),
             move || Arc::clone(&clock) as Arc<dyn talia_prims::Clock>,
         )
     }

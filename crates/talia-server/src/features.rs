@@ -13,6 +13,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_projects::ProjectsFeature),
         Box::new(talia_import::ImportFeature),
         Box::new(talia_claude::ClaudeFeature),
+        Box::new(talia_codex::CodexFeature),
         Box::new(talia_providers::ProvidersFeature),
         // Its credentials end after the sessions that hold them.
         Box::new(talia_mcp::McpFeature::default()),

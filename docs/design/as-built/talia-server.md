@@ -29,6 +29,18 @@ does a method the contract does not have, or has as the other kind.
 - `reclaim_free_pages` and `owns_database` at the store's intervals.
 - `Env` (real clock and ids), `Store` and `ServerOptions` as services.
 
+## A packaged server
+
+- **Log file** (`logfile.rs`): `<state-dir>/logs/talia.log`, info and up whatever the
+  terminal shows, rotated as upstream's sinks are (`.1` newest), five files of 10 MB,
+  0600. Upstream has a trace file there (10 MB, ten files), which talia does not write.
+  The way in goes to standard output only; secrets are cut out of each entry by
+  pattern, which catches the usual shapes and not every possible one. Panics are in it.
+- `--version` and the first log line: the `VERSION` beside the program (`version.rs`).
+- The program's folder and `--static-dir` are resolved through links once, so
+  `scripts/install` can switch the `talia-app` link under a running server.
+- The store copies the database before it migrates it (see `talia-store.md`).
+
 ## Seeing what a client misses
 
 The server logs, once per method, `missing`; and each `refused`, `failed` and

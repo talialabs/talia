@@ -10,18 +10,18 @@ use futures_util::StreamExt;
 use futures_util::future::join_all;
 use serde_json::Value;
 use talia_contracts::ServerProvidersItem;
-use talia_kernel::SettingsReader;
+use talia_kernel::{ProviderStatus, SettingsReader};
 use talia_prims::{Clock, collate};
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
-use crate::adapters::Settings;
+use crate::adapters::{Drivers, Settings};
 use crate::claude;
 use crate::config::{self, CLAUDE, Instance};
 use crate::folders::Folders;
 use crate::host::Host;
-use crate::usage::{self, Limits, Published, Reason};
+use crate::usage::{Limits, Published, Window};
 use crate::{disabled, merge};
 
 /// The order upstream lists drivers in; the others follow by name.
@@ -35,31 +35,21 @@ const DRIVER_ORDER: [&str; 7] = [
     "kiro",
 ];
 
-/// What an instance's account has left.
-#[derive(Default)]
-struct Usage {
-    published: Published,
-    /// The name the stream's overage bucket goes by, from the last reading.
-    overage_included: Option<String>,
-}
-
-impl Usage {
-    fn learn(&mut self, limits: &Limits, overage_included: Option<String>) {
-        let failed = limits
-            .unavailable
-            .as_ref()
-            .is_some_and(|unavailable| unavailable.reason == Reason::ProbeFailed);
-        if !failed {
-            self.overage_included = overage_included;
-        }
-    }
+/// Who answers for an instance.
+enum Answers {
+    Status(Arc<dyn ProviderStatus>),
+    /// Why the entry in the settings does not read.
+    Unreadable(String),
+    /// Nobody runs this driver here.
+    Nobody,
 }
 
 struct Slot {
     instance: Instance,
+    answers: Answers,
     snapshot: Mutex<Value>,
     /// Locked before `snapshot` when both are.
-    usage: Mutex<Usage>,
+    usage: Mutex<Published>,
     /// Held while the limits alone are read, to be shared as a check is.
     reading: tokio::sync::Mutex<()>,
     readings: AtomicU64,
@@ -98,6 +88,17 @@ fn encoded(snapshot: Value) -> Value {
     }
 }
 
+fn read_limits(limits: Value) -> Option<Limits> {
+    serde_json::from_value(limits)
+        .inspect_err(|error| tracing::warn!(%error, "an account's limits do not read"))
+        .ok()
+}
+
+fn limits_of(snapshot: &Value) -> Option<Limits> {
+    let limits = snapshot.get("usageLimits")?;
+    read_limits(limits.clone())
+}
+
 /// The snapshot with the limits it shows now.
 fn with_limits(mut snapshot: Value, limits: Option<&Limits>) -> Value {
     let Some(map) = snapshot.as_object_mut() else {
@@ -117,6 +118,7 @@ fn with_limits(mut snapshot: Value, limits: Option<&Limits>) -> Value {
 pub struct Providers {
     host: Host,
     settings: Settings,
+    drivers: Drivers,
     clock: Box<dyn Fn() -> Arc<dyn Clock> + Send + Sync>,
     slots: Mutex<Vec<Arc<Slot>>>,
     /// Counts the changes to the list.
@@ -129,11 +131,13 @@ impl Providers {
     pub fn new(
         host: Host,
         settings: Settings,
+        drivers: Drivers,
         clock: impl Fn() -> Arc<dyn Clock> + Send + Sync + 'static,
     ) -> Arc<Self> {
         Arc::new(Self {
             host,
             settings,
+            drivers,
             clock: Box::new(clock),
             slots: Mutex::new(Vec::new()),
             changes: watch::Sender::new(0),
@@ -144,21 +148,60 @@ impl Providers {
         (self.clock)().now_millis()
     }
 
-    /// What an instance shows until it has been checked.
-    fn unchecked(&self, instance: &Instance) -> Value {
-        let now = self.now();
-        encoded(if instance.driver() != CLAUDE {
-            disabled::snapshot(&self.host, instance, now)
+    fn answers(&self, instance: &Instance) -> Answers {
+        let status = if instance.driver() == CLAUDE {
+            let status = claude::Status::new(self.host.clone(), instance.clone());
+            status.map(|status| Some(Arc::new(status) as Arc<dyn ProviderStatus>))
         } else {
-            match claude::read(&self.host, instance) {
-                Ok(claude) => claude::pending(instance, &claude, now),
-                Err(problem) => {
-                    let id = instance.id.as_str();
-                    let reason = format!("Invalid config for instance '{id}': {problem}");
-                    disabled::unavailable(instance, &reason, now)
-                }
+            let drivers = (self.drivers)();
+            let factory = drivers
+                .0
+                .iter()
+                .find(|factory| factory.driver() == instance.driver());
+            let Some(factory) = factory else {
+                return Answers::Nobody;
+            };
+            serde_json::to_value(&instance.entry)
+                .map_err(|error| error.to_string())
+                .and_then(|mut entry| {
+                    entry["enabled"] = instance.enabled().into();
+                    let status = factory.status(&instance.id, &entry);
+                    status.map_err(|error| error.to_string())
+                })
+        };
+        match status {
+            Ok(Some(status)) => Answers::Status(status),
+            Ok(None) => Answers::Nobody,
+            Err(problem) => Answers::Unreadable(problem),
+        }
+    }
+
+    /// What an instance shows until it has been checked.
+    fn unchecked(&self, instance: &Instance, answers: &Answers) -> Value {
+        let now = self.now();
+        encoded(match answers {
+            Answers::Status(status) => self.complete(instance, status.pending(now), now),
+            Answers::Unreadable(problem) => {
+                let id = instance.id.as_str();
+                let reason = format!("Invalid config for instance '{id}': {problem}");
+                disabled::unavailable(instance, &reason, now)
             }
+            Answers::Nobody => disabled::snapshot(&self.host, instance, now),
         })
+    }
+
+    /// Adds what every instance has to what its status said.
+    fn complete(&self, instance: &Instance, mut snapshot: Value, now: i64) -> Value {
+        snapshot["instanceId"] = instance.id.as_str().into();
+        snapshot["driver"] = instance.driver().into();
+        snapshot["checkedAt"] = crate::iso(now).into();
+        if let Some(name) = instance.display_name() {
+            snapshot["displayName"] = name.into();
+        }
+        if let Some(color) = instance.accent_color() {
+            snapshot["accentColor"] = color.into();
+        }
+        snapshot
     }
 
     /// Brings the slots in line with the settings and returns them.
@@ -171,9 +214,11 @@ impl Providers {
                 if let Some(kept) = slots.iter().find(|slot| slot.instance == instance) {
                     return Arc::clone(kept);
                 }
+                let answers = self.answers(&instance);
                 Arc::new(Slot {
-                    snapshot: Mutex::new(self.unchecked(&instance)),
+                    snapshot: Mutex::new(self.unchecked(&instance, &answers)),
                     instance,
+                    answers,
                     checking: tokio::sync::Mutex::new(()),
                     checks: AtomicU64::new(0),
                     usage: Mutex::default(),
@@ -211,40 +256,33 @@ impl Providers {
             return;
         }
         let instance = &slot.instance;
-        let claude = (instance.driver() == CLAUDE)
-            .then(|| claude::read(&self.host, instance).ok())
-            .flatten();
-        match claude {
-            Some(claude) => {
-                let now = self.now();
-                let reports = lock(&slot.usage).published.reports();
-                let (checked, reading) = claude::check(&self.host, instance, &claude, now).await;
-                let checked = encoded(checked);
-                let next = merge::claude(&lock(&slot.snapshot), checked);
-                let mut usage = lock(&slot.usage);
-                let mut snapshot = lock(&slot.snapshot);
-                let email =
-                    |snapshot: &Value| snapshot["auth"]["email"].as_str().map(str::to_lowercase);
-                let switched = matches!(
-                    (email(&snapshot), email(&next)),
-                    (Some(before), Some(after)) if before != after
-                );
-                let probed = reading.map(|(limits, overage_included)| {
-                    usage.learn(&limits, overage_included);
-                    limits
-                });
-                if switched {
-                    usage.published.replace(probed);
-                } else if probed.is_some() || usage.published.reports() == reports {
-                    usage.published.checked(probed);
-                }
-                let next = with_limits(next, usage.published.limits());
-                if next["models"] != snapshot["models"] {
-                    lock(&slot.folders).expire();
-                }
-                *snapshot = next;
+        if let Answers::Status(status) = &slot.answers {
+            let now = self.now();
+            let reports = lock(&slot.usage).reports();
+            let checked = status.check(now).await;
+            let probed = limits_of(&checked);
+            let checked = encoded(self.complete(instance, checked, now));
+            let next = merge::snapshots(&lock(&slot.snapshot), checked);
+            let mut usage = lock(&slot.usage);
+            let mut snapshot = lock(&slot.snapshot);
+            let email =
+                |snapshot: &Value| snapshot["auth"]["email"].as_str().map(str::to_lowercase);
+            let switched = matches!(
+                (email(&snapshot), email(&next)),
+                (Some(before), Some(after)) if before != after
+            );
+            if switched {
+                usage.replace(probed);
+            } else if probed.is_some() || usage.reports() == reports {
+                usage.checked(probed);
             }
-            None => *lock(&slot.snapshot) = self.unchecked(instance),
+            let next = with_limits(next, usage.limits());
+            if next["models"] != snapshot["models"] {
+                lock(&slot.folders).expire();
+            }
+            *snapshot = next;
+        } else {
+            *lock(&slot.snapshot) = self.unchecked(instance, &slot.answers);
         }
         slot.checks.fetch_add(1, Ordering::Release);
         self.changed();
@@ -286,10 +324,7 @@ impl Providers {
     }
 
     async fn scan(&self, slot: &Slot, cwd: &str, fresh: bool) {
-        if slot.instance.driver() != CLAUDE {
-            return;
-        }
-        let Ok(claude) = claude::read(&self.host, &slot.instance) else {
+        let Answers::Status(status) = &slot.answers else {
             return;
         };
         let scan = Arc::clone(lock(&slot.scans).entry(cwd.to_owned()).or_default());
@@ -313,9 +348,10 @@ impl Providers {
             if fresh {
                 self.check(slot).await;
             }
-            let machine = lock(&slot.snapshot)["slashCommands"].clone();
-            let found = claude::folder(&self.host, claude, cwd, &machine).await;
-            lock(&slot.folders).insert(cwd, found, now);
+            let machine = lock(&slot.snapshot).clone();
+            if let Some(found) = status.folder(cwd, &machine).await {
+                lock(&slot.folders).insert(cwd, found, now);
+            }
             *scans += 1;
         }
         // Whoever waits holds the scan itself; the map need not keep it.
@@ -330,8 +366,10 @@ impl Providers {
                 && snapshot["installed"] == true
                 && snapshot["auth"]["status"] != "unauthenticated"
         };
-        let instance = &slot.instance;
-        if !readable || instance.driver() != CLAUDE {
+        let Answers::Status(status) = &slot.answers else {
+            return;
+        };
+        if !readable {
             return;
         }
         let seen = slot.readings.load(Ordering::Acquire);
@@ -339,16 +377,14 @@ impl Providers {
         if slot.readings.load(Ordering::Acquire) != seen {
             return;
         }
-        let Ok(claude) = claude::read(&self.host, instance) else {
+        let Some(limits) = status.limits(self.now()).await.and_then(read_limits) else {
             return;
         };
-        let (limits, overage_included) = claude::limits(&self.host, &claude, self.now()).await;
         {
             let mut usage = lock(&slot.usage);
-            usage.learn(&limits, overage_included);
-            usage.published.checked(Some(limits));
+            usage.checked(Some(limits));
             let mut snapshot = lock(&slot.snapshot);
-            *snapshot = with_limits(snapshot.clone(), usage.published.limits());
+            *snapshot = with_limits(snapshot.clone(), usage.limits());
         }
         slot.readings.fetch_add(1, Ordering::Release);
         self.changed();
@@ -372,16 +408,25 @@ impl Providers {
         else {
             return;
         };
+        let Answers::Status(status) = &slot.answers else {
+            return;
+        };
+        let windows = status.reported(info).map(serde_json::from_value);
+        let windows: Vec<Window> = match windows {
+            Some(Ok(windows)) => windows,
+            Some(Err(error)) => {
+                tracing::warn!(%error, instance, "a turn reported limits that do not read");
+                return;
+            }
+            None => return,
+        };
         {
             let mut usage = lock(&slot.usage);
-            let Some(window) = usage::event_window(info, usage.overage_included.as_deref()) else {
-                return;
-            };
-            if !usage.published.report(&[window], &crate::iso(self.now())) {
+            if !usage.report(&windows, &crate::iso(self.now())) {
                 return;
             }
             let mut snapshot = lock(&slot.snapshot);
-            *snapshot = with_limits(snapshot.clone(), usage.published.limits());
+            *snapshot = with_limits(snapshot.clone(), usage.limits());
         }
         self.changed();
     }

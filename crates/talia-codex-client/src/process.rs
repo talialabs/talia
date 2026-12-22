@@ -1,0 +1,283 @@
+//! Runs an app-server. It leads a process group of its own, which `close` ends
+//! with SIGTERM and, two seconds later, SIGKILL. It ends by itself when talia is
+//! gone, because its stdin closes then. The commands it runs lead groups of
+//! their own, so what is left of them is found by a marker in their environment.
+
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::io;
+use std::os::unix::process::ExitStatusExt;
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use rustix::process::{Pid, Signal, kill_process, kill_process_group};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
+use tokio::process::ChildStderr;
+use tokio::sync::watch;
+
+use crate::error::Error;
+use crate::stderr;
+
+pub type Env = BTreeMap<OsString, OsString>;
+
+/// The environment variable that marks an app-server and everything it starts.
+pub const PROCESS_MARKER: &str = "TALIA_CODEX_APP_SERVER";
+
+/// `CODEX_APP_SERVER_FORCE_KILL_AFTER`
+const KILL_AFTER: Duration = Duration::from_secs(2);
+/// How long after the exit its stderr may still bring something.
+const STDERR_DRAIN: Duration = Duration::from_millis(250);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Command {
+    pub program: String,
+    pub args: Vec<String>,
+    /// All of it: nothing is inherited.
+    pub env: Env,
+    /// Without one the app-server runs where talia does.
+    pub cwd: Option<PathBuf>,
+    /// The value of [`PROCESS_MARKER`], unique to this process.
+    pub marker: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExitStatus {
+    pub code: Option<i32>,
+    pub signal: Option<i32>,
+}
+
+/// The running side of an app-server.
+#[async_trait]
+pub trait Control: Send + Sync {
+    fn pid(&self) -> Option<u32>;
+    /// Waits for the exit. Callable any number of times.
+    async fn wait(&self) -> ExitStatus;
+    /// Its last words. Waits a moment for them once the process has exited.
+    async fn stderr_tail(&self) -> String;
+    /// Ends the process and all it started, and waits until they are gone.
+    async fn close(&self);
+    /// SIGKILL to the process and its group, without waiting.
+    fn kill(&self);
+}
+
+/// A started app-server. A test makes one of a pair of pipes.
+pub struct Connection {
+    pub stdin: Box<dyn AsyncWrite + Send + Unpin>,
+    pub stdout: Box<dyn AsyncRead + Send + Unpin>,
+    pub control: Arc<dyn Control>,
+}
+
+fn pid_of(raw: u32) -> Option<Pid> {
+    i32::try_from(raw).ok().and_then(Pid::from_raw)
+}
+
+/// Starts the command.
+pub fn spawn(command: &Command) -> Result<Connection, Error> {
+    let failed = |error: io::Error| Error::Spawn {
+        command: format!("{} {}", command.program, command.args.join(" ")),
+        cause: Arc::new(error),
+    };
+    let mut process = tokio::process::Command::new(&command.program);
+    process
+        .args(&command.args)
+        .env_clear()
+        .envs(&command.env)
+        .env(PROCESS_MARKER, &command.marker)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0);
+    if let Some(cwd) = &command.cwd {
+        process.current_dir(cwd);
+    }
+    let mut child = process.spawn().map_err(failed)?;
+    let pid = child.id();
+    let (Some(stdin), Some(stdout), Some(errors)) =
+        (child.stdin.take(), child.stdout.take(), child.stderr.take())
+    else {
+        return Err(failed(io::Error::other("a pipe is missing")));
+    };
+
+    let tail = Arc::new(Mutex::new(String::new()));
+    let (drained_tx, drained) = watch::channel(false);
+    let kept = Arc::clone(&tail);
+    tokio::spawn(async move {
+        read_stderr(errors, &kept).await;
+        let _ = drained_tx.send(true);
+    });
+
+    let (exit_tx, exit) = watch::channel(None);
+    let (swept_tx, swept) = watch::channel(false);
+    let reaped = Arc::new(Mutex::new(false));
+    let exited = Arc::clone(&reaped);
+    let marker = command.marker.clone();
+    tokio::spawn(async move {
+        let status = child.wait().await.map_or(
+            ExitStatus {
+                code: None,
+                signal: None,
+            },
+            |status| ExitStatus {
+                code: status.code(),
+                signal: status.signal(),
+            },
+        );
+        {
+            // Nobody may signal the group once its id can be someone else's.
+            let mut exited = exited.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(group) = pid.and_then(pid_of) {
+                let _ = kill_process_group(group, Signal::KILL);
+            }
+            *exited = true;
+        }
+        let _ = exit_tx.send(Some(status));
+        let _ = tokio::task::spawn_blocking(move || kill_marked(&marker)).await;
+        let _ = swept_tx.send(true);
+    });
+
+    Ok(Connection {
+        stdin: Box::new(stdin),
+        stdout: Box::new(stdout),
+        control: Arc::new(Running {
+            pid,
+            reaped,
+            exit,
+            swept,
+            tail,
+            drained,
+        }),
+    })
+}
+
+async fn read_stderr(mut pipe: ChildStderr, tail: &Mutex<String>) {
+    let mut buffer = [0_u8; 4096];
+    let mut pending = Vec::new();
+    while let Ok(read @ 1..) = pipe.read(&mut buffer).await {
+        pending.extend_from_slice(&buffer[..read]);
+        // Holds back a character that the read cut in two.
+        let complete = match std::str::from_utf8(&pending) {
+            Err(error) if error.error_len().is_none() => error.valid_up_to(),
+            _ => pending.len(),
+        };
+        let chunk = String::from_utf8_lossy(&pending[..complete]).into_owned();
+        pending.drain(..complete);
+        stderr::append(
+            &mut tail.lock().unwrap_or_else(PoisonError::into_inner),
+            &chunk,
+        );
+    }
+}
+
+/// Kills every process whose environment carries the marker.
+fn kill_marked(marker: &str) {
+    let wanted = format!("{PROCESS_MARKER}={marker}").into_bytes();
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let pid = name.to_str().and_then(|name| name.parse::<u32>().ok());
+        let Some(pid) = pid.filter(|pid| *pid != std::process::id()) else {
+            continue;
+        };
+        let Ok(environ) = std::fs::read(entry.path().join("environ")) else {
+            continue;
+        };
+        if environ.split(|byte| *byte == 0).any(|line| line == wanted)
+            && let Some(pid) = pid_of(pid)
+        {
+            let _ = kill_process(pid, Signal::KILL);
+        }
+    }
+}
+
+struct Running {
+    pid: Option<u32>,
+    reaped: Arc<Mutex<bool>>,
+    exit: watch::Receiver<Option<ExitStatus>>,
+    /// True once nothing it started is left.
+    swept: watch::Receiver<bool>,
+    tail: Arc<Mutex<String>>,
+    drained: watch::Receiver<bool>,
+}
+
+impl Running {
+    fn signal(&self, signal: Signal) {
+        let reaped = self.reaped.lock().unwrap_or_else(PoisonError::into_inner);
+        if !*reaped && let Some(group) = self.pid.and_then(pid_of) {
+            let _ = kill_process_group(group, signal);
+        }
+    }
+}
+
+#[async_trait]
+impl Control for Running {
+    fn pid(&self) -> Option<u32> {
+        self.pid
+    }
+
+    async fn wait(&self) -> ExitStatus {
+        let mut exit = self.exit.clone();
+        let status = exit.wait_for(Option::is_some).await;
+        status
+            .ok()
+            .and_then(|status| *status)
+            .unwrap_or(ExitStatus {
+                code: None,
+                signal: None,
+            })
+    }
+
+    async fn stderr_tail(&self) -> String {
+        let mut drained = self.drained.clone();
+        let _ = tokio::time::timeout(STDERR_DRAIN, drained.wait_for(|done| *done)).await;
+        let tail = self.tail.lock().unwrap_or_else(PoisonError::into_inner);
+        tail.clone()
+    }
+
+    async fn close(&self) {
+        self.signal(Signal::TERM);
+        if tokio::time::timeout(KILL_AFTER, self.wait()).await.is_err() {
+            self.signal(Signal::KILL);
+        }
+        let mut swept = self.swept.clone();
+        let _ = swept.wait_for(|swept| *swept).await;
+    }
+
+    fn kill(&self) {
+        self.signal(Signal::KILL);
+    }
+}
+
+impl Drop for Running {
+    /// An app-server nobody closed does not outlive its session.
+    fn drop(&mut self) {
+        self.kill();
+    }
+}
+
+/// The name Node gives a signal.
+pub(crate) fn signal_name(signal: i32) -> String {
+    let name = match signal {
+        1 => "SIGHUP",
+        2 => "SIGINT",
+        3 => "SIGQUIT",
+        4 => "SIGILL",
+        5 => "SIGTRAP",
+        6 => "SIGABRT",
+        7 => "SIGBUS",
+        8 => "SIGFPE",
+        9 => "SIGKILL",
+        10 => "SIGUSR1",
+        11 => "SIGSEGV",
+        12 => "SIGUSR2",
+        13 => "SIGPIPE",
+        14 => "SIGALRM",
+        15 => "SIGTERM",
+        other => return other.to_string(),
+    };
+    name.to_owned()
+}

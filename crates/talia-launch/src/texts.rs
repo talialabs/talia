@@ -7,17 +7,19 @@ use std::sync::OnceLock;
 use async_trait::async_trait;
 use serde_json::Value;
 use talia_app::{Need, Registry, ServerOptions, Want};
-use talia_kernel::{Env, ModelQuestion, SettingsReader, SourceControlModel};
+use talia_kernel::{
+    DriverList, Env, ModelQuestion, SettingsReader, SourceControlModel, TextGenerator, TextQuestion,
+};
 
-use crate::title::claude::{ClaudeTitles, Question, of_this_server};
-use crate::title::{TitleError, writer};
+use crate::title::{TitleError, Writers, writer};
 
-/// Asks Claude.
+/// Asks the model of the settings.
 struct Texts {
     settings: Want<dyn SettingsReader>,
     options: Need<ServerOptions>,
     env: Need<Env>,
-    claude: OnceLock<ClaudeTitles>,
+    drivers: Need<DriverList>,
+    writers: OnceLock<Writers>,
 }
 
 impl Texts {
@@ -32,9 +34,12 @@ impl Texts {
             serde_json::to_value(&*settings).map_err(|error| TitleError(error.to_string()))?;
         let project = question.project_id.as_deref().unwrap_or_default();
         let own = "sourceControlWriterModelSelection";
-        let writer = writer::choose(&settings, &all, project, Some(own))?;
-        let claude = || of_this_server(self.options.get(), self.env.get());
-        let asked = Question {
+        let writers = self.writers.get_or_init(|| {
+            Writers::of_this_server(self.options.get(), self.env.get(), self.drivers.get())
+        });
+        let writes = |driver: &str| writers.writes(driver);
+        let writer = writer::choose(&settings, &all, project, Some(own), &writes)?;
+        let asked = TextQuestion {
             instance: writer.instance,
             selection: writer.selection,
             cwd: question.cwd,
@@ -43,7 +48,7 @@ impl Texts {
             schema: question.schema,
             for_title: false,
         };
-        self.claude.get_or_init(claude).ask(&asked).await
+        writers.ask(&asked).await.map_err(TitleError)
     }
 }
 
@@ -59,7 +64,8 @@ pub(crate) fn register(app: &mut Registry) {
         settings: app.wants(),
         options: app.needs(),
         env: app.needs(),
-        claude: OnceLock::new(),
+        drivers: app.needs(),
+        writers: OnceLock::new(),
     };
     app.provides::<dyn SourceControlModel>(std::sync::Arc::new(texts));
 }
