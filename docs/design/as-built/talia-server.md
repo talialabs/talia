@@ -61,12 +61,17 @@ an MCP server, a plugin that does not ship with it, a hook, another model or ano
 command turns up. It sees a command when it is asked for, so it detects and does not
 prevent.
 
+T3 Code marks its Claude CLI with `T3CODE_CLAUDE_CLI` and kills what still has the marker when
+the CLI ends. `shell.rs` runs talia again without it, `T3CODE_*` and the variables of the
+agent's thread. Where T3 Code runs agents in systemd scopes it sets no marker and stops the
+whole scope: talia cannot leave that, so `docs/running.md` gives it a tmux server of its own.
+
 How to run talia for use: `docs/running.md`; `scripts/package.sh` builds the folder and
 `scripts/acceptance` takes both walks, scripted and real, on exactly the files in it.
 Between them it walks an imported home (`--imported`): upstream's server and the
 scripted agent make it once per pin (`talia-import`, `tests/home/make`), the
 package's `talia import` copies it, and the walk opens an old thread, goes on in it,
-takes that back, starts a thread in a worktree and restarts. Both walks close and
+takes that back, is refused the files in an old worktree, starts a thread in a worktree and restarts. Both walks close and
 open the lid on a page in the middle of a turn.
 
 The real agent stands behind a guard (`real-claude.mjs`), which stops it when anything of
