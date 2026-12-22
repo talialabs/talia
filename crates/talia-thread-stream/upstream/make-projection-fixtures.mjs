@@ -33,6 +33,7 @@ const contracts = await upstreamModule("node_modules/@t3tools/contracts/src/inde
 const ProjectionStore = await upstreamModule("src/orchestration-v2/ProjectionStore.ts");
 const WireProjection = await upstreamModule("src/orchestration-v2/WireProjection.ts");
 const Paging = await upstreamModule("src/orchestration-v2/threadHistoryPaging.ts");
+const Orchestrator = await upstreamModule("src/orchestration-v2/Orchestrator.ts");
 const NodeCrypto = await upstreamModule("node_modules/@effect/platform-node/dist/NodeCrypto.js");
 
 const METHOD = "[ORCHESTRATION_V2_WS_METHODS.getThreadProjection]: (input) => {";
@@ -60,6 +61,17 @@ function handler(threadManagement) {
 }
 
 const encode = Schema.encodeSync(Schema.toCodecJson(contracts.OrchestrationV2ThreadProjection));
+const encodeError = Schema.encodeSync(
+  Schema.toCodecJson(contracts.OrchestrationV2GetThreadProjectionError),
+);
+
+/** A read of the store, its failure wrapped as the orchestrator wraps it. */
+const orchestrated =
+  (read) =>
+  (threadId, ...rest) =>
+    read(threadId, ...rest).pipe(
+      Effect.mapError((cause) => new Orchestrator.OrchestratorProjectionError({ threadId, cause })),
+    );
 
 // Every list but the two that are only read through the window.
 const RECORDS = [
@@ -123,8 +135,8 @@ async function record(name, extra = []) {
         const projections = yield* ProjectionStore.ProjectionStoreV2;
         // As `ThreadManagementService` answers for threads that are not V1.
         const handle = handler({
-          getThreadRecords: projections.getThreadRecords,
-          getThreadSnapshotWindow: projections.getThreadSnapshotWindow,
+          getThreadRecords: orchestrated(projections.getThreadRecords),
+          getThreadSnapshotWindow: orchestrated(projections.getThreadSnapshotWindow),
         });
         const answers = [];
         const cases = [];
@@ -132,15 +144,7 @@ async function record(name, extra = []) {
           Effect.gen(function* () {
             const answer = yield* handle(input).pipe(
               Effect.map((projection) => JSON.stringify(encode(projection))),
-              Effect.catch((error) =>
-                Effect.succeed(
-                  JSON.stringify({
-                    _tag: error._tag,
-                    threadId: error.threadId,
-                    message: error.message,
-                  }),
-                ),
-              ),
+              Effect.catch((error) => Effect.succeed(JSON.stringify(encodeError(error)))),
             );
             let number = answers.indexOf(answer);
             if (number < 0) number = answers.push(answer) - 1;

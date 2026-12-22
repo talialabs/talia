@@ -37,10 +37,9 @@ One thread for a client. Upstream: `ws.ts` (the subscription and
 - The search route.
 - Nothing sends `AdapterEvent::CommandOutput` yet: `talia-claude` has no
   `tailClaudeTaskOutput`, so a Claude command shows its output when it ends.
-- The `cause` field of `OrchestrationV2GetThreadProjectionError`, which both
-  unary methods fail with. A failed
-  subscription's `message` also carries the cause's text, which upstream's
-  does not.
+- `cause` under `OrchestrationV2GetThreadProjectionError` names upstream's
+  orchestrator and store errors; what SQLite said is only logged. The command
+  output's errors have no `cause`.
 - Preloading the thread's provider adapter.
 - A live stream budget: the bound is the `EventSink`'s.
 

@@ -12,7 +12,7 @@ use talia_store::Store;
 
 use crate::StreamError;
 use crate::command_output::CommandOutputHub;
-use crate::subscribe::failure;
+use crate::subscribe::{failure, read_cause};
 
 /// `revision` is only how a client names its cache entry.
 #[derive(Deserialize)]
@@ -51,7 +51,8 @@ impl Unary for GetTurnItem {
         };
         let item = self.store.get().read(read).await.map_err(|error| {
             tracing::debug!(%error, %thread_id, "a turn item could not be read");
-            failure(&thread_id, "Failed to load turn item".into())
+            let cause = read_cause(&thread_id, &error);
+            failure(&thread_id, "Failed to load turn item".into(), cause)
         })?;
         let item = item.map(|item| self.output.live_output(item));
         let item = item.map(talia_timeline::detail);

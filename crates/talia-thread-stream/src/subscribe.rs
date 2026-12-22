@@ -28,13 +28,41 @@ pub struct ThreadStream {
     pub sink: Need<dyn EventSink>,
 }
 
-/// `OrchestrationV2GetThreadProjectionError`.
-pub(crate) fn failure(thread_id: &ThreadId, message: String) -> RpcError {
+/// `OrchestrationV2GetThreadProjectionError`. `cause` is what `Schema.Defect`
+/// writes: an error as `{ name, message, cause? }`, a reason as its text.
+pub(crate) fn failure(thread_id: &ThreadId, message: String, cause: Value) -> RpcError {
     RpcError::Fail(json!({
         "_tag": "OrchestrationV2GetThreadProjectionError",
         "threadId": thread_id.as_str(),
         "message": message,
+        "cause": cause,
     }))
+}
+
+/// Upstream's error for a thread its store does not have.
+pub(crate) fn missing_cause(thread_id: &ThreadId) -> Value {
+    json!({
+        "name": "ProjectionStoreThreadNotFoundError",
+        "message": format!("No orchestration projection exists for thread {thread_id}."),
+    })
+}
+
+/// A failed read as upstream reports it: the orchestrator's error around the
+/// store's.
+pub(crate) fn read_cause(thread_id: &ThreadId, error: &StreamError) -> Value {
+    let store = if let StreamError::Timeline(talia_timeline::Error::NotFound(_)) = error {
+        missing_cause(thread_id)
+    } else {
+        json!({
+            "name": "ProjectionStoreReadError",
+            "message": format!("Failed to read orchestration projection for thread {thread_id}."),
+        })
+    };
+    json!({
+        "name": "OrchestratorProjectionError",
+        "message": format!("Failed to load orchestration projection for thread {thread_id}."),
+        "cause": store,
+    })
 }
 
 fn live(stored: &StoredEvent) -> Live {
@@ -64,9 +92,8 @@ impl ThreadStream {
                 .map_err(|error| {
                     failure(
                         &thread_id,
-                        format!(
-                            "Failed to prepare orchestration V2 thread {thread_id} replay: {error}"
-                        ),
+                        format!("Failed to prepare orchestration V2 thread {thread_id} replay"),
+                        json!(error.to_string()),
                     )
                 })?;
             if let Some(found) = found {
@@ -79,7 +106,8 @@ impl ThreadStream {
         let loading = |error: talia_timeline::Error| {
             failure(
                 &thread_id,
-                format!("Failed to load orchestration V2 thread {thread_id}: {error}"),
+                format!("Failed to load orchestration V2 thread {thread_id}"),
+                read_cause(&thread_id, &StreamError::from(error)),
             )
         };
         let id = thread_id.clone();
@@ -130,7 +158,8 @@ async fn follow(
     let failed = |error: &SinkError| {
         failure(
             thread_id,
-            format!("Failed while streaming orchestration V2 thread {thread_id}: {error}"),
+            format!("Failed while streaming orchestration V2 thread {thread_id}"),
+            json!(error.to_string()),
         )
     };
     let mut coalescer = Coalescer::default();
