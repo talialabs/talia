@@ -1312,6 +1312,7 @@ impl Shared {
             state.history.clear();
             state.names.scoped = true;
         }
+        self.adapter.flavor.opened(&runtime);
         let thread = self.thread(&forked, &input.target_thread)?;
         let changes = json!({
             "ownerNodeId": input.owner_node,
