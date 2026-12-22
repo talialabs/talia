@@ -29,6 +29,7 @@ use crate::diff_scenes;
 use crate::field::Menu;
 use crate::forks_scenes;
 use crate::scheduled_scenes;
+use crate::find_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
 use crate::terminal_scenes;
@@ -147,6 +148,12 @@ pub const ALL: &[(&str, Scene)] = &[
             app,
             &["fold:first-words", "group:thought", "run-tests", "edit"],
         );
+    }),
+    ("search", |app| find_scenes::search(app, false)),
+    ("search-dark", |app| find_scenes::search(app, true)),
+    ("project-filter", |app| find_scenes::projects(app, false)),
+    ("project-filter-dark", |app| {
+        find_scenes::projects(app, true)
     }),
     ("new-thread", |app| new_thread(app, false)),
     ("new-thread-dark", |app| new_thread(app, true)),
@@ -416,6 +423,7 @@ pub(crate) fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item>
         started: Some(NOW - 80_000),
         completed: Some(NOW - 10_000),
         kind,
+        message: None,
     })
 }
 

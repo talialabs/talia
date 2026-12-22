@@ -33,6 +33,8 @@ mod file_view;
 mod forks_scenes;
 mod forks_view;
 pub mod git_actions;
+mod find_scenes;
+pub mod find_view;
 pub mod icons;
 pub mod keyboard_view;
 pub mod keys;
@@ -167,6 +169,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     });
     let mut menus = Vec::new();
     row_menu::view(app, main, dark, &mut menus);
+    find_view::scope_menu(app, main, dark, &mut menus);
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| {
             let now = app.time();
