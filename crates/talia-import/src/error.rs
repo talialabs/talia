@@ -1,6 +1,8 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use talia_kernel::ReadError;
+
 /// Why nothing was imported. The messages are for the person who asked for it
 /// and say what to do.
 #[derive(Debug, thiserror::Error)]
@@ -80,8 +82,25 @@ pub enum Error {
     #[error(transparent)]
     Store(#[from] talia_store::Error),
 
-    #[error("Could not stop the copied work: {0}")]
+    #[error("Could not stop the copied work: {}", in_full(&**.0))]
     Park(#[source] talia_kernel::Cause),
+}
+
+/// An error with what caused it.
+pub(crate) fn in_full(error: &(dyn std::error::Error + 'static)) -> String {
+    let mut text = error.to_string();
+    let mut inner = Some(error);
+    while let Some(error) = inner {
+        let cause = error.to_string();
+        if !text.contains(&cause) {
+            text = format!("{}: {cause}", text.trim_end_matches('.'));
+        }
+        inner = match error.downcast_ref() {
+            Some(ReadError::Failed { cause }) => Some(&**cause),
+            _ => error.source(),
+        };
+    }
+    text
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;

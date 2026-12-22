@@ -3220,6 +3220,7 @@ dependencies = [
  "talia-files",
  "talia-fold",
  "talia-git-actions",
+ "talia-import",
  "talia-json",
  "talia-kernel",
  "talia-launch",
