@@ -346,6 +346,7 @@ impl Shared {
                 driver: self.adapter.driver.clone(),
                 detail: Some(detail),
                 notification,
+                current: Arc::new(|| true),
                 retire: Arc::new(|| {}),
             }),
             Action::SettleCommands {
@@ -403,6 +404,8 @@ impl Shared {
                 match failed {
                     None => host.mcp.started(&thread, id, &name),
                     Some(needs_sign_in) => {
+                        let needs_sign_in =
+                            needs_sign_in || host.mcp.gateway_sign_in_required(&thread, &name);
                         let sign_in = needs_sign_in.then(|| McpStartupFailureSignIn {
                             thread_id: thread.clone(),
                             provider_thread_id: provider_thread,

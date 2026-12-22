@@ -23,7 +23,7 @@ env:
   CARGO_TERM_COLOR: always
 
 # Seven jobs a run, one of them short: the organisation has twenty at once, and two or three runs are to fit.
-# On main only three: its commits passed all of it on a ci/ branch, so it runs what saves the caches.
+# On main only two: its commits passed all of it on a ci/ branch, so it runs what saves the caches.
 # The Rust caches are saved on main only, which every branch can read: one per branch and new
 # Cargo.lock would not fit into the 10 GB of the repository.
 jobs:
@@ -68,13 +68,13 @@ jobs:
   # Left out, because they need what only a developer's machine has: the walk of the redesigned
   # app (`walk --web … --look redesign`; that app is not public) and `walk --real-claude` (a login).
   walk:
-    if: ${{ !startsWith(github.ref, 'refs/heads/ci-test/') }}
+    if: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/ci-test/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        half: ${{ fromJSON(github.ref == 'refs/heads/main' && '[1]' || '[1, 2]') }}
+        half: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
