@@ -228,11 +228,11 @@ async fn a_session_that_opens_ends_the_talk_of_a_failure() {
     world.start().await;
     let prompt = world.phase(&["waiting"]).await;
     let flow = prompt["flowId"].as_str().unwrap();
-    world.catalog.learn(&[], &[], false);
+    world.catalog.learn(&[], &[], false, false);
     assert_eq!(world.phase(&["waiting"]).await["flowId"], prompt["flowId"]);
     world.flow.cancel("me", flow).await.unwrap();
     world.phase(&["cancelled"]).await;
-    world.catalog.learn(&[], &[], false);
+    world.catalog.learn(&[], &[], false, false);
     let idle = world.states.recv().await.unwrap();
     assert_eq!(
         (&idle["phase"], &idle["message"]),

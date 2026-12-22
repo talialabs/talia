@@ -68,7 +68,9 @@ if (args.includes("--login")) {
   console.log(`Open this link to sign in:\n  ${link}\nThen paste the code.`);
   for await (const code of createInterface({ input: process.stdin })) {
     log({ code });
-    if (code !== "4/good") process.exit(1);
+    // The address of the page with the code will do too.
+    const pasted = URL.canParse(code) ? new URL(code).searchParams.get("code") : code;
+    if (pasted !== "4/good") process.exit(1);
     writeFileSync(login, "in");
     process.exit(0);
   }

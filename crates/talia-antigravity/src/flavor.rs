@@ -26,7 +26,7 @@ use crate::launch::Instance;
 use crate::normalize::{self, Reports};
 use crate::steer::ReplyBoundary;
 use crate::subagents;
-use crate::{files, profile_mcp, prompt, questions, session_files, version};
+use crate::{files, probe, profile_mcp, prompt, questions, session_files, version};
 
 pub const DRIVER: &str = "antigravity";
 
@@ -224,8 +224,9 @@ impl Flavor for Antigravity {
     }
 
     fn opened(&self, runtime: &Runtime) {
+        let (options, modes) = (runtime.config_options(), runtime.modes());
         self.catalog
-            .learn(&runtime.config_options(), &runtime.modes(), false);
+            .learn(&options, &modes, probe::hears(runtime), false);
     }
 
     /// `agy` resumes interrupted work by itself at startup, before the

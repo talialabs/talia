@@ -98,6 +98,8 @@ const LOOKS = {
       const dialog = LOOKS.redesign.signInPart(page);
       if (!(await dialog.isVisible())) {
         await accountRow(page).getByRole("button", { name: action, exact: true }).click();
+        // With nothing to choose from it starts at once.
+        if (method === null) return;
       }
       if (method) await chooseMethod(page, dialog, method);
       await dialog.getByRole("button", { name: action, exact: true }).click();
@@ -1281,6 +1283,49 @@ async function antigravity(walk) {
   await said(page, "This is prompt 3.").waitFor({ timeout: 30_000 });
   await settle();
   await shoot("antigravity-after-stop");
+}
+
+/**
+ * Another login for Antigravity: a code that is refused, one that is taken, and
+ * signing out. Google's page is never opened.
+ */
+async function antigravityLogin(walk) {
+  const { page, origin, settle, shoot } = walk;
+  const look = LOOKS[walk.look];
+  await page.goto(`${origin}/settings/providers`);
+  await look.chooseProvider(page, "Antigravity");
+  const setup = accountRow(page);
+  const signIn = look.signInPart(page);
+  const button = (part, name) => part.getByRole("button", { name, exact: true });
+  const enter = async (code) => {
+    await button(signIn, "Open browser").waitFor();
+    await signIn.getByLabel("Code from the Antigravity page").fill(code);
+    await button(signIn, "Connect").click();
+  };
+  await setup.getByText("Signed in.", { exact: true }).waitFor({ timeout: 30_000 });
+  await look.startSignIn(page, "Change account", null);
+  await enter("4/bad");
+  await page.getByText("Antigravity could not finish Google sign-in. Start sign-in again.").waitFor();
+  await shoot("antigravity-login-refused");
+  await look.startSignIn(page, "Change account", null);
+  await enter("4/good");
+  await look.signedIn(page);
+  await setup.getByText("Signed in.", { exact: true }).waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("antigravity-login-changed");
+
+  await button(setup, "Sign out").click();
+  await page.getByText("This stops running threads that share this sign-in.").waitFor();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await button(setup, "Sign in").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("antigravity-login-signed-out");
+  await look.startSignIn(page, "Sign in", null);
+  await enter("https://antigravity.google/oauth-callback?state=parity-state&code=4/good");
+  await look.signedIn(page);
+  await setup.getByText("Signed in.", { exact: true }).waitFor({ timeout: 30_000 });
+  await page.goto(origin);
+  await settle();
 }
 
 /**
@@ -2909,6 +2954,7 @@ const STEPS = [
   { name: "a tool of an added MCP server", run: mcpServer, needs: ["add a project"] },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
+  { name: "another login for Antigravity", run: antigravityLogin, needs: ["a thread on Antigravity"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },

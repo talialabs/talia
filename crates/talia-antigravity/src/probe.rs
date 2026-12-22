@@ -70,7 +70,7 @@ pub fn launch(
 /// Learns from the open session of `runtime`.
 pub async fn learn(runtime: &Runtime, catalog: &Catalog) {
     let options = runtime.config_options();
-    catalog.learn(&options, &runtime.modes(), true);
+    catalog.learn(&options, &runtime.modes(), hears(runtime), true);
     // The agent says only of the selected model how it can think.
     let model = options
         .iter()
@@ -94,4 +94,9 @@ pub async fn learn(runtime: &Runtime, catalog: &Catalog) {
         // Some releases remember the last choice for the next session.
         let _ = runtime.set_config_option("model", &json!(current)).await;
     }
+}
+
+/// Whether prompts may hold recordings.
+pub fn hears(runtime: &Runtime) -> bool {
+    runtime.initialized()["agentCapabilities"]["promptCapabilities"]["audio"] == true
 }

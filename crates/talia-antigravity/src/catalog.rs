@@ -134,16 +134,16 @@ impl Catalog {
     }
 
     /// The options and modes of an open session. `fresh`: it has the account's
-    /// defaults, not a thread's choices.
-    pub fn learn(&self, options: &[Value], modes: &[String], fresh: bool) {
-        self.take(options, modes, fresh);
+    /// defaults, not a thread's choices. `hears`: it takes recordings.
+    pub fn learn(&self, options: &[Value], modes: &[String], hears: bool, fresh: bool) {
+        self.take(options, modes, hears, fresh);
         let heard = self.heard.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(heard) = &*heard {
             heard();
         }
     }
 
-    fn take(&self, options: &[Value], modes: &[String], fresh: bool) {
+    fn take(&self, options: &[Value], modes: &[String], hears: bool, fresh: bool) {
         let model = options
             .iter()
             .find(|it| it["id"] == "model" || it["category"] == "model");
@@ -184,6 +184,9 @@ impl Catalog {
                 if is_default {
                     entry["isDefault"] = json!(true);
                     entry["aliases"] = json!([DEFAULT_MODEL]);
+                }
+                if hears {
+                    entry["supportsAudioInput"] = json!(true);
                 }
                 let known_levels = before.map(|before| before["capabilities"].clone());
                 entry["capabilities"] = match known_levels {
