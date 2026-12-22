@@ -9,6 +9,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Call, Follow, News};
 
 use super::Main;
+use super::schedule_form::Editor;
 use super::settings::Page;
 
 #[derive(Default)]
@@ -27,6 +28,8 @@ pub struct State {
     deleting: Option<String>,
     /// Why the last change was not made.
     problem: Option<String>,
+    /// The dialog of a new or edited task, while it is open.
+    pub(super) editor: Option<Box<Editor>>,
 }
 
 impl Main {
@@ -41,6 +44,7 @@ impl Main {
         }
         self.scheduled.menu = None;
         self.scheduled.deleting = None;
+        self.scheduled.editor = None;
         self.scheduled.problem = None;
         self.scheduled.lost = None;
         if !shown {
