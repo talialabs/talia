@@ -427,3 +427,13 @@ async fn what_somebody_put_beside_the_worktrees_stays() -> Result<()> {
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn an_undo_in_a_plain_folder() -> Result<()> {
+    plays("an undo in a plain folder that lost a repository, then everything").await
+}
+
+#[tokio::test]
+async fn an_undo_beside_a_repository_that_is_gone() -> Result<()> {
+    plays("an undo beside a repository that is gone, without its branch, or in whose place something else is").await
+}
