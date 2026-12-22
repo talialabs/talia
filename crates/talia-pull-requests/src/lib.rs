@@ -1,12 +1,16 @@
 //! Pull requests on GitHub: the login and the requests ([`github`]), which
 //! pull request belongs to a branch or a thread, reading and acting on one.
 
+mod act;
+mod activity;
 mod branch;
 mod clone;
 mod detail;
+mod diff;
 mod discovery;
 mod feature;
 pub mod github;
+mod http;
 mod links;
 mod list;
 mod remote;

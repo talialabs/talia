@@ -24,6 +24,7 @@ use crate::server::{Home, PATIENCE, SECRET, Server, command};
 
 mod accounts;
 mod delegated;
+mod force_stop;
 mod forks;
 mod installed;
 mod limits;
@@ -32,6 +33,7 @@ mod scheduled;
 mod scratch;
 mod search;
 mod settlement;
+mod several;
 mod tool_servers;
 mod tools;
 mod wakes;

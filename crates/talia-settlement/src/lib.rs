@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 pub use candidate::{Candidate, QuietRun, candidates};
 pub use command::AutoSettle;
-pub use links::visible;
+pub use links::{Chain, resolve_chains, visible};
 pub use service::{Services, Settlement, closes_a_pull_request};
 pub use sweep::{Ports, Sweeper};
 use talia_app::{EnvironmentCapabilities, Feature, Phase, Registry};

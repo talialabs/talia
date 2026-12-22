@@ -127,10 +127,10 @@ fn new_sessions(value: &mut Value, before: &str) {
         Value::Object(fields) => fields
             .values_mut()
             .for_each(|field| new_sessions(field, before)),
-        Value::String(text) if text.starts_with("provider-session:") => {
-            if !before.contains(text.as_str()) {
-                *text = "provider-session:new".to_owned();
-            }
+        Value::String(text)
+            if text.starts_with("provider-session:") && !before.contains(text.as_str()) =>
+        {
+            *text = "provider-session:new".to_owned();
         }
         _ => {}
     }

@@ -31,7 +31,14 @@ pub(crate) struct Checked {
 /// What only the server says of a launch. A client's is the user's.
 pub(crate) struct ServerFields {
     pub created_by: talia_contracts::OrchestrationV2Actor,
-    pub scheduled_task_id: String,
+    /// Set for a scheduled task's launch.
+    pub scheduled_task_id: Option<String>,
+    /// The thread whose agent asked for the launch.
+    pub sender_thread_id: Option<talia_model::ThreadId>,
+    /// The tool switches the new thread starts with.
+    pub tool_overrides: Option<serde_json::Value>,
+    /// Whether the title is one somebody chose, which no model replaces.
+    pub title_renamed: bool,
 }
 
 pub(crate) fn branch(strategy: &WorkspaceStrategy) -> Option<&str> {

@@ -14,6 +14,23 @@
 - Proof: the case files in `tests/upstream/`, their answers in `expected/`;
   `regenerate.sh` rewrites them.
 
+## Force stop
+
+`orchestration.forceStopThread` (`src/force_stop.rs`) is the way out when the
+agent answers nothing any more. It ends the thread's provider session with its
+processes at once, and the turn ends as interrupted. A message queued behind it
+starts next, in a new process. Naming a run that is no longer the active one
+gives `superseded` and touches nothing. `threadForceStop` is announced in
+`/.well-known/t3/environment`.
+
+- Upstream first kills the systemd scope the agent runs in and then answers
+  `killed`. talia starts no scopes, so it takes upstream's other branch and
+  answers `released`. The processes are killed all the same, also those in
+  groups of their own.
+- Proof: `parity/scenarios/14-force-stop.mjs` against upstream, and
+  `first_turn/force_stop.rs` in `talia-server`.
+- Missing: the MCP tool for it, and the limits for agents that call it.
+
 ## What is missing
 
 - `subagent.stop` and rollback.

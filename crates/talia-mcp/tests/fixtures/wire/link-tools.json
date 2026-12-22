@@ -1,0 +1,4257 @@
+{
+  "format": 1,
+  "upstreamCommit": "e6cb4d2b65827c6501f672e31905e6acb7667c6a",
+  "environmentId": "environment-talia-mcp",
+  "callers": {
+    "full": {
+      "thread": "t-full",
+      "capabilities": [
+        "orchestration",
+        "pull-requests"
+      ]
+    },
+    "limited": {
+      "thread": "t-limited",
+      "capabilities": [
+        "orchestration",
+        "pull-requests"
+      ]
+    },
+    "plan": {
+      "thread": "t-plan",
+      "capabilities": [
+        "orchestration",
+        "pull-requests"
+      ]
+    },
+    "idle": {
+      "thread": "t-idle",
+      "capabilities": [
+        "orchestration",
+        "pull-requests"
+      ]
+    },
+    "other": {
+      "thread": "t-other",
+      "capabilities": [
+        "orchestration",
+        "pull-requests"
+      ]
+    },
+    "child": {
+      "thread": "t-child",
+      "capabilities": [
+        "orchestration",
+        "pull-requests"
+      ]
+    }
+  },
+  "projects": {
+    "project:one": {
+      "id": "project:one",
+      "title": "one",
+      "workspaceRoot": "/work/one",
+      "defaultModelSelection": null,
+      "scripts": [],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z",
+      "repositoryIdentity": {
+        "canonicalKey": "github.com/acme/app",
+        "locator": {
+          "source": "git-remote",
+          "remoteName": "origin",
+          "remoteUrl": "git@github.com:Acme/App.git"
+        },
+        "displayName": "acme/app",
+        "provider": "github",
+        "owner": "acme",
+        "name": "app"
+      }
+    },
+    "project:plain": {
+      "id": "project:plain",
+      "title": "plain",
+      "workspaceRoot": "/work/plain",
+      "repositoryIdentity": null,
+      "defaultModelSelection": null,
+      "scripts": [],
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    }
+  },
+  "seed": [
+    {
+      "id": "seed:1",
+      "threadId": "t-full",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-full",
+        "projectId": "project:one",
+        "title": "Thread t-full",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-full"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:2",
+      "threadId": "t-full",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "run.created",
+      "payload": {
+        "id": "run:t-full:1",
+        "threadId": "t-full",
+        "ordinal": 1,
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "providerThreadId": null,
+        "userMessageId": "message:t-full:1",
+        "rootNodeId": "node:t-full:1",
+        "activeAttemptId": "attempt:t-full:1",
+        "status": "running",
+        "requestedAt": "2026-01-01T00:01:00.000Z",
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": null,
+        "checkpointId": null,
+        "contextHandoffId": null
+      }
+    },
+    {
+      "id": "seed:3",
+      "threadId": "t-limited",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-limited",
+        "projectId": "project:one",
+        "title": "Thread t-limited",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "approval-required",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-limited"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:4",
+      "threadId": "t-limited",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "run.created",
+      "payload": {
+        "id": "run:t-limited:1",
+        "threadId": "t-limited",
+        "ordinal": 1,
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "providerThreadId": null,
+        "userMessageId": "message:t-limited:1",
+        "rootNodeId": "node:t-limited:1",
+        "activeAttemptId": "attempt:t-limited:1",
+        "status": "running",
+        "requestedAt": "2026-01-01T00:01:00.000Z",
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": null,
+        "checkpointId": null,
+        "contextHandoffId": null
+      }
+    },
+    {
+      "id": "seed:5",
+      "threadId": "t-plan",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-plan",
+        "projectId": "project:one",
+        "title": "Thread t-plan",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "plan",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-plan"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:6",
+      "threadId": "t-plan",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "run.created",
+      "payload": {
+        "id": "run:t-plan:1",
+        "threadId": "t-plan",
+        "ordinal": 1,
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "providerThreadId": null,
+        "userMessageId": "message:t-plan:1",
+        "rootNodeId": "node:t-plan:1",
+        "activeAttemptId": "attempt:t-plan:1",
+        "status": "running",
+        "requestedAt": "2026-01-01T00:01:00.000Z",
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": null,
+        "checkpointId": null,
+        "contextHandoffId": null
+      }
+    },
+    {
+      "id": "seed:7",
+      "threadId": "t-idle",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-idle",
+        "projectId": "project:one",
+        "title": "Thread t-idle",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-idle"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:8",
+      "threadId": "t-other",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-other",
+        "projectId": "project:plain",
+        "title": "Thread t-other",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-other"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:9",
+      "threadId": "t-other",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "run.created",
+      "payload": {
+        "id": "run:t-other:1",
+        "threadId": "t-other",
+        "ordinal": 1,
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "providerThreadId": null,
+        "userMessageId": "message:t-other:1",
+        "rootNodeId": "node:t-other:1",
+        "activeAttemptId": "attempt:t-other:1",
+        "status": "running",
+        "requestedAt": "2026-01-01T00:01:00.000Z",
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": null,
+        "checkpointId": null,
+        "contextHandoffId": null
+      }
+    },
+    {
+      "id": "seed:10",
+      "threadId": "t-child",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "agent",
+        "creationSource": "web",
+        "id": "t-child",
+        "projectId": "project:one",
+        "title": "Thread t-child",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": "t-full",
+          "relationshipToParent": "subagent",
+          "rootThreadId": "t-full"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:11",
+      "threadId": "t-child",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "run.created",
+      "payload": {
+        "id": "run:t-child:1",
+        "threadId": "t-child",
+        "ordinal": 1,
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "providerThreadId": null,
+        "userMessageId": "message:t-child:1",
+        "rootNodeId": "node:t-child:1",
+        "activeAttemptId": "attempt:t-child:1",
+        "status": "running",
+        "requestedAt": "2026-01-01T00:01:00.000Z",
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": null,
+        "checkpointId": null,
+        "contextHandoffId": null
+      }
+    },
+    {
+      "id": "seed:12",
+      "threadId": "t-held",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-held",
+        "projectId": "project:one",
+        "title": "Thread t-held",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "pullRequests": [
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 1,
+            "url": "https://github.com/acme/held/pull/1",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:00.000Z",
+            "snapshot": {
+              "state": "merged",
+              "title": "From one",
+              "headBranch": "one",
+              "baseBranch": "main",
+              "isDraft": false,
+              "updatedAt": null,
+              "syncedAt": "2026-01-01T00:00:00.000Z"
+            },
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 2,
+            "url": "https://github.com/acme/held/pull/2",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:00.000Z",
+            "snapshot": {
+              "state": "open",
+              "title": "From two",
+              "headBranch": "two",
+              "baseBranch": "main",
+              "isDraft": true,
+              "updatedAt": null,
+              "syncedAt": "2026-01-01T00:00:00.000Z"
+            },
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 3,
+            "url": "https://github.com/acme/held/pull/3",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:00.000Z",
+            "snapshot": {
+              "state": "open",
+              "title": "From three",
+              "headBranch": "three",
+              "baseBranch": "two",
+              "isDraft": true,
+              "updatedAt": null,
+              "syncedAt": "2026-01-01T00:00:00.000Z"
+            },
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 4,
+            "url": "https://github.com/acme/held/pull/4",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:00.000Z",
+            "snapshot": {
+              "state": "closed",
+              "title": "From four",
+              "headBranch": "four",
+              "baseBranch": "main",
+              "isDraft": false,
+              "updatedAt": null,
+              "syncedAt": "2026-01-01T00:00:00.000Z"
+            },
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 5,
+            "url": "https://github.com/acme/held/pull/5",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:00.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 6,
+            "url": "https://github.com/acme/held/pull/6",
+            "source": "stack-dismissed",
+            "linkedAt": "2026-01-01T00:00:00.000Z",
+            "snapshot": {
+              "state": "closed",
+              "title": "From six",
+              "headBranch": "six",
+              "baseBranch": "main",
+              "isDraft": false,
+              "updatedAt": null,
+              "syncedAt": "2026-01-01T00:00:00.000Z"
+            },
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/two",
+            "number": 7,
+            "url": "https://github.com/acme/two/pull/7",
+            "source": "created",
+            "linkedAt": "2026-01-01T00:00:00.000Z",
+            "snapshot": {
+              "state": "merged",
+              "title": "From seven",
+              "headBranch": "seven",
+              "baseBranch": "main",
+              "isDraft": false,
+              "updatedAt": null,
+              "syncedAt": "2026-01-01T00:00:00.000Z"
+            },
+            "stack": null
+          }
+        ],
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-held"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:13",
+      "threadId": "t-many",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-many",
+        "projectId": "project:one",
+        "title": "Thread t-many",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "pullRequests": [
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 1,
+            "url": "https://github.com/acme/held/pull/1",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:00.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 2,
+            "url": "https://github.com/acme/held/pull/2",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:01.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 3,
+            "url": "https://github.com/acme/held/pull/3",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:02.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 4,
+            "url": "https://github.com/acme/held/pull/4",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:03.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 5,
+            "url": "https://github.com/acme/held/pull/5",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:04.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 6,
+            "url": "https://github.com/acme/held/pull/6",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:05.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 7,
+            "url": "https://github.com/acme/held/pull/7",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:06.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 8,
+            "url": "https://github.com/acme/held/pull/8",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:07.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 9,
+            "url": "https://github.com/acme/held/pull/9",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:08.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 10,
+            "url": "https://github.com/acme/held/pull/10",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:09.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 11,
+            "url": "https://github.com/acme/held/pull/11",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:10.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 12,
+            "url": "https://github.com/acme/held/pull/12",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:11.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 13,
+            "url": "https://github.com/acme/held/pull/13",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:12.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 14,
+            "url": "https://github.com/acme/held/pull/14",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:13.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 15,
+            "url": "https://github.com/acme/held/pull/15",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:14.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 16,
+            "url": "https://github.com/acme/held/pull/16",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:15.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 17,
+            "url": "https://github.com/acme/held/pull/17",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:16.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 18,
+            "url": "https://github.com/acme/held/pull/18",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:17.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 19,
+            "url": "https://github.com/acme/held/pull/19",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:18.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 20,
+            "url": "https://github.com/acme/held/pull/20",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:19.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 21,
+            "url": "https://github.com/acme/held/pull/21",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:20.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 22,
+            "url": "https://github.com/acme/held/pull/22",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:21.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 23,
+            "url": "https://github.com/acme/held/pull/23",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:22.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 24,
+            "url": "https://github.com/acme/held/pull/24",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:23.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 25,
+            "url": "https://github.com/acme/held/pull/25",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:24.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 26,
+            "url": "https://github.com/acme/held/pull/26",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:25.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 27,
+            "url": "https://github.com/acme/held/pull/27",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:26.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 28,
+            "url": "https://github.com/acme/held/pull/28",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:27.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 29,
+            "url": "https://github.com/acme/held/pull/29",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:28.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 30,
+            "url": "https://github.com/acme/held/pull/30",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:29.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 31,
+            "url": "https://github.com/acme/held/pull/31",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:30.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 32,
+            "url": "https://github.com/acme/held/pull/32",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:31.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 33,
+            "url": "https://github.com/acme/held/pull/33",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:32.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 34,
+            "url": "https://github.com/acme/held/pull/34",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:33.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 35,
+            "url": "https://github.com/acme/held/pull/35",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:34.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 36,
+            "url": "https://github.com/acme/held/pull/36",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:35.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 37,
+            "url": "https://github.com/acme/held/pull/37",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:36.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 38,
+            "url": "https://github.com/acme/held/pull/38",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:37.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 39,
+            "url": "https://github.com/acme/held/pull/39",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:38.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 40,
+            "url": "https://github.com/acme/held/pull/40",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:39.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 41,
+            "url": "https://github.com/acme/held/pull/41",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:40.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 42,
+            "url": "https://github.com/acme/held/pull/42",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:41.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 43,
+            "url": "https://github.com/acme/held/pull/43",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:42.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 44,
+            "url": "https://github.com/acme/held/pull/44",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:43.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 45,
+            "url": "https://github.com/acme/held/pull/45",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:44.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 46,
+            "url": "https://github.com/acme/held/pull/46",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:45.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 47,
+            "url": "https://github.com/acme/held/pull/47",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:46.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 48,
+            "url": "https://github.com/acme/held/pull/48",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:47.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 49,
+            "url": "https://github.com/acme/held/pull/49",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:48.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 50,
+            "url": "https://github.com/acme/held/pull/50",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:49.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 51,
+            "url": "https://github.com/acme/held/pull/51",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:50.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 52,
+            "url": "https://github.com/acme/held/pull/52",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:51.000Z",
+            "snapshot": null,
+            "stack": null
+          },
+          {
+            "host": "github.com",
+            "repository": "acme/held",
+            "number": 53,
+            "url": "https://github.com/acme/held/pull/53",
+            "source": "agent",
+            "linkedAt": "2026-01-01T00:00:52.000Z",
+            "snapshot": null,
+            "stack": null
+          }
+        ],
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-many"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    }
+  ],
+  "calls": [
+    {
+      "label": "nothing yet",
+      "caller": "full",
+      "tool": "list_thread_pull_requests",
+      "arguments": {},
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"pullRequests\":[],\"chains\":[],\"nextCursor\":null}"
+          }
+        ],
+        "structuredContent": {
+          "pullRequests": [],
+          "chains": [],
+          "nextCursor": null
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "by url",
+      "caller": "full",
+      "tool": "link_pull_request",
+      "arguments": {
+        "url": "https://github.com/Acme/App/pull/7"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":7,\"url\":\"https://github.com/Acme/App/pull/7\",\"alreadyLinked\":false}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 7,
+          "url": "https://github.com/Acme/App/pull/7",
+          "alreadyLinked": false
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "again",
+      "caller": "full",
+      "tool": "link_pull_request",
+      "arguments": {
+        "url": "https://github.com/Acme/App/pull/7"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":7,\"url\":\"https://github.com/Acme/App/pull/7\",\"alreadyLinked\":true}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 7,
+          "url": "https://github.com/Acme/App/pull/7",
+          "alreadyLinked": true
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "by number",
+      "caller": "full",
+      "tool": "link_pull_request",
+      "arguments": {
+        "number": 9
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":9,\"url\":\"https://github.com/acme/app/pull/9\",\"alreadyLinked\":false}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 9,
+          "url": "https://github.com/acme/app/pull/9",
+          "alreadyLinked": false
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "another repository",
+      "caller": "full",
+      "tool": "link_pull_request",
+      "arguments": {
+        "repository": "Other/Thing",
+        "number": 2
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"other/thing\",\"number\":2,\"url\":\"https://github.com/other/thing/pull/2\",\"alreadyLinked\":false}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "other/thing",
+          "number": 2,
+          "url": "https://github.com/other/thing/pull/2",
+          "alreadyLinked": false
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "a gitlab host",
+      "caller": "full",
+      "tool": "link_pull_request",
+      "arguments": {
+        "host": "gitlab.com",
+        "repository": "group/project",
+        "number": 3
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"gitlab.com\",\"repository\":\"group/project\",\"number\":3,\"url\":\"https://gitlab.com/group/project/-/merge_requests/3\",\"alreadyLinked\":false}"
+          }
+        ],
+        "structuredContent": {
+          "host": "gitlab.com",
+          "repository": "group/project",
+          "number": 3,
+          "url": "https://gitlab.com/group/project/-/merge_requests/3",
+          "alreadyLinked": false
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "a gitlab url",
+      "caller": "full",
+      "tool": "link_pull_request",
+      "arguments": {
+        "url": "https://gitlab.com/group/sub/project/-/merge_requests/4"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"gitlab.com\",\"repository\":\"group/sub/project\",\"number\":4,\"url\":\"https://gitlab.com/group/sub/project/-/merge_requests/4\",\"alreadyLinked\":false}"
+          }
+        ],
+        "structuredContent": {
+          "host": "gitlab.com",
+          "repository": "group/sub/project",
+          "number": 4,
+          "url": "https://gitlab.com/group/sub/project/-/merge_requests/4",
+          "alreadyLinked": false
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "a url nobody knows",
+      "caller": "full",
+      "tool": "link_pull_request",
+      "arguments": {
+        "url": "https://tracker.example.com/pr/5"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "PullRequestUrlInvalidError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "This is not a recognised pull request URL. For other HTTP(S) URLs, also pass repository and number."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "one with its names",
+      "caller": "full",
+      "tool": "link_pull_request",
+      "arguments": {
+        "url": "https://tracker.example.com/pr/5",
+        "repository": "a/b",
+        "number": 5
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"tracker.example.com\",\"repository\":\"a/b\",\"number\":5,\"url\":\"https://tracker.example.com/pr/5\",\"alreadyLinked\":false}"
+          }
+        ],
+        "structuredContent": {
+          "host": "tracker.example.com",
+          "repository": "a/b",
+          "number": 5,
+          "url": "https://tracker.example.com/pr/5",
+          "alreadyLinked": false
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "an issue",
+      "caller": "full",
+      "tool": "link_pull_request",
+      "arguments": {
+        "url": "https://github.com/acme/app/issues/1",
+        "repository": "acme/app",
+        "number": 1
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "PullRequestUrlInvalidError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "This is not a recognised pull request URL. For other HTTP(S) URLs, also pass repository and number."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "nothing named",
+      "caller": "full",
+      "tool": "link_pull_request",
+      "arguments": {},
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "PullRequestTargetIncompleteError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Pass either url, or both repository and number."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "a repository without a number",
+      "caller": "full",
+      "tool": "link_pull_request",
+      "arguments": {
+        "repository": "a/b"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "PullRequestTargetIncompleteError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Pass either url, or both repository and number."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "a repository written with its host",
+      "caller": "full",
+      "tool": "link_pull_request",
+      "arguments": {
+        "repository": "github.com/a/b",
+        "number": 1
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "PullRequestRepositoryInvalidError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Pass repository as owner/repo, without the host."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "a number without a remote",
+      "caller": "other",
+      "tool": "link_pull_request",
+      "arguments": {
+        "number": 4
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "PullRequestTargetIncompleteError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Pass either url, or both repository and number."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "a name without a host",
+      "caller": "other",
+      "tool": "link_pull_request",
+      "arguments": {
+        "repository": "a/b",
+        "number": 1
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "PullRequestHostRequiredError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "This thread's project has no recognised remote. Pass host or url."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "a host without a remote",
+      "caller": "other",
+      "tool": "link_pull_request",
+      "arguments": {
+        "host": "GitHub.com",
+        "repository": "A/B",
+        "number": 1
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"a/b\",\"number\":1,\"url\":\"https://github.com/a/b/pull/1\",\"alreadyLinked\":false}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "a/b",
+          "number": 1,
+          "url": "https://github.com/a/b/pull/1",
+          "alreadyLinked": false
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "from a child",
+      "caller": "child",
+      "tool": "link_pull_request",
+      "arguments": {
+        "number": 30
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":30,\"url\":\"https://github.com/acme/app/pull/30\",\"alreadyLinked\":false,\"next\":\"End your reply with: PR <full URL>, head <SHA>, checks and reviews <state>.\"}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 30,
+          "url": "https://github.com/acme/app/pull/30",
+          "alreadyLinked": false,
+          "next": "End your reply with: PR <full URL>, head <SHA>, checks and reviews <state>."
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "into another thread",
+      "caller": "full",
+      "tool": "link_pull_request",
+      "arguments": {
+        "threadId": "t-idle",
+        "number": 31
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":31,\"url\":\"https://github.com/acme/app/pull/31\",\"alreadyLinked\":false}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 31,
+          "url": "https://github.com/acme/app/pull/31",
+          "alreadyLinked": false
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "a thread that is not there",
+      "caller": "full",
+      "tool": "link_pull_request",
+      "arguments": {
+        "threadId": "t-none",
+        "number": 1
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Thread t-none was not found. Thread ids belong to one environment: for a thread on a linked one, find it with `t3_environment_links` and pass its `environmentId` to a tool that takes one."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "a thread above the caller",
+      "caller": "limited",
+      "tool": "link_pull_request",
+      "arguments": {
+        "threadId": "t-full",
+        "number": 1
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Thread \"t-full\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "its own, limited",
+      "caller": "limited",
+      "tool": "link_pull_request",
+      "arguments": {
+        "number": 40
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":40,\"url\":\"https://github.com/acme/app/pull/40\",\"alreadyLinked\":false}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 40,
+          "url": "https://github.com/acme/app/pull/40",
+          "alreadyLinked": false
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "after the run",
+      "caller": "idle",
+      "tool": "link_pull_request",
+      "arguments": {
+        "number": 1
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "The calling provider no longer owns an active thread run."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "after linking",
+      "caller": "full",
+      "tool": "list_thread_pull_requests",
+      "arguments": {},
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"pullRequests\":[{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":7,\"url\":\"https://github.com/Acme/App/pull/7\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":9,\"url\":\"https://github.com/acme/app/pull/9\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"other/thing\",\"number\":2,\"url\":\"https://github.com/other/thing/pull/2\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"gitlab.com\",\"repository\":\"group/project\",\"number\":3,\"url\":\"https://gitlab.com/group/project/-/merge_requests/3\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"gitlab.com\",\"repository\":\"group/sub/project\",\"number\":4,\"url\":\"https://gitlab.com/group/sub/project/-/merge_requests/4\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"tracker.example.com\",\"repository\":\"a/b\",\"number\":5,\"url\":\"https://tracker.example.com/pr/5\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null}],\"chains\":[{\"kind\":\"derived\",\"numbers\":[7]},{\"kind\":\"derived\",\"numbers\":[9]},{\"kind\":\"derived\",\"numbers\":[2]},{\"kind\":\"derived\",\"numbers\":[3]},{\"kind\":\"derived\",\"numbers\":[4]},{\"kind\":\"derived\",\"numbers\":[5]}],\"nextCursor\":null}"
+          }
+        ],
+        "structuredContent": {
+          "pullRequests": [
+            {
+              "host": "github.com",
+              "repository": "acme/app",
+              "number": 7,
+              "url": "https://github.com/Acme/App/pull/7",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/app",
+              "number": 9,
+              "url": "https://github.com/acme/app/pull/9",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "other/thing",
+              "number": 2,
+              "url": "https://github.com/other/thing/pull/2",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "gitlab.com",
+              "repository": "group/project",
+              "number": 3,
+              "url": "https://gitlab.com/group/project/-/merge_requests/3",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "gitlab.com",
+              "repository": "group/sub/project",
+              "number": 4,
+              "url": "https://gitlab.com/group/sub/project/-/merge_requests/4",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "tracker.example.com",
+              "repository": "a/b",
+              "number": 5,
+              "url": "https://tracker.example.com/pr/5",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            }
+          ],
+          "chains": [
+            {
+              "kind": "derived",
+              "numbers": [
+                7
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                9
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                2
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                3
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                4
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                5
+              ]
+            }
+          ],
+          "nextCursor": null
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "several",
+      "caller": "full",
+      "tool": "link_pull_requests",
+      "arguments": {
+        "urls": [
+          "https://github.com/Acme/App/pull/11",
+          "https://github.com/Acme/App/pull/12",
+          "https://example.com/x",
+          "https://github.com/Acme/App/pull/11",
+          "no url"
+        ]
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"linked\":[{\"host\":\"github.com\",\"repository\":\"acme/app\",\"numbers\":[11,12]}],\"alreadyLinked\":[],\"linkedCount\":2,\"invalidUrls\":[\"https://example.com/x\",\"no url\"]}"
+          }
+        ],
+        "structuredContent": {
+          "linked": [
+            {
+              "host": "github.com",
+              "repository": "acme/app",
+              "numbers": [
+                11,
+                12
+              ]
+            }
+          ],
+          "alreadyLinked": [],
+          "linkedCount": 2,
+          "invalidUrls": [
+            "https://example.com/x",
+            "no url"
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "again",
+      "caller": "full",
+      "tool": "link_pull_requests",
+      "arguments": {
+        "urls": [
+          "https://github.com/Acme/App/pull/12",
+          "https://github.com/Acme/App/pull/13"
+        ]
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"linked\":[{\"host\":\"github.com\",\"repository\":\"acme/app\",\"numbers\":[13]}],\"alreadyLinked\":[{\"host\":\"github.com\",\"repository\":\"acme/app\",\"numbers\":[12]}],\"linkedCount\":2}"
+          }
+        ],
+        "structuredContent": {
+          "linked": [
+            {
+              "host": "github.com",
+              "repository": "acme/app",
+              "numbers": [
+                13
+              ]
+            }
+          ],
+          "alreadyLinked": [
+            {
+              "host": "github.com",
+              "repository": "acme/app",
+              "numbers": [
+                12
+              ]
+            }
+          ],
+          "linkedCount": 2
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "none of them one",
+      "caller": "full",
+      "tool": "link_pull_requests",
+      "arguments": {
+        "urls": [
+          "x"
+        ]
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"linked\":[],\"alreadyLinked\":[],\"linkedCount\":0,\"invalidUrls\":[\"x\"]}"
+          }
+        ],
+        "structuredContent": {
+          "linked": [],
+          "alreadyLinked": [],
+          "linkedCount": 0,
+          "invalidUrls": [
+            "x"
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "from a child",
+      "caller": "child",
+      "tool": "link_pull_requests",
+      "arguments": {
+        "urls": [
+          "https://github.com/Acme/App/pull/30",
+          "https://github.com/Acme/App/pull/32"
+        ]
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"linked\":[{\"host\":\"github.com\",\"repository\":\"acme/app\",\"numbers\":[32]}],\"alreadyLinked\":[{\"host\":\"github.com\",\"repository\":\"acme/app\",\"numbers\":[30]}],\"linkedCount\":2,\"next\":\"End your reply with: PR <full URL>, head <SHA>, checks and reviews <state>.\"}"
+          }
+        ],
+        "structuredContent": {
+          "linked": [
+            {
+              "host": "github.com",
+              "repository": "acme/app",
+              "numbers": [
+                32
+              ]
+            }
+          ],
+          "alreadyLinked": [
+            {
+              "host": "github.com",
+              "repository": "acme/app",
+              "numbers": [
+                30
+              ]
+            }
+          ],
+          "linkedCount": 2,
+          "next": "End your reply with: PR <full URL>, head <SHA>, checks and reviews <state>."
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "after the run",
+      "caller": "idle",
+      "tool": "link_pull_requests",
+      "arguments": {
+        "urls": [
+          "https://github.com/Acme/App/pull/1"
+        ]
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "The calling provider no longer owns an active thread run."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "a thread that is not there",
+      "caller": "full",
+      "tool": "link_pull_requests",
+      "arguments": {
+        "threadId": "t-none",
+        "urls": [
+          "https://github.com/Acme/App/pull/1"
+        ]
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Thread t-none was not found. Thread ids belong to one environment: for a thread on a linked one, find it with `t3_environment_links` and pass its `environmentId` to a tool that takes one."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "a link",
+      "caller": "full",
+      "tool": "unlink_pull_request",
+      "arguments": {
+        "number": 7
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":7,\"wasLinked\":true}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 7,
+          "wasLinked": true
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "again",
+      "caller": "full",
+      "tool": "unlink_pull_request",
+      "arguments": {
+        "number": 7
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":7,\"wasLinked\":false}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 7,
+          "wasLinked": false
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "by url",
+      "caller": "full",
+      "tool": "unlink_pull_request",
+      "arguments": {
+        "url": "https://github.com/Acme/App/pull/9"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"host\":\"github.com\",\"repository\":\"acme/app\",\"number\":9,\"wasLinked\":true}"
+          }
+        ],
+        "structuredContent": {
+          "host": "github.com",
+          "repository": "acme/app",
+          "number": 9,
+          "wasLinked": true
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "nothing named",
+      "caller": "full",
+      "tool": "unlink_pull_request",
+      "arguments": {},
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "PullRequestTargetIncompleteError"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Pass either url, or both repository and number."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "after the run",
+      "caller": "idle",
+      "tool": "unlink_pull_request",
+      "arguments": {
+        "number": 1
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "The calling provider no longer owns an active thread run."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "a thread above the caller",
+      "caller": "limited",
+      "tool": "unlink_pull_request",
+      "arguments": {
+        "threadId": "t-full",
+        "number": 12
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Thread \"t-full\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "held",
+      "caller": "full",
+      "tool": "list_thread_pull_requests",
+      "arguments": {
+        "threadId": "t-held"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"pullRequests\":[{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":1,\"url\":\"https://github.com/acme/held/pull/1\",\"source\":\"agent\",\"watching\":false,\"state\":\"merged\",\"title\":\"From one\",\"headBranch\":\"one\",\"baseBranch\":\"main\",\"isDraft\":false,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":2,\"url\":\"https://github.com/acme/held/pull/2\",\"source\":\"agent\",\"watching\":false,\"state\":\"open\",\"title\":\"From two\",\"headBranch\":\"two\",\"baseBranch\":\"main\",\"isDraft\":true,\"stack\":{\"kind\":\"derived\",\"position\":1,\"size\":2}},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":3,\"url\":\"https://github.com/acme/held/pull/3\",\"source\":\"agent\",\"watching\":false,\"state\":\"open\",\"title\":\"From three\",\"headBranch\":\"three\",\"baseBranch\":\"two\",\"isDraft\":true,\"stack\":{\"kind\":\"derived\",\"position\":2,\"size\":2}},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":4,\"url\":\"https://github.com/acme/held/pull/4\",\"source\":\"agent\",\"watching\":false,\"state\":\"closed\",\"title\":\"From four\",\"headBranch\":\"four\",\"baseBranch\":\"main\",\"isDraft\":false,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":5,\"url\":\"https://github.com/acme/held/pull/5\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/two\",\"number\":7,\"url\":\"https://github.com/acme/two/pull/7\",\"source\":\"created\",\"watching\":false,\"state\":\"merged\",\"title\":\"From seven\",\"headBranch\":\"seven\",\"baseBranch\":\"main\",\"isDraft\":false,\"stack\":null}],\"chains\":[{\"kind\":\"derived\",\"numbers\":[1]},{\"kind\":\"derived\",\"numbers\":[2,3]},{\"kind\":\"derived\",\"numbers\":[4]},{\"kind\":\"derived\",\"numbers\":[5]},{\"kind\":\"derived\",\"numbers\":[7]}],\"nextCursor\":null}"
+          }
+        ],
+        "structuredContent": {
+          "pullRequests": [
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 1,
+              "url": "https://github.com/acme/held/pull/1",
+              "source": "agent",
+              "watching": false,
+              "state": "merged",
+              "title": "From one",
+              "headBranch": "one",
+              "baseBranch": "main",
+              "isDraft": false,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 2,
+              "url": "https://github.com/acme/held/pull/2",
+              "source": "agent",
+              "watching": false,
+              "state": "open",
+              "title": "From two",
+              "headBranch": "two",
+              "baseBranch": "main",
+              "isDraft": true,
+              "stack": {
+                "kind": "derived",
+                "position": 1,
+                "size": 2
+              }
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 3,
+              "url": "https://github.com/acme/held/pull/3",
+              "source": "agent",
+              "watching": false,
+              "state": "open",
+              "title": "From three",
+              "headBranch": "three",
+              "baseBranch": "two",
+              "isDraft": true,
+              "stack": {
+                "kind": "derived",
+                "position": 2,
+                "size": 2
+              }
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 4,
+              "url": "https://github.com/acme/held/pull/4",
+              "source": "agent",
+              "watching": false,
+              "state": "closed",
+              "title": "From four",
+              "headBranch": "four",
+              "baseBranch": "main",
+              "isDraft": false,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 5,
+              "url": "https://github.com/acme/held/pull/5",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/two",
+              "number": 7,
+              "url": "https://github.com/acme/two/pull/7",
+              "source": "created",
+              "watching": false,
+              "state": "merged",
+              "title": "From seven",
+              "headBranch": "seven",
+              "baseBranch": "main",
+              "isDraft": false,
+              "stack": null
+            }
+          ],
+          "chains": [
+            {
+              "kind": "derived",
+              "numbers": [
+                1
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                2,
+                3
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                4
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                5
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                7
+              ]
+            }
+          ],
+          "nextCursor": null
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "merged",
+      "caller": "full",
+      "tool": "list_thread_pull_requests",
+      "arguments": {
+        "threadId": "t-held",
+        "states": [
+          "merged"
+        ]
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"pullRequests\":[{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":1,\"url\":\"https://github.com/acme/held/pull/1\",\"source\":\"agent\",\"watching\":false,\"state\":\"merged\",\"title\":\"From one\",\"headBranch\":\"one\",\"baseBranch\":\"main\",\"isDraft\":false,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/two\",\"number\":7,\"url\":\"https://github.com/acme/two/pull/7\",\"source\":\"created\",\"watching\":false,\"state\":\"merged\",\"title\":\"From seven\",\"headBranch\":\"seven\",\"baseBranch\":\"main\",\"isDraft\":false,\"stack\":null}],\"chains\":[{\"kind\":\"derived\",\"numbers\":[1]},{\"kind\":\"derived\",\"numbers\":[7]}],\"nextCursor\":null}"
+          }
+        ],
+        "structuredContent": {
+          "pullRequests": [
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 1,
+              "url": "https://github.com/acme/held/pull/1",
+              "source": "agent",
+              "watching": false,
+              "state": "merged",
+              "title": "From one",
+              "headBranch": "one",
+              "baseBranch": "main",
+              "isDraft": false,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/two",
+              "number": 7,
+              "url": "https://github.com/acme/two/pull/7",
+              "source": "created",
+              "watching": false,
+              "state": "merged",
+              "title": "From seven",
+              "headBranch": "seven",
+              "baseBranch": "main",
+              "isDraft": false,
+              "stack": null
+            }
+          ],
+          "chains": [
+            {
+              "kind": "derived",
+              "numbers": [
+                1
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                7
+              ]
+            }
+          ],
+          "nextCursor": null
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "open or unknown",
+      "caller": "full",
+      "tool": "list_thread_pull_requests",
+      "arguments": {
+        "threadId": "t-held",
+        "states": [
+          "open"
+        ]
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"pullRequests\":[{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":2,\"url\":\"https://github.com/acme/held/pull/2\",\"source\":\"agent\",\"watching\":false,\"state\":\"open\",\"title\":\"From two\",\"headBranch\":\"two\",\"baseBranch\":\"main\",\"isDraft\":true,\"stack\":{\"kind\":\"derived\",\"position\":1,\"size\":2}},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":3,\"url\":\"https://github.com/acme/held/pull/3\",\"source\":\"agent\",\"watching\":false,\"state\":\"open\",\"title\":\"From three\",\"headBranch\":\"three\",\"baseBranch\":\"two\",\"isDraft\":true,\"stack\":{\"kind\":\"derived\",\"position\":2,\"size\":2}},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":5,\"url\":\"https://github.com/acme/held/pull/5\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null}],\"chains\":[{\"kind\":\"derived\",\"numbers\":[2,3]},{\"kind\":\"derived\",\"numbers\":[5]}],\"nextCursor\":null}"
+          }
+        ],
+        "structuredContent": {
+          "pullRequests": [
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 2,
+              "url": "https://github.com/acme/held/pull/2",
+              "source": "agent",
+              "watching": false,
+              "state": "open",
+              "title": "From two",
+              "headBranch": "two",
+              "baseBranch": "main",
+              "isDraft": true,
+              "stack": {
+                "kind": "derived",
+                "position": 1,
+                "size": 2
+              }
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 3,
+              "url": "https://github.com/acme/held/pull/3",
+              "source": "agent",
+              "watching": false,
+              "state": "open",
+              "title": "From three",
+              "headBranch": "three",
+              "baseBranch": "two",
+              "isDraft": true,
+              "stack": {
+                "kind": "derived",
+                "position": 2,
+                "size": 2
+              }
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 5,
+              "url": "https://github.com/acme/held/pull/5",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            }
+          ],
+          "chains": [
+            {
+              "kind": "derived",
+              "numbers": [
+                2,
+                3
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                5
+              ]
+            }
+          ],
+          "nextCursor": null
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "no state named",
+      "caller": "full",
+      "tool": "list_thread_pull_requests",
+      "arguments": {
+        "threadId": "t-held",
+        "states": []
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"pullRequests\":[{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":1,\"url\":\"https://github.com/acme/held/pull/1\",\"source\":\"agent\",\"watching\":false,\"state\":\"merged\",\"title\":\"From one\",\"headBranch\":\"one\",\"baseBranch\":\"main\",\"isDraft\":false,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":2,\"url\":\"https://github.com/acme/held/pull/2\",\"source\":\"agent\",\"watching\":false,\"state\":\"open\",\"title\":\"From two\",\"headBranch\":\"two\",\"baseBranch\":\"main\",\"isDraft\":true,\"stack\":{\"kind\":\"derived\",\"position\":1,\"size\":2}},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":3,\"url\":\"https://github.com/acme/held/pull/3\",\"source\":\"agent\",\"watching\":false,\"state\":\"open\",\"title\":\"From three\",\"headBranch\":\"three\",\"baseBranch\":\"two\",\"isDraft\":true,\"stack\":{\"kind\":\"derived\",\"position\":2,\"size\":2}},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":4,\"url\":\"https://github.com/acme/held/pull/4\",\"source\":\"agent\",\"watching\":false,\"state\":\"closed\",\"title\":\"From four\",\"headBranch\":\"four\",\"baseBranch\":\"main\",\"isDraft\":false,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":5,\"url\":\"https://github.com/acme/held/pull/5\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/two\",\"number\":7,\"url\":\"https://github.com/acme/two/pull/7\",\"source\":\"created\",\"watching\":false,\"state\":\"merged\",\"title\":\"From seven\",\"headBranch\":\"seven\",\"baseBranch\":\"main\",\"isDraft\":false,\"stack\":null}],\"chains\":[{\"kind\":\"derived\",\"numbers\":[1]},{\"kind\":\"derived\",\"numbers\":[2,3]},{\"kind\":\"derived\",\"numbers\":[4]},{\"kind\":\"derived\",\"numbers\":[5]},{\"kind\":\"derived\",\"numbers\":[7]}],\"nextCursor\":null}"
+          }
+        ],
+        "structuredContent": {
+          "pullRequests": [
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 1,
+              "url": "https://github.com/acme/held/pull/1",
+              "source": "agent",
+              "watching": false,
+              "state": "merged",
+              "title": "From one",
+              "headBranch": "one",
+              "baseBranch": "main",
+              "isDraft": false,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 2,
+              "url": "https://github.com/acme/held/pull/2",
+              "source": "agent",
+              "watching": false,
+              "state": "open",
+              "title": "From two",
+              "headBranch": "two",
+              "baseBranch": "main",
+              "isDraft": true,
+              "stack": {
+                "kind": "derived",
+                "position": 1,
+                "size": 2
+              }
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 3,
+              "url": "https://github.com/acme/held/pull/3",
+              "source": "agent",
+              "watching": false,
+              "state": "open",
+              "title": "From three",
+              "headBranch": "three",
+              "baseBranch": "two",
+              "isDraft": true,
+              "stack": {
+                "kind": "derived",
+                "position": 2,
+                "size": 2
+              }
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 4,
+              "url": "https://github.com/acme/held/pull/4",
+              "source": "agent",
+              "watching": false,
+              "state": "closed",
+              "title": "From four",
+              "headBranch": "four",
+              "baseBranch": "main",
+              "isDraft": false,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 5,
+              "url": "https://github.com/acme/held/pull/5",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/two",
+              "number": 7,
+              "url": "https://github.com/acme/two/pull/7",
+              "source": "created",
+              "watching": false,
+              "state": "merged",
+              "title": "From seven",
+              "headBranch": "seven",
+              "baseBranch": "main",
+              "isDraft": false,
+              "stack": null
+            }
+          ],
+          "chains": [
+            {
+              "kind": "derived",
+              "numbers": [
+                1
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                2,
+                3
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                4
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                5
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                7
+              ]
+            }
+          ],
+          "nextCursor": null
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "a page",
+      "caller": "full",
+      "tool": "list_thread_pull_requests",
+      "arguments": {
+        "threadId": "t-many"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"pullRequests\":[{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":1,\"url\":\"https://github.com/acme/held/pull/1\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":2,\"url\":\"https://github.com/acme/held/pull/2\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":3,\"url\":\"https://github.com/acme/held/pull/3\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":4,\"url\":\"https://github.com/acme/held/pull/4\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":5,\"url\":\"https://github.com/acme/held/pull/5\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":6,\"url\":\"https://github.com/acme/held/pull/6\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":7,\"url\":\"https://github.com/acme/held/pull/7\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":8,\"url\":\"https://github.com/acme/held/pull/8\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":9,\"url\":\"https://github.com/acme/held/pull/9\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":10,\"url\":\"https://github.com/acme/held/pull/10\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":11,\"url\":\"https://github.com/acme/held/pull/11\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":12,\"url\":\"https://github.com/acme/held/pull/12\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":13,\"url\":\"https://github.com/acme/held/pull/13\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":14,\"url\":\"https://github.com/acme/held/pull/14\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":15,\"url\":\"https://github.com/acme/held/pull/15\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":16,\"url\":\"https://github.com/acme/held/pull/16\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":17,\"url\":\"https://github.com/acme/held/pull/17\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":18,\"url\":\"https://github.com/acme/held/pull/18\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":19,\"url\":\"https://github.com/acme/held/pull/19\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":20,\"url\":\"https://github.com/acme/held/pull/20\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":21,\"url\":\"https://github.com/acme/held/pull/21\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":22,\"url\":\"https://github.com/acme/held/pull/22\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":23,\"url\":\"https://github.com/acme/held/pull/23\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":24,\"url\":\"https://github.com/acme/held/pull/24\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":25,\"url\":\"https://github.com/acme/held/pull/25\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":26,\"url\":\"https://github.com/acme/held/pull/26\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":27,\"url\":\"https://github.com/acme/held/pull/27\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":28,\"url\":\"https://github.com/acme/held/pull/28\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":29,\"url\":\"https://github.com/acme/held/pull/29\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":30,\"url\":\"https://github.com/acme/held/pull/30\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":31,\"url\":\"https://github.com/acme/held/pull/31\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":32,\"url\":\"https://github.com/acme/held/pull/32\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":33,\"url\":\"https://github.com/acme/held/pull/33\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":34,\"url\":\"https://github.com/acme/held/pull/34\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":35,\"url\":\"https://github.com/acme/held/pull/35\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":36,\"url\":\"https://github.com/acme/held/pull/36\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":37,\"url\":\"https://github.com/acme/held/pull/37\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":38,\"url\":\"https://github.com/acme/held/pull/38\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":39,\"url\":\"https://github.com/acme/held/pull/39\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":40,\"url\":\"https://github.com/acme/held/pull/40\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":41,\"url\":\"https://github.com/acme/held/pull/41\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":42,\"url\":\"https://github.com/acme/held/pull/42\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":43,\"url\":\"https://github.com/acme/held/pull/43\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":44,\"url\":\"https://github.com/acme/held/pull/44\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":45,\"url\":\"https://github.com/acme/held/pull/45\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":46,\"url\":\"https://github.com/acme/held/pull/46\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":47,\"url\":\"https://github.com/acme/held/pull/47\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":48,\"url\":\"https://github.com/acme/held/pull/48\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":49,\"url\":\"https://github.com/acme/held/pull/49\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":50,\"url\":\"https://github.com/acme/held/pull/50\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null}],\"chains\":[{\"kind\":\"derived\",\"numbers\":[1]},{\"kind\":\"derived\",\"numbers\":[2]},{\"kind\":\"derived\",\"numbers\":[3]},{\"kind\":\"derived\",\"numbers\":[4]},{\"kind\":\"derived\",\"numbers\":[5]},{\"kind\":\"derived\",\"numbers\":[6]},{\"kind\":\"derived\",\"numbers\":[7]},{\"kind\":\"derived\",\"numbers\":[8]},{\"kind\":\"derived\",\"numbers\":[9]},{\"kind\":\"derived\",\"numbers\":[10]},{\"kind\":\"derived\",\"numbers\":[11]},{\"kind\":\"derived\",\"numbers\":[12]},{\"kind\":\"derived\",\"numbers\":[13]},{\"kind\":\"derived\",\"numbers\":[14]},{\"kind\":\"derived\",\"numbers\":[15]},{\"kind\":\"derived\",\"numbers\":[16]},{\"kind\":\"derived\",\"numbers\":[17]},{\"kind\":\"derived\",\"numbers\":[18]},{\"kind\":\"derived\",\"numbers\":[19]},{\"kind\":\"derived\",\"numbers\":[20]},{\"kind\":\"derived\",\"numbers\":[21]},{\"kind\":\"derived\",\"numbers\":[22]},{\"kind\":\"derived\",\"numbers\":[23]},{\"kind\":\"derived\",\"numbers\":[24]},{\"kind\":\"derived\",\"numbers\":[25]},{\"kind\":\"derived\",\"numbers\":[26]},{\"kind\":\"derived\",\"numbers\":[27]},{\"kind\":\"derived\",\"numbers\":[28]},{\"kind\":\"derived\",\"numbers\":[29]},{\"kind\":\"derived\",\"numbers\":[30]},{\"kind\":\"derived\",\"numbers\":[31]},{\"kind\":\"derived\",\"numbers\":[32]},{\"kind\":\"derived\",\"numbers\":[33]},{\"kind\":\"derived\",\"numbers\":[34]},{\"kind\":\"derived\",\"numbers\":[35]},{\"kind\":\"derived\",\"numbers\":[36]},{\"kind\":\"derived\",\"numbers\":[37]},{\"kind\":\"derived\",\"numbers\":[38]},{\"kind\":\"derived\",\"numbers\":[39]},{\"kind\":\"derived\",\"numbers\":[40]},{\"kind\":\"derived\",\"numbers\":[41]},{\"kind\":\"derived\",\"numbers\":[42]},{\"kind\":\"derived\",\"numbers\":[43]},{\"kind\":\"derived\",\"numbers\":[44]},{\"kind\":\"derived\",\"numbers\":[45]},{\"kind\":\"derived\",\"numbers\":[46]},{\"kind\":\"derived\",\"numbers\":[47]},{\"kind\":\"derived\",\"numbers\":[48]},{\"kind\":\"derived\",\"numbers\":[49]},{\"kind\":\"derived\",\"numbers\":[50]}],\"nextCursor\":\"2026-01-01T00:00:49.000Z github.com acme/held 0000000050\"}"
+          }
+        ],
+        "structuredContent": {
+          "pullRequests": [
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 1,
+              "url": "https://github.com/acme/held/pull/1",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 2,
+              "url": "https://github.com/acme/held/pull/2",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 3,
+              "url": "https://github.com/acme/held/pull/3",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 4,
+              "url": "https://github.com/acme/held/pull/4",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 5,
+              "url": "https://github.com/acme/held/pull/5",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 6,
+              "url": "https://github.com/acme/held/pull/6",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 7,
+              "url": "https://github.com/acme/held/pull/7",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 8,
+              "url": "https://github.com/acme/held/pull/8",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 9,
+              "url": "https://github.com/acme/held/pull/9",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 10,
+              "url": "https://github.com/acme/held/pull/10",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 11,
+              "url": "https://github.com/acme/held/pull/11",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 12,
+              "url": "https://github.com/acme/held/pull/12",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 13,
+              "url": "https://github.com/acme/held/pull/13",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 14,
+              "url": "https://github.com/acme/held/pull/14",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 15,
+              "url": "https://github.com/acme/held/pull/15",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 16,
+              "url": "https://github.com/acme/held/pull/16",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 17,
+              "url": "https://github.com/acme/held/pull/17",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 18,
+              "url": "https://github.com/acme/held/pull/18",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 19,
+              "url": "https://github.com/acme/held/pull/19",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 20,
+              "url": "https://github.com/acme/held/pull/20",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 21,
+              "url": "https://github.com/acme/held/pull/21",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 22,
+              "url": "https://github.com/acme/held/pull/22",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 23,
+              "url": "https://github.com/acme/held/pull/23",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 24,
+              "url": "https://github.com/acme/held/pull/24",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 25,
+              "url": "https://github.com/acme/held/pull/25",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 26,
+              "url": "https://github.com/acme/held/pull/26",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 27,
+              "url": "https://github.com/acme/held/pull/27",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 28,
+              "url": "https://github.com/acme/held/pull/28",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 29,
+              "url": "https://github.com/acme/held/pull/29",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 30,
+              "url": "https://github.com/acme/held/pull/30",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 31,
+              "url": "https://github.com/acme/held/pull/31",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 32,
+              "url": "https://github.com/acme/held/pull/32",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 33,
+              "url": "https://github.com/acme/held/pull/33",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 34,
+              "url": "https://github.com/acme/held/pull/34",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 35,
+              "url": "https://github.com/acme/held/pull/35",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 36,
+              "url": "https://github.com/acme/held/pull/36",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 37,
+              "url": "https://github.com/acme/held/pull/37",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 38,
+              "url": "https://github.com/acme/held/pull/38",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 39,
+              "url": "https://github.com/acme/held/pull/39",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 40,
+              "url": "https://github.com/acme/held/pull/40",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 41,
+              "url": "https://github.com/acme/held/pull/41",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 42,
+              "url": "https://github.com/acme/held/pull/42",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 43,
+              "url": "https://github.com/acme/held/pull/43",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 44,
+              "url": "https://github.com/acme/held/pull/44",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 45,
+              "url": "https://github.com/acme/held/pull/45",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 46,
+              "url": "https://github.com/acme/held/pull/46",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 47,
+              "url": "https://github.com/acme/held/pull/47",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 48,
+              "url": "https://github.com/acme/held/pull/48",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 49,
+              "url": "https://github.com/acme/held/pull/49",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 50,
+              "url": "https://github.com/acme/held/pull/50",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            }
+          ],
+          "chains": [
+            {
+              "kind": "derived",
+              "numbers": [
+                1
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                2
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                3
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                4
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                5
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                6
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                7
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                8
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                9
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                10
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                11
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                12
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                13
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                14
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                15
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                16
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                17
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                18
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                19
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                20
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                21
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                22
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                23
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                24
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                25
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                26
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                27
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                28
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                29
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                30
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                31
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                32
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                33
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                34
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                35
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                36
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                37
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                38
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                39
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                40
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                41
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                42
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                43
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                44
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                45
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                46
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                47
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                48
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                49
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                50
+              ]
+            }
+          ],
+          "nextCursor": "2026-01-01T00:00:49.000Z github.com acme/held 0000000050"
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "the next",
+      "caller": "full",
+      "tool": "list_thread_pull_requests",
+      "arguments": {
+        "threadId": "t-many",
+        "cursor": "2026-01-01T00:00:49.000Z github.com acme/held 0000000050"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"pullRequests\":[{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":51,\"url\":\"https://github.com/acme/held/pull/51\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":52,\"url\":\"https://github.com/acme/held/pull/52\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":53,\"url\":\"https://github.com/acme/held/pull/53\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null}],\"chains\":[{\"kind\":\"derived\",\"numbers\":[51]},{\"kind\":\"derived\",\"numbers\":[52]},{\"kind\":\"derived\",\"numbers\":[53]}],\"nextCursor\":null}"
+          }
+        ],
+        "structuredContent": {
+          "pullRequests": [
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 51,
+              "url": "https://github.com/acme/held/pull/51",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 52,
+              "url": "https://github.com/acme/held/pull/52",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 53,
+              "url": "https://github.com/acme/held/pull/53",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            }
+          ],
+          "chains": [
+            {
+              "kind": "derived",
+              "numbers": [
+                51
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                52
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                53
+              ]
+            }
+          ],
+          "nextCursor": null
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "a thread that is not there",
+      "caller": "full",
+      "tool": "list_thread_pull_requests",
+      "arguments": {
+        "threadId": "t-none"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Thread t-none was not found. Thread ids belong to one environment: for a thread on a linked one, find it with `t3_environment_links` and pass its `environmentId` to a tool that takes one."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "by a limited caller",
+      "caller": "limited",
+      "tool": "list_thread_pull_requests",
+      "arguments": {
+        "threadId": "t-held"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"pullRequests\":[{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":1,\"url\":\"https://github.com/acme/held/pull/1\",\"source\":\"agent\",\"watching\":false,\"state\":\"merged\",\"title\":\"From one\",\"headBranch\":\"one\",\"baseBranch\":\"main\",\"isDraft\":false,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":2,\"url\":\"https://github.com/acme/held/pull/2\",\"source\":\"agent\",\"watching\":false,\"state\":\"open\",\"title\":\"From two\",\"headBranch\":\"two\",\"baseBranch\":\"main\",\"isDraft\":true,\"stack\":{\"kind\":\"derived\",\"position\":1,\"size\":2}},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":3,\"url\":\"https://github.com/acme/held/pull/3\",\"source\":\"agent\",\"watching\":false,\"state\":\"open\",\"title\":\"From three\",\"headBranch\":\"three\",\"baseBranch\":\"two\",\"isDraft\":true,\"stack\":{\"kind\":\"derived\",\"position\":2,\"size\":2}},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":4,\"url\":\"https://github.com/acme/held/pull/4\",\"source\":\"agent\",\"watching\":false,\"state\":\"closed\",\"title\":\"From four\",\"headBranch\":\"four\",\"baseBranch\":\"main\",\"isDraft\":false,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":5,\"url\":\"https://github.com/acme/held/pull/5\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/two\",\"number\":7,\"url\":\"https://github.com/acme/two/pull/7\",\"source\":\"created\",\"watching\":false,\"state\":\"merged\",\"title\":\"From seven\",\"headBranch\":\"seven\",\"baseBranch\":\"main\",\"isDraft\":false,\"stack\":null}],\"chains\":[{\"kind\":\"derived\",\"numbers\":[1]},{\"kind\":\"derived\",\"numbers\":[2,3]},{\"kind\":\"derived\",\"numbers\":[4]},{\"kind\":\"derived\",\"numbers\":[5]},{\"kind\":\"derived\",\"numbers\":[7]}],\"nextCursor\":null}"
+          }
+        ],
+        "structuredContent": {
+          "pullRequests": [
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 1,
+              "url": "https://github.com/acme/held/pull/1",
+              "source": "agent",
+              "watching": false,
+              "state": "merged",
+              "title": "From one",
+              "headBranch": "one",
+              "baseBranch": "main",
+              "isDraft": false,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 2,
+              "url": "https://github.com/acme/held/pull/2",
+              "source": "agent",
+              "watching": false,
+              "state": "open",
+              "title": "From two",
+              "headBranch": "two",
+              "baseBranch": "main",
+              "isDraft": true,
+              "stack": {
+                "kind": "derived",
+                "position": 1,
+                "size": 2
+              }
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 3,
+              "url": "https://github.com/acme/held/pull/3",
+              "source": "agent",
+              "watching": false,
+              "state": "open",
+              "title": "From three",
+              "headBranch": "three",
+              "baseBranch": "two",
+              "isDraft": true,
+              "stack": {
+                "kind": "derived",
+                "position": 2,
+                "size": 2
+              }
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 4,
+              "url": "https://github.com/acme/held/pull/4",
+              "source": "agent",
+              "watching": false,
+              "state": "closed",
+              "title": "From four",
+              "headBranch": "four",
+              "baseBranch": "main",
+              "isDraft": false,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 5,
+              "url": "https://github.com/acme/held/pull/5",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/two",
+              "number": 7,
+              "url": "https://github.com/acme/two/pull/7",
+              "source": "created",
+              "watching": false,
+              "state": "merged",
+              "title": "From seven",
+              "headBranch": "seven",
+              "baseBranch": "main",
+              "isDraft": false,
+              "stack": null
+            }
+          ],
+          "chains": [
+            {
+              "kind": "derived",
+              "numbers": [
+                1
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                2,
+                3
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                4
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                5
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                7
+              ]
+            }
+          ],
+          "nextCursor": null
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "after the run",
+      "caller": "idle",
+      "tool": "list_thread_pull_requests",
+      "arguments": {
+        "threadId": "t-held"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"pullRequests\":[{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":1,\"url\":\"https://github.com/acme/held/pull/1\",\"source\":\"agent\",\"watching\":false,\"state\":\"merged\",\"title\":\"From one\",\"headBranch\":\"one\",\"baseBranch\":\"main\",\"isDraft\":false,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":2,\"url\":\"https://github.com/acme/held/pull/2\",\"source\":\"agent\",\"watching\":false,\"state\":\"open\",\"title\":\"From two\",\"headBranch\":\"two\",\"baseBranch\":\"main\",\"isDraft\":true,\"stack\":{\"kind\":\"derived\",\"position\":1,\"size\":2}},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":3,\"url\":\"https://github.com/acme/held/pull/3\",\"source\":\"agent\",\"watching\":false,\"state\":\"open\",\"title\":\"From three\",\"headBranch\":\"three\",\"baseBranch\":\"two\",\"isDraft\":true,\"stack\":{\"kind\":\"derived\",\"position\":2,\"size\":2}},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":4,\"url\":\"https://github.com/acme/held/pull/4\",\"source\":\"agent\",\"watching\":false,\"state\":\"closed\",\"title\":\"From four\",\"headBranch\":\"four\",\"baseBranch\":\"main\",\"isDraft\":false,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":5,\"url\":\"https://github.com/acme/held/pull/5\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null},{\"host\":\"github.com\",\"repository\":\"acme/two\",\"number\":7,\"url\":\"https://github.com/acme/two/pull/7\",\"source\":\"created\",\"watching\":false,\"state\":\"merged\",\"title\":\"From seven\",\"headBranch\":\"seven\",\"baseBranch\":\"main\",\"isDraft\":false,\"stack\":null}],\"chains\":[{\"kind\":\"derived\",\"numbers\":[1]},{\"kind\":\"derived\",\"numbers\":[2,3]},{\"kind\":\"derived\",\"numbers\":[4]},{\"kind\":\"derived\",\"numbers\":[5]},{\"kind\":\"derived\",\"numbers\":[7]}],\"nextCursor\":null}"
+          }
+        ],
+        "structuredContent": {
+          "pullRequests": [
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 1,
+              "url": "https://github.com/acme/held/pull/1",
+              "source": "agent",
+              "watching": false,
+              "state": "merged",
+              "title": "From one",
+              "headBranch": "one",
+              "baseBranch": "main",
+              "isDraft": false,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 2,
+              "url": "https://github.com/acme/held/pull/2",
+              "source": "agent",
+              "watching": false,
+              "state": "open",
+              "title": "From two",
+              "headBranch": "two",
+              "baseBranch": "main",
+              "isDraft": true,
+              "stack": {
+                "kind": "derived",
+                "position": 1,
+                "size": 2
+              }
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 3,
+              "url": "https://github.com/acme/held/pull/3",
+              "source": "agent",
+              "watching": false,
+              "state": "open",
+              "title": "From three",
+              "headBranch": "three",
+              "baseBranch": "two",
+              "isDraft": true,
+              "stack": {
+                "kind": "derived",
+                "position": 2,
+                "size": 2
+              }
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 4,
+              "url": "https://github.com/acme/held/pull/4",
+              "source": "agent",
+              "watching": false,
+              "state": "closed",
+              "title": "From four",
+              "headBranch": "four",
+              "baseBranch": "main",
+              "isDraft": false,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 5,
+              "url": "https://github.com/acme/held/pull/5",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/two",
+              "number": 7,
+              "url": "https://github.com/acme/two/pull/7",
+              "source": "created",
+              "watching": false,
+              "state": "merged",
+              "title": "From seven",
+              "headBranch": "seven",
+              "baseBranch": "main",
+              "isDraft": false,
+              "stack": null
+            }
+          ],
+          "chains": [
+            {
+              "kind": "derived",
+              "numbers": [
+                1
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                2,
+                3
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                4
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                5
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                7
+              ]
+            }
+          ],
+          "nextCursor": null
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "finished",
+      "caller": "full",
+      "tool": "unlink_pull_requests",
+      "arguments": {
+        "threadId": "t-held",
+        "states": [
+          "merged",
+          "closed"
+        ]
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"unlinked\":[{\"host\":\"github.com\",\"repository\":\"acme/held\",\"state\":\"merged\",\"numbers\":[1]},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"state\":\"closed\",\"numbers\":[4]},{\"host\":\"github.com\",\"repository\":\"acme/two\",\"state\":\"merged\",\"numbers\":[7]}],\"unlinkedCount\":3,\"remaining\":3}"
+          }
+        ],
+        "structuredContent": {
+          "unlinked": [
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "state": "merged",
+              "numbers": [
+                1
+              ]
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "state": "closed",
+              "numbers": [
+                4
+              ]
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/two",
+              "state": "merged",
+              "numbers": [
+                7
+              ]
+            }
+          ],
+          "unlinkedCount": 3,
+          "remaining": 3
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "what is left",
+      "caller": "full",
+      "tool": "list_thread_pull_requests",
+      "arguments": {
+        "threadId": "t-held"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"pullRequests\":[{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":2,\"url\":\"https://github.com/acme/held/pull/2\",\"source\":\"agent\",\"watching\":false,\"state\":\"open\",\"title\":\"From two\",\"headBranch\":\"two\",\"baseBranch\":\"main\",\"isDraft\":true,\"stack\":{\"kind\":\"derived\",\"position\":1,\"size\":2}},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":3,\"url\":\"https://github.com/acme/held/pull/3\",\"source\":\"agent\",\"watching\":false,\"state\":\"open\",\"title\":\"From three\",\"headBranch\":\"three\",\"baseBranch\":\"two\",\"isDraft\":true,\"stack\":{\"kind\":\"derived\",\"position\":2,\"size\":2}},{\"host\":\"github.com\",\"repository\":\"acme/held\",\"number\":5,\"url\":\"https://github.com/acme/held/pull/5\",\"source\":\"agent\",\"watching\":false,\"state\":null,\"title\":null,\"headBranch\":null,\"baseBranch\":null,\"isDraft\":null,\"stack\":null}],\"chains\":[{\"kind\":\"derived\",\"numbers\":[2,3]},{\"kind\":\"derived\",\"numbers\":[5]}],\"nextCursor\":null}"
+          }
+        ],
+        "structuredContent": {
+          "pullRequests": [
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 2,
+              "url": "https://github.com/acme/held/pull/2",
+              "source": "agent",
+              "watching": false,
+              "state": "open",
+              "title": "From two",
+              "headBranch": "two",
+              "baseBranch": "main",
+              "isDraft": true,
+              "stack": {
+                "kind": "derived",
+                "position": 1,
+                "size": 2
+              }
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 3,
+              "url": "https://github.com/acme/held/pull/3",
+              "source": "agent",
+              "watching": false,
+              "state": "open",
+              "title": "From three",
+              "headBranch": "three",
+              "baseBranch": "two",
+              "isDraft": true,
+              "stack": {
+                "kind": "derived",
+                "position": 2,
+                "size": 2
+              }
+            },
+            {
+              "host": "github.com",
+              "repository": "acme/held",
+              "number": 5,
+              "url": "https://github.com/acme/held/pull/5",
+              "source": "agent",
+              "watching": false,
+              "state": null,
+              "title": null,
+              "headBranch": null,
+              "baseBranch": null,
+              "isDraft": null,
+              "stack": null
+            }
+          ],
+          "chains": [
+            {
+              "kind": "derived",
+              "numbers": [
+                2,
+                3
+              ]
+            },
+            {
+              "kind": "derived",
+              "numbers": [
+                5
+              ]
+            }
+          ],
+          "nextCursor": null
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "nothing left",
+      "caller": "full",
+      "tool": "unlink_pull_requests",
+      "arguments": {
+        "threadId": "t-held",
+        "states": [
+          "merged"
+        ]
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"unlinked\":[],\"unlinkedCount\":0,\"remaining\":3}"
+          }
+        ],
+        "structuredContent": {
+          "unlinked": [],
+          "unlinkedCount": 0,
+          "remaining": 3
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "after the run",
+      "caller": "idle",
+      "tool": "unlink_pull_requests",
+      "arguments": {
+        "threadId": "t-held",
+        "states": [
+          "open"
+        ]
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "The calling provider no longer owns an active thread run."
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "a thread that is not there",
+      "caller": "full",
+      "tool": "unlink_pull_requests",
+      "arguments": {
+        "threadId": "t-none",
+        "states": [
+          "open"
+        ]
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Thread t-none was not found. Thread ids belong to one environment: for a thread on a linked one, find it with `t3_environment_links` and pass its `environmentId` to a tool that takes one."
+          }
+        ],
+        "isError": true
+      }
+    }
+  ]
+}
