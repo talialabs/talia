@@ -7,7 +7,9 @@ use super::*;
 
 /// A page that exists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Page {}
+pub enum Page {
+    Usage,
+}
 
 #[derive(Default)]
 pub struct State {

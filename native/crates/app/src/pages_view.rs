@@ -2,32 +2,63 @@
 //! (`SidebarUtilityMenu`): after the settings' gear, one for each page that works, and on a page
 //! only the way back.
 
-use rune::{El, icon, row, text};
+use rune::{El, Icon, el, icon, row, text};
 
 use crate::app::pages::Page;
 use crate::app::{App, Main};
 use crate::icons;
 use crate::look::{Look, SMALL_MEDIUM};
 use crate::settings_page;
+use crate::usage_view;
 
 /// The pages that have an entry, in the web app's order.
-const ENTRIES: &[Page] = &[];
+const ENTRIES: &[Page] = &[Page::Usage];
 
 /// The page in the thread's place, if one is open.
 pub fn view(_app: &App, main: &Main, _dark: bool) -> Option<El> {
-    match main.page()? {}
+    match main.page()? {
+        Page::Usage => None,
+    }
+}
+
+/// The page that lies over everything, if one is open.
+pub fn overlay(app: &App, main: &Main, dark: bool, window: (f32, f32)) -> Option<El> {
+    match main.page()? {
+        Page::Usage => Some(usage_view::overlay(app, main, dark, window)),
+    }
 }
 
 /// The bottom row of the sidebar.
 pub fn footer(look: &Look, main: &Main) -> El {
-    if main.page().is_some() {
+    // A page that covers the whole window leaves the sidebar as it is.
+    if main.page().is_some_and(|page| !matches!(page, Page::Usage)) {
         return back(look);
     }
     settings_page::footer(look).children(ENTRIES.iter().map(|&page| entry(look, page)))
 }
 
-fn entry(_look: &Look, page: Page) -> El {
-    match page {}
+fn entry(look: &Look, page: Page) -> El {
+    let (key, sign, name): (&str, &'static Icon, &str) = match page {
+        Page::Usage => ("open-usage", &icons::CHART, "Usage"),
+    };
+    el().key(key)
+        .size(32.0, 32.0)
+        .radius(8.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label(name)
+        .help(name)
+        .hover_fill(look.hover)
+        .child(icon(sign, 16.0).color(look.muted))
+        .on_press(move |app: &mut App| {
+            let now = app.time();
+            if let Some(main) = app.main_mut() {
+                match page {
+                    Page::Usage => main.open_usage(now),
+                }
+            }
+        })
 }
 
 fn back(look: &Look) -> El {

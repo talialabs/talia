@@ -59,6 +59,9 @@ pub mod terminal_view;
 pub mod thread;
 mod threads_scenes;
 pub mod turns_scenes;
+mod usage_chart;
+pub mod usage_scenes;
+pub mod usage_view;
 
 use app::{App, Screen};
 
@@ -185,6 +188,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(media::preview(look, main))
         .children(add_project::overlay(look, main))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
+        .children(pages_view::overlay(app, main, dark, cx.window_size()))
         .children(menus)
         .children(terminal_view::layers(app, main, dark))
 }
