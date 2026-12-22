@@ -13,7 +13,7 @@ use crate::core::KeyedLocks;
 use crate::error::{Error, Result};
 use crate::refs::RefsState;
 use crate::status::StatusState;
-use crate::vcs::{GitSettings, Invoke, VcsProcess, WORKSPACE_HARDENED_CONFIG};
+use crate::vcs::{Done, GitSettings, Invoke, VcsProcess, WORKSPACE_HARDENED_CONFIG};
 use crate::version::GitVersion;
 
 const WORKSPACE_FILES_MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
@@ -113,6 +113,12 @@ impl GitDriver {
         let mut driver = self.clone();
         driver.vcs.cancel = cancel;
         driver
+    }
+
+    /// One git command as upstream's `VcsProcess.run` runs it, for a feature
+    /// whose git use is its own.
+    pub async fn run(&self, invoke: Invoke<'_>) -> Result<Done> {
+        self.vcs.run(invoke).await
     }
 
     /// The repository `cwd` is a work tree of, or `None`.

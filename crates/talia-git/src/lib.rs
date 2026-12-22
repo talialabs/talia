@@ -36,13 +36,13 @@ pub use naming::{
     resolve_auto_feature_branch_name, sanitize_branch_fragment, sanitize_feature_branch_name,
     temporary_worktree_branch_name,
 };
-pub use process::{Env, OutputMode, OutputStream};
+pub use process::{ChunkSink, Env, OutputMode, OutputStream};
 pub use project_file::SubmoduleMode;
 pub use refs::refs_digest;
 pub use status::{
     LocalStatusOptions, RemoteStatusDetails, RemoteStatusOptions, StatusDetails, refresh,
 };
-pub use vcs::{GIT_INDEX_LOCKED_DETAIL, GitSettings};
+pub use vcs::{Done, GIT_INDEX_LOCKED_DETAIL, GitSettings, Invoke};
 pub use worktrees::{
     BaseCommit, NewWorktree, RemoteBranch, RemoveWorktree, Worktree, WorktreeEvent,
     WorktreeProgress, WorktreeSettings,
