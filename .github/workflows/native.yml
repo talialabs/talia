@@ -1,0 +1,66 @@
+# The native desktop app: a workspace of its own, so it has checks of its own. The server's are in
+# ci.yml and never compile it.
+name: Native app
+
+on:
+  push:
+    branches: [main, "ci/**"]
+    paths: ["native/**", ".github/workflows/native.yml"]
+  pull_request:
+    paths: ["native/**", ".github/workflows/native.yml"]
+
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Two on the machine where it is written, which others need too.
+  CARGO_BUILD_JOBS: 4
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            native
+            .
+      - run: cargo fmt --all --check
+        working-directory: native
+      - run: cargo clippy --all-targets --locked -- -D warnings
+        working-directory: native
+      - name: The server that the tests run against
+        run: cargo build -p talia-server --bins --locked
+      - run: cargo test --locked
+        working-directory: native
+
+  mac:
+    runs-on: macos-15
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+      - run: cargo build --release --locked -p talia-native
+        working-directory: native
+      - name: talia.app
+        run: native/scripts/mac-app native/target/release/talia-native out
+      - name: Measure
+        # Numbers for docs/design/native.md. A runner without a screen must not fail the build.
+        continue-on-error: true
+        run: native/scripts/measure out/talia.app/Contents/MacOS/talia-native
+      - uses: actions/upload-artifact@v4
+        with:
+          name: talia-mac-arm64
+          path: out/talia.zip
+          if-no-files-found: error

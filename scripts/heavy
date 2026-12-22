@@ -3,16 +3,21 @@
 
   heavy cargo nextest run -p talia-json
 
-- At most N heavy commands run at once; N is the number in $STATE/slots.max.
+- At most N heavy commands run at once; N is the number in $STATE/slots.max. Who asked first starts first.
+- Commands that take about one core (one parity scenario, a walk with --only, a recording) have three places
+  of their own, so that ten seconds of work do not wait behind builds.
+- TALIA_HEAVY_FIRST=1 goes to the front: for the coordinator's checks and for a branch that answers a review.
 - While $STATE/HOLD exists nothing new starts, and running commands are frozen
   (SIGSTOP) until it is removed. `talia-hold on|off|kill|status` manages it.
 - The command runs at low CPU and disk priority. Its exit code is passed on.
 """
-import fcntl, os, signal, subprocess, sys, time
+import fcntl, os, re, signal, subprocess, sys, time
 
 STATE = os.environ.get("TALIA_STATE", os.path.expanduser("~/.local/state/talia"))
 HOLD = os.path.join(STATE, "HOLD")
 SLOTS = os.path.join(STATE, "slots")
+QUEUE = os.path.join(STATE, "queue")
+LIGHT_PLACES = 3
 
 def slots_max():
     try:
@@ -23,49 +28,140 @@ def slots_max():
 def say(text):
     print(f"[heavy] {text}", file=sys.stderr, flush=True)
 
-def acquire():
+def is_light(command):
+    """Does this take about one core and little memory? Anything not known here is heavy."""
+    script = next((a for a in command[:2] if not os.path.basename(a).startswith(("node", "bash", "sh"))), "")
+    name = os.path.basename(script)
+    if name in ("record.sh", "regenerate.sh"):
+        try:
+            return "cargo " not in open(script).read()  # some of them build
+        except OSError:
+            return False
+    if script.endswith("parity/run"):
+        return sum(bool(re.match(r"\d\d-", a)) for a in command) == 1
+    built = name == "walk.mjs" or any(a in command for a in ("--binary", "--package", "--upstream"))
+    return name in ("walk", "walk.mjs") and built and "--only" in command  # else it builds talia first
+
+def waits(pid):
+    """Is the process that drew a ticket still waiting? One that was stopped must not block the others."""
+    try:
+        return open(f"/proc/{pid}/stat").read().rsplit(")", 1)[1].split()[0] not in "TtZX"
+    except (OSError, IndexError):
+        return False
+
+def is_next(folder, ticket):
+    for other in sorted(os.listdir(folder)):
+        if other == ticket:
+            return True
+        pid = other.rsplit("-", 1)[1]
+        if waits(pid):
+            return False
+        if not os.path.exists(f"/proc/{pid}"):
+            try:
+                os.unlink(os.path.join(folder, other))
+            except OSError:
+                pass
+    return True  # somebody removed the ticket: better to start than to wait for ever
+
+def acquire(light):
+    first = bool(os.environ.get("TALIA_HEAVY_FIRST"))
+    folder = os.path.join(QUEUE, "light" if light else "heavy")
+    os.makedirs(folder, exist_ok=True)
+    ticket = f"{0 if first else 1}-{time.time_ns():020d}-{os.getpid()}"
+    open(os.path.join(folder, ticket), "w").close()
     told = None
-    while True:
-        why = "on hold for another job on this machine" if os.path.exists(HOLD) else None
-        if why is None:
-            # The coordinator's checks may take one slot more, so that they never queue behind builders.
-            extra = 1 if os.environ.get("TALIA_HEAVY_FIRST") else 0
-            for i in range(slots_max() + extra):
-                f = open(os.path.join(SLOTS, str(i)), "a+")
-                try:
-                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    return i, f
-                except OSError:
-                    f.close()
-            why = "waiting for a free slot"
-        if why != told:
-            say(why)
-            told = why
-        time.sleep(1)
+    try:
+        while True:
+            why = "on hold for another job on this machine" if os.path.exists(HOLD) else None
+            if why is None and is_next(folder, ticket):
+                # The front of the queue may take one slot more.
+                names = [f"light{i}" for i in range(LIGHT_PLACES)] if light else \
+                        [str(i) for i in range(slots_max() + first)]
+                for name in names:
+                    f = open(os.path.join(SLOTS, name), "a+")
+                    try:
+                        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        return name, f
+                    except OSError:
+                        f.close()
+            why = why or "waiting for a free slot"
+            if why != told:
+                say(why)
+                told = why
+            time.sleep(0.3)
+    finally:
+        try:
+            os.unlink(os.path.join(folder, ticket))
+        except OSError:
+            pass
+
+def share_cores(env):
+    """Each build would start 8 compilers and each test run 16 tests, whatever else runs: six at once
+    are then three times what the cores can do, and all of them slow down. So the more slots are busy,
+    the fewer each takes. What the caller set itself stays."""
+    busy = sum(n.endswith(".pgid") and not n.startswith("light") for n in os.listdir(SLOTS))  # without this one
+    each = max(3, min(8, (os.cpu_count() or 8) // (busy + 1)))
+    env.setdefault("CARGO_BUILD_JOBS", str(each))
+    env.setdefault("NEXTEST_TEST_THREADS", str(min(2 * each, os.cpu_count() or 8)))
 
 def keep_cache_server(env):
     """The compile cache's server outlives the command that starts it, so its temporary folder must
-    too: started from a build whose TMPDIR is removed later, it fails every compile after that."""
+    too: started from a build whose TMPDIR is removed later, it fails every compile after that.
+    The compilers are its children, not ours, so it gets the low priority as well."""
     sccache = os.path.expanduser("~/.cargo/bin/sccache")
     folder = os.path.expanduser("~/.cache/sccache-tmp")
     try:
         os.makedirs(folder, exist_ok=True)
-        subprocess.run([sccache, "--start-server"], env=dict(env, TMPDIR=folder), timeout=20,
+        subprocess.run(["nice", "-n", "10", sccache, "--start-server"], env=dict(env, TMPDIR=folder), timeout=20,
                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except (OSError, subprocess.TimeoutExpired):
         pass  # there is none here, or it runs already: the build goes on either way
 
+def signal_compilers(sig):
+    """Compilers run under the cache's server, outside the process group of the command. Only those that
+    work for this folder of worktrees are touched, never the server: other projects use it too."""
+    ours = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))) + "/"
+    parents, lines = {}, {}
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            name, rest = open(f"/proc/{pid}/stat").read().split("(", 1)[1].rsplit(")", 1)
+            parents[pid] = (name, rest.split()[1])
+        except (OSError, IndexError, ValueError):
+            pass
+    def under_server(pid):
+        while pid in parents:
+            name, pid = parents[pid]
+            if name == "sccache":
+                return True
+        return False
+    for pid, (name, parent) in parents.items():
+        if name == "sccache" or not under_server(parent):
+            continue
+        try:
+            if ours.encode() in open(f"/proc/{pid}/cmdline", "rb").read():
+                os.kill(int(pid), sig)
+        except OSError:
+            pass
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
+    if sys.argv[1] == "--compilers":  # talia-hold: let compilers go on whose command is gone
+        for sig in {"go": [signal.SIGCONT], "end": [signal.SIGCONT, signal.SIGTERM]}[sys.argv[2]]:
+            signal_compilers(sig)
+        return
     if os.environ.get("TALIA_HEAVY"):  # already inside a slot
         os.execvp(sys.argv[1], sys.argv[1:])
     os.makedirs(SLOTS, exist_ok=True)
+    for s in (signal.SIGTERM, signal.SIGHUP):  # so that a ticket goes when its command is stopped
+        signal.signal(s, lambda number, _: sys.exit(128 + number))
     asked = time.time()
-    slot, lock = acquire()
+    light = is_light(sys.argv[1:])
+    slot, lock = acquire(light)
     waited = time.time() - asked
     started = time.time()
     env = dict(os.environ, TALIA_HEAVY="1")
+    share_cores(env)
     keep_cache_server(env)
     prefix = ["nice", "-n", "10"]
     try:
@@ -85,7 +181,7 @@ def main():
     for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(s, forward)
 
-    frozen = False
+    frozen, round_ = False, 0
     while True:
         try:
             code = child.wait(timeout=0.5)
@@ -96,10 +192,15 @@ def main():
         if hold != frozen:
             try:
                 os.killpg(child.pid, signal.SIGSTOP if hold else signal.SIGCONT)
+                if not hold:
+                    signal_compilers(signal.SIGCONT)
                 say("frozen: on hold" if hold else "running again")
                 frozen = hold
             except ProcessLookupError:
                 pass
+        if hold and round_ % 4 == 0:  # again and again: the server still starts what it was asked before
+            signal_compilers(signal.SIGSTOP)
+        round_ += 1
     try:
         os.unlink(pidfile)
     except OSError:

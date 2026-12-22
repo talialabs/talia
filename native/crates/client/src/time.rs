@@ -1,0 +1,93 @@
+//! Times of the wire, and how they are written for a person.
+
+/// Milliseconds since 1970.
+pub type Millis = i64;
+
+/// Reads a time as the server writes it.
+#[must_use]
+pub fn millis(text: &str) -> Option<Millis> {
+    let time: jiff::Timestamp = text.parse().ok()?;
+    Some(time.as_millisecond())
+}
+
+pub(crate) fn optional(text: Option<&String>) -> Option<Millis> {
+    millis(text?)
+}
+
+const SECOND: Millis = 1_000;
+const MINUTE: Millis = 60 * SECOND;
+const HOUR: Millis = 60 * MINUTE;
+const DAY: Millis = 24 * HOUR;
+
+/// How long ago something was: `now`, `5m`, `3h`, `2d`.
+#[must_use]
+pub fn age(then: Millis, now: Millis) -> String {
+    match now.saturating_sub(then) {
+        ..MINUTE => "now".to_owned(),
+        past @ MINUTE..HOUR => format!("{}m", past / MINUTE),
+        past @ HOUR..DAY => format!("{}h", past / HOUR),
+        past => format!("{}d", past / DAY),
+    }
+}
+
+/// When [`age`] will next read differently, so that an idle window can sleep until then.
+#[must_use]
+pub fn age_changes_in(then: Millis, now: Millis) -> Millis {
+    let past = now.saturating_sub(then).max(0);
+    let unit = match past {
+        ..HOUR => MINUTE,
+        HOUR..DAY => HOUR,
+        _ => DAY,
+    };
+    unit - past % unit
+}
+
+/// How long something took, as the web app writes it: `1.6s`, `42s`, `3m 5s`, `1h 12m 0s`.
+#[must_use]
+pub fn duration(length: Millis) -> String {
+    match length {
+        ..1_000 => return format!("{}ms", length.max(1)),
+        1_000..10_000 => {
+            let tenths = (length + 50) / 100;
+            return match tenths % 10 {
+                0 => format!("{}s", tenths / 10),
+                tenth => format!("{}.{tenth}s", tenths / 10),
+            };
+        }
+        _ => {}
+    }
+    let seconds = (length + 500) / SECOND;
+    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    match (hours, minutes) {
+        (0, 0) => format!("{seconds}s"),
+        (0, _) => format!("{minutes}m {seconds}s"),
+        (_, 0) if seconds == 0 => format!("{hours}h"),
+        _ => format!("{hours}h {minutes}m {seconds}s"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ages_and_durations_read_as_in_the_web_app() {
+        let ages = [0, 59_999, 60_000, 3_600_000, 86_400_000 * 3];
+        assert_eq!(
+            ages.map(|past| age(0, past)),
+            ["now", "now", "1m", "1h", "3d"]
+        );
+        assert_eq!(age_changes_in(0, 61_000), 59_000);
+        let lengths = [340, 1_600, 41_700, 185_000, 4_320_000];
+        assert_eq!(
+            lengths.map(duration),
+            ["340ms", "1.6s", "42s", "3m 5s", "1h 12m 0s"]
+        );
+    }
+
+    #[test]
+    fn a_time_of_the_wire_is_read() {
+        assert_eq!(millis("1970-01-01T00:00:01.500Z"), Some(1_500));
+        assert_eq!(millis("yesterday"), None);
+    }
+}

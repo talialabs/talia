@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Draws the scenes into a folder, without a window or a server: scripts/pictures <folder> [scene...]
+set -euo pipefail
+folder=$(mkdir -p "${1:?a folder}" && cd "$1" && pwd)
+shift
+cd "$(dirname "$0")/.."
+../scripts/heavy cargo build -p talia-native
+[ $# -gt 0 ] || set -- light dark tools streaming streaming-dark stopped long offline pairing
+for scene in "$@"; do
+  target/debug/talia-native --snap "$folder/$scene.png" --scene "$scene" --settle --size 1360x860 --scale 2
+done
