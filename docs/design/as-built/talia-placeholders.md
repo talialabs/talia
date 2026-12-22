@@ -21,13 +21,11 @@ previews takes it over.
 | `mcpGateway.servers` | no task | Only for the defaults. A home's own MCP servers are not listed, and a gateway that was on shows as off. |
 | `preview.list` | no task | True: this server opens no previews. |
 | `preview.reportProfiles` | no task | True: accepted and dropped. |
-| `projectClone.start` | no task | Refuses, truly: clone with git, then add the folder. |
 | `provider.install.subscribe` | T48 (sign-ins) | True for every account: nothing is being installed. |
 | `server.getTraceDiagnostics` | no task | Says that no trace files are written. |
 | `server.reclaimDatabaseSpace` | no task | Refuses with the reason. |
 | `server.searchAcpRegistry` | no task | Says that the registry is not built. |
 | `sourceControl.starred` | nobody | Untrue on purpose: "starred", so the app does not ask for a star upstream wants. |
-| `subscribeProjectClones` | no task | True: nothing is cloning. |
 | `workspace.layoutCommands` | no task | Not for a `t3.json` with a `worktreeLayout`: its commands are neither shown for approval nor run. |
 | `workspace.taskFolder` | no task | The same project gets no task folder. A plain project's worktrees are right. |
 
@@ -42,9 +40,6 @@ it, and names the instance's driver from the settings; upstream fails for an ins
 
 ## Refused
 
-- `projectClone.start`: upstream's `OrchestrationDispatchCommandError`, whose message
-  the app shows under "Clone failed": clone with git, then add the folder. The app
-  offers cloning whatever `projectCloneTracking` says, so it cannot be hidden.
 - `agentSessions.import`: none of the method's errors carries a sentence, and the
   welcome page shows its own ("Could not import thread history.") whatever the
   server says. No capability or setting hides the import. The sentence, which names

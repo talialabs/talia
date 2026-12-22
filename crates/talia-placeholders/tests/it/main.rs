@@ -104,7 +104,7 @@ async fn streams_start_as_an_empty_upstream_and_stay_open() {
                 .map(|one| (method, one)),
         );
     }
-    assert_eq!(streams.len(), 10);
+    assert_eq!(streams.len(), 6);
     for (method, stream) in streams {
         let request = RpcRequest::local(method, stream["payload"].clone());
         let stop: CancellationToken = request.cancelled.clone();
@@ -145,20 +145,6 @@ async fn an_instance_the_settings_do_not_name_is_idle() {
 #[tokio::test]
 async fn what_cannot_be_done_is_refused_in_a_sentence() {
     let app = app();
-    let request = RpcRequest::local("projectClone.start", json!({}));
-    let Err(RpcError::Fail(error)) = app.rpc.call(request).await else {
-        panic!("a typed error");
-    };
-    let decoded: talia_contracts_rpc::OrchestrationDispatchCommandError =
-        serde_json::from_value(error.clone()).expect("upstream's error");
-    assert_eq!(error["_tag"], "OrchestrationDispatchCommandError");
-    let message = serde_json::to_value(decoded).expect("JSON");
-    assert!(
-        message["message"]
-            .as_str()
-            .is_some_and(|text| text.contains("with git"))
-    );
-
     let request = RpcRequest::local("server.searchAcpRegistry", json!({"query": ""}));
     let Err(RpcError::Fail(error)) = app.rpc.call(request).await else {
         panic!("a typed error");

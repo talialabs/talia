@@ -17,6 +17,7 @@ use talia_contracts_rpc::{Project, ProjectMutation};
 use talia_kernel::Env;
 use talia_model::Timestamp;
 
+use crate::clones::Clones;
 use crate::error::ProjectError;
 use crate::rpc;
 use crate::service::Projects;
@@ -39,6 +40,7 @@ pub(crate) struct Services {
     pub auth: Need<dyn SessionCheck>,
     pub env: Need<Env>,
     pub projects: Arc<Projects>,
+    pub clones: Arc<Clones>,
 }
 
 fn answer(status: StatusCode, body: &impl serde::Serialize) -> Response {
@@ -174,7 +176,8 @@ impl Services {
                 reason,
             )
         };
-        let done = rpc::apply(Arc::clone(&self.projects), mutation).await;
+        let clones = Arc::clone(&self.clones);
+        let done = rpc::apply(Arc::clone(&self.projects), clones, mutation).await;
         match done.and_then(|row| {
             self.projects
                 .hydrated(&row)
