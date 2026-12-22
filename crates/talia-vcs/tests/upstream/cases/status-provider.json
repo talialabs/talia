@@ -1,0 +1,171 @@
+{
+ "setup": [
+  "git init -q repo; cd repo; printf 'one\\ntwo\\n' > a.txt; echo b > b.txt; git add -A; git commit -qm first",
+  "git -C repo remote add origin x"
+ ],
+ "steps": [
+  {
+   "sh": "cd repo; git remote set-url origin 'https://github.com/a/b.git'"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "localOnly": true
+   }
+  },
+  {
+   "sh": "cd repo; git remote set-url origin 'git@github.com:a/b.git'"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "localOnly": true
+   }
+  },
+  {
+   "sh": "cd repo; git remote set-url origin 'https://gitlab.example.com:8443/a/b'"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "localOnly": true
+   }
+  },
+  {
+   "sh": "cd repo; git remote set-url origin 'ssh://git@code.example.org:22/a/b'"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "localOnly": true
+   }
+  },
+  {
+   "sh": "cd repo; git remote set-url origin 'work:a/b'"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "localOnly": true
+   }
+  },
+  {
+   "sh": "cd repo; git remote set-url origin '$ROOT/remote.git'"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "localOnly": true
+   }
+  },
+  {
+   "sh": "cd repo; git remote set-url origin 'git@ssh.dev.azure.com:v3/o/p/r'"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "localOnly": true
+   }
+  },
+  {
+   "sh": "cd repo; git remote set-url origin 'https://user@bitbucket.org/a/b.git'"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "localOnly": true
+   }
+  },
+  {
+   "sh": "cd repo; git remote set-url origin 'https://codeberg.org/a/b'"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "localOnly": true
+   }
+  },
+  {
+   "sh": "cd repo; git remote set-url origin 'git@gitea.example.com:a/b.git'"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "localOnly": true
+   }
+  },
+  {
+   "sh": "cd repo; git remote set-url origin 'https://source.tanstack.com/a/b'"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "localOnly": true
+   }
+  },
+  {
+   "sh": "cd repo; git remote set-url origin 'https://origin.cursor.com/a/b'"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "localOnly": true
+   }
+  },
+  {
+   "sh": "cd repo; git remote set-url origin 'git@git.cafe:a/b.git'"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "localOnly": true
+   }
+  },
+  {
+   "sh": "cd repo; git remote set-url origin 'ssh://git@altssh.gitlab.com:443/a/b.git'"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "localOnly": true
+   }
+  },
+  {
+   "sh": "cd repo; git remote set-url origin 'https://corp.ghe.com/a/b'"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "localOnly": true
+   }
+  },
+  {
+   "sh": "cd repo; git remote set-url origin 'https://org.visualstudio.com/p/_git/r'"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "localOnly": true
+   }
+  }
+ ],
+ "settings": {
+  "automaticGitFetchInterval": 0
+ }
+}
