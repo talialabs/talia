@@ -55,21 +55,21 @@ pub struct Cache {
     runtime_changed: bool,
     /// A person signed in here, and nothing has said otherwise since.
     signed_in: bool,
-    /// Whose credentials the agent uses.
-    agent_key: Option<String>,
+    /// Where that is kept, and whose credentials the agent uses.
+    record: Option<Record>,
 }
 
 impl Cache {
-    pub(crate) fn of(agent_key: String, signed_in: bool) -> Self {
+    pub(crate) fn of(record: Record) -> Self {
         Self {
-            signed_in,
-            agent_key: Some(agent_key),
+            signed_in: record.confirmed(),
+            record: Some(record),
             ..Self::default()
         }
     }
 
     pub(crate) fn agent_key(&self) -> Option<&str> {
-        self.agent_key.as_deref()
+        self.record.as_ref().map(|record| record.agent_key.as_str())
     }
 
     /// What was found before says nothing of the account now.
@@ -77,6 +77,10 @@ impl Cache {
         self.signed_in = signed_in;
         self.found = None;
         if !signed_in {
+            // Also of an instance whose credentials another one gave up.
+            if let Some(record) = &self.record {
+                record.keep(false);
+            }
             self.live = None;
             self.commands = None;
             self.shown = Vec::new();

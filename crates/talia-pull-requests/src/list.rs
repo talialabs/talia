@@ -15,6 +15,7 @@ use talia_prims::Clock;
 use talia_shell::ProjectShells;
 
 use crate::detail::Refusals;
+use crate::forgejo::Gt;
 use crate::github::rows::{self, ListRow, Slice};
 use crate::github::{Context, GitHub, GitHubError, GraphQlRequest, RestRequest};
 use crate::gitlab::Glab;
@@ -64,16 +65,16 @@ pub(crate) struct Repository {
 }
 
 impl Repository {
-    fn key(&self) -> String {
+    pub(crate) fn key(&self) -> String {
         format!("{} {}", self.host, self.name.to_lowercase())
     }
 }
 
 /// Where the last slice of a repository ended.
 #[derive(Clone, Debug, Default)]
-struct Cursor {
+pub(crate) struct Cursor {
     updated_before: String,
-    delivered: u64,
+    pub(crate) delivered: u64,
     seen_at: Vec<u64>,
 }
 
@@ -119,6 +120,8 @@ pub struct Listing {
     pub(crate) refused: Refusals,
     /// What reads the projects on GitLab.
     glab: Option<Glab>,
+    /// What reads those on Forgejo and Gitea.
+    gt: Option<Gt>,
     /// Knows what the app's sign-in reaches.
     pub(crate) sign_in: Option<Arc<SignIn>>,
     /// Whose each credential is, by its fingerprint.
@@ -234,7 +237,7 @@ fn filter_qualifiers(filters: Option<&Value>, viewer: &str) -> Vec<String> {
 }
 
 /// Whether a row passes the filters.
-fn matches_filters(row: &ListRow, filters: Option<&Value>, viewer: &str) -> bool {
+pub(crate) fn matches_filters(row: &ListRow, filters: Option<&Value>, viewer: &str) -> bool {
     let Some(filters) = filters else {
         return true;
     };
@@ -323,7 +326,7 @@ fn search_query(
 }
 
 /// The cursor a client hands back: `time|delivered|numbers`.
-fn parse_cursor(raw: &str) -> Option<Cursor> {
+pub(crate) fn parse_cursor(raw: &str) -> Option<Cursor> {
     let mut parts = raw.split('|');
     let (at, delivered, seen) = (parts.next()?, parts.next()?, parts.next()?);
     let digits =
@@ -354,19 +357,19 @@ fn parse_cursor(raw: &str) -> Option<Cursor> {
     })
 }
 
-fn cursor_at(
+pub(crate) fn cursor_at(
     previous: Option<&Cursor>,
     boundary: &str,
-    fetched: &[&ListRow],
+    fetched: &[(u64, &str)],
     delivered: usize,
 ) -> String {
     let mut seen: Vec<u64> = previous
         .filter(|previous| previous.updated_before == boundary)
         .map(|previous| previous.seen_at.clone())
         .unwrap_or_default();
-    for row in fetched.iter().filter(|row| row.updated_at == boundary) {
-        if !seen.contains(&row.number) {
-            seen.push(row.number);
+    for (number, at) in fetched {
+        if *at == boundary && !seen.contains(number) {
+            seen.push(*number);
         }
     }
     let seen: Vec<String> = seen.iter().map(u64::to_string).collect();
@@ -374,14 +377,19 @@ fn cursor_at(
     format!("{boundary}|{delivered}|{}", seen.join(","))
 }
 
+/// What a cursor keeps of a row.
+fn seen_as(row: &ListRow) -> (u64, &str) {
+    (row.number, &row.updated_at)
+}
+
 /// The rows of a slice that the one before it has not sent.
-fn unsent(row: &ListRow, cursor: Option<&Cursor>) -> bool {
+pub(crate) fn unsent(row: &ListRow, cursor: Option<&Cursor>) -> bool {
     cursor.is_none_or(|cursor| {
         row.updated_at != cursor.updated_before || !cursor.seen_at.contains(&row.number)
     })
 }
 
-fn entry(repository: &Repository, row: &ListRow, viewer: &str, observed: i64) -> Value {
+pub(crate) fn entry(repository: &Repository, row: &ListRow, viewer: &str, observed: i64) -> Value {
     let mut fields = Map::new();
     let mut put = |key: &str, value: Value| {
         fields.insert(key.to_owned(), value);
@@ -466,6 +474,7 @@ impl Listing {
             coverage: Mutex::default(),
             refused: Refusals::default(),
             glab: None,
+            gt: None,
             sign_in: None,
             identities: Mutex::default(),
             flights: Mutex::default(),
@@ -488,20 +497,37 @@ impl Listing {
         self
     }
 
+    /// Also lists and shows the projects on Forgejo and Gitea, over a `gt` run
+    /// with `env`.
+    pub fn with_forgejo(mut self, env: HashMap<String, String>) -> Self {
+        self.gt = Some(Gt::new(env, Arc::clone(&self.clock)));
+        self
+    }
+
     /// The reader of GitLab and the project's repository there, when `input`
     /// names a merge request of a GitLab project.
     pub(crate) async fn on_gitlab(&self, input: &Value) -> Option<(&Glab, Repository)> {
         let glab = self.glab.as_ref()?;
+        Some((glab, self.of_kind("gitlab", input).await?))
+    }
+
+    /// The same for Forgejo and Gitea.
+    pub(crate) async fn on_forgejo(&self, input: &Value) -> Option<(&Gt, Repository)> {
+        let gt = self.gt.as_ref()?;
+        Some((gt, self.of_kind("forgejo", input).await?))
+    }
+
+    async fn of_kind(&self, wanted_kind: &str, input: &Value) -> Option<Repository> {
         let of_project = json!({ "projectId": input["projectId"].as_str()? });
         let found = self.found(&of_project).await.ok()?;
         let wanted = talia_prims::js::trim(input["repository"].as_str().unwrap_or_default());
         let host = input["host"].as_str().map(str::to_lowercase);
         let (_, own) = found.into_iter().find(|(kind, repository)| {
-            kind == "gitlab"
+            kind == wanted_kind
                 && repository.name.eq_ignore_ascii_case(wanted)
                 && host.as_ref().is_none_or(|host| *host == repository.host)
         })?;
-        Some((glab, own))
+        Some(own)
     }
 
     /// Forgets what has been answered.
@@ -610,17 +636,28 @@ impl Listing {
             filters: raw.get("filters").filter(|f| !f.is_null()).cloned(),
         };
         let found = self.found(raw).await?;
-        let lab: Vec<Repository> = found
-            .iter()
-            .filter(|(kind, _)| kind == "gitlab" && self.glab.is_some())
-            .map(|(_, repository)| repository.clone())
-            .collect();
+        let of = |wanted: &str| -> Vec<Repository> {
+            let matching = found.iter().filter(|(kind, _)| kind == wanted);
+            matching.map(|(_, repository)| repository.clone()).collect()
+        };
+        let (lab, forge) = (of("gitlab"), of("forgejo"));
         let (supported, mut unimplemented) = partition(found);
-        unimplemented.retain(|(_, kind, _)| kind != "gitlab" || self.glab.is_none());
+        unimplemented.retain(|(_, kind, _)| match kind.as_str() {
+            "gitlab" => self.glab.is_none(),
+            "forgejo" => self.gt.is_none(),
+            _ => true,
+        });
         let lab = match &self.glab {
             // A list that carries on has had the whole of these.
             Some(glab) if cursors.is_none() && !lab.is_empty() => {
                 self.gitlab_list(glab, &lab, raw, input.limit).await
+            }
+            _ => Listed::default(),
+        };
+        let forge = match &self.gt {
+            Some(gt) if !forge.is_empty() => {
+                self.forgejo_list(gt, &forge, raw, input.limit, cursors.as_ref())
+                    .await
             }
             _ => Listed::default(),
         };
@@ -695,7 +732,10 @@ impl Listing {
         known.extend(lab.viewers);
         providers.extend(lab.providers);
         errors.extend(lab.errors);
-        if readable.is_empty() && !lab.read {
+        known.extend(forge.viewers);
+        providers.extend(forge.providers);
+        errors.extend(forge.errors);
+        if readable.is_empty() && !lab.read && !forge.read {
             let answer = json!({
                 "viewers": known,
                 "providers": providers,
@@ -747,8 +787,10 @@ impl Listing {
                 next.insert(repository.key(), cursor.clone());
             }
         }
+        next.extend(forge.next);
         let mut entries = lab.entries;
-        let mut truncated = lab.truncated;
+        entries.extend(forge.entries);
+        let mut truncated = lab.truncated || forge.truncated;
         for batch in batches {
             if let Some(cursor) = batch.next_cursor {
                 next.insert(batch.key, json!(cursor));
@@ -1346,7 +1388,7 @@ impl Listing {
                     oldest
                         .filter(|_| page.continues && page.truncated)
                         .map(|oldest| {
-                            let fetched: Vec<&ListRow> = page.rows.iter().collect();
+                            let fetched: Vec<(u64, &str)> = page.rows.iter().map(seen_as).collect();
                             cursor_at(cursor, oldest, &fetched, items.len())
                         });
                 Batch {
@@ -1513,9 +1555,14 @@ impl Listing {
                         .filter(|row| matches_filters(row, input.filters.as_ref(), viewer))
                         .map(|row| entry(repository, row, viewer, observed))
                         .collect();
-                    let next_cursor = boundary
-                        .filter(|_| truncated && page_continues)
-                        .map(|boundary| cursor_at(here, boundary, &fetched, items.len()));
+                    let next_cursor =
+                        boundary
+                            .filter(|_| truncated && page_continues)
+                            .map(|boundary| {
+                                let fetched: Vec<(u64, &str)> =
+                                    fetched.iter().map(|row| seen_as(row)).collect();
+                                cursor_at(here, boundary, &fetched, items.len())
+                            });
                     Batch {
                         key: repository.key(),
                         entries,

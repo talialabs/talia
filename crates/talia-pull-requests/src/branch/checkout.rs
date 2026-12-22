@@ -14,7 +14,7 @@ use talia_git::Invoke;
 use talia_kernel::{CloneUrls, ForgeFailure, NamedPullRequest, PullRequestCheckout};
 use url::Url;
 
-use super::creation::{failure, nowhere, of_gitlab, unreadable};
+use super::creation::{failure, nowhere, of_forgejo, of_gitlab, unreadable};
 use super::repo::Repo;
 use super::{BranchLookup, HeadPullRequest, Wanted};
 use crate::github::{Context, GitHubError, RestRequest};
@@ -160,6 +160,16 @@ impl BranchLookup {
         }
         let forge = self.forge(cwd, repo, None).await;
         forge.is_some_and(|forge| forge.kind == "gitlab")
+    }
+
+    /// The remote Forgejo is asked about `reference` through: any number or
+    /// address but one that is GitHub's.
+    async fn of_a_forgejo(&self, cwd: &str, repo: &Repo<'_>, reference: &str) -> Option<String> {
+        let address = reference.contains("/pulls/");
+        if !address && matches!(parse(reference), Reference::Url(..)) {
+            return None;
+        }
+        self.on_forgejo(cwd, repo, None).await
     }
 
     async fn read_pull_request(
@@ -402,7 +412,10 @@ impl PullRequestCheckout for BranchLookup {
             operation: "getChangeRequest",
             reference,
         };
-        let found = if self.of_a_gitlab(cwd, &repo, reference).await {
+        let found = if let Some(remote) = self.of_a_forgejo(cwd, &repo, reference).await {
+            let found = self.gt.pull_request_named(cwd, &remote, reference).await;
+            found.map_err(|error| of_forgejo(at.operation, Some(reference), &error))?
+        } else if self.of_a_gitlab(cwd, &repo, reference).await {
             let found = self.glab.merge_request_named(cwd, reference).await;
             found.map_err(|error| of_gitlab(at.operation, Some(reference), error))?
         } else {
@@ -428,6 +441,10 @@ impl PullRequestCheckout for BranchLookup {
             operation: "checkoutChangeRequest",
             reference,
         };
+        if let Some(remote) = self.of_a_forgejo(cwd, &repo, reference).await {
+            let done = self.gt.check_out(cwd, &remote, reference).await;
+            return done.map_err(|error| of_forgejo(at.operation, Some(reference), &error));
+        }
         if self.of_a_gitlab(cwd, &repo, reference).await {
             let done = self.glab.check_out(cwd, reference).await;
             return done.map_err(|error| of_gitlab(at.operation, Some(reference), error));
@@ -503,6 +520,10 @@ impl PullRequestCheckout for BranchLookup {
         {
             let found = self.glab.clone_urls(cwd, repository).await;
             return found.map_err(|error| of_gitlab(OPERATION, None, error));
+        }
+        if !remote::is_github_name(host) && self.on_forgejo(cwd, &repo, None).await.is_some() {
+            let found = self.gt.clone_urls(cwd, host, repository).await;
+            return found.map_err(|error| of_forgejo(OPERATION, None, &error));
         }
         let Some(locator) = repository::parse_selector(repository, &host.to_lowercase()) else {
             let detail = "Repositories are named owner/name.";
