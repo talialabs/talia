@@ -53,8 +53,11 @@ const LOOKS = {
     },
     /** The composer has this list, and so has the panel beside it. */
     openBranches: (page) => page.getByRole("combobox", { name: /^Branch: / }).first().click(),
+    /** Shows the lines of a file above its first hunk. */
+    expandAbove: (page) => page.locator("[data-expand-button]").first().click(),
   },
   redesign: {
+    expandAbove: (page) => page.getByText("19 unmodified lines").first().click(),
     openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
     /** The panel is a pane with tabs and goes with the last of them. */
     openThreads: (page) => page.getByRole("button", { name: "Toggle main sidebar" }).click(),
@@ -1544,7 +1547,7 @@ async function pullRequestParts(walk) {
     await page.getByText("Remark NEXT", { exact: true }).waitFor();
     await settle();
     await shoot("pull-request-more-comments");
-    await page.locator("[data-expand-button]").first().click();
+    await LOOKS[walk.look].expandAbove(page);
     await page.getByText("line 1", { exact: true }).first().waitFor();
     await settle();
     await shoot("pull-request-expanded");
