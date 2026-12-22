@@ -386,6 +386,11 @@ impl Turn {
         (!trim(&segment.text).is_empty()).then(|| segment.native.clone())
     }
 
+    pub fn last_reply_is_final(&self) -> bool {
+        let current = self.texts.streams[Kind::Assistant as usize].current.as_ref();
+        current.or(self.texts.closing.last()).is_some_and(|segment| segment.final_answer)
+    }
+
     /// Ends the reply before a steer; it is an answer of its own
     /// (`finalizePreSteerReply`).
     pub fn finish_reply(&mut self, emit: &mut Emit<'_>, native: &str) {

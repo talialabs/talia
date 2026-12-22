@@ -54,7 +54,7 @@ pub fn is_slash_command(text: &str) -> bool {
 
 /// `trimMessageText`: leading blank lines go, the indentation of a first line
 /// with more lines after it stays.
-fn trim_message_text(text: &str) -> &str {
+pub fn trim_message_text(text: &str) -> &str {
     let body = js::trim_start(text);
     let blank = &text[..text.len() - body.len()];
     let kept = blank.rfind('\n').map_or(0, |at| at + 1);
@@ -246,6 +246,37 @@ fn attachment<'a>(attachment: &'a ChatAttachment, dir: &Path) -> Attachment<'a> 
     }
 }
 
+/// Where the file of an attachment is; `None` when its id names no file.
+#[must_use]
+pub fn attachment_path(item: &ChatAttachment, dir: &Path) -> Option<PathBuf> {
+    attachment(item, dir).path
+}
+
+/// `providerMessageTextWithAttachmentPaths`, without what a captured window
+/// says of itself.
+#[must_use]
+pub fn text_with_attachments(text: &str, items: &[ChatAttachment], dir: &Path) -> String {
+    let mut text = text.to_owned();
+    for item in items {
+        name_attachment(&mut text, &attachment(item, dir));
+    }
+    text
+}
+
+fn name_attachment(text: &mut String, item: &Attachment<'_>) {
+    let Attachment { kind, id, name, .. } = item;
+    let line = match &item.path {
+        Some(path) => format!("[Attached {kind} \"{name}\" is saved at: {}]", path.display()),
+        None => format!(
+            "[Attached {kind} \"{name}\" is unavailable: could not resolve a saved path for attachment '{id}'.]"
+        ),
+    };
+    if !text.is_empty() {
+        text.push_str("\n\n");
+    }
+    text.push_str(&line);
+}
+
 fn blocks(draft: &Draft<'_>, budget: &mut Budget) -> Result<Vec<Value>, PromptError> {
     let attachments: Vec<Attachment<'_>> = draft
         .attachments
@@ -254,20 +285,7 @@ fn blocks(draft: &Draft<'_>, budget: &mut Budget) -> Result<Vec<Value>, PromptEr
         .collect();
     let mut text = draft.text.to_owned();
     for item in &attachments {
-        let Attachment { kind, id, name, .. } = item;
-        let line = match &item.path {
-            Some(path) => format!(
-                "[Attached {kind} \"{name}\" is saved at: {}]",
-                path.display()
-            ),
-            None => format!(
-                "[Attached {kind} \"{name}\" is unavailable: could not resolve a saved path for attachment '{id}'.]"
-            ),
-        };
-        if !text.is_empty() {
-            text.push_str("\n\n");
-        }
-        text.push_str(&line);
+        name_attachment(&mut text, item);
     }
     let (leading, last) = match dispatch(draft, &text) {
         Some(Dispatch { leading, command }) => (leading, command),
@@ -358,7 +376,7 @@ fn is_supported_image(mime: &str) -> bool {
 }
 
 /// `imageMimeTypeFromBytes`.
-fn sniff_image(bytes: &[u8]) -> Option<&'static str> {
+pub fn sniff_image(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         Some("image/png")
     } else if bytes.starts_with(b"\xff\xd8\xff") {

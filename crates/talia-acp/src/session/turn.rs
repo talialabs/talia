@@ -71,7 +71,6 @@ pub(crate) struct Turn {
     pub tools: IndexMap<String, ToolCall>,
     tool_started: HashMap<String, Timestamp>,
     skipped: HashMap<String, usize>,
-    pub plans: HashMap<String, PlanState>,
     pub interrupted: bool,
     pub usage: Option<Object>,
     /// How many prompts were sent, and how many said what they used.
@@ -117,7 +116,6 @@ impl Turn {
             tools: IndexMap::new(),
             tool_started: HashMap::new(),
             skipped: HashMap::new(),
-            plans: HashMap::new(),
             interrupted: false,
             usage: None,
             prompts: 0,

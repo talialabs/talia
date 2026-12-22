@@ -135,7 +135,7 @@ impl Mcp {
 /// A text without what speaks of tools that are not offered: the lines that
 /// name one in backticks, and the headings that are left with nothing under
 /// them. With none of its tools missing it is the text as it is.
-fn offered<'a>(text: &'a str, missing: &BTreeSet<&str>) -> Cow<'a, str> {
+pub fn offered<'a>(text: &'a str, missing: &BTreeSet<&str>) -> Cow<'a, str> {
     let lines: Vec<&str> = text.split('\n').collect();
     let mut keep: Vec<bool> = lines
         .iter()

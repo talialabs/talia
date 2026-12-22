@@ -1,0 +1,320 @@
+//! One adapter session: `openSession` of `adapter.ts`.
+//!
+//! [`Shared`] holds the state behind one lock. The agent's reading task, the
+//! callers of the session and the timer change it through [`Shared::update`],
+//! which sends the events of a change before the next one begins. What waits
+//! for the agent does so outside the lock.
+
+mod emit;
+mod history;
+mod open;
+mod requests;
+mod text;
+mod turn;
+mod turns;
+mod updates;
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::time::Duration;
+
+use indexmap::IndexMap;
+use serde_json::Value;
+use talia_claude_cli::Spawner;
+use talia_model::*;
+use talia_prims::Random;
+use talia_provider::{
+    AdapterError, AdapterEvent, Continuations, McpSessions, OpenAdapterSession, OpenSession,
+    ProviderAdapter, SelectionTransition,
+};
+use tokio::sync::{Notify, mpsc};
+use tokio_util::sync::CancellationToken;
+
+use crate::error::AcpError;
+use crate::flavor::SharedFlavor;
+use crate::js::{Object, text as text_of};
+use crate::prompt::Instructions;
+use crate::runtime::{Listener, Runtime};
+use emit::{Emit, Names};
+use turn::{PlanState, Turn};
+
+/// What the adapters of all instances share.
+#[derive(Clone)]
+pub struct Host {
+    pub env: talia_kernel::Env,
+    pub random: Arc<dyn Random>,
+    pub spawner: Arc<dyn Spawner>,
+    pub attachments_dir: PathBuf,
+    pub mcp: Arc<McpSessions>,
+    pub continuations: Arc<Continuations>,
+}
+
+/// An instance of an agent (`makeAcpAdapter`).
+pub struct AcpAdapter {
+    id: ProviderInstanceId,
+    driver: ProviderDriverKind,
+    flavor: SharedFlavor,
+    host: Host,
+}
+
+impl AcpAdapter {
+    #[must_use]
+    pub fn new(id: ProviderInstanceId, flavor: SharedFlavor, host: Host) -> Arc<Self> {
+        let driver = ProviderDriverKind::try_from(flavor.driver().to_owned());
+        Arc::new(Self {
+            id,
+            driver: driver.expect("a driver has a name"),
+            flavor,
+            host,
+        })
+    }
+
+    fn protocol(&self, detail: impl Into<String>) -> AdapterError {
+        AdapterError::Protocol {
+            driver: self.driver.clone(),
+            detail: detail.into(),
+            reason: None,
+            payload: None,
+            cause: None,
+        }
+    }
+}
+
+/// The adapter as the server's list holds it.
+pub struct Instance(pub Arc<AcpAdapter>);
+
+#[async_trait::async_trait]
+impl ProviderAdapter for Instance {
+    fn instance_id(&self) -> &ProviderInstanceId {
+        &self.0.id
+    }
+
+    fn driver(&self) -> &ProviderDriverKind {
+        &self.0.driver
+    }
+
+    fn continuation_key(&self) -> String {
+        self.0.flavor.continuation_key(&self.0.id)
+    }
+
+    async fn capabilities(&self) -> Result<ProviderCapabilities, AdapterError> {
+        Ok(self.0.flavor.capabilities().clone())
+    }
+
+    /// `turnScopedSelectionTransition`: a turn starts with its own selection.
+    async fn plan_selection_transition(
+        &self,
+        current: &ModelSelection,
+        target: &ModelSelection,
+        session: &ProviderCapabilities,
+    ) -> Result<SelectionTransition, AdapterError> {
+        let switches = session.sessions.supports_model_switch_in_session;
+        Ok(if current.model == target.model || switches {
+            SelectionTransition::ApplyOnNextTurn
+        } else {
+            SelectionTransition::RestartSession
+        })
+    }
+
+    async fn open_session(&self, input: OpenSession) -> Result<OpenAdapterSession, AdapterError> {
+        open::open(Arc::clone(&self.0), input).await
+    }
+}
+
+/// What the agent's session was last set to.
+#[derive(Clone, PartialEq)]
+struct Configured {
+    selection: ModelSelection,
+    interaction: ProviderInteractionMode,
+    runtime_mode: RuntimeMode,
+}
+
+struct State {
+    /// `None` once the session is closed.
+    out: Option<mpsc::UnboundedSender<Result<AdapterEvent, AdapterError>>>,
+    names: Names,
+    session: ProviderSession,
+    runtime: Option<Arc<Runtime>>,
+    /// The next turn starts the agent anew.
+    restart: bool,
+    /// The native session the agent has open.
+    active: Option<String>,
+    configured: Option<Configured>,
+    policy: crate::policy::Policy,
+    turn: Option<Turn>,
+    /// Cancelled when the running turn is over.
+    turn_over: CancellationToken,
+    usage: HashMap<String, Value>,
+    metadata: HashMap<String, Object>,
+    threads: HashMap<String, ProviderThread>,
+    plans: HashMap<String, HashMap<String, PlanState>>,
+    /// What the agent repeated of the active native session.
+    history: history::History,
+    /// What each native session was told beside the user's messages.
+    told: HashMap<String, Told>,
+    requests: IndexMap<RuntimeRequestId, requests::Request>,
+    grants: requests::Grants,
+    elicitations: u64,
+}
+
+/// What a native session keeps in its history and need not hear again.
+#[derive(Debug, Clone, Default)]
+struct Told {
+    wrap: Option<Instructions>,
+    runtime: Option<String>,
+    /// The app's notes, by key.
+    notes: HashMap<String, String>,
+}
+
+struct Shared {
+    adapter: Arc<AcpAdapter>,
+    input: OpenSession,
+    /// The session as it was opened, for callers that keep a reference.
+    opened: ProviderSession,
+    cwd: String,
+    state: Mutex<State>,
+    /// Serialises what starts, stops or reconfigures the agent.
+    transitions: tokio::sync::Mutex<()>,
+    /// The timer has to look again.
+    changed: Arc<Notify>,
+    ended: CancellationToken,
+}
+
+/// The session as its agent sees it.
+struct Ear(Weak<Shared>);
+
+impl Listener for Ear {
+    fn update(&self, runtime: &Arc<Runtime>, mut params: Object) {
+        if let Some(shared) = self.0.upgrade()
+            && shared.adapter.flavor.normalize_update(&mut params)
+        {
+            shared.receive(runtime, &params);
+        }
+    }
+
+    fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, params: Object) {
+        if let Some(shared) = self.0.upgrade() {
+            shared.asked(runtime, id, method, params);
+        }
+    }
+
+    fn closed(&self, runtime: &Arc<Runtime>, error: &AcpError) {
+        if let Some(shared) = self.0.upgrade() {
+            tracing::warn!(%error, "an ACP agent's process ended");
+            shared.update(|state, out, now| {
+                if state.runtime.as_ref().is_some_and(|live| Arc::ptr_eq(live, runtime)) {
+                    state.runtime = None;
+                    state.active = None;
+                    state.configured = None;
+                    state.restart = true;
+                    state.cancel_requests(out, now);
+                }
+            });
+        }
+    }
+}
+
+impl State {
+    fn send(&self, event: AdapterEvent) {
+        if let Some(out) = &self.out {
+            // Nobody listens any more: the session is being dropped.
+            let _ = out.send(Ok(event));
+        }
+    }
+
+    /// Runs `change` with the turn and a place for its events.
+    fn with_turn<T>(
+        &mut self,
+        out: &mut Vec<AdapterEvent>,
+        now: Timestamp,
+        change: impl FnOnce(&mut Self, &mut Turn, &mut Emit<'_>) -> T,
+    ) -> Option<T> {
+        let mut turn = self.turn.take()?;
+        let names = self.names.clone();
+        let mut emit = Emit { names: &names, now, out };
+        let result = change(self, &mut turn, &mut emit);
+        self.turn = Some(turn);
+        Some(result)
+    }
+}
+
+impl Shared {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn update<T>(
+        &self,
+        change: impl FnOnce(&mut State, &mut Vec<AdapterEvent>, Timestamp) -> T,
+    ) -> T {
+        let result = {
+            let mut state = self.lock();
+            let mut out = Vec::new();
+            let result = change(&mut state, &mut out, self.adapter.host.env.now());
+            for event in out {
+                state.send(event);
+            }
+            result
+        };
+        self.changed.notify_one();
+        result
+    }
+
+    fn runtime(&self) -> Option<Arc<Runtime>> {
+        self.lock().runtime.clone()
+    }
+
+    /// A `session/update` of the agent, already in the general form.
+    fn receive(&self, runtime: &Arc<Runtime>, params: &Object) {
+        let flavor = &self.adapter.flavor;
+        self.update(|state, out, now| {
+            if state.runtime.as_ref().is_none_or(|live| !Arc::ptr_eq(live, runtime)) {
+                return;
+            }
+            let Some(session) = text_of(params, "sessionId").map(str::to_owned) else {
+                return;
+            };
+            state.update(flavor, &session, params, out, now, &*self.adapter.host.random);
+        });
+    }
+}
+
+/// Lets time pass for text that is held back.
+async fn timer(shared: Weak<Shared>, changed: Arc<Notify>, ended: CancellationToken) {
+    loop {
+        let sleep = {
+            let Some(shared) = shared.upgrade() else {
+                return;
+            };
+            let due = shared.lock().turn.as_ref().and_then(Turn::text_due);
+            let clock = &shared.adapter.host.env.clock;
+            due.map(|due| {
+                let wait = due.epoch_millis() - clock.now_millis();
+                clock.sleep(Duration::from_millis(u64::try_from(wait).unwrap_or(0)))
+            })
+        };
+        let due = async {
+            match sleep {
+                Some(sleep) => sleep.await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            () = ended.cancelled() => return,
+            () = changed.notified() => {}
+            () = due => {
+                let Some(shared) = shared.upgrade() else { return };
+                shared.update(|state, out, now| {
+                    state.with_turn(out, now, |_, turn, emit| turn.flush_texts(emit));
+                });
+            }
+        }
+    }
+}
+
+/// The native session of a thread.
+fn native_id(thread: &ProviderThread) -> Option<&str> {
+    let native = thread.native_thread_ref.as_ref()?;
+    native.native_id.as_ref().map(|id| id.as_str())
+}

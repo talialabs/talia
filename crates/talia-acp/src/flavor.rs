@@ -36,6 +36,13 @@ pub struct Card {
     pub prompt: Option<String>,
 }
 
+/// Questions to the user, and the agent's answer made of theirs. `None`
+/// stands for a user who did not answer.
+pub struct Form {
+    pub questions: Vec<Value>,
+    pub respond: Box<dyn Fn(Option<&Object>) -> Value + Send>,
+}
+
 /// When messages sent into a running turn count as read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Boundary {
@@ -57,7 +64,19 @@ pub struct BoundaryState {
     pub known_call: bool,
 }
 
+/// What becomes of the reply before a message that is sent into the turn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Queued {
+    Nothing,
+    /// It is an answer of its own.
+    FinishReply,
+    /// The agent may go on with it first.
+    Defer,
+}
+
 pub trait SteerBoundary: Send {
+    /// `answered`: the last reply says something and is not final yet.
+    fn queued(&mut self, prompt_settled: bool, pending_steers: bool, answered: bool) -> Queued;
     fn update(&mut self, params: &Object, state: BoundaryState) -> Boundary;
     fn permission(&mut self, _state: BoundaryState) -> Boundary {
         Boundary::Ignore
@@ -98,6 +117,10 @@ pub trait Flavor: Send + Sync {
     fn steer_boundary(&self) -> Option<Box<dyn SteerBoundary>> {
         None
     }
+    /// Whether the agent shortens its history when it gets `/compact`.
+    fn compacts(&self) -> bool {
+        false
+    }
     /// Whether Stop starts the agent anew before the next turn.
     fn restarts_after_interrupt(&self) -> bool {
         false
@@ -123,8 +146,36 @@ pub trait Flavor: Send + Sync {
     fn permission(&self, policy: &Policy, request: &Object) -> Disposition {
         policy.permission(request)
     }
-    fn card(&self, _request: &Object) -> Card {
+    /// `detail` is what the general card would say; `tracked` the tool call as
+    /// the agent announced it.
+    fn card(&self, _request: &Object, _detail: Option<&str>, _tracked: Option<&ToolCall>) -> Card {
         Card::default()
+    }
+    /// The answers a card offers, when they are not the general ones.
+    fn card_options(&self, _request: &Object) -> Option<Vec<Value>> {
+        None
+    }
+    /// A permission request that asks the user something else.
+    fn question(&self, _request: &Object) -> Option<Form> {
+        None
+    }
+    /// The form of an elicitation, when the general reading would not fit.
+    fn elicitation(&self, _params: &Object) -> Option<Form> {
+        None
+    }
+    /// Reads a file for the agent. Runs on a blocking thread.
+    fn read_file(&self, _params: &Object, _policy: &Policy) -> Option<Result<Value, AcpError>> {
+        None
+    }
+
+    /// Whether the server's own tools are listed in part and found on demand
+    /// (`t3-tool-exposure`).
+    fn tool_exposure(&self) -> Option<&'static str> {
+        None
+    }
+    /// Whether the session was opened with the instructions about linking.
+    fn session_carries_linking(&self, _initialized: &Value) -> bool {
+        false
     }
 
     /// Rewrites a `session/update` into what other agents send. `false` drops it.

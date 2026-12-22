@@ -413,6 +413,12 @@ impl Runtime {
         }
     }
 
+    /// Whether the agent has a prompt it has not answered.
+    #[must_use]
+    pub fn is_prompting(&self) -> bool {
+        *self.prompts.borrow() > 0
+    }
+
     /// Asks the agent to stop its prompt and waits until it did. An agent that
     /// does not is stopped itself.
     pub async fn cancel(&self) -> Result<(), AcpError> {
