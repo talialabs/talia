@@ -43,13 +43,28 @@ fn headless_text(host: Option<&str>, address: &str, pairing_url: &str) -> Option
          Token: {token}\n\
          Pairing URL: {pairing_url}\n"
     );
-    if !is_loopback(host) {
-        text.push_str(
-            "\nWarning: this address uses plain HTTP. Anyone on the same network can read the\n\
-             token and control this machine. Use it over a VPN or tailnet you trust.\n",
-        );
+    if let Some(warning) = beyond_this_machine(host) {
+        text.push('\n');
+        text.push_str(&warning);
     }
     Some(text)
+}
+
+/// What to know when others can reach the server. The address can come from a
+/// variable that was set for another one.
+fn beyond_this_machine(host: Option<&str>) -> Option<String> {
+    let host = host.filter(|_| !is_loopback(host))?;
+    let at = if is_wildcard(host) {
+        "on every network of this machine"
+    } else {
+        host
+    };
+    Some(format!(
+        "Warning: talia listens on more than this machine: {at}\n\
+         (--host or T3CODE_HOST; --host 127.0.0.1 keeps it to this machine).\n\
+         This address uses plain HTTP. Anyone on the same network can read the\n\
+         token and control this machine. Use it over a VPN or tailnet you trust.\n"
+    ))
 }
 
 /// `println!` would end the server when nobody reads its output any more, as in
@@ -77,12 +92,16 @@ pub async fn print_details(
 /// this machine can read a command line.
 pub async fn open(
     pairing: &dyn StartupPairing,
+    host: Option<&str>,
     origin: &str,
     browser: bool,
 ) -> Result<(), HookError> {
     let url = pairing.pairing_url(origin).await?;
     tracing::info!("Authentication required. Open talia using the pairing URL.");
     print(&format!("  pairingUrl: {url}"));
+    if let Some(warning) = beyond_this_machine(host) {
+        print(&warning);
+    }
     if browser {
         let program = if cfg!(target_os = "macos") {
             "open"
@@ -112,7 +131,10 @@ mod tests {
         let text = headless_text(Some("10.0.0.2"), "http://10.0.0.2:1", url).unwrap();
         assert!(text.contains("\nToken: AB+C\n"), "{text}");
         assert!(text.contains(&format!("\nPairing URL: {url}\n")));
-        assert!(text.contains("Warning"));
+        assert!(text.contains("more than this machine: 10.0.0.2"), "{text}");
+        let every = beyond_this_machine(Some("0.0.0.0")).unwrap();
+        assert!(every.contains("every network"), "{every}");
+        assert_eq!(beyond_this_machine(Some("::1")), None);
         let text = headless_text(None, "http://127.0.0.1:1", url).unwrap();
         assert!(!text.contains("Warning"));
         assert_eq!(headless_text(None, "x", "http://x/pair"), None);
