@@ -214,6 +214,20 @@ pub(crate) fn read_head(
     })
 }
 
+/// The most of the file beside a subagent's transcript that is read.
+const SIDECAR_CAP: u64 = 64 * 1024;
+
+/// The call that the file beside `agent-<agent>.jsonl` in `folder` names.
+pub(crate) fn read_agent_launch_call(folder: &str, agent: &str, root: &Path) -> Option<String> {
+    if !is_name(agent) {
+        return None;
+    }
+    let path = Path::new(folder).join(format!("agent-{agent}.meta.json"));
+    let head = read_head(&path.to_string_lossy(), "json", SIDECAR_CAP, root).ok()?;
+    let meta: serde_json::Value = serde_json::from_str(&head.contents).ok()?;
+    Some(meta.get("toolUseId")?.as_str()?.to_owned())
+}
+
 /// The most of an agent's transcript read at once.
 const TRANSCRIPT_CAP: u64 = 512 * 1024;
 
@@ -416,6 +430,25 @@ mod tests {
         assert_eq!(find_subagent_transcripts(&root, "s1", "a2"), None);
         assert_eq!(find_subagent_transcripts(&root, "..", "a1"), None);
         assert_eq!(find_subagent_transcripts(&root, "s1", "../a1"), None);
+    }
+
+    #[test]
+    fn the_launch_call_is_read_only_inside_claudes_folder() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join("projects");
+        fs::create_dir_all(&root).unwrap();
+        let sidecar = r#"{"agentType":"Explore","toolUseId":"toolu_1"}"#;
+        fs::write(root.join("agent-a1.meta.json"), sidecar).unwrap();
+        fs::write(home.path().join("agent-a2.meta.json"), sidecar).unwrap();
+        symlink(
+            home.path().join("agent-a2.meta.json"),
+            root.join("agent-a2.meta.json"),
+        )
+        .unwrap();
+        let call = |agent: &str| read_agent_launch_call(&root.to_string_lossy(), agent, &root);
+        assert_eq!(call("a1").as_deref(), Some("toolu_1"));
+        assert_eq!(call("a2"), None);
+        assert_eq!(call("../projects/agent-a1"), None);
     }
 
     #[test]

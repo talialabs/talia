@@ -7,6 +7,7 @@ use serde_json::Value;
 use talia_app::{Registry, RpcError, RpcRequest, RpcSink, Streaming};
 use talia_contracts::TrimmedNonEmptyString as Name;
 
+use crate::browser::reported::{Catalog, Profile};
 use crate::feature::Shared;
 use crate::model::{
     Adjustment, Clear, ColorScheme, NavStatus, PreviewError, Runtime, Viewport, ZOOM_LEVELS,
@@ -16,6 +17,8 @@ use crate::sessions::{Open, Sessions, Status};
 const URL_MOST: usize = 2048;
 const TAB_ID_MOST: usize = 128;
 const PROFILE_ID_MOST: usize = 64;
+const PROFILE_NAME_MOST: usize = 48;
+const PROFILES_MOST: usize = 24;
 
 fn die(error: impl std::fmt::Display) -> RpcError {
     RpcError::Die(error.to_string())
@@ -48,6 +51,10 @@ fn fits(text: &str, most: usize) -> bool {
     text.encode_utf16().count() <= most
 }
 
+fn profile_id_allowed(id: &str) -> bool {
+    fits(id, PROFILE_ID_MOST) && !id.chars().any(char::is_control)
+}
+
 fn zoom_allowed(zoom: Option<f64>) -> bool {
     zoom.is_none_or(|zoom| ZOOM_LEVELS.iter().any(|level| (level - zoom).abs() < 1e-9))
 }
@@ -69,10 +76,7 @@ impl Input for OpenInput {
     fn valid(&self) -> bool {
         self.url.as_deref().is_none_or(|url| fits(url, URL_MOST))
             && self.viewport.as_ref().is_none_or(Viewport::is_valid)
-            && self
-                .profile_id
-                .as_deref()
-                .is_none_or(|id| fits(id, PROFILE_ID_MOST) && !id.chars().any(char::is_control))
+            && self.profile_id.as_deref().is_none_or(profile_id_allowed)
             && zoom_allowed(self.zoom_factor)
     }
 }
@@ -153,6 +157,53 @@ impl Input for ReportInput {
                 .url()
                 .is_none_or(|url| !url.trim().is_empty() && fits(url, URL_MOST))
     }
+}
+
+#[derive(Deserialize)]
+struct ProfileInput {
+    id: Name,
+    name: Name,
+    kind: crate::browser::reported::Kind,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProfilesInput {
+    profiles: Vec<ProfileInput>,
+    default_profile_id: Name,
+    /// For recordings, which this server does not make yet.
+    recording_frame_rate: Option<u8>,
+}
+
+impl Input for ProfilesInput {
+    fn valid(&self) -> bool {
+        self.profiles.len() <= PROFILES_MOST
+            && self.profiles.iter().all(|profile| {
+                profile_id_allowed(&profile.id) && fits(&profile.name, PROFILE_NAME_MOST)
+            })
+            && profile_id_allowed(&self.default_profile_id)
+            && matches!(self.recording_frame_rate, None | Some(30 | 60))
+    }
+}
+
+fn report_profiles(services: &Shared, request: RpcRequest) -> Result<Value, RpcError> {
+    let input: ProfilesInput = decode(request.payload)?;
+    let profiles = input
+        .profiles
+        .into_iter()
+        .map(|profile| Profile {
+            id: profile.id.to_string(),
+            name: profile.name.to_string(),
+            kind: profile.kind,
+        })
+        .collect();
+    let catalog = Catalog {
+        profiles,
+        default_profile_id: input.default_profile_id.to_string(),
+    };
+    let browser = &services.get().browser;
+    browser.profiles().report(&request.session, catalog);
+    Ok(Value::Null)
 }
 
 fn open(sessions: &Sessions, payload: Value) -> Result<Value, RpcError> {
@@ -259,5 +310,9 @@ pub(crate) fn register(app: &mut Registry, services: &Shared) {
             std::future::ready(answer)
         });
     }
+    let reporting = services.clone();
+    app.unary("preview.reportProfiles", move |request: RpcRequest| {
+        std::future::ready(report_profiles(&reporting, request))
+    });
     app.stream("subscribePreviewEvents", Events(services.clone()));
 }

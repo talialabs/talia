@@ -13,7 +13,8 @@ use serde_json::Value;
 use talia_app::ClientSession;
 pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
 use talia_contracts::{
-    OrchestrationV2CommandMessageDispatch, OrchestrationV2RemoteTaskChild, Project,
+    OrchestrationV2CommandMessageDispatch, OrchestrationV2RemoteTaskChild,
+    OrchestrationV2ThreadHistoryOrigin, Project,
 };
 use talia_model::*;
 use talia_provider::{
@@ -87,6 +88,34 @@ pub struct Dispatched {
     pub events: Vec<Arc<StoredEvent>>,
     /// The command id had been accepted before.
     pub replayed: bool,
+}
+
+/// Copies the history of a thread's native session into it
+/// (`importNativeHistory`). The thread is bound to that session already, as a
+/// launch with an imported native thread leaves it. `talia-projects`; asked by
+/// the ACP registry's session import.
+#[async_trait]
+pub trait NativeHistory: Send + Sync {
+    /// How many messages were copied. None once the thread has its history or
+    /// has run a turn ([`native_history_pending`]), so a call after a failed
+    /// read repairs the thread and any later one does nothing. The session is
+    /// opened in the thread's worktree, or else in `workspace_root`.
+    async fn import_native_history(
+        &self,
+        thread_id: &ThreadId,
+        workspace_root: &str,
+    ) -> Result<usize, Cause>;
+}
+
+/// Whether a thread bound to a native session still lacks its history
+/// (`isNativeHistoryPending`): not once a turn has run, the session then
+/// holding that turn too.
+#[must_use]
+pub fn native_history_pending(
+    origin: Option<OrchestrationV2ThreadHistoryOrigin>,
+    has_run: bool,
+) -> bool {
+    origin != Some(OrchestrationV2ThreadHistoryOrigin::V1Import) && !has_run
 }
 
 /// Holds back clients' commands until startup has repaired what the last
@@ -375,6 +404,32 @@ pub trait ThreadShells: Send + Sync {
         let _ = ids;
         Err(cause("no thread rows"))
     }
+}
+
+/// The themes this environment publishes and the look it gives its clients
+/// (`EnvironmentThemeService`). Always `wants`. `talia-themes`.
+#[async_trait]
+pub trait EnvironmentThemes: Send + Sync {
+    /// `{current, sidebarRowLayout, builtIn, themesDir, guide, themes, theme?}`:
+    /// the layout in force written out, each published theme with its id, and
+    /// `theme` the one named `theme_id`.
+    async fn read(&self, theme_id: Option<&str>) -> Result<serde_json::Value, ThemeRefusal>;
+
+    /// `{themeId?, theme?, appearance?, sidebarRowLayout?}`: publishes `theme`
+    /// under `themeId`, then makes what was given the clients' default. A layout
+    /// that does not place every item is refused.
+    async fn apply(&self, input: serde_json::Value) -> Result<(), ThemeRefusal>;
+}
+
+/// Why [`EnvironmentThemes`] did not.
+#[derive(Debug, thiserror::Error)]
+pub enum ThemeRefusal {
+    /// In upstream's words, for the caller.
+    #[error("{0}")]
+    Refused(String),
+    /// Something went wrong here; the text is for the log.
+    #[error("{0}")]
+    Failed(String),
 }
 
 /// The folders threads without a project work in (`ManagedProjectFolders`).
@@ -1895,6 +1950,9 @@ pub struct BranchPullRequest {
     /// The checked-out commit is what that pull request merged into the default
     /// branch, so nothing of it is left to ship.
     pub shipped: bool,
+    /// The forge could not be asked: the two above are at best what was seen
+    /// last, and nothing may be removed on their word.
+    pub failed: bool,
 }
 
 /// Where a project's icon is, as a signed asset URL names it.
@@ -2553,6 +2611,18 @@ pub trait ProjectClones: Send + Sync {
 #[async_trait]
 pub trait PullRequestActions: Send + Sync {
     async fn pull_requests(
+        &self,
+        method: &str,
+        input: serde_json::Value,
+    ) -> Result<serde_json::Value, serde_json::Value>;
+}
+
+/// The `issues.*` calls by name, and what only the agents' tools ask besides:
+/// `projectScope`, `resolveUrl` and `linkMetadata`. A failure is the error as
+/// a client reads it. `talia-issues`.
+#[async_trait]
+pub trait IssueActions: Send + Sync {
+    async fn issues(
         &self,
         method: &str,
         input: serde_json::Value,

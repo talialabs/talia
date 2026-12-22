@@ -39,13 +39,14 @@ branch, each after a click through it in both web apps with the real Claude: `fr
 `projectProviderInstanceOverrides`, `environmentName`, `environmentIcon`, `oneTimeSchedules`,
 `scheduledTaskThreadModes`, `scheduledTaskSendMode`, `scheduledTaskGateScripts`, `usagePriceOverrides`,
 `usageModelAliases`, `threadProjectFromScratch`, `threadAutoSettlement`, `threadAutoSettlementScope` (the
-switch only), `providerWorkspaceSnapshotsOnDemand`, `modelCatalogRefresh`.
+switch only), `providerWorkspaceSnapshotsOnDemand`, `modelCatalogRefresh`, `htmlPreviewTheme` (its colours are kept;
+`html_preview` takes no screenshot yet).
 
 Left out:
 
 | Capability | Why |
 |---|---|
-| `triage`, `agentFeedback`, `hostPressure`, `serverBrowser`, `htmlPreviewTheme`, `localServerStop`, `previewTunnelSetting`, `projectCloneTracking`, `npmReleaseLookup`, `secretSourceCheck`, `otlpEndpointCheck`, `voice…`, `cloudVoiceTranscription`, `environmentThemes`, `usageLimitSources`, `serverSelfUpdate…`, `storageCleanup…`, `peerLinks` and its kin, `threadHandoffBlocked`, `linkThreadStream` and the other `link…`, `threadImport`, `mcp…` | the method or the work behind it is not built |
+| `triage`, `agentFeedback`, `hostPressure`, `serverBrowser`, `localServerStop`, `previewTunnelSetting`, `projectCloneTracking`, `npmReleaseLookup`, `secretSourceCheck`, `otlpEndpointCheck`, `voice…`, `cloudVoiceTranscription`, `environmentThemes`, `usageLimitSources`, `serverSelfUpdate…`, `storageCleanup…`, `peerLinks` and its kin, `threadHandoffBlocked`, `linkThreadStream` and the other `link…`, `threadImport`, `mcp…` | the method or the work behind it is not built |
 | `pullRequestChecks`, `threadPullRequests`, `threadPullRequestLinking`, `threadPullRequestWatch`, `pullRequestStackActions`, `linkedThreadRefreshes` | `talia-pull-requests` is being built and announces them itself |
 | `threadRestartContinuation` | belongs to talia-recovery, whose work on it goes on; no web app reads it |
 | `ignoredFileListing`, `ignoredFileSearch` | built, but only used by "Add project to another machine", which needs a second linked server |

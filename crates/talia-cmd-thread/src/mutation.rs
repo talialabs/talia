@@ -266,6 +266,7 @@ fn event_of(client: &ClientCommand, before: &Thread, updated: &Thread) -> EventB
                 EventBody::ThreadProviderSwitched(thread)
             }
         }
+        ClientCommand::ProviderSwitch(_) => EventBody::ThreadProviderSwitched(thread),
         _ => EventBody::ThreadMetadataUpdated(thread),
     }
 }
@@ -300,11 +301,14 @@ async fn sessions_to_detach(
         ClientCommand::ThreadArchive(_) | ClientCommand::ThreadSettle(_)
     ) || changes.workspace
         || changes.tools;
+    let selection = match client {
+        ClientCommand::ThreadModelSelectionSet(set) => Some(&set.model_selection),
+        ClientCommand::ProviderSwitch(switch) => Some(&switch.model_selection),
+        _ => None,
+    };
     if !every_session
-        && !matches!(
-            client,
-            ClientCommand::ThreadRuntimeModeSet(_) | ClientCommand::ThreadModelSelectionSet(_)
-        )
+        && selection.is_none()
+        && !matches!(client, ClientCommand::ThreadRuntimeModeSet(_))
     {
         return Ok(Detach::default());
     }
@@ -322,9 +326,9 @@ async fn sessions_to_detach(
     let sessions = &records.provider_sessions;
 
     let mut detach = Detach::default();
-    let ids: Vec<ProviderSessionId> = match client {
+    let ids: Vec<ProviderSessionId> = match (client, selection) {
         _ if every_session => sessions.iter().map(|session| session.id.clone()).collect(),
-        ClientCommand::ThreadRuntimeModeSet(_) => sessions
+        (ClientCommand::ThreadRuntimeModeSet(_), _) => sessions
             .iter()
             .filter(|session| {
                 !session
@@ -334,8 +338,8 @@ async fn sessions_to_detach(
             })
             .map(|session| session.id.clone())
             .collect(),
-        ClientCommand::ThreadModelSelectionSet(set) => {
-            let plan = model::plan(services, cx, command, &records, &set.model_selection).await?;
+        (_, Some(selection)) => {
+            let plan = model::plan(services, cx, command, &records, selection).await?;
             if plan.instance_changed || !plan.releases.is_empty() {
                 let runs = cx
                     .records(id, &[RecordField::Runs], Default::default())
@@ -346,9 +350,10 @@ async fn sessions_to_detach(
                         thread_id: id.clone(),
                     });
                 }
-            } else {
+            // A switch hands nothing to the turn that runs.
+            } else if matches!(client, ClientCommand::ThreadModelSelectionSet(_)) {
                 detach.apply_model_selection =
-                    apply_model_selection(services, cx, command, &set.model_selection).await?;
+                    apply_model_selection(services, cx, command, selection).await?;
             }
             plan.releases
         }

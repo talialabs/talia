@@ -434,6 +434,43 @@ impl Listing {
         Ok(detail)
     }
 
+    /// The detail as the host has it now, for the watch: never an earlier
+    /// answer, and from the background's share of the quota.
+    pub(crate) async fn fresh_detail(&self, input: &Value) -> Result<Value, ReadFailure> {
+        if let Some((glab, repository)) = self.on_gitlab(input).await {
+            let number = input["number"].as_u64().unwrap_or_default();
+            self.release(&ref_key("detail", &repository, number));
+            let detail = self.gitlab_detail(glab, &repository, input).await;
+            return detail.map_err(|error| ReadFailure::of_wire(&error));
+        }
+        let repository = self.addressed(input).await;
+        let repository = repository.map_err(|error| ReadFailure::of_wire(&error))?;
+        let number = input["number"].as_u64().unwrap_or_default();
+        let key = ref_key("detail", &repository, number);
+        let (core, viewer) = join(
+            self.core(&repository, number, false),
+            self.viewer(&repository.host),
+        )
+        .await;
+        let core = core?;
+        let detail = self.shape(&repository, number, &core, viewer.ok()).await?;
+        self.hold(key, detail.clone());
+        self.seed_checks(&repository, number, &detail);
+        Ok(detail)
+    }
+
+    /// Forgets the detail held of one pull request.
+    pub(crate) async fn forget_detail(&self, input: &Value) {
+        let repository = match self.on_gitlab(input).await {
+            Some((_, repository)) => Ok(repository),
+            None => self.addressed(input).await,
+        };
+        if let Ok(repository) = repository {
+            let number = input["number"].as_u64().unwrap_or_default();
+            self.release(&ref_key("detail", &repository, number));
+        }
+    }
+
     /// What was last read of a pull request, for a read that failed or met a
     /// rate limit: a reader who did not ask for what is true now gets that.
     fn last_seen(&self, key: &str, input: &Value, failure: ReadFailure) -> Result<Value, Value> {

@@ -3,9 +3,10 @@ use serde_json::Value;
 use talia_contracts::{
     AgentFeedbackPreview, AgentFeedbackRequestStatus, AgentFeedbackTrace, AuthMcpClientAccess,
     EnvironmentId, OrchestrationV2HandoffRequestStatus, OrchestrationV2LinkRequestStatus,
-    OrchestrationV2Notification, OrchestrationV2RemoteTaskChild,
-    OrchestrationV2SecretRequestDelivery, OrchestrationV2SecretRequestField,
-    OrchestrationV2SecretRequestStatus, OrchestrationV2ThreadHandoff, TrimmedNonEmptyString,
+    OrchestrationV2Notification, OrchestrationV2NotificationSourceMonitorPullRequestSection,
+    OrchestrationV2RemoteTaskChild, OrchestrationV2SecretRequestDelivery,
+    OrchestrationV2SecretRequestField, OrchestrationV2SecretRequestStatus,
+    OrchestrationV2ThreadHandoff, ThreadPullRequestWatch, TrimmedNonEmptyString,
 };
 
 use crate::records::*;
@@ -146,8 +147,7 @@ macro_rules! internal_commands {
         /// Commands only the server issues (`OrchestrationV2InternalCommand`,
         /// `orchestrationV2.ts:4129-4445`). Upstream does not export their schema,
         /// so they are written here. Missing, to be added by whoever builds the
-        /// feature: guest shares, pull request watches, and the other
-        /// `*_request.record` cards.
+        /// feature: guest shares and the other `*_request.record` cards.
         #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
         #[serde(tag = "type")]
         pub enum InternalCommand {$(
@@ -175,6 +175,23 @@ macro_rules! internal_commands {
 }
 
 internal_commands! {
+    /// What the server read of watched pull requests, and the news the thread
+    /// is told of it.
+    ThreadPullRequestWatchSync(thread_id) = "thread.pull-request-watch.sync" {
+        reading: Box<WatchReading>,
+        /// More watches of this thread recorded together, which `wake` also
+        /// reports on.
+        #[serde(default)]
+        others: Vec<WatchReading>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        wake: Option<Box<WatchWake>>,
+    },
+    /// A push or a rerun: what the watches knew of their checks is no longer so.
+    ThreadPullRequestWatchChecksReopen(thread_id) = "thread.pull-request-watch.checks-reopen" {
+        /// A push may change the head. A CI rerun keeps it.
+        #[serde(default)]
+        after_push: bool,
+    },
     RunOutputSubmit(thread_id) = "run.output.submit" {
         run_id: RunId,
         value: Value,
@@ -333,6 +350,45 @@ internal_commands! {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         wake: Option<Box<LinkRequestWake>>,
     },
+}
+
+/// One read of a watched pull request.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchReading {
+    pub host: TrimmedNonEmptyString,
+    pub repository: TrimmedNonEmptyString,
+    pub number: u64,
+    /// The watch that was read.
+    pub started_at: String,
+    /// The watch from now on; none ends it.
+    #[serde(default)]
+    pub watch: Option<ThreadPullRequestWatch>,
+    /// The watch's `checksPending` when the read started. A push that clears
+    /// it during the read makes the answer the old head's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checks_pending_before: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pushed_at_before: Option<String>,
+    /// With no `watch`, what the ended one keeps instead of its last saved
+    /// state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_watch: Option<ThreadPullRequestWatch>,
+    /// The news has comments, which a later push does not make stale.
+    #[serde(default)]
+    pub includes_remarks: bool,
+}
+
+/// The message that tells an agent the news of its watches.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchWake {
+    pub message_id: MessageId,
+    pub text: String,
+    pub notification: OrchestrationV2Notification,
+    /// With `others`, each pull request's own part, in the same order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sections: Vec<OrchestrationV2NotificationSourceMonitorPullRequestSection>,
 }
 
 /// The message that tells an agent how its link request ended.
