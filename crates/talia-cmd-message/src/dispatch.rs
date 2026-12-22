@@ -134,11 +134,10 @@ fn refuse_what_is_not_built(
         "Sending a guest's message"
     } else if value(&message.notification).is_some()
         && message.creation_source != CreationSource::Provider
+        && value(&message.restart_continuation_of_run_id).is_none()
     {
         "Waking a thread with a result"
-    } else if value(&message.restart_continuation_of_run_id).is_some()
-        || value(&message.usage_limit_continuation_of_run_id).is_some()
-    {
+    } else if value(&message.usage_limit_continuation_of_run_id).is_some() {
         "Continuing an interrupted run by itself"
     } else if value(&message.source_plan_ref).is_some() {
         "Implementing a plan"
@@ -166,6 +165,7 @@ async fn load(
     };
     let keep = [
         value(&message.manual_continuation_of_run_id),
+        value(&message.restart_continuation_of_run_id),
         value(&message.steer_follow_up_of_run_id),
         value(&message.delegated_completion).map(|wake| &wake.parent_run_id),
         target,
@@ -311,7 +311,7 @@ impl Send<'_, '_> {
     }
 
     async fn dispatch(mut self) -> Result<(), DispatchError> {
-        if self.is_stale_follow_up().await? {
+        if self.is_stale_follow_up().await? || self.is_stale_continuation().await? {
             let now = self.cx.now();
             let thread = self.records.thread.clone();
             let body = EventBody::ThreadMetadataUpdated(Box::new(thread));
@@ -333,13 +333,14 @@ impl Send<'_, '_> {
         self.mark_first_visit();
         let own = value(&self.message.sender_thread_id) == Some(id);
         // A message the agent never read still belongs to the run it was sent into.
+        // A wake belongs to the task that delegated, which its own message says.
+        let is_wake = value(&self.message.delegated_completion).is_some();
+        let source = value(&self.message.restart_continuation_of_run_id)
+            .or_else(|| value(&self.message.steer_follow_up_of_run_id).filter(|_| !is_wake));
         let continued_task = { self.records.runs.iter() }
-            .find(|run| match value(&self.message.steer_follow_up_of_run_id) {
-                // A wake belongs to the task that delegated, which its own message says.
-                Some(source) if value(&self.message.delegated_completion).is_none() => {
-                    run.id == *source
-                }
-                _ => own && rules::is_active_run(run),
+            .find(|run| match source {
+                Some(source) => run.id == *source,
+                None => own && rules::is_active_run(run),
             })
             .and_then(|run| value(&run.delegated_task_id).cloned());
         self.wake_thread();
@@ -351,9 +352,18 @@ impl Send<'_, '_> {
         let mut ahead = Ahead::default();
         let mut mode = self.resolve_mode(&selection, &mut ahead).await?;
         // The server's own notices, which can join a turn, are not built.
+        let continues = value(&self.message.restart_continuation_of_run_id).is_some();
         if self.notification().is_some()
             && !(self.message.created_by == Actor::Agent
-                && matches!(mode, DispatchMode::QueueAfterActive(_)))
+                && matches!(
+                    self.message.creation_source,
+                    CreationSource::Server | CreationSource::Provider
+                )
+                && match mode {
+                    DispatchMode::QueueAfterActive(_) => true,
+                    DispatchMode::StartImmediately(_) => continues,
+                    _ => false,
+                })
         {
             return Err(
                 self.fail("Notifications must be server- or provider-created queued messages.")
@@ -506,6 +516,27 @@ impl Send<'_, '_> {
             || !sent_there
             || thread.archived_at.is_some()
             || thread.deleted_at.is_some())
+    }
+
+    /// Whether the server is not to go on with the run any more: something ran
+    /// since, the user put the thread away or changed its agent, or Stop reached
+    /// the run.
+    async fn is_stale_continuation(&self) -> Result<bool, DispatchError> {
+        let Some(source) = value(&self.message.restart_continuation_of_run_id) else {
+            return Ok(false);
+        };
+        let filter = RecordFilter {
+            turn_item_types: Some(vec!["secret_request"]),
+            turn_item_run_id: Some(source.clone()),
+            ..Default::default()
+        };
+        let secrets = self.read(&[RecordField::TurnItems], filter).await?;
+        let records = ThreadRecords {
+            turn_items: secrets.turn_items,
+            ..self.records.clone()
+        };
+        let refused = rules::restart_refusal(&records, source, self.cx.now());
+        Ok(refused.is_some() || self.stop_reached(source).await?)
     }
 
     /// A provider switch can reach back to any delivery on the old thread, so
@@ -1103,7 +1134,9 @@ impl Send<'_, '_> {
                 "Thread {thread_id} is still preparing its worktree. Send the message once its worktree is set up."
             )));
         }
+        let continues = value(&self.message.restart_continuation_of_run_id).is_some();
         let rewinding = { self.services.queue.get() }
+            .filter(|_| !continues)
             .and_then(|queue| queue.start_after_rewind(thread_id))
             .and_then(|run_id| self.run(&run_id))
             .filter(|run| run.status == RunStatus::Queued);

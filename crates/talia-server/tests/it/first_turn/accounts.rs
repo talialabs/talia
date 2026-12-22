@@ -8,7 +8,7 @@ use super::*;
 const MODEL: &str = "claude-sonnet-4-6";
 
 /// `work` and `home`, each with its folder and a variable that names it.
-fn use_two_accounts(home: &Home) {
+pub(super) fn use_two_accounts(home: &Home) {
     use_accounts(home, |name| config_folder(home, name));
 }
 
@@ -33,7 +33,7 @@ fn use_accounts(home: &Home, folder: impl Fn(&str) -> PathBuf) {
     std::fs::write(path, talia_json::stringify(&settings)).expect("the settings");
 }
 
-fn config_folder(home: &Home, account: &str) -> PathBuf {
+pub(super) fn config_folder(home: &Home, account: &str) -> PathBuf {
     home.path().join(format!("claude-{account}"))
 }
 
@@ -48,7 +48,7 @@ fn sessions(home: &Home, account: &str) -> Vec<Value> {
 }
 
 impl Steps<'_> {
-    async fn create_on(&mut self, thread: &str, instance: &str) {
+    pub(super) async fn create_on(&mut self, thread: &str, instance: &str) {
         self.dispatch(json!({
             "type": "thread.create", "createdBy": "user", "creationSource": "web",
             "commandId": format!("command-create-{thread}"), "threadId": thread,
@@ -61,7 +61,7 @@ impl Steps<'_> {
     }
 
     /// With `instance` the message is sent with the picker on that instance.
-    async fn say(
+    pub(super) async fn say(
         &mut self,
         thread: &str,
         name: &str,
@@ -148,8 +148,9 @@ async fn each_account_is_offered_and_runs_with_its_own_folder() {
     assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
 }
 
-/// The words that reached the agent, per session file of this account.
-fn told(home: &Home, account: &str) -> Vec<Vec<String>> {
+/// The words that the agent knows of, per session file of this account. What
+/// was taken back is still in the file, beside the line that its end follows.
+pub(super) fn told(home: &Home, account: &str) -> Vec<Vec<String>> {
     let projects = config_folder(home, account).join("projects");
     let mut files = Vec::new();
     for folder in std::fs::read_dir(projects).into_iter().flatten().flatten() {
@@ -159,10 +160,20 @@ fn told(home: &Home, account: &str) -> Vec<Vec<String>> {
     files.retain(|file| file.extension().is_some_and(|kind| kind == "jsonl"));
     let prompts = |file: &PathBuf| {
         let text = std::fs::read_to_string(file).expect("a transcript");
-        let lines = text
-            .lines()
-            .map(|line| talia_json::parse(line).expect("JSON"));
-        let users = lines.filter(|line| line["type"] == "user");
+        let lines = text.lines();
+        let lines: Vec<Value> = lines
+            .map(|line| talia_json::parse(line).expect("JSON"))
+            .filter(|line| line["message"].is_object())
+            .collect();
+        let mut known = Vec::new();
+        let mut next = lines.last();
+        while let Some(line) = next {
+            known.push(line);
+            let parent = &line["parentUuid"];
+            next = lines.iter().find(|line| line["uuid"] == *parent);
+        }
+        let users = known.into_iter().rev();
+        let users = users.filter(|line| line["type"] == "user");
         let content = users.map(|line| match &line["message"]["content"] {
             Value::String(text) => text.clone(),
             blocks => talia_json::stringify(blocks),
@@ -173,7 +184,7 @@ fn told(home: &Home, account: &str) -> Vec<Vec<String>> {
 }
 
 /// The handoff items of the thread, as the timeline shows them.
-fn handoffs(home: &Home) -> Vec<Value> {
+pub(super) fn handoffs(home: &Home) -> Vec<Value> {
     let stored = Stored::read(home).events.into_iter();
     let items = stored.filter(|(kind, _)| kind == "turn-item.updated");
     items
@@ -182,7 +193,7 @@ fn handoffs(home: &Home) -> Vec<Value> {
         .collect()
 }
 
-fn has(text: &str, wanted: &[&str], unwanted: &[&str]) {
+pub(super) fn has(text: &str, wanted: &[&str], unwanted: &[&str]) {
     for part in wanted {
         assert!(text.contains(part), "no {part:?} in {text}");
     }

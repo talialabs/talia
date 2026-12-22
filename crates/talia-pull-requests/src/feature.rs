@@ -2,24 +2,40 @@
 
 use std::collections::HashMap;
 use std::ffi::OsString;
+use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;
+use futures_util::stream::BoxStream;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
-use talia_app::{Feature, Need, Registry, ServerOptions};
+use talia_app::{Feature, Need, Registry, RpcError, RpcRequest, ServerOptions, Want};
+use talia_contracts_rpc::{PullRequestInvalidateInput, PullRequestRef};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
-    BranchHead, BranchPullRequest, BranchPullRequests, Env, EventSink, OrchestrationRegistry,
-    ProjectFolders, SettingsReader,
+    BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause,
+    CheckoutPullRequest, Env, EventSink, ForgeFailure, OpenPullRequest, OrchestrationRegistry,
+    ProjectFolders, PublishedHead, PullRequestCreation, PullRequestReference, PullRequestSummary,
+    SettingsReader, SettlementPullRequests,
 };
 
 use crate::branch::BranchLookup;
-use crate::github::{GhProcess, GitHub, GitHubConfig, HostSettings, api_endpoints};
+use crate::clone::Repositories;
+use crate::discovery::Discovery;
+use crate::github::{
+    EndpointsFor, GhProcess, GitHub, GitHubConfig, HostSettings, api_endpoints,
+};
 use crate::links::{self, PullRequestCommands};
+use crate::settlement::Settlement;
+use crate::summary::Summaries;
 
 /// What the parts work with, once per server.
 struct Services {
-    branches: BranchLookup,
+    branches: Arc<BranchLookup>,
+    summaries: Arc<Summaries>,
+    discovery: Discovery,
+    settlement: Settlement,
+    repositories: Repositories,
 }
 
 /// Made at its first use: features get their services only after all have
@@ -43,15 +59,19 @@ impl HostSettings for Hosts {
 
 struct Needs {
     environment: Vec<(OsString, OsString)>,
+    endpoints: EndpointsFor,
     options: Need<ServerOptions>,
     env: Need<Env>,
     settings: Need<dyn SettingsReader>,
+    projects: Want<dyn ProjectFolders>,
 }
 
 impl Needs {
     fn build(self) -> Services {
         let env = self.env.get();
-        let base = self.options.get().base_dir.clone();
+        let options = self.options.get();
+        let base = options.base_dir.clone();
+        let settings: Arc<dyn HostSettings> = Arc::new(Hosts(Arc::clone(self.settings.get())));
         let github = GitHub::new(GitHubConfig {
             gh: GhProcess {
                 program: "gh".into(),
@@ -59,21 +79,50 @@ impl Needs {
                 cwd: base.clone(),
             },
             clock: Arc::clone(&env.clock),
-            settings: Arc::new(Hosts(Arc::clone(self.settings.get()))),
-            endpoints: Arc::new(api_endpoints),
+            settings: Arc::clone(&settings),
+            endpoints: self.endpoints,
         });
         let variables: HashMap<String, String> = self
             .environment
             .iter()
             .filter_map(|(name, value)| Some((name.to_str()?.into(), value.to_str()?.into())))
             .collect();
+        let discovery = Discovery::new(
+            github.clone(),
+            settings,
+            self.environment.clone(),
+            options.cwd.clone(),
+            Arc::clone(&env.clock),
+        );
         let mut git = GitSettings::new(self.environment.into_iter().collect());
         // A folder under the state directory never belongs to a repository
         // around it.
         git.ceiling = Some(base);
         let git = GitDriver::new(git, Arc::clone(&env.uuids)).with_clock(Arc::clone(&env.clock));
+        let clock = Arc::clone(&env.clock);
+        let home = variables.get("HOME").map(PathBuf::from).unwrap_or_default();
+        let default_host = variables.get("GH_HOST").cloned();
+        let repositories = Repositories::new(
+            git.clone(),
+            github.clone(),
+            home,
+            options.cwd.clone(),
+            default_host,
+        );
+        let branches = Arc::new(BranchLookup::new(git.clone(), github.clone(), variables));
+        let summaries = Arc::new(Summaries::new(
+            git.clone(),
+            github.clone(),
+            self.projects,
+            clock,
+        ));
+        let settlement = Settlement::new(Arc::clone(&summaries), Arc::clone(&branches), git);
         Services {
-            branches: BranchLookup::new(git, github, variables),
+            branches,
+            summaries,
+            discovery,
+            settlement,
+            repositories,
         }
     }
 }
@@ -96,9 +145,85 @@ impl BranchPullRequests for Shared {
     }
 }
 
+#[async_trait]
+impl SettlementPullRequests for Shared {
+    async fn summary(
+        &self,
+        reference: &PullRequestReference,
+        bypass_cache: bool,
+    ) -> Result<PullRequestSummary, Cause> {
+        self.0.settlement.summary(reference, bypass_cache).await
+    }
+
+    async fn branch_pull_request(
+        &self,
+        cwd: &str,
+        branch: &str,
+        lookup: Lookup,
+    ) -> Result<Option<CheckoutPullRequest>, Cause> {
+        SettlementPullRequests::branch_pull_request(&self.0.settlement, cwd, branch, lookup).await
+    }
+
+    async fn invalidate_status(&self, cwd: &str) {
+        self.0.branches.forget(cwd);
+    }
+
+    async fn repository_key(&self, workspace_root: &str) -> Option<String> {
+        self.0.settlement.repository_key(workspace_root).await
+    }
+
+    fn refreshes(&self) -> BoxStream<'static, ()> {
+        self.0.settlement.refreshes()
+    }
+}
+
+#[async_trait]
+impl PullRequestCreation for Shared {
+    async fn published_head(
+        &self,
+        cwd: &str,
+        branch: &str,
+        upstream_ref: Option<&str>,
+        remote_name: Option<&str>,
+    ) -> PublishedHead {
+        self.0
+            .branches
+            .published_head(cwd, branch, upstream_ref, remote_name)
+            .await
+    }
+
+    async fn open_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: Option<&str>,
+    ) -> Result<Option<OpenPullRequest>, ForgeFailure> {
+        self.0.branches.open_pull_request(cwd, head, base).await
+    }
+
+    async fn default_branch(&self, cwd: &str) -> Result<Option<String>, ForgeFailure> {
+        self.0.branches.default_branch(cwd).await
+    }
+
+    async fn create_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: &str,
+        title: &str,
+        body: &str,
+    ) -> Result<(), ForgeFailure> {
+        let branches = &self.0.branches;
+        branches
+            .create_pull_request(cwd, head, base, title, body)
+            .await
+    }
+}
+
 /// The pull request of each branch a status is shown for.
 pub struct PullRequestsFeature {
     environment: Vec<(OsString, OsString)>,
+    endpoints: EndpointsFor,
 }
 
 impl PullRequestsFeature {
@@ -107,7 +232,15 @@ impl PullRequestsFeature {
     pub fn new(environment: impl IntoIterator<Item = (OsString, OsString)>) -> Self {
         Self {
             environment: environment.into_iter().collect(),
+            endpoints: Arc::new(api_endpoints),
         }
+    }
+
+    /// Where the requests for a host go, for a test with a GitHub of its own.
+    #[must_use]
+    pub fn with_endpoints(mut self, endpoints: EndpointsFor) -> Self {
+        self.endpoints = endpoints;
+        self
     }
 }
 
@@ -115,6 +248,60 @@ impl Default for PullRequestsFeature {
     fn default() -> Self {
         Self::new(std::env::vars_os())
     }
+}
+
+fn decode<T: DeserializeOwned>(payload: Value) -> Result<T, RpcError> {
+    serde_json::from_value(payload).map_err(|error| RpcError::Die(error.to_string()))
+}
+
+fn register_methods(app: &mut Registry, services: &Shared) {
+    let shared = services.clone();
+    app.unary(
+        "sourceControl.lookupRepository",
+        move |request: RpcRequest| {
+            let shared = shared.clone();
+            async move {
+                let found = shared.0.repositories.lookup(&request.payload).await;
+                found.map_err(RpcError::Fail)
+            }
+        },
+    );
+    let shared = services.clone();
+    app.unary(
+        "sourceControl.cloneRepository",
+        move |request: RpcRequest| {
+            let shared = shared.clone();
+            async move {
+                let done = shared.0.repositories.clone_repository(&request.payload);
+                done.await.map_err(RpcError::Fail)
+            }
+        },
+    );
+    let shared = services.clone();
+    app.unary("server.discoverSourceControl", move |_: RpcRequest| {
+        let shared = shared.clone();
+        async move { Ok(shared.0.discovery.discover().await) }
+    });
+    let shared = services.clone();
+    app.unary("pullRequests.summary", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let reference: PullRequestRef = decode(request.payload)?;
+            let read = shared.0.summaries.summary(&reference, true).await;
+            read.map_err(|failure| RpcError::Fail(failure.wire()))
+        }
+    });
+    let shared = services.clone();
+    app.unary("pullRequests.invalidate", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input: PullRequestInvalidateInput = decode(request.payload)?;
+            let reference = input.reference.flatten();
+            shared.0.summaries.invalidate(reference.as_ref());
+            shared.0.settlement.refreshed();
+            Ok(Value::Null)
+        }
+    });
 }
 
 impl Feature for PullRequestsFeature {
@@ -125,12 +312,17 @@ impl Feature for PullRequestsFeature {
     fn register(&self, app: &mut Registry) {
         let needs = Needs {
             environment: self.environment.clone(),
+            endpoints: Arc::clone(&self.endpoints),
             options: app.needs::<ServerOptions>(),
             env: app.needs::<Env>(),
             settings: app.needs::<dyn SettingsReader>(),
+            projects: app.wants::<dyn ProjectFolders>(),
         };
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
-        app.provides::<dyn BranchPullRequests>(Arc::new(services));
+        app.provides::<dyn BranchPullRequests>(Arc::new(services.clone()));
+        app.provides::<dyn SettlementPullRequests>(Arc::new(services.clone()));
+        app.provides::<dyn PullRequestCreation>(Arc::new(services.clone()));
+        register_methods(app, &services);
 
         let commands = Arc::new(PullRequestCommands::new(
             app.wants::<dyn ProjectFolders>(),

@@ -1,5 +1,6 @@
-//! A title from one run of `claude -p` (`ClaudeTextGeneration.ts`): no tools,
-//! no hooks, no session, in a folder of its own.
+//! A title or another short text from one run of `claude -p`
+//! (`ClaudeTextGeneration.ts`): no tools, no hooks, no session, in a folder of
+//! its own.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -11,11 +12,13 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use regex::Regex;
 use serde_json::{Map, Value, json};
+use talia_app::ServerOptions;
 use talia_claude::Spawners;
 use talia_claude::catalog::Catalog;
 use talia_claude::settings::{Instance, Places, parse_instance};
 use talia_claude_cli::transport::ProcessControl;
 use talia_claude_cli::{Command, Env, Error, StderrHandler};
+use talia_model::ModelSelection;
 use talia_prims::{UuidSource, js};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -58,7 +61,24 @@ impl Drop for Kill {
     }
 }
 
+/// One question, answered in the form of `schema`.
+#[derive(Clone, Debug)]
+pub struct Question {
+    /// The provider instance's entry in the settings, `null` for a built-in one.
+    pub instance: Value,
+    pub selection: ModelSelection,
+    pub cwd: String,
+    pub prompt: String,
+    /// As stored; images are shown to the model.
+    pub attachments: Vec<Value>,
+    pub schema: &'static str,
+    /// Run in the folder kept for titles instead of `cwd`.
+    pub for_title: bool,
+}
+
 struct Job<'a> {
+    folder: &'a Path,
+    schema: &'a str,
     instance: &'a Instance,
     model: &'a str,
     effort: Option<&'a str>,
@@ -85,34 +105,36 @@ impl ClaudeTitles {
         }
     }
 
-    async fn answer(&self, request: &TitleRequest) -> Result<String, TitleError> {
+    /// The object the model answered with. Whether it fits the schema is for the
+    /// caller to check.
+    pub async fn ask(&self, request: &Question) -> Result<Value, TitleError> {
         let (settings, variables) =
             parse_instance(&request.instance).map_err(|error| TitleError(error.to_string()))?;
         let custom = settings.custom_models.clone();
         let instance = Instance::new(settings, &variables, &self.process_env, self.places.clone());
-        tokio::fs::create_dir_all(&self.title_dir)
-            .await
-            .map_err(|_| TitleError("Failed to create title directory".to_owned()))?;
+        let folder = match request.for_title {
+            true => {
+                tokio::fs::create_dir_all(&self.title_dir)
+                    .await
+                    .map_err(|_| TitleError("Failed to create title directory".to_owned()))?;
+                self.title_dir.clone()
+            }
+            false => PathBuf::from(&request.cwd),
+        };
         let selection = Catalog::bundled()
             .with_custom_models(&custom)
             .compile(&request.selection);
         let settings = cli_settings(&instance, &request.cwd, &selection.settings)?;
         let job = Job {
+            folder: &folder,
+            schema: request.schema,
             instance: &instance,
             model: &selection.api_model_id,
             effort: selection.effort.as_deref(),
             settings: &settings,
         };
 
-        let fork_source = request.fork_source.as_ref();
-        let prompt = prompt::build(&PromptInput {
-            message: &request.message,
-            project_title: request.project_title.as_deref(),
-            previous_title: request.previous_title.as_deref(),
-            fork_source,
-            attachments: &request.attachments,
-            instructions: request.instructions.as_deref(),
-        });
+        let prompt = &request.prompt;
         // `claude -p` takes pictures only as blocks of a stream-json message.
         let text_only = self.text_only().contains(job.model);
         let images = if text_only {
@@ -132,12 +154,12 @@ impl ClaudeTitles {
 
         let attempts = async {
             let mut ran = self
-                .attempt(&job, stream.as_deref().unwrap_or(&prompt), stream.is_some())
+                .attempt(&job, stream.as_deref().unwrap_or(prompt), stream.is_some())
                 .await?;
             // A model behind a compatible endpoint may take no pictures.
             if ran.code != Some(0) && stream.is_some() {
                 let with_images = format!("{}\n{}", ran.stdout, ran.stderr);
-                ran = self.attempt(&job, &prompt, false).await?;
+                ran = self.attempt(&job, prompt, false).await?;
                 if ran.code == Some(0) && refuses_images(&with_images) {
                     self.text_only().insert(job.model.to_owned());
                 }
@@ -201,7 +223,7 @@ impl ClaudeTitles {
         } else {
             args.extend(["--output-format", "json"]);
         }
-        args.extend(["--json-schema", JSON_SCHEMA, "--model", job.model]);
+        args.extend(["--json-schema", job.schema, "--model", job.model]);
         if let Some(effort) = job.effort {
             args.extend(["--effort", effort]);
         }
@@ -219,7 +241,7 @@ impl ClaudeTitles {
             program: job.instance.settings.binary_path.clone(),
             args: args.into_iter().map(str::to_owned).collect(),
             env: job.instance.env.clone(),
-            cwd: Some(self.title_dir.clone()),
+            cwd: Some(job.folder.to_owned()),
         };
 
         let errors = Arc::new(Mutex::new(String::new()));
@@ -268,7 +290,30 @@ impl ClaudeTitles {
 #[async_trait]
 impl TitleGenerator for ClaudeTitles {
     async fn generate(&self, request: TitleRequest) -> Result<String, TitleError> {
-        let title = prompt::sanitize(&self.answer(&request).await?);
+        let prompt = prompt::build(&PromptInput {
+            message: &request.message,
+            project_title: request.project_title.as_deref(),
+            previous_title: request.previous_title.as_deref(),
+            fork_source: request.fork_source.as_ref(),
+            attachments: &request.attachments,
+            instructions: request.instructions.as_deref(),
+        });
+        let question = Question {
+            instance: request.instance,
+            selection: request.selection,
+            cwd: request.cwd,
+            prompt,
+            attachments: request.attachments,
+            schema: JSON_SCHEMA,
+            for_title: true,
+        };
+        let answer = self.ask(&question).await?;
+        let refinement = answer.get("needsRefinement");
+        if refinement.is_some_and(|value| !value.is_boolean()) {
+            return Err(invalid());
+        }
+        let title = answer.get("title").and_then(Value::as_str);
+        let title = prompt::sanitize(title.ok_or_else(invalid)?);
         // Some models echo the key of the schema.
         if js::to_lower_case(&title) == "title" {
             return Err(TitleError(
@@ -321,8 +366,13 @@ fn refuses_images(output: &str) -> bool {
     REFUSAL.is_match(output)
 }
 
-/// The title in the CLI's answer, or what went wrong.
-fn read(ran: &Ran) -> Result<String, TitleError> {
+/// An answer that does not fit the schema.
+pub(crate) fn invalid() -> TitleError {
+    TitleError("Claude returned invalid structured output.".to_owned())
+}
+
+/// The object in the CLI's answer, or what went wrong.
+fn read(ran: &Ran) -> Result<Value, TitleError> {
     if ran.code != Some(0) {
         let (stdout, stderr) = (js::trim(&ran.stdout), js::trim(&ran.stderr));
         let detail = reported_error(stdout)
@@ -347,14 +397,7 @@ fn read(ran: &Ran) -> Result<String, TitleError> {
         }
         _ => return Err(unexpected()),
     };
-    let invalid = || TitleError("Claude returned invalid structured output.".to_owned());
-    let structured = structured.ok_or_else(invalid)?;
-    let refinement = structured.get("needsRefinement");
-    if refinement.is_some_and(|value| !value.is_boolean()) {
-        return Err(invalid());
-    }
-    let title = structured.get("title").and_then(Value::as_str);
-    title.map(str::to_owned).ok_or_else(invalid)
+    structured.cloned().ok_or_else(invalid)
 }
 
 /// The error a failed run reports on stdout, when it does.
@@ -413,4 +456,25 @@ fn sniff(bytes: &[u8]) -> Option<&'static str> {
 #[must_use]
 pub fn title_dir(base_dir: &Path) -> PathBuf {
     base_dir.join("caches/claude-title")
+}
+
+/// The CLI of this machine, for this server.
+pub(crate) fn of_this_server(options: &ServerOptions, env: &talia_kernel::Env) -> ClaudeTitles {
+    let places = Places {
+        home: std::env::home_dir().unwrap_or_default(),
+        managed: PathBuf::from("/etc/claude-code"),
+    };
+    ClaudeTitles::new(
+        talia_claude_cli::process_env(),
+        places,
+        options.state_dir.join("attachments"),
+        title_dir(&options.base_dir),
+        Arc::new(|marker| {
+            Arc::new(talia_claude_cli::ProcessSpawner {
+                marker: Some(marker),
+                ..talia_claude_cli::ProcessSpawner::default()
+            })
+        }),
+        Arc::clone(&env.uuids),
+    )
 }

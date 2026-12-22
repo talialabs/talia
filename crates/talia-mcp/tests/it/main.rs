@@ -2,9 +2,11 @@
 #![allow(clippy::unwrap_used)]
 
 mod arguments;
+mod background;
 mod credentials;
 mod html;
 mod listings;
+mod secrets;
 mod support;
 mod tools;
 mod wire;

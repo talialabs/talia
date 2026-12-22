@@ -9,13 +9,14 @@ use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     BranchPullRequests, Cause, Env, ImportedWork, ManagedCeiling, Reads, ScriptTerminals,
-    SettingsReader, VcsStatusRefresh, WorkspaceHolds, WorktreeLaunches,
+    SettingsReader, VcsStatusRefresh, WorkspaceHolds, WorktreeLaunches, WorktreeRestore,
 };
 use talia_store::Store;
 
 use crate::actions::GitActionHost;
 use crate::broadcaster::Broadcaster;
 use crate::leases::Leases;
+use crate::restore::Restores;
 use crate::rpc;
 use crate::settings::ServerPolicy;
 use crate::setup::Setups;
@@ -28,6 +29,7 @@ pub(crate) struct Services {
     pub leases: Arc<Leases>,
     pub store: Store,
     pub setups: Setups,
+    pub restores: Restores,
     pub env: Env,
     pub settings: Arc<dyn SettingsReader>,
     /// Without them no setup script runs.
@@ -77,7 +79,9 @@ impl Needs {
     fn build(self) -> Services {
         let env = self.env.get();
         let store = self.store.get().as_ref().clone();
-        let base = self.options.get().base_dir.clone();
+        let options = self.options.get();
+        let base = options.base_dir.clone();
+        let restores = Restores::new(options.state_dir.join("pending-worktree-setup"));
         let home = self.environment.iter().find(|(name, _)| name == "HOME");
         let home = home.map(|(_, home)| home.into()).unwrap_or_default();
         let mut git = GitSettings::new(self.environment.into_iter().collect());
@@ -104,6 +108,7 @@ impl Needs {
             leases,
             store,
             setups: Setups::new(env.as_ref().clone()),
+            restores,
             env: env.as_ref().clone(),
             settings: Arc::clone(self.settings.get()),
             terminals: self.terminals,
@@ -158,6 +163,7 @@ impl Feature for VcsFeature {
         app.provides::<dyn VcsStatusRefresh>(Arc::new(services.clone()));
         app.provides::<dyn WorkspaceHolds>(Arc::new(services.clone()));
         app.provides::<dyn WorktreeLaunches>(Arc::new(services.clone()));
+        app.provides::<dyn WorktreeRestore>(Arc::new(services.clone()));
         app.provides::<dyn GitActionHost>(Arc::new(services.clone()));
         rpc::register(app, &services);
     }

@@ -1,7 +1,8 @@
 //! The tasks a client keeps: list, save, pause and delete
 //! (`ScheduledTaskService.ts`).
 
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use talia_app::{Need, Want};
 use talia_contracts_rpc::{
@@ -11,12 +12,18 @@ use talia_contracts_rpc::{
     ScheduledTaskRunStatus, ScheduledTaskSchedule, ScheduledTaskSendMode, ScheduledTaskThreadMode,
     ScheduledTaskUpsertInput, ScheduledTaskUpsertSchedule,
 };
-use talia_kernel::{Env, ManagedCeiling, Reads, WorktreeLaunches};
+use talia_kernel::{
+    CommandIntake, Dispatcher, Env, EventSink, ManagedCeiling, Outbox, ProjectFolders, Reads,
+    ServerLaunches, SettingsReader, WorktreeLaunches,
+};
 use talia_model::{ProjectId, ThreadId};
 use talia_prims::{DateTimeUtc, Zone};
 use talia_store::rusqlite::params;
 use talia_store::{Query as _, Store};
 use tokio::sync::watch;
+use tokio::task::AbortHandle;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 
 use crate::error::{Failure, TaskError};
 use crate::rows::{self, Kept, Written};
@@ -29,6 +36,13 @@ pub struct Ports {
     pub store: Need<Store>,
     pub env: Need<Env>,
     pub reads: Need<dyn Reads>,
+    pub sink: Need<dyn EventSink>,
+    pub dispatcher: Need<dyn Dispatcher>,
+    pub intake: Want<dyn CommandIntake>,
+    pub launches: Want<dyn ServerLaunches>,
+    pub settings: Want<dyn SettingsReader>,
+    pub projects: Want<dyn ProjectFolders>,
+    pub outbox: Want<dyn Outbox>,
     pub worktrees: Want<dyn WorktreeLaunches>,
     pub ceiling: Want<dyn ManagedCeiling>,
 }
@@ -42,6 +56,16 @@ struct Inner {
     /// The zone of the server, whose wall clock fixed times are read on.
     zone: Zone,
     changes: watch::Sender<()>,
+    /// Tasks with a run under way.
+    busy: Mutex<HashSet<String>>,
+    /// What follows each task's last run to its end.
+    watches: Mutex<HashMap<String, AbortHandle>>,
+    background: TaskTracker,
+    stop: CancellationToken,
+}
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The list as a client reads it.
@@ -60,7 +84,61 @@ impl Schedules {
             ports,
             zone,
             changes: watch::Sender::new(()),
+            busy: Mutex::default(),
+            watches: Mutex::default(),
+            background: TaskTracker::new(),
+            stop: CancellationToken::new(),
         }))
+    }
+
+    pub(crate) fn ports(&self) -> &Ports {
+        &self.0.ports
+    }
+
+    pub(crate) fn zone(&self) -> &Zone {
+        &self.0.zone
+    }
+
+    /// Marks the task as running; `None` when it already is.
+    pub(crate) fn reserve(&self, task_id: &str) -> Option<Reservation> {
+        locked(&self.0.busy)
+            .insert(task_id.to_owned())
+            .then(|| Reservation {
+                schedules: self.clone(),
+                task_id: task_id.to_owned(),
+            })
+    }
+
+    /// Runs `work` beside the caller until it ends or the server stops.
+    pub(crate) fn spawn<T: Send + 'static>(
+        &self,
+        work: impl Future<Output = T> + Send + 'static,
+    ) -> tokio::task::JoinHandle<Option<T>> {
+        let stop = self.0.stop.clone();
+        self.0.background.spawn(async move {
+            tokio::select! {
+                biased;
+                () = stop.cancelled() => None,
+                done = work => Some(done),
+            }
+        })
+    }
+
+    /// Replaces what follows the task's run.
+    pub(crate) fn follow(&self, task_id: &str, work: impl Future<Output = ()> + Send + 'static) {
+        let mut watches = locked(&self.0.watches);
+        let watch = self.spawn(work).abort_handle();
+        if let Some(previous) = watches.insert(task_id.to_owned(), watch) {
+            previous.abort();
+        }
+    }
+
+    /// Drops what is under way. A run left as running is recovered at the next
+    /// start.
+    pub async fn shutdown(&self) {
+        self.0.stop.cancel();
+        self.0.background.close();
+        self.0.background.wait().await;
     }
 
     pub(crate) fn now(&self) -> DateTimeUtc {
@@ -311,6 +389,35 @@ impl Schedules {
         Ok(())
     }
 
+    /// Moves the tasks of these threads to the project they now belong to
+    /// (`moveThreadTasks`).
+    pub async fn move_thread_tasks(
+        &self,
+        thread_ids: &[ThreadId],
+        project_id: &ProjectId,
+    ) -> Result<(), TaskError> {
+        if thread_ids.is_empty() {
+            return Ok(());
+        }
+        let threads: Vec<String> = thread_ids.iter().map(ToString::to_string).collect();
+        let project = project_id.to_string();
+        let moved = self
+            .0
+            .ports
+            .store
+            .get()
+            .write(move |tx| {
+                let threads: Vec<&str> = threads.iter().map(String::as_str).collect();
+                Ok::<_, Failure>(rows::move_to_project(tx, &threads, &project)?)
+            })
+            .await
+            .map_err(|error| error.told(None, "Could not move the thread's schedule tasks."))?;
+        if moved > 0 {
+            self.notify();
+        }
+        Ok(())
+    }
+
     /// Removes the tasks bound to a deleted thread (`deleteForThread`). The
     /// binding is read now: a task may have been unbound or moved since the
     /// thread was deleted.
@@ -490,4 +597,16 @@ fn stored_schedule(
         value["runAt"] = at.format_iso().into();
     }
     serde_json::from_value(value).map_err(|_| invalid())
+}
+
+/// A run under way; dropping it frees the task.
+pub(crate) struct Reservation {
+    schedules: Schedules,
+    task_id: String,
+}
+
+impl Drop for Reservation {
+    fn drop(&mut self) {
+        locked(&self.schedules.0.busy).remove(&self.task_id);
+    }
 }

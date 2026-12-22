@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_app::Want;
+use talia_cmd_fork::Handoffs;
 use talia_cmd_thread::{Services, ThreadCommands};
 use talia_kernel::testing::{CountingUuids, FakeReads, UpsertOverlay};
 use talia_kernel::{
@@ -158,9 +159,13 @@ async fn decide(name: &str, answer: &Value, busy: bool) -> Decided {
     }
     let mut sessions = LiveSessions::from_threads(fake.threads.values());
     sessions.busy = busy;
+    let adapters = || Arc::new(Adapters::from_answer(&answer["providers"]));
     let services = Services {
         settings: Want::absent(),
-        adapters: Want::ready(Arc::new(Adapters::from_answer(&answer["providers"]))),
+        adapters: Want::ready(adapters()),
+        handoffs: Want::ready(Arc::new(Handoffs {
+            adapters: Want::ready(adapters()),
+        })),
         sessions: Want::ready(Arc::new(sessions)),
     };
     let command: ClientCommand =

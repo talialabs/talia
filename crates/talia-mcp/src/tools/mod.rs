@@ -2,19 +2,22 @@
 //! under `apps/server/src/mcp/toolkits`.
 
 mod access;
+mod background;
 mod html;
+mod secret;
 mod tasks;
 
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 use talia_app::{Feature, Registry};
-use talia_kernel::DelegatedTasks;
+use talia_kernel::{DelegatedTasks, Reads, Sessions};
 use tokio::sync::OnceCell;
 
 use self::access::Services;
 use self::tasks::{Task, TaskTool};
 use crate::catalogue::DEFINITIONS;
+use crate::secrets::Secrets;
 use crate::tool::{ToolCall, ToolError, ToolOutput, add_tool};
 
 /// The tools that act on this server's threads. Those of a service nobody
@@ -47,6 +50,19 @@ impl Feature for AgentToolsFeature {
             };
             add_tool(app, name, tool);
         }
+
+        let background_wait = background::BackgroundWait {
+            services: Arc::clone(&services),
+            reads: app.wants::<dyn Reads>(),
+            sessions: app.wants::<dyn Sessions>(),
+        };
+        add_tool(app, "t3_background_wait", background_wait);
+
+        let request_secret = secret::RequestSecret {
+            services: Arc::clone(&services),
+            secrets: app.wants::<Secrets>(),
+        };
+        add_tool(app, "request_secret", request_secret);
 
         add_tool(app, "html_render", html::Render(Arc::clone(&services)));
         add_tool(app, "html_preview", html::Preview(Arc::clone(&services)));

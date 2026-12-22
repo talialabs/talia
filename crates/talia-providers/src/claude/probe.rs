@@ -1,6 +1,7 @@
 //! Asking the CLI: `claude --version`, and a session that is opened, asked what
 //! it knows and closed without a prompt ever being sent.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -50,6 +51,8 @@ pub struct Answer {
     pub models: Vec<Value>,
     /// The answer to `get_settings`; `None` if there was none.
     pub settings: Option<Value>,
+    /// The answer to `get_usage`; `None` if there was none.
+    pub usage: Option<Value>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,11 +65,24 @@ pub enum Failure {
 /// on, so that it signs in as chats do.
 pub type AuthEnv = serde_json::Map<String, Value>;
 
+/// What to ask after `initialize`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ask {
+    Everything,
+    /// For a reading of the limits alone.
+    Usage,
+    /// For what `initialize` itself says: the commands of a folder.
+    Commands,
+}
+
+/// Asks a CLI that runs in `folder`, or in the server's own.
 pub async fn ask(
     host: &Host,
     executable: &str,
     env: &Env,
     auth_env: AuthEnv,
+    folder: Option<&Path>,
+    wanted: Ask,
 ) -> Result<Answer, Failure> {
     let mut env = env.clone();
     for (name, value) in [
@@ -80,7 +96,7 @@ pub async fn ask(
     env.remove(std::ffi::OsStr::new("FORCE_CODE_TERMINAL"));
 
     let mut options = Options::new(executable);
-    options.cwd = Some(host.state_dir.clone());
+    options.cwd = Some(folder.unwrap_or(&host.state_dir).to_owned());
     options.env = Some(env);
     options.persist_session = Some(false);
     options.setting_sources = Some(["user", "project", "local"].map(str::to_owned).to_vec());
@@ -99,7 +115,7 @@ pub async fn ask(
         Some(file)
     };
 
-    let answer = run(host, options).await;
+    let answer = run(host, options, wanted).await;
     drop(file);
     answer
 }
@@ -113,7 +129,7 @@ fn write_private(settings: &Value) -> std::io::Result<tempfile::NamedTempFile> {
     Ok(file)
 }
 
-async fn run(host: &Host, options: Options) -> Result<Answer, Failure> {
+async fn run(host: &Host, options: Options, wanted: Ask) -> Result<Answer, Failure> {
     // Dropping the query, also when this future is dropped, ends the process.
     let (query, _messages) = Query::start(
         options,
@@ -134,10 +150,27 @@ async fn run(host: &Host, options: Options) -> Result<Answer, Failure> {
             return Err(Failure::TimedOut);
         }
     };
-    let settings = tokio::time::timeout(host.timeouts.settings, query.get_settings())
-        .await
-        .ok()
-        .and_then(Result::ok);
+    // Each has its own deadline, so that a slow one costs nothing else. The
+    // scan of transcripts behind `behaviors` is skipped: only limits are read.
+    let settings = async {
+        if wanted != Ask::Everything {
+            return None;
+        }
+        tokio::time::timeout(host.timeouts.settings, query.get_settings())
+            .await
+            .ok()
+            .and_then(Result::ok)
+    };
+    let usage = async {
+        if wanted == Ask::Commands {
+            return None;
+        }
+        tokio::time::timeout(host.timeouts.usage, query.get_usage(true))
+            .await
+            .ok()
+            .and_then(Result::ok)
+    };
+    let (usage, settings) = tokio::join!(usage, settings);
     query.close();
     let account = |key: &str| {
         let value = initialized.account()?.get(key)?.as_str()?;
@@ -152,5 +185,6 @@ async fn run(host: &Host, options: Options) -> Result<Answer, Failure> {
         commands: initialized.commands().to_vec(),
         models: initialized.models().to_vec(),
         settings,
+        usage,
     })
 }

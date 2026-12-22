@@ -12,6 +12,8 @@ workspace = true
 
 [dependencies]
 async-trait.workspace = true
+futures-util.workspace = true
+rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 talia-app = { path = "../talia-app" }
@@ -21,10 +23,12 @@ talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
+talia-rules = { path = "../talia-rules" }
 talia-schema = { path = "../talia-schema" }
 talia-store = { path = "../talia-store" }
 thiserror.workspace = true
 tokio.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
 tracing.workspace = true
 
 [dev-dependencies]

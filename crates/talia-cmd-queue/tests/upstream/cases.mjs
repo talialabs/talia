@@ -73,6 +73,31 @@ const imported = [
     ],
   },
 ];
+/** The same steps in another thread, with other ids. */
+const elsewhere = (thread, steps) =>
+  steps.map((step) => {
+    if (step.emit) return { emit: [step.emit[0], thread, ...step.emit.slice(2)] };
+    if (!step.dispatch) return step;
+    const { commandId, messageId } = step.dispatch;
+    const named = messageId && { messageId: `${messageId}:${thread}` };
+    return { dispatch: { ...step.dispatch, threadId: thread, commandId: `${commandId}:${thread}`, ...named } };
+  });
+/** This thread is a fork of another one's only turn. */
+const forked = () => [
+  ...elsewhere("thread:source", [...thread, ...running(1), says("assistantMessage", "Done"), says("turnCompleted"), work, wait]),
+  {
+    dispatch: {
+      type: "thread.fork",
+      commandId: "command:fork",
+      sourceThreadId: "thread:source",
+      targetThreadId: threadId,
+      sourcePoint: { type: "latest_stable" },
+      createdBy: "user",
+      creationSource: "web",
+    },
+  },
+  wait,
+];
 const send = (n, over = {}) => ({
   dispatch: {
     type: "message.dispatch",
@@ -147,6 +172,16 @@ const unread = (name, sent, over = {}) => ({
 });
 
 const joins = { dispatchMode: { type: "steer_active", targetRunId: run(1) } };
+
+const failedStart = (n) => ({ run: [threadId, run(n), { status: "failed", completedAt: "1970-01-01T00:00:09.000Z" }] });
+/** The server stops during the first run and goes on with it in the second. */
+const restarted = [{ restart: true }, { work: 1 }];
+const carriesOn = (name, before, n = 2) => ({
+  name,
+  prepare: [...thread, ...running(1), wait, ...before.flat()],
+  watch: [failedStart(n)],
+  tables: ["orchestration_v2_effect_outbox"],
+});
 
 export default [
   completes("completed", [queue(2)]),
@@ -238,6 +273,21 @@ export default [
     prepare: [
       ...thread,
       ...imported,
+      ...running(1),
+      queue(2, { modelSelection: home }),
+      wait,
+      says("turnCompleted"),
+      wait,
+    ],
+  }),
+  completes("forked", [queue(2)], {
+    prepare: [...forked(), ...running(1), queue(2), wait, says("turnCompleted"), wait],
+  }),
+  // The other account is told what the fork took over too.
+  completes("forked-account", [queue(2, { modelSelection: home })], {
+    providers: accounts(),
+    prepare: [
+      ...forked(),
       ...running(1),
       queue(2, { modelSelection: home }),
       wait,
@@ -383,4 +433,19 @@ export default [
     ],
     watch: [says("turnRunning")],
   },
+  // The agent did not start when the server went on with a turn: the turn is still
+  // owed, twice.
+  carriesOn("continuation-retried", [restarted]),
+  carriesOn("continuation-retried-again", [restarted, failedStart(2), wait, { advance: 60_000 }, { work: 2 }], 3),
+  carriesOn("continuation-given-up", [
+    restarted,
+    failedStart(2),
+    { advance: 60_000 },
+    { work: 2 },
+    failedStart(3),
+    { advance: 180_000 },
+    { work: 2 },
+  ], 4),
+  carriesOn("continuation-stopped", [restarted, other("run.interrupt", { runId: run(2) })]),
+  carriesOn("continuation-ran", [restarted, work, says("turnRunning")]),
 ];

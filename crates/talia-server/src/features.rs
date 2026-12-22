@@ -11,6 +11,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_log::LogFeature),
         Box::new(talia_reads::ReadsFeature),
         Box::new(talia_projects::ProjectsFeature),
+        Box::new(talia_import::ImportFeature),
         Box::new(talia_claude::ClaudeFeature),
         Box::new(talia_providers::ProvidersFeature),
         // Its credentials end after the sessions that hold them.
@@ -46,6 +47,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_terminal::TerminalFeature::default()),
         Box::new(talia_git_actions::GitActionsFeature::default()),
         Box::new(talia_pull_requests::PullRequestsFeature::default()),
+        Box::new(talia_settlement::SettlementFeature),
         // Only for methods none of the others has; the log names each one used.
         Box::new(talia_placeholders::PlaceholdersFeature),
     ]

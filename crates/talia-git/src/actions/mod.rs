@@ -17,8 +17,10 @@ use std::path::{Path, PathBuf};
 use crate::driver::GitDriver;
 use crate::error::GitCommandError;
 
+pub use branch::{ChangeRequestBase, Published, RangeContext};
 pub use commit::{CommitOptions, Committed, Stage};
 pub use context::CommitContext;
+pub(crate) use push::publish_name;
 pub use push::{PushTarget, Pushed, PushedStatus};
 pub use watch::{GitProgress, ProgressSink};
 

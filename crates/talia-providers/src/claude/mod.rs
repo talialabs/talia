@@ -7,7 +7,7 @@ mod models;
 mod policy;
 pub mod probe;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 use talia_claude::{launch, settings};
@@ -16,7 +16,9 @@ use talia_prims::js;
 use tokio::task::JoinSet;
 
 use crate::config::Instance;
+use crate::folders;
 use crate::host::Host;
+use crate::usage::{self, Limits};
 
 /// The instance as the adapter sees it: its settings, the environment of its
 /// processes and its Claude home. `Err` says why the entry does not read.
@@ -50,7 +52,13 @@ struct Found {
     slash_commands: Vec<Value>,
     update_required: Vec<Value>,
     models_incomplete: bool,
+    /// Only an instance that is signed in has limits.
+    limits: Option<Reading>,
 }
+
+/// An account's limits and the display name the stream's overage bucket
+/// belongs to.
+pub type Reading = (Limits, Option<String>);
 
 impl Found {
     fn unchecked(models: Vec<Value>, message: &str) -> Self {
@@ -64,6 +72,7 @@ impl Found {
             slash_commands: Vec::new(),
             update_required: Vec::new(),
             models_incomplete: false,
+            limits: None,
         }
     }
 }
@@ -85,13 +94,75 @@ pub async fn check(
     instance: &Instance,
     claude: &settings::Instance,
     now: i64,
-) -> Value {
+) -> (Value, Option<Reading>) {
     if !instance.enabled() {
-        return pending(instance, claude, now);
+        return (pending(instance, claude, now), None);
     }
-    let found = look(host, claude, now).await;
+    let mut found = look(host, claude, now).await;
+    let limits = found.limits.take();
     let checked = snapshot(instance, claude, found, now);
-    enrich(checked, now)
+    (enrich(checked, now), limits)
+}
+
+/// The limits alone, for when somebody asks for them again.
+pub async fn limits(host: &Host, claude: &settings::Instance, now: i64) -> Reading {
+    let auth_env = launch_auth_env(host, &claude.settings.launch_args);
+    let executable = &claude.settings.binary_path;
+    let ask = probe::Ask::Usage;
+    let answer = probe::ask(host, executable, &claude.env, auth_env, None, ask).await;
+    read_usage(answer.ok().and_then(|answer| answer.usage), now)
+}
+
+/// `probeClaudeWorkspaceSnapshot`: the skills and commands of one folder.
+/// `machine` are the commands found outside of any.
+pub async fn folder(
+    host: &Host,
+    claude: settings::Instance,
+    cwd: &str,
+    machine: &Value,
+) -> folders::Scan {
+    // A folder that is gone never answers; to call it pending would have the
+    // web app ask for ever.
+    let exists = tokio::fs::try_exists(cwd).await.unwrap_or(true);
+    let commands = async {
+        if !exists {
+            return None;
+        }
+        let auth_env = launch_auth_env(host, &claude.settings.launch_args);
+        let executable = &claude.settings.binary_path;
+        let (folder, ask) = (Some(Path::new(cwd)), probe::Ask::Commands);
+        probe::ask(host, executable, &claude.env, auth_env, folder, ask)
+            .await
+            .ok()
+    }
+    .await;
+    let cwd = cwd.to_owned();
+    let skills = tokio::task::spawn_blocking(move || claude.skills(Some(&cwd))).await;
+    let commands = commands.map(|answer| slash_commands(&answer.commands));
+    folders::Scan {
+        skills: json!(skills.unwrap_or_default()),
+        pending: exists && commands.is_none(),
+        slash_commands: match commands {
+            Some(commands) => commands.into(),
+            None => with_compact(machine),
+        },
+    }
+}
+
+/// The machine's commands, which have `/compact` once a check has ended.
+fn with_compact(machine: &Value) -> Value {
+    match machine.as_array() {
+        Some(commands) if !commands.is_empty() => machine.clone(),
+        _ => slash_commands(&[]).into(),
+    }
+}
+
+fn read_usage(usage: Option<Value>, now: i64) -> Reading {
+    let checked_at = crate::iso(now);
+    match usage {
+        Some(usage) => usage::response_limits(&usage, &checked_at),
+        None => (usage::failed(&checked_at), None),
+    }
 }
 
 async fn look(host: &Host, claude: &settings::Instance, now: i64) -> Found {
@@ -108,7 +179,17 @@ async fn look(host: &Host, claude: &settings::Instance, now: i64) -> Found {
     let mut session = JoinSet::new();
     {
         let (host, executable, cli_env) = (host.clone(), executable.clone(), cli_env.clone());
-        session.spawn(async move { probe::ask(&host, &executable, &cli_env, auth_env).await });
+        session.spawn(async move {
+            probe::ask(
+                &host,
+                &executable,
+                &cli_env,
+                auth_env,
+                None,
+                probe::Ask::Everything,
+            )
+            .await
+        });
     }
 
     let all = || models::with_custom(models::all(now), custom);
@@ -163,6 +244,7 @@ async fn look(host: &Host, claude: &settings::Instance, now: i64) -> Found {
         slash_commands: slash_commands(commands),
         update_required: models::update_required(version.as_deref(), now),
         models_incomplete: false,
+        limits: None,
     };
     let answer = match answer {
         Ok(answer) => answer,
@@ -196,6 +278,7 @@ async fn look(host: &Host, claude: &settings::Instance, now: i64) -> Found {
         return found;
     }
     found.status = "ready";
+    found.limits = Some(read_usage(answer.usage.clone(), now));
     found.auth = account::describe(&answer, endpoint.as_deref());
     found.message = models::upgrade_message(version.as_deref());
     found.models_incomplete = endpoint.is_some() && !has_other;

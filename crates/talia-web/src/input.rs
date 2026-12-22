@@ -47,6 +47,15 @@ impl<'a> Fields<'a> {
         }
     }
 
+    /// An optional literal `true`.
+    pub(crate) fn flag(&self, field: &str) -> Result<bool, RpcError> {
+        match self.0.get(field) {
+            None => Ok(false),
+            Some(Value::Bool(true)) => Ok(true),
+            Some(_) => Err(refusal("Expected true", field)),
+        }
+    }
+
     /// `TrimmedNonEmptyString` with a maximum length.
     pub(crate) fn name(&self, field: &str, max: usize) -> Result<&'a str, RpcError> {
         let text = js::trim(self.string(field)?);

@@ -16,3 +16,5 @@ record() {
 }
 record schedule
 record tasks
+record runs
+record recovery

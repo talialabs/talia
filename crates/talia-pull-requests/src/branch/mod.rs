@@ -1,6 +1,7 @@
 //! The pull request of the branch a checkout is on, as its status shows it
 //! (`lookupStatusPr` and `findLatestPrForHeadContext`, `GitManager.ts`).
 
+mod creation;
 mod head;
 mod ids;
 mod repo;
@@ -12,7 +13,10 @@ use async_trait::async_trait;
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 use talia_git::GitDriver;
-use talia_kernel::{BranchHead, BranchPullRequest, BranchPullRequests};
+use talia_kernel::{
+    BranchHead, BranchPullRequest, BranchPullRequests, Cause, CheckoutPullRequest,
+    PullRequestOutcome, cause,
+};
 use talia_prims::DateTimeUtc;
 
 use self::head::{Forge, HeadContext, Query, forge_of};
@@ -447,6 +451,135 @@ fn selectors(context: &HeadContext, owner_selector: Option<String>) -> Vec<Strin
             .filter(|selector| !selector.contains(':'))
             .cloned()
             .collect(),
+    }
+}
+
+/// The host and path of the repository a pull request is in
+/// (`pullRequestRepositoryKey`).
+fn repository_key_of(url: &str) -> Option<String> {
+    let (repository, number) = url.rsplit_once("/pull/")?;
+    number.parse::<u64>().ok()?;
+    Some(crate::remote::normalize_url(repository))
+}
+
+impl BranchLookup {
+    /// The pull request of a branch of a checkout, whichever branch is checked
+    /// out (`GitManager.branchPullRequest`). `None` for a branch without one and
+    /// for a folder that is no repository.
+    ///
+    /// Git is read each time, so a closed or merged answer needs no second look.
+    pub async fn checkout_pull_request(
+        &self,
+        cwd: &str,
+        branch: &str,
+        refresh: bool,
+    ) -> Result<Option<CheckoutPullRequest>, Cause> {
+        let repo = Repo::new(&self.git, cwd, &self.environment, &self.ids);
+        let remotes = repo.remotes().await;
+        if remotes.is_empty() {
+            return Ok(None);
+        }
+        let upstream_ref = self.published_ref(&repo, &remotes, branch).await?;
+        let default_branch = repo.default_branch().await;
+        let key = Key {
+            cwd: cwd.to_owned(),
+            branch: branch.to_owned(),
+            upstream_ref,
+            default_branch: default_branch.clone(),
+            epoch: self.memory().epochs.get(cwd).copied().unwrap_or_default(),
+        };
+        if refresh {
+            self.memory().slots.shift_remove(&key);
+        }
+        let Some(found) = self.cached(&repo, &key, false).await else {
+            return Err(cause(format!(
+                "The pull request of {branch} could not be read."
+            )));
+        };
+        let Some(latest) = found.latest else {
+            return Ok(None);
+        };
+        let on_default = match &default_branch {
+            Some(default) => branch == default,
+            None => branch == "main" || branch == "master",
+        };
+        if on_default && latest.state != State::Open {
+            return Ok(None);
+        }
+        let (Ok(number), url) = (u64::try_from(latest.number), latest.url) else {
+            return Ok(None);
+        };
+        Ok(Some(CheckoutPullRequest {
+            state: match latest.state {
+                State::Open => PullRequestOutcome::Open,
+                State::Closed => PullRequestOutcome::Closed,
+                State::Merged => PullRequestOutcome::Merged,
+            },
+            number,
+            repository_key: repository_key_of(&url),
+            url,
+            closed_at: latest.closed_at,
+            merged_at: latest.merged_at,
+        }))
+    }
+
+    /// Where the branch was published, as `remote/branch`: its saved upstream,
+    /// or for a branch that is gone the one remote that still has it.
+    async fn published_ref(
+        &self,
+        repo: &Repo<'_>,
+        remotes: &[String],
+        branch: &str,
+    ) -> Result<Option<String>, Cause> {
+        let expected = format!("refs/heads/{branch}");
+        let listed = repo
+            .output([
+                "for-each-ref",
+                "--format=%(refname)%00%(upstream:short)%00%(upstream:remotename)%00%(upstream:remoteref)",
+                expected.as_str(),
+            ])
+            .await
+            .ok_or_else(|| cause(format!("Git could not read the branch {branch}.")))?;
+        let saved = listed
+            .lines()
+            .map(|line| line.split('\0').collect::<Vec<_>>())
+            .find(|fields| fields.first() == Some(&expected.as_str()));
+        let field = |at: usize| {
+            saved
+                .as_ref()
+                .and_then(|f| f.get(at).copied())
+                .unwrap_or("")
+        };
+        if !field(1).is_empty() {
+            let (remote, full) = (field(2), field(3));
+            if remote.is_empty() || full.is_empty() {
+                return Err(cause(format!("Saved upstream for {branch} is incomplete.")));
+            }
+            // `.` is an upstream in this repository.
+            let full = full.strip_prefix("refs/heads/").unwrap_or(full);
+            return Ok((remote != ".").then(|| format!("{remote}/{full}")));
+        }
+        if saved.is_some() {
+            return Ok(None);
+        }
+        let tracked = repo
+            .output(["for-each-ref", "--format=%(refname)", "refs/remotes"])
+            .await
+            .unwrap_or_default();
+        let holding: Vec<&String> = remotes
+            .iter()
+            .filter(|remote| {
+                let wanted = format!("refs/remotes/{remote}/{branch}");
+                tracked.lines().any(|line| line.trim_ascii() == wanted)
+            })
+            .collect();
+        match holding.as_slice() {
+            [] => Ok(None),
+            [remote] => Ok(Some(format!("{remote}/{branch}"))),
+            _ => Err(cause(format!(
+                "Multiple remotes track {branch}. Its pull request is ambiguous."
+            ))),
+        }
     }
 }
 

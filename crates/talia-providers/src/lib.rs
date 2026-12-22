@@ -5,10 +5,12 @@ mod adapters;
 mod claude;
 pub mod config;
 mod disabled;
+mod folders;
 mod host;
 mod merge;
 mod registry;
 mod rpc;
+pub mod usage;
 
 pub use adapters::{Adapters, Drivers, Settings};
 pub use host::{Host, Timeouts};
@@ -21,7 +23,9 @@ use async_trait::async_trait;
 use serde_json::Value;
 use talia_app::{ConfigParts, Feature, Phase, Registry, ServerOptions};
 use talia_contracts::{DateTimeUtc, ProviderInstanceId};
-use talia_kernel::{DriverList, Env, ProviderSnapshot, ProviderSnapshots, SettingsReader};
+use talia_kernel::{
+    DriverList, Env, ProviderSnapshot, ProviderSnapshots, RateLimitReports, SettingsReader,
+};
 use talia_provider::AdapterCatalog;
 use tokio_util::sync::CancellationToken;
 
@@ -55,6 +59,15 @@ impl ProviderSnapshots for Snapshots {
     async fn refresh(&self, instance: &ProviderInstanceId) -> Vec<ProviderSnapshot> {
         let providers = (self.0)();
         decoded(providers.refresh(Some(instance.as_str())).await)
+    }
+}
+
+/// What turns report about an account's limits, for the list.
+struct Reports(Source);
+
+impl RateLimitReports for Reports {
+    fn rate_limit(&self, instance: &ProviderInstanceId, info: &Value) {
+        (self.0)().report_rate_limit(instance.as_str(), info);
     }
 }
 
@@ -98,6 +111,7 @@ impl Feature for ProvidersFeature {
             }))
         });
         app.provides::<dyn ProviderSnapshots>(Arc::new(Snapshots(Arc::clone(&providers))));
+        app.provides::<dyn RateLimitReports>(Arc::new(Reports(Arc::clone(&providers))));
         app.unary(REFRESH, Refresh(Arc::clone(&providers)));
         app.slot::<ConfigParts>()
             .0

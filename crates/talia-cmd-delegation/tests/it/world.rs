@@ -1,12 +1,12 @@
 //! A server with everything a decision needs, on the tables an answer starts
 //! from, with its clock.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use talia_app::{App, Feature, Need, Registry, Want, assemble};
+use talia_app::{App, Feature, Need, Phase, Registry, Want, assemble};
 use talia_auth::SessionCheck;
 use talia_cmd_control::CmdControl;
 use talia_cmd_delegation::{CmdDelegation, Delegation};
@@ -14,6 +14,7 @@ use talia_cmd_message::CmdMessage;
 use talia_cmd_queue::CmdQueue;
 use talia_engine::EngineFeature;
 use talia_fold::Fold;
+use talia_kernel::ImportedWork;
 use talia_kernel::{DelegationHooks, DispatchError, Dispatched, Dispatcher, Env, EventSink, Write};
 use talia_kernel::{PolicyResolver, Sessions};
 use talia_kernel::{ProviderSnapshots, SettingsReader};
@@ -22,6 +23,7 @@ use talia_model::*;
 use talia_prims::{ManualClock, UuidSource};
 use talia_provider::AdapterCatalog;
 use talia_reads::ReadsFeature;
+use talia_recovery::CarryOn;
 use talia_shell::ShellFeature;
 use talia_store::rusqlite::types::Value as Sqlite;
 use talia_store::rusqlite::{Row, params_from_iter};
@@ -63,6 +65,27 @@ pub struct Services {
     pub reactor: Delegation,
     /// What that handler was made of, for one that meets failures.
     pub own: talia_cmd_delegation::Services,
+    /// Goes on with the turns that a restart cut off.
+    pub carry_on: CarryOn,
+}
+
+/// What another server that the data came from still uses.
+#[derive(Default)]
+pub struct Shared {
+    pub thread: AtomicBool,
+    pub native_session: AtomicBool,
+}
+
+impl ImportedWork for Shared {
+    fn has_thread(&self, _: &ThreadId) -> bool {
+        self.thread.load(Ordering::Relaxed)
+    }
+    fn has_native_session(&self, _: &str) -> bool {
+        self.native_session.load(Ordering::Relaxed)
+    }
+    fn has_folder(&self, _: &std::path::Path) -> bool {
+        false
+    }
 }
 
 /// What the rest of the server provides.
@@ -73,6 +96,7 @@ struct Rest {
     sessions: Arc<Alive>,
     settings: Arc<Settings>,
     catalog: Arc<Catalog>,
+    shared: Arc<Shared>,
     services: Mutex<Option<Services>>,
 }
 
@@ -92,6 +116,7 @@ impl Feature for Rest {
         app.provides::<dyn SettingsReader>(self.settings.clone());
         app.provides::<dyn ProviderSnapshots>(self.catalog.clone());
         app.provides::<dyn SessionCheck>(Arc::new(NoClients));
+        app.provides::<dyn ImportedWork>(self.shared.clone());
         let own = talia_cmd_delegation::Services {
             env: app.needs(),
             reads: app.needs(),
@@ -111,6 +136,14 @@ impl Feature for Rest {
             sink: app.needs(),
             reactor: Delegation::new(own.clone()),
             own,
+            carry_on: CarryOn {
+                env: app.needs(),
+                reads: app.needs(),
+                settings: app.needs(),
+                dispatcher: app.needs(),
+                delegation: app.wants(),
+                imported: app.wants(),
+            },
         });
     }
 }
@@ -118,6 +151,7 @@ impl Feature for Rest {
 pub struct World {
     pub services: Services,
     pub clock: ManualClock,
+    pub shared: Arc<Shared>,
     store: Arc<Store>,
     app: App,
     _home: TempDir,
@@ -138,6 +172,7 @@ impl World {
             sessions: Arc::new(Alive::of(answer)),
             settings: Arc::new(Settings::of(answer)),
             catalog: Arc::new(Catalog::of(answer)),
+            shared: Arc::default(),
             services: Mutex::default(),
         };
         let app = assemble(&[
@@ -156,6 +191,7 @@ impl World {
         Self {
             services: rest.services.lock().unwrap().take().unwrap(),
             clock,
+            shared: rest.shared.clone(),
             store,
             app,
             _home: home,
@@ -169,8 +205,13 @@ impl World {
 
     /// Starts what sends wakes, and nothing else that starts with the server.
     pub async fn send_wakes(&self) {
-        for (_, feature, hook) in &self.app.start {
-            if *feature == "cmd-delegation" {
+        self.start(Phase::StartWorkers).await;
+    }
+
+    /// What this crate does in one phase of the server's start.
+    pub async fn start(&self, phase: Phase) {
+        for (at, feature, hook) in &self.app.start {
+            if *feature == "cmd-delegation" && *at == phase {
                 hook(Default::default()).await.unwrap();
             }
         }

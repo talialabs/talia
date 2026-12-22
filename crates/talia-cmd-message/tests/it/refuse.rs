@@ -100,10 +100,6 @@ async fn messages_of_other_features_are_refused() {
             "Waking a thread with a result",
         ),
         (
-            json!({ "restartContinuationOfRunId": RUN_1 }),
-            "Continuing an interrupted run by itself",
-        ),
-        (
             json!({ "usageLimitContinuationOfRunId": RUN_1 }),
             "Continuing an interrupted run by itself",
         ),

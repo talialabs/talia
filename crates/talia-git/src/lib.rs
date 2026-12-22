@@ -23,8 +23,8 @@ mod version;
 mod worktrees;
 
 pub use actions::{
-    CommitContext, CommitOptions, Committed, GitProgress, ProgressSink, PushTarget, Pushed,
-    PushedStatus, Stage,
+    ChangeRequestBase, CommitContext, CommitOptions, Committed, GitProgress, ProgressSink,
+    Published, PushTarget, Pushed, PushedStatus, RangeContext, Stage,
 };
 pub use checkpoints::{
     CHECKPOINT_DIFF_MAX_OUTPUT_BYTES, CHECKPOINT_REFS_PREFIX, Capture, CheckpointDiff,
@@ -38,8 +38,8 @@ pub use error::{
     Error, ExitError, FailureKind, GitCommandError, GitFailureReason, Invocation, Result,
 };
 pub use naming::{
-    BranchNaming, flatten_temporary_worktree_branch_name, format_generated_branch_name,
-    is_temporary_worktree_branch, local_branch_name_from_remote_ref,
+    BranchNaming, flatten_temporary_worktree_branch_name, fold_latin_diacritics,
+    format_generated_branch_name, is_temporary_worktree_branch, local_branch_name_from_remote_ref,
     resolve_auto_feature_branch_name, sanitize_branch_fragment, sanitize_feature_branch_name,
     temporary_worktree_branch_name,
 };
@@ -53,5 +53,5 @@ pub use status::{
 pub use vcs::{Done, GIT_INDEX_LOCKED_DETAIL, GitSettings, Invoke};
 pub use worktrees::{
     BaseCommit, NewWorktree, RemoteBranch, RemoveWorktree, Worktree, WorktreeEvent,
-    WorktreeProgress, WorktreeSettings, WorktreeStart,
+    WorktreeProgress, WorktreeSettings, WorktreeStart, worktrees_directory,
 };

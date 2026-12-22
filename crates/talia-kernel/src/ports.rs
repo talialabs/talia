@@ -141,6 +141,11 @@ pub trait ImportedWork: Send + Sync {
     /// Removing or moving this folder would take one along that the other
     /// server uses.
     fn has_folder(&self, folder: &std::path::Path) -> bool;
+    /// The other server's home. An imported thread whose worktree is gone gets
+    /// it back in the folders there.
+    fn home(&self) -> Option<std::path::PathBuf> {
+        None
+    }
 }
 
 /// Project folders. `talia-projects`.
@@ -251,6 +256,13 @@ pub trait ProviderSnapshots: Send + Sync {
     async fn refresh(&self, instance: &ProviderInstanceId) -> Vec<ProviderSnapshot>;
 }
 
+/// Where the turns of a Claude instance report what its account has left
+/// (`onUsageLimits` of `ClaudeAdapter`). Always `wants`. `talia-providers`.
+pub trait RateLimitReports: Send + Sync {
+    /// `info` is the `rate_limit_info` of a `rate_limit_event`.
+    fn rate_limit(&self, instance: &ProviderInstanceId, info: &serde_json::Value);
+}
+
 /// Threads as the thread list shows them (`readShellRows`). Always `wants`:
 /// whoever asks must take a thread it gets no answer for as one that may still
 /// work. `talia-shell`.
@@ -265,6 +277,35 @@ pub trait ThreadShells: Send + Sync {
         let _ = ids;
         Err(cause("no thread rows"))
     }
+}
+
+/// The folders threads without a project work in (`ManagedProjectFolders`).
+/// `talia-projects`.
+#[async_trait]
+pub trait ScratchFolders: Send + Sync {
+    /// Whether this is the No project project.
+    async fn is_scratch_project(&self, project_id: &ProjectId) -> bool;
+
+    /// A new folder for a thread of the No project project, named after `text`;
+    /// `None` for any other project.
+    async fn folder_for_thread(
+        &self,
+        project_id: &ProjectId,
+        thread_id: &ThreadId,
+        text: &str,
+    ) -> Result<Option<String>, Cause>;
+}
+
+/// The scheduled tasks bound to threads. `talia-schedules`.
+#[async_trait]
+pub trait ThreadTasks: Send + Sync {
+    /// Moves the tasks of these threads to the project they now belong to
+    /// (`moveThreadTasks`).
+    async fn move_to_project(
+        &self,
+        thread_ids: &[ThreadId],
+        project_id: &ProjectId,
+    ) -> Result<(), Cause>;
 }
 
 /// A thread an agent's search found (`ThreadSearchHit`).
@@ -383,6 +424,23 @@ pub trait RunPreparations: Send + Sync {
     async fn prepare_run(&self, command_id: &CommandId, thread_id: &ThreadId, run_id: &RunId);
 }
 
+/// Brings back the worktree of a thread whose folder is gone, say after a cleanup
+/// (`restoreMissingWorktree.ts`). Always `wants`: without it such a thread cannot
+/// go on. `talia-vcs`.
+#[async_trait]
+pub trait WorktreeRestore: Send + Sync {
+    /// The thread's worktree when it is gone or holds only leftovers
+    /// (`findRemovedWorktree`).
+    async fn removed(&self, thread: &Thread) -> Option<String>;
+    /// Checks the thread's branch out again where it was, if that is gone and in
+    /// a folder for worktrees. The message of an error is for the user.
+    async fn restore(&self, thread: &Thread) -> Result<(), Cause>;
+    /// Runs the project's setup script in a restored worktree, again when it
+    /// failed before. False when nothing had to be done. The message of an error
+    /// is for the user.
+    async fn set_up(&self, thread: &Thread) -> Result<bool, Cause>;
+}
+
 /// Makes the worktrees of launched threads and shows clients how far each is
 /// (the git part of `ThreadLaunchService.ts`, and `WorktreeSetupTracker.ts`).
 /// Always `wants`: without it such a launch is refused. `talia-vcs`.
@@ -431,6 +489,14 @@ pub trait WorktreeLaunches: Send + Sync {
         worktree_path: &str,
         asked_by: Option<ThreadId>,
     ) -> Result<(), Cause>;
+    /// Gives the branch of a worktree another name, with a suffix when that is
+    /// taken, and returns the name it got.
+    async fn rename_branch(
+        &self,
+        worktree_path: &str,
+        branch: &str,
+        wanted: &str,
+    ) -> Result<String, Cause>;
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -477,6 +543,10 @@ impl Drop for WorkspaceHold {
 pub trait WorktreeAttempt: Send + Sync {
     fn cancel(&self);
     fn is_cancelled(&self) -> bool;
+    /// Waits for a cancel.
+    async fn cancelled(&self);
+    /// The branch got this name, which [`WorktreeAttempt::discard`] must know.
+    fn branch_renamed(&self, branch: &str);
     /// Fetches the base and checks out the new branch. Fails soon after a
     /// cancel.
     async fn create(&self) -> Result<MadeWorktree, Cause>;
@@ -508,6 +578,15 @@ pub enum WorktreeEnd<'a> {
     Done,
     Cancelled,
     Failed(&'a str),
+}
+
+/// What a delegated task may have missed ([`DelegationHooks::recover`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MissedEnd<'a> {
+    /// This run ended.
+    Run(&'a RunId),
+    /// A restart cut this run off, and it was carried on or will not be.
+    Continuation(&'a RunId),
 }
 
 /// Delegated tasks as the rest of the server sees them. Always `wants`.
@@ -551,6 +630,17 @@ pub trait DelegationHooks: Send + Sync {
         _cx: &mut Decide<'_>,
         _command: &Command,
         _message_id: &MessageId,
+    ) -> Result<(), DispatchError> {
+        Ok(())
+    }
+    /// Makes up for an end that no reaction saw, or whose reaction failed: a wake
+    /// this run answered is settled, and the parent gets the thread's result if it
+    /// has none (`recoverDelegatedTask`, `Orchestrator.ts:20474`). The caller holds
+    /// no thread lock, and tries again after an error.
+    async fn recover(
+        &self,
+        _thread_id: &ThreadId,
+        _missed: MissedEnd<'_>,
     ) -> Result<(), DispatchError> {
         Ok(())
     }
@@ -1209,6 +1299,63 @@ pub trait ProjectFavicons: Send + Sync {
     async fn file(&self, source: &FaviconSource) -> Option<PathBuf>;
 }
 
+/// What a signed URL of a file on this machine names (`AssetAccess.ts`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AssetSource {
+    /// One file anywhere, by its identity when the URL was issued.
+    MediaFile {
+        path: String,
+        download: bool,
+        device: String,
+        inode: String,
+    },
+    /// One file of a workspace.
+    WorkspaceFile { root: String, relative: String },
+    /// An HTML page of a workspace and the files beside it. `base` is the
+    /// page's folder, `entry` its name.
+    Preview {
+        root: String,
+        base: String,
+        entry: Option<String>,
+    },
+}
+
+/// A file that may be served, for `assets.createUrl` to sign.
+#[derive(Debug)]
+pub struct LocatedAsset {
+    pub source: AssetSource,
+    /// The last part of the URL.
+    pub name: String,
+    /// The file as it was checked, to read an image's size from.
+    pub image: Option<std::fs::File>,
+    pub revision: Option<String>,
+}
+
+/// The file a signed URL asks for.
+#[derive(Debug)]
+pub struct ServedAsset {
+    pub path: PathBuf,
+    /// Set when the answer must come from this descriptor, not from the path.
+    pub file: Option<std::fs::File>,
+    pub mime_type: Option<&'static str>,
+    pub download: bool,
+    /// A page of a workspace or a file it loads (`file-preview`).
+    pub preview: bool,
+}
+
+/// Files of this machine as assets. `talia-files`; `talia-web` signs and
+/// serves them.
+#[async_trait]
+pub trait FileAssets: Send + Sync {
+    /// For a `media-file`, `workspace-file` or `draft-workspace-file` resource
+    /// as decoded. The error is the wire one.
+    async fn locate(&self, resource: &serde_json::Value)
+    -> Result<LocatedAsset, serde_json::Value>;
+    /// The file to serve under a signed source for the name in the URL, still
+    /// percent-encoded; every check is made again.
+    async fn open(&self, source: &AssetSource, name: &str) -> Option<ServedAsset>;
+}
+
 /// A new thread and its first message, started by the server itself for a
 /// scheduled task: `ThreadLaunchService.launch` with the fields only the
 /// server sets.
@@ -1227,4 +1374,123 @@ pub trait ServerLaunches: Send + Sync {
     /// run's history keeps. Once called, the launch ends even if the future
     /// is dropped.
     async fn launch_for_server(&self, launch: ServerLaunch) -> Result<ThreadId, String>;
+}
+
+/// The scheduled tasks as the agent tools use them: `list`, `upsert`, `delete`
+/// and `runNow` of `ScheduledTaskService`. A task and an input are the JSON of
+/// upstream's `ScheduledTask` and `ScheduledTaskUpsertInput`. What the caller
+/// may see and change is for the tool to check. An error is the message of
+/// upstream's `ScheduledTaskError`.
+#[async_trait]
+pub trait ScheduledTaskTools: Send + Sync {
+    /// Every task, newest first.
+    async fn list_tasks(&self) -> Result<Vec<serde_json::Value>, String>;
+    async fn save_task(&self, input: serde_json::Value) -> Result<serde_json::Value, String>;
+    async fn delete_task(&self, task_id: &str) -> Result<(), String>;
+    /// Runs on when the caller leaves.
+    async fn run_task_now(&self, task_id: &str) -> Result<ScheduledTaskRan, String>;
+}
+
+/// What a run asked for by hand left.
+#[derive(Debug, Clone)]
+pub struct ScheduledTaskRan {
+    /// The task afterwards.
+    pub task: serde_json::Value,
+    /// The thread that took the prompt.
+    pub thread_id: Option<ThreadId>,
+    pub dispatch_failed: bool,
+}
+
+/// One question to the model that writes for source control.
+#[derive(Debug, Clone)]
+pub struct ModelQuestion {
+    pub cwd: String,
+    /// Whose settings choose the model.
+    pub project_id: Option<String>,
+    pub prompt: String,
+    /// The JSON schema of the answer.
+    pub schema: &'static str,
+}
+
+/// Upstream's `textGeneration` with the model of the source control writer:
+/// commit messages and change request texts. `talia-launch`.
+#[async_trait]
+pub trait SourceControlModel: Send + Sync {
+    /// The object the model answered with. The error is upstream's
+    /// `TextGenerationError.detail`. Dropping the future stops the model.
+    async fn ask(&self, question: ModelQuestion) -> Result<serde_json::Value, String>;
+}
+
+/// Where a branch's commits are published, as a pull request of it names them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PublishedHead {
+    pub local_branch: String,
+    /// The branch's name there.
+    pub head_branch: String,
+    /// The names a listing is asked for, the likeliest first.
+    pub selectors: Vec<String>,
+    pub remote_name: Option<String>,
+    /// `owner/name` of the repository it is published in.
+    pub repository: Option<String>,
+    pub owner: Option<String>,
+    /// Published in another repository than the one requests are opened in.
+    pub cross_repository: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenPullRequest {
+    pub number: i64,
+    pub title: String,
+    pub url: String,
+    pub base: String,
+    pub head: String,
+    pub draft: bool,
+}
+
+/// Why the forge did not answer, as its error goes over the wire.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ForgeFailure {
+    pub operation: &'static str,
+    pub reference: Option<String>,
+    pub detail: String,
+    pub reason: Option<&'static str>,
+    /// The failure underneath: its name and message.
+    pub cause: Option<(&'static str, String)>,
+}
+
+/// What a git action needs of GitHub to open a pull request. Implemented by
+/// `talia-pull-requests`.
+#[async_trait]
+pub trait PullRequestCreation: Send + Sync {
+    /// Where `branch` is published (`resolveBranchHeadContext`).
+    /// `remote_name` is read in place of the branch's configured remote.
+    async fn published_head(
+        &self,
+        cwd: &str,
+        branch: &str,
+        upstream_ref: Option<&str>,
+        remote_name: Option<&str>,
+    ) -> PublishedHead;
+
+    /// The open pull request of that head, and into `base` when one is named
+    /// (`findOpenPr`).
+    async fn open_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: Option<&str>,
+    ) -> Result<Option<OpenPullRequest>, ForgeFailure>;
+
+    /// The default branch of the repository requests are opened in.
+    async fn default_branch(&self, cwd: &str) -> Result<Option<String>, ForgeFailure>;
+
+    /// Opens a pull request of `head` into `base` (`createChangeRequest`).
+    async fn create_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: &str,
+        title: &str,
+        body: &str,
+    ) -> Result<(), ForgeFailure>;
 }

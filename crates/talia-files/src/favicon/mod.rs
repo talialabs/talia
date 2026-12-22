@@ -80,7 +80,7 @@ static ELSEWHERE: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new("^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|//)").ok());
 
 /// `path.join` of relative paths.
-fn join(base: &str, rest: &str) -> String {
+pub(crate) fn join(base: &str, rest: &str) -> String {
     let mut parts: Vec<&str> = Vec::new();
     for part in base.split('/').chain(rest.split('/')) {
         match part {

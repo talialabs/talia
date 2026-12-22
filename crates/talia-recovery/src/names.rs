@@ -3,7 +3,6 @@
 pub(crate) use talia_contracts::{
     OrchestrationV2Actor as Actor, OrchestrationV2AppThreadForkedFrom as ForkedFrom,
     OrchestrationV2AppThreadLineageRelationshipToParent as Relationship,
-    OrchestrationV2AppThreadSettledOverride as SettledOverride,
     OrchestrationV2CreationSource as CreationSource, OrchestrationV2ExecutionNodeKind as NodeKind,
     OrchestrationV2ExecutionNodeStatus as NodeStatus,
     OrchestrationV2NativeRefStrength as RefStrength,

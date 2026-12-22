@@ -1,10 +1,12 @@
 //! What the git panel's actions need of the refs (`runFeatureBranchStep`,
-//! `shareBranchBase` and `resolvePrBase` of `GitManager.ts`).
+//! `shareBranchBase` and `resolvePrBase` of `GitManager.ts`), and what a
+//! change request is written from.
 
 use std::path::Path;
 use std::time::Duration;
 
 use crate::core::Exec;
+use crate::diffs::collapse_binary_format_patches;
 use crate::driver::GitDriver;
 use crate::error::{Error, Result};
 use crate::status::or_default;
@@ -111,21 +113,24 @@ impl GitDriver {
         Ok(parse_remote_ref(tracking, &remotes).map(|found| found.branch))
     }
 
-    /// The branch a change request of `branch` would be merged into, as far as
-    /// the repository itself tells. `remote` is where `branch` is pushed.
-    pub async fn change_request_base(
+    /// The base of a change request of `branch` as the repository's own records
+    /// give it: what was noted for the branch, then what it tracks
+    /// (`resolvePrBase` up to the point where it asks the host). `remote` is
+    /// where `branch` is published, and `upstream_ref` is not given when that is
+    /// another repository.
+    pub async fn recorded_change_request_base(
         &self,
         cwd: &Path,
         branch: &str,
         upstream_ref: Option<&str>,
-        remote: &str,
-    ) -> Result<String> {
+        remote: Option<&str>,
+    ) -> Result<Option<ChangeRequestBase>> {
         let key = format!("branch.{branch}.t3-merge-base-ref");
         if let Some(recorded) = self.read_config(cwd, &key).await?
             && (recorded.starts_with("refs/heads/") || recorded.starts_with("refs/remotes/"))
             && let Some(base) = self.branch_named(cwd, &recorded).await?
         {
-            return Ok(base);
+            return Ok(Some(ChangeRequestBase::new(base, recorded)));
         }
         if let Some(configured) = self.branch_base_record(cwd, branch).await? {
             let full = configured.starts_with("refs/");
@@ -135,31 +140,51 @@ impl GitDriver {
                 format!("refs/heads/{configured}")
             };
             if let Some(base) = self.branch_named(cwd, &local).await? {
-                return Ok(base);
+                // A local branch with the name of a remote one must not be
+                // read as that one.
+                let shadows = configured.contains('/')
+                    && !full
+                    && self
+                        .branch_named(cwd, &format!("refs/remotes/{configured}"))
+                        .await?
+                        .is_some();
+                let revision = if full || shadows {
+                    local
+                } else {
+                    base.clone()
+                };
+                return Ok(Some(ChangeRequestBase::new(base, revision)));
             }
             if configured.contains('/') && !full {
                 let tracking = format!("refs/remotes/{configured}");
                 if let Some(base) = self.branch_named(cwd, &tracking).await? {
-                    return Ok(base);
+                    return Ok(Some(ChangeRequestBase::new(base, tracking)));
                 }
             }
             if let Some(base) = self.branch_named(cwd, &configured).await? {
-                return Ok(base);
+                return Ok(Some(ChangeRequestBase::new(base.clone(), base)));
             }
         }
         if let Some(upstream) = upstream_ref {
             let upstream = ascii_trim(upstream);
             let upstream = upstream.strip_prefix("refs/remotes/").unwrap_or(upstream);
-            let name = parse_remote_ref(upstream, std::slice::from_ref(&remote.to_owned()))
+            let name = remote
+                .and_then(|remote| parse_remote_ref(upstream, std::slice::from_ref(&remote.to_owned())))
                 .map(|found| found.branch)
                 .unwrap_or_else(|| {
                     let after = upstream.split_once('/').map(|(_, after)| after);
                     after.unwrap_or(upstream).to_owned()
                 });
             if !name.is_empty() && name != branch {
-                return Ok(name);
+                return Ok(Some(ChangeRequestBase::new(name.clone(), name)));
             }
         }
+        Ok(None)
+    }
+
+    /// The base when neither the repository's records nor the host name one:
+    /// the default branch of the primary remote, else `main`.
+    pub async fn default_change_request_base(&self, cwd: &Path) -> Result<String> {
         if let Some(primary) = or_default(self.primary_remote_of_any(cwd).await)?
             && let Some(default) = or_default(self.default_branch_of(cwd, &primary, None).await)?
         {
@@ -167,4 +192,148 @@ impl GitDriver {
         }
         Ok("main".to_owned())
     }
+
+    /// What the remote itself says about the branch `remote_branch` there, set
+    /// against the local `branch` (`verifyPublishedPrHead`). `None` when it
+    /// gives no usable answer.
+    pub async fn published_head_of(
+        &self,
+        cwd: &Path,
+        branch: &str,
+        remote: &str,
+        remote_branch: &str,
+    ) -> Result<Option<Published>> {
+        let commit = format!("refs/heads/{branch}^{{commit}}");
+        let args = ["rev-parse", "--verify", &commit];
+        let exec = Exec::new("GitVcsDriver.resolveCommit", cwd, args);
+        let local = ascii_trim(&self.stdout(exec).await?).to_owned();
+        let wanted = format!("refs/heads/{remote_branch}");
+        let args = [
+            "ls-remote",
+            "--refs",
+            "--exit-code",
+            "--",
+            remote,
+            wanted.as_str(),
+        ];
+        let exec = Exec::new("GitManager.verifyPublishedPrHead", cwd, args)
+            .timeout(Duration::from_secs(20))
+            .allow_failure();
+        let ran = self.run_git(exec).await?;
+        if ran.stdout_truncated || !matches!(ran.exit_code, 0 | 2) {
+            return Ok(None);
+        }
+        // Git also lists refs that only end in the name.
+        let there = ran.stdout.split('\n').find_map(|line| {
+            let (commit, name) = line.split_once('\t')?;
+            (name == wanted).then_some(commit)
+        });
+        Ok(Some(match there {
+            Some(there) if there == local => Published::Current,
+            Some(_) => Published::Other,
+            None => Published::Missing,
+        }))
+    }
+
+    /// The revision the commits of a change request into `base` are read
+    /// against: the remote's last known tip of it (`resolveBaseRangeRef`).
+    pub async fn change_request_range_base(&self, cwd: &Path, base: &str) -> Result<String> {
+        if base.starts_with("refs/") {
+            return Ok(base.to_owned());
+        }
+        let Some(remote) = or_default(self.primary_remote_of_any(cwd).await)? else {
+            return Ok(base.to_owned());
+        };
+        Ok(
+            match self.resolve_remote_tracking_commit(cwd, base, &remote).await {
+                Ok(found) => found.commit_sha,
+                Err(error) if error.is_cancelled() => return Err(error),
+                Err(_) => base.to_owned(),
+            },
+        )
+    }
+
+    /// The commits and changes of `HEAD` since `base` (`readRangeContext`).
+    pub async fn range_context(&self, cwd: &Path, base: &str) -> Result<RangeContext> {
+        let commits = format!("{base}..HEAD");
+        let changes = format!("{base}...HEAD");
+        let log = [
+            "log",
+            "--oneline",
+            "--no-color",
+            "--no-decorate",
+            "--no-show-signature",
+            "--encoding=UTF-8",
+            "--end-of-options",
+            &commits,
+        ];
+        let stat = [
+            "-c",
+            "diff.relative=false",
+            "diff",
+            "--stat",
+            "--no-color",
+            "--end-of-options",
+            &changes,
+        ];
+        let patch = [
+            "-c",
+            "diff.relative=false",
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--patch",
+            "--minimal",
+            "--end-of-options",
+            &changes,
+        ];
+        let read = |operation: &'static str, args: &[&str], most: usize| {
+            Exec::new(operation, cwd, args)
+                .max_output(most)
+                .truncate()
+        };
+        let log = read("GitVcsDriver.readRangeContext.log", &log, 19_000);
+        let stat = read("GitVcsDriver.readRangeContext.diffStat", &stat, 19_000);
+        let patch = read("GitVcsDriver.readRangeContext.diffPatch", &patch, 59_000);
+        let (commits, summary, patch) =
+            tokio::try_join!(self.stdout(log), self.stdout(stat), self.stdout(patch))?;
+        Ok(RangeContext {
+            commit_summary: commits,
+            diff_summary: summary,
+            diff_patch: collapse_binary_format_patches(&patch),
+        })
+    }
+}
+
+/// A branch as a remote has it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Published {
+    /// With the local branch's commit.
+    Current,
+    /// With another commit.
+    Other,
+    Missing,
+}
+
+/// The branch a change request would be merged into, and what its commits are
+/// compared with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChangeRequestBase {
+    pub branch: String,
+    pub revision: String,
+}
+
+impl ChangeRequestBase {
+    fn new(branch: String, revision: String) -> Self {
+        Self { branch, revision }
+    }
+}
+
+/// What a change request would hold.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RangeContext {
+    pub commit_summary: String,
+    pub diff_summary: String,
+    pub diff_patch: String,
 }

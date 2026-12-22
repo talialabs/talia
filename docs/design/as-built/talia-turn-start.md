@@ -34,6 +34,11 @@ Turns a stored run in status `starting` into a running turn. Upstream:
   `handoffBudget.ts` for one provider thread.
   A handoff that a switch of the provider instance or an import left for the run
   is rendered from `talia_rules::handoff`.
+- `fork.rs`: the first turn of a forked thread. Where the agent can, its native
+  conversation is copied (`fork_thread` of the session); where that fails, the
+  thread is told the history the source has, and the transfer says why. A side
+  chat is also told of the turn its parent is in the middle of, or everything.
+  A fork that loses its session later is told what it inherited too.
 - `rewound.rs`: takes that history again when a rewind happened since it was
   planned.
 - `delivery.rs`: the session wrapper that puts all of this before the user's
@@ -46,14 +51,12 @@ Turns a stored run in status `starting` into a running turn. Upstream:
 `scenarios.mjs` with fake services and stores calls, events and the handed-over
 run in `recorded/`. `tests/it/world.rs` has the same fakes.
 
-## What is refused with a plain error
+## Worktrees that are gone
 
-Each ends the run with an error item that says so, before the session opens
-where possible. Both are the rest of T28.
-
-- A native fork that waits for this run, and a side chat's history.
-- A lost native session of a forked thread, whose conversation starts in another
-  thread. With attempts left it is loaded again first.
+`worktree.rs` asks the kernel's `WorktreeRestore` (`talia-vcs`) to check the
+thread's branch out again before anything else is read, runs the project's setup
+script there, and then starts from the beginning. `/compact` does not bring a
+worktree back. `talia-server/tests/it/launches.rs` compares this with upstream.
 
 ## What is missing without an error
 
@@ -62,9 +65,7 @@ where possible. Both are the rest of T28.
 - `/compact` while the whole summary still waits for a new session is not
   refused ("Nothing to compact yet").
 - Prepared compactions are not used.
-- Removed worktrees are not recreated, and their setup script does not run: the
-  session fails to open with `t3_workspace_missing`. There are no checkout
-  leases and no launch slots for delegated tasks.
+- There are no checkout leases and no launch slots for delegated tasks.
 - After a change of model the stored context usage has no window from the new
   model (`getModelContextWindow`).
 - Codex only: message references, receipts for steers carried into a restart,
