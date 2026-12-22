@@ -973,6 +973,26 @@ async function worktreeLocation(walk) {
 }
 
 /**
+ * While an agent works the machine is kept awake, here by the sandbox's own
+ * `systemd-inhibit`, which notes what it is asked.
+ */
+async function staysAwake(walk) {
+  const { page, sandbox } = walk;
+  await newThread(walk);
+  await send(page, "PARITY HOLD and stay awake");
+  const stop = page.getByRole("button", { name: "Stop generation" });
+  await stop.waitFor();
+  const log = join(sandbox.dir, "inhibit.log");
+  const until = Date.now() + 30_000;
+  while (!(existsSync(log) && readFileSync(log, "utf8").includes("--what=sleep"))) {
+    assert.ok(Date.now() < until, "the machine is kept awake");
+    await page.waitForTimeout(100);
+  }
+  await stop.click();
+  await stop.waitFor({ state: "hidden" });
+}
+
+/**
  * A drive path such as Windows writes it is a link only where the server opens
  * it (`windowsDrivePaths`), which a Linux machine outside WSL does not.
  */
@@ -4014,6 +4034,22 @@ async function issueTrackers(walk) {
   }
 }
 
+/** The subagent Claude starts works until its Stop is clicked, and the turn goes on. */
+async function stoppedSubagent(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "PARITY AGENT, PARITY HOLD");
+  const stop = page.getByRole("button", { name: /^Stop subagent/ }).first();
+  await stop.waitFor({ state: "attached", timeout: 30_000 });
+  await settle();
+  await shoot("subagent-at-work");
+  // Shown while the row is under the pointer.
+  await stop.focus();
+  await stop.click();
+  await said(page, "The agent was stopped.").waitFor({ timeout: 30_000 });
+  await settle();
+}
+
 /** A pull request linked to a thread is watched, and its merge wakes the agent. */
 async function watchedPullRequest(walk) {
   const { page, sandbox, settle, shoot } = walk;
@@ -5598,6 +5634,7 @@ const STEPS = [
   { name: "a new worktree", run: worktree, needs: ["add a project"] },
   { name: "a first start in a folder", run: firstStart },
   { name: "a worktree location of one's own", run: worktreeLocation, needs: ["add a project"] },
+  { name: "the machine stays awake while an agent works", run: staysAwake, needs: ["add a project"] },
   { name: "a drive path in a message", run: drivePath, needs: ["add a project"] },
   { name: "an agent's own server turned on again", run: agentServerBack, needs: ["add a project"] },
   { name: "a branch made in a worktree", run: renamedBranch, needs: ["add a project"] },
@@ -5633,6 +5670,7 @@ const STEPS = [
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "a watched pull request", run: watchedPullRequest, needs: ["add a project"] },
+  { name: "a subagent stopped", run: stoppedSubagent, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
   { name: "a thread moved to another machine", run: moveThread, needs: ["add a project"] },
   { name: "a workflow file", run: workflows, needs: ["add a project"] },

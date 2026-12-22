@@ -2,6 +2,7 @@
 
 mod agent_mcp;
 mod export;
+mod keep_awake;
 mod load;
 mod pressure;
 mod processes;
@@ -17,9 +18,10 @@ use std::sync::Arc;
 
 use serde_json::json;
 use talia_app::{
-    ConfigParts, EnvironmentCapabilities, Feature, Registry, RpcError, RpcRequest, ServerOptions,
+    ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, RpcError, RpcRequest,
+    ServerOptions,
 };
-use talia_kernel::{Env, HostMachine, SettingsReader};
+use talia_kernel::{Env, EventSink, HostMachine, SettingsReader};
 use talia_store::Store;
 
 /// The environment and home of the server's process, handed in so that tests
@@ -66,6 +68,33 @@ impl Default for HostFeature {
 
 fn lost(error: tokio::task::JoinError) -> RpcError {
     RpcError::Die(error.to_string())
+}
+
+impl HostFeature {
+    /// The machine does not sleep while agents work.
+    fn keep_awake(&self, app: &mut Registry) {
+        let Some(inhibitor) = keep_awake::Inhibitor::here() else {
+            return;
+        };
+        let (settings, env) = (app.needs::<dyn SettingsReader>(), app.needs::<Env>());
+        let (store, sink) = (app.needs::<Store>(), app.wants::<dyn EventSink>());
+        let path = self.0.env.get(OsStr::new("PATH")).cloned();
+        app.on_start(Phase::Background, move |stop| {
+            // Without events there is no work to stay awake for.
+            if let Some(sink) = sink.get() {
+                let keeper = keep_awake::Keeper {
+                    inhibitor: inhibitor.clone(),
+                    settings: Arc::clone(settings.get()),
+                    store: Store::clone(store.get()),
+                    sink: Arc::clone(sink),
+                    env: Env::clone(env.get()),
+                    path: path.clone(),
+                };
+                tokio::spawn(keeper.run(stop));
+            }
+            std::future::ready(Ok(()))
+        });
+    }
 }
 
 impl Feature for HostFeature {
@@ -154,5 +183,6 @@ impl Feature for HostFeature {
         unbuilt::register(app);
         stalls::register(app);
         export::register(app, Arc::new(self.0.clone()));
+        self.keep_awake(app);
     }
 }
