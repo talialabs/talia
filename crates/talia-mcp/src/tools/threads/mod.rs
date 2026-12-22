@@ -18,6 +18,7 @@ mod search;
 mod send;
 mod update;
 mod wait;
+mod workflow_stop;
 
 pub(super) use launch::started_modes;
 pub(super) use notice::Launched;
@@ -143,6 +144,11 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         Check::Writes,
         interrupt,
     );
+    let stop = workflow_stop::WorkflowStop {
+        services: Arc::clone(services),
+        workflows: app.wants(),
+    };
+    add_routed(app, services, "t3_workflow_stop", Check::Writes, stop);
     let queue = queue::Queue {
         services: Arc::clone(services),
     };

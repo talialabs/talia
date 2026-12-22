@@ -21,6 +21,7 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | `t3_project_list` | works, here and in linked environments; a default model of a switched-off provider is not dropped |
 | `t3_environment_links`, `t3_environment_link`, `t3_environment_unlink` | work; `talia-peers` answers them (`LinkedEnvironments`) |
 | `t3_background_wait` | works, for a session that can (claude) |
+| `t3_workflow_stop` | works, here and in linked environments; `talia-claude` answers it (`ClaudeWorkflows`) |
 | `request_secret` | works: card, one-use `secretRef`, `delivery: "file"`, `fields`, pasted `value` |
 | `html_render` | works; no `heights`, as upstream without a browser |
 | `html_preview` | checks the page, then answers as upstream does where there can be no browser |
@@ -139,6 +140,10 @@ What the machine's and the project's settings name goes to every session when it
 
 For whoever builds signing in: provide `McpSignIns` with `holds_token`, `access_token`, `sign_in_required` and `signed_in` (the trait says what `access_token` must hold to), and call `server_changed` after a sign-in or sign-out. Upstream's sign-in prompts in a thread (`signInRequired`, `signInTarget`, `threadsOffering`) are not built.
 
+## Workflow stop tool
+
+`t3_workflow_stop` (`tools/threads/workflow_stop.rs`) stops a workflow Claude runs in its own session, as the app's button (`orchestration.stopWorkflow`) does: both go through `talia-claude`'s `stop_workflow.rs`. The six refusals are upstream's (`wire/agent-tools.json`, compared by `it::threads`). A stop that works is not among them, since the recorder has no live session. The caller's mode limit is checked before the thread's lock is taken, not under it as upstream does.
+
 ## Pending question tool
 
 `t3_pending_request` (`tools/pending.rs`) lists, reads and answers the questions
@@ -151,6 +156,7 @@ talia-server's `first_turn/agent_tools.rs`.
 
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
+- `t3_workflow` (upstream lists it to outside clients only; `talia-workflows` has what it would read).
 - `t3_thread_send_attachments`, `t3_attachment_prepare_upload`/`_discard`, `t3_thread_transfer`, `t3_submit_output` (and so `outputSchema`).
 - The project tools beyond the list, themes; preview, devices, issues and the pull request tools beyond links.
 - Clients from outside a thread and OAuth; the methods for events and skills; signing in to one of the user's servers (`provider.mcpSignIn.*`, `mcpGateway.signIn.*`, `mcpGateway.signOut`), so the web app's button for that fails.

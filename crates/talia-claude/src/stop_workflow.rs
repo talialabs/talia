@@ -5,9 +5,12 @@
 
 use std::time::Duration;
 
+use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{Need, RpcError, RpcRequest, Want};
-use talia_kernel::{Dispatcher, Reads, RecordFilter, Sessions};
+use talia_kernel::{
+    ClaudeWorkflows, Dispatcher, Reads, RecordFilter, Sessions, WorkflowStopRefusal,
+};
 use talia_model::{NodeId, RecordField, ThreadId};
 
 use crate::adapter::DRIVER;
@@ -48,6 +51,26 @@ impl Refused {
             error["cause"] = json!({"name": "Error", "message": cause});
         }
         error
+    }
+}
+
+/// For the agents' tool, which stops as the app's button does.
+#[async_trait]
+impl ClaudeWorkflows for StopWorkflow {
+    async fn stop(&self, thread: &ThreadId, subagent: &NodeId) -> Result<(), WorkflowStopRefusal> {
+        let (service, thread, subagent) = (self.clone(), thread.clone(), subagent.clone());
+        // A call that is given up on must not leave the Stop half told.
+        let stopped = tokio::spawn(async move { service.stop(&thread, &subagent).await }).await;
+        match stopped {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(refused)) => Err(match refused {
+                Refused::NotRunning => WorkflowStopRefusal::NotRunning,
+                Refused::Unsupported => WorkflowStopRefusal::Unsupported,
+                Refused::Unavailable(_) => WorkflowStopRefusal::Unavailable,
+                Refused::StopFailed(_) => WorkflowStopRefusal::StopFailed,
+            }),
+            Err(_) => Err(WorkflowStopRefusal::StopFailed),
+        }
     }
 }
 

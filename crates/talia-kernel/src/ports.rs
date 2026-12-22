@@ -1288,6 +1288,23 @@ pub struct LinkedEnvironment {
     pub access: talia_contracts::AuthMcpClientAccess,
 }
 
+/// The workflows Claude runs in its own session, for `t3_workflow_stop`.
+/// `talia-claude`. Always `wants`.
+#[async_trait]
+pub trait ClaudeWorkflows: Send + Sync {
+    /// `stopWorkflow`: tells the session's CLI to stop the workflow.
+    async fn stop(&self, thread: &ThreadId, subagent: &NodeId) -> Result<(), WorkflowStopRefusal>;
+}
+
+/// Why a workflow was not stopped: upstream's `reason`s.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorkflowStopRefusal {
+    NotRunning,
+    Unsupported,
+    Unavailable,
+    StopFailed,
+}
+
 /// The other environments of the user that this one is linked to. Always
 /// `wants`: without it agents reach only this one. `talia-peers`.
 #[async_trait]
