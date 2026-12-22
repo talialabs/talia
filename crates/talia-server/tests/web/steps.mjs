@@ -4262,6 +4262,7 @@ async function agentSignIn(walk) {
   const token = await exchanged.json();
   assert.equal(token.scope, "orchestration:read orchestration:operate", JSON.stringify(token));
 
+  let session;
   const call = (method, params) =>
     fetch(`${origin}/mcp`, {
       method: "POST",
@@ -4269,19 +4270,23 @@ async function agentSignIn(walk) {
         authorization: `Bearer ${token.access_token}`,
         accept: "application/json, text/event-stream",
         "content-type": "application/json",
+        ...(session && { "mcp-session-id": session }),
       },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     });
   const clientInfo = { name: "walk", version: "1" };
   const hello = await call("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo });
   assert.equal(hello.status, 200);
+  session = hello.headers.get("mcp-session-id");
   await hello.text();
   const listed = await call("tools/call", { name: "t3_project_list", arguments: {} });
   const said = await listed.text();
   assert.ok(said.includes(basename(sandbox.project)) && !said.includes('"isError":true'), said);
 
   await page.unroute("http://localhost:3118/**");
-  await page.goto(`${origin}/settings/connections`);
+  await page.goto(origin);
+  await openSettings(walk, "Sharing & access");
+  await page.getByText("Authorized clients", { exact: true }).click();
   const row = page.getByRole("heading", { name: "Walk agent", exact: true });
   await row.waitFor();
   await row.scrollIntoViewIfNeeded();
@@ -4291,7 +4296,7 @@ async function agentSignIn(walk) {
   await row.locator('xpath=ancestor::div[.//button[normalize-space()="Revoke"]][1]').getByRole("button", { name: "Revoke" }).click();
   await row.waitFor({ state: "detached" });
   assert.equal((await call("tools/list", {})).status, 401);
-  await page.goto(origin);
+  await closeSettings(walk);
 }
 
 /** A checkout of one repository in a folder of its own, the same wherever it is made. */
