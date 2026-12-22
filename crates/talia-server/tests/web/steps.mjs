@@ -142,7 +142,21 @@ async function send(page, text) {
  */
 async function conversation(page) {
   const main = page.getByRole("region", { name: "Conversation" }).first();
-  const rows = await main.locator("[data-timeline-row-id]").allInnerTexts();
+  const read = () =>
+    main.locator("[data-timeline-row-id]").evaluateAll((found) =>
+      found.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map((row) => row.innerText),
+    );
+  // The list draws the rows near the window only, and keeps them in no order.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: size.width, height: 8_000 });
+  let rows;
+  await waitUntil(async () => {
+    const before = JSON.stringify(rows);
+    await delay(300);
+    rows = await read();
+    return JSON.stringify(rows) === before;
+  }, "every row is drawn");
+  await page.setViewportSize(size);
   const lines = rows.flatMap((row) => row.split("\n")).map((line) => line.trim());
   return lines.filter((line) => line && !/^\d+:\d\d [AP]M$/.test(line));
 }
@@ -1259,6 +1273,8 @@ async function everySettingsPage(walk) {
   const logged = () => readFileSync(sandbox.serverLog, "utf8");
   // From before the restart, after which the server names every missing call anew.
   const before = logged().length;
+  // With Codex, whether or not the step of Codex came before.
+  addCodex(sandbox);
   await addAccount(walk);
 
   const wrong = [];
@@ -1295,9 +1311,7 @@ async function everySettingsPage(walk) {
   await page.getByRole("button", { name: "Sign in to Codex" }).click();
   await settle();
   await check("add-provider-sign-in");
-  // Signed in where the Codex step has put one; else nothing to sign in with.
-  const signIn = existsSync(join(sandbox.bin, "codex")) ? "Signed in." : "No in-app sign-in advertised.";
-  await page.getByText(signIn).first().waitFor();
+  await page.getByText("Signed in.").first().waitFor();
   await page.keyboard.press("Escape");
 
   const since = logged().slice(before);
