@@ -14,7 +14,7 @@ function settled(record, types) {
   const { value } = record;
   if (record.kind === "stream") {
     const items = last(value.items, (item) => item?.kind === "event" && types.has(item.event.type));
-    return { ...record, value: { ...value, items: items.map((item) => ("sequence" in item ? { ...item, sequence: LEFT_OUT } : item)) } };
+    return { ...record, value: { ...value, items: items.map((item) => (item && "sequence" in item ? { ...item, sequence: LEFT_OUT } : item)) } };
   }
   if (record.label === "event order") {
     const names = value.map((line) => line.split(" ")[1]);
@@ -35,7 +35,7 @@ function settled(record, types) {
 // or as two depends on whether the server read both events in one go. Always
 // compared as two, with their times always there.
 function apart(item) {
-  if (item.kind !== "text-delta") return [item];
+  if (item?.kind !== "text-delta") return [item];
   const { mirrorItemId, mirrorUpdatedAt, ...delta } = item;
   delta.updatedAt ??= delta.occurredAt;
   if (!mirrorItemId) return [delta];
