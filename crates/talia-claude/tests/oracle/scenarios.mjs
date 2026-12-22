@@ -1803,6 +1803,15 @@ export const scenarios = [
     { apply: {} },
   ]),
   prepares("a copy that is not used", [hello, { prepare: { transcript: copiedTurn } }, { discard: true }]),
+  // The CLI of the copy registers the servers of the session's CLI.
+  prepares("a copy of a thread with mcp tools", [hello, { prepare: { transcript: copiedTurn } }], {
+    mcp: mcp(1),
+  }),
+  // What tells the CLI to go on with a cut-off turn is not for the copy's.
+  prepares("a copy after a turn that resumed", [
+    { turn: { text: "Hello", resume: true } },
+    { prepare: { transcript: copiedTurn } },
+  ]),
   prepares("no copy while claude compacts by itself", [hello, { prepare: { transcript: copiedTurn } }], {
     play: [
       [

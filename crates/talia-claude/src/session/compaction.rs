@@ -18,7 +18,7 @@ use talia_rules::should_prepare_background_compaction;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
-use super::open::blocking;
+use super::open::{Launched, blocking};
 use super::{Shared, State, TEN_SECONDS, record, required_native_id};
 use crate::adapter::{Adapter, driver, protocol};
 use crate::compaction::transcript::{self, ReadOptions, TailInput};
@@ -33,6 +33,9 @@ const THRESHOLD_TIMEOUT: Duration = Duration::from_secs(15);
 pub(super) struct Source {
     /// What it was started with; a copy's CLI is opened like it.
     options: Box<Options>,
+    /// The MCP servers registered with it. They hold a token: never on a
+    /// command line.
+    servers: Vec<(String, Value)>,
     /// Whether the last turn on it may be copied, told when the turn ends.
     turn: Option<(ProviderTurnId, watch::Sender<Option<bool>>)>,
     /// Whether its own precomputed compaction is off, so that no two summaries
@@ -44,9 +47,10 @@ pub(super) struct Source {
 }
 
 impl Source {
-    pub(super) fn new(options: Options) -> Self {
+    pub(super) fn new(options: Options, servers: Vec<(String, Value)>) -> Self {
         Self {
             options: Box::new(options),
+            servers,
             turn: None,
             claimed: None,
             threshold: None,
@@ -436,7 +440,7 @@ impl Shared {
         let wanted = self
             .models_for(cwd.as_deref(), launch.as_ref())
             .compile(selection);
-        let options = {
+        let (options, servers) = {
             let state = self.lock();
             let live = state.live.as_ref();
             let Some(live) = live.filter(|live| live.process == process && !live.stopping) else {
@@ -461,7 +465,8 @@ impl Shared {
                     "Claude runs this session with another model selection than the thread's",
                 ));
             }
-            copy_options(&live.copies.options, &live.selection)
+            let options = copy_options(&live.copies.options, &live.selection);
+            (options, live.copies.servers.clone())
         };
         let projects = self.projects(cwd.as_deref());
         let source = {
@@ -490,7 +495,9 @@ impl Shared {
             return Ok(None);
         };
         let detach = source.background_tasks.then_some(native.as_str());
-        let sizes = self.compact_made(&mut made, detach, options).await;
+        let sizes = self
+            .compact_made(&mut made, detach, options, &servers)
+            .await;
         let (after, at_cut) = match sizes {
             Ok(sizes) => sizes,
             Err(error) => {
@@ -546,10 +553,11 @@ impl Shared {
     /// Compacts the fork, without the tasks it inherited from the session
     /// `tasks_of`: its size then, and the session's at the cut.
     async fn compact_made(
-        &self,
+        self: &Arc<Self>,
         made: &mut Made,
         tasks_of: Option<&str>,
         options: Options,
+        servers: &[(String, Value)],
     ) -> Result<(u64, u64), AdapterError> {
         let copy = made.native.clone();
         if let Some(native) = tasks_of {
@@ -576,12 +584,23 @@ impl Shared {
         }
 
         let clock = &*self.adapter.host.env.clock;
-        let compaction = self.compact_copy(options, &copy, made);
+        let compaction = self.compact_copy(options, servers, &copy, made);
         let compaction = timeout(clock, PREPARE_TIMEOUT, compaction)
             .await
             .ok_or_else(|| protocol("Claude took too long to compact a copy of the session"))??;
         if !compaction.compacted {
             return Err(protocol("Claude did not compact the copy"));
+        }
+        // Closing the stream can return while the CLI still writes the summary.
+        if let Some(query) = &made.query
+            && timeout(clock, TEN_SECONDS, query.wait_exit())
+                .await
+                .is_none()
+        {
+            return Err(failed(
+                "Claude could not compact a copy of the session",
+                cause(std::io::Error::other("the CLI of the copy did not exit")),
+            ));
         }
         // Without its size the copy cannot be shown to fit once the tail is added.
         match (compaction.after, compaction.at_cut) {
@@ -590,26 +609,29 @@ impl Shared {
         }
     }
 
-    /// Runs `/compact` on the fork in a process of its own.
+    /// Runs `/compact` on the fork in a process of its own, with the MCP
+    /// servers of the session, and closes it.
     async fn compact_copy(
-        &self,
+        self: &Arc<Self>,
         mut options: Options,
+        servers: &[(String, Value)],
         copy: &str,
         made: &mut Made,
     ) -> Result<Compacted, AdapterError> {
         options.resume = Some(copy.to_owned());
-        let host = &self.adapter.host;
-        let spawner = (host.spawners)(host.env.uuids.v4());
-        let not_run = |error: talia_claude_cli::Error| {
-            failed(
-                "Claude could not compact a copy of the session",
-                cause(error),
-            )
-        };
-        let (query, mut messages) =
-            Query::start(options, &*spawner, Arc::clone(&host.ids)).map_err(not_run)?;
-        made.query = Some(query.clone());
-        query.send(UserMessage::text("/compact")).map_err(not_run)?;
+        let not_run =
+            |error: Cause| failed("Claude could not compact a copy of the session", error);
+        let Launched {
+            query,
+            mut messages,
+            ..
+        } = self
+            .launch(options, servers, None, &mut made.query)
+            .await
+            .map_err(not_run)?;
+        query
+            .send(UserMessage::text("/compact"))
+            .map_err(|error| not_run(cause(error)))?;
         let mut compacted = Compacted::default();
         loop {
             let message = tokio::select! {
@@ -620,14 +642,12 @@ impl Shared {
             let Some(message) = message else {
                 break;
             };
-            if compacted.take(&message.map_err(not_run)?.raw) {
+            let message = message.map_err(|error| not_run(cause(error)))?;
+            if compacted.take(&message.raw) {
                 break;
             }
         }
         query.close();
-        // Closing the stream can return while the CLI still writes the summary.
-        let clock = &*host.env.clock;
-        timeout(clock, TEN_SECONDS, query.wait_exit()).await;
         Ok(compacted)
     }
 

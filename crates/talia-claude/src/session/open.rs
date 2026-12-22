@@ -107,9 +107,9 @@ struct Ready {
     launch_settings: Option<Map<String, Value>>,
 }
 
-struct Launched {
-    query: Query,
-    messages: Messages,
+pub(super) struct Launched {
+    pub(super) query: Query,
+    pub(super) messages: Messages,
     /// It ended before it was ready.
     ended: bool,
     /// The user's MCP servers it was started without.
@@ -554,12 +554,15 @@ impl Shared {
         }
         let phase = if resume { "resume" } else { "launch" };
         self.update(|state, now| state.events.startup_phase(Some(phase), now));
+        // The CLI of a copy is opened like this one, without what only a turn
+        // that continues a cut-off one gets: with that it could go on by itself.
+        let copied = options.clone();
         let options = self.for_resume_turn(input, native, options).await;
         let mode = options.permission_mode.unwrap_or(policy.permission_mode);
 
         let program = self.program().await;
-        let copied = options.clone();
-        let launched = self.launch(options, mcp.as_ref(), phase).await;
+        let servers = mcp.as_ref().map_or(&[][..], |mcp| &mcp.servers);
+        let launched = self.launch(options, servers, Some(phase), &mut None).await;
         if launched.is_err() && replaced {
             self.update(|state, now| state.events.abandon_background(native, now));
         }
@@ -607,7 +610,7 @@ impl Shared {
                 stopping: false,
                 results: watch::Sender::new(0),
                 closed: closed.clone(),
-                copies: compaction::Source::new(copied),
+                copies: compaction::Source::new(copied, servers.to_vec()),
             });
             Ok::<_, Infallible>((step, live.ready()))
         });
@@ -740,15 +743,18 @@ impl Shared {
     /// Starts a CLI and registers the MCP servers with it, before it gets a
     /// prompt. One that does not come that far in time is replaced: once with
     /// everything, and once more without the user's servers if registering was
-    /// what took too long (`ClaudeAgentSdkQueryRunner.open`).
-    async fn launch(
+    /// what took too long (`ClaudeAgentSdkQueryRunner.open`). `phase` is what
+    /// the thread shows again once they are registered, `None` for a CLI nobody
+    /// looks at. `started` is the CLI under way, for a caller that may be
+    /// dropped meanwhile.
+    pub(super) async fn launch(
         self: &Arc<Self>,
         options: Options,
-        mcp: Option<&Mcp>,
-        phase: &str,
+        mut servers: &[(String, Value)],
+        phase: Option<&str>,
+        started: &mut Option<Query>,
     ) -> Result<Launched, Cause> {
         let host = &self.adapter.host;
-        let mut servers = mcp.map_or(&[][..], |mcp| &mcp.servers);
         let mut attempt = options.clone();
         let mut tries = 0;
         let mut left_out = Vec::new();
@@ -756,6 +762,7 @@ impl Shared {
             let spawner = (host.spawners)(host.env.uuids.v4());
             let (query, messages) =
                 Query::start(attempt, &*spawner, Arc::clone(&host.ids)).map_err(cause)?;
+            *started = Some(query.clone());
             let launched = |query, ended, left_out| Launched {
                 query,
                 messages,
@@ -801,15 +808,18 @@ impl Shared {
         self: &Arc<Self>,
         query: &Query,
         servers: &[(String, Value)],
-        phase: &str,
+        phase: Option<&str>,
     ) -> Result<bool, RegistrationTimeout> {
         let clock = &*self.adapter.host.env.clock;
-        let show =
-            |phase: &str| self.update(|state, now| state.events.startup_phase(Some(phase), now));
+        let show = |shown: Option<&str>| {
+            if let Some(shown) = shown {
+                self.update(|state, now| state.events.startup_phase(Some(shown), now));
+            }
+        };
         // A CLI that ends here shows why once its lines are read.
         let booted = talia_prims::clock::timeout(clock, BOOT, query.initialization_result());
         booted.await.ok_or(RegistrationTimeout::Initialize)?.ok();
-        show("mcp");
+        show(phase.map(|_| "mcp"));
         let request = query.set_mcp_servers(servers.to_vec(), Vec::new());
         let answer = talia_prims::clock::timeout(clock, REGISTRATION, request).await;
         show(phase);

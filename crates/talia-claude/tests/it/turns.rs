@@ -735,6 +735,63 @@ echo bye > ../bye
 
 /// A message that waits behind a turn is looked at with the skills the turn
 /// began with.
+/// A CLI that is still there may still write to its copy, so the copy is not
+/// used (`compaction.exited` upstream).
+#[tokio::test]
+async fn a_copy_whose_cli_does_not_exit_is_not_used() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    let case = cases
+        .iter()
+        .find(|case| case["name"] == "a copy that is not used")
+        .unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().canonicalize().unwrap();
+    let scripts = Scripts::default();
+    scripts.push(script(&case["runs"][0], &case["play"][0]));
+    // The copy's CLI says it compacted, and then stays.
+    let stays = script(&case["runs"][1], &case["play"][1]);
+    scripts.push(stays.step(Step::Wait("never".to_owned())));
+    let setup = Setup {
+        background_compaction: true,
+        ..Setup::default()
+    };
+    let mut session = Session::open(&dir, setup, scripts.clone()).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    let saved = &case["steps"][1]["prepare"]["transcript"];
+    session.write_transcript(saved.as_array().unwrap());
+    let (runtime, thread) = (Arc::clone(&session.runtime), session.thread.clone());
+    let selection = crate::session::selection(&case["selection"]);
+    let preparing =
+        tokio::spawn(async move { runtime.prepare_compaction(&thread, &selection).await });
+    let clock = session.clock.clone();
+    soon("the end of the preparation", async {
+        // The clock moves only once the copy's CLI has its prompt.
+        let prompted = |line: &String| line.contains(r#""content":"/compact""#);
+        while !scripts.played.lines().iter().any(prompted) {
+            tokio::task::yield_now().await;
+        }
+        while !preparing.is_finished() {
+            for _ in 0..100 {
+                tokio::task::yield_now().await;
+            }
+            clock.advance(std::time::Duration::from_secs(1)).await;
+        }
+    })
+    .await;
+    let refused = preparing.await.unwrap().unwrap_err().to_string();
+    assert!(
+        refused.contains("Claude could not compact a copy of the session"),
+        "{refused}"
+    );
+    let left = std::fs::read_dir(session.transcripts()).unwrap();
+    let left = left.filter(|file| {
+        let path = file.as_ref().unwrap().path();
+        path.extension().is_some_and(|it| it == "jsonl")
+    });
+    assert_eq!(left.count(), 1);
+}
+
 /// Off means off: with `backgroundCompactionEnabled` false, as it is unless a
 /// person turns it on, a turn starts one CLI and asks it nothing about
 /// compaction, however far the context has grown.

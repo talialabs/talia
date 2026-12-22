@@ -52,9 +52,8 @@ it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 58.
 ## Missing
 
 - OpenCode 2 (another protocol): refused with a sentence that says so.
-- Background compaction: talia has no scheduler for it (nothing reads a
-  compaction threshold), so there is nothing to plug into. A fork does not
-  look for the copy such a compaction would have left.
+- Background compaction: the scheduler is `talia-settlement`'s, and this
+  adapter prepares no copy for it yet. A fork does not look for one.
 - Go usage limits were never tried against opencode.ai itself. A redirect is
   not followed. The usage of a Console workspace is OpenCode 2's.
 
