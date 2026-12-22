@@ -1,0 +1,157 @@
+//! The panel at the right of a thread, as the web app's: its tabs, which one is shown, and how wide
+//! it is. Each thread has its own tabs. What a tab holds is drawn by [`crate::right_panel`].
+
+use std::collections::HashMap;
+
+use super::Main;
+
+/// The share of the thread's column that the panel takes (the web app's
+/// `DEFAULT_LAYOUT_COMPANION_SIZES`).
+pub const SHARE: f32 = 0.45;
+
+/// One tab of the panel.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Surface {
+    /// What has changed: of the branch, of the folder, or of a turn.
+    Diff,
+    /// A terminal of the thread, by its id.
+    Terminal(String),
+    /// A file, by its path in the thread's folder.
+    File(String),
+    /// A pull request of the thread's project.
+    PullRequest { repository: String, number: u64 },
+}
+
+impl Surface {
+    /// The same for the same tab.
+    #[must_use]
+    pub fn id(&self) -> String {
+        match self {
+            Self::Diff => "diff".to_owned(),
+            Self::Terminal(terminal) => format!("terminal:{terminal}"),
+            Self::File(path) => format!("file:{path}"),
+            Self::PullRequest { repository, number } => {
+                format!("pull-request:{repository}#{number}")
+            }
+        }
+    }
+
+    /// What its tab says (`surfaceTabTitle`).
+    #[must_use]
+    pub fn title(&self) -> String {
+        match self {
+            Self::Diff => "Diff".to_owned(),
+            Self::Terminal(_) => "Terminal".to_owned(),
+            Self::File(path) => path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned(),
+            Self::PullRequest { number, .. } => format!("#{number}"),
+        }
+    }
+}
+
+#[derive(Default)]
+struct Tabs {
+    open: bool,
+    surfaces: Vec<Surface>,
+    active: usize,
+}
+
+#[derive(Default)]
+pub struct State {
+    /// By thread.
+    threads: HashMap<String, Tabs>,
+    /// The share the user has dragged it to.
+    pub share: Option<f32>,
+    /// The list behind "+" is shown.
+    pub adding: bool,
+}
+
+impl Main {
+    fn tabs(&self) -> Option<&Tabs> {
+        self.right.threads.get(self.thread_id()?)
+    }
+
+    fn tabs_mut(&mut self) -> Option<&mut Tabs> {
+        let thread = self.thread_id()?.to_owned();
+        Some(self.right.threads.entry(thread).or_default())
+    }
+
+    /// The panel's tabs and which of them is shown, while the panel is there. None shown: the list
+    /// of what can be opened.
+    #[must_use]
+    pub fn panel_tabs(&self) -> Option<(&[Surface], Option<&Surface>)> {
+        let tabs = self.tabs().filter(|tabs| tabs.open)?;
+        Some((&tabs.surfaces, tabs.surfaces.get(tabs.active)))
+    }
+
+    /// The tab that is shown.
+    #[must_use]
+    pub fn surface(&self) -> Option<&Surface> {
+        self.panel_tabs()?.1
+    }
+
+    /// Opens the panel at this tab, which is added if it is not there.
+    pub fn open_surface(&mut self, surface: Surface) {
+        self.right.adding = false;
+        let Some(tabs) = self.tabs_mut() else { return };
+        let id = surface.id();
+        let known = tabs.surfaces.iter().position(|one| one.id() == id);
+        tabs.active = if let Some(index) = known {
+            index
+        } else {
+            tabs.surfaces.push(surface);
+            tabs.surfaces.len() - 1
+        };
+        tabs.open = true;
+        self.shown_surface();
+    }
+
+    pub fn show_surface(&mut self, id: &str) {
+        self.right.adding = false;
+        let Some(tabs) = self.tabs_mut() else { return };
+        if let Some(index) = tabs.surfaces.iter().position(|one| one.id() == id) {
+            tabs.active = index;
+            self.shown_surface();
+        }
+    }
+
+    /// Takes a tab away. With the last one the panel goes.
+    pub fn close_surface(&mut self, id: &str) {
+        let Some(tabs) = self.tabs_mut() else { return };
+        let Some(index) = tabs.surfaces.iter().position(|one| one.id() == id) else {
+            return;
+        };
+        let closed = tabs.surfaces.remove(index);
+        if tabs.active > index || tabs.active >= tabs.surfaces.len() {
+            tabs.active = tabs.active.saturating_sub(1);
+        }
+        tabs.open &= !tabs.surfaces.is_empty();
+        self.closed_surface(&closed);
+        self.shown_surface();
+    }
+
+    /// Hides the panel, or shows it as it was left.
+    pub fn toggle_panel(&mut self) {
+        self.right.adding = false;
+        let Some(tabs) = self.tabs_mut() else { return };
+        tabs.open = !tabs.open;
+        self.shown_surface();
+    }
+
+    /// The tab that is shown is another one: what it needs from the server is asked for.
+    fn shown_surface(&mut self) {
+        self.follow_diff();
+        self.load_shown_file();
+    }
+
+    /// A tab has gone.
+    fn closed_surface(&mut self, surface: &Surface) {
+        if let Surface::File(path) = surface {
+            self.forget_file(path);
+        }
+    }
+
+    /// Dragged to `share` of the two columns together.
+    pub fn resize_panel(&mut self, share: f32) {
+        self.right.share = Some(share.clamp(0.15, 0.85));
+    }
+}

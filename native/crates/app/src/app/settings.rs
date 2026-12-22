@@ -1,4 +1,307 @@
 //! Settings, limits, accounts and the servers this app knows: the state, and what changes it.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use talia_native_client::limits::{self, Account, Card, Low, Reading};
+use talia_native_client::settings::{self, Appearance, Config};
+use talia_native_client::time::Millis;
+use talia_native_client::wire::ModelSelection;
+use talia_native_client::{Call, Follow, News};
+
+use super::{App, Main};
+
+/// A section of the settings page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    Appearance,
+    Providers,
+    Threads,
+}
+
+impl Page {
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Appearance => "Appearance",
+            Self::Providers => "Providers",
+            Self::Threads => "Threads",
+        }
+    }
+}
+
+/// A list of the settings page that can be open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Choice {
+    Model,
+    Effort,
+    Fallback,
+    FallbackEffort,
+    Access,
+    Workspace,
+}
+
+/// A thread counts as recent for this long, when a provider to switch to is chosen.
+const RECENT: Millis = 30 * 24 * 60 * 60 * 1000;
+
 #[derive(Default)]
-pub struct State {}
+pub struct State {
+    /// The server's configuration as last heard.
+    config: Config,
+    /// What `config` says of the providers' limits.
+    reading: Reading,
+    /// The card shows the folded limits.
+    pub limits_open: bool,
+    /// The low-usage notices put away, with the reset of the window each was about.
+    dismissed: HashMap<String, Option<Millis>>,
+    /// The section of the settings page that is shown, while it is open.
+    page: Option<Page>,
+    choosing: Option<Choice>,
+    /// The provider whose state the page shows.
+    provider: Option<String>,
+    /// Why the last change was not made.
+    problem: Option<String>,
+}
+
+impl State {
+    #[must_use]
+    pub fn config(&self) -> &Config {
+        &self.config
+    }
+
+    #[must_use]
+    pub fn reading(&self) -> &Reading {
+        &self.reading
+    }
+
+    /// The configuration changed.
+    fn reread(&mut self) {
+        self.reading = Reading::read(self.config.value());
+    }
+}
+
+impl App {
+    #[must_use]
+    pub fn appearance(&self) -> Appearance {
+        Appearance::of(self.dark)
+    }
+
+    /// Light, dark or as the system is, from now on and at the next start.
+    pub fn set_appearance(&mut self, appearance: Appearance) {
+        self.dark = appearance.dark();
+        if let Err(error) = self.store.keep_appearance(appearance)
+            && let Some(main) = self.main_mut()
+        {
+            main.settings.problem = Some(format!("Appearance not saved: {error}"));
+        }
+    }
+}
+
+impl Main {
+    #[must_use]
+    pub fn settings_page(&self) -> Option<Page> {
+        self.settings.page
+    }
+
+    pub fn open_settings(&mut self, page: Page) {
+        self.settings.page = Some(page);
+        self.settings.choosing = None;
+        self.settings.problem = None;
+        self.close_menu();
+        self.sync_sign_in();
+    }
+
+    pub fn close_settings(&mut self) {
+        self.settings.page = None;
+        self.settings.choosing = None;
+        self.close_sign_in();
+    }
+
+    #[must_use]
+    pub fn choosing(&self) -> Option<Choice> {
+        self.settings.choosing
+    }
+
+    pub fn toggle_choice(&mut self, choice: Choice) {
+        self.settings.choosing = (self.settings.choosing != Some(choice)).then_some(choice);
+    }
+
+    pub fn close_choice(&mut self) {
+        self.settings.choosing = None;
+    }
+
+    #[must_use]
+    pub fn settings_problem(&self) -> Option<&str> {
+        self.settings.problem.as_deref()
+    }
+
+    #[must_use]
+    pub fn server_config(&self) -> &Config {
+        &self.settings.config
+    }
+
+    #[must_use]
+    pub fn shown_provider(&self) -> Option<&str> {
+        self.settings.provider.as_deref()
+    }
+
+    pub fn show_provider(&mut self, instance: &str) {
+        self.settings.provider = Some(instance.to_owned());
+        self.sync_sign_in();
+    }
+
+    /// The provider whose state the page shows: the chosen one, else the first.
+    #[must_use]
+    pub fn picked_provider(&self) -> Option<String> {
+        let all = settings::providers(&self.settings.config);
+        all.iter()
+            .find(|one| Some(one.instance.as_str()) == self.shown_provider())
+            .or_else(|| all.first())
+            .map(|one| one.instance.clone())
+    }
+
+    /// Changes settings of the server; the web app hears of it from the server.
+    pub fn change_settings(&mut self, payload: Value) {
+        self.settings.problem = None;
+        let call = Call::change(settings::UPDATE, payload);
+        self.call(call, |main, answer| match answer {
+            Ok(settings) => {
+                if main.settings.config.saved(settings) {
+                    main.settings.reread();
+                    main.aim_drafts();
+                }
+            }
+            Err(refusal) => main.settings.problem = Some(refusal.text),
+        });
+    }
+
+    pub fn enable_provider(&mut self, instance: &str, driver: &str, on: bool) {
+        let payload = settings::enable(&self.settings.config, instance, driver, on);
+        self.change_settings(payload);
+    }
+
+    /// Follows the server's configuration from now on: every new connection asks again.
+    pub fn watch_config(&mut self) {
+        let follow = Follow::always(settings::SUBSCRIBE, settings::subscribe());
+        self.follow(follow, |main, news| {
+            if let News::Values(events) = news {
+                for event in &events {
+                    main.configured(event);
+                }
+            }
+        });
+    }
+
+    /// Takes one item of the configuration's stream. Scenes and tests give their own.
+    pub fn configured(&mut self, event: &Value) {
+        if self.settings.config.apply(event) {
+            self.settings.reread();
+            // The made-up configurations of scenes may have no providers; a server's always has.
+            if self.settings.config.value()["providers"].is_array() {
+                self.view.catalog = Arc::new(self.settings.config.catalog());
+            }
+            // Also when only the providers changed: a thread that is begun before the server has
+            // looked at them has no model until then.
+            self.aim_drafts();
+            self.sync_sign_in();
+        }
+    }
+
+    /// A whole configuration at once, for scenes and tests.
+    pub fn set_config(&mut self, config: &Value) {
+        self.configured(&json!({ "version": 1, "type": "snapshot", "config": config }));
+    }
+
+    /// The card's limits for the open thread.
+    #[must_use]
+    pub fn limits_card(&self, now: Millis) -> Option<Card> {
+        if !self.settings.config.loaded() {
+            return None;
+        }
+        let chosen = self.selection()?;
+        Some(limits::card(
+            &self.settings.reading,
+            &chosen.instance_id,
+            Some(&chosen.model),
+            self.settings.limits_open,
+            now,
+        ))
+    }
+
+    /// The notice that the open thread's session runs low, unless it was put away.
+    #[must_use]
+    pub fn low_limit(&self, now: Millis) -> Option<Low> {
+        let chosen = self.selection()?;
+        let reading = &self.settings.reading;
+        let low = limits::low(reading, &chosen.instance_id, Some(&chosen.model), now)?;
+        // Judged by when the usage was read: a later read is what can show a new window.
+        let put_away = self
+            .settings
+            .dismissed
+            .get(&low.key)
+            .is_some_and(|reset| reset.is_none_or(|reset| low.checked_at < reset));
+        (!put_away).then_some(low)
+    }
+
+    pub fn dismiss_low(&mut self, key: &str, resets_at: Option<Millis>) {
+        self.settings.dismissed.insert(key.to_owned(), resets_at);
+    }
+
+    /// The provider the notice offers to go over to. Not while a turn runs.
+    #[must_use]
+    pub fn switch_target(&self) -> Option<&Account> {
+        if self.is_running() {
+            return None;
+        }
+        let current = &self.selection()?.instance_id;
+        let newest = self
+            .view
+            .shell
+            .threads
+            .iter()
+            .map(|thread| thread.at)
+            .max()?;
+        limits::switch_to(&self.settings.reading, current, |instance| {
+            let recent = |at: Millis| newest - at <= RECENT;
+            self.view
+                .shell
+                .threads
+                .iter()
+                .filter(|thread| thread.provider == instance && recent(thread.at))
+                .count()
+        })
+    }
+
+    /// The next message goes to `instance`, with the model the server would pick there.
+    pub fn switch_provider(&mut self, instance: &str) {
+        let catalog = self.settings.config.catalog();
+        let Some(provider) = catalog.provider(instance) else {
+            return;
+        };
+        let models = &self.settings.config.value()["providers"];
+        let default = models
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|one| one["instanceId"] == instance)
+            .and_then(|one| one["models"].as_array())
+            .and_then(|models| {
+                models
+                    .iter()
+                    .find(|model| model["isDefault"] == json!(true))
+            })
+            .and_then(|model| model["slug"].as_str());
+        let slug = default.or_else(|| provider.models.first().map(|model| model.slug.as_str()));
+        let Some(slug) = slug.map(str::to_owned) else {
+            return;
+        };
+        self.change_model(|selection| {
+            *selection = ModelSelection {
+                instance_id: instance.to_owned(),
+                model: slug,
+                options: Vec::new(),
+            };
+        });
+    }
+}

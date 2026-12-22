@@ -12,6 +12,7 @@ use talia_contracts_rpc::{
     WorkflowRunDetail, WorkflowRunsAbout,
 };
 use talia_kernel::{Env, SettingsReader};
+use talia_prims::Zone;
 use talia_store::Store;
 use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
@@ -119,6 +120,8 @@ impl Service {
                     host.clone(),
                     definitions.clone(),
                     self.changes.clone(),
+                    self.ports.settings.get().cloned(),
+                    Zone::system(),
                 );
                 definitions.reload().await;
                 let watching = tokio::spawn(watcher::watch(definitions.clone(), env.clone()));

@@ -1,6 +1,7 @@
 //! `t3_thread_launch` (`mcp/toolkits/project/handlers.ts`), over the launch of
 //! `talia-launch`.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -8,6 +9,7 @@ use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_app::Want;
 use talia_contracts::{OrchestrationProjectShell, OrchestrationV2ThreadLaunchInput, ThreadEnvMode};
+use talia_git::project_starts_in_worktree;
 use talia_kernel::{
     AgentLaunch, AgentLaunchError, DelegatedTasks, InstanceModes, LinkedLaunch, ProviderSnapshots,
     ScratchFolders, ServerLaunches, WorktreeRefusal,
@@ -24,6 +26,7 @@ use super::{Services, output};
 use crate::caller::Caller;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
 use crate::tools::access::{Calling, id_argument, unavailable};
+use crate::tools::pull_requests;
 
 /// Narrowest first.
 const RUNTIME_MODES: [&str; 4] = [
@@ -71,14 +74,46 @@ fn unbuilt(what: &str) -> ToolError {
         "notifyOnCompletion" => {
             "Wait for the new thread with t3_thread_wait, or read it later with t3_thread_read."
         }
-        "scratch" => {
+        _ => {
             "The thread then starts in your project, or the projectId you name; pass a worktree workspaceStrategy if it must not touch the checkout."
         }
-        _ => "Name the pull request's URL in the message.",
     };
     invalid(format!(
         "{what} is not built on this server yet. No thread was created. Call again without {what}. {instead}"
     ))
+}
+
+/// The pull request `reviewPullRequest` names. Its thread only holds a link to
+/// it: nothing is checked out that the workspace does not ask for.
+fn review_target(
+    caller: &Caller,
+    arguments: &Map<String, Value>,
+) -> Result<Option<Value>, ToolError> {
+    if !arguments.contains_key("reviewPullRequest") {
+        return Ok(None);
+    }
+    if !caller.may(McpCapability::PullRequests) {
+        return Err(refused(
+            "capability_denied",
+            "A review thread requires pull request access.",
+        ));
+    }
+    let given = arguments.get("reviewPullRequest").and_then(Value::as_str);
+    let given = given.unwrap_or_default();
+    let named = Map::from_iter([("url".to_owned(), json!(given))]);
+    let target = pull_requests::resolve(&named, None)
+        .map_err(|_| invalid("Pass a recognized pull request URL in reviewPullRequest."))?;
+    // Upstream keeps the address as it was written, spaces and all.
+    let url = match target.url == js::trim(given) {
+        true => given,
+        false => &target.url,
+    };
+    Ok(Some(json!({
+        "host": target.key.host,
+        "repository": target.key.repository,
+        "number": target.key.number,
+        "url": url,
+    })))
 }
 
 fn rank(mode: &str) -> usize {
@@ -295,7 +330,7 @@ impl Launch {
 
     /// What a caller without a thread starts with: the project's defaults over
     /// the server's (`projectSettings`).
-    fn defaults(&self, project: Option<&OrchestrationProjectShell>) -> Defaults {
+    async fn defaults(&self, project: Option<&OrchestrationProjectShell>) -> Defaults {
         let settings = self.services.settings.get();
         let Some(settings) = settings.map(|settings| settings.current()) else {
             return Defaults::default();
@@ -316,11 +351,20 @@ impl Launch {
         let runtime = own.and_then(|own| own.default_runtime_mode);
         let place = own.and_then(|own| own.default_thread_env_mode);
         let place = place.or_else(|| row?.default_thread_env_mode.flatten());
+        // Where neither the project nor a setting says, its `t3.json` does.
+        let in_worktree = match (place.or(settings.default_thread_env_mode), project) {
+            (Some(mode), _) => mode == ThreadEnvMode::Worktree,
+            (None, Some(project)) => {
+                let file = Path::new(project.workspace_root.as_str()).join("t3.json");
+                let contents = tokio::fs::read_to_string(file).await;
+                contents.is_ok_and(|contents| project_starts_in_worktree(&contents))
+            }
+            (None, None) => false,
+        };
         Defaults {
             selection: selection.unwrap_or_else(|| settings.default_model_selection.clone()),
             runtime_mode: runtime.or(Some(settings.default_runtime_mode)),
-            in_worktree: place.or(settings.default_thread_env_mode)
-                == Some(ThreadEnvMode::Worktree),
+            in_worktree,
         }
     }
 
@@ -344,15 +388,7 @@ impl Launch {
             None => (services.caller(caller).await?, None),
         };
 
-        if arguments.contains_key("reviewPullRequest") {
-            if !caller.may(McpCapability::PullRequests) {
-                return Err(refused(
-                    "capability_denied",
-                    "A review thread requires pull request access.",
-                ));
-            }
-            return Err(unbuilt("reviewPullRequest"));
-        }
+        let review = review_target(caller, arguments)?;
         let key = text("clientRequestId");
         let id = match key {
             Some(key) => command_id(caller.namespace(), key),
@@ -429,7 +465,7 @@ impl Launch {
         // An outside caller that names no workspace follows the default for new
         // threads, as the composer does.
         let defaults = match own.is_none() && !replaying {
-            true => self.defaults(project.as_ref()),
+            true => self.defaults(project.as_ref()).await,
             false => Defaults::default(),
         };
         let in_worktree = json!({ "type": "worktree" });
@@ -511,11 +547,17 @@ impl Launch {
                 tool_overrides: { calling.shell.as_ref() }
                     .and_then(|shell| shell.get("toolOverrides").cloned()),
                 link: LinkedLaunch {
+                    // A link's word for it, like `delegatedFrom`: nothing else
+                    // may name a run.
+                    workflow_run: calling
+                        .link_origin()
+                        .and_then(|_| arguments.get("workflowRun").cloned()),
                     origin: calling.link_origin(),
                     delegated_from: arguments.get("delegatedFrom").cloned(),
                     sender: caller.link().and_then(|link| link.sender.clone()),
                 },
                 output_schema: output_schema.cloned(),
+                review_pull_request: review,
             })
             .await
             .map_err(|error| match error {

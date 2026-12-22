@@ -16,7 +16,7 @@ use talia_contracts_rpc::{
 };
 use talia_kernel::{
     CommandIntake, Dispatcher, Env, EventSink, ManagedCeiling, Outbox, ProjectFolders, Reads,
-    SecretRefs, ServerLaunches, SettingsReader, WorktreeLaunches,
+    ScratchFolders, SecretRefs, ServerLaunches, SettingsReader, WorktreeLaunches,
 };
 use talia_model::{ProjectId, ThreadId};
 use talia_prims::{DateTimeUtc, Random, Zone};
@@ -50,6 +50,7 @@ pub struct Ports {
     pub projects: Want<dyn ProjectFolders>,
     pub outbox: Want<dyn Outbox>,
     pub worktrees: Want<dyn WorktreeLaunches>,
+    pub scratch: Want<dyn ScratchFolders>,
     pub ceiling: Want<dyn ManagedCeiling>,
     /// Where a webhook's signing secret comes from when an agent saves one.
     pub secrets: Want<dyn SecretRefs>,
@@ -333,15 +334,31 @@ impl Schedules {
         project_id: &ProjectId,
         strategy: WorkspaceStrategy,
     ) -> WorkspaceStrategy {
-        if !matches!(strategy, WorkspaceStrategy::Worktree(_)) {
+        let WorkspaceStrategy::Worktree(worktree) = &strategy else {
+            return strategy;
+        };
+        let root = || {
+            WorkspaceStrategy::Root(Root {
+                r#type: Default::default(),
+                branch: None,
+            })
+        };
+        // The No project folder cannot hold a worktree.
+        if let Some(scratch) = self.0.ports.scratch.get()
+            && scratch.is_scratch_project(project_id).await
+        {
+            return root();
+        }
+        if worktree.repositories.iter().flatten().flatten().count() > 0 {
             return strategy;
         }
         match self.0.ports.worktrees.get() {
-            Some(worktrees) if worktrees.is_plain_folder(project_id).await => {
-                WorkspaceStrategy::Root(Root {
-                    r#type: Default::default(),
-                    branch: None,
-                })
+            // A plain folder that holds repositories gets a task folder.
+            Some(worktrees)
+                if worktrees.is_plain_folder(project_id).await
+                    && !worktrees.has_task_folder(project_id).await =>
+            {
+                root()
             }
             _ => strategy,
         }

@@ -2,18 +2,24 @@
 //! `cli/*.ts`). Each is a client of the running server with the rights of the
 //! user who owns its data, and no more; [`server`] says how it gets in.
 
+mod auth;
 mod browser;
 mod change;
 mod commands;
 mod failure;
 mod http;
 mod mcp;
+mod mcp_url;
+mod pair;
 mod paths;
 mod project;
+pub mod qr;
+mod rpc;
 mod server;
 mod spec;
 mod thread;
 mod trace;
+mod usage;
 
 use std::io::Write as _;
 use std::path::PathBuf;
@@ -30,6 +36,10 @@ use crate::spec::Line;
 /// reads it.
 pub type DataDir = dyn Fn(Option<&str>) -> Result<PathBuf, String> + Send + Sync;
 
+/// The address another device uses for a server with this `--host`, port and
+/// `--lan`.
+pub type Address = dyn Fn(Option<&str>, u16, bool) -> String + Send + Sync;
+
 /// What a command is run in.
 pub struct Around {
     pub cwd: PathBuf,
@@ -37,6 +47,7 @@ pub struct Around {
     pub env: Env,
     pub random: Arc<dyn Random>,
     pub data_dir: Box<DataDir>,
+    pub address: Box<Address>,
     /// The thread whose terminal or agent runs this (`T3CODE_THREAD_ID`).
     pub thread: Option<String>,
     /// The API over data that no server runs on.
@@ -95,10 +106,13 @@ pub async fn run(arguments: &[String], around: Around) -> u8 {
 
 async fn command(line: &Line, around: &Around) -> Result<(), Failure> {
     match line.path.first().copied() {
+        Some("pair") => pair::run(line, around).await,
         Some("thread") => thread::run(line, around).await,
         Some("project") => project::run(line, around).await,
         Some("browser") => browser::run(line, around).await,
         Some("trace") => trace::run(line, around),
+        Some("mcp") => mcp_url::run(line, around).await,
+        Some("usage") => usage::run(line, around).await,
         _ => Err(Failure::new("This command is not available yet.")),
     }
 }

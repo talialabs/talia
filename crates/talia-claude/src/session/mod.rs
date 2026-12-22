@@ -95,8 +95,6 @@ struct State {
     last_exit: Option<(ProcessId, Exit)>,
     /// Native threads whose transcript exists, so that a new CLI resumes them.
     opened: HashSet<String>,
-    /// Native threads Claude Code said it does not have.
-    missing: HashSet<String>,
     availability: Option<(Option<String>, Availability)>,
     /// Who waits for a person, in the order in which they asked.
     requests: IndexMap<RuntimeRequestId, (permissions::Card, permissions::Pending)>,
@@ -121,6 +119,8 @@ struct Shared {
     turns: tokio::sync::Mutex<()>,
     /// The timer has to look again.
     changed: Arc<Notify>,
+    /// Told each time the state changed, for who waits for something in it.
+    moved: watch::Sender<()>,
     ended: CancellationToken,
 }
 
@@ -159,6 +159,7 @@ pub(crate) fn open(
         models: Arc::clone(&offered) as _,
         lookup: Arc::clone(&files) as _,
         random: Arc::clone(&adapter.host.random),
+        memory: adapter.memory.clone(),
     });
     let (out, mut waiting) = mpsc::unbounded_channel();
     // Upstream's queue has no limit; the forwarder gives the consumer its
@@ -183,7 +184,6 @@ pub(crate) fn open(
             live: None,
             last_exit: None,
             opened: HashSet::new(),
-            missing: HashSet::new(),
             availability: None,
             requests: IndexMap::new(),
             allowed_servers: HashSet::new(),
@@ -192,6 +192,7 @@ pub(crate) fn open(
         }),
         turns: tokio::sync::Mutex::new(()),
         changed: Arc::new(Notify::new()),
+        moved: watch::Sender::new(()),
         ended: CancellationToken::new(),
         adapter,
     });
@@ -290,6 +291,7 @@ impl Shared {
             (step.actions, value)
         };
         self.changed.notify_one();
+        self.moved.send_replace(());
         for action in actions {
             self.act(action);
         }
@@ -564,7 +566,9 @@ impl Shared {
             if let Some(live) = state.live.take_if(|live| live.process == process)
                 && matches!(exit, Some(Exit::ConversationNotFound))
             {
-                state.missing.insert(live.native);
+                let missing = &self.adapter.missing;
+                let mut missing = missing.lock().unwrap_or_else(PoisonError::into_inner);
+                missing.insert(live.native);
             }
             let failure = exit.as_ref().map(Exit::failure);
             if let Some(exit) = exit {

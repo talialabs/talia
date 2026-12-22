@@ -6,7 +6,9 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_app::{Need, Want};
-use talia_checkpoints::{Refreshes, RollbackEffect, RollbackServices, Services, SharedCheckpoints};
+use talia_checkpoints::{
+    RefreshPorts, Refreshes, RollbackEffect, RollbackServices, Services, SharedCheckpoints,
+};
 use talia_contracts::stored;
 use talia_kernel::testing::FakeSink;
 use talia_kernel::{EffectError, EffectHandler, EffectRequest, Env, PendingEffect};
@@ -119,7 +121,7 @@ impl Accepted {
             sink: Need::ready(Arc::new(self.sink.clone()) as _),
             dispatcher: Need::ready(self.commands.clone() as _),
             delegation: Want::absent(),
-            refreshes: Refreshes::new(Want::absent(), Want::absent()),
+            refreshes: Refreshes::new(RefreshPorts::default()),
         };
         RollbackEffect::new(services, self.rollback.clone(), self.checkpoints.clone())
             .execute(&self.effect, will_retry, self.cancel.clone())

@@ -17,6 +17,7 @@ pub mod options;
 mod private_network;
 mod run;
 mod runtime_state;
+pub mod service;
 mod serving;
 pub mod shell;
 mod test_session;
@@ -27,3 +28,4 @@ mod ws;
 
 pub use features::features;
 pub use run::{Error, run, system_env};
+pub use tracefile::{Recorder, TraceLines};
