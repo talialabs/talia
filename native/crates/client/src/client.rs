@@ -27,6 +27,7 @@ use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::{Error as SocketError, Message as Frame};
 
+use crate::attached::{Decoder, File, Source};
 use crate::catalog::{self, Branch, Catalog};
 use crate::commands;
 use crate::connection::{self, Effect, State, step};
@@ -131,6 +132,19 @@ pub enum Action {
     Unfollow {
         number: u64,
     },
+    /// Gets a file and makes its pixels. Answered by an [`Event::Fetched`].
+    Fetch {
+        number: u64,
+        source: Source,
+        decode: Decoder,
+    },
+    /// Sends a file to the path the server gave for it. Answered by an [`Event::Answered`].
+    Upload {
+        number: u64,
+        path: String,
+        mime: &'static str,
+        bytes: Arc<[u8]>,
+    },
 }
 
 /// What happened once, as opposed to what is.
@@ -159,6 +173,11 @@ pub enum Event {
     },
     /// Of an [`Action::Follow`].
     Streamed { number: u64, news: News },
+    /// The answer to an [`Action::Fetch`]. A refusal with [`NOT_REACHED`] can be tried again.
+    Fetched {
+        number: u64,
+        file: Result<File, Refusal>,
+    },
 }
 
 /// All there is to draw.
@@ -235,7 +254,7 @@ impl Client {
         let worker = Worker {
             session,
             trust,
-            wake: Box::new(wake),
+            wake: Arc::new(wake),
             inbox,
             publisher,
             events: outbox,
@@ -350,7 +369,7 @@ enum Origin {
 struct Worker {
     session: Session,
     trust: Trust,
-    wake: Box<dyn Fn() + Send + Sync>,
+    wake: Arc<dyn Fn() + Send + Sync>,
     inbox: mpsc::UnboundedReceiver<Action>,
     publisher: watch::Sender<View>,
     events: mpsc::UnboundedSender<Event>,
@@ -475,6 +494,17 @@ impl Worker {
                     }
                     Action::CloseRun => self.drop_run(),
                     Action::Call { number, .. } => self.call_offline(number),
+                    Action::Fetch {
+                        number,
+                        source,
+                        decode,
+                    } => self.get(number, source, decode),
+                    Action::Upload {
+                        number,
+                        path,
+                        mime,
+                        bytes,
+                    } => self.put(number, path, mime, bytes),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
@@ -519,6 +549,17 @@ impl Worker {
                     | Action::RetryNow => {}
                     Action::CloseRun => self.drop_run(),
                     Action::Call { number, .. } => self.call_offline(number),
+                    Action::Fetch {
+                        number,
+                        source,
+                        decode,
+                    } => self.get(number, source, decode),
+                    Action::Upload {
+                        number,
+                        path,
+                        mime,
+                        bytes,
+                    } => self.put(number, path, mime, bytes),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
@@ -731,6 +772,32 @@ impl Worker {
         (self.wake)();
     }
 
+    /// Gets a file beside the socket, which it does not need.
+    fn get(&self, number: u64, source: Source, decode: Decoder) {
+        let (origin, trust) = (self.session.origin.clone(), self.trust.clone());
+        let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        tokio::spawn(async move {
+            let file = fetch(&origin, &trust, source, decode).await;
+            // Nobody listens when the app is closing.
+            let _ = events.send(Event::Fetched { number, file });
+            wake();
+        });
+    }
+
+    /// Sends a file beside the socket.
+    fn put(&self, number: u64, path: String, mime: &'static str, bytes: Arc<[u8]>) {
+        let (origin, trust) = (self.session.origin.clone(), self.trust.clone());
+        let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        tokio::spawn(async move {
+            let sent = http::send_file(&origin, &trust, &path, mime, &bytes).await;
+            let answer = sent.map_err(|error| calls::not_reached(&error.to_string()));
+            let answer = answer.map(|()| Value::Null);
+            // Nobody listens when the app is closing.
+            let _ = events.send(Event::Answered { number, answer });
+            wake();
+        });
+    }
+
     fn publish(&self, change: impl FnOnce(&mut View)) {
         self.publisher.send_modify(change);
         (self.wake)();
@@ -885,4 +952,39 @@ async fn connect(session: &Session, trust: &Trust) -> Result<(Socket, Capabiliti
         Ok(Err(error)) => Err(failed(&error)),
         Err(_) => Err(Unopened::Failed("The server did not answer.".to_owned())),
     }
+}
+
+async fn fetch(
+    origin: &str,
+    trust: &Trust,
+    source: Source,
+    decode: Decoder,
+) -> Result<File, Refusal> {
+    let bytes: Arc<[u8]> = match source {
+        Source::File(bytes) => bytes,
+        Source::Path(path) => match http::file(origin, trust, &path).await {
+            Ok(bytes) => bytes.into(),
+            // Only the server's "no" is one; everything else can be tried again.
+            Err(error @ HttpError::SignInRefused) => {
+                return Err(Refusal {
+                    tag: String::new(),
+                    text: error.to_string(),
+                });
+            }
+            Err(HttpError::Status(status)) if status.is_client_error() => {
+                return Err(Refusal {
+                    tag: String::new(),
+                    text: status.to_string(),
+                });
+            }
+            Err(error) => return Err(calls::not_reached(&error.to_string())),
+        },
+    };
+    let given = Arc::clone(&bytes);
+    // Takes a while for a large photo.
+    let decoded = tokio::task::spawn_blocking(move || decode(&given)).await;
+    Ok(File {
+        bytes,
+        decoded: decoded.ok().flatten(),
+    })
 }

@@ -46,8 +46,17 @@ async fn ask(
     origin: &str,
     trust: &Trust,
     request: hyper::http::request::Builder,
-    body: String,
+    body: impl Into<Bytes>,
+) -> Result<Bytes, HttpError> {
+    ask_within(PATIENCE, origin, trust, request, body.into()).await
+}
+
+async fn ask_within(
     patience: Duration,
+    origin: &str,
+    trust: &Trust,
+    request: hyper::http::request::Builder,
+    body: Bytes,
 ) -> Result<Bytes, HttpError> {
     let failed = |error: &dyn std::fmt::Display| {
         HttpError::Unreachable(origin.to_owned(), error.to_string())
@@ -57,7 +66,7 @@ async fn ask(
         .header(header::HOST, url.authority())
         .header(header::USER_AGENT, crate::rpc::AGENT)
         .header("x-t3-orchestration-protocol", PROTOCOL)
-        .body(Full::new(Bytes::from(body)))
+        .body(Full::new(body))
         .map_err(|error| failed(&error))?;
     let answer = async {
         let socket = transport::open(&url, trust)
@@ -106,7 +115,40 @@ pub(crate) async fn environment_trusting(
     trust: &Trust,
 ) -> Result<Environment, HttpError> {
     let request = Request::builder().uri("/.well-known/t3/environment");
-    read(&ask(origin, trust, request, String::new(), PATIENCE).await?)
+    read(&ask(origin, trust, request, String::new()).await?)
+}
+
+/// A file of the server's by the path it gave for it, which says who may have it.
+///
+/// # Errors
+/// When the server is not there or does not give it.
+pub async fn file(origin: &str, trust: &Trust, path: &str) -> Result<Vec<u8>, HttpError> {
+    let request = Request::builder().uri(path);
+    Ok(ask(origin, trust, request, String::new()).await?.to_vec())
+}
+
+/// As long as a large attachment may take over a slow link.
+const UPLOAD_PATIENCE: Duration = Duration::from_secs(10 * 60);
+
+/// Sends a file to the path the server gave for it, which carries what allows that.
+///
+/// # Errors
+/// When the server is not there or does not take the file.
+pub async fn send_file(
+    origin: &str,
+    trust: &Trust,
+    path: &str,
+    mime: &str,
+    bytes: &[u8],
+) -> Result<(), HttpError> {
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri(path)
+        .header(header::CONTENT_TYPE, mime)
+        .header(header::CONTENT_LENGTH, bytes.len());
+    let body = Bytes::copy_from_slice(bytes);
+    ask_within(UPLOAD_PATIENCE, origin, trust, request, body).await?;
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -154,7 +196,7 @@ async fn exchange(pairing: &Pairing, trust: &Trust) -> Result<Session, HttpError
         .method(Method::POST)
         .uri("/oauth/token")
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded");
-    let token: Token = read(&ask(&pairing.origin, trust, request, body, PATIENCE).await?)?;
+    let token: Token = read(&ask(&pairing.origin, trust, request, body).await?)?;
     Ok(Session {
         origin: pairing.origin.clone(),
         environment_id: environment.environment_id,
@@ -198,14 +240,12 @@ pub(crate) async fn history(
     let request = Request::builder()
         .uri(format!("{}?{query}", url.path()))
         .header(header::AUTHORIZATION, format!("Bearer {}", session.token));
-    read(
-        &ask(
-            &session.origin,
-            trust,
-            request,
-            String::new(),
-            HISTORY_PATIENCE,
-        )
-        .await?,
-    )
+    let answer = ask_within(
+        HISTORY_PATIENCE,
+        &session.origin,
+        trust,
+        request,
+        Bytes::new(),
+    );
+    read(&answer.await?)
 }
