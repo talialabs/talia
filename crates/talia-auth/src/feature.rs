@@ -95,7 +95,11 @@ impl ConfigPart for Service {
     }
 }
 
-fn open(env: Env, random: Arc<dyn Random>, options: &ServerOptions) -> Result<Core, HookError> {
+pub(crate) fn open(
+    env: Env,
+    random: Arc<dyn Random>,
+    options: &ServerOptions,
+) -> Result<Core, HookError> {
     let uuids = env.uuids.as_ref();
     let environment_id = files::environment_id(&options.state_dir, uuids)?;
     let key = files::signing_key(&options.state_dir, random.as_ref(), uuids)?;
