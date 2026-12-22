@@ -194,3 +194,29 @@ async fn a_page_names_the_repositories() -> Result<()> {
     assert_eq!(server.folders.repository_key(&folder).await, key);
     Ok(())
 }
+
+#[tokio::test]
+async fn the_repositories_inside_a_project_are_tracked() -> Result<()> {
+    let server = Server::new("a", false).await?;
+    let root = format!("{}/shop", server.root);
+    // A submodule-less checkout is known by its `.git` folder.
+    for name in ["api", "web"] {
+        std::fs::create_dir_all(format!("{root}/{name}/.git"))?;
+    }
+    let mut changes = server.shells.changes(0);
+    called(&server, create("c1", "shop", root.clone())).await?;
+
+    // The project, then what was found inside it.
+    let mut tracked = Value::Null;
+    for _ in 0..2 {
+        // Waited out only when nothing is looked for.
+        let next = tokio::time::timeout(Duration::from_secs(30), changes.next()).await?;
+        let change = next.ok_or_else(|| anyhow!("ended"))?;
+        let change = change.map_err(|error| anyhow!("{error}"))?;
+        tracked = serde_json::to_value(change.project)?["trackedFolders"].clone();
+    }
+    let found =
+        |name: &str| json!({ "path": format!("{root}/{name}"), "name": name, "discovered": true });
+    assert_eq!(tracked, json!([found("api"), found("web")]));
+    Ok(())
+}

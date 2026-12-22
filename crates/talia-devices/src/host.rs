@@ -286,6 +286,10 @@ pub trait DeviceHost: Send + Sync {
     async fn ensure_ready(&self, on_phase: OnPhase) -> Result<Ready, HostError>;
     async fn ensure_agent_ready(&self, on_phase: OnPhase) -> Result<AgentReady, HostError>;
     async fn current(&self) -> Option<Ready>;
+    /// `false` once the hub that [`current`](Self::current) names has exited.
+    fn hub_running(&self) -> bool {
+        true
+    }
     async fn stop_agent(&self);
     /// Stops helpers. Devices themselves keep running; the user owns those.
     async fn stop(&self);

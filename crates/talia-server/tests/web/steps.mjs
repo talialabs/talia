@@ -9,11 +9,14 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { addCodex } from "../../../../parity/lib/run/sandbox.mjs";
+import { antigravityReleases } from "./releases.mjs";
 import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
 import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github.mjs";
 import { LINEAR, serveLinear } from "../../../talia-issues/tests/upstream/page-linear.mjs";
 import { GITLAB, glabRuns, writeGlab } from "../../../talia-issues/tests/upstream/page-gitlab.mjs";
 import { PAGE, replies, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
+import { PUBLISH, publishing, writeSignedInGh } from "../../../talia-pull-requests/tests/upstream/page-publish.mjs";
+import { MERGE, mergeRuns, writeMergeGlab } from "../../../talia-pull-requests/tests/upstream/page-merge.mjs";
 
 /** What the guard of the real `claude` lets through (`real-claude.mjs`). */
 export const REAL = {
@@ -70,16 +73,33 @@ const LOOKS = {
     commitAndPush: (page) => page.getByRole("button", { name: "Commit & push", exact: true }).click(),
     committed: (page) => page.getByText(/^Committed [0-9a-f]{7}$/).waitFor(),
     pushed: (page) => page.getByText(/^Pushed [0-9a-f]{7} to /).waitFor(),
+    /** The card shows the git actions only once asked to. */
+    showGitActions: async (page) => {
+      const actions = page.getByRole("button", { name: "Git action options" });
+      if (!(await actions.isVisible())) {
+        await page.getByRole("button", { name: /^Changes / }).click({ button: "right" });
+        await page.getByRole("menuitemcheckbox", { name: "Git actions" }).click();
+        await page.keyboard.press("Escape");
+      }
+    },
     /** Commits what is changed, pushes it and opens a pull request for it. */
-    propose: async (page) => {
-      await page.getByRole("button", { name: "Commit, push & PR", exact: true }).click();
-      await page.getByText("Created PR", { exact: true }).waitFor();
+    propose: async (page, term = "PR") => {
+      await page.getByRole("button", { name: `Commit, push & ${term}`, exact: true }).click();
+      await page.getByText(`Created ${term}`, { exact: true }).waitFor();
     },
     /** The open pull request, in a worktree. */
     checkOut: async (page) => {
       await page.getByRole("button", { name: "Check out", exact: true }).click();
       await page.getByRole("menuitem", { name: /^In a separate worktree/ }).click();
     },
+    /** Fills the dialog that publishes a repository to GitHub. */
+    publishTo: async (dialog, repository) => {
+      await dialog.getByRole("radio", { name: /GitHub/ }).click();
+      await dialog.getByRole("button", { name: "Next", exact: true }).click();
+      await dialog.locator("#publish-repository-path").fill(repository);
+    },
+    /** With everything pushed the menu has nothing left, and its button is off. */
+    nothingToOffer: (page) => page.getByRole("button", { name: "Git action options", disabled: true }).waitFor(),
     /** The composer has this list, and so has the panel beside it. */
     openBranches: (page) => page.getByRole("combobox", { name: /^Branch: / }).first().click(),
     /** Shows the lines of a file above its first hunk. */
@@ -168,7 +188,8 @@ const LOOKS = {
       }
     },
     chooseNewWorktree: async (page) => {
-      await page.getByRole("button", { name: /^Workspace: / }).click();
+      // The one under the composer; the panel of a new project may show a second.
+      await page.getByRole("button", { name: /^Workspace: / }).first().click();
       await page.getByRole("menuitemradio", { name: /^New worktree/ }).click();
     },
     /** A terminal is a tab like the others. */
@@ -193,17 +214,26 @@ const LOOKS = {
     },
     committed: async () => {},
     pushed: async () => {},
+    showGitActions: (page) => LOOKS.upstream.showGitActions(page),
     /** It has no one control for all three: the menu has two. */
-    propose: async (page) => {
+    propose: async (page, term = "PR") => {
       await LOOKS.redesign.commitAndPush(page);
       await page.getByRole("button", { name: "Git action options" }).click();
       // Enabled once the push is through.
-      await page.getByRole("menuitem", { name: /^Create PR/ }).click();
+      await page.getByRole("menuitem", { name: new RegExp(`^Create ${term}`) }).click();
     },
     checkOut: async (page) => {
       await page.getByRole("button", { name: "More pull request actions" }).click();
       await page.getByRole("menuitem", { name: /^Check out in a worktree/ }).click();
     },
+    /** One page, with GitHub picked already and a field each for the owner and the name. */
+    publishTo: async (dialog, repository) => {
+      const [owner, name] = repository.split("/");
+      await dialog.getByRole("textbox", { name: "Owner" }).fill(owner);
+      await dialog.getByRole("textbox", { name: "Repository" }).fill(name);
+    },
+    /** It takes the menu away instead; what git says is checked above. */
+    nothingToOffer: async () => {},
     /** One control for the branch and the workspace. */
     openBranches: (page) => page.getByRole("button", { name: /^Branch and workspace: / }).click(),
   },
@@ -1400,6 +1430,45 @@ async function antigravity(walk) {
 }
 
 /**
+ * Antigravity installed from its settings, on a machine that has no `agy`, and
+ * removed again. The release comes from a server on this machine.
+ */
+async function installAntigravity(walk) {
+  const { open, settle, shoot, another, look } = walk;
+  const releases = await antigravityReleases();
+  try {
+    const its = await another("installer", {
+      env: { TALIA_ANTIGRAVITY_RELEASES: releases.base },
+      // Added and not turned on: the list shows no Antigravity before that.
+      settings: { providerInstances: { antigravity: { driver: "antigravity" } } },
+    });
+    const page = await open(undefined, its.origin);
+    await page.goto(`${its.origin}/pair#token=${its.token}`);
+    await page.getByRole("button", { name: "Start", exact: true }).waitFor();
+    await page.goto(`${its.origin}/settings/providers`);
+    await LOOKS[look].chooseProvider(page, "Antigravity");
+    const install = page.getByRole("button", { name: "Install Antigravity", exact: true });
+    await install.click();
+    await page.getByText(/^Installed(\.| on )/).first().waitFor({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Reinstall Antigravity", exact: true }).waitFor();
+    await settle();
+    await shoot("antigravity-installed", page);
+    // Turned on, the installed program is the one that answers for the instance.
+    await page.getByRole("switch", { name: /Antigravity/ }).first().click();
+    await page.getByText(/v?1\.6\.1/).first().waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("antigravity-on", page);
+    await page.getByRole("button", { name: "Remove downloaded runtime", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button").last().click();
+    await install.waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("antigravity-removed", page);
+  } finally {
+    releases.close();
+  }
+}
+
+/**
  * Another login for Antigravity: a code that is refused, one that is taken, and
  * signing out. Google's page is never opened.
  */
@@ -2344,6 +2413,62 @@ async function undoInOldWorktree(walk) {
   rmSync(theirs);
 }
 
+/** A project with no remote is published to GitHub from the git menu, and pushed there. */
+async function publishProject(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const github = join(sandbox.dir, "github-publish");
+  mkdirSync(github);
+  const bare = join(github, "published.git");
+  git("init", "-q", "--bare", bare);
+  const socket = join(github, "api.sock");
+  writeSignedInGh(sandbox.bin, socket);
+  // The push over SSH goes into the bare repository.
+  const ssh = `#!/bin/sh\nfor last; do :; done\nexec \${last%% *} '${bare}'\n`;
+  writeFileSync(join(sandbox.bin, "ssh"), ssh, { mode: 0o755 });
+  for (const remote of git("remote").split("\n").filter(Boolean)) git("remote", "remove", remote);
+  const fake = await servePage(socket, publishing);
+  try {
+    // Upstream asks `gh` for its socket once, as it starts.
+    await walk.restart();
+    await page.reload();
+    await composer(page).waitFor();
+    await newThread(walk);
+    await send(page, "A project to publish");
+    await said(page, HELLO).waitFor();
+    await settle();
+    await LOOKS[walk.look].showGitActions(page);
+    await page.getByRole("button", { name: "Git action options" }).click();
+    await page.getByRole("menuitem", { name: /^Publish repository/ }).click();
+    const dialog = page.getByRole("dialog");
+    // GitHub is offered once the server has found `gh` signed in.
+    await LOOKS[walk.look].publishTo(dialog, PUBLISH.repository);
+    await settle();
+    await shoot("publish-repository");
+    // The redesigned button says its shortcut too.
+    await dialog.getByRole("button", { name: /^Publish/ }).click();
+    await dialog.getByText("Repository published", { exact: true }).waitFor();
+    await settle();
+    await shoot("repository-published");
+    await dialog.getByRole("button", { name: "Done", exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+    const branch = git("branch", "--show-current").trim();
+    assert.equal(git("remote", "get-url", "origin").trim(), `git@github.com:${PUBLISH.repository}.git`);
+    assert.equal(git("rev-parse", `origin/${branch}`), git("rev-parse", "HEAD"), "pushed");
+    assert.ok(fake.asked.includes("POST /user/repos"), "the repository is made at GitHub");
+    // Everything is pushed to the new remote.
+    await LOOKS[walk.look].nothingToOffer(page);
+    const failed = walk.calls.list
+      .filter(({ method }) => method.startsWith("sourceControl."))
+      .filter(({ status }) => status === "FAILS" || status === "missing")
+      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+    assert.deepEqual(failed, [], "every call about source control is answered");
+  } finally {
+    fake.close();
+    for (const remote of git("remote").split("\n").filter(Boolean)) git("remote", "remove", remote);
+  }
+}
+
 /** A change is committed, pushed and proposed from the git menu, and the thread shows the pull request. */
 async function pullRequest(walk) {
   const { page, sandbox, settle, shoot } = walk;
@@ -2384,13 +2509,7 @@ async function pullRequest(walk) {
     await send(page, "A change to propose");
     await said(page, HELLO).waitFor();
     await settle();
-    // The card shows the git actions only once asked to.
-    const actions = page.getByRole("button", { name: "Git action options" });
-    if (!(await actions.isVisible())) {
-      await page.getByRole("button", { name: /^Changes / }).click({ button: "right" });
-      await page.getByRole("menuitemcheckbox", { name: "Git actions" }).click();
-      await page.keyboard.press("Escape");
-    }
+    await LOOKS[walk.look].showGitActions(page);
     await LOOKS[walk.look].propose(page);
     await linked();
     await shoot("pull-request-linked");
@@ -2407,6 +2526,46 @@ async function pullRequest(walk) {
     await shoot("pull-request-after-reload");
   } finally {
     close();
+  }
+}
+
+/** On GitLab the git menu proposes a merge request, which `glab` opens. */
+async function mergeRequest(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const log = join(sandbox.dir, "glab-mr.log");
+  const bare = join(sandbox.dir, "gitlab-app.git");
+  git("init", "-q", "--bare", bare);
+  writeMergeGlab(sandbox.bin, log);
+  const ssh = `#!/bin/sh\nfor last; do :; done\nexec \${last%% *} '${bare}'\n`;
+  writeFileSync(join(sandbox.bin, "ssh"), ssh, { mode: 0o755 });
+  for (const remote of git("remote").split("\n").filter(Boolean)) git("remote", "remove", remote);
+  git("remote", "add", "origin", MERGE.remote);
+  git("push", "-q", "origin", "HEAD:main");
+  git("remote", "set-head", "origin", "main");
+  git("switch", "-q", "-c", MERGE.branch);
+  try {
+    writeFileSync(join(sandbox.project, "merged.txt"), "merged\n");
+    // The server reads where the repository is from as it starts.
+    await walk.restart();
+    await page.reload();
+    await composer(page).waitFor();
+    await newThread(walk);
+    await send(page, "A change to merge");
+    await said(page, HELLO).waitFor();
+    await settle();
+    await LOOKS[walk.look].showGitActions(page);
+    await LOOKS[walk.look].propose(page, "MR");
+    await page.getByRole("button", { name: `Merge request !${MERGE.number}` }).or(
+      page.getByRole("button", { name: `Merge request #${MERGE.number}` }),
+    ).waitFor();
+    await shoot("merge-request-linked");
+    assert.ok(mergeRuns(log).includes(MERGE.posted), `the merge request is posted:\n${mergeRuns(log).join("\n")}`);
+    assert.equal(git("rev-parse", `origin/${MERGE.branch}`), git("rev-parse", "HEAD"), "pushed");
+  } finally {
+    git("switch", "-q", "main");
+    git("remote", "remove", "origin");
+    rmSync(join(sandbox.bin, "glab"));
   }
 }
 
@@ -3525,6 +3684,64 @@ eval "exec $last"
   git(sandbox.dir, "config", "--global", "--unset", "core.sshCommand");
 }
 
+/**
+ * A project folder with two repositories in it: a thread in a new worktree gets
+ * a worktree of each, and takes them with it when it goes.
+ */
+async function taskFolder(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: sandbox.env, encoding: "utf8" }).trim();
+  const shop = join(sandbox.dir, "shop");
+  for (const name of ["api", "web"]) {
+    const repository = join(shop, name);
+    mkdirSync(repository, { recursive: true });
+    git(repository, "init", "--quiet");
+    writeFileSync(join(repository, `${name}.txt`), `${name}\n`);
+    git(repository, "add", "-A");
+    git(repository, "commit", "--quiet", "-m", "One");
+  }
+  // The step before may have left the app loading, which takes no keys yet.
+  await page.goto(origin);
+  await page.getByRole("combobox", { name: "Search threads" }).waitFor();
+  await settle();
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("option", { name: /^Add project/ }).click();
+  await page.getByRole("option", { name: /^Local folder/ }).click();
+  const search = page.getByRole("dialog").getByRole("combobox");
+  await search.fill(shop);
+  await settle(1_500);
+  await search.press("Enter");
+  await page.waitForURL(/\/draft\//);
+  await composer(page).waitFor();
+  await settle();
+  await LOOKS[walk.look].chooseNewWorktree(page);
+  await settle();
+  await shoot("task-folder-new");
+  await send(page, "Hello from two repositories");
+  await said(page, HELLO).waitFor();
+  await settle();
+  await shoot("task-folder");
+
+  const made = join(sandbox.base, "worktrees", "shop");
+  const folders = readdirSync(made);
+  assert.equal(folders.length, 1, "one folder for the thread");
+  const folder = join(made, folders[0]);
+  for (const name of ["api", "web"]) {
+    const checkout = join(folder, name);
+    assert.equal(readFileSync(join(checkout, `${name}.txt`), "utf8"), `${name}\n`);
+    assert.equal(git(checkout, "rev-parse", "--path-format=absolute", "--git-common-dir"), join(shop, name, ".git"));
+  }
+  const branch = git(join(folder, "api"), "branch", "--show-current");
+  assert.equal(git(join(folder, "web"), "branch", "--show-current"), branch, "one branch for both");
+
+  await deleteThread(walk);
+  await answerWorktreeToo(walk, /^(Confirm|Delete)/);
+  await waitUntil(() => !existsSync(folder), "the worktrees are gone");
+  for (const name of ["api", "web"]) {
+    assert.equal(git(join(shop, name), "worktree", "list").includes(folder), false, "for git too");
+  }
+}
+
 /** A local page that says to its server what is done to it. */
 const PREVIEWED = `<!doctype html><title>a page to preview</title>
 <body style="margin:0;height:100vh;background:#cde;font:32px sans-serif"
@@ -3556,6 +3773,8 @@ async function preview(walk) {
     await newThread(walk);
     await send(page, "A thread with a page beside it");
     await said(page, HELLO).waitFor();
+    const conversationTab = await LOOKS[walk.look].conversationTab(page);
+    const toConversation = () => LOOKS[walk.look].showConversation(page, conversationTab);
     await LOOKS[walk.look].openBrowser(page);
     const address = page.getByRole("textbox", { name: "Search or enter URL" });
     await address.fill(`127.0.0.1:${site.address().port}`);
@@ -3574,6 +3793,16 @@ async function preview(walk) {
     await waitUntil(() => heard.includes("/key?k"), "the page hears the key");
     await delay(500);
     await shoot("preview");
+    // The agent's tools drive the same browser, and its tab comes to the panel.
+    const port = site.address().port;
+    await toConversation();
+    await send(page, `PARITY CALL preview_open {"url":"127.0.0.1:${port}/agent"}`);
+    await waitUntil(() => heard.includes("/agent"), "the server's browser asks for the agent's page", 30_000);
+    await toConversation();
+    await said(page, '"available":true').waitFor();
+    await send(page, `PARITY CALL preview_evaluate {"expression":"location.pathname + ' ' + 6 * 7"}`);
+    await said(page, '"value":"/agent 42"').waitFor();
+    await shoot("preview-of-the-agent");
     await LOOKS[walk.look].closePanel(page);
   } finally {
     site.closeAllConnections();
@@ -3633,6 +3862,80 @@ async function devices(walk) {
   assert.deepEqual(calls, [], "every device call is answered");
 }
 
+/** A device hub of one booted phone, which notes who opens a socket on it. */
+const DEVICE_HUB = `import { createHash } from "node:crypto";
+import { appendFileSync } from "node:fs";
+import { createServer } from "node:http";
+const port = Number(process.argv[process.argv.indexOf("--port") + 1]);
+const log = new URL("./sockets.log", import.meta.url);
+const phone = { id: "emulator-5554", name: "Pixel_9", version: "Android 16", platform: "android", booted: true, physical: false };
+const server = createServer((request, response) => {
+  const path = request.url.split("?")[0];
+  response.writeHead(path === "/readyz" || path === "/api/devices" ? 200 : 404, { "content-type": "application/json" });
+  response.end(JSON.stringify(path === "/api/devices" ? { simulators: [], emulators: [phone] } : {}));
+});
+server.on("upgrade", (request, socket) => {
+  appendFileSync(log, request.url + " " + request.headers.authorization + "\\n");
+  const accept = createHash("sha1")
+    .update(request.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+    .digest("base64");
+  socket.on("error", () => {});
+  socket.write("HTTP/1.1 101 Switching Protocols\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\n" +
+    "Sec-WebSocket-Accept: " + accept + "\\r\\n\\r\\n");
+});
+server.listen(port, "127.0.0.1", () => console.log("  Local: http://localhost:" + port + "/?token=hub-token"));
+`;
+
+/**
+ * A phone on a server of its own, whose device tools are scripts and whose
+ * device hub is a few lines of JavaScript: the panel is set up, lists the phone
+ * and opens it, and the app's video socket reaches the hub through this server.
+ */
+async function phone(walk) {
+  const other = await walk.another("device host");
+  const { home, base, bin, project } = other.sandbox;
+  const file = (path, text) => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text, { mode: 0o755 });
+  };
+  const sdk = join(home, "Android", "Sdk");
+  file(join(sdk, "platform-tools", "adb"), "#!/bin/sh\n");
+  file(join(sdk, "emulator", "emulator"), '#!/bin/sh\n[ "$1" = -list-avds ] && echo Tablet\nexit 0\n');
+  file(join(bin, "ffmpeg"), "#!/bin/sh\necho ' V....D libx264'\n");
+  const install = join(base, "tools", "expo-device-hub", "0.26.1");
+  const entry = join(install, "node_modules", "expo-device-hub", "dist", "server", "cli.mjs");
+  file(entry, DEVICE_HUB);
+  writeFileSync(join(install, ".install-complete"), "0.26.1\n");
+
+  const page = await walk.open(undefined, other.origin);
+  const theirs = { ...walk, page, origin: other.origin, token: other.token, sandbox: other.sandbox };
+  theirs.shoot = (name) => walk.shoot(`devices-${name}`, page);
+  await signIn(theirs);
+  await addProject({ ...theirs, sandbox: { project } });
+  await send(page, "A thread for a phone");
+  await said(page, HELLO).waitFor();
+  await LOOKS[walk.look].openDevices(page);
+  const setup = page.getByRole("dialog", { name: "Set up devices" });
+  await setup.getByRole("switch", { name: "Enable device hub" }).click();
+  await setup.getByRole("button", { name: "Continue" }).click();
+  await setup.getByRole("button", { name: "Continue" }).click();
+  await setup.getByRole("button", { name: "Done" }).click();
+  await setup.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Start Tablet" }).waitFor();
+  await page.getByRole("button", { name: "Open Pixel_9" }).click();
+  const sockets = join(dirname(entry), "sockets.log");
+  const video = /^\/vendor\/serve-emu\/ws\?device=emulator-5554\S* Bearer hub-token$/m;
+  const until = Date.now() + 30_000;
+  while (!(existsSync(sockets) && video.test(readFileSync(sockets, "utf8")))) {
+    assert.ok(Date.now() < until, "the video socket did not reach the hub");
+    await delay(200);
+  }
+  await theirs.shoot("open");
+  const calls = walk.calls.lines().filter((line) => /device/i.test(line) && /^(FAILS|missing)/.test(line));
+  assert.deepEqual(calls, [], "every device call is answered");
+  await page.close();
+}
+
 /**
  * `needs`: the steps before it that it cannot work without. `real`: whether the
  * real agent takes it too, or only that one. `small`: the same for a window as
@@ -3684,6 +3987,7 @@ const STEPS = [
   { name: "a terminal", run: terminal, needs: ["add a project"] },
   { name: "a page in the preview panel", run: preview, needs: ["add a project"] },
   { name: "the panel for phones and simulators", run: devices, needs: ["add a project"] },
+  { name: "a phone opened in the panel", run: phone, needs: ["sign in"] },
   { name: "a review of the changes", run: review, needs: ["add a project"] },
   { name: "a commit from the git menu", run: commit, needs: ["add a project"] },
   { name: "a task handed to another thread", run: delegate, needs: ["add a project"] },
@@ -3700,7 +4004,9 @@ const STEPS = [
   { name: "a server in a terminal, and the diagnostics page", run: diagnostics, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
+  { name: "publishing a project", run: publishProject, needs: ["add a project"] },
   { name: "a pull request from the git menu", run: pullRequest, needs: ["add a project"] },
+  { name: "a merge request from the git menu", run: mergeRequest, needs: ["add a project"] },
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
@@ -3721,8 +4027,10 @@ const STEPS = [
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
   { name: "undo and a fork in Codex", run: codexUndo, needs: ["add a project"] },
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
+  { name: "Antigravity installed from its settings", run: installAntigravity, ours: true },
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
-  // Late: it leaves the app in a project of its own.
+  // Late: these leave the app in a project of their own.
+  { name: "a worktree of several repositories", run: taskFolder, needs: ["add a project"] },
   { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
   // Late: a new thread after it would be one of the registry's agent.
   { name: "agents of the ACP Registry", run: registryAgents, needs: ["add a project"], ours: true },

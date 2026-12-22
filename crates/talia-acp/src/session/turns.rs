@@ -1026,7 +1026,6 @@ impl Shared {
             if state.turn.is_some() || !state.has_background_work() {
                 return None;
             }
-            state.end_released(out, now, "interrupted");
             state.quarantine(out, now);
             state.restart = true;
             state.report_phase(None, out, now);
@@ -1461,8 +1460,12 @@ impl SessionRuntime for AcpSession {
         })
     }
 
-    async fn has_background_work(&self, _thread: Option<&ProviderThread>) -> bool {
-        self.shared.adapter.flavor.works_after_prompt() && self.shared.lock().has_background_work()
+    async fn has_background_work(&self, thread: Option<&ProviderThread>) -> bool {
+        // Of one thread, upstream counts only the transcripts it is still
+        // reading, and talia reads none.
+        thread.is_none()
+            && self.shared.adapter.flavor.works_after_prompt()
+            && self.shared.lock().has_background_work()
     }
 
     async fn close(&self) {
