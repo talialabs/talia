@@ -12,6 +12,7 @@ pub mod logfile;
 pub mod login_path;
 mod methods;
 pub mod options;
+mod private_network;
 mod run;
 mod runtime_state;
 pub mod shell;

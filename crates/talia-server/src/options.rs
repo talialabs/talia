@@ -40,6 +40,9 @@ Usage: talia [start|serve] [options] [cwd]
   --port <port>      port to listen on (T3CODE_PORT). Default: 4773 or, when it
                      is taken, a free one; 0 always takes a free one
   --host <host>      address to listen on (T3CODE_HOST). Default: 127.0.0.1
+  --lan              listen on every address, but serve only connections from
+                     this machine, the local network and the tailnet
+                     (T3CODE_LAN). A --host of your own goes before it
   --static-dir <dir> the built web app. Default: the folder `web` beside the
                      program; without either only the API is served
   --no-browser       do not open a browser (T3CODE_NO_BROWSER)
@@ -77,6 +80,8 @@ pub struct Options {
     pub port: Port,
     /// Started with `serve`.
     pub headless: bool,
+    /// `--lan`: connections from outside the private network are closed.
+    pub private_network_only: bool,
     pub log_level: Level,
     /// The secret of [`TEST_SESSION`].
     pub test_session: Option<String>,
@@ -113,18 +118,13 @@ const UNBUILT: &[&str] = &[
     "bootstrap-fd",
     "tailscale-serve",
     "tailscale-serve-port",
-    "lan",
     "log-websocket-events",
     "log-ws-events",
 ];
 
 /// Their variables, and upstream's others that ask for what is not built. A
 /// switch that is off asks for nothing, nor does a variable that is blank.
-const UNBUILT_SWITCHES: &[&str] = &[
-    "T3CODE_LAN",
-    "T3CODE_TAILSCALE_SERVE",
-    "T3CODE_LOG_WS_EVENTS",
-];
+const UNBUILT_SWITCHES: &[&str] = &["T3CODE_TAILSCALE_SERVE", "T3CODE_LOG_WS_EVENTS"];
 const UNBUILT_VARIABLES: &[&str] = &[
     "T3CODE_TAILSCALE_SERVE_PORT",
     "T3CODE_BOOTSTRAP_FD",
@@ -265,7 +265,7 @@ impl Flags {
             "log-level",
             "mode",
         ];
-        const SWITCHES: &[&str] = &["no-browser", "auto-bootstrap-project-from-cwd"];
+        const SWITCHES: &[&str] = &["no-browser", "auto-bootstrap-project-from-cwd", "lan"];
         let mut flags = Self {
             command: None,
             cwd: None,
@@ -484,7 +484,10 @@ pub fn parse(
         true,
     )? && !headless;
 
-    let host = given("host", "T3CODE_HOST").map(|(_, value)| host(&value));
+    let explicit = given("host", "T3CODE_HOST").map(|(_, value)| host(&value));
+    // As upstream: an address of one's own choosing is not filtered.
+    let private_network_only = switch("lan", "T3CODE_LAN", false)? && explicit.is_none();
+    let host = explicit.or_else(|| private_network_only.then(|| "0.0.0.0".to_owned()));
     let test_session = (around.env)(TEST_SESSION).filter(|secret| !secret.is_empty());
     if test_session.is_some() && !is_loopback(host.as_deref()) {
         return Err(UsageError(format!(
@@ -514,6 +517,7 @@ pub fn parse(
             None => Port::Automatic,
         },
         headless,
+        private_network_only,
         log_level: match given("log-level", "T3CODE_LOG_LEVEL") {
             Some((name, value)) => level(&name, &value)?,
             None => Level::INFO,
@@ -744,6 +748,24 @@ mod tests {
     }
 
     #[test]
+    fn lan_listens_everywhere_unless_an_address_is_named() {
+        let lan = |arguments: &str, env: &[(&str, &str)]| {
+            let options = read(&format!("--base-dir t {arguments}"), env).unwrap();
+            (options.server.host, options.private_network_only)
+        };
+        let everywhere = (Some("0.0.0.0".to_owned()), true);
+        assert_eq!(lan("--lan", &[]), everywhere);
+        assert_eq!(lan("", &[("T3CODE_LAN", "1")]), everywhere);
+        assert_eq!(lan("", &[]), (None, false));
+        assert_eq!(lan("--lan=false", &[("T3CODE_LAN", "1")]), (None, false));
+        let named = (Some("10.0.0.2".to_owned()), false);
+        assert_eq!(lan("--lan --host 10.0.0.2", &[]), named);
+        assert_eq!(lan("--lan", &[("T3CODE_HOST", "10.0.0.2")]), named);
+        let test = [(TEST_SESSION, "secret")];
+        assert!(read("--base-dir t --lan", &test).is_err());
+    }
+
+    #[test]
     fn hosts() {
         let host = |value| read(&format!("--base-dir t --host {value}"), &[]).unwrap();
         assert_eq!(host("localhost").server.host.as_deref(), Some("127.0.0.1"));
@@ -784,8 +806,8 @@ mod tests {
         assert_eq!(error("--base-dir t --port x"), "--port: x is not a port");
         assert_eq!(error("--nope"), "unknown option --nope");
         assert_eq!(
-            error("--base-dir t --lan"),
-            "--lan is not available on this server yet"
+            error("--base-dir t --dev-url=http://x"),
+            "--dev-url is not available on this server yet"
         );
         assert_eq!(error("a b"), "unexpected argument b");
         let test = [(TEST_SESSION, "secret")];

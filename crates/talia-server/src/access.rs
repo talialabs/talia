@@ -10,11 +10,33 @@ use talia_app::HookError;
 use talia_auth::StartupPairing;
 use tokio::process::Command;
 
-use crate::front;
 use crate::options::{is_loopback, is_wildcard};
+use crate::{front, private_network};
 
-/// The address another device uses, for a listener on `host`.
-fn connection_string(host: Option<&str>, port: u16) -> String {
+/// Who can reach the server.
+#[derive(Clone, Copy, Debug)]
+pub enum Reach<'a> {
+    /// Whoever reaches the address it listens on.
+    Host(Option<&'a str>),
+    /// `--lan`: this machine, its local networks and the tailnet.
+    Lan,
+}
+
+impl<'a> Reach<'a> {
+    pub fn of(host: Option<&'a str>, lan: bool) -> Self {
+        if lan { Self::Lan } else { Self::Host(host) }
+    }
+}
+
+/// The address another device uses.
+fn connection_string(reach: Reach<'_>, port: u16) -> String {
+    let host = match reach {
+        Reach::Host(host) => host,
+        Reach::Lan => {
+            let address = private_network::address().to_string();
+            return front::origin(Some(&address), port);
+        }
+    };
     match host {
         Some(host) if is_wildcard(host) => {
             let address = outward_address().map(|address| address.to_string());
@@ -33,7 +55,7 @@ fn outward_address() -> Option<IpAddr> {
     Some(socket.local_addr().ok()?.ip())
 }
 
-fn headless_text(host: Option<&str>, address: &str, pairing_url: &str) -> Option<String> {
+fn headless_text(reach: Reach<'_>, address: &str, pairing_url: &str) -> Option<String> {
     let (_, fragment) = pairing_url.split_once('#')?;
     let (_, token) =
         url::form_urlencoded::parse(fragment.as_bytes()).find(|(name, _)| name == "token")?;
@@ -43,7 +65,7 @@ fn headless_text(host: Option<&str>, address: &str, pairing_url: &str) -> Option
          Token: {token}\n\
          Pairing URL: {pairing_url}\n"
     );
-    if let Some(warning) = beyond_this_machine(host) {
+    if let Some(warning) = beyond_this_machine(reach) {
         text.push('\n');
         text.push_str(&warning);
     }
@@ -52,8 +74,18 @@ fn headless_text(host: Option<&str>, address: &str, pairing_url: &str) -> Option
 
 /// What to know when others can reach the server. The address can come from a
 /// variable that was set for another one.
-fn beyond_this_machine(host: Option<&str>) -> Option<String> {
-    let host = host.filter(|_| !is_loopback(host))?;
+fn beyond_this_machine(reach: Reach<'_>) -> Option<String> {
+    let host = match reach {
+        Reach::Host(host) => host.filter(|_| !is_loopback(host))?,
+        Reach::Lan => {
+            return Some(
+                "Warning: talia serves your local networks and tailnet (--lan or T3CODE_LAN);\n\
+                 connections from elsewhere are closed. This address uses plain HTTP. Anyone\n\
+                 on the same network can read the token and control this machine.\n"
+                    .to_owned(),
+            );
+        }
+    };
     let at = if is_wildcard(host) {
         "on every network of this machine"
     } else {
@@ -78,12 +110,12 @@ fn print(text: &str) {
 /// Prints the way in for `serve`.
 pub async fn print_details(
     pairing: &dyn StartupPairing,
-    host: Option<&str>,
+    reach: Reach<'_>,
     port: u16,
 ) -> Result<(), HookError> {
-    let address = connection_string(host, port);
+    let address = connection_string(reach, port);
     let url = pairing.pairing_url(&address).await?;
-    let text = headless_text(host, &address, &url).ok_or("the pairing address has no token")?;
+    let text = headless_text(reach, &address, &url).ok_or("the pairing address has no token")?;
     print(&text);
     Ok(())
 }
@@ -92,14 +124,14 @@ pub async fn print_details(
 /// this machine can read a command line.
 pub async fn open(
     pairing: &dyn StartupPairing,
-    host: Option<&str>,
+    reach: Reach<'_>,
     origin: &str,
     browser: bool,
 ) -> Result<(), HookError> {
     let url = pairing.pairing_url(origin).await?;
     tracing::info!("Authentication required. Open talia using the pairing URL.");
     print(&format!("  pairingUrl: {url}"));
-    if let Some(warning) = beyond_this_machine(host) {
+    if let Some(warning) = beyond_this_machine(reach) {
         print(&warning);
     }
     if browser {
@@ -128,15 +160,17 @@ mod tests {
     #[test]
     fn details_hold_the_token_and_warn_only_when_others_can_listen() {
         let url = "http://10.0.0.2:1/pair#token=AB%2BC";
-        let text = headless_text(Some("10.0.0.2"), "http://10.0.0.2:1", url).unwrap();
+        let text = headless_text(Reach::Host(Some("10.0.0.2")), "http://10.0.0.2:1", url).unwrap();
         assert!(text.contains("\nToken: AB+C\n"), "{text}");
         assert!(text.contains(&format!("\nPairing URL: {url}\n")));
         assert!(text.contains("more than this machine: 10.0.0.2"), "{text}");
-        let every = beyond_this_machine(Some("0.0.0.0")).unwrap();
+        let every = beyond_this_machine(Reach::Host(Some("0.0.0.0"))).unwrap();
         assert!(every.contains("every network"), "{every}");
-        assert_eq!(beyond_this_machine(Some("::1")), None);
-        let text = headless_text(None, "http://127.0.0.1:1", url).unwrap();
+        let lan = beyond_this_machine(Reach::of(Some("0.0.0.0"), true)).unwrap();
+        assert!(lan.contains("elsewhere are closed"), "{lan}");
+        assert_eq!(beyond_this_machine(Reach::Host(Some("::1"))), None);
+        let text = headless_text(Reach::Host(None), "http://127.0.0.1:1", url).unwrap();
         assert!(!text.contains("Warning"));
-        assert_eq!(headless_text(None, "x", "http://x/pair"), None);
+        assert_eq!(headless_text(Reach::Host(None), "x", "http://x/pair"), None);
     }
 }
