@@ -573,6 +573,7 @@ impl Shared {
                 ),
                 cwd,
                 prompt_suggestions: suggestions,
+                serves_apps: false,
                 mode: mode.as_str().to_owned(),
                 opened_mode: mode.as_str().to_owned(),
                 initialized: false,

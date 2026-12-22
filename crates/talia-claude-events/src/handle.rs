@@ -159,6 +159,12 @@ const SIGNED_OUT: &str = "Claude could not authenticate. Sign in to Claude Code 
      For API-key authentication, check this instance's configured credentials.";
 
 impl ClaudeEvents {
+    /// The adapter read the app of a call whose result comes next: the result
+    /// is stored with its reference.
+    pub fn app_captured(&mut self, tool_use_id: String, reference: serde_json::Value) {
+        self.apps.insert(tool_use_id, reference);
+    }
+
     // ---- Order of arrival ----
 
     fn echo_mode(&mut self) -> Option<&mut EchoMode> {
@@ -1462,10 +1468,16 @@ impl ClaudeEvents {
                 let empty = serde_json::json!({});
                 self.ensure_tool_call(turn, id, result.tool_name(), &empty, parent, None, false)
             });
-            let output = if call.name.starts_with("mcp__") {
-                result.output.clone().without_forged_app()
-            } else {
-                result.output.clone()
+            let captured = match parent {
+                None => self.apps.remove(id),
+                Some(_) => None,
+            };
+            let output = match captured {
+                Some(app) => result.output.clone().with_app(app),
+                None if call.name.starts_with("mcp__") => {
+                    result.output.clone().without_forged_app()
+                }
+                None => result.output.clone(),
             };
             self.settle_tool_call(turn, &call, &message.raw, &result, &output);
             if !result.is_error() && crate::output::non_execution_kind(&message.raw, id).is_none() {

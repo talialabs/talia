@@ -40,6 +40,13 @@ impl Folder {
     }
 }
 
+fn gone(removed: io::Result<()>) -> io::Result<()> {
+    match removed {
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
 impl Secrets for Folder {
     fn get(&self, name: &str) -> io::Result<Option<Vec<u8>>> {
         match fs::read(self.file(name)) {
@@ -74,10 +81,24 @@ impl Secrets for Folder {
     }
 
     fn remove(&self, name: &str) -> io::Result<()> {
-        match fs::remove_file(self.file(name)) {
-            Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
+        gone(fs::remove_file(self.file(name)))?;
+        // What a crash left of a write holds a login too.
+        let files = match fs::read_dir(&self.path) {
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+            files => files?,
+        };
+        let begins = format!("{name}.bin.");
+        for file in files {
+            let file = file?;
+            let is_left = file.file_name().to_str().is_some_and(|file| {
+                let rest = file.strip_prefix(&begins);
+                rest.is_some_and(|rest| rest.ends_with(".tmp"))
+            });
+            if is_left {
+                gone(fs::remove_file(file.path()))?;
+            }
         }
+        Ok(())
     }
 }
 

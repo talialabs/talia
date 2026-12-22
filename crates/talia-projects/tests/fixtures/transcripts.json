@@ -1,0 +1,3287 @@
+[
+ {
+  "source": "claudeAgent",
+  "name": "plain",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"Fix the bug\\nplease\"},\"sessionId\":\"01234567-89ab-4def-8123-456789abcdef\"}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"Done.\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "Fix the bug",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "Fix the bug\nplease",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "Done.",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "no session id",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"hello\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "hello",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "hello",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "hi",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "ai title",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"hello\"}}\n{\"aiTitle\":\"A generated title\"}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "A generated title",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "hello",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "hi",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "custom title wins",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"hello\"}}\n{\"customTitle\":\"Mine\"}\n{\"aiTitle\":\"Theirs\"}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "Mine",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "hello",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "hi",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "custom title cleared",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"hello\"}}\n{\"customTitle\":\"Mine\"}\n{\"customTitle\":\"\"}\n{\"aiTitle\":\"Theirs\"}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "Theirs",
+   "model": null,
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "hello",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "title that is markup",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"hello\"}}\n{\"aiTitle\":\"<command-name>/clear</command-name>\"}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"x\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "hello",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "hello",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "x",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "compaction session",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"hello\"}}\n{\"customTitle\":\"T3 Code (background compaction)\"}\n",
+  "thread": null
+ },
+ {
+  "source": "claudeAgent",
+  "name": "hidden records",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"meta\"},\"isMeta\":true}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"side\"},\"isSidechain\":true}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"summary\"},\"isCompactSummary\":true}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"real\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "real",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "real",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "wrong types drop the line",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"kept\"}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"null cwd\"},\"cwd\":null}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"x\"},\"isMeta\":\"no\"}\n{\"type\":\"user\",\"message\":{\"content\":{}}}\nnot json\n{\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "kept",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "kept",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "text blocks",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"\\n\\n  one  \"},{\"type\":\"image\",\"source\":{}},{\"type\":\"tool_result\",\"content\":\"x\"},{\"type\":\"text\",\"text\":\"two\\n\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "one",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "  one\ntwo",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "command with arguments",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"<command-name>/review</command-name>\\n<command-message>review</command-message>\\n<command-args>the parser</command-args>\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "the parser",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "/review the parser",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "bare command then prompt",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"<command-name>/clear</command-name>\"}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"now do it\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "now do it",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "/clear",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "user",
+     "text": "now do it",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "bare command only",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"<command-name>/clear</command-name>\"}}\n",
+  "thread": null
+ },
+ {
+  "source": "claudeAgent",
+  "name": "bare command answered",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"<command-message>init</command-message>\\n<command-args></command-args>\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "/init",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "/init",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "shell",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"<bash-input>ls</bash-input>\"}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"<bash-stdout>a</bash-stdout><bash-stderr></bash-stderr>\"}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"then this\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "then this",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "!ls",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "user",
+     "text": "then this",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "shell output quoting tags",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"<bash-stdout></bash-stdout> and </bash-stderr>\"}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"<bash-stderr>x</bash-stderr>\"}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"go\"}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "and </bash-stderr>",
+   "model": null,
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "<bash-stdout></bash-stdout> and </bash-stderr>",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "user",
+     "text": "go",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "local command output",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"<local-command-caveat>c</local-command-caveat>\\n<local-command-stdout>o</local-command-stdout>\"}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"<local-command-stdout>o</local-command-stdout>\\nand a question\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "and a question",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "<local-command-stdout>o</local-command-stdout>\nand a question",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "task notification",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"<task-notification>done</task-notification> trailing\"}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"[Request interrupted by user]\"}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"[Request interrupted by user for tool use]\"}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"go on\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "go on",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "go on",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "scratch reminder",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"<system-reminder>\\nThe user started this session without choosing a project folder, so your working directory is a scratch workspace the app created for it: /tmp/x\\n</system-reminder>\\nDo a thing\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "Do a thing",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "Do a thing",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "title past reminders",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"<system-reminder>r</system-reminder>\\n<ide_opened_file>f</ide_opened_file> <ide_selection>s</ide_selection>\\n<project id=\\\"chan_1\\\" type=\\\"project\\\">p</project>\\nThe request\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "The request",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "<system-reminder>r</system-reminder>\n<ide_opened_file>f</ide_opened_file> <ide_selection>s</ide_selection>\n<project id=\"chan_1\" type=\"project\">p</project>\nThe request",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "wake envelope",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"<wake reason=\\\"x\\\" current-time=\\\"y\\\">\\nWake up and check\\n</wake>\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "Wake up and check",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "<wake reason=\"x\" current-time=\"y\">\nWake up and check\n</wake>",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "queued command",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"first\"}}\n{\"type\":\"attachment\",\"timestamp\":\"2026-05-01T10:00:03.000Z\",\"attachment\":{\"type\":\"queued_command\",\"commandMode\":\"prompt\",\"prompt\":\"mid turn\"}}\n{\"type\":\"attachment\",\"attachment\":{\"type\":\"queued_command\",\"commandMode\":\"task\",\"prompt\":\"no\"}}\n{\"type\":\"attachment\",\"attachment\":{\"type\":\"queued_command\",\"commandMode\":\"prompt\",\"prompt\":\"meta\",\"isMeta\":true}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "first",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "first",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "user",
+     "text": "mid turn",
+     "createdAt": "2026-05-01T10:00:03.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "only claude's own errors",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"hi\"}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"model\":\"<synthetic>\",\"content\":[{\"type\":\"text\",\"text\":\"Invalid API key\"}]}}\n",
+  "thread": null
+ },
+ {
+  "source": "claudeAgent",
+  "name": "a synthetic and a real reply",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"hi\"}}\n{\"type\":\"assistant\",\"message\":{\"role\":\"assistant\",\"model\":\"<synthetic>\",\"content\":[{\"type\":\"text\",\"text\":\"err\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "hi",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "hi",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "err",
+     "createdAt": "2026-05-01T11:00:00.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "no user",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"alone\"}]}}\n",
+  "thread": null
+ },
+ {
+  "source": "claudeAgent",
+  "name": "empty",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"summary\"}\n",
+  "thread": null
+ },
+ {
+  "source": "claudeAgent",
+  "name": "long title",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "word word word word word word word word word word word word word word word word word word word word",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word end",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "long title of emoji",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷👨‍👩‍👧‍👦🇫🇷",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "bad timestamp",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"nonsense\",\"message\":{\"role\":\"user\",\"content\":\"hi\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T12:00:00+02:00\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "hi",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T11:00:00.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "hi",
+     "createdAt": "2026-05-01T11:00:00.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T10:00:00.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "many messages",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:00.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q0\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a1\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q2\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a3\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q4\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a5\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:06.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q6\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a7\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:08.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q8\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a9\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:10.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q10\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a11\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:12.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q12\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a13\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:14.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q14\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a15\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:16.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q16\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a17\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:18.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q18\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a19\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:20.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q20\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a21\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:22.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q22\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a23\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:24.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q24\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a25\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:26.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q26\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a27\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:28.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q28\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a29\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:30.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q30\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a31\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:32.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q32\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a33\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:34.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q34\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a35\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:36.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q36\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a37\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:38.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q38\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a39\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:40.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q40\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a41\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:42.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q42\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a43\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:44.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q44\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a45\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:46.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q46\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a47\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:48.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q48\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a49\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:50.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q50\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a51\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:52.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q52\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a53\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:54.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q54\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a55\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:56.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q56\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a57\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:58.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q58\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a59\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:00.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q60\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a61\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q62\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a63\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q64\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a65\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:06.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q66\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a67\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:08.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q68\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a69\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:10.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q70\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a71\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:12.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q72\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a73\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:14.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q74\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a75\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:16.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q76\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a77\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:18.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q78\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a79\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:20.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q80\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a81\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:22.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q82\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a83\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:24.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q84\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a85\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:26.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q86\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a87\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:28.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q88\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a89\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:30.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q90\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a91\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:32.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q92\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a93\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:34.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q94\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a95\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:36.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q96\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a97\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:38.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q98\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a99\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:40.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q100\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a101\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:42.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q102\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a103\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:44.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q104\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a105\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:46.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q106\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a107\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:48.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q108\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a109\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:50.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q110\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a111\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:52.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q112\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a113\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:54.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q114\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a115\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:56.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q116\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a117\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:58.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q118\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a119\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:00.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q120\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a121\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q122\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a123\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q124\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a125\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:06.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q126\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a127\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:08.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q128\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a129\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:10.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q130\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a131\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:12.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q132\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a133\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:14.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q134\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a135\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:16.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q136\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a137\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:18.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q138\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a139\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:20.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q140\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a141\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:22.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q142\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a143\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:24.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q144\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a145\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:26.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q146\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a147\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:28.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q148\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a149\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:30.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q150\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a151\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:32.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q152\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a153\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:34.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q154\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a155\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:36.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q156\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a157\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:38.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q158\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a159\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:40.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q160\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a161\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:42.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q162\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a163\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:44.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q164\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a165\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:46.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q166\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a167\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:48.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q168\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a169\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:50.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q170\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a171\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:52.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q172\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a173\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:54.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q174\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a175\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:56.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q176\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a177\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:58.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q178\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a179\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:00.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q180\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a181\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q182\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a183\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q184\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a185\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:06.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q186\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a187\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:08.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q188\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a189\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:10.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q190\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a191\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:12.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q192\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a193\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:14.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q194\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a195\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:16.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q196\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a197\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:18.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q198\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a199\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:20.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q200\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a201\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:22.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q202\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a203\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:24.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q204\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a205\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:26.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q206\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a207\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:28.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q208\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a209\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:30.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q210\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a211\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:32.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q212\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a213\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:34.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q214\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a215\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:36.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q216\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a217\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:38.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q218\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a219\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:40.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q220\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a221\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:42.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q222\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a223\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:44.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q224\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a225\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:46.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q226\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a227\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:48.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q228\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a229\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "q0",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:00.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "q0",
+     "createdAt": "2026-05-01T10:00:00.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a31",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q32",
+     "createdAt": "2026-05-01T10:00:32.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a33",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q34",
+     "createdAt": "2026-05-01T10:00:34.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a35",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q36",
+     "createdAt": "2026-05-01T10:00:36.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a37",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q38",
+     "createdAt": "2026-05-01T10:00:38.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a39",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q40",
+     "createdAt": "2026-05-01T10:00:40.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a41",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q42",
+     "createdAt": "2026-05-01T10:00:42.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a43",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q44",
+     "createdAt": "2026-05-01T10:00:44.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a45",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q46",
+     "createdAt": "2026-05-01T10:00:46.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a47",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q48",
+     "createdAt": "2026-05-01T10:00:48.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a49",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q50",
+     "createdAt": "2026-05-01T10:00:50.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a51",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q52",
+     "createdAt": "2026-05-01T10:00:52.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a53",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q54",
+     "createdAt": "2026-05-01T10:00:54.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a55",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q56",
+     "createdAt": "2026-05-01T10:00:56.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a57",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q58",
+     "createdAt": "2026-05-01T10:00:58.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a59",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q60",
+     "createdAt": "2026-05-01T10:00:00.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a61",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q62",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a63",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q64",
+     "createdAt": "2026-05-01T10:00:04.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a65",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q66",
+     "createdAt": "2026-05-01T10:00:06.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a67",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q68",
+     "createdAt": "2026-05-01T10:00:08.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a69",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q70",
+     "createdAt": "2026-05-01T10:00:10.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a71",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q72",
+     "createdAt": "2026-05-01T10:00:12.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a73",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q74",
+     "createdAt": "2026-05-01T10:00:14.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a75",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q76",
+     "createdAt": "2026-05-01T10:00:16.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a77",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q78",
+     "createdAt": "2026-05-01T10:00:18.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a79",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q80",
+     "createdAt": "2026-05-01T10:00:20.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a81",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q82",
+     "createdAt": "2026-05-01T10:00:22.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a83",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q84",
+     "createdAt": "2026-05-01T10:00:24.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a85",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q86",
+     "createdAt": "2026-05-01T10:00:26.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a87",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q88",
+     "createdAt": "2026-05-01T10:00:28.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a89",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q90",
+     "createdAt": "2026-05-01T10:00:30.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a91",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q92",
+     "createdAt": "2026-05-01T10:00:32.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a93",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q94",
+     "createdAt": "2026-05-01T10:00:34.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a95",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q96",
+     "createdAt": "2026-05-01T10:00:36.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a97",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q98",
+     "createdAt": "2026-05-01T10:00:38.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a99",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q100",
+     "createdAt": "2026-05-01T10:00:40.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a101",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q102",
+     "createdAt": "2026-05-01T10:00:42.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a103",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q104",
+     "createdAt": "2026-05-01T10:00:44.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a105",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q106",
+     "createdAt": "2026-05-01T10:00:46.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a107",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q108",
+     "createdAt": "2026-05-01T10:00:48.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a109",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q110",
+     "createdAt": "2026-05-01T10:00:50.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a111",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q112",
+     "createdAt": "2026-05-01T10:00:52.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a113",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q114",
+     "createdAt": "2026-05-01T10:00:54.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a115",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q116",
+     "createdAt": "2026-05-01T10:00:56.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a117",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q118",
+     "createdAt": "2026-05-01T10:00:58.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a119",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q120",
+     "createdAt": "2026-05-01T10:00:00.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a121",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q122",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a123",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q124",
+     "createdAt": "2026-05-01T10:00:04.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a125",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q126",
+     "createdAt": "2026-05-01T10:00:06.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a127",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q128",
+     "createdAt": "2026-05-01T10:00:08.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a129",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q130",
+     "createdAt": "2026-05-01T10:00:10.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a131",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q132",
+     "createdAt": "2026-05-01T10:00:12.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a133",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q134",
+     "createdAt": "2026-05-01T10:00:14.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a135",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q136",
+     "createdAt": "2026-05-01T10:00:16.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a137",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q138",
+     "createdAt": "2026-05-01T10:00:18.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a139",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q140",
+     "createdAt": "2026-05-01T10:00:20.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a141",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q142",
+     "createdAt": "2026-05-01T10:00:22.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a143",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q144",
+     "createdAt": "2026-05-01T10:00:24.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a145",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q146",
+     "createdAt": "2026-05-01T10:00:26.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a147",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q148",
+     "createdAt": "2026-05-01T10:00:28.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a149",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q150",
+     "createdAt": "2026-05-01T10:00:30.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a151",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q152",
+     "createdAt": "2026-05-01T10:00:32.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a153",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q154",
+     "createdAt": "2026-05-01T10:00:34.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a155",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q156",
+     "createdAt": "2026-05-01T10:00:36.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a157",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q158",
+     "createdAt": "2026-05-01T10:00:38.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a159",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q160",
+     "createdAt": "2026-05-01T10:00:40.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a161",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q162",
+     "createdAt": "2026-05-01T10:00:42.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a163",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q164",
+     "createdAt": "2026-05-01T10:00:44.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a165",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q166",
+     "createdAt": "2026-05-01T10:00:46.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a167",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q168",
+     "createdAt": "2026-05-01T10:00:48.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a169",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q170",
+     "createdAt": "2026-05-01T10:00:50.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a171",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q172",
+     "createdAt": "2026-05-01T10:00:52.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a173",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q174",
+     "createdAt": "2026-05-01T10:00:54.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a175",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q176",
+     "createdAt": "2026-05-01T10:00:56.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a177",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q178",
+     "createdAt": "2026-05-01T10:00:58.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a179",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q180",
+     "createdAt": "2026-05-01T10:00:00.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a181",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q182",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a183",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q184",
+     "createdAt": "2026-05-01T10:00:04.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a185",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q186",
+     "createdAt": "2026-05-01T10:00:06.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a187",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q188",
+     "createdAt": "2026-05-01T10:00:08.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a189",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q190",
+     "createdAt": "2026-05-01T10:00:10.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a191",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q192",
+     "createdAt": "2026-05-01T10:00:12.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a193",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q194",
+     "createdAt": "2026-05-01T10:00:14.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a195",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q196",
+     "createdAt": "2026-05-01T10:00:16.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a197",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q198",
+     "createdAt": "2026-05-01T10:00:18.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a199",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q200",
+     "createdAt": "2026-05-01T10:00:20.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a201",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q202",
+     "createdAt": "2026-05-01T10:00:22.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a203",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q204",
+     "createdAt": "2026-05-01T10:00:24.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a205",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q206",
+     "createdAt": "2026-05-01T10:00:26.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a207",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q208",
+     "createdAt": "2026-05-01T10:00:28.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a209",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q210",
+     "createdAt": "2026-05-01T10:00:30.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a211",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q212",
+     "createdAt": "2026-05-01T10:00:32.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a213",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q214",
+     "createdAt": "2026-05-01T10:00:34.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a215",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q216",
+     "createdAt": "2026-05-01T10:00:36.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a217",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q218",
+     "createdAt": "2026-05-01T10:00:38.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a219",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q220",
+     "createdAt": "2026-05-01T10:00:40.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a221",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q222",
+     "createdAt": "2026-05-01T10:00:42.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a223",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q224",
+     "createdAt": "2026-05-01T10:00:44.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a225",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q226",
+     "createdAt": "2026-05-01T10:00:46.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a227",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q228",
+     "createdAt": "2026-05-01T10:00:48.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a229",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 30
+  }
+ },
+ {
+  "source": "claudeAgent",
+  "name": "many messages, late first user",
+  "fileName": "01234567-89ab-4def-8123-456789abcdef",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"before\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a0\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a1\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a2\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a3\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a4\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a5\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a6\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a7\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a8\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a9\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a10\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a11\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a12\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a13\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a14\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a15\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a16\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a17\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a18\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a19\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a20\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a21\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a22\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a23\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a24\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a25\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a26\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a27\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a28\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a29\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a30\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a31\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a32\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a33\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a34\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a35\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a36\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a37\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a38\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a39\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a40\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a41\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a42\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a43\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a44\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a45\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a46\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a47\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a48\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a49\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a50\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a51\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a52\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a53\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a54\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a55\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a56\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a57\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a58\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a59\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a60\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a61\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a62\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a63\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a64\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a65\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a66\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a67\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a68\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a69\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a70\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a71\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a72\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a73\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a74\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a75\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a76\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a77\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a78\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a79\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a80\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a81\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a82\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a83\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a84\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a85\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a86\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a87\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a88\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a89\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a90\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a91\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a92\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a93\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a94\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a95\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a96\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a97\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a98\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a99\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a100\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a101\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a102\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a103\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a104\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a105\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a106\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a107\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a108\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a109\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a110\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a111\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a112\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a113\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a114\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a115\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a116\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a117\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a118\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a119\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a120\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a121\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a122\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a123\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a124\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a125\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a126\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a127\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a128\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a129\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a130\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a131\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a132\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a133\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a134\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a135\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a136\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a137\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a138\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a139\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a140\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a141\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a142\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a143\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a144\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a145\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a146\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a147\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a148\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a149\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a150\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a151\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a152\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a153\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a154\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a155\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a156\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a157\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a158\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a159\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a160\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a161\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a162\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a163\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a164\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a165\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a166\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a167\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a168\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a169\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a170\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a171\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a172\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a173\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a174\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a175\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a176\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a177\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a178\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a179\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a180\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a181\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a182\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a183\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a184\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a185\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a186\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a187\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a188\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a189\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a190\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a191\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a192\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a193\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a194\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a195\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a196\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a197\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a198\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a199\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a200\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a201\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a202\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a203\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a204\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a205\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a206\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a207\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a208\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a209\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a210\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a211\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a212\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a213\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a214\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a215\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a216\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a217\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a218\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a219\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a220\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a221\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a222\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a223\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a224\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a225\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a226\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a227\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a228\"}]}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"a229\"}]}}\n{\"type\":\"user\",\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"q\"}}\n{\"type\":\"assistant\",\"timestamp\":\"2026-05-01T10:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"model\":\"claude-test\",\"content\":[{\"type\":\"text\",\"text\":\"last\"}]}}\n",
+  "thread": {
+   "source": "claudeAgent",
+   "providerInstanceId": "claudeAgent",
+   "providerSessionId": "01234567-89ab-4def-8123-456789abcdef",
+   "title": "q",
+   "model": "claude-test",
+   "createdAt": "2026-05-01T10:00:02.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "assistant",
+     "text": "a32",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a33",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a34",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a35",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a36",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a37",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a38",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a39",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a40",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a41",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a42",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a43",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a44",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a45",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a46",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a47",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a48",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a49",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a50",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a51",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a52",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a53",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a54",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a55",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a56",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a57",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a58",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a59",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a60",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a61",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a62",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a63",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a64",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a65",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a66",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a67",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a68",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a69",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a70",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a71",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a72",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a73",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a74",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a75",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a76",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a77",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a78",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a79",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a80",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a81",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a82",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a83",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a84",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a85",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a86",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a87",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a88",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a89",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a90",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a91",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a92",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a93",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a94",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a95",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a96",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a97",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a98",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a99",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a100",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a101",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a102",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a103",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a104",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a105",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a106",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a107",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a108",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a109",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a110",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a111",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a112",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a113",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a114",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a115",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a116",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a117",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a118",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a119",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a120",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a121",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a122",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a123",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a124",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a125",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a126",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a127",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a128",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a129",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a130",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a131",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a132",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a133",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a134",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a135",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a136",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a137",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a138",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a139",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a140",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a141",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a142",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a143",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a144",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a145",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a146",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a147",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a148",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a149",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a150",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a151",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a152",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a153",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a154",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a155",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a156",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a157",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a158",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a159",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a160",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a161",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a162",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a163",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a164",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a165",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a166",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a167",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a168",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a169",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a170",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a171",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a172",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a173",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a174",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a175",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a176",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a177",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a178",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a179",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a180",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a181",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a182",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a183",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a184",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a185",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a186",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a187",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a188",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a189",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a190",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a191",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a192",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a193",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a194",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a195",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a196",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a197",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a198",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a199",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a200",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a201",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a202",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a203",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a204",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a205",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a206",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a207",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a208",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a209",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a210",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a211",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a212",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a213",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a214",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a215",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a216",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a217",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a218",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a219",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a220",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a221",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a222",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a223",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a224",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a225",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a226",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a227",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a228",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "a229",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    },
+    {
+     "role": "user",
+     "text": "q",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "last",
+     "createdAt": "2026-05-01T10:00:02.000Z"
+    }
+   ],
+   "omittedMessageCount": 33
+  }
+ },
+ {
+  "source": "codex",
+  "name": "plain",
+  "fileName": "rollout-5",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"t1\",\"cwd\":\"/work\"}}\n{\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-test\"}}\n{\"type\":\"event_msg\",\"timestamp\":\"2026-05-01T10:00:05.000Z\",\"payload\":{\"type\":\"user_message\",\"message\":\"Add a test\"}}\n{\"type\":\"response_item\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"Added.\"}]}}\n",
+  "thread": {
+   "source": "codex",
+   "providerInstanceId": "codex",
+   "providerSessionId": "t1",
+   "title": "Add a test",
+   "model": "gpt-test",
+   "createdAt": "2026-05-01T10:00:05.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "Add a test",
+     "createdAt": "2026-05-01T10:00:05.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "Added.",
+     "createdAt": "2026-05-01T10:00:04.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "codex",
+  "name": "session_id field",
+  "fileName": "rollout-16",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"session_meta\",\"payload\":{\"session_id\":\"t2\"}}\n{\"type\":\"response_item\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"hi\"}]}}\n{\"type\":\"response_item\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"yo\"}]}}\n",
+  "thread": {
+   "source": "codex",
+   "providerInstanceId": "codex",
+   "providerSessionId": "t2",
+   "title": "hi",
+   "model": null,
+   "createdAt": "2026-05-01T10:00:04.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "hi",
+     "createdAt": "2026-05-01T10:00:04.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "yo",
+     "createdAt": "2026-05-01T10:00:04.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "codex",
+  "name": "first id wins",
+  "fileName": "rollout-13",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"t3\",\"cwd\":\"/work\"}}\n{\"type\":\"session_meta\",\"payload\":{\"id\":\"t4\",\"cwd\":\"/work\"}}\n{\"type\":\"event_msg\",\"timestamp\":\"2026-05-01T10:00:05.000Z\",\"payload\":{\"type\":\"user_message\",\"message\":\"x\"}}\n{\"type\":\"response_item\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"y\"}]}}\n",
+  "thread": {
+   "source": "codex",
+   "providerInstanceId": "codex",
+   "providerSessionId": "t3",
+   "title": "x",
+   "model": null,
+   "createdAt": "2026-05-01T10:00:05.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "x",
+     "createdAt": "2026-05-01T10:00:05.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "y",
+     "createdAt": "2026-05-01T10:00:04.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "codex",
+  "name": "no id",
+  "fileName": "rollout-5",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"event_msg\",\"timestamp\":\"2026-05-01T10:00:05.000Z\",\"payload\":{\"type\":\"user_message\",\"message\":\"x\"}}\n{\"type\":\"response_item\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"y\"}]}}\n",
+  "thread": null
+ },
+ {
+  "source": "codex",
+  "name": "item then event",
+  "fileName": "rollout-15",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"t5\",\"cwd\":\"/work\"}}\n{\"type\":\"response_item\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"same \"}]}}\n{\"type\":\"event_msg\",\"timestamp\":\"2026-05-01T10:00:05.000Z\",\"payload\":{\"type\":\"user_message\",\"message\":\"same\"}}\n{\"type\":\"response_item\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"ok\"}]}}\n",
+  "thread": {
+   "source": "codex",
+   "providerInstanceId": "codex",
+   "providerSessionId": "t5",
+   "title": "same",
+   "model": null,
+   "createdAt": "2026-05-01T10:00:05.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "same",
+     "createdAt": "2026-05-01T10:00:05.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T10:00:04.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "codex",
+  "name": "event then item",
+  "fileName": "rollout-15",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"t6\",\"cwd\":\"/work\"}}\n{\"type\":\"event_msg\",\"timestamp\":\"2026-05-01T10:00:05.000Z\",\"payload\":{\"type\":\"user_message\",\"message\":\"same\"}}\n{\"type\":\"response_item\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"same\"}]}}\n{\"type\":\"response_item\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"ok\"}]}}\n",
+  "thread": {
+   "source": "codex",
+   "providerInstanceId": "codex",
+   "providerSessionId": "t6",
+   "title": "same",
+   "model": null,
+   "createdAt": "2026-05-01T10:00:05.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "same",
+     "createdAt": "2026-05-01T10:00:05.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T10:00:04.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "codex",
+  "name": "same words in another turn",
+  "fileName": "rollout-26",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"t7\",\"cwd\":\"/work\"}}\n{\"type\":\"event_msg\",\"timestamp\":\"2026-05-01T10:00:05.000Z\",\"payload\":{\"type\":\"user_message\",\"message\":\"go\"}}\n{\"type\":\"response_item\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"one\"}]}}\n{\"type\":\"response_item\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"go\"}]}}\n{\"type\":\"response_item\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"two\"}]}}\n",
+  "thread": {
+   "source": "codex",
+   "providerInstanceId": "codex",
+   "providerSessionId": "t7",
+   "title": "go",
+   "model": null,
+   "createdAt": "2026-05-01T10:00:05.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "go",
+     "createdAt": "2026-05-01T10:00:05.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "one",
+     "createdAt": "2026-05-01T10:00:04.000Z"
+    },
+    {
+     "role": "user",
+     "text": "go",
+     "createdAt": "2026-05-01T10:00:04.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "two",
+     "createdAt": "2026-05-01T10:00:04.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "codex",
+  "name": "turn ids",
+  "fileName": "rollout-8",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"t8\",\"cwd\":\"/work\"}}\n{\"type\":\"response_item\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"setup\"}],\"internal_chat_message_metadata_passthrough\":{\"turn_id\":\"a\"}}}\n{\"type\":\"response_item\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"go\"}],\"internal_chat_message_metadata_passthrough\":{\"turn_id\":\"a\"}}}\n{\"type\":\"event_msg\",\"timestamp\":\"2026-05-01T10:00:05.000Z\",\"payload\":{\"type\":\"user_message\",\"message\":\"go\"}}\n{\"type\":\"response_item\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"ok\"}]}}\n{\"type\":\"response_item\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"other\"}],\"internal_chat_message_metadata_passthrough\":{\"turn_id\":\"b\"}}}\n",
+  "thread": {
+   "source": "codex",
+   "providerInstanceId": "codex",
+   "providerSessionId": "t8",
+   "title": "go",
+   "model": null,
+   "createdAt": "2026-05-01T10:00:05.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "go",
+     "createdAt": "2026-05-01T10:00:05.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T10:00:04.000Z"
+    },
+    {
+     "role": "user",
+     "text": "other",
+     "createdAt": "2026-05-01T10:00:04.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "codex",
+  "name": "preamble",
+  "fileName": "rollout-8",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"t9\",\"cwd\":\"/work\"}}\n{\"type\":\"response_item\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"payload\":{\"type\":\"message\",\"role\":\"user\",\"content\":[{\"type\":\"input_text\",\"text\":\"<environment_context>e</environment_context>\\n# AGENTS.md instructions for /work\\n<INSTRUCTIONS>i</INSTRUCTIONS>\\n## My request for Codex:\\nMake it fast\"}]}}\n{\"type\":\"response_item\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"ok\"}]}}\n",
+  "thread": {
+   "source": "codex",
+   "providerInstanceId": "codex",
+   "providerSessionId": "t9",
+   "title": "Make it fast",
+   "model": null,
+   "createdAt": "2026-05-01T10:00:04.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "<environment_context>e</environment_context>\n# AGENTS.md instructions for /work\n<INSTRUCTIONS>i</INSTRUCTIONS>\n## My request for Codex:\nMake it fast",
+     "createdAt": "2026-05-01T10:00:04.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T10:00:04.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "codex",
+  "name": "shell command",
+  "fileName": "rollout-13",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"t10\",\"cwd\":\"/work\"}}\n{\"type\":\"event_msg\",\"timestamp\":\"2026-05-01T10:00:05.000Z\",\"payload\":{\"type\":\"user_message\",\"message\":\"<user_shell_command>ls</user_shell_command>\"}}\n{\"type\":\"event_msg\",\"timestamp\":\"2026-05-01T10:00:05.000Z\",\"payload\":{\"type\":\"user_message\",\"message\":\"then this\"}}\n{\"type\":\"response_item\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"ok\"}]}}\n",
+  "thread": {
+   "source": "codex",
+   "providerInstanceId": "codex",
+   "providerSessionId": "t10",
+   "title": "then this",
+   "model": null,
+   "createdAt": "2026-05-01T10:00:05.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "<user_shell_command>ls</user_shell_command>",
+     "createdAt": "2026-05-01T10:00:05.000Z"
+    },
+    {
+     "role": "user",
+     "text": "then this",
+     "createdAt": "2026-05-01T10:00:05.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T10:00:04.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "codex",
+  "name": "other items",
+  "fileName": "rollout-11",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"t11\",\"cwd\":\"/work\"}}\n{\"type\":\"response_item\",\"payload\":{\"type\":\"reasoning\"}}\n{\"type\":\"response_item\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"payload\":{\"type\":\"message\",\"role\":\"developer\",\"content\":[{\"type\":\"output_text\",\"text\":\"no\"}]}}\n{\"type\":\"event_msg\",\"timestamp\":\"2026-05-01T10:00:05.000Z\",\"payload\":{\"type\":\"user_message\",\"message\":\"  \"}}\n{\"type\":\"event_msg\",\"timestamp\":\"2026-05-01T10:00:05.000Z\",\"payload\":{\"type\":\"user_message\",\"message\":\"yes\"}}\n{\"type\":\"response_item\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"\"}]}}\n",
+  "thread": {
+   "source": "codex",
+   "providerInstanceId": "codex",
+   "providerSessionId": "t11",
+   "title": "yes",
+   "model": null,
+   "createdAt": "2026-05-01T10:00:05.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "yes",
+     "createdAt": "2026-05-01T10:00:05.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "codex",
+  "name": "assistant only",
+  "fileName": "rollout-14",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"t12\",\"cwd\":\"/work\"}}\n{\"type\":\"response_item\",\"timestamp\":\"2026-05-01T10:00:04.000Z\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"y\"}]}}\n",
+  "thread": null
+ },
+ {
+  "source": "codex",
+  "name": "nothing",
+  "fileName": "rollout-7",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"session_meta\",\"payload\":{\"id\":\"t13\",\"cwd\":\"/work\"}}\n",
+  "thread": null
+ },
+ {
+  "source": "pi",
+  "name": "plain",
+  "fileName": "rollout-5",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"session\",\"id\":\"p1\",\"cwd\":\"/work\"}\n{\"type\":\"message\",\"id\":\"a\",\"parentId\":null,\"timestamp\":\"2026-05-01T10:00:01.000Z\",\"message\":{\"role\":\"user\",\"content\":\"hello\"}}\n{\"type\":\"message\",\"id\":\"b\",\"parentId\":\"a\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"hi\"}]}}\n",
+  "thread": {
+   "source": "pi",
+   "providerInstanceId": "pi",
+   "providerSessionId": "p1",
+   "title": "hello",
+   "model": null,
+   "createdAt": "2026-05-01T10:00:01.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "hello",
+     "createdAt": "2026-05-01T10:00:01.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "hi",
+     "createdAt": "2026-05-01T11:00:00.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "pi",
+  "name": "abandoned branch",
+  "fileName": "rollout-16",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"session\",\"id\":\"p2\"}\n{\"type\":\"message\",\"id\":\"a\",\"parentId\":null,\"message\":{\"role\":\"user\",\"content\":\"one\"}}\n{\"type\":\"message\",\"id\":\"b\",\"parentId\":\"a\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"abandoned\"}]}}\n{\"type\":\"message\",\"id\":\"c\",\"parentId\":\"a\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"kept\"}]}}\n",
+  "thread": {
+   "source": "pi",
+   "providerInstanceId": "pi",
+   "providerSessionId": "p2",
+   "title": "one",
+   "model": null,
+   "createdAt": "2026-05-01T11:00:00.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "one",
+     "createdAt": "2026-05-01T11:00:00.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "kept",
+     "createdAt": "2026-05-01T11:00:00.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "pi",
+  "name": "tool results link the tree",
+  "fileName": "rollout-26",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"session\",\"id\":\"p3\"}\n{\"type\":\"message\",\"id\":\"a\",\"message\":{\"role\":\"user\",\"content\":\"run\"}}\n{\"type\":\"message\",\"id\":\"t\",\"parentId\":\"a\",\"message\":{\"role\":\"toolResult\",\"content\":[{\"type\":\"text\",\"text\":\"big\"}]}}\n{\"type\":\"message\",\"id\":\"n\",\"parentId\":\"t\",\"message\":{\"role\":\"assistant\",\"content\":null}}\n{\"type\":\"message\",\"id\":\"d\",\"parentId\":\"n\",\"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"done\"}]}}\n",
+  "thread": null
+ },
+ {
+  "source": "pi",
+  "name": "named",
+  "fileName": "rollout-5",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"session\",\"id\":\"p4\"}\n{\"type\":\"session_info\",\"id\":\"i\",\"name\":\"Old\"}\n{\"type\":\"message\",\"id\":\"a\",\"parentId\":\"i\",\"message\":{\"role\":\"user\",\"content\":\"q\"}}\n{\"type\":\"session_info\",\"id\":\"j\",\"parentId\":\"a\",\"name\":\" New \"}\n",
+  "thread": {
+   "source": "pi",
+   "providerInstanceId": "pi",
+   "providerSessionId": "p4",
+   "title": "New",
+   "model": null,
+   "createdAt": "2026-05-01T11:00:00.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "q",
+     "createdAt": "2026-05-01T11:00:00.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "pi",
+  "name": "linear without ids",
+  "fileName": "rollout-18",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"message\",\"message\":{\"role\":\"user\",\"content\":\"v1\"}}\n{\"type\":\"message\",\"message\":{\"role\":\"assistant\",\"content\":\"ok\"}}\n",
+  "thread": {
+   "source": "pi",
+   "providerInstanceId": "pi",
+   "providerSessionId": "rollout-18",
+   "title": "v1",
+   "model": null,
+   "createdAt": "2026-05-01T11:00:00.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "v1",
+     "createdAt": "2026-05-01T11:00:00.000Z"
+    },
+    {
+     "role": "assistant",
+     "text": "ok",
+     "createdAt": "2026-05-01T11:00:00.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "pi",
+  "name": "files and a skill",
+  "fileName": "rollout-17",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"session\",\"id\":\"p5\"}\n{\"type\":\"message\",\"id\":\"a\",\"message\":{\"role\":\"user\",\"content\":\"<file name=\\\"/a/b.txt\\\">\\ncontents\\n</file>\\n<file name=\\\"/c.png\\\">[Image 1]</file>\\n<skill name=\\\"tidy\\\" location=\\\"/s\\\">\\nbody\\n</skill>\\n\\nplease tidy\"}}\n",
+  "thread": {
+   "source": "pi",
+   "providerInstanceId": "pi",
+   "providerSessionId": "p5",
+   "title": "please tidy",
+   "model": null,
+   "createdAt": "2026-05-01T11:00:00.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "<file name=\"/a/b.txt\">\ncontents\n</file>\n<file name=\"/c.png\">[Image 1]</file>\n<skill name=\"tidy\" location=\"/s\">\nbody\n</skill>\n\nplease tidy",
+     "createdAt": "2026-05-01T11:00:00.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ },
+ {
+  "source": "pi",
+  "name": "a skill alone",
+  "fileName": "rollout-13",
+  "lastActiveAtMs": 1777633200000,
+  "contents": "{\"type\":\"session\",\"id\":\"p6\"}\n{\"type\":\"message\",\"id\":\"a\",\"message\":{\"role\":\"user\",\"content\":\"<skill name=\\\"tidy\\\" location=\\\"/s\\\">\\nbody\\n</skill>\"}}\n",
+  "thread": {
+   "source": "pi",
+   "providerInstanceId": "pi",
+   "providerSessionId": "p6",
+   "title": "/skill:tidy",
+   "model": null,
+   "createdAt": "2026-05-01T11:00:00.000Z",
+   "updatedAt": "2026-05-01T11:00:00.000Z",
+   "messages": [
+    {
+     "role": "user",
+     "text": "<skill name=\"tidy\" location=\"/s\">\nbody\n</skill>",
+     "createdAt": "2026-05-01T11:00:00.000Z"
+    }
+   ],
+   "omittedMessageCount": 0
+  }
+ }
+]
