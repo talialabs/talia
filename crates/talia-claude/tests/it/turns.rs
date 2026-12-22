@@ -1076,3 +1076,157 @@ async fn a_goal_waits_for_a_delegated_task() {
     );
     assert_eq!(stop_with_a_goal("completed").await, json!({}));
 }
+
+/// Claude Code said it does not have the conversation, and the session closed
+/// before the message was sent again: the next one must not try to resume it
+/// either, so that a new conversation is started.
+#[tokio::test]
+async fn a_conversation_claude_lost_stays_lost_for_the_next_session() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": ""});
+    let script = Script::new().initialize().expect_user();
+    scripts.push(script.send(init).send(result));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts.clone()).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    // It is on disk as far as anybody can see.
+    let row = json!({"type": "user", "uuid": "1", "parentUuid": null,
+        "message": {"role": "user", "content": "Hello"}});
+    let session = session.restart(Some(&[row])).await.unwrap();
+    let mut session = session;
+    let gone = json!({"type": "result", "subtype": "error_during_execution", "is_error": true,
+        "uuid": "g", "errors": ["No conversation found with session ID: x"]});
+    let script = Script::new().initialize().expect_user().send(gone);
+    scripts.push(script.step(Step::Exit(1)));
+    session.start(&json!({"text": "Again"})).await;
+    session.terminal().await;
+    let resumed = session.restart(None).await;
+    let error = format!("{:?}", resumed.err().expect("no session resumes it"));
+    assert!(error.contains("has no conversation"), "{error}");
+}
+
+/// What upstream keeps for the whole adapter is still known after the session
+/// closed for being idle: a notice it gave, and the models' counts, without
+/// which the helper models of the next turn are not counted.
+#[tokio::test]
+async fn a_later_provider_session_knows_what_the_last_one_was_told() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u",
+        "permissionMode": "default", "claude_code_version": "2.1.332"});
+    let counts = |input: u64, output: u64| {
+        json!({"inputTokens": input, "outputTokens": output, "cacheReadInputTokens": 0,
+            "cacheCreationInputTokens": 0, "webSearchRequests": 0, "costUSD": 0,
+            "contextWindow": 200_000, "maxOutputTokens": 32_000})
+    };
+    let result = |main: u64, helper: u64| {
+        json!({"type": "result", "subtype": "success", "is_error": false, "uuid": "r",
+            "result": "OK", "num_turns": 1,
+            "usage": {"input_tokens": 100, "output_tokens": 10},
+            "modelUsage": {"claude-sonnet-4-6": counts(main, main / 10),
+                "claude-haiku-4-5": counts(helper, helper / 10)}})
+    };
+    let play = |main, helper| {
+        let script = Script::new().initialize().expect_user();
+        script.send(init.clone()).send(result(main, helper))
+    };
+    scripts.push(play(100, 1000));
+    let setup = Setup {
+        policy: json!({"runtimeMode": "auto", "interactionMode": "default"}),
+        ..Setup::default()
+    };
+    let mut session = Session::open(temp.path(), setup, scripts.clone()).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    let row = json!({"type": "user", "uuid": "1", "parentUuid": null,
+        "message": {"role": "user", "content": "Hello"}});
+    let mut session = session.restart(Some(&[row])).await.unwrap();
+    scripts.push(play(200, 1700));
+    session.start(&json!({"text": "Again"})).await;
+    session.terminal().await;
+    let events = session.all_events();
+    let notices = events.iter().map(ToString::to_string);
+    let told = notices.filter(|it| it.contains("\"message\":\"Asking about each action"));
+    assert_eq!(told.count(), 1);
+    let turns = events.iter().rev();
+    let usage = turns
+        .map(|event| &event["providerTurn"]["turnTokenUsage"])
+        .find(|usage| usage.is_object())
+        .unwrap();
+    assert_eq!(usage["otherUsage"]["inputTokens"], 700, "{usage}");
+}
+
+/// Stop on a turn that is over ends what still works in the background. A turn
+/// that starts while the old CLI is still closing has its own, which stays.
+#[tokio::test]
+async fn a_stop_overtaken_by_a_turn_leaves_that_turns_background_work() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "i",
+        "permissionMode": "bypassPermissions", "claude_code_version": "2.1.332"});
+    let started = |task: &str| {
+        json!({"type": "system", "subtype": "task_started", "uuid": task, "task_id": task,
+            "tool_use_id": format!("toolu-{task}"), "description": "Audit",
+            "task_type": "local_agent", "subagent_type": "general-purpose",
+            "prompt": "Audit", "is_backgrounded": true})
+    };
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": "Launched.", "num_turns": 1});
+    let turn = |task: &str| {
+        let script = Script::new().initialize().expect_user();
+        script.send(init.clone()).send(started(task))
+    };
+    // The first CLI does not leave when its input closes.
+    let first = turn("raced").send(result.clone());
+    scripts.push(first.step(Step::Wait("release".to_owned())));
+    let shell = json!({"type": "system", "subtype": "task_started", "uuid": "s",
+        "task_id": "sleep", "tool_use_id": "toolu-sleep", "description": "Sleep",
+        "task_type": "local_bash", "is_backgrounded": true});
+    let listed = json!({"type": "system", "subtype": "background_tasks_changed", "uuid": "b",
+        "tasks": [{"task_id": "sleep", "task_type": "local_bash", "description": "Sleep"}]});
+    let second = turn("own").send(shell).send(listed);
+    let second = second.step(Step::Wait("stopped".to_owned()));
+    scripts.push(second.send(result.clone()));
+
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    session.start(&json!({"text": "Audit"})).await;
+    session.terminal().await;
+    let id = session
+        .events
+        .iter()
+        .rev()
+        .find_map(|event| event["providerTurn"]["id"].as_str())
+        .unwrap()
+        .to_owned();
+    let input = talia_provider::InterruptTurn {
+        provider_thread: session.thread.clone(),
+        provider_turn_id: read(json!(id)),
+        request_runtime_restart: true,
+    };
+    let runtime = std::sync::Arc::clone(&session.runtime);
+    let stop = tokio::spawn(async move { runtime.interrupt_turn(input).await });
+    tokio::task::yield_now().await;
+    session.start(&json!({"text": "Resume"})).await;
+    let status = |session: &Session, task: &str| {
+        let mut events = session.events.iter().rev();
+        events.find_map(|event| {
+            (event["subagent"]["nativeTaskRef"]["nativeId"] == task)
+                .then(|| event["subagent"]["status"].clone())
+        })
+    };
+    let pending =
+        |event: &Value| event["providerThread"]["pendingBackgroundTasks"][0]["taskId"] == "sleep";
+    session.until(pending).await;
+    session.scripts.played.gates.open("release");
+    soon("the stop", stop).await.unwrap().unwrap();
+    session.scripts.played.gates.open("stopped");
+    session.terminal().await;
+    assert_eq!(status(&session, "raced"), Some(json!("cancelled")));
+    assert_eq!(status(&session, "own"), Some(json!("running")));
+    let mut threads = session.events.iter().rev();
+    let last = threads.find(|event| event["providerThread"].is_object());
+    assert!(last.is_some_and(pending), "{last:?}");
+}

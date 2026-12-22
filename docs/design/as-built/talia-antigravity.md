@@ -55,7 +55,8 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
 - A pre-release such as `1.5.22-rc.1` counts as 1.5.22; upstream refuses it, here `agy` answers
   for itself.
 - `agy usage` runs without `DISPLAY`, so that no browser can open on the server's machine.
-- A version that is too old is refused in the provider list, not when a session starts.
+- A version that is too old is refused in the provider list and by a refresh of the
+  models, not when a session starts.
 - MCP servers of the profile and its plugins: their names are not given again
   (`profile_mcp.rs`), but the first prompt does not wait for them.
 

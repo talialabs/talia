@@ -35,6 +35,8 @@ impl SubmoduleMode {
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct ProjectFile {
+    /// `defaultThreadEnvMode` is `worktree`.
+    pub starts_in_worktree: bool,
     pub submodules: Option<SubmoduleMode>,
     pub sparse_patterns_path: Option<String>,
     pub icon_path: Option<String>,
@@ -49,6 +51,11 @@ pub struct ProjectRepositories {
     /// `worktreeLayout.create` and `.remove`.
     pub create: Option<String>,
     pub remove: Option<String>,
+}
+
+/// Whether a valid `t3.json` has new threads start in a worktree.
+pub fn project_starts_in_worktree(contents: &str) -> bool {
+    parse_project_file(contents).is_some_and(|file| file.starts_in_worktree)
 }
 
 /// `None` when the file is not valid.
@@ -178,6 +185,8 @@ pub(crate) fn parse_project_file(contents: &str) -> Option<ProjectFile> {
     };
     let ignored = file.get("ignoreRepositories").and_then(Value::as_array);
     Some(ProjectFile {
+        starts_in_worktree: file.get("defaultThreadEnvMode").and_then(Value::as_str)
+            == Some("worktree"),
         repositories: ProjectRepositories {
             ignored: ignored
                 .into_iter()

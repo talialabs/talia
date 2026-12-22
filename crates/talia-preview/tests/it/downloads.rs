@@ -168,16 +168,16 @@ async fn a_tab_opened_on_a_file_offers_it_until_the_tab_closes() -> anyhow::Resu
 
 #[tokio::test]
 async fn a_file_a_page_links_to_is_offered_to_whoever_holds_the_tab() -> anyhow::Result<()> {
-    offered_by_a_link("", "links").await
+    offered_by_a_link("", "links", 1).await
 }
 
 /// The window never becomes a tab, and the file is its opener's.
 #[tokio::test]
 async fn a_file_a_link_opens_in_a_new_window_is_offered_by_its_opener() -> anyhow::Result<()> {
-    offered_by_a_link("window", "window").await
+    offered_by_a_link("window", "window", 2).await
 }
 
-async fn offered_by_a_link(path: &str, title: &str) -> anyhow::Result<()> {
+async fn offered_by_a_link(path: &str, title: &str, tabs_after: usize) -> anyhow::Result<()> {
     let Some(browser) = installed_browser() else {
         eprintln!("skipped: no headless browser in Playwright's cache");
         return Ok(());
@@ -211,13 +211,27 @@ async fn offered_by_a_link(path: &str, title: &str) -> anyhow::Result<()> {
             "sizeBytes": 4,
         })
     );
-    // The page stays as it was, and is the only one.
-    let listed = server
-        .call("preview.list", json!({ "threadId": "t1" }))
-        .await
-        .map_err(|error| anyhow::anyhow!("{error:?}"))?;
-    assert_eq!(listed["sessions"].as_array().map(Vec::len), Some(1));
-    assert_eq!(listed["sessions"][0]["navStatus"]["title"], title);
+    // The page stays as it was. A window opened for the file is one more
+    // tab, an empty one, as upstream's.
+    let tabs = tokio::time::timeout(crate::support::PATIENCE, async {
+        loop {
+            let listed = server
+                .call("preview.list", json!({ "threadId": "t1" }))
+                .await
+                .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+            let tabs = listed["sessions"].as_array().cloned().unwrap_or_default();
+            // The click's navigation shows as loading until it is given up.
+            if tabs.len() >= tabs_after && tabs[0]["navStatus"]["title"] == title {
+                return anyhow::Ok(tabs);
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await??;
+    assert_eq!(tabs.len(), tabs_after);
+    for more in &tabs[1..] {
+        assert_eq!(more["navStatus"]["_tag"], "Idle", "{more}");
+    }
     let id = offered["id"].as_str().unwrap_or_default();
     let query = format!("threadId=t1&tabId={tab}&id={id}&wsTicket=reader");
     assert_eq!(fetch(&server, &query).await?.2, "kept");

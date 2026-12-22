@@ -3,11 +3,13 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write as _;
+use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use talia_app::{RpcError, RpcRequest};
+use talia_prims::{SeededRandom, Uuids};
 
 use crate::support::{Answer, Server, facts};
 
@@ -349,6 +351,46 @@ fn variables_say_what_the_machine_is() {
     host.machine_override = Some("toaster".to_owned());
     assert_eq!(host.label("cwd"), "test-host");
     assert_eq!(host.machine(), Some("server"));
+}
+
+#[tokio::test]
+async fn a_large_file_is_taken_over_a_direct_route_only() {
+    let server = Server::start(None).await;
+    let size: usize = 50 * 1024 * 1024 + 1;
+    let input = json!({
+        "type": "file",
+        "name": "a.bin",
+        "mimeType": "application/x-a",
+        "sizeBytes": size,
+    });
+    let issued = call(&server, "attachments.createUploadUrl", input).await;
+    let url = issued["value"]["relativeUrl"].as_str().expect("a URL");
+    let body = vec![7; size];
+    // A tunnel has a body limit of its own.
+    let tunnel = [("cf-ray".to_owned(), "1".to_owned())];
+    let refused = server.send("POST", url, &tunnel, body.clone(), false).await;
+    assert_eq!(refused.status, 413);
+    assert_eq!(refused.body, b"This connection accepts files up to 50 MB.");
+    let taken = server.send("POST", url, &[], body, false).await;
+    assert_eq!(taken.status, 204);
+    let id = issued["value"]["attachmentId"].as_str().expect("an id");
+    let stored = std::fs::read_dir(server.state_dir.join("attachments"))
+        .expect("the folder")
+        .map(|entry| entry.expect("an entry"))
+        .find(|entry| entry.file_name().to_string_lossy().starts_with(id))
+        .expect("the file");
+    assert_eq!(stored.metadata().expect("its size").len(), size as u64);
+
+    // A command names such a file with the old cap and its real size beside it.
+    let attachment = json!({
+        "type": "file", "id": id, "name": "a.bin", "mimeType": "application/x-a",
+        "sizeBytes": size - 1, "fullSizeBytes": size,
+    });
+    let random = Arc::new(SeededRandom::from_text("claim"));
+    let uuids = Uuids::new(random, Arc::new(server.clock.clone()));
+    let folder = server.state_dir.join("attachments");
+    let claimed = talia_web::claims::claim(&folder, "thread:t", &[attachment], &uuids).await;
+    assert_eq!(claimed.expect("claimed").paths.len(), 1);
 }
 
 #[tokio::test]
