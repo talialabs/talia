@@ -48,7 +48,11 @@ fn repeats_attachment_prompt(input: &StartTurn, suggestion: &str) -> bool {
         return true;
     }
     let inline = input.inline_context_length.unwrap_or(0);
-    let own = js::slice(&input.message.text, i64::try_from(inline).unwrap_or(0), None);
+    let own = js::slice(
+        &input.message.text,
+        i64::try_from(inline).unwrap_or(0),
+        None,
+    );
     !input.message.attachments.is_empty() && js::to_lower_case(js::trim(&own)) == lower
 }
 

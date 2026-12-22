@@ -565,7 +565,10 @@ impl ClaudeEvents {
     pub fn message(&mut self, process: ProcessId, message: &Message, now: Timestamp) -> Step {
         self.run_timers(now);
         // A suggestion belongs to no turn; [`Self::prompt_suggestion`] offers it.
-        if matches!(message.body, talia_claude_cli::message::Body::PromptSuggestion(_)) {
+        if matches!(
+            message.body,
+            talia_claude_cli::message::Body::PromptSuggestion(_)
+        ) {
             return self.take();
         }
         let mut turn = self.active.take();

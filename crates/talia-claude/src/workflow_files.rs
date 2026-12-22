@@ -197,7 +197,10 @@ pub(crate) async fn script(home: PathBuf, request: RpcRequest) -> Result<Value, 
     let read = tokio::task::spawn_blocking(move || {
         read_head(&asked, "js", SCRIPT_CAP, &root(&home, None))
     });
-    match read.await.map_err(|error| RpcError::Die(error.to_string()))? {
+    match read
+        .await
+        .map_err(|error| RpcError::Die(error.to_string()))?
+    {
         Ok(head) => Ok(json!({
             "scriptPath": head.path,
             "contents": head.contents,

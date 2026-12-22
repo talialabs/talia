@@ -7,10 +7,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::Value;
 use talia_contracts::{
-    OrchestrationV2Actor, OrchestrationV2ExecutionNodeKind,
-    OrchestrationV2ExecutionNodeStatus, OrchestrationV2SubagentOrigin,
-    OrchestrationV2SubagentStatus, OrchestrationV2SubagentWorkflow, OrchestrationV2WorkflowAgent,
-    OrchestrationV2WorkflowAgentState, OrchestrationV2WorkflowPhase,
+    OrchestrationV2Actor, OrchestrationV2ExecutionNodeKind, OrchestrationV2ExecutionNodeStatus,
+    OrchestrationV2SubagentOrigin, OrchestrationV2SubagentStatus, OrchestrationV2SubagentWorkflow,
+    OrchestrationV2WorkflowAgent, OrchestrationV2WorkflowAgentState, OrchestrationV2WorkflowPhase,
     OrchestrationV2WorkflowRunHandles,
 };
 use talia_model::*;
@@ -177,12 +176,8 @@ fn parse_member(entry: &Value) -> Option<Member> {
             .then(|| millis(entry, "lastProgressAt"))
             .flatten()
             .map(Some),
-        prompt: preview(entry, "promptPreview")
-            .map(str::to_owned)
-            .map(Some),
-        result: preview(entry, "resultPreview")
-            .map(str::to_owned)
-            .map(Some),
+        prompt: preview(entry, "promptPreview").map(str::to_owned).map(Some),
+        result: preview(entry, "resultPreview").map(str::to_owned).map(Some),
         effort: None,
         speed: None,
     })
@@ -273,8 +268,7 @@ fn merged(prior: Option<&Member>, member: &Member) -> Option<Member> {
     };
     // Claude's own reason counts from the report that carries it.
     let stopped = next.state == State::Failed
-        && (member.stopped == Some(Some(true))
-            || !restarted && prior.stopped == Some(Some(true)));
+        && (member.stopped == Some(Some(true)) || !restarted && prior.stopped == Some(Some(true)));
     next.stopped = stopped.then_some(Some(true));
     Some(next)
 }
@@ -339,12 +333,17 @@ pub(crate) fn merge(report: Report<'_>) -> Option<Workflow> {
             }
         }
     }
-    let handles = match (previous.and_then(|it| it.run_handles.clone()), report.handles) {
+    let handles = match (
+        previous.and_then(|it| it.run_handles.clone()),
+        report.handles,
+    ) {
         (kept, None) => kept,
         (kept, Some(new)) => {
             let old = kept.flatten();
             let part = |of: fn(&OrchestrationV2WorkflowRunHandles) -> &Option<Option<_>>| {
-                of(&new).clone().or_else(|| old.as_ref().and_then(|it| of(it).clone()))
+                of(&new)
+                    .clone()
+                    .or_else(|| old.as_ref().and_then(|it| of(it).clone()))
             };
             Some(Some(OrchestrationV2WorkflowRunHandles {
                 run_id: part(|it| &it.run_id),
@@ -443,11 +442,10 @@ impl ClaudeEvents {
             let settled = !matches!(status, Shows::Pending | Shows::Running);
             let label = member.label.to_string();
             let prompt = member.prompt.clone().flatten().unwrap_or(label.clone());
-            let model = member
-                .model
-                .clone()
-                .flatten()
-                .map_or_else(|| parent.model_selection.model.to_string(), |it| it.to_string());
+            let model = member.model.clone().flatten().map_or_else(
+                || parent.model_selection.model.to_string(),
+                |it| it.to_string(),
+            );
             let attempt = attempt_of(member)
                 .or(previous.as_ref().map(|it| it.attempt))
                 .unwrap_or(1);

@@ -64,8 +64,12 @@ async fn a_thread_is_offered_its_latest_suggestion() {
     let mut first = watch(&world, "thread:1");
     assert_eq!(first.items.recv().await.unwrap(), Value::Null);
 
-    agent.emit(suggested("thread:2", "run:9", "Not yours")).await;
-    agent.emit(suggested("thread:1", "run:1", "Run the tests")).await;
+    agent
+        .emit(suggested("thread:2", "run:9", "Not yours"))
+        .await;
+    agent
+        .emit(suggested("thread:1", "run:1", "Run the tests"))
+        .await;
     let offered = first.items.recv().await.unwrap();
     assert_eq!(offered, shown("run:1", "Run the tests"));
     // Past the session that said it, and for whoever looks later.
@@ -75,7 +79,9 @@ async fn a_thread_is_offered_its_latest_suggestion() {
 
     world.open("thread:1", "session:1").await;
     let agent = world.agent(1);
-    agent.emit(suggested("thread:1", "run:2", "Now ship it")).await;
+    agent
+        .emit(suggested("thread:1", "run:2", "Now ship it"))
+        .await;
     let next = first.items.recv().await.unwrap();
     assert_eq!(next, shown("run:2", "Now ship it"));
     // An empty text takes it back.
@@ -92,7 +98,9 @@ async fn a_thread_that_is_gone_is_offered_nothing() {
     world.open("thread:1", "session:1").await;
     let mut deleted = thread("thread:2");
     deleted.deleted_at = Some("2026-01-02T03:04:05.000Z".parse().unwrap());
-    world.store.seed(event("thread:2", "thread.deleted", &deleted));
+    world
+        .store
+        .seed(event("thread:2", "thread.deleted", &deleted));
     let mut unknown = watch(&world, "thread:none");
     let mut gone = watch(&world, "thread:2");
     assert_eq!(unknown.items.recv().await.unwrap(), Value::Null);

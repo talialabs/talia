@@ -70,7 +70,8 @@ impl StopWorkflow {
     }
 
     async fn stop(&self, thread_id: &ThreadId, subagent_id: &NodeId) -> Result<(), Refused> {
-        let unreadable = |error: &dyn std::fmt::Display| Refused::Unavailable(Some(error.to_string()));
+        let unreadable =
+            |error: &dyn std::fmt::Display| Refused::Unavailable(Some(error.to_string()));
         let _lock = self.dispatcher.get().lock_thread(thread_id).await;
         let fields = [
             RecordField::Subagents,
