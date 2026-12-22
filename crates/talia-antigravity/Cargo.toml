@@ -21,6 +21,7 @@ rustix = { workspace = true, features = ["fs"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+tempfile.workspace = true
 talia-acp = { path = "../talia-acp" }
 talia-app = { path = "../talia-app" }
 talia-claude = { path = "../talia-claude" }
@@ -38,7 +39,6 @@ url.workspace = true
 
 [dev-dependencies]
 talia-acp = { path = "../talia-acp", features = ["testing"] }
-tempfile.workspace = true
 
 [lints]
 workspace = true

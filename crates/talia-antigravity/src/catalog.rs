@@ -5,6 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
@@ -40,6 +41,8 @@ pub struct Catalog {
     heard: Mutex<Option<Heard>>,
     /// How many sign-ins and sign-outs run.
     setups: watch::Sender<usize>,
+    /// How often the profile's login was replaced or removed.
+    logins: AtomicU64,
     /// Held while a check has a session open.
     looking: tokio::sync::Mutex<()>,
 }
@@ -118,6 +121,7 @@ impl Catalog {
             known: Mutex::new(known),
             heard: Mutex::default(),
             setups: watch::Sender::new(0),
+            logins: AtomicU64::new(0),
             looking: tokio::sync::Mutex::default(),
         }
     }
@@ -250,8 +254,15 @@ impl Catalog {
         self.change(|known| known.commands = shown);
     }
 
+    /// What was read of an earlier login is stale once this has grown.
+    #[must_use]
+    pub fn logins(&self) -> u64 {
+        self.logins.load(Ordering::Acquire)
+    }
+
     /// Another login may be in the profile by now: a check finds out.
     pub fn login_changed(&self) {
+        self.logins.fetch_add(1, Ordering::Release);
         self.change(|known| known.signed_in = None);
     }
 
@@ -278,6 +289,7 @@ impl Catalog {
 
     /// Nothing is offered any more (`clearAccountMetadata`).
     pub fn signed_out(&self) {
+        self.logins.fetch_add(1, Ordering::Release);
         self.change(|known| {
             *known = Known {
                 signed_in: Some(false),

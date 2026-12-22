@@ -29,6 +29,12 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
   `agy` on `PATH` serves. `on_path.rs` asks every `agy` on `PATH` for its version and
   `acp --help`, up to the first that serves; one that does not say is run only when there
   is nothing else.
+- `usage_probe.rs`, `usage_limits.rs`, `usage.rs`: what the Google account has left and whose
+  it is, by `agy usage --json` with a copy of the profile's login in a folder of its own that is
+  removed after the run. Only with usage access; a key or an Agent Platform has no quota. A check
+  does not wait: it shows the last reading and the list is restated when the next ends, at most
+  every five minutes, at once for another account or a person who asks. `usage_probe.rs` alone
+  opens the login.
 - `status.rs`: its place in the provider list. `catalog.rs`: models, modes and commands
   learnt from sessions, kept in `<profile>/talia-catalog.json`.
 
@@ -41,13 +47,16 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
   "not checked yet" and has none. No such session opens while somebody signs in or out
   (`Catalog::look`, `Catalog::setting_up`). Such a session also opens once after the
   server's own runtime has been installed or updated, to learn its models.
+- A session that starts does not read the limits; the next check does. A person who asks reads
+  them each time (upstream throttles what the web app asks by itself).
+- `agy usage` runs without `DISPLAY`, so that no browser can open on the server's machine.
 - A version that is too old is refused in the provider list, not when a session starts.
 - MCP servers of the profile and its plugins: their names are not given again
   (`profile_mcp.rs`), but the first prompt does not wait for them.
 
 ## What is missing
 
-Usage limits, account name, the list of skills, titles written by Antigravity, the text for
+The history of the Usage page (`talia-usage`), the list of skills, titles written by Antigravity, the text for
 a full disk, titles of its swarm tools, a business login that falls back to a personal one.
 An imported thread and undo have not been tried.
 

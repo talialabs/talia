@@ -7,7 +7,7 @@ use serde_json::Value;
 use talia_acp::session::{AcpAdapter, Host, Instance as Adapter};
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_claude_cli::process_env;
-use talia_kernel::{Cause, DriverFactory, DriverList, Env, ProviderStatus};
+use talia_kernel::{Cause, DriverFactory, DriverList, Env, ProviderSnapshots, ProviderStatus};
 use talia_model::ProviderInstanceId;
 use talia_prims::SystemRandom;
 use talia_provider::{Continuations, McpSessions, ProviderAdapter};
@@ -19,6 +19,8 @@ use crate::links::SignedIn;
 use crate::managed::{self, Runtimes};
 use crate::spawner::{Leasing, Marked};
 use crate::status::Status;
+use crate::usage::Account;
+use crate::usage_probe::Probe;
 
 /// Adds Antigravity to the [`DriverList`].
 pub struct AntigravityFeature;
@@ -36,6 +38,7 @@ impl Feature for AntigravityFeature {
             options: app.needs::<ServerOptions>(),
             mcp: app.wants::<McpSessions>(),
             continuations: app.wants::<Continuations>(),
+            snapshots: app.wants::<dyn ProviderSnapshots>(),
             host: OnceLock::new(),
             catalogs: Arc::clone(&catalogs),
             runtimes: Arc::default(),
@@ -51,6 +54,7 @@ struct Driver {
     options: Need<ServerOptions>,
     mcp: Want<McpSessions>,
     continuations: Want<Continuations>,
+    snapshots: Want<dyn ProviderSnapshots>,
     host: OnceLock<Host>,
     catalogs: Arc<Catalogs>,
     runtimes: Arc<Runtimes>,
@@ -122,10 +126,22 @@ impl DriverFactory for Driver {
     ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
         let (own, catalog) = self.read(instance, config)?;
         let host = self.host();
+        let probe = Probe {
+            instance: Arc::clone(&own),
+            spawner: Arc::clone(&host.spawner),
+            clock: Arc::clone(&host.env.clock),
+        };
+        let account = Account::new(
+            instance.to_string(),
+            probe,
+            Arc::clone(&catalog),
+            self.snapshots.clone(),
+        );
         Ok(Some(Arc::new(Status {
             id: instance.to_string(),
             instance: own,
             catalog,
+            account,
             spawner: Arc::clone(&host.spawner),
             clock: Arc::clone(&host.env.clock),
             runtimes: Arc::clone(&self.runtimes),
