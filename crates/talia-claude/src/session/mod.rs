@@ -304,6 +304,12 @@ impl Shared {
                     }
                 });
             }
+            Action::ModelSwitched { process, selection } => {
+                let mut running = self.adapter.catalog.compile(&selection);
+                // The next turn applies the thread's selection, whatever it is.
+                running.query_identity = String::new();
+                self.with_live(process, |live| live.selection = running);
+            }
             Action::TailOutput {
                 process,
                 node,
