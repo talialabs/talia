@@ -3561,7 +3561,9 @@ name = "talia-opencode"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
  "base64",
+ "futures-util",
  "getrandom 0.4.4",
  "http-body-util",
  "hyper",

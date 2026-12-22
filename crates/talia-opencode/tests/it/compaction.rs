@@ -8,6 +8,7 @@ use talia_model::*;
 use talia_provider::{
     AdapterEvent, ForkThread, PreparedCompaction, RollbackTarget, RollbackThread,
 };
+use tokio::sync::oneshot;
 
 use super::fake::{Opened, native, reply, said, user};
 
@@ -492,6 +493,8 @@ async fn the_source_is_kept_when_a_client_does_something_while_the_copy_is_writt
         let prepared = prepare(&opened).await.unwrap();
         let fake = opened.fake.clone();
         let session = native.clone();
+        let (release, held) = oneshot::channel();
+        let mut held = Some(held);
         opened.fake.on("prompted", move |world, copy| {
             match change {
                 "gains a message" => {
@@ -512,14 +515,25 @@ async fn the_source_is_kept_when_a_client_does_something_while_the_copy_is_writt
                         "type": "message.updated",
                         "properties": {"sessionID": session, "info": info},
                     }));
-                    // Time for the event to be taken in before the answer.
-                    std::thread::sleep(std::time::Duration::from_millis(300));
+                    fake.push(json!({
+                        "type": "session.status",
+                        "properties": {"sessionID": session, "status": {"type": "busy"}},
+                    }));
+                    // The write is answered only once the work was seen.
+                    world.answer_after = held.take();
                 }
             }
             Ok(())
         });
 
-        assert!(apply(&opened, &prepared).await.is_none(), "{change}");
+        let offers = opened.offers.take();
+        let (applied, ()) = tokio::join!(apply(&opened, &prepared), async {
+            if change == "receives a wake" {
+                offers.unwrap().recv().await.unwrap();
+                release.send(()).unwrap();
+            }
+        });
+        assert!(applied.is_none(), "{change}");
         if change == "gains a message" {
             opened.start("next").await;
             assert_eq!(opened.prompted(), [native]);

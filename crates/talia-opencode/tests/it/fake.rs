@@ -17,10 +17,10 @@ use talia_kernel::DriverFactory as _;
 use talia_model::*;
 use talia_opencode::{Host, OpenCodeFactory};
 use talia_provider::{
-    AdapterEvent, AdapterEvents, EnsureThread, OpenSession, RuntimePolicy, SessionRuntime,
-    StartTurn, TurnMessage,
+    AdapterEvent, AdapterEvents, ContinuationRequest, Continuations, EnsureThread, OpenSession,
+    RuntimePolicy, SessionRuntime, StartTurn, TurnMessage,
 };
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, mpsc, oneshot};
 
 pub const MODEL: &str = "anthropic/claude-parity";
 
@@ -42,6 +42,8 @@ pub struct World {
     /// By `fork`, `summarize`, `abort`, `delete` and `prompted`: what happens
     /// after the usual answer. An `Err` makes the request fail.
     pub hooks: HashMap<&'static str, Hook>,
+    /// The next answer is given only when this is let go.
+    pub answer_after: Option<oneshot::Receiver<()>>,
 }
 
 impl World {
@@ -262,6 +264,10 @@ async fn answer(State(fake): State<Fake>, method: Method, uri: Uri, body: Bytes)
     let body = serde_json::from_slice(&body).unwrap_or(Value::Null);
     match fake.respond(&method, path, body) {
         Ok(answer) => {
+            let held = fake.world().answer_after.take();
+            if let Some(held) = held {
+                let _ = held.await;
+            }
             let kind = [(header::CONTENT_TYPE, "application/json")];
             (kind, answer.to_string()).into_response()
         }
@@ -295,6 +301,8 @@ pub struct Opened {
     pub fake: Fake,
     pub runtime: Arc<dyn SessionRuntime>,
     pub events: AdapterEvents,
+    /// The runs the session asks for.
+    pub offers: Option<mpsc::UnboundedReceiver<ContinuationRequest>>,
     pub thread: ProviderThread,
     /// `backgroundCompactionEnabled`.
     pub switch: Arc<AtomicBool>,
@@ -308,6 +316,8 @@ impl Opened {
         let home = tempfile::tempdir().unwrap();
         let switch = Arc::new(AtomicBool::new(compacts));
         let read = Arc::clone(&switch);
+        let continuations = Arc::new(Continuations::default());
+        let offers = continuations.requests();
         let factory = OpenCodeFactory::new(Host {
             env: talia_kernel::testing::env(),
             process_env: Default::default(),
@@ -316,7 +326,7 @@ impl Opened {
             state_dir: home.path().to_owned(),
             attachments_dir: home.path().to_owned(),
             mcp: Default::default(),
-            continuations: Default::default(),
+            continuations,
             background_compaction: Arc::new(move || read.load(Ordering::Relaxed)),
         });
         let config = json!({"driver": "opencode", "config": {"serverUrl": fake.url}});
@@ -352,6 +362,7 @@ impl Opened {
             fake,
             runtime: opened.runtime,
             events: opened.events,
+            offers,
             thread,
             switch,
             runs: 0,
