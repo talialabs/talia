@@ -188,9 +188,11 @@ function assistant(sessionID, parentID, body) {
       const half = Math.ceil(text.length / 2);
       for (const delta of [text.slice(0, half), text.slice(half)]) {
         emit("message.part.delta", { sessionID, messageID: id, partID: value.id, field: "text", delta });
-        await delay(70);
+        // Well past the time a server gathers deltas for, on a busy machine too.
+        await delay(150);
       }
       part({ ...value, text, time: { start: value.time.start, end: time() } });
+      await delay(100);
     },
     tool(tool, input, title) {
       const value = { ...base(), type: "tool", callID: nextId("call"), tool };
@@ -236,13 +238,16 @@ async function turn(sessionID, body) {
   const current = { aborted: false, more: [] };
   current.stopped = new Promise((resolve) => (current.abort = resolve));
   running.set(sessionID, current);
+  // The prompt is answered, and what it starts is stored, before anything is
+  // said: else a server's own writes and these race.
+  await delay(250);
   const parentID = userMessage(sessionID, body);
   status(sessionID, { type: "busy" });
   if (text.includes("PARITY WAIT")) {
     while (!existsSync(join(sandbox, "opencode.go"))) await delay(25);
   }
   const reply = assistant(sessionID, parentID, body);
-  await delay(20);
+  await delay(200);
   if (text.includes("PARITY FAIL")) {
     const error = { name: "APIError", data: { message: "The script failed the turn.", statusCode: 500, isRetryable: false } };
     reply.finish({ error });

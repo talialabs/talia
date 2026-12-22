@@ -1145,8 +1145,30 @@ async function openCode(walk) {
   await picker.getByRole("button", { name: "OpenCode", exact: true }).click();
   await picker.getByRole("option", { name: /^Claude Parity(?! Old)/ }).first().waitFor();
   await shoot("opencode-models");
+  await picker.getByRole("option", { name: /^Claude Parity(?! Old)/ }).first().click();
+  // The menu stays open for the options of the model.
   await page.keyboard.press("Escape");
   await picker.waitFor({ state: "hidden" });
+
+  await send(page, "PARITY RUN a command");
+  await said(page, "The command printed parity.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("opencode-command");
+  await send(page, "PARITY HOLD please");
+  await said(page, "Holding until interrupted.").waitFor();
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await said(page, "Run interrupted").waitFor();
+  await settle();
+  await shoot("opencode-stopped");
+
+  const address = page.url();
+  await walk.restart();
+  await page.goto(address);
+  await said(page, "The command printed parity.").waitFor();
+  await send(page, "PARITY good morning");
+  await said(page, "Parity says good morning.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("opencode-after-restart");
 }
 
 /** A second Claude account beside the default one: the same program, another config folder. */
