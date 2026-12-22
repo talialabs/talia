@@ -4,8 +4,10 @@
 
 mod agy;
 mod antigravity;
+mod chatgpt;
 mod claude;
 mod codex;
 mod flow;
 mod links;
+mod oauth;
 mod service;

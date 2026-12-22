@@ -9,8 +9,8 @@ use serde_json::{Value, json};
 use talia_kernel::testing::{CountingUuids, id};
 use talia_prims::ManualClock;
 use talia_sign_ins::flow::{
-    Attempt, CallbackKind, Controls, Field, Flow, Given, Interaction, Method, Owner, Refused,
-    SignIn, StopSessions, refused,
+    Attempt, Callback, CallbackKind, Controls, Field, Flow, Given, Interaction, Method, Owner,
+    Refused, SignIn, StopSessions, refused,
 };
 use tokio::sync::{Notify, mpsc, watch};
 
@@ -215,7 +215,7 @@ impl World {
         self.answers.push(answer);
         tokio::spawn(async move {
             let result = match what.as_str() {
-                "start" => flow.start(&client, second, None, stop).await,
+                "start" => flow.start(&client, second, Callback::default(), stop).await,
                 "complete" => {
                     let pasted = second.unwrap();
                     flow.complete(&client, &pasted_id, pasted).await

@@ -1010,6 +1010,12 @@ impl DeviceHost for LocalHost {
         Some(self.0.ready(&running))
     }
 
+    fn hub_running(&self) -> bool {
+        self.0
+            .running()
+            .is_none_or(|running| running.hub.process.is_running())
+    }
+
     async fn stop_agent(&self) {
         let _one = self.0.start_lock.lock().await;
         self.0.stop_daemon().await;

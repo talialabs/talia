@@ -1,18 +1,25 @@
 //! The tools the crate brings, over the rows of `talia-shell`'s fixture, which
 //! upstream wrote.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
+use axum::http::request::Parts;
+use axum::response::Response;
 use serde_json::{Map, Value, json};
-use talia_app::{Feature, Registry};
-use talia_kernel::{AgentCaller, AgentToolFailure, DelegatedTasks};
+use talia_app::{ClientSession, Feature, Registry, RpcError};
+use talia_auth::{Connection, SessionCheck, TicketUse};
+use talia_kernel::{
+    AgentCaller, AgentToolFailure, CloneProgress, CloneSource, DelegatedTasks, RepositoryCloner,
+};
 use talia_model::NodeId;
 use talia_store::rusqlite::params_from_iter;
 use talia_store::rusqlite::types::Value as Sql;
 use talia_store::{Options, StateDir, Store};
 use tempfile::TempDir;
+use tokio::sync::mpsc::UnboundedSender;
+use tokio_util::sync::CancellationToken;
 
 use crate::support::World;
 
@@ -121,6 +128,80 @@ impl Feature for Around {
     }
 }
 
+/// Writes down what it is asked to clone.
+#[derive(Default)]
+struct Cloner(Mutex<Vec<Value>>);
+
+#[async_trait]
+impl RepositoryCloner for Cloner {
+    fn resolve_destination(&self, typed: &str) -> PathBuf {
+        typed.into()
+    }
+
+    async fn prepare(&self, input: &Value) -> Result<CloneSource, Value> {
+        Err(input.clone())
+    }
+
+    async fn clone_to(
+        &self,
+        _: &CloneSource,
+        _: &Path,
+        _: UnboundedSender<CloneProgress>,
+        _: CancellationToken,
+    ) -> Result<(), String> {
+        Err("only clone_repository is scripted".to_owned())
+    }
+
+    async fn clone_repository(&self, input: &Value) -> Result<Value, Value> {
+        self.0.lock().unwrap().push(input.clone());
+        if input["repository"] == "owner/none" {
+            return Err(json!({ "detail": "There is no such repository." }));
+        }
+        Ok(json!({
+            "cwd": input["destinationPath"], "remoteUrl": "git@host:owner/shop.git",
+            "repository": null,
+        }))
+    }
+}
+
+/// The projects' routes ask for one; no request reaches them here.
+struct NoSessions;
+
+#[async_trait]
+impl SessionCheck for NoSessions {
+    async fn authenticate(&self, _: &Parts) -> Result<ClientSession, Response> {
+        unreachable!("no HTTP request is made")
+    }
+    async fn authenticate_upgrade(
+        &self,
+        _: &Parts,
+        _: TicketUse,
+    ) -> Result<ClientSession, Response> {
+        unreachable!("no socket is opened")
+    }
+    fn authorize(&self, _: &ClientSession, _: &str, _: &Value) -> Result<(), RpcError> {
+        Ok(())
+    }
+    async fn connected(&self, _: &ClientSession) -> Connection {
+        unreachable!("no socket is opened")
+    }
+}
+
+/// The same rows with the server's projects over them.
+struct WithProjects(Around, Arc<Cloner>);
+
+impl Feature for WithProjects {
+    fn name(&self) -> &'static str {
+        "around-with-projects"
+    }
+    fn register(&self, app: &mut Registry) {
+        self.0.register(app);
+        talia_projects::ProjectsFeature.register(app);
+        app.provides::<dyn RepositoryCloner>(self.1.clone());
+        app.provides::<dyn SessionCheck>(Arc::new(NoSessions));
+    }
+}
+
 pub(crate) struct Server {
     pub world: World,
     tasks: Option<Arc<Tasks>>,
@@ -140,6 +221,36 @@ impl Server {
             tasks: around.tasks,
             directory,
         }
+    }
+
+    async fn with_projects() -> (Self, Arc<Cloner>) {
+        let directory = tempfile::tempdir().unwrap();
+        std::fs::write(directory.path().join("environment-id"), "here\n").unwrap();
+        let around = Around {
+            store: Arc::new(filled(&directory).await),
+            tasks: None,
+        };
+        // The fixture's threads are of a project that it has no row for.
+        let row = around.store.write(|tx| {
+            tx.execute(
+                "INSERT INTO projection_projects (project_id, title, workspace_root,
+                    scripts_json, tracked_folders_json, created_at, updated_at)
+                 VALUES ('project:one', 'One', '/one', '[]', '[]',
+                    '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')",
+                [],
+            )
+            .map(drop)
+            .map_err(talia_store::Error::from)
+        });
+        row.await.unwrap();
+        let cloner = Arc::new(Cloner::default());
+        let around = WithProjects(around, cloner.clone());
+        let server = Self {
+            world: World::with_tools(directory.path(), &around),
+            tasks: None,
+            directory,
+        };
+        (server, cloner)
     }
 
     /// The JSON the agent reads, and whether the tool failed.
@@ -247,4 +358,72 @@ async fn the_task_tools_hand_the_call_on() {
             by("status", json!("task-1")),
         ]
     );
+}
+
+#[tokio::test]
+async fn an_agent_reads_adds_changes_and_removes_projects() {
+    let (server, cloner) = Server::with_projects().await;
+    let call = |tool: &'static str, arguments: Value| server.call("t-running", tool, arguments);
+    let (read, failed) = call("t3_project_read", json!({ "projectId": "project:one" })).await;
+    assert!(!failed, "{read}");
+    assert_eq!(read["id"], "project:one");
+
+    let folder = server.directory.path().join("made");
+    let folder = folder.to_str().unwrap();
+    let made =
+        json!({ "title": "Made", "workspaceRoot": folder, "createWorkspaceRootIfMissing": true });
+    let (made, failed) = call("t3_project_create", made).await;
+    assert!(!failed, "{made}");
+    assert_eq!(made["title"], "Made");
+    assert!(Path::new(folder).is_dir());
+    let (again, failed) = call(
+        "t3_project_create",
+        json!({ "title": "Twice", "workspaceRoot": folder }),
+    )
+    .await;
+    assert!(failed);
+    assert_eq!(
+        again["message"],
+        "The workspace is already registered to a project."
+    );
+
+    let id = made["id"].clone();
+    let renamed = json!({ "projectId": id, "title": "Renamed", "autoPull": true });
+    let (renamed, failed) = call("t3_project_update", renamed).await;
+    assert!(!failed, "{renamed}");
+    assert_eq!(renamed["title"], "Renamed");
+
+    let (gone, failed) = call("t3_project_delete", json!({ "projectId": id })).await;
+    assert!(!failed, "{gone}");
+    let (missing, failed) = call("t3_project_read", json!({ "projectId": id })).await;
+    assert!(failed);
+    assert_eq!(missing["message"], "The project was not found.");
+    let (full, failed) = call("t3_project_delete", json!({ "projectId": "project:one" })).await;
+    assert!(failed);
+    assert_eq!(
+        full["message"],
+        "The project is not empty; force=true is required to delete it."
+    );
+
+    let clone =
+        json!({ "repository": "owner/shop", "provider": "github", "destinationPath": "/to" });
+    let (cloned, failed) = call("t3_project_clone", clone.clone()).await;
+    assert!(!failed, "{cloned}");
+    assert_eq!(cloned["cwd"], "/to");
+    assert_eq!(cloner.0.lock().unwrap().as_slice(), [clone]);
+    let none = json!({ "repository": "owner/none", "destinationPath": "/to" });
+    let (refused, failed) = call("t3_project_clone", none).await;
+    assert!(failed);
+    assert_eq!(refused["message"], "There is no such repository.");
+
+    // An agent that asks before it acts changes no project.
+    let (refused, failed) = server
+        .call(
+            "t-approval",
+            "t3_project_update",
+            json!({ "projectId": "project:one" }),
+        )
+        .await;
+    assert!(failed);
+    assert_eq!(refused["code"], "capability_denied", "{refused}");
 }

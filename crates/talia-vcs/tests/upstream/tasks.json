@@ -1,0 +1,109 @@
+{
+  "repository": [
+    "repository() { git init -q \"$1\" && git -C \"$1\" commit -q --allow-empty -m first && printf '%s\\n' \"$2\" > \"$1/$2\" && git -C \"$1\" add -A && git -C \"$1\" commit -q -m \"$2\"; }"
+  ],
+  "cases": [
+    {
+      "name": "a plain folder with two repositories in it",
+      "setup": [
+        "mkdir -p shop/docs",
+        "repository shop/api api.txt",
+        "repository shop/web web.txt",
+        "printf notes > shop/notes.md",
+        "printf guide > shop/docs/guide.md"
+      ],
+      "root": "shop",
+      "tracked": [],
+      "steps": [
+        { "create": { "refName": "main", "newRefName": "t3/task" } },
+        { "read": "project" },
+        { "read": "nowhere" },
+        { "add": "shop/api" },
+        { "sh": "printf mine > \"$WORKTREE/api/mine.txt\"" },
+        { "remove": { "path": "root", "force": false } },
+        { "sh": "rm \"$WORKTREE/api/mine.txt\"" },
+        { "remove": { "path": "project", "force": false } }
+      ]
+    },
+    {
+      "name": "a repository with one added beside it, and another added later",
+      "setup": [
+        "repository shop app.txt",
+        "repository lib lib.txt",
+        "repository tools tools.txt",
+        "git init -q empty",
+        "mkdir plain"
+      ],
+      "root": "shop",
+      "tracked": ["lib", "plain", "empty"],
+      "steps": [
+        { "create": { "refName": "main", "newRefName": "feature" } },
+        { "add": "tools" },
+        { "add": "plain" },
+        { "add": "shop" },
+        { "add": "lib" },
+        { "track": ["lib", "plain", "empty", "tools"] },
+        { "add": "empty" },
+        { "add": "tools" },
+        { "read": "project" },
+        { "remove": { "path": "project", "force": false } }
+      ]
+    },
+    {
+      "name": "a name that one repository has",
+      "setup": [
+        "repository shop app.txt",
+        "repository lib lib.txt",
+        "git -C lib branch t3/one"
+      ],
+      "root": "shop",
+      "tracked": ["lib"],
+      "steps": [
+        { "create": { "refName": "main", "newRefName": "t3/one" } },
+        { "create": { "refName": "main", "newRefName": "t3/one" } }
+      ]
+    },
+    {
+      "name": "a name the project folder has",
+      "setup": [
+        "repository shop app.txt",
+        "repository lib lib.txt",
+        "git -C shop branch taken"
+      ],
+      "root": "shop",
+      "tracked": ["lib"],
+      "steps": [{ "create": { "refName": "main", "newRefName": "taken" } }]
+    },
+    {
+      "name": "a failing hook takes everything back",
+      "setup": [
+        "repository shop app.txt",
+        "repository lib lib.txt",
+        "printf '#!/bin/sh\\nexit 1\\n' > lib/.git/hooks/post-checkout",
+        "chmod +x lib/.git/hooks/post-checkout"
+      ],
+      "root": "shop",
+      "tracked": ["lib"],
+      "steps": [{ "create": { "refName": "main", "newRefName": "broken" } }]
+    },
+    {
+      "name": "a layout command of the project",
+      "setup": [
+        "mkdir shop",
+        "repository shop/api api.txt",
+        "printf '{\"worktreeLayout\":{\"create\":\"mkdir -p \\\\\"$T3_WORKTREE_PROJECT_PATH\\\\\" && git -C api worktree add -q -b \\\\\"$T3_WORKTREE_BRANCH\\\\\" \\\\\"$T3_WORKTREE_PROJECT_PATH/api\\\\\"\",\"remove\":\"echo gone > removed.txt\"}}' > shop/t3.json"
+      ],
+      "root": "shop",
+      "tracked": [],
+      "steps": [
+        { "layoutCommands": true },
+        { "create": { "refName": "main", "newRefName": "laid" } },
+        { "approve": true },
+        { "layoutCommands": true },
+        { "create": { "refName": "main", "newRefName": "laid" } },
+        { "remove": { "path": "project", "force": false } },
+        { "sh": "cat \"$ROOT/shop/removed.txt\"" }
+      ]
+    }
+  ]
+}

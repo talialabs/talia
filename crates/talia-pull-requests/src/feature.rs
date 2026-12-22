@@ -489,6 +489,10 @@ impl RepositoryCloner for Shared {
             .clone_to(source, folder, progress, cancel)
             .await
     }
+
+    async fn clone_repository(&self, input: &Value) -> Result<Value, Value> {
+        self.0.repositories.clone_repository(input).await
+    }
 }
 
 #[async_trait]
