@@ -4,10 +4,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use talia_model::Thread;
+use talia_model::{ProjectId, Thread};
 
+use super::modules::{self, Gitlinks, Level};
 use super::run::Repo;
-use super::{Extra, MAX_BUNDLE_BYTES, lfs, no_submodules, temporary_ref};
+use super::{Extra, MAX_BUNDLE_BYTES, lfs, temporary_ref};
 use crate::conversation::Carried;
 use crate::refusal::Refusal;
 use crate::service::Moves;
@@ -86,17 +87,37 @@ fn left(mut carried: Carried, why: &str) -> Carried {
     carried
 }
 
-/// Whether the tree names a commit of another repository.
-pub(super) async fn has_gitlinks(repo: &Repo, top: &Path, tree: &str) -> Result<bool, Refusal> {
-    let args = ["ls-tree", "-r", "-z", "--full-tree", tree];
-    let entries = repo.records(top, &args, 0).await?;
-    Ok(entries.iter().any(|entry| entry.starts_with("160000 ")))
+/// The submodules of the working tree can be fetched again elsewhere, and
+/// nothing staged in them is lost.
+async fn require_submodules(
+    repo: &Repo,
+    top: &Path,
+    tip: &str,
+    tree: &str,
+    staged: &Gitlinks,
+) -> Result<(), Refusal> {
+    let gitlinks = modules::tree_gitlinks(repo, top, tree).await?;
+    let before = match gitlinks.is_empty() && staged.is_empty() {
+        true => Gitlinks::new(),
+        false => modules::tree_gitlinks(repo, top, tip).await?,
+    };
+    modules::require_staged_in_tree(&before, staged, &gitlinks)?;
+    if gitlinks.is_empty() {
+        return Ok(());
+    }
+    let declared = modules::declarations(repo, top, tree).await?;
+    let root = Level {
+        dir: top,
+        prefix: "",
+        depth: 0,
+    };
+    modules::verify_gitlinks(repo, root, &gitlinks, &declared, Some(&before)).await
 }
 
 /// `top`'s working tree as a commit on `tip`, made in a private index so the
 /// user's staging is untouched. Ignored files stay unless the index has them.
 async fn snapshot(
-    repo: &Repo,
+    plain: &Repo,
     top: &Path,
     tip: &str,
     index: &Path,
@@ -109,8 +130,8 @@ async fn snapshot(
     let index_name = index.to_str().ok_or_else(index_failed)?;
     // Asked before the private index is named, or git would answer with that.
     let own = ["rev-parse", "--path-format=absolute", "--git-path", "index"];
-    let users = repo.path(top, &own).await?;
-    let mut repo = repo.var("GIT_INDEX_FILE", index_name);
+    let users = plain.path(top, &own).await?;
+    let mut repo = plain.var("GIT_INDEX_FILE", index_name);
     for (name, value) in IDENTITY {
         repo = repo.var(name, value);
     }
@@ -131,31 +152,23 @@ async fn snapshot(
         },
     }
     .map_err(|_| index_failed())?;
-    let unmerged = repo
-        .records(top, &["ls-files", "-u", "-z", "--full-name"], 0)
-        .await?;
-    let mut conflicted: Vec<&str> = Vec::new();
-    for entry in &unmerged {
-        if let Some((_, path)) = entry.split_once('\t')
-            && !conflicted.contains(&path)
-        {
-            conflicted.push(path);
-        }
-    }
-    if !conflicted.is_empty() {
+    let index_holds = modules::indexed(&repo, top).await?;
+    let joined = |paths: &std::collections::BTreeSet<String>| {
+        let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+        paths.join(", ")
+    };
+    if !index_holds.unmerged.is_empty() {
         return Err(Refusal::refused(format!(
-            "Resolve the merge conflicts in {}, then move again.",
-            conflicted.join(", ")
+            "Submodule {} has merge conflicts. Resolve them, then move again.",
+            joined(&index_holds.unmerged)
         )));
     }
-    // Assume-unchanged and skip-worktree entries keep no true stat cache.
-    let tagged = repo.records(top, &["ls-files", "-v", "-z"], 0).await?;
-    let flagged = tagged.iter().any(|entry| {
-        entry
-            .chars()
-            .next()
-            .is_some_and(|tag| tag == 'S' || tag.is_ascii_lowercase())
-    });
+    if !index_holds.unmerged_files.is_empty() {
+        return Err(Refusal::refused(format!(
+            "Resolve the merge conflicts in {}, then move again.",
+            joined(&index_holds.unmerged_files)
+        )));
+    }
     let ignored = [
         "ls-files",
         "-z",
@@ -174,7 +187,7 @@ async fn snapshot(
         }
     }
     match stat.and_then(|stat| stat.modified().ok()) {
-        Some(modified) if !flagged => {
+        Some(modified) if !index_holds.flagged => {
             // Unchanged entries keep their stat cache, so `add` need not clean
             // every large file again; the time keeps Git's racy-file check.
             repo.run(top, &["read-tree", "--reset", tip]).await?;
@@ -207,9 +220,8 @@ async fn snapshot(
             .await?;
     }
     let tree = repo.out(top, &["write-tree"]).await?;
-    if has_gitlinks(&repo, top, &tree).await? || has_gitlinks(&repo, top, &index_tree).await? {
-        return Err(no_submodules());
-    }
+    // Without the private index: submodules are repositories of their own.
+    require_submodules(plain, top, tip, &tree, &index_holds.staged).await?;
     // The staged version, where it differs from both: the commit just before
     // the working tree.
     let separate = !(index_tree == tip_tree || (extra && index_tree == tree));
@@ -244,6 +256,16 @@ struct Main<'a> {
     repository: &'a str,
     snapshot: &'a str,
     remote: Option<&'a str>,
+}
+
+/// The path and name of each listed folder.
+fn named(listed: &[serde_json::Value], path: &str) -> Vec<(String, String)> {
+    let folders = listed.iter().filter_map(|folder| {
+        let path = folder[path].as_str()?;
+        let name = folder["name"].as_str().unwrap_or(path);
+        Some((path.to_owned(), name.to_owned()))
+    });
+    folders.collect()
 }
 
 /// A repository besides the packed one, whose uncommitted work would stay.
@@ -351,8 +373,12 @@ async fn pack_extra(
 }
 
 impl Moves {
-    /// The folders of the thread's task folder, which hold other repositories.
-    async fn task_repositories(&self, path: &str) -> Result<Vec<(String, String)>, Refusal> {
+    /// The folders of the thread's task folder, which hold other repositories;
+    /// `None` outside a task folder.
+    async fn task_repositories(
+        &self,
+        path: &str,
+    ) -> Result<Option<Vec<(String, String)>>, Refusal> {
         let path = path.to_owned();
         let store = self.services.store.get();
         let found = store
@@ -370,18 +396,59 @@ impl Moves {
             .await
             .map_err(|error| Refusal::refused(error.to_string()))?;
         let Some(json) = found else {
-            return Ok(Vec::new());
+            return Ok(None);
         };
         let listed: Vec<serde_json::Value> = serde_json::from_str(&json)
             .map_err(|_| Refusal::refused("The task folder could not be read."))?;
-        Ok(listed
-            .iter()
-            .filter_map(|repository| {
-                let path = repository["worktreePath"].as_str()?;
-                let name = repository["name"].as_str().unwrap_or(path);
-                Some((path.to_owned(), name.to_owned()))
+        Ok(Some(named(&listed, "worktreePath")))
+    }
+
+    /// The further folders of a project whose own folder is `cwd`
+    /// (`projectFolders`): those added, and repositories inside it.
+    async fn project_folders(
+        &self,
+        project: &ProjectId,
+        cwd: &str,
+    ) -> Result<Vec<(String, String)>, Refusal> {
+        let (project, cwd) = (project.to_string(), cwd.to_owned());
+        let store = self.services.store.get();
+        let folders = store
+            .read(move |conn| {
+                let mut statement = conn.prepare(
+                    "SELECT tracked_folders_json FROM projection_projects
+                     WHERE project_id = ?1 AND workspace_root = ?2",
+                )?;
+                let mut rows = statement.query_map([project, cwd.clone()], |row| {
+                    row.get::<_, Option<String>>(0)
+                })?;
+                let Some(json) = rows.next().transpose()? else {
+                    return Ok(None);
+                };
+                Ok::<_, talia_store::Error>(Some((json, cwd)))
             })
-            .collect())
+            .await
+            .map_err(|error| Refusal::refused(error.to_string()))?;
+        let Some((json, root)) = folders else {
+            return Ok(Vec::new());
+        };
+        let listed: Vec<serde_json::Value> = match &json {
+            Some(json) => serde_json::from_str(json)
+                .map_err(|_| Refusal::refused("The project's folders could not be read."))?,
+            None => Vec::new(),
+        };
+        let mut folders = named(&listed, "path");
+        // Those just cloned into the folder are not listed yet.
+        if let Ok(mut inside) = tokio::fs::read_dir(&root).await {
+            while let Ok(Some(entry)) = inside.next_entry().await {
+                let path = entry.path();
+                if entry.file_type().await.is_ok_and(|it| it.is_dir()) && path.join(".git").is_dir()
+                {
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    folders.push((path.to_string_lossy().into_owned(), name));
+                }
+            }
+        }
+        Ok(folders)
     }
 
     pub async fn pack(&self, request: PackRequest<'_>) -> Result<Package, Refusal> {
@@ -397,10 +464,21 @@ impl Moves {
         let top_name = repo.path(cwd, &["rev-parse", "--show-toplevel"]).await?;
         let top = Path::new(&top_name);
         let tip = repo.out(top, &["rev-parse", "HEAD"]).await?;
-        if !request.confirming
-            && let Some(worktree) = &request.thread.worktree_path
-        {
-            for (path, name) in self.task_repositories(worktree.as_str()).await? {
+        // A retry confirming an import skips them: the attempt that sent it
+        // already found them clean.
+        if !request.confirming {
+            let tasks = match &request.thread.worktree_path {
+                Some(worktree) => self.task_repositories(worktree.as_str()).await?,
+                None => None,
+            };
+            let folders = match tasks {
+                Some(folders) => folders,
+                None => {
+                    let project = &request.thread.project_id;
+                    self.project_folders(project, request.cwd).await?
+                }
+            };
+            for (path, name) in folders {
                 require_clean(&repo, &path, &name, &top_name).await?;
             }
         }

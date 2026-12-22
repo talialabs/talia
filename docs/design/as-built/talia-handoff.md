@@ -20,8 +20,21 @@ and the receiving tools in `mcp/toolkits/{project,attachment,thread}`.
   side's remote may lack, the staged version and the working tree, in a private
   index. `apply.rs` checks every commit and ref the bundle names, moves branches
   forward only, checks out into a new worktree, and takes it all back when a
-  later step fails. `lfs.rs` requires changed Git LFS files to be on the remote.
-  No hook or filter of a repository runs for the other side's files.
+  later step fails or the server is asked to stop (the sender then asks again).
+  `lfs.rs` requires changed Git LFS files to be on the remote.
+- Submodules: `modules.rs` refuses to pack one that is uncommitted, unpushed,
+  undeclared or staged apart from its checkout. `checkout_modules.rs` checks
+  every declared name, path and address before a branch is touched, then clones
+  into the new worktree's own Git directory, as the receiver's
+  `worktreeSubmodules` setting or `t3.json` says (`talia-git` exports
+  `project_submodules` for that). A link below full access brings no new
+  address.
+- No hook, filter or `core.fsmonitor` of the receiving repository runs during an
+  import: a relative one would run a file that was sent. Upstream switches off
+  hooks and the LFS filter only. So files of any other filter (git-crypt, say)
+  arrive as Git stores them until the user checks them out again. Later Git
+  commands in the new worktree run the receiver's own configuration, as on any
+  checkout.
 - A folder without a project (`scratch.rs`): a tar of what it does not ignore.
   Unpacking writes nothing outside the new folder.
 
@@ -36,19 +49,25 @@ The crates it connects are behind ports in `talia-kernel` (`moves.rs`).
   difference. It needs Node; it is not part of `cargo test`.
 - `git/tests.rs`: pack and apply with real Git: what arrives, what stays, a
   branch that would lose commits, a bundle that lies, a failed checkout,
-  conflicts.
+  conflicts, a stop in the middle and the retry, a filter and an fsmonitor that
+  must not run. `git/tests/submodules.rs` moves submodules as upstream's
+  `HandoffGit.test.ts` does, with its messages.
+- The walk step "a thread moved to another machine" moves a thread from its
+  menu between two talia servers, in both looks of the app. Upstream's scenario
+  `handoff-picks-project-on-linked-machine` passes.
 
 ## Missing or different
 
-- Submodules: a tree with a gitlink is refused on both sides ("Moving a thread
-  with submodules is not built yet."). Upstream moves them.
-- Separate repositories: those of a task folder are checked for uncommitted
-  work, as upstream. Folders a project tracks (added, or found inside its root)
-  are not: upstream refuses a move from the project root when one is dirty,
-  talia moves and that work stays where it is. The task-folder check has no test.
+- Submodules are not compared by running upstream's code, and no walk step
+  moves one. Git refuses to clone a submodule from a folder unless the user's
+  configuration allows `protocol.file`, as with upstream.
+- Separate repositories of a task folder, or else of a move from the project's
+  own folder, are checked for uncommitted work, as upstream. Found inside the
+  project are only direct children with a `.git` directory and those the
+  project lists; upstream scans deeper and honours `t3.json`. No test.
 - Failures at each step of a move (a dropped connection, a restart, a full disk,
   a second request) are written after upstream but not compared with it.
-- The web app's dialogs have no walk step.
+- The walk moves from the project's folder only.
 - `recentMessageLimit` is not built in `talia-reads`: the whole conversation is
   read and the newest 2000 messages are kept.
 

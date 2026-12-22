@@ -24,7 +24,7 @@ use crate::flavor::{
 use crate::js::{Object, text as text_of};
 use crate::model::{CallStatus, ToolCall};
 use crate::runtime::Runtime;
-use crate::update::Update;
+use crate::update::{Speaker, Update};
 
 /// `ACP_DEFERRED_FINALIZE_DEBOUNCE`: how long after the last word a turn with
 /// nothing left to wait for ends.
@@ -140,10 +140,19 @@ struct Due {
 fn is_output(update: &Update) -> bool {
     match update {
         Update::Text { text, .. } => !talia_prims::js::trim(text).is_empty(),
-        Update::Thought(text) => !text.is_empty(),
+        Update::Thought { text, .. } => !text.is_empty(),
         Update::ToolCall(_) | Update::Plan { .. } => true,
-        _ => false,
+        _ => says_something(update),
     }
+}
+
+/// Whether it is a whole message of the agent with something in it.
+pub(super) fn says_something(update: &Update) -> bool {
+    matches!(
+        update,
+        Update::Message { speaker: Speaker::Agent | Speaker::Thought, text, .. }
+            if !text.is_empty()
+    )
 }
 
 /// `acpPostSettleContinuationOfferEvidence`: what asks for a turn. A tool that

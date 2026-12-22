@@ -36,7 +36,7 @@ pub use checkpoints::{
 pub use diffs::{
     DiffFile, collapse_binary_format_patches, is_binary_format, is_git_import, parse_numstat,
 };
-pub use driver::{GitDriver, Remote, Repository, WorkspaceFiles, resolve_path};
+pub use driver::{ConfiguredHook, GitDriver, Remote, Repository, WorkspaceFiles, resolve_path};
 pub use error::{
     Error, ExitError, FailureKind, GitCommandError, GitFailureReason, Invocation, Result,
 };
@@ -46,8 +46,10 @@ pub use naming::{
     resolve_auto_feature_branch_name, sanitize_branch_fragment, sanitize_feature_branch_name,
     temporary_worktree_branch_name,
 };
-pub use process::{ChunkSink, Env, OutputMode, OutputStream};
-pub use project_file::{SubmoduleMode, project_icon_path};
+/// A path of a patch without its quotes and escapes (`unquoteGitPatchPath`).
+pub use patch_path::unquote as unquote_patch_path;
+pub use process::{ChunkSink, Env, Output, OutputMode, OutputStream, RunError, Spec, run};
+pub use project_file::{SubmoduleMode, project_icon_path, project_submodules};
 pub use refs::refs_digest;
 pub use status::{
     LocalStatusOptions, RemoteStatusDetails, RemoteStatusOptions, StatusDetails, StatusPoll,

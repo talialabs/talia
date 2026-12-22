@@ -262,7 +262,10 @@ pub async fn decide(answer: &Value, services: Services) -> Decided {
         true => first_message(&answer["command"]),
         false => answer["command"].clone(),
     };
-    let command = Command::from(parse::<ClientCommand>(&command));
+    let command = match command["type"].as_str() {
+        Some("run.output.submit") => Command::from(parse::<InternalCommand>(&command)),
+        _ => Command::from(parse::<ClientCommand>(&command)),
+    };
     let now: Timestamp = serde_json::from_value(answer["now"].clone()).unwrap();
     let env = Env {
         clock: Arc::new(ManualClock::at(now.epoch_millis())),
@@ -283,6 +286,7 @@ pub async fn decide(answer: &Value, services: Services) -> Decided {
     commands.insert("run.interrupt", control.clone());
     commands.insert("runtime-request.respond", control.clone());
     commands.insert("message.dispatch", message.clone());
+    commands.insert("run.output.submit", message.clone());
     let handler: Arc<dyn CommandHandler> = match answer["command"]["type"].as_str() {
         Some("runtime-request.respond") => control,
         Some(kind) if QueuedMessages::COMMANDS.contains(&kind) => queued,

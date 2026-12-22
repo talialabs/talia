@@ -32,6 +32,7 @@ mod suggestion;
 mod text;
 mod timer;
 mod tools;
+mod transcript;
 mod turn;
 mod usage;
 mod wakes;
@@ -40,7 +41,8 @@ mod workflow;
 
 pub use api::{
     Action, Config, ListedTask, Lookup, Models, NoLookup, NoModels, OpenedProcess, PermissionMode,
-    ProcessExit, ProcessFailure, ProcessId, Steer, Step, Turn, TurnError,
+    ProcessExit, ProcessFailure, ProcessId, Steer, Step, TranscriptCursor, TranscriptRead, Turn,
+    TurnError,
 };
 pub use background::Unmatched;
 pub use session::ClaudeEvents;

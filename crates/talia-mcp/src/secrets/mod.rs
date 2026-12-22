@@ -25,7 +25,7 @@ use talia_contracts_rpc::{
     SecretRequestAnswerInput, SecretRequestAnswerInputAnswer as Given, SecretRequestError,
     SecretRequestFailureReason as Reason, SecretStorePastedInput,
 };
-use talia_kernel::{Dispatcher, Env, ReadError, Reads, RecordFilter};
+use talia_kernel::{Dispatcher, Env, ReadError, Reads, RecordFilter, SecretRefs};
 use talia_model::{
     Command, CommandId, InternalCommand, NodeId, ProjectId, RecordField, RunId, RunStatus,
     ThreadId, ThreadRecords, TurnItem, TurnItemId,
@@ -228,6 +228,16 @@ pub struct Secrets {
     /// One answer at a time: fields are stored one by one, so two racing
     /// answers could otherwise each keep some of their values on one card.
     answering: tokio::sync::Mutex<()>,
+}
+
+/// A scheduled task saved with a `secretRef` takes the value here.
+#[async_trait::async_trait]
+impl SecretRefs for Secrets {
+    async fn consume_secret(&self, reference: &str, project: &ProjectId) -> Result<Secret, String> {
+        self.consume(reference, project)
+            .await
+            .map_err(|error| error.to_string())
+    }
 }
 
 impl Secrets {

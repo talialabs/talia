@@ -342,15 +342,31 @@ impl ClaudeEvents {
             || (message.kind() != "system" && frames::is_root_turn_frame(message))
         {
             for (_, held) in std::mem::take(&mut self.subagents.held_forks) {
+                if let Some(task) = str_of(&held.message.raw, "task_id") {
+                    // Lines Claude wrote after its notification.
+                    self.read_fork(task);
+                    self.subagents.follows.end_fork(task);
+                }
                 self.route(active, held);
             }
         }
         if is_system(message, "task_notification")
-            && let Some(fork) =
-                str_of(&message.raw, "task_id").and_then(|task| self.subagents.forks.get(task))
+            && let Some(task) = str_of(&message.raw, "task_id")
+            && let Some(fork) = self.subagents.forks.get(task)
             && !self.subagents.held_forks.contains_key(fork)
         {
-            self.subagents.held_forks.insert(fork.clone(), frame);
+            // The report before the fork can end.
+            let fork = fork.clone();
+            self.read_fork(task);
+            self.subagents.held_forks.insert(fork, frame);
+            return;
+        }
+        // A line the transcript showed first.
+        if let Some(parent) = str_of(&message.raw, "parent_tool_use_id")
+            && let Some(uuid) = str_of(&message.raw, "uuid").map(js::trim)
+            && let Some(task) = self.subagents.task_of_tool_use(parent)
+            && self.subagents.follows.shows(task, uuid)
+        {
             return;
         }
         self.route(active, frame);
@@ -1238,10 +1254,12 @@ impl ClaudeEvents {
                     let fork = format!("forked-command-{skill}");
                     self.subagents.set_tool_use(&fork, task);
                     self.subagents.forks.insert(task.to_owned(), fork);
+                    self.follow_fork(turn, task);
                 }
                 self.work(&native)
                     .wakes
                     .started_in_turn(task, &frame.message);
+                self.follow_effort(turn, task);
             }
             "task_progress" => {
                 let progress = js::trim(description);

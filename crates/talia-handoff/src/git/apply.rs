@@ -4,11 +4,12 @@
 
 use std::path::{Path, PathBuf};
 
-use talia_git::{WorktreeSettings, worktrees_directory};
+use talia_git::{SubmoduleMode, WorktreeSettings, worktrees_directory};
 use talia_kernel::KeyedLocks;
+use tokio_util::sync::CancellationToken;
 
 use super::run::Repo;
-use super::{MOVED_BRANCH_PREFIX, no_submodules, pack::has_gitlinks, temporary_ref};
+use super::{MOVED_BRANCH_PREFIX, checkout_modules, temporary_ref};
 use crate::receive::{Bundle, SubagentBranch};
 use crate::refusal::Refusal;
 use crate::service::Moves;
@@ -16,6 +17,7 @@ use crate::service::Moves;
 const MISSING_BASE: &str = "This checkout lacks the commits the handoff builds on, even after fetching. Push the branch where it came from, then hand off again.";
 const NO_SNAPSHOT: &str = "The bundle does not hold the snapshot it was sent with.";
 const NO_BRANCHES: &str = "The bundle does not hold the subagent work it was sent with.";
+const STOPPED: &str = "This environment is stopping.";
 
 pub(crate) struct ApplyRequest<'a> {
     pub repo_root: &'a str,
@@ -23,6 +25,12 @@ pub(crate) struct ApplyRequest<'a> {
     pub bundle_path: &'a Path,
     pub bundle: &'a Bundle,
     pub extras: &'a [SubagentBranch],
+    /// The `worktreeSubmodules` setting here, which overrides `t3.json`.
+    pub submodules: Option<SubmoduleMode>,
+    /// The call came over a link below full access.
+    pub fenced: bool,
+    /// The server is stopping: what was done is taken back.
+    pub stop: &'a CancellationToken,
 }
 
 /// What an apply did, to take it back.
@@ -288,6 +296,7 @@ async fn fetch_bundle(
 /// checked out. Answers the branch it is on.
 async fn add_worktree(
     undo: &mut Undo,
+    repo: &Repo,
     request: &ApplyRequest<'_>,
     folder: &str,
 ) -> Result<Option<String>, Refusal> {
@@ -307,10 +316,10 @@ async fn add_worktree(
     for (name, commit) in branches {
         let full = format!("refs/heads/{name}");
         let args = ["rev-parse", "--verify", "--quiet", &full];
-        let existing = undo.repo.answer(&root, &args).await?;
+        let existing = repo.answer(&root, &args).await?;
         let previous = (existing.exit_code == 0).then(|| existing.stdout.trim().to_owned());
         let same = previous.as_deref() == Some(commit);
-        if !available(&undo.repo, &root, name).await? {
+        if !available(repo, &root, name).await? {
             if target.as_deref() == Some(name) {
                 target = None;
                 continue;
@@ -327,21 +336,21 @@ async fn add_worktree(
         }
         if let Some(previous) = &previous {
             let args = ["merge-base", "--is-ancestor", previous, commit];
-            if !undo.repo.ok(&root, &args).await {
+            if !repo.ok(&root, &args).await {
                 return Err(Refusal::refused(format!(
                     "{name} here has commits the handed-off work lacks. Reconcile the branches, then hand off again."
                 )));
             }
         }
-        let old = previous.as_deref().unwrap_or_default();
-        undo.repo
-            .run(&root, &["update-ref", &full, commit, old])
-            .await?;
+        // First: a stop can fall between the write and its answer. Taking back
+        // compares the branch with `commit`, so a write that never was is left.
         undo.steps.push(Step::Branch {
             name: name.to_owned(),
-            previous,
+            previous: previous.clone(),
             commit: commit.to_owned(),
         });
+        let old = previous.as_deref().unwrap_or_default();
+        repo.run(&root, &["update-ref", &full, commit, old]).await?;
     }
     // The removal when undoing is forced, so it must never meet a checkout
     // that was there before.
@@ -361,11 +370,8 @@ async fn add_worktree(
         ],
         Some(branch) => vec!["worktree", "add", "--no-checkout", folder, branch],
     };
-    undo.repo.run(&root, &args).await?;
-    let head = undo
-        .repo
-        .out(Path::new(folder), &["rev-parse", "HEAD"])
-        .await?;
+    repo.run(&root, &args).await?;
+    let head = repo.out(Path::new(folder), &["rev-parse", "HEAD"]).await?;
     if head != sent.tip {
         return Err(refused(
             "The branch moved while the handed-off work was being checked out.",
@@ -374,25 +380,20 @@ async fn add_worktree(
     Ok(target)
 }
 
-/// The working tree as it was, untracked files included, then the index as
-/// it was staged, so the changes show as uncommitted.
+/// The working tree as it was, untracked files included, then submodules, then
+/// the index as it was staged, so the changes show as uncommitted.
 async fn check_out(
     base: &Repo,
     folder: &Path,
     request: &ApplyRequest<'_>,
+    modules: &checkout_modules::Plan,
     staged: Option<&str>,
 ) -> Result<(), Refusal> {
-    // Hooks read again here: a configuration may apply to worktrees only.
-    let mut repo = base.clone().without_hooks_of(folder).await?;
-    // LFS files land as pointers: no filter runs, so nothing is downloaded
-    // from an address a sent `.lfsconfig` names.
-    for entry in [
-        "filter.lfs.smudge=",
-        "filter.lfs.process=",
-        "filter.lfs.required=false",
-    ] {
-        repo = repo.config(entry);
-    }
+    // Read again here: a configuration may apply to worktrees only. No filter
+    // runs, so LFS files land as pointers and nothing is downloaded from an
+    // address a sent `.lfsconfig` names.
+    let repo = base.clone().without_hooks_of(folder).await?;
+    let mut repo = repo.without_filters_of(folder).await?;
     let sent = request.bundle;
     let listed = ["ls-tree", "-z", "--name-only", &sent.snapshot];
     let has_files = !repo.run(folder, &listed).await?.stdout.is_empty();
@@ -410,6 +411,7 @@ async fn check_out(
     } else {
         repo = repo.config("core.sparseCheckout=false");
     }
+    checkout_modules::check_out(&repo, folder, modules, request.stop).await?;
     // By path, so no branch that someone moved since is written.
     let index = staged.unwrap_or(&sent.tip);
     repo.run(folder, &["reset", "--quiet", index, "--", "."])
@@ -439,7 +441,9 @@ pub(super) async fn apply_in(
     let root = PathBuf::from(root);
     let common = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
     let common_dir = base.path(&root, &common).await?;
-    let repo = base.clone().without_hooks_of(&root).await?;
+    // Taking back goes on when a stop ends the rest.
+    let kept = base.clone().without_hooks_of(&root).await?;
+    let repo = kept.stopped_by(request.stop);
     if let Some(branch) = &sent.branch
         && !is_branch_name(&repo, &root, branch).await
     {
@@ -455,26 +459,19 @@ pub(super) async fn apply_in(
     let temporary =
         ["snapshot", "index", "branches"].map(|name| temporary_ref(request.handoff_id, name));
     let mut undo = Undo {
-        repo,
+        repo: kept,
         root: root.clone(),
         // Before the fetch: a failing one can leave refs behind.
         steps: vec![Step::Refs(temporary.to_vec())],
     };
     let done = async {
-        let staged = fetch_bundle(&undo.repo, &root, bundle, request).await?;
+        let staged = fetch_bundle(&repo, &root, bundle, request).await?;
         // Also before any branch is touched.
-        for tree in [Some(&sent.snapshot), staged.as_ref(), Some(&sent.tip)]
-            .into_iter()
-            .flatten()
-        {
-            if has_gitlinks(&undo.repo, &root, tree).await? {
-                return Err(no_submodules());
-            }
-        }
+        let modules = checkout_modules::plan(&repo, &root, request).await?;
         let held = repositories.lock(common_dir.clone()).await;
-        let branch = add_worktree(&mut undo, request, folder_name).await?;
+        let branch = add_worktree(&mut undo, &repo, request, folder_name).await?;
         drop(held);
-        check_out(base, &folder, request, staged.as_deref()).await?;
+        check_out(&repo, &folder, request, &modules, staged.as_deref()).await?;
         Ok(branch)
     }
     .await;
@@ -493,7 +490,10 @@ pub(super) async fn apply_in(
         Err(error) => {
             let _held = repositories.lock(common_dir).await;
             undo.run().await;
-            Err(error)
+            match request.stop.is_cancelled() {
+                true => Err(refused(STOPPED)),
+                false => Err(error),
+            }
         }
     }
 }

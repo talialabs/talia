@@ -43,6 +43,84 @@ const run = (name: string, status: string, conclusion: string | null) => ({
   },
 });
 
+/** A check that is a job of a GitHub Actions run, with a conclusion. */
+const job = (name: string, conclusion: string, id: number) => ({
+  ...run(name, "COMPLETED", conclusion),
+  detailsUrl: `https://github.com/Acme/App/actions/runs/11/job/${id}`,
+});
+const elsewhere = {
+  __typename: "StatusContext",
+  context: "external",
+  state: "FAILURE",
+  targetUrl: "https://ci.example.com/build/4",
+  description: null,
+  createdAt: at(2),
+  isRequired: false,
+};
+/** The checks of the pull requests whose logs are read and whose runs are run again. */
+const checksOf: Record<number, ReadonlyArray<unknown>> = {
+  50: [
+    job("tests", "FAILURE", 101),
+    job("deploy", "FAILURE", 102),
+    elsewhere,
+    job("silent", "FAILURE", 103),
+    job("broken", "CANCELLED", 104),
+    job("sixth", "FAILURE", 106),
+    job("build", "SUCCESS", 105),
+  ],
+  51: [job("one", "FAILURE", 201), job("two", "FAILURE", 202)],
+  52: [],
+};
+/** The run each job is part of, and the failed jobs of each run. */
+const runOfJob: Record<number, number> = { 101: 11, 102: 11, 103: 12, 106: 13, 201: 21, 202: 21 };
+const failedOfRun: Record<number, ReadonlyArray<number>> = { 11: [101, 102], 21: [201, 202, 203] };
+const longLog = `${Array.from({ length: 300 }, (_, line) => `line ${line + 1}`).join("\n")}\n`;
+
+const actions = (path: string, method: string): Reply | null => {
+  const log = /\/actions\/jobs\/(\d+)\/logs$/.exec(path);
+  if (log) {
+    const id = Number(log[1]);
+    if (id === 101) return { body: longLog };
+    if (id === 102 || id === 106) return { body: `deploying\nerror: ${id} 😀\n` };
+    return { status: id === 103 ? 404 : 410, body: { message: "Gone" } };
+  }
+  if (path.endsWith("/check-runs/103")) {
+    return {
+      body: { conclusion: "failure", output: { title: "Timed out", summary: null, text: null } },
+    };
+  }
+  if (path.includes("/check-runs/103/annotations")) {
+    return {
+      body: [
+        { annotation_level: "failure", message: "Process completed with exit code 1." },
+        { annotation_level: null, message: "  " },
+      ],
+    };
+  }
+  const rerun = /\/actions\/(?:jobs|runs)\/(\d+)\/(?:rerun|rerun-failed-jobs)$/.exec(path);
+  if (rerun && method === "POST") {
+    return rerun[1] === "106"
+      ? { status: 403, body: { message: "This workflow run cannot be retried" } }
+      : { status: 201, body: {} };
+  }
+  const listed = /\/actions\/runs\/(\d+)\/jobs\?/.exec(path);
+  if (listed) {
+    const jobs = (failedOfRun[Number(listed[1])] ?? []).map((id) => ({
+      id,
+      conclusion: "failure",
+    }));
+    return { body: { total_count: jobs.length, jobs } };
+  }
+  const read = /\/actions\/jobs\/(\d+)$/.exec(path);
+  if (read) {
+    const run = runOfJob[Number(read[1])];
+    return run === undefined
+      ? { status: 404, body: { message: "Not Found" } }
+      : { body: { run_id: run } };
+  }
+  return null;
+};
+
 /** The head branch of a pull request: 7 is the branch `feature/one`. */
 export const headBranch = (number: number) => (number === 7 ? "feature/one" : `feature/${number}`);
 const stateOf = (number: number) => (number === 40 ? "MERGED" : number === 41 ? "CLOSED" : "OPEN");
@@ -91,7 +169,7 @@ const pull = (number: number) => ({
           statusCheckRollup: {
             state: "FAILURE",
             contexts: {
-              nodes: [
+              nodes: checksOf[number] ?? [
                 run("build", "COMPLETED", "SUCCESS"),
                 run("lint it", "IN_PROGRESS", null),
                 run("tests", "COMPLETED", "FAILURE"),
@@ -277,6 +355,8 @@ export const answer = (request: Seen): Reply => {
   const variables = body?.variables ?? {};
   const number: number = variables.number ?? variables._0_number ?? 0;
   if (path === "/user") return { body: { id: 1, login: "octo" } };
+  const ran = actions(path, method);
+  if (ran !== null) return ran;
   if (path.includes("status=action_required") || path.includes("/actions/runs")) {
     return { body: { total_count: 0, workflow_runs: [] } };
   }
@@ -365,6 +445,32 @@ export const answer = (request: Seen): Reply => {
         },
       });
     }
+    case "PullRequestMergeMessage":
+      return graphql({
+        repository: {
+          pullRequest: {
+            isMergeQueueEnabled: false,
+            headRefOid: sha,
+            viewerMergeBodyText:
+              "What it does\n\nCo-authored-by: Claude <noreply@anthropic.com>\n",
+          },
+        },
+      });
+    case "PullRequestSubject":
+      return graphql({
+        repository: { pullRequest: { id: "PR_1" } },
+        node: {
+          __typename: "PullRequestReviewThread",
+          id: "T_1",
+          threadPullRequest: { id: "PR_1" },
+        },
+      });
+    case "AddReviewThreadReply":
+      return graphql({ addPullRequestReviewThreadReply: { comment: { id: "C_1" } } });
+    case "ResolveReviewThread":
+      return graphql({ resolveReviewThread: { thread: { isResolved: true } } });
+    case "UnresolveReviewThread":
+      return graphql({ unresolveReviewThread: { thread: { isResolved: false } } });
     case "ConversationThreadComments":
       return graphql({
         repository: { pullRequest: { id: "PR_1" } },
@@ -377,6 +483,10 @@ export const answer = (request: Seen): Reply => {
     default:
       if (body?.query?.startsWith("mutation") && name !== null) {
         return graphql({ [name[0]!.toLowerCase() + name.slice(1)]: null });
+      }
+      // A label the repository does not let be added.
+      if (path.endsWith("/labels") && JSON.stringify(body).includes("missing")) {
+        return { status: 403, body: { message: "Forbidden" } };
       }
       if (path.startsWith("/repos/") && method !== "GET") {
         return { status: 201, body: { id: 5, node_id: "C_5", number: 7 } };

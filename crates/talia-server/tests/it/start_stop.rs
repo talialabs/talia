@@ -51,7 +51,7 @@ async fn answers_as_upstream_does() {
     // A stream nobody has built says nothing, until the client ends it. The
     // ping shows that nothing came before.
     let mut request = step(3).0;
-    request["tag"] = json!("subscribeDeviceState");
+    request["tag"] = json!("cloud.installRelayClient");
     client.send(&request).await;
     client.send(&ping).await;
     assert_eq!(client.receive().await, Ok(step(0).1));
@@ -66,7 +66,7 @@ async fn answers_as_upstream_does() {
         [
             "refused  orchestration.getThreadTitles: Missing key",
             "missing  cloud.getRelayClientStatus (the call fails)",
-            "missing  subscribeDeviceState (the stream stays silent)",
+            "missing  cloud.installRelayClient (the stream stays silent)",
         ]
     );
     server.stop().await;
