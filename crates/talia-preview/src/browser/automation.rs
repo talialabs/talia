@@ -12,7 +12,7 @@ use serde_json::{Map, Value, json};
 use talia_prims::timeout;
 
 use super::tab::{Navigated, Tab, net_error};
-use super::{ServerBrowser, control::Interrupted, profiles, text};
+use super::{ServerBrowser, control::Interrupted, text};
 use crate::address;
 use crate::model::{Adjustment, ColorScheme, NavStatus, Runtime, Viewport};
 use crate::sessions::Open;
@@ -254,7 +254,7 @@ impl ServerBrowser {
             put("url", Value::Null);
             put("title", Value::Null);
             put("loading", false.into());
-            put("profiles", profiles::listed());
+            self.put_profiles(&mut status);
             return status.into();
         };
         let url = shown(tab);
@@ -325,8 +325,16 @@ impl ServerBrowser {
             })
             .collect();
         put("tabs", tabs.into());
-        put("profiles", profiles::listed());
+        self.put_profiles(&mut status);
         status.into()
+    }
+
+    fn put_profiles(&self, status: &mut Map<String, Value>) {
+        let (profiles, default) = self.profiles().status();
+        status.insert("profiles".to_owned(), profiles);
+        if let Some(default) = default {
+            status.insert("defaultProfileId".to_owned(), default.into());
+        }
     }
 
     /// An action that waited for its turn past what its caller waits is not
@@ -489,7 +497,7 @@ impl ServerBrowser {
         let tab = match existing {
             Some(tab) => tab,
             None => {
-                let profile = profiles::resolve(input.profile_id.as_deref())?;
+                let profile = self.profiles().resolve(input.profile_id.as_deref())?;
                 self.make(thread, url.clone(), profile, agent).await?
             }
         };

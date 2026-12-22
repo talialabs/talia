@@ -60,6 +60,9 @@ struct Live {
     policy: QueryPolicy,
     key: PolicyKey,
     selection: Selection,
+    /// The program file it was started from and the model it started with.
+    program: Option<PathBuf>,
+    started_model: String,
     /// Another model, for when the running turn is over.
     pending_selection: Option<Selection>,
     launch_settings: Option<Map<String, Value>>,
@@ -303,6 +306,12 @@ impl Shared {
                         tracing::warn!(%error, "Claude did not stop a background task");
                     }
                 });
+            }
+            Action::ModelSwitched { process, selection } => {
+                let mut running = self.adapter.catalog.compile(&selection);
+                // The next turn applies the thread's selection, whatever it is.
+                running.query_identity = String::new();
+                self.with_live(process, |live| live.selection = running);
             }
             Action::TailOutput {
                 process,

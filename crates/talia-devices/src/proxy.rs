@@ -394,7 +394,7 @@ impl HubProxy {
         if let Some(protocol) = offered {
             client = client.protocols([protocol]);
         }
-        let connection = self.auth.connected(&session).await;
+        let connection = self.auth.watched(&session).await;
         client.on_upgrade(move |client| relay(client, upstream, connection))
     }
 
@@ -449,7 +449,7 @@ impl HubProxy {
         *request.uri_mut() = uri;
         *request.headers_mut() = headers;
         // Held until the body is dropped: a session that ends takes it along.
-        let connection = self.auth.connected(session).await;
+        let connection = self.auth.watched(session).await;
         let answer = tokio::select! {
             () = connection.ended.cancelled() => return failed(),
             answer = tokio::time::timeout(ANSWER_TIMEOUT, self.http.forward(request)) => answer,

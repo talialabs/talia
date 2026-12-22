@@ -239,8 +239,13 @@ async fn play(case: &Value) -> Result<(), String> {
     for (at, run) in runs.iter().enumerate() {
         scripts.push(script(run, &case["play"][at]));
     }
+    let mut config = case.get("settings").cloned().unwrap_or(json!({}));
+    if case["installed"] == true {
+        install(&dir, "1");
+        config["binaryPath"] = json!(dir.join("claude"));
+    }
     let setup = Setup {
-        config: case.get("settings").cloned().unwrap_or(json!({})),
+        config,
         environment: serde_json::from_value(case.get("environment").cloned().unwrap_or(json!({})))
             .unwrap(),
         selection: case["selection"].clone(),
@@ -263,6 +268,10 @@ async fn play(case: &Value) -> Result<(), String> {
                     return compare(case, &dir, &scripts, &outcome);
                 }
             }
+            continue;
+        }
+        if step["update"] == true {
+            install(&dir, "2");
             continue;
         }
         if let Some(mcp) = step.get("mcp") {
@@ -809,6 +818,18 @@ async fn an_interrupt_that_is_not_answered() {
     let (interrupted, ()) = tokio::join!(session.interrupt(false), time);
     interrupted.unwrap();
     assert_eq!(session.terminal().await["status"], "interrupted");
+}
+
+/// Points `<dir>/claude` at a program that stands for one version of it. The
+/// scripts take its place when it is started.
+fn install(dir: &std::path::Path, version: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    let program = dir.join("versions").join(version);
+    std::fs::create_dir_all(dir.join("versions")).unwrap();
+    std::fs::write(&program, "").unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let _ = std::fs::remove_file(dir.join("claude"));
+    std::os::unix::fs::symlink(&program, dir.join("claude")).unwrap();
 }
 
 fn with_mcp(servers: &Value) -> Setup {

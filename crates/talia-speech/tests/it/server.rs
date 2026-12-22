@@ -13,7 +13,9 @@ use axum::http::request::Parts;
 use axum::http::{Request, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde_json::Value;
-use talia_app::{ClientSession, Feature, Registry, RpcError, ServerOptions, assemble};
+use talia_app::{
+    ClientSession, Environment, Feature, HookError, Registry, RpcError, ServerOptions, assemble,
+};
 use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_kernel::Env;
 use talia_settings::Settings;
@@ -73,6 +75,16 @@ impl SessionCheck for Sessions {
     }
 }
 
+/// The environment's name, as the recording has it.
+struct Label;
+
+#[async_trait]
+impl Environment for Label {
+    async fn descriptor(&self) -> Result<Value, HookError> {
+        Ok(serde_json::json!({ "label": "label" }))
+    }
+}
+
 struct Host {
     options: Arc<ServerOptions>,
     env: Arc<Env>,
@@ -87,6 +99,7 @@ impl Feature for Host {
         app.provides::<dyn SessionCheck>(Arc::new(Sessions));
         app.provides::<Env>(Arc::clone(&self.env));
         app.provides::<ServerOptions>(Arc::clone(&self.options));
+        app.provides::<dyn Environment>(Arc::new(Label));
     }
 }
 
@@ -172,12 +185,27 @@ impl Server {
             None => Body::empty(),
         };
         let response = self.router().call(request.body(body)?).await?;
-        let status = response.status().as_u16();
-        let kind = response.headers().get(header::CONTENT_TYPE);
-        let kind = kind.map(|kind| kind.to_str().map(str::to_owned));
-        let body = axum::body::to_bytes(response.into_body(), usize::MAX).await?;
-        Ok((status, kind.transpose()?.unwrap_or_default(), body.to_vec()))
+        read(response).await
     }
+
+    /// What the audio element gets: the address alone, with no session.
+    pub async fn audio(&self, path: &str) -> anyhow::Result<(u16, String, String, Vec<u8>)> {
+        let request = Request::builder().uri(path).body(Body::empty())?;
+        let response = self.router().call(request).await?;
+        let cache = response.headers().get(header::CACHE_CONTROL);
+        let cache = cache.map(|cache| cache.to_str().map(str::to_owned));
+        let cache = cache.transpose()?.unwrap_or_default();
+        let (status, kind, body) = read(response).await?;
+        Ok((status, kind, cache, body))
+    }
+}
+
+async fn read(response: Response) -> anyhow::Result<(u16, String, Vec<u8>)> {
+    let status = response.status().as_u16();
+    let kind = response.headers().get(header::CONTENT_TYPE);
+    let kind = kind.map(|kind| kind.to_str().map(str::to_owned));
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await?;
+    Ok((status, kind.transpose()?.unwrap_or_default(), body.to_vec()))
 }
 
 /// Upstream's middleware reads the announced length first (`http.ts`).

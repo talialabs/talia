@@ -38,6 +38,7 @@ impl RunPreparations for Launcher {
         }
         let thread = &records.thread;
         let preparation = || Preparation {
+            scheduled: false,
             command_id: command_id.clone(),
             reservation: command_id.clone(),
             project_id: thread.project_id.clone(),

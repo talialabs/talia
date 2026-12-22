@@ -90,6 +90,13 @@ pub struct Dispatched {
     pub replayed: bool,
 }
 
+/// Removes what is left of a deleted thread, so that it can be made anew
+/// (`purgeDeletedThread`). `talia-log`.
+#[async_trait]
+pub trait DeletedContent: Send + Sync {
+    async fn purge_deleted_thread(&self, thread_id: &ThreadId) -> Result<(), Cause>;
+}
+
 /// Copies the history of a thread's native session into it
 /// (`importNativeHistory`). The thread is bound to that session already, as a
 /// launch with an imported native thread leaves it. `talia-projects`; asked by
@@ -418,6 +425,32 @@ pub trait ThreadShells: Send + Sync {
     }
 }
 
+/// The themes this environment publishes and the look it gives its clients
+/// (`EnvironmentThemeService`). Always `wants`. `talia-themes`.
+#[async_trait]
+pub trait EnvironmentThemes: Send + Sync {
+    /// `{current, sidebarRowLayout, builtIn, themesDir, guide, themes, theme?}`:
+    /// the layout in force written out, each published theme with its id, and
+    /// `theme` the one named `theme_id`.
+    async fn read(&self, theme_id: Option<&str>) -> Result<serde_json::Value, ThemeRefusal>;
+
+    /// `{themeId?, theme?, appearance?, sidebarRowLayout?}`: publishes `theme`
+    /// under `themeId`, then makes what was given the clients' default. A layout
+    /// that does not place every item is refused.
+    async fn apply(&self, input: serde_json::Value) -> Result<(), ThemeRefusal>;
+}
+
+/// Why [`EnvironmentThemes`] did not.
+#[derive(Debug, thiserror::Error)]
+pub enum ThemeRefusal {
+    /// In upstream's words, for the caller.
+    #[error("{0}")]
+    Refused(String),
+    /// Something went wrong here; the text is for the log.
+    #[error("{0}")]
+    Failed(String),
+}
+
 /// The folders threads without a project work in (`ManagedProjectFolders`).
 /// `talia-projects`.
 #[async_trait]
@@ -732,6 +765,9 @@ pub struct WantedWorktree {
     /// The chosen ones were picked for an agent that could not name them, so a
     /// found one that fails is left out.
     pub discovered_optional: bool,
+    /// The default repositories are all of them, past the usual number: a
+    /// scheduled run has nobody to choose.
+    pub uncapped: bool,
     /// When the launch began to look for the base the client did not name.
     pub project_check_started_at: Option<Timestamp>,
     /// The thread of the agent that asked for it, if one did. The project's own
@@ -1936,6 +1972,9 @@ pub struct BranchPullRequest {
     /// The checked-out commit is what that pull request merged into the default
     /// branch, so nothing of it is left to ship.
     pub shipped: bool,
+    /// The forge could not be asked: the two above are at best what was seen
+    /// last, and nothing may be removed on their word.
+    pub failed: bool,
 }
 
 /// Where a project's icon is, as a signed asset URL names it.
@@ -2598,4 +2637,38 @@ pub trait PullRequestActions: Send + Sync {
         method: &str,
         input: serde_json::Value,
     ) -> Result<serde_json::Value, serde_json::Value>;
+}
+
+/// The `issues.*` calls by name, and what only the agents' tools ask besides:
+/// `projectScope`, `resolveUrl` and `linkMetadata`. A failure is the error as
+/// a client reads it. `talia-issues`.
+#[async_trait]
+pub trait IssueActions: Send + Sync {
+    async fn issues(
+        &self,
+        method: &str,
+        input: serde_json::Value,
+    ) -> Result<serde_json::Value, serde_json::Value>;
+}
+
+/// Stopping an agent that ignored Stop (`ThreadManagementService.forceStopThread`),
+/// for `t3_thread_force_stop`. Implemented by `talia-cmd-control`.
+#[async_trait]
+pub trait ThreadForceStop: Send + Sync {
+    /// Upstream's `{outcome, sharedWithThreadIds}`, unless a newer run than
+    /// `run_id` has started.
+    async fn force_stop(
+        &self,
+        thread_id: ThreadId,
+        run_id: RunId,
+    ) -> Result<serde_json::Value, ForceStopRefusal>;
+}
+
+/// Why [`ThreadForceStop`] did not, in upstream's words.
+#[derive(Debug, thiserror::Error)]
+pub enum ForceStopRefusal {
+    #[error("{0}")]
+    Superseded(String),
+    #[error("{0}")]
+    Failed(String),
 }

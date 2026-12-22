@@ -1,0 +1,30 @@
+[package]
+name = "talia-triage"
+version = "0.0.0"
+description = "\"Triage an issue\": the files an agent starts from, and a copy of the source to read"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+talia-git = { path = "../talia-git" }
+talia-kernel = { path = "../talia-kernel" }
+talia-prims = { path = "../talia-prims" }
+tokio.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+
+[dev-dependencies]
+talia-git = { path = "../talia-git" }
+tempfile.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

@@ -6,6 +6,7 @@ import * as NodePath from "node:path";
 
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { getSubagentMessages } from "@anthropic-ai/claude-agent-sdk";
 import { describe, it } from "@effect/vitest";
 import {
   ClaudeSettings,
@@ -157,9 +158,45 @@ const record = Effect.fn("record")(function* (
   let closed: Array<number> = [];
   const offers: Array<any> = [];
   let stopHook: any;
+  // The SDK looks for a subagent's files where this process says.
+  if (scenario.files) {
+    const before = process.env.CLAUDE_CONFIG_DIR;
+    process.env.CLAUDE_CONFIG_DIR = configDir;
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR;
+        else process.env.CLAUDE_CONFIG_DIR = before;
+      }),
+    );
+  }
+  // As `ClaudeAgentSdkQueryRunner` reads them.
+  const subagentMessages = (input: { sessionId: string; agentId: string; dir: string | null }, limit?: number) =>
+    Effect.promise(() =>
+      getSubagentMessages(input.sessionId, input.agentId, {
+        ...(input.dir === null ? {} : { dir: input.dir }),
+        ...(limit === undefined ? {} : { limit }),
+      }),
+    );
   const fake = yield* makeFakeClaudeQueryRunner({
     sessionId: session,
     manual: true,
+    ...(scenario.files
+      ? {
+          subagentLaunchToolUseId: (input) =>
+            Effect.map(subagentMessages(input, 1), (messages) => messages[0]?.parent_tool_use_id ?? null),
+          subagentModel: (input) =>
+            Effect.map(
+              subagentMessages(input),
+              (messages) =>
+                messages
+                  .toReversed()
+                  .flatMap((message) => {
+                    const model = (message.message as { model?: unknown } | undefined)?.model;
+                    return message.type === "assistant" && typeof model === "string" && model !== "" ? [model] : [];
+                  })[0] ?? null,
+            ),
+        }
+      : {}),
     onOpen: (input) =>
       Effect.sync(() => {
         const options = input.options;
@@ -352,7 +389,7 @@ const record = Effect.fn("record")(function* (
       message?.type === "user" ||
       message?.subtype?.startsWith("task_") ||
       "exit" in step ||
-      (scenario.files === true && "advance" in step);
+      scenario.files === true;
     yield* files ? settleFiles : settle;
     const events = harness.events();
     steps.push({
@@ -387,6 +424,10 @@ const record = Effect.fn("record")(function* (
     if (key === "modelUsage" && value !== null) for (const name of Object.keys(value)) names.add(name);
     return value;
   });
+  // A transcript's lines are text in the steps.
+  for (const step of scenario.steps) {
+    if ("file" in step) for (const found of step.text.matchAll(/"model":"([^"]+)"/g)) names.add(found[1]!);
+  }
   const out = {
     scenario: scenario.name,
     ...(scenario.files ? { files: true } : {}),
