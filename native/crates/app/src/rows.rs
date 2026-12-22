@@ -7,13 +7,13 @@ use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::Markdown;
 use rune_kit::markdown::CodeFrame;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool, ToolKind};
-use talia_native_client::time::{Millis, duration};
+use talia_native_client::time::{Millis, clock, duration};
 use talia_native_client::timeline::Row;
 use talia_native_client::titles;
 
 use crate::app::{App, Aside};
-use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::{approval, ask, icons, printed};
+use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
+use crate::{approval, ask, icons, printed, tables};
 
 /// What a row needs besides itself.
 pub struct Shown<'a> {
@@ -28,6 +28,7 @@ pub fn view(row: &Row, shown: &Shown) -> El {
     match row {
         Row::Older(older) => earlier(look, *older),
         Row::Item(item) => item_row(item, shown),
+        Row::Answer(item) => answer(item, shown),
         Row::Fold { key, label, open } => fold(look, key, label, *open),
         Row::Working { since, paused } => {
             // Whole seconds: a tenth would ask for ten frames a second.
@@ -83,7 +84,7 @@ fn earlier(look: &Look, older: Older) -> El {
 
 fn fold(look: &Look, key: &str, label: &str, open: bool) -> El {
     let toggles = key.to_owned();
-    col().pt(20.0).pb(8.0).child(
+    col().pt(20.0).pb(7.0).child(
         row()
             .key("fold")
             .h(32.0)
@@ -118,7 +119,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
     let look = shown.look;
     match &item.kind {
         Kind::User { text, attachments } => user(look, text, *attachments),
-        Kind::Assistant { text, streaming } => markdown(look, &item.id, text, *streaming),
+        Kind::Assistant { text, streaming } => said(look, &item.id, text, *streaming).pb(10.0),
         Kind::Plan { text, streaming } => col().py(6.0).child(
             col()
                 .padding(14.0)
@@ -126,7 +127,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
                 .radius(12.0)
                 .border(1.0, look.line)
                 .child(rune::text("Plan").font(SMALL_MEDIUM).color(look.muted))
-                .child(markdown(look, &item.id, text, *streaming)),
+                .child(said(look, &item.id, text, *streaming)),
         ),
         Kind::Reasoning { text, streaming } => {
             let words = if *streaming { "Thinking" } else { "Thought" };
@@ -168,13 +169,13 @@ fn user(look: &Look, words: &str, attachments: usize) -> El {
         1 => Some("1 attachment".to_owned()),
         many => Some(format!("{many} attachments")),
     };
-    col().pt(28.0).pb(24.0).items_end().child(
+    col().pt(24.0).pb(28.0).items_end().child(
         col()
             .role("article")
             .label("You")
             .max_w_frac(0.8)
             .px(14.0)
-            .py(11.0)
+            .py(10.0)
             .gap(6.0)
             .radius(14.0)
             .fill(look.bubble)
@@ -189,46 +190,117 @@ fn user(look: &Look, words: &str, attachments: usize) -> El {
     )
 }
 
-fn markdown(look: &Look, id: &str, words: &str, streaming: bool) -> El {
-    col().py(4.0).role("article").label("Answer").child(
-        Markdown::new(words)
-            .key(format!("text:{id}"))
-            .style(look.markdown.clone())
-            .streaming(streaming)
-            .selectable(true)
-            .on_link_tx(|app: &mut App, url: &str, tx: &mut Tx| {
-                // Files and the like open in the system once this app knows where they are.
-                let opens = url.starts_with("http://") || url.starts_with("https://");
-                let opened = opens && tx.open_url(url).is_ok();
-                if let (false, Some(main)) = (opened, app.main_mut()) {
-                    main.notice = Some(format!("This link cannot be opened here: {url}"));
-                }
-            })
-            // The web app's code blocks wrap their lines.
-            .wrap_code(true)
-            .code_frame(code_bar(look))
-            .code_frame_key(look.kit.dark)
-            .build(&look.kit)
-            // It makes itself a group, and a selection would end with the message.
-            .selection_group(false),
-    )
+/// What the agent said, with a button under each table that copies it, as in the web app.
+fn said(look: &Look, id: &str, words: &str, streaming: bool) -> El {
+    let parts = tables::parts(words);
+    let count = parts.len();
+    let parts = parts.into_iter().enumerate().map(|(index, part)| {
+        let key = if index == 0 {
+            format!("text:{id}")
+        } else {
+            format!("text:{id}:{index}")
+        };
+        let text = markdown(look, key, part.words, streaming && index + 1 == count);
+        let copy = part.table.map(|table| {
+            // The button stands a little past the table's edge.
+            row().mt(2.0).mr(-4.0).justify_end().child(copy_button(
+                look.muted,
+                look.hover,
+                "copy-table",
+                "Copy table",
+                table,
+            ))
+        });
+        // The next words keep the distance a paragraph has.
+        col()
+            .key(format!("part-{index}"))
+            .pt(if index > 0 { PARAGRAPH } else { 0.0 })
+            .child(text)
+            .children(copy)
+    });
+    col()
+        .py(2.0)
+        .role("article")
+        .label("Answer")
+        .children(parts)
+}
+
+/// The last answer of a turn: under it a row to copy it and the time it was said, there on the
+/// pointer's arrival.
+fn answer(item: &Item, shown: &Shown) -> El {
+    let look = shown.look;
+    let Kind::Assistant { text: words, .. } = &item.kind else {
+        return item_row(item, shown);
+    };
+    let at = item.completed.or(item.started);
+    let meta = row()
+        .key("meta")
+        .mt(6.0)
+        .h(24.0)
+        .gap(8.0)
+        .items_center()
+        .group_opacity(0.0, 1.0)
+        .child(copy_button(
+            look.muted,
+            look.hover,
+            "copy-answer",
+            "Copy answer",
+            words,
+        ))
+        .children(at.map(|at| {
+            text(clock(at, shown.now))
+                .font(TINY)
+                .color(look.muted)
+                .font_features([(*b"tnum", 1)])
+        }));
+    col()
+        .hover_group()
+        .pb(16.0)
+        .child(said(look, &item.id, words, false))
+        .child(meta)
+}
+
+fn copy_button(ink: Color, hover: Color, key: &str, label: &str, copies: &str) -> El {
+    let copies: Rc<str> = copies.into();
+    el().key(key)
+        .size(24.0, 24.0)
+        .radius(8.0)
+        .center()
+        .role("button")
+        .focusable(true)
+        .label(label)
+        .hover_fill(hover)
+        .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(copies.to_string()))
+        .child(icon(&icons::COPY, 12.0).color(ink))
+}
+
+fn markdown(look: &Look, key: String, words: &str, streaming: bool) -> El {
+    Markdown::new(words)
+        .key(key)
+        .style(look.markdown.clone())
+        .streaming(streaming)
+        .selectable(true)
+        .on_link_tx(|app: &mut App, url: &str, tx: &mut Tx| {
+            // Files and the like open in the system once this app knows where they are.
+            let opens = url.starts_with("http://") || url.starts_with("https://");
+            let opened = opens && tx.open_url(url).is_ok();
+            if let (false, Some(main)) = (opened, app.main_mut()) {
+                main.notice = Some(format!("This link cannot be opened here: {url}"));
+            }
+        })
+        // The web app's code blocks wrap their lines.
+        .wrap_code(true)
+        .code_frame(code_bar(look))
+        .code_frame_key(look.kit.dark)
+        .build(&look.kit)
+        // It makes itself a group, and a selection would end with the message.
+        .selection_group(false)
 }
 
 /// The bar over a code block, with a button that copies it, and the outline around both.
 fn code_bar(look: &Look) -> impl Fn(El, &CodeFrame<'_>) -> El + 'static {
     let (edge, fill, ink, hover) = (look.edge, look.code_head, look.muted, look.hover);
     move |card, code| {
-        let source: Rc<str> = code.source.into();
-        let copy = el()
-            .key("copy")
-            .size(24.0, 24.0)
-            .radius(8.0)
-            .center()
-            .role("button")
-            .label("Copy code")
-            .hover_fill(hover)
-            .on_press(move |_: &mut App, tx: &mut Tx| tx.copy(source.to_string()))
-            .child(icon(&icons::COPY, 12.0).color(ink));
         col()
             .key(format!("code-{}", code.index))
             .w_full()
@@ -244,7 +316,7 @@ fn code_bar(look: &Look) -> impl Fn(El, &CodeFrame<'_>) -> El + 'static {
                     .justify_between()
                     .fill(fill)
                     .child(icon(&icons::CODE, 14.0).color(ink))
-                    .child(copy),
+                    .child(copy_button(ink, hover, "copy", "Copy code", code.source)),
             )
             .child(card)
     }

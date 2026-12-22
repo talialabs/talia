@@ -92,6 +92,7 @@ impl Shared {
             args: &args,
             env: &environment,
             cwd: Some(Path::new(&self.cwd)),
+            marker: self.instance.host.env.uuids.v4(),
         };
         let clock = Arc::clone(&self.instance.host.env.clock);
         let (connection, mut events) = Connection::spawn(&command, clock).map_err(Failed::Rpc)?;

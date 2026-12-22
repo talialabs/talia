@@ -1,9 +1,10 @@
 //! One running `pi --mode rpc` (`rpc.ts`): JSON objects, one to a line, both
 //! ways. This file is all of talia that starts or signals a Pi.
 //!
-//! Pi leads a process group of its own, and only that group is ever signalled:
-//! while the leader is not reaped, and once more as it is, so that nothing it
-//! left in the group stays.
+//! Pi leads a process group of its own, and that group is signalled while the
+//! leader is not reaped, and once more as it is. Pi starts each command in a
+//! group of its own and forgets it, so what a command left running is found by
+//! the mark in its environment once Pi is gone, and killed too.
 
 use std::collections::HashMap;
 use std::io;
@@ -15,6 +16,7 @@ use std::time::Duration;
 
 use rustix::process::{Pid, Signal, kill_process_group, test_kill_process_group};
 use serde_json::{Value, json};
+use talia_claude_cli::{PROCESS_MARKER, kill_marked};
 use talia_prims::{Clock, js, timeout};
 use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::sync::{mpsc, oneshot, watch};
@@ -130,6 +132,9 @@ pub struct Command<'a> {
     /// All of it: nothing is inherited.
     pub env: &'a Env,
     pub cwd: Option<&'a Path>,
+    /// Set in Pi's environment, so that all that comes of this Pi can be
+    /// found. No two processes may share it.
+    pub marker: String,
 }
 
 pub struct Connection {
@@ -147,6 +152,7 @@ impl Connection {
             .args(command.args)
             .env_clear()
             .envs(command.env)
+            .env(PROCESS_MARKER, &command.marker)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -184,9 +190,11 @@ impl Connection {
         let (exited_tx, exit) = watch::channel(false);
         let (code_tx, code) = oneshot::channel();
         let reaping = Arc::clone(&shared);
+        let marker = command.marker.clone();
         tokio::spawn(async move {
             let status = child.wait().await;
             reaping.sweep();
+            let _ = tokio::task::spawn_blocking(move || kill_marked(&marker)).await;
             let _ = code_tx.send(status.ok().and_then(|status| status.code()));
             let _ = exited_tx.send(true);
         });
@@ -297,7 +305,7 @@ impl Connection {
         }
     }
 
-    /// Ends Pi and what it started, and waits until it is reaped.
+    /// Ends Pi and what it started, and waits until both are done.
     pub async fn terminate(&self) {
         self.shared
             .fail(RpcError::new("terminate", "pi process was stopped"));
@@ -449,6 +457,7 @@ pub async fn run(command: &Command<'_>) -> io::Result<Output> {
         .args(command.args)
         .env_clear()
         .envs(command.env)
+        .env(PROCESS_MARKER, &command.marker)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -469,6 +478,8 @@ pub async fn run(command: &Command<'_>) -> io::Result<Output> {
     if let Some(group) = group.0.take() {
         let _ = kill_process_group(group, Signal::KILL);
     }
+    let marker = command.marker.clone();
+    let _ = tokio::task::spawn_blocking(move || kill_marked(&marker)).await;
     Ok(Output {
         code: output.status.code(),
         stdout: String::from_utf8_lossy(&output.stdout).into_owned(),

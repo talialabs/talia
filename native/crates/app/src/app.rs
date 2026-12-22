@@ -1046,7 +1046,9 @@ impl Main {
 /// Without comparing texts: an item that did not change is the same `Arc`.
 fn same(old: &Row, new: &Row) -> bool {
     match (old, new) {
-        (Row::Item(old), Row::Item(new)) => Arc::ptr_eq(old, new),
+        (Row::Item(old), Row::Item(new)) | (Row::Answer(old), Row::Answer(new)) => {
+            Arc::ptr_eq(old, new)
+        }
         (old, new) => old == new,
     }
 }

@@ -4,6 +4,8 @@
 
 #![allow(clippy::unwrap_used)]
 
+mod process;
+
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::path::Path;

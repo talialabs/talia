@@ -3605,6 +3605,7 @@ dependencies = [
  "talia-acp-registry",
  "talia-app",
  "talia-claude",
+ "talia-claude-cli",
  "talia-claude-events",
  "talia-contracts",
  "talia-json",

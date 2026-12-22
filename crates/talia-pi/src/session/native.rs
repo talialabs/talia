@@ -43,6 +43,7 @@ struct Start<'a> {
     environment: &'a Env,
     cwd: &'a str,
     runtime_mode: &'a str,
+    uuids: &'a dyn talia_prims::UuidSource,
 }
 
 impl Start<'_> {
@@ -65,6 +66,7 @@ impl Start<'_> {
             args: &args,
             env: &env,
             cwd: Some(Path::new(self.cwd)),
+            marker: self.uuids.v4(),
         };
         Connection::spawn(&command, clock)
     }
@@ -141,6 +143,7 @@ pub(crate) async fn open(
         environment: &environment,
         cwd: &cwd,
         runtime_mode: &runtime_mode,
+        uuids: &*instance.host.env.uuids,
     };
     let (connection, events) = start
         .spawn(
@@ -327,6 +330,7 @@ impl Shared {
             environment: &self.environment,
             cwd: &self.cwd,
             runtime_mode: &self.runtime_mode,
+            uuids: &*self.instance.host.env.uuids,
         };
         let (connection, events) = start.spawn(None, Arc::clone(&self.instance.host.env.clock))?;
         {
