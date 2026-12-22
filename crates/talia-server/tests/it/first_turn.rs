@@ -11,9 +11,9 @@ use base64::Engine as _;
 use serde_json::{Value, json};
 use talia_contracts::OrchestrationV2ThreadStreamItem;
 use talia_contracts_rpc::{
-    AssetsPersistChatAttachmentsRpc, AttachmentsCreateUploadUrlRpc, OrchestrationDispatchCommandRpc,
-    OrchestrationGetFullThreadDiffRpc, OrchestrationGetTurnDiffRpc, OrchestrationLaunchThreadRpc,
-    ProjectsMutateRpc,
+    AssetsPersistChatAttachmentsRpc, AttachmentsCreateUploadUrlRpc,
+    OrchestrationDispatchCommandRpc, OrchestrationGetFullThreadDiffRpc,
+    OrchestrationGetTurnDiffRpc, OrchestrationLaunchThreadRpc, ProjectsMutateRpc,
 };
 use talia_store::rusqlite::{Connection, OpenFlags};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
