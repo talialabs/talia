@@ -9,8 +9,11 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
+use talia_contracts::{
+    AuthMcpClientAccess as Access, OrchestrationV2LinkOrigin as LinkOrigin, ProjectScript,
+};
 use talia_contracts_rpc::{
-    WorktreeSetupPhase as Phase, WorktreeSetupStageId as StageId,
+    WorktreeSetupPhase as Phase, WorktreeSetupSnapshotSetupScript, WorktreeSetupStageId as StageId,
     WorktreeSetupStageStatus as Status,
 };
 use talia_git::{
@@ -18,16 +21,18 @@ use talia_git::{
     flatten_temporary_worktree_branch_name, is_temporary_worktree_branch,
 };
 use talia_kernel::{
-    Cause, MadeWorktree, SetupScriptState, WantedWorktree, WorkspaceHold, WorkspaceHolds,
-    WorktreeAttempt, WorktreeEnd, WorktreeLaunches, WorktreeRefusal, cause,
+    Cause, MadeWorktree, WantedWorktree, WorkspaceHold, WorkspaceHolds, WorktreeAttempt,
+    WorktreeEnd, WorktreeLaunches, WorktreeRefusal, cause,
 };
-use talia_model::{ProjectId, ThreadId};
+use talia_model::{ProjectId, ProviderInteractionMode, RuntimeMode, ThreadId};
+use tokio::task::JoinHandle;
 
 use crate::error::defect;
 use crate::feature::{Services, Shared};
 use crate::places::threads_in;
 use crate::records::{self, ProjectPlace};
-use crate::settings::temporary_branch;
+use crate::scripts::{self, Completion, End, ScriptError, SetupScript};
+use crate::settings::{project_scripts, temporary_branch};
 use crate::setup::{Begin, Cancel};
 
 const SEVERAL_REPOSITORIES: &str = "New worktrees of a project with several repositories are not available on this server yet. Choose the project folder.";
@@ -69,7 +74,46 @@ async fn has_more_repositories(project: &ProjectPlace) -> bool {
     false
 }
 
+/// A link paired below full access grants the server's tools and never the
+/// project's own commands (`linkOriginIsFenced`).
+fn is_fenced(origin: &LinkOrigin) -> bool {
+    origin.access.flatten() != Some(Access::FullAccess) && origin.adopted.flatten().is_none()
+}
+
 impl Services {
+    /// Whether the project's own commands may run for this thread now
+    /// (`projectCommandsFor`): not for a link below full access, and for an
+    /// agent only in full access. Without knowing the thread, never.
+    async fn may_run_project_commands(
+        &self,
+        thread: &ThreadId,
+        asked_by: Option<&ThreadId>,
+    ) -> Result<bool, Cause> {
+        let reads = self
+            .reads
+            .get()
+            .ok_or_else(|| cause("no threads to read"))?;
+        let found = reads.find_thread(thread).await.map_err(cause)?;
+        let origin = found
+            .as_ref()
+            .and_then(|thread| thread.link_origin.as_ref());
+        if origin.and_then(Option::as_ref).is_some_and(is_fenced) {
+            return Ok(false);
+        }
+        let Some(asked_by) = asked_by else {
+            return Ok(true);
+        };
+        // An asker that cannot be read might be below full access.
+        let asker = reads.find_thread(asked_by).await.ok().flatten();
+        let ceiling = self.ceiling.get().and_then(|it| it.runtime_mode());
+        Ok(asker.is_some_and(|asker| {
+            asker.deleted_at.is_none()
+                && asker.runtime_mode == RuntimeMode::FullAccess
+                && asker.interaction_mode == ProviderInteractionMode::Default
+                && ceiling.is_none_or(|ceiling| asker.runtime_mode <= ceiling.max)
+        }))
+    }
+
     async fn project(&self, id: &ProjectId) -> Option<ProjectPlace> {
         let found = records::project(&self.store, id.as_str()).await;
         found.unwrap_or_else(|error| {
@@ -254,7 +298,27 @@ impl WorktreeLaunches for Shared {
             wanted,
             cancel,
             made: Arc::default(),
+            terminal: Mutex::default(),
+            beside: Mutex::default(),
         })
+    }
+
+    async fn run_setup_script(
+        &self,
+        thread_id: &ThreadId,
+        project_id: &ProjectId,
+        worktree_path: &str,
+        asked_by: Option<ThreadId>,
+    ) -> Result<(), Cause> {
+        let setup = SetupOf {
+            services: self,
+            thread: thread_id,
+            project: project_id,
+            worktree: worktree_path,
+            asked_by,
+            terminal: &Mutex::default(),
+        };
+        setup.start(None).await.map(drop).map_err(cause)
     }
 }
 
@@ -266,6 +330,10 @@ struct Attempt {
     cancel: Cancel,
     /// Set as soon as the folder is ours, for the cleanup.
     made: Arc<Mutex<Option<MadeWorktree>>>,
+    /// The terminal of the setup script.
+    terminal: Mutex<Option<String>>,
+    /// The script that runs beside the agent.
+    beside: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl Drop for Attempt {
@@ -300,6 +368,93 @@ fn is_transfer_progress(line: &str) -> bool {
     ];
     let line = line.trim();
     PREFIXES.iter().any(|prefix| line.starts_with(prefix))
+}
+
+/// A thread's setup script, before it runs.
+struct SetupOf<'a> {
+    services: &'a Shared,
+    thread: &'a ThreadId,
+    project: &'a ProjectId,
+    worktree: &'a str,
+    asked_by: Option<ThreadId>,
+    /// Gets the terminal's id before that opens, for the cleanup.
+    terminal: &'a Mutex<Option<String>>,
+}
+
+impl SetupOf<'_> {
+    /// `None` when the project has no script, or not for whoever asked.
+    async fn start(
+        &self,
+        on_line: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+    ) -> Result<Option<(ProjectScript, Option<Completion>)>, ScriptError> {
+        let services = self.services.get();
+        let (thread, worktree) = (self.thread.as_str(), self.worktree);
+        let asked = (self.thread.clone(), self.asked_by.clone());
+        let Some(terminals) = services.terminals.get() else {
+            return Ok(None);
+        };
+        let may_run = services.may_run_project_commands(&asked.0, asked.1.as_ref());
+        let may_run = may_run.await;
+        if !may_run.map_err(|error| scripts::failed("readThread", thread, worktree, error))? {
+            return Ok(None);
+        }
+        let project = records::project(&services.store, self.project.as_str()).await;
+        let project = project
+            .map_err(|error| scripts::failed("resolveProject", thread, worktree, cause(error)))?
+            .ok_or_else(|| ScriptError::NoProject {
+                thread: thread.to_owned(),
+                worktree: worktree.to_owned(),
+            })?;
+        let settings = services.settings.current();
+        let scripts = project_scripts(&settings, self.project.as_str(), project.scripts);
+        let Some(script) = scripts::of_setup(&scripts) else {
+            return Ok(None);
+        };
+        *lock(self.terminal) = Some(scripts::terminal_id(script));
+        let shared = self.services.clone();
+        let started = scripts::start(
+            terminals,
+            &services.env,
+            SetupScript {
+                thread_id: thread,
+                project_root: &project.workspace_root,
+                worktree,
+                script,
+                on_line,
+                may_write: Arc::new(move || {
+                    let (shared, asked) = (shared.clone(), asked.clone());
+                    Box::pin(async move {
+                        let services = shared.get();
+                        let may = services.may_run_project_commands(&asked.0, asked.1.as_ref());
+                        may.await.unwrap_or(false)
+                    })
+                }),
+            },
+        );
+        Ok(Some((script.clone(), started.await?)))
+    }
+}
+
+/// Shows how the script ended. True when it worked or was not typed.
+fn show_end(services: &Shared, thread: &ThreadId, end: End) -> bool {
+    let setups = &services.get().setups;
+    if end.skipped {
+        setups.status(thread, StageId::SetupScript, Status::Skipped, None);
+        return true;
+    }
+    let worked = end.exit_code == Some(0);
+    let status = match worked {
+        true => Status::Done,
+        false => Status::Failed,
+    };
+    let detail = format!("exited with {}", exit_code(end));
+    setups.status(thread, StageId::SetupScript, status, Some(&detail));
+    worked
+}
+
+fn exit_code(end: End) -> String {
+    let code = end.exit_code.map(|code| code.to_string());
+    code.unwrap_or_else(|| "no exit code".to_owned())
 }
 
 impl Attempt {
@@ -459,6 +614,14 @@ impl Attempt {
         })
     }
 
+    /// A cancelled script goes with its terminal and what that showed.
+    async fn forget_terminals(&self) {
+        let terminal = lock(&self.terminal).take();
+        if let (Some(terminal), Some(terminals)) = (terminal, self.services.get().terminals.get()) {
+            scripts::forget(terminals.as_ref(), self.thread.as_str(), &terminal).await;
+        }
+    }
+
     async fn remove(&self, made: &MadeWorktree) -> Result<(), Cause> {
         let services = self.services.get();
         let project = records::project(&services.store, self.project_id.as_str());
@@ -511,12 +674,72 @@ impl WorktreeAttempt for Attempt {
         Ok(made)
     }
 
-    fn setup_script(&self, state: SetupScriptState) {
-        let status = match state {
-            SetupScriptState::Running => Status::Running,
-            SetupScriptState::Skipped => Status::Skipped,
+    async fn run_setup_script(&self) -> Result<(), Cause> {
+        let made = lock(&self.made).clone();
+        let made = made.ok_or_else(|| cause("there is no worktree"))?;
+        self.stage(StageId::SetupScript, Status::Running);
+        let lines = {
+            let (services, thread) = (self.services.clone(), self.thread.clone());
+            Arc::new(move |line: &str| {
+                let setups = &services.get().setups;
+                setups.tail(&thread, StageId::SetupScript, line);
+            })
         };
-        self.stage(StageId::SetupScript, status);
+        let setup = SetupOf {
+            services: &self.services,
+            thread: &self.thread,
+            project: &self.project_id,
+            worktree: &made.path,
+            asked_by: self.wanted.asked_by.clone(),
+            terminal: &self.terminal,
+        };
+        let asked = &self.cancel.asked;
+        let started = asked.run_until_cancelled(setup.start(Some(lines))).await;
+        let started = started.ok_or_else(|| cause("cancelled"))?;
+        let Some((script, completion)) = started.map_err(cause)? else {
+            self.stage(StageId::SetupScript, Status::Skipped);
+            return Ok(());
+        };
+        let shown = scripts::terminal_id(&script).try_into().ok();
+        let shown = shown.map(|terminal_id| WorktreeSetupSnapshotSetupScript {
+            name: script.name.clone(),
+            command: script.command.clone(),
+            terminal_id,
+        });
+        let setups = &self.services.get().setups;
+        setups.update(&self.thread, |snapshot| snapshot.setup_script = shown);
+        let Some(completion) = completion else {
+            return Ok(());
+        };
+        let (services, thread) = (self.services.clone(), self.thread.clone());
+        let asked = asked.clone();
+        let follow = async move {
+            match asked.run_until_cancelled(completion.end()).await {
+                Some(end) => (show_end(&services, &thread, end), end),
+                None => {
+                    completion.stop().await;
+                    let end = End {
+                        exit_code: None,
+                        skipped: false,
+                    };
+                    (false, end)
+                }
+            }
+        };
+        if scripts::is_async(&script) {
+            let beside = tokio::spawn(async move {
+                follow.await;
+            });
+            *lock(&self.beside) = Some(beside);
+            return Ok(());
+        }
+        match follow.await {
+            (true, _) => Ok(()),
+            (false, end) => Err(cause(format!(
+                "Setup script exited with {}.",
+                exit_code(end)
+            ))),
+        }
     }
 
     fn starting_agent(&self) {
@@ -524,12 +747,22 @@ impl WorktreeAttempt for Attempt {
         self.stage(StageId::Agent, Status::Running);
     }
 
-    fn finish(&self, end: WorktreeEnd<'_>) {
+    fn agent_started(&self) {
+        self.stage(StageId::Agent, Status::Done);
+    }
+
+    async fn setup_script_ended(&self) {
+        let beside = lock(&self.beside).take();
+        if let Some(beside) = beside
+            && let Err(error) = beside.await
+        {
+            tracing::error!(%error, thread = %self.thread, "a setup script was not followed to its end");
+        }
+    }
+
+    async fn finish(&self, end: WorktreeEnd<'_>) {
         let (phase, error) = match end {
-            WorktreeEnd::Done => {
-                self.stage(StageId::Agent, Status::Done);
-                (Phase::Done, None)
-            }
+            WorktreeEnd::Done => (Phase::Done, None),
             WorktreeEnd::Cancelled => (Phase::Cancelled, None),
             WorktreeEnd::Failed(error) => (Phase::Failed, Some(error)),
         };
@@ -537,6 +770,9 @@ impl WorktreeAttempt for Attempt {
             .get()
             .setups
             .finish(&self.thread, phase, error);
+        if end == WorktreeEnd::Cancelled {
+            self.forget_terminals().await;
+        }
     }
 
     async fn discard(&self) -> bool {

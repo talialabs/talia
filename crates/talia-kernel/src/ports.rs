@@ -338,6 +338,16 @@ pub trait WorktreeLaunches: Send + Sync {
         project_id: &ProjectId,
         wanted: WantedWorktree,
     ) -> Arc<dyn WorktreeAttempt>;
+    /// Starts the project's setup script for a launch into a worktree that is
+    /// there already, and waits for nothing. `asked_by` as in
+    /// [`WantedWorktree`].
+    async fn run_setup_script(
+        &self,
+        thread_id: &ThreadId,
+        project_id: &ProjectId,
+        worktree_path: &str,
+        asked_by: Option<ThreadId>,
+    ) -> Result<(), Cause>;
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -350,6 +360,9 @@ pub struct WantedWorktree {
     pub repositories: Vec<String>,
     /// When the launch began to look for the base the client did not name.
     pub project_check_started_at: Option<Timestamp>,
+    /// The thread of the agent that asked for it, if one did. The project's own
+    /// commands run for it only in full access.
+    pub asked_by: Option<ThreadId>,
 }
 
 /// A launch that cannot get its worktree. The message is shown to the user.
@@ -384,11 +397,18 @@ pub trait WorktreeAttempt: Send + Sync {
     /// Fetches the base and checks out the new branch. Fails soon after a
     /// cancel.
     async fn create(&self) -> Result<MadeWorktree, Cause>;
-    fn setup_script(&self, state: SetupScriptState);
+    /// Types the project's setup script into a terminal and waits for it, unless
+    /// it is one that runs beside the agent. Fails when it does, and soon after a
+    /// cancel, which ends the script.
+    async fn run_setup_script(&self) -> Result<(), Cause>;
     /// The turn is about to start; a client can no longer cancel
     /// (`markUncancellable`).
     fn starting_agent(&self);
-    fn finish(&self, end: WorktreeEnd<'_>);
+    fn agent_started(&self);
+    /// Waits for a script that runs beside the agent. How it ended is shown to
+    /// clients and changes nothing else.
+    async fn setup_script_ended(&self);
+    async fn finish(&self, end: WorktreeEnd<'_>);
     /// Removes the worktree and its branch, unless another thread works there.
     /// True when they are gone.
     async fn discard(&self) -> bool;
@@ -398,13 +418,6 @@ pub trait WorktreeAttempt: Send + Sync {
 pub struct MadeWorktree {
     pub path: String,
     pub branch: String,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SetupScriptState {
-    Running,
-    /// The project has none.
-    Skipped,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -854,8 +867,11 @@ pub trait ScriptTerminals: Send + Sync {
         pid: Option<i32>,
     ) -> Result<(), Cause>;
 
-    /// The same, but only if the shell runs no command and prints nothing
-    /// while it is looked at.
+    /// Closes the terminal and forgets what it showed.
+    async fn delete(&self, thread_id: &str, terminal_id: &str) -> Result<(), Cause>;
+
+    /// Closes it only if the shell runs no command and prints nothing while it
+    /// is looked at.
     async fn close_idle(&self, thread_id: &str, terminal_id: &str, pid: Option<i32>);
 }
 

@@ -3090,6 +3090,7 @@ dependencies = [
  "base64",
  "flate2",
  "futures-util",
+ "regex",
  "rustix",
  "serde",
  "serde_json",
@@ -3399,6 +3400,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "unicode-segmentation",
  "url",
 ]
 
