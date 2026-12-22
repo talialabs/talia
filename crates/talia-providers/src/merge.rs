@@ -1,5 +1,5 @@
 //! What of the last snapshot survives a new check (`mergeProviderSnapshot` in
-//! `ProviderRegistry.ts`), for Claude: a check that did not succeed, or one of
+//! `ProviderRegistry.ts`): a check that did not succeed, or one of
 //! a gateway that listed none of its models, keeps the models already offered.
 
 use serde_json::Value;
@@ -41,7 +41,7 @@ fn keep_chosen(model: &mut Value, previous: &Value) {
     }
 }
 
-pub fn claude(previous: &Value, mut next: Value) -> Value {
+pub fn snapshots(previous: &Value, mut next: Value) -> Value {
     let retain = next["status"] != "ready" || next["modelsIncomplete"] == true;
     let needs_update: Vec<&str> = next["updateRequiredModels"]
         .as_array()

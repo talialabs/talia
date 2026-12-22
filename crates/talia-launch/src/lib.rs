@@ -22,7 +22,7 @@ use std::sync::{Arc, OnceLock};
 
 use talia_app::{EnvironmentCapabilities, Feature, Registry};
 use talia_kernel::{
-    CommandGate, OrchestrationRegistry, RunPreparations, ScratchFolders, ServerLaunches,
+    CommandGate, DriverList, OrchestrationRegistry, RunPreparations, ScratchFolders, ServerLaunches,
 };
 
 pub use error::{LaunchError, Underlying};
@@ -56,11 +56,14 @@ impl Feature for LaunchFeature {
             worktrees: app.wants(),
             names: app.wants(),
         };
+        // There even when no adapter crate fills it.
+        app.slot::<DriverList>();
         let namer = Namer {
             settings: app.wants(),
             options: app.needs(),
             env: app.needs(),
-            claude: OnceLock::new(),
+            drivers: app.needs(),
+            writers: OnceLock::new(),
         };
         app.provides::<dyn BranchNames>(Arc::new(namer));
         let launcher =
