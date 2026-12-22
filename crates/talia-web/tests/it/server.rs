@@ -308,7 +308,7 @@ async fn a_large_file_is_taken_over_a_direct_route_only() {
         "sizeBytes": size - 1, "fullSizeBytes": size,
     });
     let random = Arc::new(SeededRandom::from_text("claim"));
-    let uuids = Uuids::new(random, server.clock.clone());
+    let uuids = Uuids::new(random, Arc::new(server.clock.clone()));
     let folder = server.state_dir.join("attachments");
     let claimed = talia_web::claims::claim(&folder, "thread:t", &[attachment], &uuids).await;
     assert_eq!(claimed.expect("claimed").paths.len(), 1);
