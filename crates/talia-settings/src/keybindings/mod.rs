@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use futures_util::stream::{self, BoxStream};
 use serde_json::{Map, Value, json};
-use talia_app::{ClientSession, ConfigPart, RpcError};
+use talia_app::{ClientSession, ConfigCompactor, ConfigPart, RpcError};
 use tokio::sync::broadcast::{self, error::RecvError};
 
 use crate::atomic::write_atomically;
@@ -449,5 +449,49 @@ where
                 }
             }
         }))
+    }
+
+    fn compactor(
+        &self,
+        _session: &ClientSession,
+        input: &Value,
+    ) -> Option<Box<dyn ConfigCompactor>> {
+        (input["omitKeybindings"] != true && has_defaults(input, "keybindingsOverridesOnly"))
+            .then(|| Box::new(OverridesOnly) as Box<dyn ConfigCompactor>)
+    }
+}
+
+/// The rules of `holder` as overrides of the defaults, when that says the same.
+fn keep_overrides(holder: &mut Map<String, Value>) -> Option<()> {
+    let sent = holder.get("keybindings")?.as_array()?;
+    let resolved = sent
+        .iter()
+        .map(Resolved::from_wire)
+        .collect::<Option<Vec<_>>>()?;
+    let overrides = rules::overrides(&resolved)?;
+    holder.insert("keybindings".to_owned(), resolved_wire(&overrides));
+    Some(())
+}
+
+/// `keybindingsOverridesOnly` in the snapshot, `overridesOnly` in the events.
+struct OverridesOnly;
+
+impl ConfigCompactor for OverridesOnly {
+    fn snapshot(&mut self, config: &mut Map<String, Value>) -> bool {
+        let compacted = keep_overrides(config).is_some();
+        if compacted {
+            config.insert("keybindingsOverridesOnly".to_owned(), Value::Bool(true));
+        }
+        compacted
+    }
+
+    fn event(&mut self, mut event: Value) -> Value {
+        if event["type"] == "keybindingsUpdated"
+            && let Some(payload) = event["payload"].as_object_mut()
+            && keep_overrides(payload).is_some()
+        {
+            payload.insert("overridesOnly".to_owned(), Value::Bool(true));
+        }
+        event
     }
 }

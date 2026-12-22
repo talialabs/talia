@@ -193,6 +193,45 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn",
+   "providerInstances": {
+    "cursor": {
+     "driver": "cursor",
+     "enabled": true,
+     "config": {
+      "binaryPath": "c"
+     }
+    },
+    "opencode": {
+     "driver": "opencode",
+     "enabled": true,
+     "config": {}
+    }
+   }
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn",
+    "providerInstances": {
+     "cursor": {
+      "driver": "cursor",
+      "enabled": true,
+      "config": {
+       "binaryPath": "c"
+      }
+     },
+     "opencode": {
+      "driver": "opencode",
+      "enabled": true,
+      "config": {}
+     }
+    }
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,

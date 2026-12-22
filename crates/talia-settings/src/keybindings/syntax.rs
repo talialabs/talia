@@ -260,7 +260,41 @@ pub(crate) struct Resolved {
     pub when: Option<When>,
 }
 
+impl When {
+    fn from_wire(node: &Value) -> Option<Self> {
+        let child = |name: &str| Self::from_wire(&node[name]).map(Box::new);
+        Some(match node["type"].as_str()? {
+            "identifier" => Self::Identifier(node["name"].as_str()?.to_owned()),
+            "not" => Self::Not(child("node")?),
+            "and" => Self::And(child("left")?, child("right")?),
+            "or" => Self::Or(child("left")?, child("right")?),
+            _ => return None,
+        })
+    }
+}
+
 impl Resolved {
+    /// The rule [`Resolved::wire`] wrote.
+    pub(crate) fn from_wire(rule: &Value) -> Option<Self> {
+        let shortcut = &rule["shortcut"];
+        let held = |name: &str| shortcut[name].as_bool();
+        Some(Self {
+            command: rule["command"].as_str()?.to_owned(),
+            shortcut: Shortcut {
+                key: shortcut["key"].as_str()?.to_owned(),
+                meta: held("metaKey")?,
+                ctrl: held("ctrlKey")?,
+                shift: held("shiftKey")?,
+                alt: held("altKey")?,
+                primary: held("modKey")?,
+            },
+            when: match rule.get("whenAst") {
+                Some(node) => Some(When::from_wire(node)?),
+                None => None,
+            },
+        })
+    }
+
     pub(crate) fn wire(&self) -> Value {
         let mut wire = json!({ "command": self.command, "shortcut": self.shortcut.wire() });
         if let (Some(when), Some(fields)) = (&self.when, wire.as_object_mut()) {

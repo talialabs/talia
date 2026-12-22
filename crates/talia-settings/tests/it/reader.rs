@@ -52,7 +52,7 @@ fn options(state_dir: &std::path::Path) -> Arc<ServerOptions> {
 
 /// The feature, started on a state folder.
 pub(crate) struct Started {
-    app: App,
+    pub(crate) app: App,
     server: Server,
     shutdown: CancellationToken,
 }

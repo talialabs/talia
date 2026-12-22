@@ -17,6 +17,7 @@ mod schema;
 mod secret_store;
 mod service;
 mod slots;
+mod sparse;
 mod value;
 mod watch;
 mod write;

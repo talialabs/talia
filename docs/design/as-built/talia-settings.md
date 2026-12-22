@@ -10,19 +10,19 @@ Upstream: `serverSettings.ts`, `shared/serverSettings.ts` (the patch), `shared/b
 - Edits of the file made beside the server: it is looked at every 100 ms and read once it stops changing.
 - `SecretFiles`: `<state>/secrets/<name>.bin`.
 - The client's redacted form and `settingsUpdated` events.
+- The compact forms, for a client whose digest of the defaults is upstream's: `sparseSettings` and `settingsPatched` in the config stream, `SparseServerSettings` as the answer of an update, and only the keybindings that differ from the defaults. `talia-config` runs them through `ConfigPart::compactor`.
 - `keybindings.json`: written with the defaults on a first start, given the defaults it lacks on later ones (`keybindings-migrations` records the late ones), read with comments and trailing commas, served as `keybindings` and `issues` of the config item with `keybindingsUpdated` events, and changed by `server.upsertKeybinding` and `server.removeKeybinding`, whose answers hold only what differs from the defaults when the client asks and its digest of them matches. A failure at start is only logged.
 
 ## What is missing
 
 - A `keybindings.json` that cannot be read serves the defaults; upstream fails the config request.
-- The sparse settings form (`sparseResult`, `sparseSettings`, `settingsPatched`): every client gets the full settings.
 - The SSH probe of `deviceHosts` in `ws.ts`; the patch is stored as sent.
 - Upstream's sweep, at start, of entries whose project is gone (`ProjectSettingsOverrideSweep.ts`).
 - Left out on purpose: managed policy, secret providers, secrets of MCP servers. Writing a secret provider or a sensitive MCP value is refused. An MCP value stored by upstream is not filled back in, and a redacted one with nothing stored keeps `valueRedacted` where upstream drops it.
 
 ## Proof
 
-`tests/upstream/record.sh` runs upstream's service on the folders and changes of `cases.mjs`; `cargo test` compares, after the load and after each change, the settings, both clients' forms, `settings.json`, the secret files and the error byte for byte. The project changes go through upstream's service method, with the few lines of `ProjectService.ts` that call it copied into `record.mjs`.
+`tests/upstream/record.sh` runs upstream's service on the folders and changes of `cases.mjs`; `cargo test` compares, after the load and after each change, the settings, both clients' forms, the sparse answer, `settings.json`, the secret files and the error byte for byte, and the sparse snapshot and patches of the config stream with upstream's own functions'. The project changes go through upstream's service method, with the few lines of `ProjectService.ts` that call it copied into `record.mjs`.
 
 The keybinding cases (`keybinding-cases.mjs`) run upstream's service the same way, and compare the files after the start and after each change, the config state, each answer and each event. The files and lists repeat, so the recording holds each rule and each piece of a file once.
 

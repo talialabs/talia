@@ -56,8 +56,20 @@ const clients = {
   current: { secretReferences: true, httpUsageLimitSources: true },
 };
 
+// The sparse forms, as a client with the current capabilities gets them.
+const DIGEST = contracts.SERVER_SETTINGS_DEFAULTS_DIGEST;
+const encodeUpdateResult = Schema.encodeSync(
+  Schema.toCodecJson(contracts.WsRpcGroup.requests.get("server.updateSettings").successSchema),
+);
+const redacted = (settings) =>
+  ServerSettings.redactServerSettingsForClient(settings, clients.current);
+
 const forms = (settings) => ({
   settings: encodeSettings(settings),
+  // `sparseSettings` of the config stream's compact snapshot.
+  sparse: contracts.encodeSparseServerSettings(redacted(settings)),
+  // The answer of `server.updateSettings` with `sparseResult`.
+  sparseAnswer: encodeUpdateResult({ ...redacted(settings), sparseWire: true }),
   clients: Object.fromEntries(
     Object.entries(clients).map(([name, client]) => [
       name,
@@ -223,8 +235,16 @@ const run = async (testCase) => {
           throw new Error(`case ${testCase.name} was ${rejected ? "refused" : "accepted"}`);
         }
         const steps = [];
+        // The settings the config stream's client has.
+        let sent = redacted(yield* service.getSettings);
         for (const action of testCase.steps ?? []) {
-          steps.push({ action, ...(yield* step(service, stateDir, action)) });
+          const done = yield* step(service, stateDir, action);
+          if (done.result !== undefined) {
+            const next = redacted(yield* service.getSettings);
+            done.patched = contracts.diffServerSettingsWire(sent, next);
+            sent = next;
+          }
+          steps.push({ action, ...done });
         }
         // A rejected file shows in the refusal of the next write.
         const failure = yield* ServerSettings.readServerSettingsFileFailure;
@@ -249,6 +269,11 @@ const run = async (testCase) => {
     NodeFS.rmSync(base, { recursive: true, force: true });
   }
 };
+
+NodeFS.writeFileSync(
+  NodePath.join(here, "../../src/settings-defaults-digest"),
+  `${DIGEST}\n`,
+);
 
 // The fields a project's entry may hold; talia keeps its own list.
 NodeFS.writeFileSync(

@@ -29,6 +29,7 @@ use crate::patch;
 use crate::schema;
 use crate::secret_store::{SecretError, SecretFiles};
 use crate::slots::{Mapped, SecretSlot, map_secrets};
+use crate::sparse;
 use crate::value::{Object, bool_at, object, str_at};
 use crate::write::persist;
 
@@ -441,7 +442,13 @@ impl SettingsService {
             })
             .await
             .map_err(|error| RpcError::Fail(error.wire()))?;
-        client_form(&changed, client).map_err(|error| RpcError::Die(error.to_string()))
+        let answer =
+            client_form(&changed, client).map_err(|error| RpcError::Die(error.to_string()))?;
+        Ok(if sparse::asked(&payload, "sparseResult") {
+            json!({ "_tag": "SparseServerSettings", "settings": sparse::sparse(&answer) })
+        } else {
+            answer
+        })
     }
 
     /// Merges a change of a project into its entry of
