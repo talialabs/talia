@@ -3,15 +3,88 @@
 //! that the server chooses, and asks the server for a token each time it needs
 //! one. The token is neither in its arguments nor in its environment.
 
-use std::path::Path;
+use std::any::Any;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use serde_json::json;
+use async_trait::async_trait;
+use serde_json::{Value, json};
 use talia_claude::settings::{Variable, set};
 use talia_codex_client::Env;
 use talia_model::ProviderInstanceId;
 
 use crate::home::Layout;
 use crate::settings::{CodexSettings, Instance, own_env};
+
+/// The Codex that the server has for these accounts.
+#[derive(Clone)]
+pub struct Program {
+    pub path: PathBuf,
+    pub version: String,
+    /// The program is not removed while somebody has this.
+    pub held: Arc<dyn Any + Send + Sync>,
+}
+
+/// Who installs that Codex. Without one, no such account can be used.
+#[async_trait]
+pub trait Programs: Send + Sync {
+    /// `None` while none is installed.
+    async fn acquire(&self) -> Option<Program>;
+}
+
+/// Who is signed in.
+pub struct Account {
+    /// See [`Login::key`].
+    pub key: String,
+    pub client_id: String,
+    pub email: Option<String>,
+    /// Whether that person lets Codex use the subscription.
+    pub shares: bool,
+}
+
+/// Who keeps the logins: `talia-sign-ins`.
+#[async_trait]
+pub trait Logins: Send + Sync {
+    /// `None` also for a login that cannot be read.
+    async fn account(&self, instance: &ProviderInstanceId) -> Option<Account>;
+    /// For a Codex that starts now. An error is a sentence for the person.
+    async fn login(&self, instance: &ProviderInstanceId) -> Result<Login, String>;
+    /// OpenAI's list of models for the sign-in `key`, if that is still who is
+    /// signed in.
+    async fn catalog(&self, instance: &ProviderInstanceId, key: &str) -> Option<Value>;
+}
+
+/// What it takes to run these accounts.
+#[derive(Clone)]
+pub struct Managed {
+    pub programs: Arc<dyn Programs>,
+    pub logins: Arc<dyn Logins>,
+}
+
+/// An instance that can run now.
+pub(crate) struct Ready {
+    pub instance: Instance,
+    pub key: String,
+    pub held: Arc<dyn Any + Send + Sync>,
+}
+
+impl Managed {
+    /// `resolve` of `makeCodexManagedRuntime`.
+    pub(crate) async fn ready(
+        &self,
+        id: &ProviderInstanceId,
+        instance: &Instance,
+    ) -> Result<Ready, String> {
+        let program = self.programs.acquire().await;
+        let program = program.ok_or("Set up managed Codex before starting a session.")?;
+        let login = self.logins.login(id).await?;
+        Ok(Ready {
+            instance: instance.with_login(&program.path, &login),
+            key: login.key,
+            held: program.held,
+        })
+    }
+}
 
 /// The command that prints the token, and for which sign-in.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,16 +150,15 @@ fn layout(
 }
 
 impl Instance {
-    /// The instance `id` with the login that the server keeps for it and the
-    /// Codex at `program`. The person's own arguments and program are not used.
-    pub fn with_login(
+    /// The instance `id` with a login that the server keeps. It runs only
+    /// [`with_login`](Self::with_login).
+    pub fn managed(
         id: &ProviderInstanceId,
         settings: CodexSettings,
         variables: &[Variable],
         host: &Env,
-        (user_home, state_dir): (&Path, &Path),
-        program: &Path,
-        login: &Login,
+        user_home: &Path,
+        state_dir: &Path,
     ) -> Self {
         let home = layout(id, &settings, state_dir, user_home);
         let mut env = own_env(host, variables, user_home);
@@ -97,11 +169,19 @@ impl Instance {
             env.remove(std::ffi::OsStr::new(name));
         }
         let settings = CodexSettings {
-            binary_path: program.display().to_string(),
-            launch_args: launch_args(login),
             custom_models: Vec::new(),
             ..settings
         };
         Self::of(settings, env, home)
+    }
+
+    /// With the Codex at `program`. The person's own arguments and program are
+    /// not used.
+    #[must_use]
+    pub fn with_login(&self, program: &Path, login: &Login) -> Self {
+        let mut ready = self.clone();
+        ready.settings.binary_path = program.display().to_string();
+        ready.settings.launch_args = launch_args(login);
+        ready
     }
 }

@@ -14,6 +14,7 @@ use talia_provider::{Continuations, McpSessions, ProviderAdapter};
 
 use crate::adapter::{CodexFactory, DRIVER};
 use crate::host::Host;
+use crate::managed::{Logins, Managed, Programs};
 
 /// Adds Codex to the [`DriverList`].
 pub struct CodexFeature;
@@ -31,6 +32,8 @@ impl Feature for CodexFeature {
             continuations: app.wants::<Continuations>(),
             rate_limits: app.wants::<dyn RateLimitReports>(),
             imported: app.wants::<dyn ImportedWork>(),
+            programs: app.wants::<dyn Programs>(),
+            logins: app.wants::<dyn Logins>(),
             factory: OnceLock::new(),
         };
         app.slot::<DriverList>().0.push(Arc::new(driver));
@@ -44,12 +47,19 @@ struct Driver {
     continuations: Want<Continuations>,
     rate_limits: Want<dyn RateLimitReports>,
     imported: Want<dyn ImportedWork>,
+    programs: Want<dyn Programs>,
+    logins: Want<dyn Logins>,
     factory: OnceLock<CodexFactory>,
 }
 
 impl Driver {
     fn factory(&self) -> &CodexFactory {
         self.factory.get_or_init(|| {
+            let (programs, logins) = (self.programs.get(), self.logins.get());
+            let managed = programs.zip(logins).map(|(programs, logins)| Managed {
+                programs: Arc::clone(programs),
+                logins: Arc::clone(logins),
+            });
             CodexFactory::new(Host {
                 env: (**self.env.get()).clone(),
                 process_env: std::env::vars_os().collect(),
@@ -59,6 +69,8 @@ impl Driver {
                 continuations: self.continuations.get().cloned().unwrap_or_default(),
                 rate_limits: self.rate_limits.get().cloned(),
                 imported: self.imported.get().cloned(),
+                managed,
+                state_dir: self.options.get().state_dir.clone(),
                 spawn: Arc::new(talia_codex_client::spawn),
             })
         })

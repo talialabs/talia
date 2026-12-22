@@ -74,7 +74,15 @@ impl Shared {
             .await?;
         let mcp = self.mcp(Some(&turn.thread_id));
         let models = self.adapter.models();
-        let mut params = turn_params(native, turn, &models, mcp.as_deref(), config.as_ref());
+        let shares = self.adapter.shares();
+        let mut params = turn_params(
+            native,
+            turn,
+            &models,
+            mcp.as_deref(),
+            config.as_ref(),
+            shares,
+        );
         let has_prompt = !input.is_empty();
         {
             let mut state = self.lock();

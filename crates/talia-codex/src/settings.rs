@@ -14,11 +14,9 @@ use talia_prims::js;
 
 use crate::home::{HomeError, Layout};
 
-/// Whether an account with a login that the server keeps (`setupMode: "managed"`)
-/// can run. While it cannot, nobody can sign in to one either: `talia-sign-ins`
-/// reads this too.
-pub const RUNS_MANAGED: bool = false;
-/// What the person reads until it can.
+/// What the person reads of an account with a login that the server keeps
+/// (`setupMode: "managed"`) while nobody installs a Codex for it
+/// ([`Programs`](crate::managed::Programs)). Nobody can sign in to one either.
 pub const NOT_YET: &str = "This ChatGPT account cannot be used yet: talia cannot run Codex with \
      a login that it keeps itself. Accounts that are signed in with `codex login` work.";
 
@@ -128,12 +126,6 @@ impl Instance {
             home,
             prepared: Arc::default(),
         }
-    }
-
-    /// Why this instance cannot be used yet. It would run with whatever login
-    /// `codex` has by itself, which can be another account's.
-    pub fn refused(&self) -> Option<&'static str> {
-        (self.settings.managed && !RUNS_MANAGED).then_some(NOT_YET)
     }
 
     /// Sets the home up before an app-server is started in it. Once is enough,

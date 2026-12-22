@@ -85,7 +85,9 @@ impl Codex {
             let result = match is_it {
                 true => result.clone(),
                 false => {
-                    assert_eq!(message["method"], "config/read", "instead of {method}");
+                    let other = message["method"].as_str().unwrap();
+                    let is_usual = matches!(other, "config/read" | "thread/name/set");
+                    assert!(is_usual, "{other} instead of {method}");
                     json!({ "config": {} })
                 }
             };
@@ -135,6 +137,15 @@ pub fn factory_beside(
     starts: usize,
     imported: Option<Arc<dyn ImportedWork>>,
 ) -> (CodexFactory, Vec<Codex>) {
+    factory_with(home, starts, |host| host.imported = imported)
+}
+
+/// The same with a server that `change` has made another one.
+pub fn factory_with(
+    home: &Path,
+    starts: usize,
+    change: impl FnOnce(&mut Host),
+) -> (CodexFactory, Vec<Codex>) {
     let mut waiting = Vec::new();
     let mut codexes = Vec::new();
     for _ in 0..starts {
@@ -151,7 +162,7 @@ pub fn factory_beside(
         });
     }
     let waiting = Mutex::new(waiting.into_iter());
-    let factory = CodexFactory::new(Host {
+    let mut host = Host {
         env: Env {
             clock: Arc::new(ManualClock::at(0)),
             uuids: Arc::new(CountingUuids::default()),
@@ -162,10 +173,13 @@ pub fn factory_beside(
         mcp: Default::default(),
         continuations: Default::default(),
         rate_limits: None,
-        imported,
+        imported: None,
+        managed: None,
+        state_dir: home.join("state"),
         spawn: Arc::new(move |_| Ok(waiting.lock().unwrap().next().expect("one start less"))),
-    });
-    (factory, codexes)
+    };
+    change(&mut host);
+    (CodexFactory::new(host), codexes)
 }
 
 pub async fn session(

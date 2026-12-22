@@ -10,16 +10,16 @@ use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use talia_codex::managed::Login;
+use talia_codex::managed::{Login, Logins};
 use talia_codex::settings::{Instance, parse_instance};
 use talia_kernel::Env;
 use talia_kernel::testing::id;
 use talia_prims::{ManualClock, SystemRandom};
 use talia_sign_ins::chatgpt::broker::{Access, Broker};
 use talia_sign_ins::chatgpt::secrets::name_of;
-use talia_sign_ins::chatgpt::{Credentials, token};
+use talia_sign_ins::chatgpt::{Credentials, Place, token};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{UnixListener, UnixStream};
+use tokio::net::{TcpListener, UnixListener, UnixStream};
 
 use crate::service::World;
 
@@ -269,15 +269,15 @@ fn codex_is_started_as_upstream_starts_it() {
             key: key.clone(),
             timeout_ms: 80_000,
         };
-        let started = Instance::with_login(
+        let started = Instance::managed(
             &id(instance),
             settings,
             &variables,
             &host.collect(),
-            (Path::new("/home/someone"), Path::new("/state")),
-            Path::new("/opt/codex"),
-            &login,
+            Path::new("/home/someone"),
+            Path::new("/state"),
         );
+        let started = started.with_login(Path::new("/opt/codex"), &login);
         let command = started.app_server("/".into(), String::new());
         assert_eq!(json!(command.program), case["binary"]);
         assert_eq!(json!(command.args), case["args"]);
@@ -332,4 +332,55 @@ async fn codex_gets_the_token_of_the_sign_in_it_was_started_with() {
     assert!(!Path::new(&started.args[1]).exists());
     let error = sign_ins.codex_login(&codex).await.unwrap_err();
     assert_eq!(error.operation, "runtime");
+}
+
+/// What the driver asks: who is signed in, and which models that account has.
+#[tokio::test]
+async fn the_driver_hears_who_is_signed_in_and_of_their_models() {
+    let socket = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let place = Place {
+        discovery: "http://127.0.0.1:9/".to_owned(),
+        resource: format!("http://{}/v1", socket.local_addr().unwrap()),
+        strict: false,
+    };
+    let world = World::at(vec![], place);
+    let codex = id("codex-work");
+    let logins: &dyn Logins = &*world.sign_ins;
+    assert!(logins.account(&codex).await.is_none());
+    let error = logins.login(&codex).await.unwrap_err();
+    assert_eq!(error, "Sign in with ChatGPT to use managed Codex.");
+
+    let secrets = world.folder.path().join("secrets");
+    std::fs::create_dir(&secrets).unwrap();
+    let saved = secrets.join(format!("{}.bin", name_of("codex-chatgpt", "codex-work")));
+    std::fs::write(&saved, RECORDED["credentials"].to_string()).unwrap();
+    let account = logins.account(&codex).await.unwrap();
+    assert_eq!(account.key, credentials().key());
+    assert_eq!(account.client_id, "oaiapp_test");
+    assert!(account.shares && account.email.is_none());
+
+    let serve = async |answer: &str| {
+        let (mut connection, _) = socket.accept().await.unwrap();
+        let mut asked = Vec::new();
+        while !asked.ends_with(b"\r\n\r\n") {
+            asked.push(connection.read_u8().await.unwrap());
+        }
+        connection.write_all(answer.as_bytes()).await.unwrap();
+        String::from_utf8(asked).unwrap()
+    };
+    let body = r#"{"models":[]}"#;
+    for (status, expected) in [("200 OK", Some(json!({"models": []}))), ("401 No", None)] {
+        let answer = format!(
+            "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let (catalog, asked) = tokio::join!(logins.catalog(&codex, &account.key), serve(&answer));
+        assert_eq!(catalog, expected);
+        assert!(asked.starts_with("GET /v1/models HTTP/1.1\r\n"), "{asked}");
+        assert!(asked.contains("authorization: Bearer kept-access\r\n"));
+    }
+    // Another sign-in's models are not asked for.
+    let other = RECORDED["key"].as_str().unwrap();
+    assert!(logins.catalog(&codex, other).await.is_none());
+    world.sign_ins.close().await;
 }

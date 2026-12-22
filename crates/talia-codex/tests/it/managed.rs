@@ -1,0 +1,416 @@
+//! Accounts whose login the server keeps, against what upstream says of them
+//! (`tests/fixtures/managed.json`, written by `tests/oracle/managed.mjs`).
+
+use std::collections::BTreeSet;
+use std::sync::{Arc, LazyLock, Mutex};
+
+use async_trait::async_trait;
+use serde_json::{Value, json};
+use talia_codex::Host;
+use talia_codex::managed::{Account, Login, Logins, Managed, Program, Programs};
+use talia_codex_client::{Command, Error};
+use talia_kernel::DriverFactory;
+use talia_model::{ModelSelection, ProviderInstanceId, ProviderThread};
+use talia_provider::{
+    McpSession, McpSessions, McpTools, OpenSession, Secret, StartTurn, TurnMessage,
+};
+
+use crate::codex::{ensure, factory_with, from, native, policy, selection};
+
+static RECORDED: LazyLock<Value> =
+    LazyLock::new(|| serde_json::from_str(include_str!("../fixtures/managed.json")).unwrap());
+
+#[derive(Default)]
+struct Server {
+    version: Option<String>,
+    login: Value,
+    catalog: Option<Value>,
+    /// How often somebody has the program now.
+    held: Arc<()>,
+}
+
+#[async_trait]
+impl Programs for Server {
+    async fn acquire(&self) -> Option<Program> {
+        Some(Program {
+            path: "/opt/codex".into(),
+            version: self.version.clone()?,
+            held: Arc::clone(&self.held) as _,
+        })
+    }
+}
+
+#[async_trait]
+impl Logins for Server {
+    async fn account(&self, _: &ProviderInstanceId) -> Option<Account> {
+        let email = self.login["email"].as_str().map(str::trim);
+        Some(Account {
+            key: "key".to_owned(),
+            client_id: self.login["clientId"].as_str()?.to_owned(),
+            email: email.filter(|email| !email.is_empty()).map(str::to_owned),
+            shares: self.login["scopes"][0] == "chatgpt.tokens.use.direct",
+        })
+    }
+    async fn login(&self, _: &ProviderInstanceId) -> Result<Login, String> {
+        if self.login.is_null() {
+            return Err("Sign in with ChatGPT to use managed Codex.".to_owned());
+        }
+        Ok(Login {
+            command: "/opt/talia".to_owned(),
+            args: vec!["--token".to_owned()],
+            key: "key".to_owned(),
+            timeout_ms: 80_000,
+        })
+    }
+    async fn catalog(&self, _: &ProviderInstanceId, key: &str) -> Option<Value> {
+        assert_eq!(key, "key");
+        self.catalog.clone()
+    }
+}
+
+/// A server that has all this. Its `codex` does not start, but is seen.
+fn cannot_start(host: &mut Host, server: Server) -> Arc<Mutex<Vec<Command>>> {
+    let server = Arc::new(server);
+    host.managed = Some(Managed {
+        programs: Arc::clone(&server) as _,
+        logins: server,
+    });
+    let started = Arc::<Mutex<Vec<Command>>>::default();
+    let seen = Arc::clone(&started);
+    host.spawn = Arc::new(move |command| {
+        seen.lock().unwrap().push(command.clone());
+        Err(Error::Spawn {
+            command: String::new(),
+            cause: Arc::new(std::io::Error::other("not in a test")),
+        })
+    });
+    started
+}
+
+#[tokio::test]
+async fn the_page_reads_what_upstream_says() {
+    for case in RECORDED["statuses"].as_array().unwrap() {
+        let home = tempfile::tempdir().unwrap();
+        let server = Server {
+            version: case["version"].as_str().map(str::to_owned),
+            login: case["login"].clone(),
+            catalog: (case["status"] == 200).then(|| RECORDED["listing"].clone()),
+            ..Server::default()
+        };
+        let (factory, _) = factory_with(home.path(), 0, |host| {
+            cannot_start(host, server);
+        });
+        let state = home.path().join("state");
+        let config = json!({
+            "enabled": case["enabled"],
+            "config": {
+                "setupMode": "managed",
+                "homePath": state.join("shared"),
+                "customModels": ["mine"],
+            },
+        });
+        let status = factory.status(&from(json!("codex-work")), &config);
+        let snapshot = status.unwrap().unwrap().check(0).await;
+        let text = case["snapshot"].to_string();
+        let expected = text.replace("$STATE", &state.display().to_string());
+        let expected: Value = serde_json::from_str(&expected).unwrap();
+        let name = &case["name"];
+        for (field, expected) in expected.as_object().unwrap() {
+            let mut expected = expected.clone();
+            match field.as_str() {
+                // Not told here, or by others.
+                "checkedAt" | "slashCommands" | "instanceId" | "driver" => continue,
+                "usageLimits" => expected["checkedAt"] = json!("1970-01-01T00:00:00.000Z"),
+                _ => {}
+            }
+            assert_eq!(snapshot[field], expected, "{field} of {name}");
+        }
+        assert_eq!(
+            snapshot["usageLimits"].is_null(),
+            expected["usageLimits"].is_null(),
+            "{name}"
+        );
+    }
+}
+
+/// `chatGptModels`, with what the running Codex knows.
+#[tokio::test]
+async fn the_models_are_those_of_the_account() {
+    for case in RECORDED["models"].as_array().unwrap() {
+        let home = tempfile::tempdir().unwrap();
+        let (factory, mut codexes) = factory_with(home.path(), 1, |host| {
+            let server = Arc::new(Server {
+                version: Some("0.156.1".to_owned()),
+                login: RECORDED["statuses"][0]["login"].clone(),
+                catalog: Some(case["catalog"].clone()),
+                ..Server::default()
+            });
+            host.managed = Some(Managed {
+                programs: Arc::clone(&server) as _,
+                logins: server,
+            });
+        });
+        let config = json!({ "config": { "setupMode": "managed" } });
+        let status = factory.status(&from(json!("codex-work")), &config);
+        let status = status.unwrap().unwrap();
+        let codex = &mut codexes[0];
+        let answers = async {
+            codex
+                .answers("initialize", json!({ "userAgent": "Codex/0.177.0 (x)" }))
+                .await;
+            // Its own login is not what counts.
+            let account = json!({ "account": null, "requiresOpenaiAuth": true });
+            codex.answers("account/read", account).await;
+            for _ in 0..3 {
+                let request = codex.request().await;
+                let data = if request["method"] == "model/list" {
+                    json!([
+                        {
+                            "model": "known", "displayName": "Known to Codex", "isDefault": true,
+                            "inputModalities": ["text", "audio"],
+                            "supportedReasoningEfforts": [{ "reasoningEffort": "ultra" }],
+                            "defaultReasoningEffort": "ultra",
+                            "serviceTiers": [{ "id": "priority", "name": "Fast" }],
+                        },
+                        { "model": "not-listed", "displayName": "Gone" },
+                    ])
+                } else {
+                    json!([])
+                };
+                let answer = json!({ "id": request["id"], "result": { "data": data } });
+                codex.say(answer).await;
+            }
+        };
+        let (snapshot, ()) = tokio::join!(status.check(0), answers);
+        let expected = &case["models"];
+        if expected.is_null() {
+            assert_eq!(snapshot["models"], json!([]));
+            let text = "Could not check Codex right now. Retry, or reconnect in provider settings.";
+            assert_eq!(snapshot["message"], text);
+            continue;
+        }
+        assert_eq!(snapshot["status"], "ready");
+        assert_eq!(snapshot["version"], "0.177.0");
+        let models = snapshot["models"].as_array().unwrap();
+        assert_eq!(models.len(), expected.as_array().unwrap().len());
+        for (model, expected) in models.iter().zip(expected.as_array().unwrap()) {
+            if model["slug"] == "known" {
+                assert_eq!(model["name"], expected["name"]);
+                assert_eq!(model["isDefault"], true);
+                assert_eq!(model["supportsAudioInput"], false);
+                // Codex says more of it than the list, but the tier is not for them.
+                let options = model["capabilities"]["optionDescriptors"]
+                    .as_array()
+                    .unwrap();
+                assert_eq!(options.len(), 1);
+                assert_eq!(options[0]["currentValue"], "ultra");
+            } else {
+                assert_eq!(model, expected);
+            }
+        }
+    }
+}
+
+fn open() -> OpenSession {
+    OpenSession {
+        thread_id: from(json!("thread")),
+        provider_session_id: from(json!("session")),
+        model_selection: selection(),
+        runtime_policy: policy(),
+        allow_prompt_suggestions: false,
+        background_compaction: false,
+        resume_from: None,
+        initial_native_thread_id: None,
+        item_identity_v2: false,
+    }
+}
+
+#[tokio::test]
+async fn a_session_runs_the_servers_codex_with_the_kept_login() {
+    let home = tempfile::tempdir().unwrap();
+    let login = RECORDED["statuses"][0]["login"].clone();
+    let config = json!({ "config": { "setupMode": "managed", "binaryPath": "/own/codex" } });
+    let mut started = None;
+    let server = Server {
+        version: Some("0.156.1".to_owned()),
+        login,
+        ..Server::default()
+    };
+    let (factory, _) = factory_with(home.path(), 0, |host| {
+        started = Some(cannot_start(host, server));
+    });
+    let adapter = factory
+        .adapter(&from(json!("codex-work")), &config)
+        .unwrap();
+    let shared = home.path().join(".codex").display().to_string();
+    assert_eq!(adapter.continuation_key(), format!("codex:home:{shared}"));
+    assert!(adapter.open_session(open()).await.is_err());
+    let command = started.unwrap().lock().unwrap().pop().unwrap();
+    assert_eq!(command.program, "/opt/codex");
+    let asks = r#"auth={command="/opt/talia",args=["--token"],"#;
+    assert!(command.args.iter().any(|arg| arg.contains(asks)));
+    let own = home.path().join("state/providers/codex/codex-work/shadow");
+    assert_eq!(command.env[std::ffi::OsStr::new("CODEX_HOME")], *own);
+    assert!(own.join("sessions").is_symlink());
+
+    // Without somebody signed in nothing starts, not even another account.
+    let mut started = None;
+    let server = Server {
+        version: Some("0.156.1".to_owned()),
+        ..Server::default()
+    };
+    let (factory, _) = factory_with(home.path(), 0, |host| {
+        started = Some(cannot_start(host, server));
+    });
+    let adapter = factory
+        .adapter(&from(json!("codex-work")), &config)
+        .unwrap();
+    let error = adapter.open_session(open()).await.err().unwrap();
+    let error = format!("{error:?}");
+    assert!(error.contains("Sign in with ChatGPT"), "{error}");
+    assert!(started.unwrap().lock().unwrap().is_empty());
+}
+
+/// The program can be removed when the session is over, not before.
+#[tokio::test]
+async fn a_session_holds_the_program() {
+    let home = tempfile::tempdir().unwrap();
+    let held = Arc::new(());
+    let (factory, mut codexes) = factory_with(home.path(), 1, |host| {
+        let server = Arc::new(Server {
+            version: Some("0.156.1".to_owned()),
+            login: RECORDED["statuses"][0]["login"].clone(),
+            held: Arc::clone(&held),
+            ..Server::default()
+        });
+        host.managed = Some(Managed {
+            programs: Arc::clone(&server) as _,
+            logins: server,
+        });
+    });
+    let config = json!({ "config": { "setupMode": "managed" } });
+    let session = crate::codex::session(&factory, "codex", &config, &mut codexes[0]).await;
+    assert_eq!(Arc::strong_count(&held), 3);
+    assert!(home.path().join(".codex").is_dir());
+    session.close().await;
+    drop(session);
+    for _ in 0..100 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(Arc::strong_count(&held), 2);
+}
+
+fn mcp() -> Arc<McpSessions> {
+    let sessions = McpSessions::default();
+    sessions.set(McpSession {
+        thread_id: from(json!("thread")),
+        instance_id: from(json!("codex")),
+        credential_id: "credential".to_owned(),
+        endpoint: "http://127.0.0.1:1/mcp".to_owned(),
+        authorization: Secret::new("Bearer none".to_owned()),
+        capabilities: BTreeSet::default(),
+        subagent: false,
+        tools: McpTools::default(),
+        project: None,
+        missing_tools: BTreeSet::default(),
+    });
+    Arc::new(sessions)
+}
+
+fn turn(thread: ProviderThread) -> StartTurn {
+    let selection: ModelSelection = from(json!({
+        "instanceId": "codex", "model": "gpt",
+        "options": [{ "id": "serviceTier", "value": "priority" }],
+    }));
+    StartTurn {
+        thread_id: from(json!("thread")),
+        app_thread: from(json!({
+            "id": "thread", "createdBy": "user", "creationSource": "web",
+            "projectId": "project", "title": "A thread",
+            "providerInstanceId": "codex", "modelSelection": selection,
+            "runtimeMode": "full-access", "interactionMode": "default",
+            "branch": null, "worktreePath": null, "activeProviderThreadId": thread.id,
+            "lineage": {
+                "parentThreadId": null, "relationshipToParent": null, "rootThreadId": "thread",
+            },
+            "forkedFrom": null, "createdAt": thread.created_at, "updatedAt": thread.created_at,
+            "archivedAt": null, "settledOverride": null, "settledAt": null,
+            "lastVisitedAt": null, "deletedAt": null,
+        })),
+        run_id: from(json!("run")),
+        run_ordinal: 1,
+        native_thread_has_turns: Some(false),
+        provider_turn_ordinal: 1,
+        restart_continuation_of: None,
+        resume: false,
+        attempt_id: from(json!("attempt")),
+        root_node_id: from(json!("node")),
+        provider_thread: thread,
+        message: TurnMessage {
+            message_id: from(json!("message")),
+            text: "Hello".to_owned(),
+            attachments: Vec::new(),
+            created_by: "user".to_owned(),
+            creation_source: "web".to_owned(),
+            scheduled_task_id: None,
+            sender_thread_id: None,
+            carried_steers: Vec::new(),
+        },
+        inline_context_length: None,
+        model_selection: selection,
+        runtime_policy: policy(),
+        app_context: Vec::new(),
+        agent_feedback: None,
+    }
+}
+
+/// OpenAI refuses a service tier with a shared subscription, and Codex has no
+/// agents of its own then, so it is not told of them.
+#[tokio::test]
+async fn a_turn_leaves_out_what_is_refused() {
+    let mut asked = Vec::new();
+    for mode in ["existing", "managed"] {
+        let home = tempfile::tempdir().unwrap();
+        let (factory, mut codexes) = factory_with(home.path(), 1, |host| {
+            host.mcp = mcp();
+            let server = Arc::new(Server {
+                version: Some("0.156.1".to_owned()),
+                login: RECORDED["statuses"][0]["login"].clone(),
+                ..Server::default()
+            });
+            host.managed = Some(Managed {
+                programs: Arc::clone(&server) as _,
+                logins: server,
+            });
+        });
+        let codex = &mut codexes[0];
+        let config = json!({ "config": { "setupMode": mode } });
+        let session = crate::codex::session(&factory, "codex", &config, codex).await;
+        let (thread, ()) = tokio::join!(
+            session.ensure_thread(ensure()),
+            codex.answers("thread/start", native()),
+        );
+        let started = json!({ "turn": { "id": "turn", "status": "inProgress", "items": [] } });
+        let (_, params) = tokio::join!(
+            session.start_turn(turn(thread.unwrap())),
+            codex.takes("turn/start", started),
+        );
+        asked.push(params);
+    }
+    let [own, shared] = asked.try_into().unwrap();
+    assert_eq!(own["serviceTier"], "priority");
+    assert_eq!(shared["serviceTier"], Value::Null);
+    let sections = |params: &Value| {
+        let context = params["additionalContext"].as_object().unwrap();
+        let sections = context
+            .iter()
+            .filter(|(key, _)| key.starts_with("t3_code_orchestration"));
+        let texts = sections.map(|(_, entry)| entry["value"].as_str().unwrap().to_owned());
+        texts.collect::<Vec<_>>()
+    };
+    let recorded: Value =
+        serde_json::from_str(include_str!("../../data/instructions.json")).unwrap();
+    assert_eq!(json!(sections(&own)), recorded["orchestration"]);
+    assert_eq!(json!(sections(&shared)), recorded["orchestration_alone"]);
+    assert_ne!(own, shared);
+}

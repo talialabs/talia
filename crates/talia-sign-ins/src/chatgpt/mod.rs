@@ -456,6 +456,12 @@ impl Account {
         renewed.await.map_err(failed)?
     }
 
+    /// The models of who is signed in, if that is still the sign-in `key`.
+    pub async fn catalog(self: &Arc<Self>, key: &str) -> Option<Value> {
+        let credentials = self.access(Some(key.to_owned())).await.ok()?;
+        self.oauth.catalog(&credentials.access_token).await
+    }
+
     async fn renewed(&self, key: Option<String>) -> Result<Credentials, Refused> {
         let failed = |detail| refused("refresh", detail);
         let saved = self.read().await?;

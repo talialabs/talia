@@ -111,6 +111,8 @@ struct State {
 
 struct Shared {
     adapter: Arc<Adapter>,
+    /// Keeps the program that the server installed, if this is one.
+    _program: Option<Arc<dyn std::any::Any + Send + Sync>>,
     client: Client,
     session: ProviderSession,
     session_id: ProviderSessionId,
@@ -155,7 +157,14 @@ pub(crate) async fn open(
         "updatedAt": now,
         "lastError": null,
     }))?;
-    let instance = &adapter.instance;
+    let ready = match &adapter.host.managed {
+        Some(managed) if adapter.shares() => {
+            let ready = managed.ready(&adapter.id, &adapter.instance).await;
+            Some(ready.map_err(|detail| failed(Failed::Refused(detail)))?)
+        }
+        _ => None,
+    };
+    let instance = ready.as_ref().map_or(&adapter.instance, |it| &it.instance);
     instance.prepare().await.map_err(|it| failed(it.into()))?;
     let marker = adapter.host.env.uuids.v4();
     let command = instance.app_server(cwd.into(), marker);
@@ -178,6 +187,7 @@ pub(crate) async fn open(
         session.clone(),
     );
     let shared = Arc::new_cyclic(|weak| Shared {
+        _program: ready.map(|ready| ready.held),
         client: Client::open(connection, Arc::new(Listener(Weak::clone(weak)))),
         session,
         session_id: input.provider_session_id.clone(),

@@ -17,8 +17,8 @@ use talia_antigravity::spawner::Leasing;
 use talia_antigravity::spawner::Marked;
 use talia_app::{Need, RpcError, RpcRequest, RpcSink, Streaming, Want};
 use talia_claude_cli::Spawner;
-use talia_codex::managed::Login;
-use talia_codex::settings::{NOT_YET, RUNS_MANAGED};
+use talia_codex::managed::{self as managed_codex, Login, Logins, Programs};
+use talia_codex::settings::NOT_YET;
 use talia_contracts::OrchestrationV2ProviderSessionStatus as SessionStatus;
 use talia_kernel::{
     Cause, Env, ProviderSnapshots, Reads, ReleaseReason, Sessions, SettingsReader, SignInGate,
@@ -65,7 +65,8 @@ pub struct Deps {
 /// For the ChatGPT accounts whose login the server keeps.
 #[derive(Clone)]
 pub struct ChatGpt {
-    /// Whether `codex` can run with them. If not, none is offered.
+    /// Whether there is somebody to install a `codex` that can run with them. If
+    /// not, none is offered.
     pub is_used: bool,
     pub place: chatgpt::Place,
     pub random: Arc<dyn Random>,
@@ -714,6 +715,34 @@ impl SignIns {
     }
 }
 
+#[async_trait]
+impl Logins for SignIns {
+    async fn account(&self, id: &ProviderInstanceId) -> Option<managed_codex::Account> {
+        let credentials = self.chatgpt_account(id).read().await.ok()??;
+        Some(managed_codex::Account {
+            key: credentials.key(),
+            shares: credentials.shares(),
+            client_id: credentials.client_id,
+            email: credentials
+                .email
+                .map(|email| email.trim().to_owned())
+                .filter(|email| !email.is_empty()),
+        })
+    }
+
+    async fn login(&self, id: &ProviderInstanceId) -> Result<Login, String> {
+        // Not in the middle of a sign-in or out.
+        let pass = self.admit(id).map_err(|error| error.to_string())?;
+        let login = self.codex_login(id).await.map_err(|error| error.detail);
+        drop(pass);
+        login
+    }
+
+    async fn catalog(&self, id: &ProviderInstanceId, key: &str) -> Option<Value> {
+        self.chatgpt_account(id).catalog(key).await
+    }
+}
+
 impl SignInGate for SignIns {
     fn admit(&self, id: &ProviderInstanceId) -> Result<SignInPass, Cause> {
         let changing = |controller: &Controller| {
@@ -1007,6 +1036,7 @@ pub struct Needs {
     pub snapshots: Want<dyn ProviderSnapshots>,
     pub catalogs: Want<Catalogs>,
     pub runtimes: Want<Runtimes>,
+    pub programs: Want<dyn Programs>,
     /// See [`ChatGpt::program`].
     pub program: PathBuf,
 }
@@ -1018,7 +1048,7 @@ impl Needs {
         let env = self.env.get();
         let environment_id = talia_auth::environment_id(&options.state_dir, &*env.uuids);
         let chatgpt = ChatGpt {
-            is_used: RUNS_MANAGED,
+            is_used: self.programs.get().is_some(),
             place: chatgpt::Place::default(),
             random: Arc::new(SystemRandom),
             environment_id: environment_id.unwrap_or_else(|error| {
