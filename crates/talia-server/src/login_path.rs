@@ -17,8 +17,15 @@ use talia_prims::SystemClock;
 
 /// What is read of the login shell. `__MISE_DIFF` is mise's record of the
 /// folders it put on `PATH` and travels with it; a JDK that only the profile
-/// knows is where `JAVA_HOME` says.
-const NAMES: [&str; 4] = ["PATH", "__MISE_DIFF", "FNM_MULTISHELL_PATH", "JAVA_HOME"];
+/// knows is where `JAVA_HOME` says. A service reads no profile, yet feature
+/// flags belong where users export them.
+const NAMES: [&str; 5] = [
+    "PATH",
+    "__MISE_DIFF",
+    "FNM_MULTISHELL_PATH",
+    "JAVA_HOME",
+    "T3CODE_FEATURE_FLAGS",
+];
 const LIMIT: Duration = Duration::from_secs(5);
 /// A profile can be slow only while the machine boots: waited for once.
 const SLOW_LIMIT: Duration = Duration::from_secs(20);
@@ -200,8 +207,10 @@ fn changes(
         shell_path.as_ref().and_then(|_| read.get("__MISE_DIFF")),
     );
     take("FNM_MULTISHELL_PATH", multishell);
-    if set("JAVA_HOME").is_none() {
-        take("JAVA_HOME", read.get("JAVA_HOME"));
+    for name in ["JAVA_HOME", "T3CODE_FEATURE_FLAGS"] {
+        if set(name).is_none() {
+            take(name, read.get(name));
+        }
     }
     changes
 }
