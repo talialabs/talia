@@ -15,6 +15,7 @@ mod diff;
 mod discovery;
 mod feature;
 pub mod github;
+mod gitlab;
 mod http;
 mod linked;
 mod links;

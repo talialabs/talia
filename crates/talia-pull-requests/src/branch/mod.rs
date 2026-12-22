@@ -24,6 +24,7 @@ use self::head::{Forge, HeadContext, Query, forge_of};
 use self::ids::RepositoryIds;
 use self::repo::Repo;
 use crate::github::{GitHub, GitHubError, HeadPullRequest, State, Wanted};
+use crate::gitlab::Glab;
 
 /// An open pull request is read again after this.
 const OPEN_TTL: i64 = 60_000;
@@ -34,6 +35,8 @@ const FAILURE_MAX_TTL: i64 = 15 * 60_000;
 const CAPACITY: usize = 2_048;
 /// A whole page, to tell forks that reuse a branch name apart.
 const PAGE: u32 = 100;
+/// What a lookup by head asks GitLab for at once.
+const PAGE_OF_GITLAB: u32 = 20;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct Key {
@@ -84,6 +87,7 @@ struct Memory {
 pub struct BranchLookup {
     git: GitDriver,
     github: GitHub,
+    glab: Glab,
     ids: RepositoryIds,
     environment: HashMap<String, String>,
     memory: Mutex<Memory>,
@@ -122,7 +126,9 @@ fn newest_first(a: &HeadPullRequest, b: &HeadPullRequest) -> std::cmp::Ordering 
 
 impl BranchLookup {
     pub fn new(git: GitDriver, github: GitHub, environment: HashMap<String, String>) -> Self {
+        let clock = Arc::clone(github.clock());
         Self {
+            glab: Glab::new(environment.clone(), git.clone(), clock),
             git,
             ids: RepositoryIds::new(github.clone()),
             github,
@@ -180,6 +186,17 @@ impl BranchLookup {
         selector: &str,
         wanted: Wanted,
     ) -> Result<Vec<HeadPullRequest>, GitHubError> {
+        if forge.kind == "gitlab" {
+            let cwd = repo.folder().to_string_lossy();
+            let listed = self
+                .glab
+                .merge_requests(&cwd, selector, wanted, PAGE_OF_GITLAB);
+            return listed.await.map_err(|error| GitHubError::Request {
+                host: "gitlab".to_owned(),
+                operation: "listMergeRequests".to_owned(),
+                cause: error.to_string(),
+            });
+        }
         let Some(repository) = head::listing_repository(repo, forge).await else {
             return Err(GitHubError::NotFound {
                 host: "github.com".to_owned(),
@@ -282,7 +299,8 @@ impl BranchLookup {
             .forge(&key.cwd, repo, context.remote_name.as_deref())
             .await;
         // Other forges have no login here, so they have nothing to say.
-        let Some(forge) = forge.filter(|forge| forge.kind == "github") else {
+        let Some(forge) = forge.filter(|forge| matches!(forge.kind.as_str(), "github" | "gitlab"))
+        else {
             return Ok(none(context));
         };
         let latest = self

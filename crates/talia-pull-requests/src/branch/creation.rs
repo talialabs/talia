@@ -10,7 +10,10 @@ use talia_prims::DateTimeUtc;
 use super::head::{self, Forge, HeadContext, Query};
 use super::repo::Repo;
 use super::{BranchLookup, PAGE};
-use crate::github::{Context, CredentialError, GitHubError, Method, RestRequest, Wanted};
+use crate::github::{
+    Context, CredentialError, GitHubError, HeadPullRequest, Method, RestRequest, Wanted,
+};
+use crate::gitlab::GlabError;
 use crate::repository::Locator;
 
 const STAKES: &str = crate::github::ACCESS_HINT_STAKES;
@@ -109,6 +112,21 @@ pub(super) fn failure(
     }
 }
 
+fn of_gitlab(operation: &'static str, reference: Option<&str>, error: GlabError) -> ForgeFailure {
+    ForgeFailure {
+        operation,
+        reference: reference.map(str::to_owned),
+        detail: error.to_string(),
+        reason: match error {
+            GlabError::Missing => Some("missing-tool"),
+            GlabError::SignedOut => Some("unauthenticated"),
+            GlabError::NotFound => Some("not-found"),
+            GlabError::Failed | GlabError::Unreadable => None,
+        },
+        cause: Some((error.tag(), error.to_string())),
+    }
+}
+
 /// A failure of our own, before anything was asked.
 pub(super) fn nowhere(
     operation: &'static str,
@@ -140,6 +158,12 @@ fn context_of(head: &PublishedHead) -> HeadContext {
 }
 
 impl BranchLookup {
+    /// Whether requests about the folder go to GitLab.
+    async fn on_gitlab(&self, cwd: &str, repo: &Repo<'_>, remote: Option<&str>) -> bool {
+        let forge = self.forge(cwd, repo, remote).await;
+        forge.is_some_and(|forge| forge.kind == "gitlab")
+    }
+
     /// The forge and repository requests about `head` go to.
     pub(super) async fn destination(
         &self,
@@ -154,6 +178,17 @@ impl BranchLookup {
             Some(locator) => Ok((forge, locator)),
             None => Err("github.com".to_owned()),
         }
+    }
+}
+
+fn opened(found: HeadPullRequest) -> OpenPullRequest {
+    OpenPullRequest {
+        number: found.number,
+        title: found.title,
+        url: found.url,
+        base: found.base_ref,
+        head: found.head_ref,
+        draft: found.is_draft,
     }
 }
 
@@ -194,7 +229,26 @@ impl PullRequestCreation for BranchLookup {
         const OPERATION: &str = "listChangeRequests";
         let repo = Repo::new(&self.git, cwd, &self.environment, &self.ids);
         let context = context_of(head);
+        let gitlab = self
+            .on_gitlab(cwd, &repo, head.remote_name.as_deref())
+            .await;
         for selector in super::selectors(&context, None) {
+            if gitlab {
+                // A base is filtered after the host's limit.
+                let limit = if base.is_some() { 20 } else { 1 };
+                let listed = self
+                    .glab
+                    .merge_requests(cwd, &selector, Wanted::Open, limit)
+                    .await
+                    .map_err(|error| of_gitlab(OPERATION, Some(&selector), error))?;
+                let found = listed.into_iter().find(|pr| {
+                    head::matches(pr, &context) && base.is_none_or(|base| pr.base_ref == base)
+                });
+                if let Some(found) = found {
+                    return Ok(Some(opened(found)));
+                }
+                continue;
+            }
             let (_, locator) = self
                 .destination(cwd, &repo, head.remote_name.as_deref())
                 .await
@@ -210,14 +264,7 @@ impl PullRequestCreation for BranchLookup {
                 head::matches(pr, &context) && base.is_none_or(|base| pr.base_ref == base)
             });
             if let Some(found) = found {
-                return Ok(Some(OpenPullRequest {
-                    number: found.number,
-                    title: found.title,
-                    url: found.url,
-                    base: found.base_ref,
-                    head: found.head_ref,
-                    draft: found.is_draft,
-                }));
+                return Ok(Some(opened(found)));
             }
         }
         Ok(None)
@@ -226,6 +273,10 @@ impl PullRequestCreation for BranchLookup {
     async fn default_branch(&self, cwd: &str) -> Result<Option<String>, ForgeFailure> {
         const OPERATION: &str = "getDefaultBranch";
         let repo = Repo::new(&self.git, cwd, &self.environment, &self.ids);
+        if self.on_gitlab(cwd, &repo, None).await {
+            let found = self.glab.default_branch(cwd).await;
+            return found.map_err(|error| of_gitlab(OPERATION, None, error));
+        }
         let (_, locator) = self
             .destination(cwd, &repo, None)
             .await
@@ -262,6 +313,10 @@ impl PullRequestCreation for BranchLookup {
             _ => head.head_branch.clone(),
         };
         let repo = Repo::new(&self.git, cwd, &self.environment, &self.ids);
+        if self.on_gitlab(cwd, &repo, None).await {
+            let done = self.glab.create(cwd, head, base, title, body).await;
+            return done.map_err(|error| of_gitlab(OPERATION, Some(&selector), error));
+        }
         let (_, locator) = self
             .destination(cwd, &repo, None)
             .await
