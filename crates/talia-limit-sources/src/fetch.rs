@@ -69,7 +69,13 @@ fn code_of(error: &(dyn Error + 'static)) -> Option<&'static str> {
             return Some("ENOTFOUND");
         }
         if let Some(error) = error.downcast_ref::<io::Error>() {
-            let tls = error.get_ref().and_then(|inner| inner.downcast_ref());
+            // The connector wraps the handshake's `io::Error` in one of its own,
+            // which `source` does not give.
+            let mut inner = error.get_ref();
+            while let Some(wrapped) = inner.and_then(|it| it.downcast_ref::<io::Error>()) {
+                inner = wrapped.get_ref();
+            }
+            let tls = inner.and_then(|inner| inner.downcast_ref());
             if let Some(rustls::Error::InvalidCertificate(why)) = tls {
                 use rustls::CertificateError as Why;
                 return Some(match why {
