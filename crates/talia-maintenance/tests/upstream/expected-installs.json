@@ -1,0 +1,122 @@
+{
+  "claude's own installer": {
+    "command": "ROOT/home/.local/bin/claude update",
+    "executable": "ROOT/home/.local/bin/claude",
+    "args": [
+      "update"
+    ],
+    "lockKey": "claudeAgent-native"
+  },
+  "codex from npm": {
+    "command": "npm install -g --prefix ROOT/node --allow-scripts=@openai/codex @openai/codex@latest",
+    "executable": "npm",
+    "args": [
+      "install",
+      "-g",
+      "--prefix",
+      "ROOT/node",
+      "--allow-scripts=@openai/codex",
+      "@openai/codex@latest"
+    ],
+    "lockKey": "npm-global:ROOT/node"
+  },
+  "claude from npm": {
+    "command": "npm install -g --prefix ROOT/node --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code@latest",
+    "executable": "npm",
+    "args": [
+      "install",
+      "-g",
+      "--prefix",
+      "ROOT/node",
+      "--allow-scripts=@anthropic-ai/claude-code",
+      "@anthropic-ai/claude-code@latest"
+    ],
+    "lockKey": "npm-global:ROOT/node"
+  },
+  "claude from bun": {
+    "command": "bun i -g @anthropic-ai/claude-code@latest",
+    "executable": "bun",
+    "args": [
+      "i",
+      "-g",
+      "@anthropic-ai/claude-code@latest"
+    ],
+    "lockKey": "bun-global"
+  },
+  "codex from pnpm": {
+    "command": "pnpm add -g --allow-build=@openai/codex @openai/codex@latest",
+    "executable": "pnpm",
+    "args": [
+      "add",
+      "-g",
+      "--allow-build=@openai/codex",
+      "@openai/codex@latest"
+    ],
+    "lockKey": "pnpm-global"
+  },
+  "codex from an old pnpm": {
+    "command": "pnpm add -g @openai/codex@latest",
+    "executable": "pnpm",
+    "args": [
+      "add",
+      "-g",
+      "@openai/codex@latest"
+    ],
+    "lockKey": "pnpm-global"
+  },
+  "claude from yarn": {
+    "command": "yarn global add @anthropic-ai/claude-code@latest",
+    "executable": "yarn",
+    "args": [
+      "global",
+      "add",
+      "@anthropic-ai/claude-code@latest"
+    ],
+    "lockKey": "yarn-global"
+  },
+  "opencode from homebrew": {
+    "command": "brew upgrade opencode",
+    "executable": "ROOT/brew/bin/brew",
+    "args": [
+      "upgrade",
+      "opencode"
+    ],
+    "lockKey": "homebrew"
+  },
+  "opencode's own installer": {
+    "command": "ROOT/home/.opencode/bin/opencode upgrade --method curl",
+    "executable": "ROOT/home/.opencode/bin/opencode",
+    "args": [
+      "upgrade",
+      "--method",
+      "curl"
+    ],
+    "lockKey": "opencode-native"
+  },
+  "a standalone codex": {
+    "command": "ROOT/home/.local/bin/codex update",
+    "executable": "ROOT/home/.local/bin/codex",
+    "args": [
+      "update"
+    ],
+    "lockKey": "codex-native"
+  },
+  "a copy somewhere": null,
+  "a project's dependency": null,
+  "claude from mise, without mise": null,
+  "nothing on the path": null,
+  "codex under a mise data folder of another name": null,
+  "the same folder, which mise does not name": {
+    "command": "npm install -g --prefix ROOT/tools/installs/codex/1.0.0 --allow-scripts=@openai/codex @openai/codex@latest",
+    "executable": "npm",
+    "args": [
+      "install",
+      "-g",
+      "--prefix",
+      "ROOT/tools/installs/codex/1.0.0",
+      "--allow-scripts=@openai/codex",
+      "@openai/codex@latest"
+    ],
+    "lockKey": "npm-global:ROOT/tools/installs/codex/1.0.0"
+  }
+}
