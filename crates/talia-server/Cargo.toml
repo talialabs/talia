@@ -36,6 +36,7 @@ serde.workspace = true
 serde_json.workspace = true
 subtle.workspace = true
 talia-acp-registry = { path = "../talia-acp-registry" }
+talia-agent-scope = { path = "../talia-agent-scope" }
 talia-antigravity = { path = "../talia-antigravity" }
 talia-app = { path = "../talia-app" }
 talia-auth = { path = "../talia-auth" }

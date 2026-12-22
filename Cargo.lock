@@ -2480,6 +2480,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-agent-scope"
+version = "0.1.0"
+dependencies = [
+ "indexmap",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-app",
+ "talia-json",
+ "talia-kernel",
+ "talia-prims",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "talia-antigravity"
 version = "0.1.0"
 dependencies = [

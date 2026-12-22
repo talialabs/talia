@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use talia_agent_scope::AgentScopes;
 use talia_claude_cli::{Env, Ids, ProcessSpawner, RandomIds, Spawner};
 use talia_kernel::{ImportedWork, RateLimitReports, SettingsReader};
 use talia_model::ThreadId;
@@ -39,6 +40,8 @@ pub struct Host {
     /// The server's settings, read when they matter. Without them what they
     /// can switch on stays off.
     pub settings: Option<Arc<dyn SettingsReader>>,
+    /// Where the CLIs run with a limit on their memory, if that is turned on.
+    pub scopes: AgentScopes,
     /// The models on offer, shared with whoever checks the CLIs.
     pub models: Arc<ClaudeModels>,
 }
@@ -65,6 +68,7 @@ impl Host {
             imported: None,
             rate_limits: None,
             settings: None,
+            scopes: AgentScopes::default(),
             models: Arc::new(ClaudeModels::bundled()),
             spawners: Arc::new(|marker| {
                 Arc::new(ProcessSpawner {

@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use talia_agent_scope::AgentScopes;
 use talia_codex_client::{Command, Connection, Env, Error};
 use talia_kernel::{ImportedWork, RateLimitReports, Reads, SettingsReader, SettingsWriter};
 use talia_provider::{Continuations, McpSessions};
@@ -39,6 +40,8 @@ pub struct Host {
     /// Where a lasting yes to one of this server's own tools is kept.
     pub settings_writer: Option<Arc<dyn SettingsWriter>>,
     pub spawn: Spawn,
+    /// Where app-servers run with a limit on their memory, if that is turned on.
+    pub scopes: AgentScopes,
 }
 
 impl Host {

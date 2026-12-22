@@ -8,6 +8,7 @@ mod codex;
 mod history;
 mod managed;
 mod play;
+mod scope;
 mod status;
 mod stops;
 mod unload;
