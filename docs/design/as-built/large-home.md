@@ -68,8 +68,8 @@ numbers are from before commands were left out of a history page (below).
   The wait was in the server, not the browser: a proxy in front of it saw the
   request arrive at once and the answer begin 1.4 to 1.9 s later, while one
   reader thread waited for the disk and read 26 to 29 MB. The database was in
-  the page cache when the server started and 14 to 35 % of it was still there at
-  the request, on a machine short of memory. `history_page` read the payload of
+  the page cache when the server started and part of it was gone by the request
+  (as little as 14 % was left), on a machine short of memory. `history_page` read the payload of
   every item of the thread, 14 MB, 9 MB of it commands and what they printed.
   It now chooses among commands by their columns and reads in full only those of
   the page (`talia-timeline`, `records::item_index`), the same bytes as upstream's
