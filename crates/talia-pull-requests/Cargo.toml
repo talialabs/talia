@@ -54,6 +54,7 @@ url.workspace = true
 anyhow.workspace = true
 futures-util.workspace = true
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+talia-schema = { path = "../talia-schema" }
 url.workspace = true
 
 [[test]]

@@ -5,6 +5,8 @@
 
 mod checkout;
 mod prompt;
+#[cfg(test)]
+mod service_tests;
 mod shape;
 #[cfg(test)]
 mod tests;
