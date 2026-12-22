@@ -15,6 +15,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
 
+# Six jobs a run: the organisation has twenty at once, and three runs are to fit.
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -26,11 +27,66 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      # One entry for the parts and for the walk and parity jobs, not one each.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test
+          save-if: ${{ matrix.part == 1 }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - run: cargo nextest run --workspace --locked --profile ci --no-tests=pass --partition count:${{ matrix.part }}/3
+
+  # The walk through the web app and the comparisons with upstream. Each builds talia itself: that
+  # is quicker than a job of its own that builds it and hands it on.
+  walk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
       - uses: Swatinem/rust-cache@v2
-      - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-nextest
-      - run: cargo nextest run --workspace --locked --profile ci --no-tests=pass
+          shared-key: test
+          save-if: false
+      - uses: ./.github/actions/upstream
+      - run: cargo build --locked -p talia-server
+      - run: scripts/ci-walk.sh target/debug/talia "$RUNNER_TEMP/walk"
+        timeout-minutes: 15
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: walk
+          path: ${{ runner.temp }}/walk
+          retention-days: 3
+  parity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test
+          save-if: false
+      - uses: ./.github/actions/upstream
+        with:
+          browser: "false"
+      - run: cargo build --locked -p talia-server
+      - run: parity/run --all --jobs 4 --talia target/debug/talia --no-write --verbose --keep --dump "$RUNNER_TEMP/dump"
+        timeout-minutes: 15
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: parity
+          path: |
+            ${{ runner.temp }}/dump
+            /tmp/parity-*/*/*.log
+          retention-days: 3

@@ -23,6 +23,7 @@ const usage = `usage: parity/run <scenario>... | --priority N | --all
   --write, --no-write  whether to write statuses into list.tsv; the default is
                        to write, except against "upstream"
   --serial             start the two servers one after the other
+  --jobs N             play N scenarios at once; their lines come as they end
   --verbose            every step, not only the first that failed
   --keep               keep the sandboxes (their paths are printed)
   --dump <directory>   write both sides' records there, as JSON
@@ -40,6 +41,7 @@ try {
       write: { type: "boolean" },
       "no-write": { type: "boolean" },
       serial: { type: "boolean" },
+      jobs: { type: "string", default: "1" },
       verbose: { type: "boolean" },
       keep: { type: "boolean" },
       dump: { type: "string" },
@@ -140,7 +142,8 @@ const results = [];
 const began = Date.now();
 const width = Math.max(...selected.map((scenario) => scenario.name.length), 8);
 console.log(`${"scenario".padEnd(width)}  result   steps   time   first difference`);
-for (const scenario of selected) {
+
+async function report(scenario) {
   const started = Date.now();
   let outcome;
   try {
@@ -175,6 +178,14 @@ for (const scenario of selected) {
   }
   collect(statuses, { steps: outcome.steps, covers: scenario.covers, passed, route });
 }
+
+const waiting = [...selected];
+const jobs = Math.max(1, Number(values.jobs) || 1);
+await Promise.all(
+  Array.from({ length: jobs }, async () => {
+    while (waiting.length > 0) await report(waiting.shift());
+  }),
+);
 
 const failed = results.filter((result) => result !== "pass").length;
 console.log(
