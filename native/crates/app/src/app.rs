@@ -228,7 +228,7 @@ impl App {
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
             looks: [Look::new(false), Look::new(true)],
-            dark: None,
+            dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             now: clock(),
             clock,

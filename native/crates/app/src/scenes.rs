@@ -21,6 +21,7 @@ use talia_native_client::wire::ContextUsage;
 use talia_native_client::{View, wire};
 
 use crate::app::right::Surface;
+use crate::app::settings::Page;
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::settings_scenes;
 
@@ -35,6 +36,21 @@ pub const ALL: &[(&str, Scene)] = &[
     ("light", |app| tools(app, false)),
     ("dark", |app| tools(app, true)),
     ("limits", |app| settings_scenes::limits(app, false, 46)),
+    ("settings", |app| {
+        settings_scenes::page(app, false, Page::Appearance)
+    }),
+    ("settings-providers", |app| {
+        settings_scenes::page(app, false, Page::Providers)
+    }),
+    ("settings-providers-dark", |app| {
+        settings_scenes::page(app, true, Page::Providers)
+    }),
+    ("settings-threads", |app| {
+        settings_scenes::page(app, false, Page::Threads)
+    }),
+    ("settings-threads-dark", |app| {
+        settings_scenes::page(app, true, Page::Threads)
+    }),
     ("limits-low", |app| settings_scenes::limits(app, false, 86)),
     ("limits-low-dark", |app| {
         settings_scenes::limits(app, true, 86)

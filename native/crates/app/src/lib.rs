@@ -33,6 +33,7 @@ pub mod printed;
 pub mod right_panel;
 pub mod rows;
 pub mod scenes;
+pub mod settings_page;
 pub mod settings_scenes;
 pub mod sidebar;
 mod tables;
@@ -133,4 +134,5 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(right.map(|wide| right_panel::column(app, main, dark, wide)))
         .children(details.then(|| panel::column(app, main, dark)))
         .children(offered.then(|| panel::toggle(look, width, details)))
+        .children(settings_page::overlay(app, main, dark, cx.window_size()))
 }
