@@ -334,15 +334,6 @@
     }
    }
   },
-  "tools.agentMcpServers": {
-   "payload": {},
-   "exit": {
-    "_tag": "Success",
-    "value": {
-     "servers": []
-    }
-   }
-  },
   "orchestration.getArchivedShellSnapshot": {
    "payload": {},
    "exit": {
@@ -576,6 +567,24 @@
       "message": null
      }
     ]
+   },
+   {
+    "payload": {
+     "instanceId": "claude_work"
+    },
+    "items": [
+     {
+      "driver": "claudeAgent",
+      "operationId": null,
+      "phase": "idle",
+      "downloadedBytes": 0,
+      "totalBytes": null,
+      "version": null,
+      "installedVersion": null,
+      "canRemove": false,
+      "message": null
+     }
+    ]
    }
   ],
   "provider.auth.subscribe": [
@@ -659,6 +668,43 @@
       "authorizationUrl": null,
       "expiresAt": null,
       "message": null,
+      "interaction": null,
+      "credentialOwner": "provider"
+     }
+    ]
+   },
+   {
+    "payload": {
+     "instanceId": "claude_work"
+    },
+    "items": [
+     {
+      "instanceId": "claude_work",
+      "phase": "idle",
+      "flowId": null,
+      "authorizationUrl": null,
+      "expiresAt": null,
+      "message": null,
+      "methods": [
+       {
+        "id": "claudeai",
+        "name": "Claude subscription",
+        "description": "Use a Claude Pro, Max, Team, or Enterprise plan.",
+        "type": "agent"
+       },
+       {
+        "id": "console",
+        "name": "Anthropic Console",
+        "description": "Use API usage billing from an Anthropic Console account.",
+        "type": "agent"
+       },
+       {
+        "id": "sso",
+        "name": "Single sign-on",
+        "description": "Use your organization's SSO.",
+        "type": "agent"
+       }
+      ],
       "interaction": null,
       "credentialOwner": "provider"
      }

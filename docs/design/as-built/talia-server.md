@@ -46,6 +46,8 @@ does a method the contract does not have, or has as the other kind.
 The server logs, once per method, `missing`; and each `refused`, `failed` and
 `defect`, with target `methods`; and at the end one line with all missing
 methods and how often they were called. `RUST_LOG=methods=debug` adds every call.
+`talia methods` (`listing.rs`) says the same without a server: every call of the
+contract as built, placeholder or missing.
 
 `tests/it` starts the binary in a temporary home. `boot.rs` makes the web app's
 first calls with its payloads and prints a line per method; it passes while a
@@ -67,7 +69,10 @@ step by step, on talia, on upstream (`--upstream`) or with the installed `claude
 controls elsewhere: `--look redesign` takes the second set in `LOOKS` (`steps.mjs`),
 and a step uses `LOOKS` when a control differs. `--dark` and `--size 390x844` change the
 window; a narrow one gets the steps marked `small`.
-Every step passes on upstream; a new one belongs in `steps.mjs` once it does. With
+Every step passes on upstream; a new one belongs in `steps.mjs` once it does. The one
+exception is "every settings page", which is about talia's gaps: it opens each settings
+page with a second account, and fails on a text of loading or of a raw error, and on a
+missing call that its list does not excuse with a reason. With
 the real agent, `real-claude.mjs` stands between server and CLI and kills the CLI if
 an MCP server, a plugin that does not ship with it, a hook, another model or another
 command turns up. It sees a command when it is asked for, so it detects and does not
