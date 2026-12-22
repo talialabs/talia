@@ -1,5 +1,5 @@
-//! What the next message runs with, under the field: branch, model, its options and access, each
-//! with a list that opens above.
+//! What the next message runs with, under the field: model, its options and access, each with a
+//! list that opens above. The branch is here too while the details card, which has it, is not shown.
 
 use rune::{El, Icon, Key, KeyEvent, ScrollSpec, Tx, col, icon, row, text};
 use talia_native_client::catalog::{MODES, chosen};
@@ -15,14 +15,29 @@ fn access_words(mode: &str) -> &'static str {
     found.map_or("Supervised", |(_, words)| words)
 }
 
+/// The sign of an access mode, as the web app's.
+fn access_sign(mode: &str) -> &'static Icon {
+    match mode {
+        "full-access" => &icons::SHIELD_OFF,
+        "auto" => &icons::SHIELD_CHECK,
+        "auto-accept-edits" => &icons::PEN_LINE,
+        _ => &icons::LOCK,
+    }
+}
+
 fn part(look: &Look, sign: Option<&'static Icon>, words: &str) -> El {
+    let tint = if sign.is_some_and(|sign| std::ptr::eq(sign, &icons::CLAUDE)) {
+        look.claude
+    } else {
+        look.muted
+    };
     row()
         .h(22.0)
         .px(5.0)
         .gap(5.0)
         .radius(6.0)
         .items_center()
-        .children(sign.map(|sign| icon(sign, 13.0).color(look.muted)))
+        .children(sign.map(|sign| icon(sign, 13.0).color(tint)))
         .child(text(words).font(TINY_MEDIUM).color(look.muted))
 }
 
@@ -48,14 +63,14 @@ fn opens(
         })
 }
 
-pub fn line(look: &Look, main: &Main) -> El {
+pub fn line(look: &Look, main: &Main, details: bool) -> El {
     let line = row().h(30.0).px(12.0).gap(8.0).items_center().justify_end();
     let Some((thread, selection)) = main.thread_row().zip(main.selection()) else {
         return line;
     };
     let access = main.access().unwrap_or("approval-required");
     let model = main.catalog().model(selection);
-    let model_words = model.map_or(thread.model.as_str(), |model| model.name.as_str());
+    let model_words = model.map_or(thread.model.as_str(), |model| model.short.as_str());
     // The effort, or what comes first.
     let option = model.and_then(|model| {
         let effort = model
@@ -65,13 +80,13 @@ pub fn line(look: &Look, main: &Main) -> El {
         let one = effort.or(model.traits.first())?;
         Some(chosen(selection, one)?.label.as_str())
     });
-    let access_sign = if access == "full-access" {
-        &icons::OPEN_ACCESS
+    let agent = if thread.provider == "claudeAgent" {
+        &icons::CLAUDE
     } else {
-        &icons::GUARDED
+        &icons::AGENT
     };
-    let branch = (!thread.cwd.is_empty()).then(|| {
-        let words = thread.branch.as_deref().unwrap_or("Branch");
+    let here = !details && !thread.cwd.is_empty();
+    let branch = main.branch().filter(|_| here).map(|words| {
         opens(
             look,
             main,
@@ -83,14 +98,30 @@ pub fn line(look: &Look, main: &Main) -> El {
         .shrink()
     });
     line.children(branch)
-        .child(opens(look, main, Menu::Model, "Model", None, model_words))
-        .children(option.map(|words| opens(look, main, Menu::Options, "Effort", None, words)))
+        .child(opens(
+            look,
+            main,
+            Menu::Model,
+            "Model",
+            Some(agent),
+            model_words,
+        ))
+        .children(option.map(|words| {
+            opens(
+                look,
+                main,
+                Menu::Options,
+                "Effort",
+                Some(&icons::GAUGE),
+                words,
+            )
+        }))
         .child(opens(
             look,
             main,
             Menu::Access,
             "Access",
-            Some(access_sign),
+            Some(access_sign(access)),
             access_words(access),
         ))
 }

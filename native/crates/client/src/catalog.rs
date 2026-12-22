@@ -3,6 +3,7 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::model_names;
 use crate::wire::ModelSelection;
 
 /// The access modes in the web app's order, with its words for them.
@@ -31,6 +32,8 @@ pub struct Provider {
 pub struct Model {
     pub slug: String,
     pub name: String,
+    /// What stands on the button.
+    pub short: String,
     /// Its effort and the like.
     pub traits: Vec<Trait>,
 }
@@ -79,7 +82,7 @@ impl Catalog {
             let models: Vec<Model> = list(provider, "models")
                 .iter()
                 .filter(|model| model["isLegacy"] != json!(true))
-                .map(model)
+                .map(|one| model(&text(provider, "driver"), one))
                 .collect();
             let takes: Vec<&str> = list(provider, "supportedRuntimeModes")
                 .iter()
@@ -118,7 +121,7 @@ impl Catalog {
     }
 }
 
-fn model(model: &Value) -> Model {
+fn model(driver: &str, model: &Value) -> Model {
     let descriptors = list(&model["capabilities"], "optionDescriptors");
     let traits = descriptors.iter().filter_map(|descriptor| {
         let choices: Vec<Choice> = match descriptor["type"].as_str()? {
@@ -151,6 +154,12 @@ fn model(model: &Value) -> Model {
     Model {
         slug: text(model, "slug"),
         name: text(model, "name"),
+        short: model_names::button(
+            driver,
+            &text(model, "name"),
+            &text(model, "shortName"),
+            &text(model, "subProvider"),
+        ),
         traits: traits.collect(),
     }
 }

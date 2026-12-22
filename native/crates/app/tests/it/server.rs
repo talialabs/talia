@@ -335,6 +335,9 @@ fn pictures_access_the_queue_and_branches() {
     });
 
     // Another branch is checked out in the thread's folder.
+    until(&mut runtime, "the folder's branch", |runtime| {
+        runtime.find("branch").is_some()
+    });
     runtime.click("branch");
     until(&mut runtime, "the branches", |runtime| {
         runtime.find("branch:other").is_some()

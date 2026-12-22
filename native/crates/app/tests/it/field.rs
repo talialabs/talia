@@ -172,3 +172,13 @@ fn escape_closes_a_list_and_a_branch_is_switched_at_once() {
         matches!(actions(&runtime).last(), Some(Action::Switch { branch, .. }) if branch == "main")
     );
 }
+
+#[test]
+fn the_branch_is_in_the_card_and_under_the_field_without_it() {
+    let mut runtime = scene("tools");
+    let height = |runtime: &Runtime<App>, key| runtime.find(key).expect(key).1;
+    assert!(height(&runtime, "branch") < height(&runtime, "message"));
+    runtime.click("details-toggle");
+    settle(&mut runtime);
+    assert!(height(&runtime, "branch") > height(&runtime, "message"));
+}

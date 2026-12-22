@@ -41,6 +41,8 @@ on the right (where the thread runs, its changed lines, the filled context).
 - Claude's filled context is in the provider turns' `tokenUsage`; the provider
   thread's `contextUsage` is only the fallback.
 - The list is not ordered by the last message: see `client/src/shell.rs`.
+- The model button has the web app's short name (`client/src/model_names.rs`,
+  recorded from its own code by `client/tests/upstream/model-names.mjs`).
 - The comparison reads no fill from the web for some elements (the approval
   card, for one): sample the picture there.
 

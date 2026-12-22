@@ -166,6 +166,16 @@ impl Main {
         self.field.menu = None;
     }
 
+    /// The branch to show and switch from: the thread's, else what its folder has checked out.
+    /// None for a folder that has no branches.
+    #[must_use]
+    pub fn branch(&self) -> Option<&str> {
+        let thread = self.thread_row()?;
+        let checkout = self.view.changes.as_ref();
+        let found = { thread.branch.as_deref() }.or_else(|| checkout?.branch.as_deref());
+        found.or_else(|| checkout.map(|_| "Branch"))
+    }
+
     /// The model and options of the next message.
     #[must_use]
     pub fn selection(&self) -> Option<&ModelSelection> {

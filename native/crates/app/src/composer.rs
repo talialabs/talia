@@ -10,12 +10,13 @@ use talia_native_client::thread::Queued;
 use talia_native_client::requests::Reply;
 
 use crate::app::{App, Main, Screen};
+use crate::field::Menu;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY, TINY_MEDIUM};
 use crate::{ask, choose, icons};
 
 pub const FIELD: &str = "message";
 
-pub fn view(app: &App, main: &Main, dark: bool) -> El {
+pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
     let look = app.look(dark);
     let is_there = main.thread_id().is_some();
     let field = TextArea::new(&main.draft)
@@ -45,38 +46,52 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
             .py(8.0)
             .child(text(notice.as_str()).font(TINY).color(look.failed).wrap())
     });
-    col().items_center().px(COLUMN_PAD).pb(18.0).pt(6.0).child(
-        col()
-            .key("composer")
-            .w_full()
-            .max_w(COLUMN)
-            .radius(18.0)
-            .fill(look.raised)
-            .box_shadow(look.raised_shadow)
-            .on_drop_files(|app: &mut App, paths, _: &mut Tx| {
-                if let Some(main) = app.main_mut() {
-                    main.attach_files(paths);
-                }
-            })
-            .children(queue(look, main))
-            .children(pictures(look, main))
-            .children(ask::panel(look, main))
-            .children(notice)
-            .child(
-                row()
-                    .pl(6.0)
-                    .pr(8.0)
-                    .py(8.0)
-                    .gap(8.0)
-                    .items_end()
-                    .child(col().grow(1.0).min_w(0.0).child(field))
-                    .child(attach(look, is_there))
-                    .child(action(look, main)),
-            )
-            .children(choose::menu(look, main))
-            .child(choose::line(look, main))
-            .on_key(choose::key),
-    )
+    // The card has the branches' list while it is there.
+    let elsewhere = details && main.menu() == Some(Menu::Branch);
+    let written = col()
+        .radius(18.0)
+        .fill(look.raised)
+        .box_shadow(look.raised_shadow)
+        .children(queue(look, main))
+        .children(pictures(look, main))
+        .children(ask::panel(look, main))
+        .children(notice)
+        .child(
+            row()
+                .pl(6.0)
+                .pr(8.0)
+                .py(8.0)
+                .gap(8.0)
+                .items_end()
+                .child(col().grow(1.0).min_w(0.0).child(field))
+                .child(attach(look, is_there))
+                .child(action(look, main)),
+        )
+        .children(choose::menu(look, main).filter(|_| !elsewhere));
+    // The web app's field stands 4 points left of the conversation's words.
+    col()
+        .items_center()
+        .pl(COLUMN_PAD)
+        .pr(COLUMN_PAD + 8.0)
+        .pb(18.0)
+        .pt(6.0)
+        .child(
+            col()
+                .key("composer")
+                .w_full()
+                .max_w(COLUMN)
+                .radius(18.0)
+                .fill(look.strip)
+                .box_shadow(look.raised_shadow)
+                .on_drop_files(|app: &mut App, paths, _: &mut Tx| {
+                    if let Some(main) = app.main_mut() {
+                        main.attach_files(paths);
+                    }
+                })
+                .child(written)
+                .child(choose::line(look, main, details))
+                .on_key(choose::key),
+        )
 }
 
 /// The keys the field does not take as text: the other way of sending, and pasting a picture.

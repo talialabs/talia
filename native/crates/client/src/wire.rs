@@ -176,6 +176,9 @@ pub struct VcsEvent {
 #[serde(rename_all = "camelCase")]
 pub struct VcsLocal {
     pub is_repo: bool,
+    /// The branch that is checked out, none for a detached head.
+    #[serde(default)]
+    pub ref_name: Option<String>,
     pub working_tree: Lines,
     #[serde(default)]
     pub branch_changes: Option<Lines>,

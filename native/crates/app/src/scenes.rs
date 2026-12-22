@@ -127,6 +127,7 @@ fn show(app: &mut App, dark: bool, thread: ThreadView) {
         catalog: Arc::new(catalog()),
         branches: Arc::new(("/work/lighthouse".into(), branches())),
         changes: Some(Changes {
+            branch: Some("feat/fog-signal".into()),
             base: Some("main".into()),
             insertions: 42,
             deletions: 7,
@@ -700,11 +701,12 @@ fn catalog() -> Catalog {
                 {"id": "high", "label": "High"}]}]}})
     };
     let models = [
-        model("claude-opus-5-5", "Opus 5.5"),
-        model("claude-sonnet-5-5", "Sonnet 5.5"),
+        model("claude-opus-5-5", "Claude Opus 5.5"),
+        model("claude-sonnet-5-5", "Claude Sonnet 5.5"),
     ];
     Catalog::read(&serde_json::json!({"providers": [
-        {"instanceId": "claudeAgent", "displayName": "Claude", "enabled": true, "models": models}
+        {"instanceId": "claudeAgent", "driver": "claudeAgent", "displayName": "Claude",
+         "enabled": true, "models": models}
     ]}))
 }
 
