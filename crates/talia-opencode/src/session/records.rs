@@ -736,7 +736,7 @@ impl State {
             _ => TerminalStatus::Completed { reason: None },
         };
         out.push(AdapterEvent::TurnTerminal {
-            provider_thread: turn.provider_thread.clone(),
+            provider_thread: turn.asked_thread.clone(),
             turn: turn.id.clone(),
             run_ordinal: turn.run_ordinal,
             status: terminal,

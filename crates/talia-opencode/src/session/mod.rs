@@ -215,7 +215,11 @@ pub(crate) struct Turn {
     /// The thread as it was: subagents' threads are made like it.
     pub app_thread: Thread,
     pub root_node: NodeId,
+    /// The id of the session's thread record, which its rows name.
     pub provider_thread: ProviderThreadId,
+    /// The thread the turn was asked of, which its end names. A fork's record
+    /// has another id than the one talia made for it.
+    pub asked_thread: ProviderThreadId,
     pub id: ProviderTurnId,
     /// The record as it was first sent.
     pub record: serde_json::Map<String, Value>,
@@ -283,6 +287,7 @@ impl Turn {
             selection: app_thread.model_selection.clone(),
             app_thread,
             root_node,
+            asked_thread: provider_thread.clone(),
             provider_thread,
             id,
             record,

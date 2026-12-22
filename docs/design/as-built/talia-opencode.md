@@ -64,3 +64,5 @@ it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 58.
 - After OpenCode died, upstream's next turn on that thread fails too.
 - A turn OpenCode starts by itself has no prompt: its events are held until a
   run takes them, and only then read, in the order they came.
+- In a fork, upstream names OpenCode's thread record in rows and requests, and
+  the thread the turn was asked of in the turn and its end. The two ids differ.
