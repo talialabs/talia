@@ -43,6 +43,10 @@ own (`source: "local"`). The protocol and the sessions are
   the project's folder that is bound to the session and then asks
   `talia_kernel::NativeHistory` for its history; a thread left without one is
   repaired by the next import. A session with a thread cannot be deleted.
+  `sessions/providers.rs`: the model providers an agent lets a person set:
+  `server.listAcpRegistryProviders`, `setAcpRegistryProvider` and
+  `disableAcpRegistryProvider`. A change closes the instance's sessions and
+  forgets its test session. Headers go to the agent and are never answered.
   `refusal.rs`: the error on the wire.
 - `agents.rs`: what an instance of a registry agent has, installing it and
   starting it (a command of the user's own takes the package's program's place).
@@ -62,6 +66,12 @@ own (`source: "local"`). The protocol and the sessions are
   takes only a program that is inside that folder once links are followed, and
   uninstalls by deleting those folders (never through a link). A package install
   is never deleted.
+- `url_auth.rs`: a page an agent asks a person to open (`elicitation/create` in
+  the mode `url`), from a test session, a thread or a management call. One stands
+  per instance, as `auth.action` of its entry, for ten minutes, until
+  `server.acceptAcpRegistryUrlAuth`; the agent is then told "accept". The entry
+  is published at once (`ProviderSnapshots::restate`), also while it is checked.
+  A sign-in asks for its own page in its own dialog.
 - `feature.rs`: the driver. A turn with another model is refused by a session that
   cannot switch, as upstream does, where `talia-acp` would start anew. A model the
   agent refuses fails the turn with upstream's words.
@@ -86,13 +96,9 @@ of one agent.
 
 - Old npm versions are not pruned (upstream prunes when no other server shares
   the folder).
-- Installed agents are not put on the `PATH` of talia's terminals (upstream's
-  `terminal/Manager.ts`), so their own sign-in commands are not found there.
 - The temporary folders of launches are not swept at the server's start, so a
   server that was killed leaves them.
-- Sign-in in a terminal; a web page a test session or a thread asks to open
-  (`acceptAcpRegistryUrlAuth` and `auth.action`; a sign-in's own page is asked
-  about); providers the agent lets a person set.
+- Sign-in in a terminal.
 - The stdio bridge to the MCP server (`acp-mcp-bridge`): an agent that takes no
   MCP over HTTP gets no talia tools.
 - Reading the options of every model, not only of the current one.
@@ -113,7 +119,8 @@ of one agent.
 
 Upstream's own browser scenarios of the session list and import
 (`parity/scenarios-upstream/run … acp-session-list-keeps-empty-cursor` and its
-neighbours). The walk step lists a session and deletes it.
+neighbours). The walk step lists a session, imports it, and sets and disables a
+model provider; nothing runs upstream's own provider calls beside talia's.
 
 `tests/it`: what the crate makes of sessions, commands, ways to sign in and of a
 whole entry, search answers and refusals of an index, against upstream's own functions

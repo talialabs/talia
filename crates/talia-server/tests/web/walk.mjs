@@ -174,6 +174,7 @@ function importedSandbox(root) {
        WHERE thread_id = 'parity-long' AND type = 'user_message' ORDER BY ordinal DESC LIMIT 1`,
     )
     .get().text;
+  const { title } = db.prepare("SELECT title FROM projection_projects WHERE workspace_root = ?").get(join(made, "project"));
   db.close();
   if (!isUpstream) {
     base = join(root, "imported");
@@ -182,7 +183,7 @@ function importedSandbox(root) {
     console.log(said.split("\n")[0]);
   }
   return {
-    dir: made, env, base, last,
+    dir: made, env, base, last, title,
     project: join(made, "project"),
     home: join(made, "home"),
     claudeLog: env.PARITY_CLAUDE_LOG,
@@ -308,7 +309,7 @@ try {
     await delay(1_500);
   };
   const walk = {
-    kept: [], real, isUpstream, look: values.look, sandbox, origin, port, token: server.token,
+    kept: [], sharded: Boolean(values.shard), real, isUpstream, look: values.look, sandbox, origin, port, token: server.token,
     headlessShell: installedBrowser(),
     page: await open(), open, calls, settle, shoot: (...args) => shoot(...args), detail, running, commandRuns,
     /** Another machine: the same program with a home of its own. */

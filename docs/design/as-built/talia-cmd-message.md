@@ -60,12 +60,14 @@ the named one, through `QueueControl`. `queued-run.start` refuses a disabled age
 `SettingsReader` is there. That an edit to `/logout` needs `providers:manage` is checked in the
 `CommandIntake` of `talia-web`, because a handler does not see the caller's scopes.
 
+Every notice the server or an agent writes is taken. One of a command the agent left behind or of a
+watched pull request joins a running turn that pursues a goal; a monitor's wake that waits goes on with
+the thread's model.
+
 ## Refused, "… is not available on this server yet"
 
-- Notifications the server makes itself (taken are: those of an agent that goes on by itself, delegated
-  results, a delegated task's question, continuation after a restart, "Resumed thread" after a move, the end
-  of a launched thread), plans,
-  `outputSchema`, guest messages, compaction before the cache expires.
+- Plans, `outputSchema`, guest messages, compaction before the cache expires (no
+  `IdleCompactionService` yet).
 - A message to a delegated thread that already gave its result (upstream makes it a new task).
 - Resuming a run while the thread waits for a rewind or a worktree.
 

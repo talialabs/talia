@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use talia_acp::testing::{Agent, Reply, soon};
+use talia_acp::testing::{Agent, Reply, settle, soon};
 use talia_acp_registry::accounts::Record;
 use talia_acp_registry::settings::Instance;
 use talia_acp_registry::status::{Cache, Status};
@@ -88,6 +88,66 @@ async fn asks_once_and_ends_what_it_opened() {
     let again = status.check(1_000 + 14 * 60_000).await;
     assert_eq!(again["models"], shown["models"]);
     assert_eq!(agent.processes(), 1);
+}
+
+#[tokio::test]
+async fn a_page_the_agent_asks_for_stands_in_its_entry_until_a_person_continues() {
+    let folder = tempfile::tempdir().unwrap();
+    let agent = Agent::new(|method, params| match method {
+        "session/new" => Reply::Later,
+        _ => script(method, params),
+    });
+    let clock = ManualClock::at(1_000);
+    let status = status(folder.path(), &agent, &clock);
+    let checked = tokio::spawn({
+        let status = Arc::clone(&status);
+        async move { status.check(1_000).await }
+    });
+    let opening = agent.heard("session/new").await;
+    let asked = tokio::spawn({
+        let agent = agent.clone();
+        let page = json!({
+            "mode": "url", "url": "https://example.test/in",
+            "elicitationId": "page", "message": " Sign in ",
+        });
+        async move { agent.ask(0, "elicitation/create", page).await }
+    });
+    let shown = soon("the request", async {
+        loop {
+            let shown = status.pending(1_000);
+            if !shown["auth"]["action"].is_null() {
+                return shown;
+            }
+            settle().await;
+        }
+    })
+    .await;
+    assert_eq!(
+        shown["auth"]["action"],
+        json!({
+            "elicitationId": "page",
+            "url": "https://example.test/in",
+            "message": "Sign in",
+            "createdAt": "1970-01-01T00:00:01.000Z",
+            "expiresAt": "1970-01-01T00:10:01.000Z",
+        })
+    );
+    assert!(!status.agents.accept_page("mine", "another", 1_000));
+    assert!(status.agents.accept_page("mine", "page", 1_000));
+    let answer = soon("the answer", asked).await.unwrap();
+    assert_eq!(answer["result"]["action"], "accept");
+    assert!(status.pending(1_000)["auth"]["action"].is_null());
+    let Reply::Result(opened) = script("session/new", &Value::Null) else {
+        panic!("the script opens a session");
+    };
+    let command = json!({"name": "init", "description": "Set up"});
+    let commands =
+        json!({"sessionUpdate": "available_commands_update", "availableCommands": [command]});
+    agent.update(0, "test", commands);
+    agent.reply(&opening, opened);
+    let shown = soon("the check", checked).await.unwrap();
+    assert_eq!(shown["status"], "ready");
+    assert!(shown["auth"]["action"].is_null());
 }
 
 #[tokio::test]

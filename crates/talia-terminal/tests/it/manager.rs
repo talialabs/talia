@@ -3,13 +3,14 @@
 
 use std::sync::Arc;
 
+use anyhow::Context as _;
 use serde_json::{Value, json};
 use talia_app::RpcError;
 use talia_terminal::{
     AttachRequest, CloseRequest, Cursor, ObserveRequest, TerminalError, WritePhase, WriteRequest,
 };
 
-use crate::support::{Follow, Server, alive, gone, server};
+use crate::support::{Follow, Server, alive, config, gone, server, terminals};
 
 fn attach(server: &Server, thread: &str) -> AttachRequest {
     AttachRequest {
@@ -436,4 +437,30 @@ async fn expected_process_and_unknown_terminals_are_checked() -> anyhow::Result<
             .await?
     );
     finish(&server, &[shell]).await
+}
+
+#[tokio::test]
+async fn a_terminal_finds_the_agents_this_server_installed() -> anyhow::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let home = tempfile::tempdir()?;
+    let data = home.path().join("data");
+    let platform = talia_acp_registry::index::platform().context("no platform")?;
+    let installed = data.join("tools/goose/1.0.0").join(platform);
+    std::fs::create_dir_all(&installed)?;
+    let program = installed.join("talia-test-agent");
+    std::fs::write(&program, "#!/bin/sh\necho managed-$((40+2))\n")?;
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))?;
+    let mut config = config(home.path());
+    config.data_dir = Some(data);
+    let server = Server {
+        terminals: terminals(config),
+        home,
+    };
+    let request = server.open_script("t1", "talia-test-agent; read x")?;
+    let terminal = server.terminals.open(request).await?;
+    let terminal = serde_json::to_value(terminal)?;
+    let mut follow = Follow::new(server.terminals.attach(attach(&server, "t1"), "v1").await?);
+    follow.expect("managed-42").await?;
+    finish(&server, &[pid(&terminal["pid"])?]).await
 }
