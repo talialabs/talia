@@ -7,6 +7,7 @@
 //! - [`workers`]: claims effects, runs them and settles them.
 //! - `reactors`: gives events to the reactors.
 
+mod cascade;
 mod dispatch;
 mod gate;
 mod locks;
@@ -25,6 +26,7 @@ use futures_util::FutureExt;
 use talia_app::{Feature, Phase, Registry};
 use talia_kernel::{CommandGate, CommandTable, Dispatcher, EffectTable, Env, ReactorList};
 
+pub use cascade::cascade;
 use dispatch::{Engine, Services};
 use gate::Gate;
 use reactors::Reactors;

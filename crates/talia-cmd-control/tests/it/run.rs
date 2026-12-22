@@ -9,7 +9,8 @@ use serde_json::{Value, json};
 use talia_app::Want;
 use talia_cmd_control::{Control, Services};
 use talia_contracts::stored;
-use talia_kernel::testing::{FakeSession, UpsertOverlay};
+use talia_fold::MemoryOverlay;
+use talia_kernel::testing::FakeSession;
 use talia_kernel::{
     CommandHandler, CommandTable, Decide, DispatchError, Env, KeyedLocks, Overlay, Plan, Reads,
     ReleaseReason, SessionError, Sessions, TurnHold,
@@ -29,15 +30,40 @@ pub fn answer(name: &str) -> Value {
     serde_json::from_str(&text).unwrap()
 }
 
-/// Hands out the event ids upstream drew, in its order.
-struct Drawn(Mutex<VecDeque<String>>);
+/// Hands out the ids upstream drew, in its order.
+struct Drawn {
+    events: Mutex<VecDeque<String>>,
+    sessions: Mutex<VecDeque<String>>,
+}
+
+impl Drawn {
+    fn by(answer: &Value) -> Self {
+        let events = answer["plan"]["events"].as_array().cloned();
+        let events = events.unwrap_or_default();
+        let known = answer["before"].to_string();
+        let new_sessions = events.iter().filter_map(|event| {
+            let session = event["payload"]["providerSessionId"].as_str()?;
+            let new = event["type"] == "provider-thread.updated" && !known.contains(session);
+            session.rsplit(':').next().filter(|_| new)
+        });
+        let ids = events.iter().map(|event| {
+            let id = event["id"].as_str().unwrap();
+            id.strip_prefix("event:").unwrap().to_owned()
+        });
+        Self {
+            sessions: Mutex::new(new_sessions.map(str::to_owned).collect()),
+            events: Mutex::new(ids.collect()),
+        }
+    }
+}
 
 impl UuidSource for Drawn {
     fn v4(&self) -> String {
-        "one more than upstream drew".to_owned()
+        let next = self.sessions.lock().unwrap().pop_front();
+        next.unwrap_or_else(|| "one more than upstream drew".to_owned())
     }
     fn v7(&self) -> String {
-        let next = self.0.lock().unwrap().pop_front();
+        let next = self.events.lock().unwrap().pop_front();
         next.unwrap_or_else(|| "one more than upstream drew".to_owned())
     }
 }
@@ -101,6 +127,7 @@ pub fn services(answer: &Value) -> Services {
     Services {
         sessions: Want::ready(Arc::new(Alive(sessions))),
         delegation: Want::absent(),
+        settings: Want::absent(),
     }
 }
 
@@ -128,20 +155,29 @@ pub async fn decide_command(
     stored: Stored,
     set_up: impl FnOnce(&mut Decide<'_>),
 ) -> Decided {
+    let message = crate::message::handler(answer);
+    decide_sending(answer, command, stored, set_up, message).await
+}
+
+/// The same, with another handler for the message an answer may send.
+pub async fn decide_sending(
+    answer: &Value,
+    command: Command,
+    stored: Stored,
+    set_up: impl FnOnce(&mut Decide<'_>),
+    message: Arc<dyn CommandHandler>,
+) -> Decided {
     let now: Timestamp = serde_json::from_value(answer["now"].clone()).unwrap();
-    let events = answer["plan"]["events"].as_array().into_iter().flatten();
-    let ids = events.map(|event| {
-        let id = event["id"].as_str().unwrap();
-        id.strip_prefix("event:").unwrap().to_owned()
-    });
     let env = Env {
         clock: Arc::new(ManualClock::at(now.epoch_millis())),
-        uuids: Arc::new(Drawn(Mutex::new(ids.collect()))),
+        uuids: Arc::new(Drawn::by(answer)),
     };
     let stored = Arc::new(stored);
     let reads: Arc<dyn Reads> = stored.clone();
-    let overlay: Arc<dyn Overlay> = Arc::new(UpsertOverlay);
-    let commands = CommandTable::default();
+    let overlay: Arc<dyn Overlay> = Arc::new(MemoryOverlay);
+    // An answer sent as a message is decided by that command's own handler.
+    let mut commands = CommandTable::default();
+    commands.insert("message.dispatch", message);
     let locks = KeyedLocks::default();
     let lock = locks.thread(command.thread_id().clone()).await;
     let mut cx = Decide::new(&lock, &env, &reads, &overlay, &commands);
@@ -157,10 +193,20 @@ pub async fn decide_command(
 }
 
 pub async fn decide(answer: &Value) -> Decided {
-    decide_command(answer, command_of(answer), Stored::new(answer), |_| {}).await
+    let limit = answer.get("limit").map(|limit| {
+        (
+            parse(&limit["runtimeMode"]),
+            parse(&limit["interactionMode"]),
+        )
+    });
+    let stored = Stored::new(answer);
+    decide_command(answer, command_of(answer), stored, |cx| {
+        cx.mode_limit = limit
+    })
+    .await
 }
 
-fn plan_json(plan: &Plan) -> Value {
+pub fn plan_json(plan: &Plan) -> Value {
     let effects: Vec<Value> = { plan.effects.iter() }
         .map(|effect| {
             json!({
@@ -188,13 +234,20 @@ fn plan_json(plan: &Plan) -> Value {
 /// An error as `upstream-decide` describes one.
 fn error_json(error: &DispatchError) -> Value {
     let (tag, cause) = match error {
-        DispatchError::Dispatch { cause, .. } => ("OrchestratorDispatchError", cause),
-        DispatchError::Rejected { cause, .. } => ("OrchestratorCommandRejectedError", cause),
-        DispatchError::Projection { cause, .. } => ("OrchestratorProjectionError", cause),
+        DispatchError::Dispatch { cause, .. } => ("OrchestratorDispatchError", cause.as_ref()),
+        DispatchError::Rejected { cause, .. } => {
+            ("OrchestratorCommandRejectedError", cause.as_ref())
+        }
+        DispatchError::Projection { cause, .. } => ("OrchestratorProjectionError", cause.as_ref()),
+        DispatchError::ThreadMoved { .. } => ("OrchestratorThreadMovedError", None),
+        DispatchError::AboveModeLimit { .. } => ("OrchestratorThreadAboveModeLimitError", None),
         other => panic!("{other:?}"),
     };
-    let cause = cause.as_ref().map(ToString::to_string);
-    json!({ "tag": tag, "message": error.to_string(), "cause": cause })
+    let mut out = json!({ "tag": tag, "message": error.to_string() });
+    if let Some(cause) = cause {
+        out["cause"] = json!(cause.to_string());
+    }
+    out
 }
 
 /// Decides the case and checks it is what upstream did: the same events and
@@ -242,6 +295,10 @@ pub async fn matches_upstream_composing(name: &str, composed: &[&str]) {
             panic!("{name}: upstream changed nothing, but: {error:?}")
         }
         Err(error) => {
+            assert!(
+                expected.get("error").is_some(),
+                "{name}: upstream accepted, but: {error:?}"
+            );
             let mut upstream = expected["error"].clone();
             { upstream.as_object_mut().unwrap() }.remove("fields");
             // A cause that is an error of its own reads as its message.

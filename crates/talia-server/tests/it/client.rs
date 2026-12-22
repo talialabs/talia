@@ -74,11 +74,24 @@ fn is_unbuilt(cause: &Value) -> bool {
 }
 
 impl Client {
+    /// With the test session.
     pub async fn connect(server: &Server) -> Self {
-        let url = format!("{}/ws?{QUERY}", server.origin.replacen("http", "ws", 1));
+        Self::open_socket(server, "", Some(SECRET)).await
+    }
+
+    /// As the web app does after it signed in.
+    pub async fn connect_with_ticket(server: &Server, ticket: &str) -> Self {
+        Self::open_socket(server, &format!("&wsTicket={ticket}"), None).await
+    }
+
+    async fn open_socket(server: &Server, query: &str, secret: Option<&str>) -> Self {
+        let origin = server.origin.replacen("http", "ws", 1);
+        let url = format!("{origin}/ws?{QUERY}{query}");
         let mut request = url.into_client_request().expect("a URL");
-        let secret = format!("Bearer {SECRET}").parse().expect("a header");
-        request.headers_mut().insert("authorization", secret);
+        if let Some(secret) = secret {
+            let secret = format!("Bearer {secret}").parse().expect("a header");
+            request.headers_mut().insert("authorization", secret);
+        }
         let (socket, _) = tokio_tungstenite::connect_async(request)
             .await
             .expect("a socket");

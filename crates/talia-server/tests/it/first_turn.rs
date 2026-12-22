@@ -24,7 +24,7 @@ const LONGEST_WAIT: Duration = Duration::from_secs(15);
 const UNBUILT: &[&str] = &["not available on this server yet", "is not built yet"];
 
 /// What is allowed to go wrong until its owner has built it.
-const KNOWN_GAPS: &[&str] = &["thread.background-work.settle"];
+const KNOWN_GAPS: &[&str] = &[];
 
 const THREAD: &str = "thread-first-turn";
 const PROJECT: &str = "project-first-turn";
@@ -126,6 +126,11 @@ impl Stored {
             .effects
             .iter()
             .filter(|(_, status, _)| status != "succeeded")
+            // Cut off by the stop, and done by the next server.
+            .filter(|(_, status, error)| {
+                let requeued = "Requeued after the previous server process ended.";
+                status != "pending" || error.as_deref() != Some(requeued)
+            })
             .map(|(kind, status, error)| format!("effect {kind} {status} {error:?}"));
         let refused = self
             .refused
@@ -444,10 +449,7 @@ async fn a_thread_from_the_first_message_to_a_restart() {
 
     let first = Stored::read(&home);
     let none = Vec::<String>::new();
-    let mut problems = first.problems(&log.text());
-    // The server may stop before the last checkpoint is done.
-    problems.retain(|line| line != "effect checkpoint.capture running None");
-    assert_eq!(problems, none, "{}", log.text());
+    assert_eq!(first.problems(&log.text()), none, "{}", log.text());
     for run in [&hello, &tool, &after] {
         assert_eq!(first.run(run).last().map(String::as_str), Some("completed"));
     }
@@ -533,6 +535,95 @@ async fn a_queued_message_starts_when_the_turn_before_it_ends() {
         stored.run(&third),
         ["queued", "starting", "running", "completed"]
     );
+}
+
+/// Ends the server while a command runs and a message waits, and looks at the
+/// thread in the next one.
+async fn restart_in_the_middle_of_a_turn(killed: bool) {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let wait = path.send("wait", "Now wait").await;
+    let queued = path
+        .send_as("queued", "Then this", "queue_after_active")
+        .await;
+    watch
+        .until(&mut path.client, "running tool", |items| {
+            items.iter().any(|item| {
+                let payload = &item["event"]["payload"];
+                payload["type"] == "command_execution" && payload["status"] == "running"
+            })
+        })
+        .await;
+    drop(path);
+    if killed {
+        server.kill().await;
+    } else {
+        server.stop().await;
+    }
+
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    let trouble = path.trouble();
+    let stored = Stored::read(&home);
+    assert_eq!(
+        stored.run(&wait).last().map(String::as_str),
+        Some("cancelled"),
+        "{trouble}"
+    );
+    assert_eq!(stored.run(&queued), ["queued"], "{trouble}");
+    let mut last: std::collections::BTreeMap<&str, (&str, &str)> = Default::default();
+    for (kind, payload) in &stored.events {
+        if payload["runId"] == queued.as_str() {
+            continue;
+        }
+        if let (Some(id), Some(status)) = (payload["id"].as_str(), payload["status"].as_str()) {
+            last.insert(id, (kind, status));
+        }
+    }
+    for (id, (kind, status)) in last {
+        let live = [
+            "running", "starting", "waiting", "pending", "active", "ready",
+        ];
+        assert!(
+            !live.contains(&status),
+            "{kind} {id} is {status}:\n{trouble}"
+        );
+    }
+
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let after = path.send("after", "Are you there?").await;
+    let end = watch.ended(&mut path.client, &after).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    let shown = talia_json::stringify(&json!(watch.items));
+    assert!(shown.contains("Are you there?"), "{shown}");
+    drop(path);
+    server.stop().await;
+    // What watches over the agent of a killed server gives it five seconds.
+    if !killed {
+        assert_eq!(processes_in(home.path()), Vec::<String>::new());
+    }
+}
+
+#[tokio::test]
+async fn a_turn_cut_off_by_a_killed_server() {
+    restart_in_the_middle_of_a_turn(true).await;
+}
+
+#[tokio::test]
+async fn a_turn_cut_off_by_an_orderly_stop() {
+    restart_in_the_middle_of_a_turn(false).await;
 }
 
 /// Runs git as its user would, with nothing of the machine's configuration.

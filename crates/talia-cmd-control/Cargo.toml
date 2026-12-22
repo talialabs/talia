@@ -19,9 +19,12 @@ talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-provider = { path = "../talia-provider" }
 talia-rules = { path = "../talia-rules" }
+tracing.workspace = true
 
 [dev-dependencies]
 serde.workspace = true
+talia-cmd-message = { path = "../talia-cmd-message" }
+talia-fold = { path = "../talia-fold" }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 talia-prims = { path = "../talia-prims" }
 tokio.workspace = true

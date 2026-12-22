@@ -25499,7 +25499,8 @@
      },
      "x-talia-undefined-or": true,
      "default": [],
-     "x-talia-null-as-default": true
+     "x-talia-null-as-default": true,
+     "x-talia-may-be-unset": true
     },
     "startupPhase": {
      "type": "string",
@@ -25715,7 +25716,8 @@
      },
      "x-talia-undefined-or": true,
      "default": [],
-     "x-talia-null-as-default": true
+     "x-talia-null-as-default": true,
+     "x-talia-may-be-unset": true
     },
     "contextUsage": {
      "anyOf": [
@@ -25727,7 +25729,8 @@
       }
      ],
      "x-talia-undefined-or": true,
-     "default": null
+     "default": null,
+     "x-talia-may-be-unset": true
     },
     "nativeMetadata": {
      "x-talia-decode-lenient": true,
@@ -25740,7 +25743,8 @@
       }
      ],
      "x-talia-undefined-or": true,
-     "default": null
+     "default": null,
+     "x-talia-may-be-unset": true
     },
     "goal": {
      "anyOf": [
@@ -25752,7 +25756,8 @@
       }
      ],
      "x-talia-undefined-or": true,
-     "default": null
+     "default": null,
+     "x-talia-may-be-unset": true
     },
     "createdAt": {
      "type": "string",
@@ -29579,7 +29584,8 @@
      },
      "x-talia-undefined-or": true,
      "default": [],
-     "x-talia-null-as-default": true
+     "x-talia-null-as-default": true,
+     "x-talia-may-be-unset": true
     },
     "runningSubagentCount": {
      "$ref": "#/$defs/NonNegativeInt",
@@ -29592,7 +29598,8 @@
      },
      "x-talia-undefined-or": true,
      "default": [],
-     "x-talia-null-as-default": true
+     "x-talia-null-as-default": true,
+     "x-talia-may-be-unset": true
     },
     "goal": {
      "anyOf": [
