@@ -12,8 +12,8 @@ use talia_contracts::{
 };
 use talia_kernel::{
     CommandCommit, CommandReceipt, CommandTable, Committed, Decide, DelegationHooks, DispatchError,
-    DispatchOptions, Dispatched, Dispatcher, Env, EventSink, Overlay, Plan, QueueControl, Reads,
-    ReceiptStatus, RejectedCommand, SinkError, StartNext, ThreadGuard, cause,
+    DispatchOptions, Dispatched, Dispatcher, Env, EventSink, ManagedCeiling, Overlay, Plan,
+    QueueControl, Reads, ReceiptStatus, RejectedCommand, SinkError, StartNext, ThreadGuard, cause,
 };
 use talia_model::*;
 
@@ -35,6 +35,7 @@ pub struct Services {
     pub commands: Need<CommandTable>,
     pub queue: Want<dyn QueueControl>,
     pub delegation: Want<dyn DelegationHooks>,
+    pub ceiling: Want<dyn ManagedCeiling>,
     pub tasks: Arc<Tasks>,
 }
 
@@ -161,6 +162,7 @@ impl Inner {
         if let Some(receipt) = receipt.map_err(failed(command))? {
             return self.replay(held, command, receipt).await;
         }
+        let options = self.under_ceiling(options);
         self.check_modes(command, &options).await?;
         if policy::starts_the_queue_first(command) {
             let after = StartNext {
@@ -184,6 +186,17 @@ impl Inner {
             events: committed.events,
             replayed: !committed.committed,
         })
+    }
+
+    /// The caller's limit, lowered to the administrator's (`narrowToCeiling`).
+    fn under_ceiling(&self, mut options: DispatchOptions) -> DispatchOptions {
+        let ceiling = self.services.ceiling.get();
+        if let Some((runtime, _)) = &mut options.mode_limit
+            && let Some(ceiling) = ceiling.and_then(|ceiling| ceiling.runtime_mode())
+        {
+            *runtime = (*runtime).min(ceiling.max);
+        }
+        options
     }
 
     async fn check_modes(

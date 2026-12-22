@@ -91,7 +91,13 @@ impl Live {
                 let bare = bare.clone();
                 Arc::new(move |marker| Arc::new(bare.marked(marker)))
             },
-            ..Host::new(ids, Arc::new(SystemRandom), places, attachments)
+            ..Host::new(
+                ids,
+                Arc::new(SystemRandom),
+                places,
+                attachments,
+                Arc::default(),
+            )
         };
         Ok(Self {
             adapter: ClaudeFactory::new(host).adapter(&read(json!("claudeAgent"))?, &json!({}))?,

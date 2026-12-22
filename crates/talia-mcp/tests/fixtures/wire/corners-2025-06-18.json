@@ -1,0 +1,1750 @@
+{
+  "format": 1,
+  "upstreamCommit": "e6cb4d2b65827c6501f672e31905e6acb7667c6a",
+  "exchanges": [
+    {
+      "label": "Accept without event streams",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json",
+          "authorization": "Bearer tokenthreadclaude"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 68,
+          "method": "ping"
+        }
+      },
+      "response": {
+        "status": 406,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": null,
+          "error": {
+            "code": -32600,
+            "message": "Accept header must include both application/json and text/event-stream"
+          }
+        }
+      }
+    },
+    {
+      "label": "Accept that refuses JSON",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json;q=0, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 69,
+          "method": "ping"
+        }
+      },
+      "response": {
+        "status": 406,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": null,
+          "error": {
+            "code": -32600,
+            "message": "Accept header must include both application/json and text/event-stream"
+          }
+        }
+      }
+    },
+    {
+      "label": "Accept with weights",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json;q=0.5, Text/Event-Stream;q=1",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 70,
+          "method": "ping"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 70,
+          "result": {}
+        }
+      }
+    },
+    {
+      "label": "Accept of anything",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "*/*",
+          "authorization": "Bearer tokenthreadclaude"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 71,
+          "method": "ping"
+        }
+      },
+      "response": {
+        "status": 406,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": null,
+          "error": {
+            "code": -32600,
+            "message": "Accept header must include both application/json and text/event-stream"
+          }
+        }
+      }
+    },
+    {
+      "label": "a body that is not said to be JSON",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 72,
+          "method": "ping"
+        },
+        "contentType": "text/plain"
+      },
+      "response": {
+        "status": 415,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": null,
+          "error": {
+            "code": -32600,
+            "message": "Content-Type must be application/json"
+          }
+        }
+      }
+    },
+    {
+      "label": "JSON with a charset",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 73,
+          "method": "ping"
+        },
+        "contentType": "application/json; charset=utf-8"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 73,
+          "result": {}
+        }
+      }
+    },
+    {
+      "label": "a ping before initialize",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 74,
+          "method": "ping"
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 74,
+          "error": {
+            "code": -32600,
+            "message": "MCP-Session-Id header is required; send initialize to start a session",
+            "_tag": "InvalidRequest"
+          }
+        }
+      }
+    },
+    {
+      "label": "an empty batch",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": []
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": null,
+          "error": {
+            "code": -32600,
+            "message": "Invalid Request",
+            "_tag": "InvalidRequest"
+          }
+        }
+      }
+    },
+    {
+      "label": "a batch outside a session",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude"
+        },
+        "body": [
+          {
+            "jsonrpc": "2.0",
+            "id": 75,
+            "method": "ping"
+          }
+        ]
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": null,
+          "error": {
+            "code": -32600,
+            "message": "JSON-RPC batches are not supported; send each message in its own POST request",
+            "_tag": "InvalidRequest"
+          }
+        }
+      }
+    },
+    {
+      "label": "initialize inside a session",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 76,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {
+              "name": "talia-recorder",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 76,
+          "error": {
+            "code": -32600,
+            "message": "initialize must not include an MCP-Session-Id header",
+            "_tag": "InvalidRequest"
+          }
+        }
+      }
+    },
+    {
+      "label": "initialize without client information",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 77,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {}
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 77,
+          "error": {
+            "code": -32602,
+            "message": "Invalid method parameters"
+          }
+        }
+      }
+    },
+    {
+      "label": "initialize without parameters",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 78,
+          "method": "initialize"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 78,
+          "error": {
+            "code": -32602,
+            "message": "Invalid method parameters"
+          }
+        }
+      }
+    },
+    {
+      "label": "initialize as a notification",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {
+              "name": "talia-recorder",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "bodyKind": "empty",
+        "body": null
+      }
+    },
+    {
+      "label": "initialize offering 2025-11-25",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 79,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {
+              "roots": {},
+              "elicitation": {}
+            },
+            "clientInfo": {
+              "name": "talia-recorder",
+              "version": "1.0.0",
+              "title": "Talia"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 79,
+          "result": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "logging": {},
+              "tools": {
+                "listChanged": true
+              },
+              "completions": {}
+            },
+            "serverInfo": {
+              "name": "T3 Code",
+              "version": "0.1.17"
+            }
+          }
+        }
+      }
+    },
+    {
+      "label": "initialize offering 2026-07-28",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 80,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2026-07-28",
+            "capabilities": {},
+            "clientInfo": {
+              "name": "talia-recorder",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 80,
+          "result": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "logging": {},
+              "tools": {
+                "listChanged": true
+              },
+              "completions": {}
+            },
+            "serverInfo": {
+              "name": "T3 Code",
+              "version": "0.1.17"
+            }
+          }
+        }
+      }
+    },
+    {
+      "label": "initialize with another protocol version header",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2024-11-05"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 81,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {
+              "name": "talia-recorder",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 81,
+          "result": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "logging": {},
+              "tools": {
+                "listChanged": true
+              },
+              "completions": {}
+            },
+            "serverInfo": {
+              "name": "T3 Code",
+              "version": "0.1.17"
+            }
+          }
+        }
+      }
+    },
+    {
+      "label": "a string id",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": "one",
+          "method": "ping"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": "one",
+          "result": {}
+        }
+      }
+    },
+    {
+      "label": "a null id",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": null,
+          "method": "ping"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": null,
+          "error": {
+            "code": -32600,
+            "message": "Invalid Request",
+            "_tag": "InvalidRequest"
+          }
+        }
+      }
+    },
+    {
+      "label": "an id that is an object",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": {},
+          "method": "ping"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": null,
+          "error": {
+            "code": -32600,
+            "message": "Invalid Request",
+            "_tag": "InvalidRequest"
+          }
+        }
+      }
+    },
+    {
+      "label": "no jsonrpc member",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "id": 1,
+          "method": "ping"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "error": {
+            "code": -32600,
+            "message": "Invalid Request",
+            "_tag": "InvalidRequest"
+          }
+        }
+      }
+    },
+    {
+      "label": "no method",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "error": {
+            "code": -32600,
+            "message": "Invalid Request",
+            "_tag": "InvalidRequest"
+          }
+        }
+      }
+    },
+    {
+      "label": "a number as the body",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": 7
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": null,
+          "error": {
+            "code": -32600,
+            "message": "Invalid Request",
+            "_tag": "InvalidRequest"
+          }
+        }
+      }
+    },
+    {
+      "label": "a response nobody waits for",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "result": {}
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "empty",
+        "body": null
+      }
+    },
+    {
+      "label": "notifications/cancelled",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/cancelled",
+          "params": {
+            "requestId": 12345,
+            "reason": "gone"
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "empty",
+        "body": null
+      }
+    },
+    {
+      "label": "a notification nobody defines",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/nobody"
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "empty",
+        "body": null
+      }
+    },
+    {
+      "label": "a request as a notification",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "tools/list"
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "empty",
+        "body": null
+      }
+    },
+    {
+      "label": "an unknown protocol version header",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2099-01-01",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 82,
+          "method": "ping"
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 82,
+          "error": {
+            "code": -32022,
+            "message": "Unsupported protocol version '2099-01-01'; supported versions: 2025-06-18, 2026-07-28",
+            "data": {
+              "supported": [
+                "2025-06-18",
+                "2026-07-28"
+              ],
+              "requested": "2099-01-01"
+            }
+          }
+        }
+      }
+    },
+    {
+      "label": "the other protocol's version header",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 83,
+          "method": "ping"
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 83,
+          "error": {
+            "code": -32602,
+            "message": "Required request metadata is missing"
+          }
+        }
+      }
+    },
+    {
+      "label": "not JSON, unknown protocol version header",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2099-01-01"
+        },
+        "body": "{"
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": null,
+          "error": {
+            "code": -32022,
+            "message": "Unsupported protocol version '2099-01-01'; supported versions: 2025-06-18, 2026-07-28",
+            "data": {
+              "supported": [
+                "2025-06-18",
+                "2026-07-28"
+              ],
+              "requested": "2099-01-01"
+            }
+          }
+        }
+      }
+    },
+    {
+      "label": "not JSON, unknown session",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-session-id": "nobody"
+        },
+        "body": "{"
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": null,
+          "error": {
+            "code": -32600,
+            "message": "Unknown or expired MCP-Session-Id; send initialize without an MCP-Session-Id header to start a new session"
+          }
+        }
+      }
+    },
+    {
+      "label": "logging/setLevel",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 84,
+          "method": "logging/setLevel",
+          "params": {
+            "level": "info"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 84,
+          "result": {}
+        }
+      }
+    },
+    {
+      "label": "logging/setLevel to an unknown level",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 85,
+          "method": "logging/setLevel",
+          "params": {
+            "level": "loud"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 85,
+          "error": {
+            "code": -32602,
+            "message": "Invalid method parameters"
+          }
+        }
+      }
+    },
+    {
+      "label": "resources/templates/list",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 86,
+          "method": "resources/templates/list"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 86,
+          "result": {
+            "resourceTemplates": []
+          }
+        }
+      }
+    },
+    {
+      "label": "resources/read",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 87,
+          "method": "resources/read",
+          "params": {
+            "uri": "file:///x"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 87,
+          "error": {
+            "code": -32002,
+            "message": "Resource 'file:///x' not found"
+          }
+        }
+      }
+    },
+    {
+      "label": "resources/subscribe",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 88,
+          "method": "resources/subscribe",
+          "params": {
+            "uri": "file:///x"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 88,
+          "error": {
+            "code": -32601,
+            "message": "Resource subscriptions are not supported"
+          }
+        }
+      }
+    },
+    {
+      "label": "prompts/get",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 89,
+          "method": "prompts/get",
+          "params": {
+            "name": "nobody"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 89,
+          "error": {
+            "code": -32602,
+            "message": "Prompt 'nobody' not found"
+          }
+        }
+      }
+    },
+    {
+      "label": "completion/complete",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 90,
+          "method": "completion/complete",
+          "params": {
+            "ref": {
+              "type": "ref/prompt",
+              "name": "nobody"
+            },
+            "argument": {
+              "name": "a",
+              "value": "b"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 90,
+          "error": {
+            "code": -32602,
+            "message": "Unknown completion reference or argument"
+          }
+        }
+      }
+    },
+    {
+      "label": "tools/list with a cursor",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 91,
+          "method": "tools/list",
+          "params": {
+            "cursor": "next"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 91,
+          "error": {
+            "code": -32602,
+            "message": "Unknown cursor"
+          }
+        }
+      }
+    },
+    {
+      "label": "tools/list with a cursor that is a number",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 92,
+          "method": "tools/list",
+          "params": {
+            "cursor": 7
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 92,
+          "error": {
+            "code": -32602,
+            "message": "Invalid method parameters"
+          }
+        }
+      }
+    },
+    {
+      "label": "tools/list with empty parameters",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 93,
+          "method": "tools/list",
+          "params": {}
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 93,
+          "result": {
+            "tools": [
+              "preview_dialog",
+              "preview_status",
+              "preview_open",
+              "preview_navigate",
+              "preview_resize",
+              "preview_set_appearance",
+              "preview_act",
+              "preview_evaluate",
+              "preview_wait_for",
+              "preview_recording_start",
+              "preview_recording_stop",
+              "preview_snapshot",
+              "orchestrator_capabilities",
+              "delegate_task",
+              "task_status",
+              "task_cancel",
+              "t3_workflow_stop",
+              "t3_background_wait",
+              "schedule_task",
+              "list_scheduled_tasks",
+              "delete_scheduled_task",
+              "request_secret",
+              "create_threads",
+              "t3_thread_list",
+              "t3_thread_read",
+              "t3_thread_update",
+              "t3_thread_send",
+              "t3_thread_wait",
+              "t3_thread_interrupt",
+              "t3_environment_links",
+              "t3_environment_link",
+              "t3_environment_unlink",
+              "t3_thread_handoff",
+              "run_scheduled_task_now",
+              "t3_thread_search",
+              "t3_thread_configure",
+              "t3_thread_transfer",
+              "t3_thread_organize",
+              "t3_pending_request",
+              "t3_queue",
+              "t3_submit_output",
+              "t3_attachment_prepare_upload",
+              "t3_attachment_discard",
+              "t3_thread_send_attachments",
+              "t3_thread_launch",
+              "t3_project_list",
+              "t3_project_read",
+              "t3_project_create",
+              "t3_project_update",
+              "t3_project_delete",
+              "t3_project_clone",
+              "t3_feedback",
+              "t3_environment_read",
+              "t3_environment_preferences_update",
+              "t3_mcp_servers_read",
+              "t3_mcp_server_update",
+              "t3_theme_read",
+              "t3_theme_set",
+              "t3_preview_list",
+              "t3_preview_close",
+              "t3_worktree_handoff",
+              "t3_worktree_status",
+              "t3_worktree_list",
+              "link_pull_request",
+              "link_pull_requests",
+              "unlink_pull_request",
+              "unlink_pull_requests",
+              "list_thread_pull_requests",
+              "watch_pull_request",
+              "unwatch_pull_request",
+              "write_pull_request_guides",
+              "read_pull_request_guide",
+              "pull_request_read",
+              "pull_request_list",
+              "pull_request_create",
+              "pull_request_update",
+              "pull_request_respond",
+              "pull_request_review",
+              "pull_request_merge",
+              "ci_logs",
+              "ci_rerun",
+              "list_issues",
+              "read_issue",
+              "create_issue",
+              "comment_on_issue",
+              "set_issue_state",
+              "link_issue",
+              "unlink_issue",
+              "list_thread_issues",
+              "device_list",
+              "device_open",
+              "device_close",
+              "device_screenshot",
+              "send_to_user",
+              "html_render",
+              "html_preview"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "label": "tools/call without a name",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 94,
+          "method": "tools/call",
+          "params": {
+            "arguments": {}
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 94,
+          "error": {
+            "code": -32602,
+            "message": "Invalid method parameters"
+          }
+        }
+      }
+    },
+    {
+      "label": "tools/call without parameters",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 95,
+          "method": "tools/call"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 95,
+          "error": {
+            "code": -32602,
+            "message": "Invalid method parameters"
+          }
+        }
+      }
+    },
+    {
+      "label": "tools/call without arguments",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 96,
+          "method": "tools/call",
+          "params": {
+            "name": "send_to_user"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 96,
+          "error": {
+            "code": -32602,
+            "message": "Invalid parameters for tool 'send_to_user': Missing key\n  at [\"message\"]"
+          }
+        }
+      }
+    },
+    {
+      "label": "tools/call with arguments that are a list",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 97,
+          "method": "tools/call",
+          "params": {
+            "name": "send_to_user",
+            "arguments": []
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 97,
+          "error": {
+            "code": -32602,
+            "message": "Invalid method parameters"
+          }
+        }
+      }
+    },
+    {
+      "label": "server/discover in a session",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 98,
+          "method": "server/discover"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 98,
+          "error": {
+            "code": -32601,
+            "message": "Method not found: server/discover"
+          }
+        }
+      }
+    },
+    {
+      "label": "DELETE without a session",
+      "request": {
+        "method": "DELETE",
+        "path": "/mcp",
+        "headers": {
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 400,
+        "headers": {},
+        "bodyKind": "empty",
+        "body": null
+      }
+    },
+    {
+      "label": "DELETE of an unknown session",
+      "request": {
+        "method": "DELETE",
+        "path": "/mcp",
+        "headers": {
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-session-id": "nobody"
+        },
+        "body": null
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": null,
+          "error": {
+            "code": -32600,
+            "message": "Unknown or expired MCP-Session-Id; send initialize without an MCP-Session-Id header to start a new session"
+          }
+        }
+      }
+    },
+    {
+      "label": "another caller's session",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadcodex",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 99,
+          "method": "ping"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 99,
+          "result": {}
+        }
+      }
+    }
+  ]
+}

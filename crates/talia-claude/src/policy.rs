@@ -7,6 +7,7 @@ use talia_claude_cli::PermissionMode;
 use talia_model::{ProviderInteractionMode, RuntimeMode};
 use talia_provider::{RuntimePolicy, Secret, Workspace};
 
+use crate::mcp::Mcp;
 use crate::settings::Availability;
 
 const READ_ONLY_TOOLS: [&str; 3] = ["Read", "Glob", "Grep"];
@@ -25,24 +26,28 @@ pub struct QueryPolicy {
 
 /// What a running process was started with and cannot change
 /// (`claudeEffectiveQueryPolicyKey`).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct PolicyKey {
     policy: QueryPolicy,
     environment: BTreeMap<String, Secret>,
     workspace: Option<Workspace>,
+    mcp: Option<Mcp>,
 }
 
 impl PolicyKey {
     /// Whether the two would be equal but for the thread's folders.
     pub fn differs_only_in_workspace(&self, other: &Self) -> bool {
-        self.policy == other.policy && self.environment == other.environment
+        self.policy == other.policy
+            && self.environment == other.environment
+            && self.mcp == other.mcp
     }
 
-    pub fn new(policy: &QueryPolicy, runtime: &RuntimePolicy) -> Self {
+    pub fn new(policy: &QueryPolicy, runtime: &RuntimePolicy, mcp: Option<&Mcp>) -> Self {
         Self {
             policy: policy.clone(),
             environment: runtime.environment.clone(),
             workspace: runtime.workspace.clone(),
+            mcp: mcp.cloned(),
         }
     }
 }
@@ -59,6 +64,10 @@ fn sandbox(policy: &RuntimePolicy) -> Option<&str> {
                 "dangerFullAccess" | "externalSandbox" | "readOnly" | "workspaceWrite"
             )
         })
+}
+
+pub fn is_read_only(policy: &RuntimePolicy) -> bool {
+    sandbox(policy) == Some("readOnly")
 }
 
 pub fn never_asks(policy: &RuntimePolicy) -> bool {
@@ -108,7 +117,7 @@ pub fn query_policy(policy: &RuntimePolicy, availability: &Availability) -> Quer
         (true, false) => PermissionMode::Auto,
     };
     let read_only = || READ_ONLY_TOOLS.map(str::to_owned).to_vec();
-    let is_read_only = sandbox(policy) == Some("readOnly");
+    let is_read_only = is_read_only(policy);
     let reads_everywhere = policy
         .sandbox_policy
         .as_ref()

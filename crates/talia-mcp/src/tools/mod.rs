@@ -1,0 +1,172 @@
+//! The tools this crate brings itself. Each is one entry of upstream's toolkits
+//! under `apps/server/src/mcp/toolkits`.
+
+mod access;
+mod tasks;
+
+use std::sync::Arc;
+
+use serde_json::{Map, Value, json};
+use talia_app::{Feature, Registry};
+use talia_kernel::DelegatedTasks;
+
+use self::access::Services;
+use self::tasks::{Task, TaskTool};
+use crate::catalogue::DEFINITIONS;
+use crate::tool::{ToolCall, ToolError, ToolOutput, add_tool};
+
+/// The tools that act on this server's threads. Those of a service nobody
+/// brought are not offered.
+pub struct AgentToolsFeature;
+
+impl Feature for AgentToolsFeature {
+    fn name(&self) -> &'static str {
+        "agent-tools"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let services = Arc::new(Services {
+            store: app.needs(),
+            env: app.needs(),
+        });
+
+        let tasks = app.wants::<dyn DelegatedTasks>();
+        for (name, task) in [
+            ("delegate_task", Task::Delegate),
+            ("task_status", Task::Status),
+            ("task_cancel", Task::Cancel),
+        ] {
+            let tool = TaskTool {
+                services: Arc::clone(&services),
+                tasks: tasks.clone(),
+                task,
+            };
+            add_tool(app, name, tool);
+        }
+
+        let own = Arc::clone(&services);
+        add_tool(app, "send_to_user", move |call: ToolCall| {
+            let services = Arc::clone(&own);
+            async move { send_to_user(&services, &call).await }
+        });
+    }
+}
+
+/// The web app shows the message from the tool call itself.
+async fn send_to_user(services: &Services, call: &ToolCall) -> Result<ToolOutput, ToolError> {
+    services.acting_caller(&call.caller).await?;
+    let result = json!({
+        "sentMessage": call.arguments.get("message"),
+        "message": "Shown to the user. Don't repeat it.",
+    });
+    Ok(output("send_to_user", &result))
+}
+
+/// A result as upstream encodes it: only the fields of the tool's output
+/// schema, in its order.
+fn output(tool: &str, result: &Value) -> ToolOutput {
+    let definition = DEFINITIONS.iter().find(|it| it.name == tool);
+    let schema = definition.and_then(|it| it.output_schema.as_ref());
+    schema
+        .map_or_else(|| result.clone(), |schema| shaped(schema, result))
+        .into()
+}
+
+fn alternatives(schema: &Value) -> impl Iterator<Item = &Value> {
+    ["anyOf", "oneOf"]
+        .into_iter()
+        .filter_map(|key| schema.get(key).and_then(Value::as_array))
+        .flatten()
+}
+
+/// Whether the value may be meant by this branch of a union: every field the
+/// branch asks for is there, and one with a fixed value has it.
+fn fits(schema: &Value, value: &Value) -> bool {
+    let Some(value) = value.as_object() else {
+        return false;
+    };
+    let required = schema.get("required").and_then(Value::as_array);
+    let Some(fields) = schema.get("properties").and_then(Value::as_object) else {
+        return false;
+    };
+    required
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .all(|key| value.contains_key(key))
+        && fields.iter().all(|(key, field)| {
+            let allowed = field.get("enum").and_then(Value::as_array);
+            match (value.get(key), allowed) {
+                (Some(value), Some(allowed)) => allowed.contains(value),
+                _ => true,
+            }
+        })
+}
+
+fn shaped(schema: &Value, value: &Value) -> Value {
+    match value {
+        Value::Object(fields) => {
+            let Some(known) = schema.get("properties").and_then(Value::as_object) else {
+                // A union, or an object of any keys.
+                let branch = alternatives(schema).find(|branch| {
+                    fits(branch, value) || alternatives(branch).any(|it| fits(it, value))
+                });
+                return branch.map_or_else(|| value.clone(), |branch| shaped(branch, value));
+            };
+            let mut ordered = Map::new();
+            for (key, field) in known {
+                if let Some(value) = fields.get(key) {
+                    ordered.insert(key.clone(), shaped(field, value));
+                }
+            }
+            Value::Object(ordered)
+        }
+        Value::Array(items) => {
+            let of = |schema: &Value| schema.get("items").cloned();
+            let item = of(schema).or_else(|| alternatives(schema).find_map(of));
+            let Some(item) = item else {
+                return value.clone();
+            };
+            items.iter().map(|value| shaped(&item, value)).collect()
+        }
+        _ => value.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_result_has_the_fields_of_its_schema_in_that_order() {
+        let schema = json!({
+            "type": "object",
+            "properties": {
+                "id": { "type": "string" },
+                "rows": { "type": "array", "items": {
+                    "type": "object", "properties": { "a": {}, "b": {} },
+                } },
+                "icon": { "anyOf": [
+                    { "type": "object", "required": ["kind", "emoji"], "properties": {
+                        "kind": { "enum": ["emoji"] }, "emoji": {},
+                    } },
+                    { "type": "object", "required": ["kind", "name"], "properties": {
+                        "kind": { "enum": ["symbol"] }, "name": {},
+                    } },
+                    { "type": "null" },
+                ] },
+                "missing": {},
+            },
+        });
+        let value = json!({
+            "icon": { "name": "x", "kind": "symbol", "more": 1 },
+            "rows": [{ "b": 1, "a": 2, "c": 3 }],
+            "id": "1",
+            "other": true,
+        });
+        assert_eq!(
+            talia_json::stringify(&shaped(&schema, &value)),
+            r#"{"id":"1","rows":[{"a":2,"b":1}],"icon":{"kind":"symbol","name":"x"}}"#
+        );
+    }
+}

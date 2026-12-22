@@ -155,11 +155,13 @@ async fn settle(
                 "runId": run.id,
             })
         });
+    cx.dispose_whole_cohort = true;
     for nested in requests.into_iter().chain(runs) {
         let nested: ClientCommand = serde_json::from_value(nested)
             .map_err(|error| cx.fail(command, cause(error.to_string())))?;
         cx.nested(&Command::from(nested)).await?;
     }
+    cx.dispose_whole_cohort = false;
     Ok(())
 }
 

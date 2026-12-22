@@ -11,7 +11,7 @@
 //! - A prompt `write FILE` adds a line to that file and then answers.
 //! - Any other prompt `X` is answered with `You said: X`.
 
-use std::io::{BufRead, Write};
+use std::io::{BufRead, Read, Write};
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
@@ -196,6 +196,14 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|arg| arg == "--version" || arg == "-v") {
         println!("2.1.353 (Claude Code)");
+        return;
+    }
+    // A run of its own with a set form of answer, which is how a title is asked
+    // for. What it was asked is not looked at.
+    if args.iter().any(|arg| arg == "-p") && args.iter().any(|arg| arg == "--json-schema") {
+        let _ = std::io::stdin().lock().read_to_end(&mut Vec::new());
+        let title = json!({"title": "A title by the fake", "needsRefinement": false});
+        say(&json!({"type": "result", "structured_output": title}));
         return;
     }
     let session = args.iter().enumerate().find_map(|(at, arg)| {

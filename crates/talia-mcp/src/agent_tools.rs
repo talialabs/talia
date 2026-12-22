@@ -1,0 +1,240 @@
+//! The user's own MCP servers and skill switches for a thread
+//! (`resolveAgentTools.ts`, `mcpEnvironmentReferences.ts`, and the parts of
+//! `shared/agentTools.ts` and `shared/projectSettings.ts` they use).
+
+use std::collections::BTreeSet;
+
+use indexmap::IndexMap;
+use talia_contracts::{McpServerTransport, McpServerVariable, ThreadToolOverrides};
+use talia_model::ServerSettings;
+use talia_prims::collate::locale_compare;
+use talia_provider::{McpServer, McpTools};
+
+/// `mergeProjectDisabledSkills`: names match ignoring case, the first spelling
+/// stays.
+fn switch_skills<'a>(
+    disabled: Vec<String>,
+    switches: impl Iterator<Item = (&'a str, bool)>,
+) -> Vec<String> {
+    let mut by_key: IndexMap<String, String> = disabled
+        .into_iter()
+        .map(|name| (name.to_lowercase(), name))
+        .collect();
+    for (name, off) in switches {
+        if off {
+            by_key
+                .entry(name.to_lowercase())
+                .or_insert_with(|| name.to_owned());
+        } else {
+            by_key.shift_remove(&name.to_lowercase());
+        }
+    }
+    let mut names: Vec<String> = by_key.into_values().collect();
+    names.sort_unstable();
+    names
+}
+
+/// Whether the server itself gives agents a server of this name
+/// (`isT3McpServer`).
+fn is_own_server(settings: &ServerSettings, name: &str) -> bool {
+    settings.mcp_servers.contains_key(name)
+        || settings.project_settings_overrides.values().any(|project| {
+            let servers = project.mcp_servers.as_ref();
+            servers
+                .and_then(|servers| servers.get(name))
+                .is_some_and(|server| server.transport.is_some())
+        })
+}
+
+fn unique(names: impl Iterator<Item = String>) -> Vec<String> {
+    names.collect::<BTreeSet<_>>().into_iter().collect()
+}
+
+/// `resolveAgentTools`: the machine's servers and skills, then the project's
+/// entries, then the thread's switches.
+pub fn resolve(
+    settings: &ServerSettings,
+    project_id: Option<&str>,
+    thread: Option<&ThreadToolOverrides>,
+) -> McpTools {
+    let project = project_id.and_then(|id| settings.project_settings_overrides.get(id));
+    let mut servers: IndexMap<&str, (bool, &McpServerTransport)> = settings
+        .mcp_servers
+        .iter()
+        .map(|(name, server)| (name.as_str(), (server.enabled, &server.transport)))
+        .collect();
+    for (name, entry) in project
+        .and_then(|project| project.mcp_servers.as_ref())
+        .into_iter()
+        .flatten()
+    {
+        if let Some(transport) = &entry.transport {
+            servers.insert(name.as_str(), (entry.enabled, transport));
+        } else if let Some((enabled, _)) = servers.get_mut(name.as_str()) {
+            *enabled = entry.enabled;
+        }
+    }
+    for (name, on) in thread
+        .and_then(|thread| thread.mcp_servers.as_ref())
+        .into_iter()
+        .flatten()
+    {
+        if let Some((enabled, _)) = servers.get_mut(name.as_str()) {
+            *enabled = *on;
+        }
+    }
+    let mut servers: Vec<McpServer> = servers
+        .into_iter()
+        .filter(|(_, (enabled, _))| *enabled)
+        .map(|(name, (_, transport))| McpServer {
+            name: name.to_owned(),
+            transport: transport.clone(),
+        })
+        .collect();
+    servers.sort_by(|left, right| locale_compare(&left.name, &right.name));
+
+    let disabled = &settings.disabled_skills.0;
+    let mut skills: Vec<String> = disabled
+        .iter()
+        .map(|name| name.as_str().to_owned())
+        .collect();
+    if let Some(switches) = project.and_then(|project| project.disabled_skills.as_ref()) {
+        let switches = switches.iter().map(|(name, off)| (name.as_str(), *off));
+        skills = switch_skills(skills, switches);
+    }
+    if let Some(switches) = thread.and_then(|thread| thread.skills.as_ref()) {
+        let switches = switches.iter().map(|(name, on)| (name.as_str(), !*on));
+        skills = switch_skills(skills, switches);
+    }
+
+    let agents_own = settings.disabled_agent_mcp_servers.iter();
+    McpTools {
+        servers,
+        disabled_skills: unique(skills.into_iter()),
+        disabled_agent_servers: unique(
+            agents_own
+                .filter(|name| !is_own_server(settings, name))
+                .cloned(),
+        ),
+    }
+}
+
+/// `${NAME}`, `${env:NAME}` and `${NAME:-default}` in `text` replaced. `None`
+/// names a variable that is not set and has no default.
+fn expand(
+    text: &str,
+    lookup: &dyn Fn(&str) -> Option<String>,
+    missing: &mut BTreeSet<String>,
+) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find("${") {
+        out.push_str(&rest[..start]);
+        let inside = &rest[start + 2..];
+        let Some((reference, length)) = reference(inside) else {
+            out.push_str("${");
+            rest = inside;
+            continue;
+        };
+        let value = lookup(reference.name);
+        match (reference.fallback, value) {
+            // As in a shell, a default also stands in for an empty variable.
+            (Some(fallback), value) => {
+                let value = value.filter(|value| !value.is_empty());
+                out.push_str(value.as_deref().unwrap_or(fallback));
+            }
+            (None, Some(value)) => out.push_str(&value),
+            (None, None) => {
+                missing.insert(reference.name.to_owned());
+            }
+        }
+        rest = &inside[length..];
+    }
+    out.push_str(rest);
+    out
+}
+
+struct Reference<'a> {
+    name: &'a str,
+    fallback: Option<&'a str>,
+}
+
+/// What follows `${`, with its length up to and including the `}`.
+fn reference(inside: &str) -> Option<(Reference<'_>, usize)> {
+    let named = inside.strip_prefix("env:").unwrap_or(inside);
+    let skipped = inside.len() - named.len();
+    let length = named
+        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .unwrap_or(named.len());
+    let name = &named[..length];
+    if name.is_empty() || name.starts_with(|c: char| c.is_ascii_digit()) {
+        return None;
+    }
+    let after = &named[length..];
+    if after.starts_with('}') {
+        let reference = Reference {
+            name,
+            fallback: None,
+        };
+        return Some((reference, skipped + length + 1));
+    }
+    let fallback = after.strip_prefix(":-")?;
+    let end = fallback.find('}')?;
+    let reference = Reference {
+        name,
+        fallback: Some(&fallback[..end]),
+    };
+    Some((reference, skipped + length + 2 + end + 1))
+}
+
+/// `expandEnvironmentReferences`: a server that names a variable that is not
+/// set is left out, because it would start without its credential. Returns
+/// what was missing, as `<server> <variable>`.
+pub fn expand_references(
+    tools: &mut McpTools,
+    lookup: &dyn Fn(&str) -> Option<String>,
+) -> Vec<String> {
+    let mut left_out = Vec::new();
+    tools.servers.retain_mut(|server| {
+        let mut missing = BTreeSet::new();
+        let mut fill = |text: &mut String| *text = expand(text, lookup, &mut missing);
+        let fill_all = |list: &mut Vec<McpServerVariable>, fill: &mut dyn FnMut(&mut String)| {
+            for variable in list {
+                fill(&mut variable.value);
+            }
+        };
+        match &mut server.transport {
+            McpServerTransport::McpStdioTransport(stdio) => {
+                refill(&mut stdio.command, &mut fill);
+                stdio.args.iter_mut().for_each(&mut fill);
+                fill_all(&mut stdio.env, &mut fill);
+            }
+            McpServerTransport::McpHttpTransport(http) => {
+                refill(&mut http.url, &mut fill);
+                fill_all(&mut http.headers, &mut fill);
+                if let Some(oauth) = &mut http.oauth {
+                    refill(&mut oauth.client_id, &mut fill);
+                    if let Some(secret) = &mut oauth.client_secret {
+                        fill(&mut secret.value);
+                    }
+                }
+            }
+        }
+        left_out.extend(missing.iter().map(|name| format!("{} {name}", server.name)));
+        missing.is_empty()
+    });
+    left_out
+}
+
+/// Fills a text that may not become empty. Upstream has no such check here; a
+/// command that expands to nothing cannot start either way, so it stays.
+fn refill<T>(text: &mut T, fill: &mut dyn FnMut(&mut String))
+where
+    T: AsRef<str> + TryFrom<String>,
+{
+    let mut filled = text.as_ref().to_owned();
+    fill(&mut filled);
+    if let Ok(filled) = T::try_from(filled) {
+        *text = filled;
+    }
+}
