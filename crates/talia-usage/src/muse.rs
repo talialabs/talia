@@ -10,13 +10,17 @@ use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
+use indexmap::IndexMap;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
 use talia_claude::launch;
-use talia_prims::js;
+use talia_prims::collate::locale_compare;
+use talia_prims::{Clock, js, timeout};
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::process::Command;
 
-use crate::records::{Names, Provider, Record, Totals};
+use crate::records::{Names, Provider, Record, Speed, Totals};
 
 /// How long Muse has to say where its home is.
 const STARTUP: Duration = Duration::from_secs(5);
@@ -110,9 +114,9 @@ pub(crate) fn parse(line: &[u8], names: &mut Names, records: &mut Vec<Record>) {
         session: names.of(session),
         totals,
         cost: None,
-        fast: false,
+        speed: Speed::Standard,
         calls: 0,
-        key: Some(format!("muse\0{source}").into()),
+        key: Some(json!(["muse", source]).to_string().into()),
     });
 }
 
@@ -153,7 +157,12 @@ pub(crate) fn binary(config: &Value, home: &Path) -> String {
 }
 
 /// The `museHome` a Muse host answers `initialize` with.
-async fn ask(program: &Path, env: &BTreeMap<OsString, OsString>, cwd: &Path) -> Option<PathBuf> {
+async fn ask(
+    program: &Path,
+    env: &BTreeMap<OsString, OsString>,
+    cwd: &Path,
+    clock: &dyn Clock,
+) -> Option<PathBuf> {
     let mut child = Command::new(program)
         .args([
             "serve",
@@ -203,12 +212,12 @@ async fn ask(program: &Path, env: &BTreeMap<OsString, OsString>, cwd: &Path) -> 
         }
         None
     };
-    let home = tokio::time::timeout(STARTUP, answered).await.ok().flatten();
+    let home = timeout(clock, STARTUP, answered).await.flatten();
     // The host ends when its input does.
     drop(input);
-    if tokio::time::timeout(Duration::from_secs(1), child.wait())
+    if timeout(clock, Duration::from_secs(1), child.wait())
         .await
-        .is_err()
+        .is_none()
     {
         let _ = child.kill().await;
     }
@@ -217,34 +226,91 @@ async fn ask(program: &Path, env: &BTreeMap<OsString, OsString>, cwd: &Path) -> 
 
 type Command_ = (PathBuf, Vec<(OsString, OsString)>);
 
+const SAVED: &str = "usage-muse-home-cache-v1.json";
+
+/// The homes of earlier runs, each under a hash of what it was asked with:
+/// the variables can hold keys and are never written.
+#[derive(Default, Serialize, Deserialize)]
+struct Saved {
+    version: u64,
+    entries: IndexMap<String, PathBuf>,
+}
+
+/// `keyHash`: of the command and its variables.
+fn key_hash(command: &str, env: &BTreeMap<OsString, OsString>) -> Option<String> {
+    let mut variables: Vec<(&str, &str)> = env
+        .iter()
+        .filter_map(|(name, value)| Some((name.to_str()?, value.to_str()?)))
+        .collect();
+    variables.sort_by(|(a, _), (b, _)| locale_compare(a, b));
+    let text = talia_json::to_string(&(command, variables)).ok()?;
+    Some(crate::hex(&Sha256::digest(text)))
+}
+
+#[derive(Default)]
+struct Asked {
+    answers: HashMap<Command_, Result<PathBuf, i64>>,
+    saved: Option<Saved>,
+}
+
 /// Where each Muse said its home is.
 #[derive(Default)]
-pub(crate) struct Homes(tokio::sync::Mutex<HashMap<Command_, Result<PathBuf, i64>>>);
+pub(crate) struct Homes(tokio::sync::Mutex<Asked>);
 
 impl Homes {
-    /// The home of the Muse that `command` starts, asked once; `None` when it
-    /// is not installed or did not say.
+    /// The home of the Muse that `command` starts, asked once and saved in
+    /// `state_dir`; `None` when it is not installed or did not say.
     pub(crate) async fn home(
         self: &Arc<Self>,
         command: &str,
         env: &BTreeMap<OsString, OsString>,
         cwd: &Path,
-        now: i64,
+        clock: &dyn Clock,
+        state_dir: &Path,
     ) -> Option<PathBuf> {
         let env = environment(env);
-        let program = find(command, &env)?;
+        let now = clock.now_millis();
+        let program = find(command, &env);
         let key: Command_ = (
-            program.clone(),
+            command.into(),
             env.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
         );
-        let mut homes = self.0.lock().await;
-        match homes.get(&key) {
+        let mut asked = self.0.lock().await;
+        match asked.answers.get(&key) {
             Some(Ok(home)) => return Some(home.clone()),
             Some(Err(until)) if now < *until => return None,
             _ => {}
         }
-        let home = ask(&program, &env, cwd).await;
-        homes.insert(key, home.clone().ok_or(now + RETRY));
+        let file = state_dir.join(SAVED);
+        if asked.saved.is_none() {
+            let text = tokio::fs::read(&file).await.unwrap_or_default();
+            let saved = serde_json::from_slice::<Saved>(&text).ok();
+            asked.saved = Some(saved.filter(|saved| saved.version == 1).unwrap_or_default());
+        }
+        let hash = key_hash(command, &env);
+        let known = hash.as_ref().and_then(|hash| {
+            let home = asked.saved.as_ref()?.entries.get(hash)?;
+            home.try_exists().unwrap_or(false).then(|| home.clone())
+        });
+        if let Some(home) = known {
+            asked.answers.insert(key, Ok(home.clone()));
+            return Some(home);
+        }
+        let home = ask(&program?, &env, cwd, clock).await;
+        asked.answers.insert(key, home.clone().ok_or(now + RETRY));
+        if let (Some(home), Some(hash), Some(saved)) = (&home, hash, &mut asked.saved)
+            && saved.entries.get(&hash) != Some(home)
+        {
+            saved.version = 1;
+            saved.entries.insert(hash, home.clone());
+            if let Ok(text) = talia_json::to_string(saved) {
+                let written =
+                    tokio::task::spawn_blocking(move || crate::store::replace(&file, &text));
+                if let Ok(Err(error)) = written.await {
+                    tracing::warn!(%error, "where Muse keeps its sessions is not saved");
+                }
+            }
+        }
         home
     }
 }

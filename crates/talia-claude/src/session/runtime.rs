@@ -248,6 +248,9 @@ impl SessionRuntime for ClaudeSession {
     fn mcp_apps(&self) -> Option<&dyn McpApps> {
         Some(self)
     }
+    fn mcp_sign_in(&self) -> Option<&dyn McpSignIn> {
+        Some(self)
+    }
 
     /// Stops a workflow; other background work is stopped another way.
     async fn stop_task(&self, thread: &ProviderThread, task: String) -> Result<(), AdapterError> {

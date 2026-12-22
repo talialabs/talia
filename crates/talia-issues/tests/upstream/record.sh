@@ -9,7 +9,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 . "$here/../../../../scripts/upstream-env.sh"
 node=$(command -v node)
 names=("$@")
-[ ${#names[@]} -gt 0 ] || names=(queries reads writes agent links trackers gitlab)
+[ ${#names[@]} -gt 0 ] || names=(queries reads writes agent links trackers gitlab forgejo)
 for name in "${names[@]}"; do
   if [ "$name" = links ]; then
     out=$(mktemp -d)

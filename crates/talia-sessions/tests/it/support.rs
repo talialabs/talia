@@ -381,11 +381,26 @@ pub struct Behaviour {
     /// background.
     pub process_works: bool,
     pub threads_work: bool,
+    /// The threads whose agent has a server that listens.
+    pub servers: Vec<ThreadId>,
     pub refuse_archive: bool,
     pub unload_hangs: bool,
     pub idle_timeout_ms: Option<u64>,
+    /// The instance's settings entry, `None` for a catalog without settings.
+    pub settings: Option<Value>,
     /// What the agents were asked, as tests/upstream/runner.ts notes it.
     pub calls: Vec<String>,
+}
+
+/// The servers that the agents of [`Behaviour::servers`] have.
+pub struct Servers(Arc<Mutex<Behaviour>>);
+
+#[async_trait]
+impl AgentServers for Servers {
+    async fn listening(&self, threads: &[ThreadId]) -> bool {
+        let behaviour = locked(&self.0);
+        behaviour.servers.iter().any(|one| threads.contains(one))
+    }
 }
 
 /// A [`FakeSession`] with a [`Behaviour`].
@@ -850,6 +865,10 @@ impl AdapterCatalog for Catalog {
     async fn list(&self) -> Vec<ProviderInstanceId> {
         vec![self.0.instance.clone()]
     }
+    async fn instance_settings(&self, instance: &ProviderInstanceId) -> Option<Value> {
+        let settings = locked(&self.0.behaviour).settings.clone();
+        settings.filter(|_| *instance == self.0.instance)
+    }
 }
 
 impl World {
@@ -927,6 +946,7 @@ impl World {
             sign_ins: Want::ready(Arc::clone(&sign_ins) as _),
             attachment_texts: Want::absent(),
             mcp: Want::ready(Arc::clone(&credentials) as _),
+            agent_servers: Want::ready(Arc::new(Servers(Arc::clone(&adapter.behaviour))) as _),
         });
         Self {
             clock,

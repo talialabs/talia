@@ -9,6 +9,7 @@ use crate::compaction::PreparedCompaction;
 use crate::error::AdapterError;
 use crate::event::AdapterEvent;
 use crate::input::*;
+use crate::sign_in::McpSignIn;
 
 /// What a session can do beyond the required calls. Upstream asks whether the
 /// optional method exists; here the session says so and the default body of the
@@ -94,6 +95,10 @@ pub trait SessionRuntime: Send + Sync {
     }
     /// None when the agent cannot serve MCP apps.
     fn mcp_apps(&self) -> Option<&dyn McpApps> {
+        None
+    }
+    /// None when the agent has no sign-in of its own for MCP servers.
+    fn mcp_sign_in(&self) -> Option<&dyn McpSignIn> {
         None
     }
 
@@ -300,6 +305,12 @@ pub trait AdapterCatalog: Send + Sync {
     /// `None` when no such instance is configured.
     async fn get(&self, instance: &ProviderInstanceId) -> Option<Arc<dyn ProviderAdapter>>;
     async fn list(&self) -> Vec<ProviderInstanceId>;
+    /// The instance's settings entry, secrets filled in, for telling later
+    /// whether a process was started with others. `None` when no such
+    /// instance is configured, or the registry has no settings.
+    async fn instance_settings(&self, _instance: &ProviderInstanceId) -> Option<serde_json::Value> {
+        None
+    }
     /// What a provider switch asks about an instance (`getMetadata`). `None`
     /// when no such instance is configured. The default is upstream's for a
     /// registry without instance settings.

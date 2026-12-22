@@ -9,6 +9,7 @@ mod codex;
 mod history;
 mod managed;
 mod play;
+mod sign_in;
 mod status;
 mod stops;
 mod unload;

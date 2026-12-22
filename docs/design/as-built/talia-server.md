@@ -31,6 +31,13 @@ does a method the contract does not have, or has as the other kind.
   ends the process at once. Exit 78 when another server has the folder.
 - `reclaim_free_pages` and `owns_database` at the store's intervals.
 - `Env` (real clock and ids), `Store` and `ServerOptions` as services.
+- **The login shell's `PATH`** (`login_path.rs`, upstream's `os-jank.ts`): before
+  the log starts, the server asks the login shell for `PATH`, `__MISE_DIFF`,
+  `FNM_MULTISHELL_PATH` and `JAVA_HOME` and, if they differ, runs itself again
+  with them (nothing may change its own environment without `unsafe`), marked
+  by `TALIA_LOGIN_PATH_READ` so it asks once. A shell that says nothing in 5 s
+  is asked once more for 20 s. Not compared with upstream by a run, and macOS
+  (`launchctl`) is not tried.
 
 ## A packaged server
 
@@ -88,7 +95,7 @@ prevent.
 
 T3 Code marks its Claude CLI with `T3CODE_CLAUDE_CLI` and kills what still has the marker when
 the CLI ends. `shell.rs` runs talia again without it, `T3CODE_*` and the variables of the
-agent's thread. Where T3 Code runs agents in systemd scopes it sets no marker and stops the
+agent's thread, and, marker or not, without the `T3_ACP_MCP_*` of an ACP agent's. Where T3 Code runs agents in systemd scopes it sets no marker and stops the
 whole scope: talia cannot leave that, so `docs/running.md` gives it a tmux server of its own.
 
 How to run talia for use: `docs/running.md`; `scripts/package.sh` builds the folder and
@@ -132,8 +139,6 @@ beside it.
   that serves it. The log's last line names the methods nobody answers.
 - An unbuilt stream stays open and silent, so the app waits instead of retrying;
   it is logged as missing.
-- The login shell's `PATH` (upstream's `fixPath`): a `claude` that only the
-  shell's profile puts on `PATH` is not found.
 - Log lines inside trace records; the check for servers older than the ownership lock.
 - Migrations are not interrupted by a signal; a second one ends the process.
 

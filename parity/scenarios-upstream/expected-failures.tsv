@@ -116,7 +116,6 @@ folder-project-pull-request-link-shows-hover-card	no generic ACP agent: the Repl
 fork-title-follows-language	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 fork-title-regenerates-from-inherited-history	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 held-scheduled-occurrence	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-hermes-wrapper-keeps-background-reply	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 history-reveals-thread-after-pull-requests	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 history-reveals-thread-after-unsent-draft	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 home-link-keeps-open-draft-in-history	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
@@ -220,7 +219,6 @@ side-chat-retry-does-not-leave-empty-fork	no generic ACP agent: the Replay (dev)
 side-panel-preserves-reading-position	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 side-panel-scroll-arrows-hide-when-tabs-fit	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 side-panel-tab-drag-stays-with-its-thread	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-steered-compact-waits-for-turn	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 successful-autosave-clears-outdated-save-error	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 terminal-answers-query-after-output-backlog	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 terminal-bare-filename-opens-its-location	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents

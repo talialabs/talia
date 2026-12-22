@@ -42,6 +42,7 @@ use talia_store::Store;
 use config_part::SettingsPart;
 use keybindings::{Keybindings, KeybindingsPart, Method};
 
+pub use atomic::write_atomically;
 pub use client::{SettingsClient, redact_url};
 pub use decode::FileFailure;
 pub use error::ServerSettingsError;
@@ -68,6 +69,9 @@ impl Feature for Settings {
             "environmentName",
             "environmentIcon",
             "secretSourceCheck",
+            "agentMcpServerUpdates",
+            // A save of an edited generator must not bring a removed one back.
+            "textGeneratorUpdates",
         ]);
         let service = Arc::new(Lazy {
             options: app.needs::<ServerOptions>(),

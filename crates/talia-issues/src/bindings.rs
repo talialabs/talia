@@ -49,7 +49,21 @@ pub fn git_host_bindings(identity: Option<&RepositoryIdentity>) -> Vec<Binding> 
     let Some(scope) = scope else {
         return Vec::new();
     };
-    let host = key_host(identity.canonical_key.as_str()).unwrap_or_else(|| tracker.to_owned());
+    // A Forgejo server is its host and port, which only an HTTP remote names
+    // (`changeRequestHost`).
+    let web = (tracker == "forgejo")
+        .then(|| http_url(identity.locator.remote_url.as_str()))
+        .flatten()
+        .and_then(|url| {
+            let host = url.host_str()?.to_lowercase();
+            Some(match url.port() {
+                Some(port) => format!("{host}:{port}"),
+                None => host,
+            })
+        });
+    let host = web
+        .or_else(|| key_host(identity.canonical_key.as_str()))
+        .unwrap_or_else(|| tracker.to_owned());
     let primary = Binding {
         tracker: tracker.to_owned(),
         host: host.clone(),
@@ -102,4 +116,34 @@ pub fn git_host_bindings(identity: Option<&RepositoryIdentity>) -> Vec<Binding> 
         ..primary.clone()
     };
     vec![primary, fork]
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn a_forgejo_server_keeps_the_port_of_its_http_remote() {
+        let at = |provider: &str, remote: &str| {
+            let identity: RepositoryIdentity = serde_json::from_value(json!({
+                "canonicalKey": "code.example.test/acme/app",
+                "locator": {
+                    "source": "git-remote",
+                    "remoteName": "origin",
+                    "remoteUrl": remote,
+                },
+                "provider": provider,
+                "displayName": "acme/app",
+            }))
+            .unwrap();
+            git_host_bindings(Some(&identity))[0].host.clone()
+        };
+        let ported = "https://code.example.test:3000/acme/app.git";
+        assert_eq!(at("forgejo", ported), "code.example.test:3000");
+        assert_eq!(at("gitlab", ported), "code.example.test");
+        let ssh = "git@code.example.test:acme/app.git";
+        assert_eq!(at("forgejo", ssh), "code.example.test");
+    }
 }

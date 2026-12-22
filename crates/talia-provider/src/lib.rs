@@ -14,6 +14,7 @@ pub mod failure;
 mod input;
 mod mcp;
 mod session;
+mod sign_in;
 
 pub use apps::{AppContextNotes, McpApps};
 pub use compaction::{
@@ -35,3 +36,4 @@ pub use session::{
     AdapterCatalog, AdapterEvents, AwaitTasks, InstanceMetadata, OpenAdapterSession,
     ProviderAdapter, SessionFeatures, SessionRuntime, UnmatchedTasks,
 };
+pub use sign_in::{McpSignIn, McpSignInError, oauth_callback_url, pasted_url};

@@ -45,13 +45,16 @@ impl Spawner for Heard {
     fn spawn(
         &self,
         command: &Command,
-        _stderr: Option<Arc<dyn StderrHandler>>,
+        stderr: Option<Arc<dyn StderrHandler>>,
     ) -> Result<Connection, Error> {
         let (links, link) = (Links::default(), Arc::clone(&self.link));
         let errors = move |chunk: &str| {
             for url in links.read(chunk) {
                 let is_surely_one = false;
                 link(Printed { url, is_surely_one });
+            }
+            if let Some(stderr) = &stderr {
+                stderr.stderr(chunk);
             }
         };
         let mut agent = self.spawner.spawn(command, Some(Arc::new(errors)))?;

@@ -149,6 +149,24 @@ Object.assign(files, {
     count("11:00:00", used3(500, 50), used3(1500, 150)),
     count("11:00:09", used3(21, 2), used3(1521, 152)),
   ),
+  "home/codex/sessions/2026/12/11/speeds.jsonl": lines(
+    meta("11:30:00", "c-s"),
+    turn("11:30:01", "gpt-speedy"),
+    tier("11:30:02", "ultrafast"),
+    count("11:30:03", used3(1000, 100, 100), used3(1000, 100, 100)),
+    // Above the threshold, where the tier has no ultrafast price of its own.
+    count("11:30:04", used3(300000, 100), used3(301000, 200, 100)),
+    tier("11:30:05", "fast"),
+    count("11:30:06", used3(2000, 200), used3(303000, 400, 100)),
+    tier("11:30:07", "flex"),
+    count("11:30:08", used3(10, 1), used3(303010, 401, 100)),
+    turn("11:30:09", "gpt-renamed"),
+    count("11:30:10", used3(20, 2), used3(303030, 403, 100)),
+    turn("11:30:11", "gpt-resold"),
+    count("11:30:12", used3(30, 3), used3(303060, 406, 100)),
+    turn("11:30:13", "gpt-circle"),
+    count("11:30:14", used3(40, 4), used3(303100, 410, 100)),
+  ),
   "home/codex/sessions/2026/12/11/moved.jsonl": moved,
   "home/codex/archived_sessions/moved.jsonl": moved,
   "home/.pi/agent/sessions/x/a.jsonl": lines(
@@ -413,6 +431,20 @@ const prices = {
   "two/claude-disputed": million(2, 1),
   "one/claude-agreed": million(1, 1),
   "two/claude-agreed": million(1, 1, { cache_read_input_token_cost: 1e-6 }),
+  "gpt-speedy": million(1, 4, {
+    input_cost_per_token_priority: 2e-6, output_cost_per_token_priority: 8e-6,
+    input_cost_per_token_ultrafast: 3e-6, output_cost_per_token_ultrafast: 1.2e-5, cache_read_input_token_cost_ultrafast: 3e-7,
+    input_cost_per_token_above_200k_tokens: 1.5e-6, output_cost_per_token_above_200k_tokens: 6e-6,
+  }),
+  // A maker calls these other names of models of its own.
+  "cloud/gpt-renamed": million(90, 90),
+  "openai/gpt-renamed": { alias_of: "gpt-speedy" },
+  "cloud/gpt-resold": million(90, 90),
+  "openai/gpt-resold": { alias_of: "gpt-speedy" },
+  "xai/gpt-resold": { alias_of: "gpt-test" },
+  "cloud/gpt-circle": million(90, 90),
+  "openai/gpt-circle": { alias_of: "openai/gpt-loop" },
+  "openai/gpt-loop": { alias_of: "gpt-circle" },
   "no-output": { input_cost_per_token: 1 },
   "grok-4": million(3, 15, { cache_read_input_token_cost: 7.5e-7 }),
   "xai/grok-mini": million(1, 2),
@@ -528,14 +560,16 @@ write("base/userdata/usage-model-rates.json", JSON.stringify({ fetchedAtMs: Date
 const env = { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: path.join(root, "home"), T3CODE_HOST_ID: "this-machine" };
 const bin = path.join(upstream, "apps/server/src/bin.ts");
 const log = fs.openSync(path.join(root, "server.log"), "w");
-const server = spawn(process.execPath, [bin, "serve", "--port", port, "--host", "127.0.0.1", "--base-dir", base], {
-  cwd,
-  env,
-  stdio: ["ignore", log, log],
-});
 const sleep = (millis) => new Promise((resolve) => setTimeout(resolve, millis));
+let server;
 
-async function main() {
+/** Starts upstream's server on the home as it is now, and connects to it. */
+async function start() {
+  server = spawn(process.execPath, [bin, "serve", "--port", port, "--host", "127.0.0.1", "--base-dir", base], {
+    cwd,
+    env,
+    stdio: ["ignore", log, log],
+  });
   const origin = `127.0.0.1:${port}`;
   for (let tries = 0; ; tries++) {
     const up = await fetch(`http://${origin}/.well-known/t3/environment`).then((r) => r.ok, () => false);
@@ -561,12 +595,88 @@ async function main() {
     socket.addEventListener("error", () => reject(new Error("the socket did not open")));
   });
   let id = 0;
-  const call = async (tag, payload) => {
+  return async (tag, payload) => {
     const requestId = String(++id);
     const exit = new Promise((resolve) => pending.set(requestId, resolve));
     socket.send(JSON.stringify({ _tag: "Request", id: requestId, tag, payload, headers: [] }));
     return await exit;
   };
+}
+
+async function stop() {
+  if (server === undefined || server.exitCode !== null) return;
+  server.kill("SIGINT");
+  await Promise.race([new Promise((resolve) => server.once("exit", resolve)), sleep(10_000)]);
+  if (server.exitCode === null) server.kill("SIGKILL");
+}
+
+// What is kept over a restart. Two transcripts are older than any retention
+// that is tried; one of them is deleted with others.
+const DAY = 86_400_000;
+const NOW = Date.parse("2026-12-22T00:00:00.000Z");
+/** How old the old transcripts are on the clock of the test, which stands. */
+const OLD = 100;
+const RETAIN = 60;
+const old = {
+  "home/.claude/projects/kept/old-gone.jsonl": lines(used("2026-09-15T12:00:00.000Z", HAIKU, tokens(1000, 1), { sessionId: "old-gone" })),
+  "home/.claude/projects/kept/old-stays.jsonl": lines(used("2026-09-16T12:00:00.000Z", HAIKU, tokens(2000, 2), { sessionId: "old-stays" })),
+};
+const deleted = [
+  "home/.claude/projects/kept/old-gone.jsonl",
+  "home/.claude/projects/a/s1/subagents/agent.jsonl",
+  "home/second",
+  "home/codex/sessions",
+  "home/muse-home/sessions/ms-2/session.jsonl",
+  "home/.gemini/antigravity-cli/conversations/s2.db",
+];
+const keptAccounts = Object.fromEntries(["claudeAgent", "second", "codex", "pi", "grok", "muse", "antigravity"].map((name) => [name, accounts[name]]));
+const year = { sinceDay: "2026-08-01", untilDay: "2026-12-31", timeZone: "UTC" };
+
+/** `days` of retention on the test's clock, on this one. */
+const retention = (days) => (days === "unlimited" ? days : Math.round((Date.now() - NOW) / DAY) + days);
+
+async function restarted(days, input) {
+  write("base/userdata/settings.json", JSON.stringify({ enableProviderUpdateChecks: false, providerInstances: fill(keptAccounts), ...settings, usageHistoryRetentionDays: retention(days) }));
+  const call = await start();
+  const exit = await call("server.getUsageSummary", input);
+  if (exit._tag !== "Success") throw new Error(`restart: ${JSON.stringify(exit)}`);
+  await stop();
+  return exit;
+}
+
+async function kept() {
+  for (const [name, text] of Object.entries(old)) {
+    write(name, text);
+    fs.utimesSync(path.join(root, name), new Date(NOW - OLD * DAY), new Date(NOW - OLD * DAY));
+  }
+  const all = await restarted("unlimited", { ...year, awaitRefresh: true });
+  const saved = {};
+  // What changed since the last full write is in a second file.
+  for (const name of ["usage-scan-cache-v21.json", "usage-scan-cache-v21.json.changes", "usage-antigravity-cache-v1.json"]) {
+    const file = path.join(base, "userdata", name);
+    if (fs.existsSync(file)) saved[name] = blank(JSON.parse(fs.readFileSync(file, "utf8")));
+  }
+  if (!JSON.stringify(saved).includes("old-gone")) throw new Error("upstream did not save the old transcript");
+  for (const name of deleted) fs.rmSync(path.join(root, name), { recursive: true });
+  const steps = [
+    ["after deleting", "unlimited", { ...year, awaitRefresh: true }],
+    // A window nobody asked for yet, so that it is added up from what was read.
+    ["for the moment", "unlimited", { ...year, sinceDay: "2026-08-02", provisional: true }],
+    ["with a retention", RETAIN, { ...year, awaitRefresh: true }],
+    ["without it again", "unlimited", { ...year, awaitRefresh: true }],
+  ];
+  const answers = { "before deleting": { input: { ...year, awaitRefresh: true }, days: "unlimited", exit: settled(blank(all)) } };
+  const volumes = (exit) => JSON.stringify(exit.value.sources.map((source) => [source.fingerprint.resolvedHomePath, source.fingerprint.volumeId]));
+  for (const [name, days, input] of steps) {
+    const exit = await restarted(days, input);
+    if (name === "after deleting" && volumes(exit) !== volumes(all)) throw new Error(`volumes: ${volumes(exit)} ${volumes(all)}`);
+    answers[name] = { input, days, exit: settled(blank(exit)) };
+  }
+  return { files: old, oldDays: OLD, deleted, accounts: keptAccounts, saved, answers };
+}
+
+async function main() {
+  const call = await start();
 
   const answers = {};
   for (const [name, input] of Object.entries(inputs)) {
@@ -576,8 +686,8 @@ async function main() {
     const again = await call("server.getUsageSummary", { ...input, ifRevision: exit.value.revision });
     if (again.value.notModified !== true || again.value.buckets.length > 0) throw new Error(`${name}: no revision`);
   }
-  socket.close();
-  const recorded = { files, programs, compressed, databases, prices, accounts, settings, answers };
+  await stop();
+  const recorded = { files, programs, compressed, databases, prices, accounts, settings, answers, kept: await kept() };
   fs.writeFileSync(path.join(import.meta.dirname, "../fixtures/usage.json"), `${JSON.stringify(recorded, null, 1)}\n`);
 }
 
@@ -588,7 +698,5 @@ try {
   console.error(error);
   code = 1;
 }
-server.kill("SIGINT");
-await Promise.race([new Promise((resolve) => server.once("exit", resolve)), sleep(10_000)]);
-if (server.exitCode === null) server.kill("SIGKILL");
+await stop();
 process.exit(code);

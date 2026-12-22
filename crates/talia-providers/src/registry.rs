@@ -1,17 +1,18 @@
 //! The snapshots of every configured instance and the checks that renew them
 //! (upstream's `ProviderRegistry.ts`).
 
+mod periodic;
+
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
-use std::time::Duration;
 
 use futures_util::StreamExt;
 use futures_util::future::join_all;
 use serde_json::Value;
 use talia_contracts::ServerProvidersItem;
 use talia_kernel::{ProviderStatus, SettingsReader};
-use talia_maintenance::{Maintenance, Program};
+use talia_maintenance::{Maintenance, Program, installed_version};
 use talia_prims::{Clock, collate};
 use tokio::sync::watch;
 use tokio::task::JoinSet;
@@ -61,6 +62,10 @@ struct Slot {
     /// Held while a check runs, so that requests made meanwhile share it.
     checking: tokio::sync::Mutex<()>,
     checks: AtomicU64,
+    /// Whether a timer runs its periodic check.
+    timed: AtomicBool,
+    /// A failed periodic check was not shown; the next one comes soon.
+    recheck: AtomicBool,
     folders: Mutex<Folders>,
     /// The scans by folder. Each is held while it runs and counts how often it
     /// has, so that requests made meanwhile share it.
@@ -222,7 +227,7 @@ impl Providers {
 
     pub(crate) fn program(&self, instance: &str) -> Option<Program> {
         let slot = self.slot(instance)?;
-        let version = lock(&slot.snapshot)["version"].as_str().map(str::to_owned);
+        let version = installed_version(&lock(&slot.snapshot)).map(str::to_owned);
         crate::maintain::program(&self.host, &slot.instance, version)
     }
 
@@ -262,12 +267,16 @@ impl Providers {
         };
         let (program, look) = {
             let snapshot = lock(&slot.snapshot);
-            let version = snapshot["version"].as_str().map(str::to_owned);
+            // Upstream says it only of an instance that is on.
+            if snapshot["enabled"] != true {
+                return;
+            }
+            let version = installed_version(&snapshot).map(str::to_owned);
             let program = crate::maintain::program(&self.host, &slot.instance, version);
-            let on = snapshot["enabled"] == true && snapshot["installed"] == true;
+            let installed = snapshot["installed"] == true;
             (
                 program,
-                on && (self.settings)().enable_provider_update_checks,
+                installed && (self.settings)().enable_provider_update_checks,
             )
         };
         let Some(program) = program else {
@@ -280,7 +289,7 @@ impl Providers {
             {
                 let mut snapshot = lock(&slot.snapshot);
                 // A later check has found another version.
-                if snapshot["version"].as_str() != program.version.as_deref() {
+                if installed_version(&snapshot) != program.version.as_deref() {
                     return;
                 }
                 let mut next = snapshot.clone();
@@ -371,6 +380,8 @@ impl Providers {
                     answers,
                     checking: tokio::sync::Mutex::new(()),
                     checks: AtomicU64::new(0),
+                    timed: AtomicBool::new(false),
+                    recheck: AtomicBool::new(false),
                     usage: Mutex::default(),
                     reading: tokio::sync::Mutex::new(()),
                     readings: AtomicU64::new(0),
@@ -410,23 +421,42 @@ impl Providers {
         self.changes.send_modify(|revision| *revision += 1);
     }
 
-    async fn check(&self, slot: &Arc<Slot>) {
+    /// `defer`: see [`check_now`](Self::check_now).
+    async fn check(&self, slot: &Arc<Slot>, defer: bool) {
         let seen = slot.checks.load(Ordering::Acquire);
         let _checking = slot.checking.lock().await;
         // A check ran while this one waited: its answer serves both.
         if slot.checks.load(Ordering::Acquire) != seen {
             return;
         }
-        self.check_now(slot).await;
+        self.check_now(slot, defer).await;
     }
 
-    /// Asks the agent. The caller holds `slot.checking`.
-    async fn check_now(&self, slot: &Arc<Slot>) {
+    /// Asks the agent. The caller holds `slot.checking`. With `defer`, a
+    /// failure over a ready entry is not shown: it may well pass, and the
+    /// timer looks again soon.
+    async fn check_now(&self, slot: &Arc<Slot>, defer: bool) {
         let instance = &slot.instance;
         if let Answers::Status(status) = &slot.answers {
             let now = self.now();
             let reports = lock(&slot.usage).reports();
-            let checked = status.check(now).await;
+            let over_ready = defer && {
+                let shown = lock(&slot.snapshot);
+                shown["enabled"] == true && shown["status"] == "ready"
+            };
+            let checked = if over_ready {
+                status.check_deferring(now).await
+            } else {
+                status.check(now).await
+            };
+            if over_ready
+                && checked["status"] == "error"
+                && checked["auth"]["status"] != "unauthenticated"
+            {
+                // Not counted: who waits for a check gets one of their own.
+                slot.recheck.store(true, Ordering::Release);
+                return;
+            }
             let probed = limits_of(&checked);
             let checked = encoded(self.complete(instance, checked, now));
             let next = merge::snapshots(&lock(&slot.snapshot), checked);
@@ -453,7 +483,7 @@ impl Providers {
             // What was found about newer releases stands until it is asked
             // again, so that an update does not blink out of the settings.
             if self.maintenance.get().is_some()
-                && next["version"] == snapshot["version"]
+                && installed_version(&next) == installed_version(&snapshot)
                 && !snapshot["versionAdvisory"]["latestVersion"].is_null()
             {
                 next["versionAdvisory"] = snapshot["versionAdvisory"].clone();
@@ -499,7 +529,7 @@ impl Providers {
         let wanted = slots
             .iter()
             .filter(|slot| instance.is_none_or(|id| slot.instance.id.as_str() == id));
-        join_all(wanted.map(|slot| self.check(slot))).await;
+        join_all(wanted.map(|slot| self.check(slot, false))).await;
         if instance.is_none() {
             *lock(&self.probed) = written;
         }
@@ -530,7 +560,7 @@ impl Providers {
         // Not a check that runs already: it may have read the older one.
         join_all(slots.iter().map(|slot| async {
             let _checking = slot.checking.lock().await;
-            self.check_now(slot).await;
+            self.check_now(slot, false).await;
         }))
         .await;
         *lock(&self.probed) = written;
@@ -545,7 +575,7 @@ impl Providers {
             .find(|slot| slot.instance.id.as_str() == instance);
         if let Some(slot) = slot {
             let _checking = slot.checking.lock().await;
-            self.check_now(slot).await;
+            self.check_now(slot, false).await;
         }
     }
 
@@ -596,7 +626,7 @@ impl Providers {
                 return;
             }
             if fresh {
-                self.check(slot).await;
+                self.check(slot, false).await;
             }
             let machine = lock(&slot.snapshot).clone();
             if let Some(found) = status.folder(cwd, &machine).await {
@@ -609,7 +639,7 @@ impl Providers {
         self.changed();
     }
 
-    async fn read_limits(&self, slot: &Slot) {
+    async fn read_limits(&self, slot: &Slot, fresh: bool) {
         let readable = {
             let snapshot = lock(&slot.snapshot);
             snapshot["enabled"] == true
@@ -627,7 +657,11 @@ impl Providers {
         if slot.readings.load(Ordering::Acquire) != seen {
             return;
         }
-        let Some(mut limits) = status.limits(self.now()).await else {
+        let limits = match fresh {
+            true => status.limits(self.now()).await,
+            false => status.recent_limits(self.now()).await,
+        };
+        let Some(mut limits) = limits else {
             return;
         };
         let account = limits
@@ -651,12 +685,13 @@ impl Providers {
     }
 
     /// Reads the limits again (`refreshUsageLimits`), of one instance or of all.
-    pub async fn refresh_limits(&self, instance: Option<&str>) {
+    /// `fresh`: a person asked.
+    pub async fn refresh_limits(&self, instance: Option<&str>, fresh: bool) {
         let slots = self.slots();
         let wanted = slots
             .iter()
             .filter(|slot| instance.is_none_or(|id| slot.instance.id.as_str() == id));
-        join_all(wanted.map(|slot| self.read_limits(slot))).await;
+        join_all(wanted.map(|slot| self.read_limits(slot, fresh))).await;
     }
 
     /// Lays what a turn of `instance` reported over its limits.
@@ -691,8 +726,8 @@ impl Providers {
         self.changed();
     }
 
-    /// Checks every instance, then the ones the settings alter, and all of
-    /// them again from time to time while a client watches the list.
+    /// Checks every instance, then the ones the settings alter, and each again
+    /// from time to time while a client watches the list.
     pub async fn run(
         self: Arc<Self>,
         reader: Option<Arc<dyn SettingsReader>>,
@@ -708,24 +743,20 @@ impl Providers {
         checks.spawn(async move {
             providers.refresh(None).await;
         });
+        let every = watch::Sender::new(periodic::interval(&(self.settings)()));
+        let mut timers = JoinSet::new();
         loop {
-            let every = (self.settings)().provider_health_refresh_interval;
-            let every = Duration::from_millis(every.get().max(0.0) as u64);
+            self.time(&mut timers, &every);
             tokio::select! {
                 () = stop.cancelled() => break,
                 Some(()) = settings.next() => {
+                    let next = periodic::interval(&(self.settings)());
+                    every.send_if_modified(|every| std::mem::replace(every, next) != next);
                     let providers = Arc::clone(&self);
                     checks.spawn(async move { providers.settings_changed().await });
                 }
-                () = tokio::time::sleep(every), if !every.is_zero() => {
-                    if self.changes.receiver_count() > 0 {
-                        let providers = Arc::clone(&self);
-                        checks.spawn(async move {
-                            providers.refresh(None).await;
-                        });
-                    }
-                }
                 Some(_) = checks.join_next() => {}
+                Some(_) = timers.join_next() => {}
             }
         }
     }
@@ -739,7 +770,7 @@ impl Providers {
         let fresh = slots
             .iter()
             .filter(|slot| slot.checks.load(Ordering::Acquire) == 0);
-        join_all(fresh.map(|slot| self.check(slot))).await;
+        join_all(fresh.map(|slot| self.check(slot, false))).await;
     }
 }
 
