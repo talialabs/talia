@@ -12,7 +12,7 @@ pub const UNIT: &str = "talia.service";
 const FOLDER_IN_USE: u8 = 78;
 
 /// Where `--lan` listens.
-const EVERYWHERE: &str = "0.0.0.0";
+pub(crate) const EVERYWHERE: &str = "0.0.0.0";
 
 /// Variables for the server and its agents, below the data folder. Optional;
 /// a service sees nothing that a terminal's shell exported.
@@ -94,7 +94,8 @@ pub fn render(program: &Path, options: &Install) -> Result<String, Refused> {
     let environment = options.base_dir.join(ENVIRONMENT_FILE);
     Ok(format!(
         "\
-# Written by `talia service install`; run it again to change something.
+# Written by `talia service install`, which writes all of it anew: put lines of
+# your own into `systemctl --user edit {UNIT}`.
 # `talia service uninstall` removes it.
 [Unit]
 Description=talia
@@ -117,6 +118,9 @@ KillMode=mixed
 TimeoutStopSec=90
 # An agent that the kernel kills for its memory does not end the server.
 OOMPolicy=continue
+# The share of the processor when it is short. The server's agents are in here
+# too, and get no more than those of other apps that give theirs this weight.
+CPUWeight=10
 
 [Install]
 WantedBy=default.target

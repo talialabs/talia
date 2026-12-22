@@ -1,11 +1,14 @@
 //! The server as `talia service` starts it (`--service`).
 
-use std::process::{Output, Stdio};
+use std::io::{Read as _, Write as _};
+use std::net::{TcpListener, TcpStream};
+use std::os::unix::fs::PermissionsExt as _;
+use std::process::{Command, Output, Stdio};
 use std::time::Duration;
 
 use rustix::process::{Pid, Signal, kill_process};
 
-use crate::server::{Home, PATIENCE, command};
+use crate::server::{Home, PATIENCE, command, path};
 
 /// Runs a server with `arguments` until its log has `mark`, stops it in order
 /// and gives what it wrote to its output, and the log.
@@ -48,9 +51,108 @@ async fn a_service_prints_no_way_in() {
 /// Its network can come later than the server when the machine starts.
 #[tokio::test]
 async fn a_service_waits_for_its_address() {
+    // The first is reserved for documentation: no machine has it. The other is
+    // a name that nobody knows.
+    for host in ["192.0.2.1", "no-such-name.invalid"] {
+        let home = Home::new();
+        let argument = format!("--host={host}");
+        let mark = format!("waiting for the address {host}:");
+        let (output, log) = run_until(&home, &[&argument], &mark).await;
+        assert_eq!(output.status.code(), Some(0), "{log}");
+    }
+}
+
+/// The part of systemd that an install asks for. A server it starts runs until
+/// it is told to stop, or for as long as a test may take.
+const SYSTEMCTL: &str = r#"#!/bin/sh
+here=$(dirname "$0")
+unit="$here/units/talia.service"
+case "$2 $3" in
+  "show --property=UnitPath") echo "UnitPath=$here/units" ;;
+  "show talia.service")
+    if [ -e "$here/pid" ]; then
+      echo "ActiveState=active"; echo "MainPID=$(cat "$here/pid")"
+    else
+      echo "ActiveState=inactive"
+    fi ;;
+  "restart talia.service")
+    eval "exec timeout 60 $(sed -n 's/^ExecStart=//p' "$unit")" > "$here/output" 2>&1 < /dev/null &
+    timeout=$!
+    while ! pgrep -P "$timeout" > "$here/pid"; do sleep 0.05; done ;;
+  "stop talia.service") kill "$(cat "$here/pid")"; rm "$here/pid" ;;
+esac
+"#;
+
+/// What `talia service install` says to run for a way in gives one, from the
+/// server of the service.
+#[tokio::test]
+#[cfg(target_os = "linux")]
+async fn the_command_that_an_install_names_gives_a_way_in() {
     let home = Home::new();
-    // Reserved for documentation: no machine has it.
-    let arguments = ["--host=192.0.2.1"];
-    let (output, log) = run_until(&home, &arguments, "waiting for the address 192.0.2.1:").await;
-    assert_eq!(output.status.code(), Some(0), "{log}");
+    let user = home.path().join("home");
+    let app = user.join(".local/share/talia-app");
+    let bin = home.path().join("bin");
+    for folder in [&app, &bin] {
+        std::fs::create_dir_all(folder).expect("a folder");
+    }
+    let talia = app.join("talia");
+    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_talia"), &talia).expect("a link");
+    let linger = "#!/bin/sh\necho Linger=yes\n";
+    for (name, script) in [("systemctl", SYSTEMCTL), ("loginctl", linger)] {
+        let program = bin.join(name);
+        std::fs::write(&program, script).expect("a script");
+        let runs = std::fs::Permissions::from_mode(0o755);
+        std::fs::set_permissions(&program, runs).expect("it runs");
+    }
+    let shell = |line: &str| {
+        let output = Command::new("/bin/sh")
+            .args(["-c", line])
+            .current_dir(home.path())
+            .env_clear()
+            .env("PATH", format!("{}:{}", bin.display(), path()))
+            .env("HOME", &user)
+            .env("TALIA_MODEL_MANIFEST_URL", "")
+            .output();
+        let output = output.expect("a shell");
+        let said = String::from_utf8_lossy(&output.stdout).into_owned();
+        let errors = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{line}: {said}{errors}");
+        said
+    };
+    let free = TcpListener::bind("127.0.0.1:0").and_then(|free| free.local_addr());
+    let address = free.expect("a port");
+    let service = format!("{} service", talia.display());
+    let base = home.base_dir();
+    let said = shell(&format!(
+        "{service} install --port {} --base-dir {}",
+        address.port(),
+        base.display()
+    ));
+    let named = said
+        .lines()
+        .find_map(|line| line.strip_prefix("Sign in a browser:"));
+    let paired = shell(named.unwrap_or_else(|| panic!("no command in {said}")));
+    let url = paired
+        .lines()
+        .find_map(|line| line.strip_prefix("Pairing URL: "));
+    let url = url.unwrap_or_else(|| panic!("no link in {paired}"));
+    let code = url
+        .strip_prefix(&format!("http://{address}/pair#token="))
+        .unwrap_or_else(|| panic!("{url} is of another server"));
+
+    let body = format!(r#"{{"credential":"{code}"}}"#);
+    let mut socket = TcpStream::connect(address).expect("the server listens");
+    write!(
+        socket,
+        "POST /api/auth/browser-session HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\
+         Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    )
+    .expect("it reads");
+    let mut answer = String::new();
+    socket.read_to_string(&mut answer).expect("an answer");
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+    shell(&format!("{service} stop"));
+    let output = std::fs::read_to_string(bin.join("output")).expect("its output");
+    assert_eq!(output, "", "the journal is for others too");
 }

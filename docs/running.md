@@ -91,9 +91,11 @@ with the machine and again after a crash. It needs Linux with systemd; on a Mac 
 
    For the redesigned web app add `--static-dir ~/.local/share/talia-app/web-redesign`. It says what is
    missing before it changes anything. If it names `sudo loginctl enable-linger`, run that once (it lets
-   your services run while you are not signed in) and then this again.
+   your services run while you are not signed in) and then this again. With `--host` or `--lan` it shows
+   the address for other devices and says what plain HTTP means.
 
-3. **Reload the page.** The browser stays signed in. For another one, this prints a link:
+3. **Reload the page.** The browser stays signed in. For another one, this prints a link and a QR code
+   (with `--base-dir <folder>` if you gave one; the install shows the command):
 
        ~/.local/share/talia-app/talia pair
 
@@ -105,7 +107,9 @@ The other commands, each after `~/.local/share/talia-app/talia`:
   Turns that ran go on, as after Ctrl+C.
 - `service stop`: until the machine starts again, or `service restart`.
 - `service install` with other options changes them. It takes all of them from what you write: one that
-  you leave out goes back to its usual value, and it says what it changed.
+  you leave out goes back to its usual value, and it says what it changed. If talia does not start with
+  the new ones, those from before are put back. It writes the whole unit file anew: lines of your own
+  belong into `systemctl --user edit talia.service`, which install and uninstall leave alone.
 - `service uninstall` stops talia and removes the service; your data stays.
 
 **Back to tmux:** `service uninstall`, then the command that it prints, in tmux as in step 2 of the
@@ -114,6 +118,11 @@ first start.
 If talia ends five times within a quarter of an hour, systemd leaves it down until `service restart`.
 Everything that was started inside talia (terminals in the app, a tmux that an agent started) ends when
 the service stops or restarts.
+
+**Beside T3 Code:** when the processor is short, talia with its agents gets the share that all agents of
+T3 Code get together. Its memory has no limit. If its agents use all of the machine's, the kernel ends
+programs, and it can choose agents of T3 Code first. To set a limit, for example 16 GB, write
+`[Service]` and below it `MemoryMax=16G` into `systemctl --user edit talia.service`, and `service restart`.
 
 **A service does not see what your shell exports**, except `PATH`, `JAVA_HOME` and
 `T3CODE_FEATURE_FLAGS`, which talia asks your login shell for. If your agents need another variable,
@@ -144,7 +153,7 @@ with `--static-dir` through `talia-app` does follow the link: `scripts/install` 
 stop it first.)
 
 **How to go back:** run the command that `scripts/install` printed, and restart. (A version from before
-`talia service` does not run as one: `service uninstall` first.) The version
+`talia service` cannot run as one: `scripts/install` then asks for `service uninstall` first.) The version
 before stays; older ones are removed unless something runs from them.
 
 If the newer version changed the database, the older one does not start: "This talia build does

@@ -256,6 +256,15 @@ def install(package, home, home_given):
 
         source = os.path.realpath(package)
         version = check_package(source)
+        app = os.path.join(link, "talia")
+        # Where systemd looks for the units of a user, unless the manager was told otherwise.
+        unit = os.path.join(home, ".config", "systemd", "user", "talia.service")
+        is_service = os.path.isfile(unit)
+        if is_service and "talia service" not in run(os.path.join(source, "talia"), "--help", home).stdout:
+            raise Refused(
+                f"talia is installed as a service, and {said(version)} cannot run as one: it would be "
+                "down after its next restart. Uninstall the service first, then install this again:\n"
+                f"    {shlex.quote(app)} service uninstall")
 
         is_folder = os.path.isdir(link) and not os.path.islink(link)
         current = None
@@ -294,7 +303,6 @@ def install(package, home, home_given):
                 number += 1
         check_package(target)
 
-        app = os.path.join(link, "talia")
         start = f"{shlex.quote(app)} serve --port 4773"
         if current == target:
             print(f"{said(version)} is installed already, in {target}. Nothing was changed.")
@@ -344,8 +352,7 @@ def install(package, home, home_given):
                 shutil.rmtree(old)
                 print(f"Removed {old}.")
 
-        unit = os.path.join(home, ".config", "systemd", "user", "talia.service")
-        if os.path.isfile(unit):
+        if is_service:
             print("Nothing was restarted: the service goes on as it was. To use the new version:")
             print(f"    {shlex.quote(app)} service restart")
             return

@@ -1,6 +1,7 @@
-// Makes a project and a thread and sends a message whose turn waits for ever:
-// node turn.mjs <port> <the test session's secret> <project folder>
-const [port, secret, folder] = process.argv.slice(2);
+// Makes a thread and sends a message whose turn waits for ever. The first
+// thread, `t1`, also makes the project:
+// node turn.mjs <port> <the test session's secret> <project folder> <thread>
+const [port, secret, folder, thread] = process.argv.slice(2);
 const socket = new WebSocket(`ws://127.0.0.1:${port}/ws?orchestrationProtocol=2&wsTicket=${encodeURIComponent(secret)}`);
 const fail = (why) => {
   console.error(why);
@@ -11,17 +12,17 @@ socket.onerror = () => fail("no socket");
 
 const by = { createdBy: "user", creationSource: "web" };
 const calls = [
-  ["projects.mutate", { type: "project.create", commandId: "c1", projectId: "p", title: "A project", workspaceRoot: folder }],
+  thread === "t1" && ["projects.mutate", { type: "project.create", commandId: "c1", projectId: "p", title: "A project", workspaceRoot: folder }],
   ["orchestration.dispatchCommand", {
-    type: "thread.create", ...by, commandId: "c2", threadId: "t", projectId: "p", title: "A thread",
+    type: "thread.create", ...by, commandId: `${thread}-c2`, threadId: thread, projectId: "p", title: "A thread",
     modelSelection: { instanceId: "claudeAgent", model: "claude-sonnet-4-6" },
     runtimeMode: "full-access", interactionMode: "default", branch: null, worktreePath: null,
   }],
   ["orchestration.dispatchCommand", {
-    type: "message.dispatch", ...by, commandId: "c3", threadId: "t", messageId: "m", text: "Now wait",
+    type: "message.dispatch", ...by, commandId: `${thread}-c3`, threadId: thread, messageId: `${thread}-m`, text: "Now wait",
     attachments: [], dispatchMode: { type: "start_immediately" },
   }],
-];
+].filter(Boolean);
 let next = 0;
 const send = () => {
   if (next === calls.length) process.exit(0);

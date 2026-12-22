@@ -21,14 +21,10 @@ async fn install_writes_enables_and_starts() {
 
     let unit = machine.unit().unwrap();
     let home = machine.home().display().to_string();
-    assert!(
-        unit.contains(&format!(
-            "ExecStart=\"{home}/.local/share/talia-app/talia\" \"serve\" \"--service\" \
-             \"--base-dir\" \"{home}/.talia\" \"--port\" \"{}\" \"--host\" \"127.0.0.1\"\n",
-            machine.port
-        )),
-        "{unit}"
-    );
+    let expected = include_str!("talia.service")
+        .replace("HOME", &home)
+        .replace("PORT", &machine.port.to_string());
+    assert_eq!(unit, expected);
     let calls = machine.calls();
     let order: Vec<&str> = calls
         .iter()
@@ -49,6 +45,108 @@ async fn install_writes_enables_and_starts() {
     assert!(said.contains(&origin), "{said}");
     assert!(said.contains("talia-app/talia pair"), "{said}");
     assert!(!said.contains("Note:"), "{said}");
+    assert!(!said.contains("Warning"), "{said}");
+    assert!(!said.contains("Here:"), "{said}");
+}
+
+fn options(machine: &Machine) -> Install {
+    let Command::Install(options) = machine.install() else {
+        unreachable!()
+    };
+    options
+}
+
+#[tokio::test]
+async fn another_address_is_tried_before_a_service_that_runs_is_replaced() {
+    let machine = Machine::new();
+    machine.run(machine.install()).await.unwrap();
+    let state = StateDir::new(machine.base_dir().join("userdata"));
+    let _lock = OwnerLock::acquire(&state).unwrap();
+    let _taken = TcpListener::bind(("127.0.0.1", machine.port)).unwrap();
+    let on = |host: &str| Install {
+        host: host.to_owned(),
+        ..options(&machine)
+    };
+    let (unit, calls) = (machine.unit(), machine.calls().len());
+    // The first is reserved for documentation: no machine has it.
+    for (host, reason) in [
+        ("192.0.2.1", "does not have the address 192.0.2.1"),
+        ("no.such.name.invalid", "could not listen on no.such.name"),
+    ] {
+        let refused = machine.run(Command::Install(on(host))).await.unwrap_err();
+        assert!(refused.to_string().contains(reason), "{refused}");
+        assert_eq!(machine.unit(), unit);
+        let mut since = machine.calls().into_iter().skip(calls);
+        assert!(since.all(|call| call.contains("show")));
+    }
+
+    let said = machine.run(Command::Install(on("0.0.0.0"))).await.unwrap();
+    let port = machine.port;
+    let addresses =
+        format!("  Address:  http://this-machine:{port}\n  Here:     http://127.0.0.1:{port}\n");
+    assert!(said.contains(&addresses), "{said}");
+    assert!(said.contains("\nWarning: open\n"), "{said}");
+    let said = machine.run(Command::Status).await.unwrap();
+    assert!(said.contains(&addresses), "{said}");
+}
+
+#[tokio::test]
+async fn options_that_do_not_work_leave_the_ones_before() {
+    let machine = Machine::new();
+    machine.run(machine.install()).await.unwrap();
+    let mut unit = machine.unit().unwrap();
+    unit.push_str("# mine\n");
+    machine.write_unit(&unit);
+    machine.set("bad", "debug");
+    let debug = Command::Install(Install {
+        log_level: Some("debug".to_owned()),
+        ..options(&machine)
+    });
+    let refused = machine.run(debug.clone()).await.unwrap_err().to_string();
+    assert!(
+        refused.contains("with these options:") && refused.ends_with("from before again."),
+        "{refused}"
+    );
+    assert_eq!(machine.unit().as_ref(), Some(&unit));
+    let calls = machine.calls();
+    let last = calls.iter().rfind(|call| !call.contains("show"));
+    assert_eq!(last.unwrap(), "--user restart talia.service");
+
+    // The line of somebody else is lost, but not silently.
+    std::fs::remove_file(machine.bin().join("bad")).unwrap();
+    let said = machine.run(debug.clone()).await.unwrap();
+    assert!(said.contains("systemctl --user edit talia"), "{said}");
+    let said = machine.run(debug).await.unwrap();
+    assert!(!said.contains("systemctl --user edit"), "{said}");
+}
+
+#[tokio::test]
+async fn commands_name_a_data_folder_that_is_not_the_usual_one() {
+    let machine = Machine::new();
+    let data = machine.home().join("my data");
+    std::fs::create_dir_all(data.join("userdata")).unwrap();
+    machine.set(
+        "record-at",
+        &data
+            .join("userdata/server-runtime.json")
+            .display()
+            .to_string(),
+    );
+    let install = Command::Install(Install {
+        base_dir: data.clone(),
+        ..options(&machine)
+    });
+    let taken = TcpListener::bind(("127.0.0.1", machine.port)).unwrap();
+    let refused = machine.run(install.clone()).await.unwrap_err().to_string();
+    let folder = format!("--base-dir '{}'", data.display());
+    let again = format!("service install --port {} {folder}`", machine.port + 1);
+    assert!(refused.contains(&again), "{refused}");
+    drop(taken);
+    let pair = format!("~/.local/share/talia-app/talia pair {folder}\n");
+    for command in [install, Command::Status] {
+        let said = machine.run(command).await.unwrap();
+        assert!(said.contains(&pair), "{said}");
+    }
 }
 
 #[tokio::test]
@@ -124,16 +222,10 @@ async fn installing_again_changes_the_options_and_says_so() {
     let _taken = TcpListener::bind(("127.0.0.1", machine.port)).unwrap();
     let look = machine.home().join("web-redesign");
     std::fs::create_dir(&look).unwrap();
-    let with_look = |machine: &Machine| {
-        let Command::Install(options) = machine.install() else {
-            unreachable!()
-        };
-        Install {
-            static_dir: Some(look.clone()),
-            ..options
-        }
+    let options = Install {
+        static_dir: Some(look.clone()),
+        ..options(&machine)
     };
-    let options = with_look(&machine);
     let refused = machine.run(Command::Install(options.clone())).await;
     let refused = refused.unwrap_err().to_string();
     assert!(refused.contains("has no web app"), "{refused}");

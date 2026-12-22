@@ -8,7 +8,7 @@ use std::time::Duration;
 use talia_prims::SystemClock;
 use talia_service::{Around, Command};
 
-use crate::version;
+use crate::{access, version};
 
 pub fn run(command: Command) -> ExitCode {
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -50,6 +50,8 @@ pub fn run(command: Command) -> ExitCode {
             .filter_map(|(name, _)| name.into_string().ok())
             .collect(),
         version_of: |program: &Path| version::of(Some(program)),
+        address: |host, port, lan| access::address(Some(host), port, lan),
+        exposure: access::exposure,
         progress: |what| eprintln!("{what}"),
     };
     match runtime.block_on(talia_service::run(command, &around)) {

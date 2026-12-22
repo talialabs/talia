@@ -294,7 +294,7 @@ async fn listen(host: Option<&str>, port: Port) -> Result<Listener, Error> {
 }
 
 /// [`listen`] for a server that starts with the machine, maybe before the
-/// network that `host` belongs to, as with a VPN.
+/// network that `host` belongs to, as with a VPN, or before its name is known.
 async fn listen_when_there(
     clock: &dyn Clock,
     host: Option<&str>,
@@ -305,7 +305,10 @@ async fn listen_when_there(
     loop {
         match listen(host, port).await {
             Err(Error::Listen { address, source })
-                if source.kind() == std::io::ErrorKind::AddrNotAvailable =>
+                if source.kind() == std::io::ErrorKind::AddrNotAvailable
+                    // What the system says of a name it cannot look up has no
+                    // number, unlike what it says of an address.
+                    || source.raw_os_error().is_none() =>
             {
                 if !told {
                     tracing::warn!(

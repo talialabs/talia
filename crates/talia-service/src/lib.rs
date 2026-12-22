@@ -21,6 +21,7 @@ use talia_prims::{Clock, DateTimeUtc};
 
 pub use crate::systemd::is_inside;
 use crate::systemd::{Manager, State};
+use crate::unit::EVERYWHERE;
 pub use crate::unit::{ENVIRONMENT_FILE, UNIT};
 
 /// Where `scripts/install` puts the version in use, below the home. It is a
@@ -103,6 +104,12 @@ pub struct Around {
     pub variables: Vec<String>,
     /// What the package of a program says it is.
     pub version_of: fn(&Path) -> String,
+    /// The address other devices reach a server at, by its host, its port and
+    /// whether it serves the private network (`--lan`).
+    pub address: fn(&str, u16, bool) -> String,
+    /// What to know when others than this machine reach a server, by its host
+    /// and `--lan`.
+    pub exposure: fn(&str, bool) -> Option<String>,
     /// Hears what is waited for.
     pub progress: fn(&str),
 }
@@ -152,6 +159,11 @@ fn shown(home: &Path, path: &Path) -> String {
     }
 }
 
+/// Whether `host` stands for every address of the machine.
+fn is_everywhere(host: &str) -> bool {
+    host.is_empty() || [EVERYWHERE, "::"].contains(&host)
+}
+
 fn one_line(version: &str) -> String {
     version.lines().collect::<Vec<_>>().join(", ")
 }
@@ -168,6 +180,12 @@ impl Service<'_> {
     /// A command of the installed talia, as somebody would type it.
     fn command(&self, words: &str) -> String {
         format!("{} {words}", shown(&self.around.home, &self.program()))
+    }
+
+    /// The command that prints a way in to this service.
+    fn pair(&self, options: &Install) -> String {
+        let folder = self.folder_words(options);
+        self.command(&format!("pair{folder}"))
     }
 
     fn installed_version(&self) -> Option<String> {
@@ -229,12 +247,18 @@ impl Service<'_> {
         Ok(())
     }
 
-    /// Refuses when somebody else has the data folder or the port. `ours` is
-    /// the service's own server, if it has this folder now.
-    fn check_free(&self, options: &Install, state: &State, ours: bool) -> Result<(), Refused> {
+    /// Refuses when somebody else has the data folder or the port, or when the
+    /// machine lacks the address. `ours` is what the service's own server runs
+    /// with, if it is up.
+    fn check_free(
+        &self,
+        options: &Install,
+        state: &State,
+        ours: Option<&Install>,
+    ) -> Result<(), Refused> {
         let base_dir = &options.base_dir;
         let record = server::record(base_dir);
-        let is_ours = ours
+        let is_ours = ours.is_some()
             && record
                 .as_ref()
                 .is_none_or(|record| Self::of_service(state, record));
@@ -255,17 +279,31 @@ impl Service<'_> {
                 base_dir.display()
             )));
         }
-        if is_ours && record.is_some_and(|record| record.port == options.port) {
-            return Ok(());
+        // Our own server has the port. Where its address and the new one have a
+        // part in common, only whether the machine has the new one can be tried.
+        let mut port = options.port;
+        if let Some(ours) = ours
+            && is_ours
+            && record.is_some_and(|record| record.port == port)
+        {
+            if ours.host == options.host {
+                return Ok(());
+            }
+            if [ours, options].iter().any(|one| is_everywhere(&one.host)) {
+                port = 0;
+            }
         }
-        match TcpListener::bind((options.host.as_str(), options.port)) {
+        match TcpListener::bind((options.host.as_str(), port)) {
             Ok(_) => Ok(()),
             Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => Err(Refused(format!(
                 "Port {} is taken by another program. Stop that, or choose another port: `{}`.",
                 options.port,
                 self.command(&format!(
-                    "service install --port {}",
-                    options.port.checked_add(1).unwrap_or(4773)
+                    "service install{}",
+                    self.words(&Install {
+                        port: options.port.checked_add(1).unwrap_or(4773),
+                        ..options.clone()
+                    })
                 ))
             ))),
             // A network that is not up now can be when the machine has started.
@@ -324,14 +362,19 @@ impl Service<'_> {
             )));
         }
         let state = self.manager.state().await?;
-        self.check_free(options, &state, before.is_some() && state.is_up())?;
+        let ours = before.as_ref().filter(|_| state.is_up());
+        self.check_free(options, &state, ours)?;
 
+        let old = std::fs::read_to_string(self.manager.unit()).unwrap_or_default();
         self.write_unit(&unit)?;
         self.manager.reload().await?;
         self.manager.enable().await?;
         let started = self.start(options, &state).await?;
 
         let mut said = match started {
+            Started::Failed(why) if let Some(before) = ours => {
+                return Err(self.put_back(before, &old, &why).await?);
+            }
             Started::Failed(why) => {
                 // Not left to try four times more while somebody reads why.
                 self.manager.stop().await?;
@@ -349,12 +392,22 @@ impl Service<'_> {
                 self.facts(options, &running)
             ),
         };
-        if let Some(before) = before {
-            said.push_str(&self.changes(&before, options));
+        if let Some(warning) = (self.around.exposure)(&options.host, options.lan) {
+            said.push_str(&format!("\n{warning}"));
+        }
+        if let Some(before) = &before {
+            said.push_str(&self.changes(before, options));
+            if unit::render(&self.program(), before).is_ok_and(|written| written != old) {
+                said.push_str(&format!(
+                    "Note: the unit file had other lines than this version writes, and they were \
+                     replaced. Lines of your own belong into `systemctl --user edit {UNIT}`: \
+                     those are kept.\n"
+                ));
+            }
         }
         said.push_str(&format!(
             "\nSign in a browser:   {}\nHow it is:           {}\nAfter an update:     {}\n",
-            self.command("pair"),
+            self.pair(options),
             self.command("service status"),
             self.command("service restart"),
         ));
@@ -365,16 +418,50 @@ impl Service<'_> {
         Ok(said)
     }
 
+    /// After new options with which talia does not start, in the place of ones
+    /// with which it ran: those again.
+    async fn put_back(
+        &self,
+        before: &Install,
+        old: &str,
+        why: &[String],
+    ) -> Result<Refused, Refused> {
+        self.manager.stop().await?;
+        self.write_unit(old)?;
+        self.manager.reload().await?;
+        let state = self.manager.state().await?;
+        let now = match self.start(before, &state).await? {
+            Started::Ready(_) => "talia runs with the options from before again.".to_owned(),
+            Started::Slow => self.slow(),
+            Started::Failed(_) => {
+                self.manager.stop().await?;
+                format!(
+                    "The options from before are back, but with those it does not start either, \
+                     and it was stopped. When that is repaired: `{}`.",
+                    self.command("service restart")
+                )
+            }
+        };
+        Ok(Refused(format!(
+            "talia does not start with these options:{}\n{now}",
+            indented(why)
+        )))
+    }
+
     fn facts(&self, options: &Install, running: &server::Running) -> String {
         let version = server::program_of(running.pid)
             .map(|program| one_line(&(self.around.version_of)(&program)))
             .or_else(|| self.installed_version())
             .unwrap_or_default();
-        let mut facts = format!(
-            "  Address:  {}\n  Version:  {version}\n  Data:     {}\n",
-            running.origin,
+        let address = (self.around.address)(&options.host, running.port, options.lan);
+        let mut facts = format!("  Address:  {address}\n");
+        if address != running.origin {
+            facts.push_str(&format!("  Here:     {}\n", running.origin));
+        }
+        facts.push_str(&format!(
+            "  Version:  {version}\n  Data:     {}\n",
             options.base_dir.display()
-        );
+        ));
         if let Some(folder) = &options.static_dir {
             facts.push_str(&format!("  Web app:  {}\n", folder.display()));
         }
@@ -501,7 +588,7 @@ impl Service<'_> {
         // Before anything stops: a server that runs is better than none.
         self.check_files(&options)?;
         let state = self.manager.state().await?;
-        self.check_free(&options, &state, state.is_up())?;
+        self.check_free(&options, &state, Some(&options).filter(|_| state.is_up()))?;
         let before = state
             .pid
             .and_then(server::program_of)
@@ -567,24 +654,37 @@ impl Service<'_> {
             "The service is gone: talia is stopped and does not start by itself any more. Your \
              data stays in {}. To start talia by hand:\n\n    {}\n",
             options.base_dir.display(),
-            self.command(&self.by_hand(&options))
+            self.command(&format!("serve{}", self.words(&options)))
         ))
     }
 
-    /// The words that start a server as the service did.
-    fn by_hand(&self, options: &Install) -> String {
+    /// The option that names the data folder, unless it is the usual one.
+    fn folder_words(&self, options: &Install) -> String {
         let home = &self.around.home;
-        let mut words = format!("serve --port {}", options.port);
+        if options.base_dir == home.join(".talia") {
+            return String::new();
+        }
+        format!(" --base-dir {}", shown(home, &options.base_dir))
+    }
+
+    /// The options as somebody would type them, for `serve` or for `service
+    /// install`.
+    fn words(&self, options: &Install) -> String {
+        let mut words = format!(" --port {}", options.port);
         if options.lan {
             words.push_str(" --lan");
         } else if options.host != "127.0.0.1" {
             words.push_str(&format!(" --host {}", options.host));
         }
-        if options.base_dir != home.join(".talia") {
-            words.push_str(&format!(" --base-dir {}", shown(home, &options.base_dir)));
-        }
+        words.push_str(&self.folder_words(options));
         if let Some(folder) = &options.static_dir {
-            words.push_str(&format!(" --static-dir {}", shown(home, folder)));
+            words.push_str(&format!(
+                " --static-dir {}",
+                shown(&self.around.home, folder)
+            ));
+        }
+        if let Some(level) = &options.log_level {
+            words.push_str(&format!(" --log-level {level}"));
         }
         words
     }
@@ -654,9 +754,9 @@ impl Service<'_> {
         }
         if !state.enabled {
             said.push_str(&format!(
-                "It does not start with the machine: somebody has disabled it. `{}` with your \
-                 options puts that right.\n",
-                self.command("service install")
+                "It does not start with the machine: somebody has disabled it. `{}` puts that \
+                 right.\n",
+                self.command(&format!("service install{}", self.words(&options)))
             ));
         } else if !self.manager.lingers().await? {
             said.push_str(
@@ -665,7 +765,7 @@ impl Service<'_> {
             );
         }
         if ours.is_some() {
-            said.push_str(&format!("Sign in a browser: {}\n", self.command("pair")));
+            said.push_str(&format!("Sign in a browser: {}\n", self.pair(&options)));
         }
         Ok(said)
     }

@@ -25,16 +25,28 @@ own answer, not the shell's `XDG_CONFIG_HOME`), the link that enables it, and wh
 - No pairing link is made or printed: the output is the system's journal, which members of `adm` read.
   `talia pair` makes one when somebody asks.
 - Once the log file is open, nothing is logged to the output, because only the file has secrets cut out.
-- An address of `--host` that the machine does not have yet (a VPN that comes up later) is waited for.
+- An address of `--host` that the machine does not have yet (a VPN that comes up later) is waited for,
+  and so is a name that cannot be looked up yet.
+- The text of a panic goes to the log file only.
 
 **The unit:** `Restart=always` after 5 s, and after five ends in 15 minutes it stays down (upstream: in 5
 minutes, which a server that needs a minute to fail never reaches). Exit 78, another server has the
 folder, is not tried again. `KillMode=mixed`: the server ends its agents itself, what is left is killed.
-`OOMPolicy=continue`: a killed agent does not end the server.
+`OOMPolicy=continue`: a killed agent does not end the server. `CPUWeight=10` is the weight of upstream's
+slice for its agents: server and agents share one group here, and with the usual 100 they would get ten
+times what all of T3 Code's agents get. The price is that talia's own server is as slow as its agents
+when the processor is short. Agents in a scope of their own would end that.
 
 **Order of `install`:** program, web app, unit text, lingering, another data folder, the lock, the port;
 then write, `daemon-reload`, `enable`, `restart`, and wait for the record with the process's id. When the
-start fails, the service is stopped, so that it does not go on trying, and the log's errors are shown.
+start fails, the log's errors are shown, and the unit from before is written back and started. Without one
+the service is stopped, so that it does not go on trying. A new address on the same port is tried first,
+except that `0.0.0.0` in the place of one address (or the other way round) cannot be: then only whether
+the machine has the address is tried. From a terminal inside talia, install ends with the server and puts
+nothing back.
+
+**Another version:** `scripts/install` refuses one whose `--help` does not name `talia service` while the
+unit is there, because it would be down after its next restart.
 
 ## Where it differs from upstream
 
@@ -55,11 +67,10 @@ In the order in which a person would miss it:
    `serviceLauncher.ts`, `serverInstallation`). talia has no releases yet.
 2. macOS (launchd). There, `talia service` says that it needs systemd.
 3. `talia up`, which asks how other devices reach the server.
-4. `service protect` and the memory settings of the unit (`MemoryLow`, `OOMScoreAdjust`, the weights): the
+4. `service protect` and the memory settings of the unit (`MemoryLow`, `OOMScoreAdjust`): the
    memory limit has another owner.
 5. After an update that changes the unit itself, only `service install` writes the new one.
-6. A failed `install` over a working service does not put the old options back.
-7. Windows.
+6. Windows.
 
 ## Proof
 

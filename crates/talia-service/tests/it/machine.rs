@@ -11,7 +11,8 @@ use talia_service::{Around, Command, Install, Refused};
 use tempfile::TempDir;
 
 /// Notes what it is asked. `state` is what it says of the unit; a start makes
-/// it `next`, and puts `record` where the server would write its own.
+/// it `next`, and puts `record` where the server would write its own. With a
+/// unit that has the text of `bad` the server ends at once.
 const SYSTEMCTL: &str = r#"#!/bin/sh
 here=$(dirname "$0")
 echo "$*" >> "$here/calls"
@@ -21,6 +22,9 @@ case "$2 $3" in
   "show talia.service") cat "$here/state" ;;
   "restart talia.service")
     cp "$here/next" "$here/state"
+    if [ -e "$here/bad" ] && grep -q -f "$here/bad" "$here/systemd/user/talia.service"; then
+      echo "SubState=auto-restart" > "$here/state"; exit 0
+    fi
     if [ -s "$here/record" ]; then cp "$here/record" "$(cat "$here/record-at")"; fi ;;
   "stop talia.service" | "disable --now") echo "ActiveState=inactive" > "$here/state" ;;
 esac
@@ -97,7 +101,7 @@ impl Machine {
             std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         // The scripts need a few programs, and no real `systemctl` may be found.
-        for name in ["dirname", "cat", "cp"] {
+        for name in ["dirname", "cat", "cp", "grep"] {
             let real = [Path::new("/usr/bin"), Path::new("/bin")]
                 .map(|folder| folder.join(name))
                 .into_iter()
@@ -118,6 +122,11 @@ impl Machine {
                 path: Some(bin.into()),
                 variables: Vec::new(),
                 version_of,
+                address: |host, port, _| match host {
+                    "0.0.0.0" => format!("http://this-machine:{port}"),
+                    host => format!("http://{host}:{port}"),
+                },
+                exposure: |host, _| (host != "127.0.0.1").then(|| "Warning: open\n".to_owned()),
                 progress: |_| {},
             },
             port: free_port(),

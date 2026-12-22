@@ -57,7 +57,9 @@ fn start_log(options: &Options, version: &str) {
     let shown = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic| {
         tracing::error!(target: PANIC, "{panic}");
-        shown(panic);
+        if !quiet {
+            shown(panic);
+        }
     }));
     tracing::info!("{}", version.replace('\n', ", "));
     if let Some(folder) = &options.server.static_dir {
