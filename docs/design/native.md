@@ -27,7 +27,16 @@ A desktop client for talia's server, in Rust on [Rune](https://github.com/anomal
 
 ## Numbers
 
-NUMBERS
+| | Mac (GitHub's virtual machine, release) | here (debug, no graphics card) |
+| --- | --- | --- |
+| Memory, thread of 5000 turns in a window | 96 MB resident, footprint 32 MB (a short thread: 83 and 22) | 276 MB at most, 19 of them for the thread |
+| Program start to first frame | 0.55 to 0.65 s, the very first start 1.1 to 2.1 s | – |
+| A frame while scrolling 5000 turns | 0.5 ms of CPU, 19 of 20 under 1.2 ms (402 turns the same) | 43 ms, 402 turns the same |
+| At rest | no frames, 0 % CPU | no frames (tested) |
+
+The app is 48 MB, 22 MB zipped. The Mac's window was partly covered, so its memory may be low by a drawable or two. No measurement with a server attached, and none on a real screen yet.
+
+Building here with two jobs: 4.5 min from nothing (2.5 of them fetching Rune), 5 to 20 s after a change, 4 s a picture; `native/target` 4.0 GB after a day (delete `native/target/debug/incremental` or all of it). On GitHub: Linux checks 4 to 8 min, the Mac app 14 min and at times a long wait for a machine.
 
 ## OpenCode's desktop app
 
