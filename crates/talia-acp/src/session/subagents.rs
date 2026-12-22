@@ -11,6 +11,9 @@ use crate::flavor::{SubagentReport, SubagentStatus};
 use crate::model::CallStatus;
 
 /// A subagent of the running turn, or one that sleeps between turns.
+/// The first item of a subagent's thread is the task it was given.
+pub(super) const FIRST_ORDINAL: i64 = 101;
+
 #[derive(Debug, Clone)]
 pub(crate) struct Subagent {
     /// What is known of it: the prompt and title it started with, the rest as
@@ -28,6 +31,11 @@ pub(crate) struct Subagent {
     pub workers: Option<Vec<String>>,
     /// The model of the catalogue it runs on, where its record showed one.
     selection: Option<ModelSelection>,
+    /// Whether its result has been written into its thread, or its record
+    /// has shown the reply.
+    answered: bool,
+    /// The place of the next item of its thread.
+    pub next_ordinal: i64,
     /// The subagent as it was last written.
     record: Value,
 }
@@ -68,6 +76,12 @@ impl Subagent {
     /// The thread that started it.
     pub(super) fn parent(&self) -> &Value {
         &self.record["threadId"]
+    }
+
+    /// Takes in what its thread was given from its record.
+    pub(super) fn followed(&mut self, learned: &Learned) {
+        self.answered |= learned.replied;
+        self.next_ordinal = self.next_ordinal.max(learned.next_ordinal);
     }
 
     /// Takes in what its record says of it; whether that changes anything.
@@ -144,8 +158,12 @@ impl Turn {
         mut report: SubagentReport,
         parked: bool,
     ) {
+        // A failed child's result explains the failure; it is not its reply.
+        let failed = report.status == SubagentStatus::Failed;
+        let reply = report.result.clone().filter(|_| !failed);
         // Some agents answer Stop by failing what was running.
-        if self.interrupted && report.status == SubagentStatus::Failed {
+        let guesses = self.cancel_check.is_none();
+        if guesses && self.interrupted && report.status == SubagentStatus::Failed {
             report.status = SubagentStatus::Interrupted;
         }
         report.model = report
@@ -193,6 +211,8 @@ impl Turn {
                     epoch: 0,
                     workers: None,
                     selection: None,
+                    answered: false,
+                    next_ordinal: FIRST_ORDINAL,
                     record: Value::Null,
                 };
                 (subagent, true)
@@ -209,7 +229,60 @@ impl Turn {
             subagent.report.session = Some(session);
         }
         subagent.parked = parked && subagent.report.status == SubagentStatus::Idle;
+        let reply = reply.filter(|text| !text.is_empty());
+        if let Some(text) = reply
+            && !subagent.answered
+            && subagent.report.status != SubagentStatus::Running
+        {
+            self.subagent_reply(emit, &subagent, &text);
+            subagent.answered = true;
+            subagent.next_ordinal += 1;
+        }
         self.keep_subagent(emit, subagent);
+    }
+
+    /// The result as the last words in the subagent's thread. An agent whose
+    /// subagents say nothing themselves would leave the thread unanswered.
+    fn subagent_reply(&self, emit: &mut Emit<'_>, subagent: &Subagent, text: &str) {
+        let task = &subagent.report.task;
+        let native = format!("{task}:message:result");
+        let id = emit.names.message(&native);
+        let root = emit.names.node(&format!("{task}:child-root"));
+        let now = emit.now;
+        emit.message(json!({
+            "createdBy": "agent",
+            "creationSource": "provider",
+            "id": id,
+            "threadId": subagent.thread,
+            "runId": null,
+            "nodeId": root,
+            "role": "assistant",
+            "text": text,
+            "attachments": [],
+            "streaming": false,
+            "createdAt": now,
+            "updatedAt": now,
+        }));
+        emit.item(json!({
+            "id": emit.names.item(&native),
+            "threadId": subagent.thread,
+            "runId": null,
+            "nodeId": root,
+            "providerThreadId": subagent.provider_thread,
+            "providerTurnId": null,
+            "nativeItemRef": emit.names.native(&native, "weak"),
+            "parentItemId": null,
+            "ordinal": subagent.next_ordinal,
+            "status": "completed",
+            "title": null,
+            "startedAt": now,
+            "completedAt": now,
+            "updatedAt": now,
+            "messageId": id,
+            "text": text,
+            "type": "assistant_message",
+            "streaming": false,
+        }));
     }
 
     fn keep_subagent(&mut self, emit: &mut Emit<'_>, mut subagent: Subagent) {
@@ -226,9 +299,11 @@ impl Turn {
         task: &str,
         learned: &Learned,
     ) -> bool {
-        let Some(mut subagent) = self.subagents.get(task).cloned() else {
+        let Some(subagent) = self.subagents.get_mut(task) else {
             return false;
         };
+        subagent.followed(learned);
+        let mut subagent = subagent.clone();
         if subagent.learn(learned) {
             self.keep_subagent(emit, subagent);
         }
@@ -242,6 +317,8 @@ impl Turn {
         subagent.parked = false;
         subagent.report.status = SubagentStatus::Running;
         subagent.report.result = None;
+        // A new execution replaces its result.
+        subagent.answered = false;
         // A settled thread is unsettled only by work that began after it settled.
         subagent.started = emit.now;
         self.keep_subagent(emit, subagent);

@@ -26,6 +26,23 @@ fn differences(path: &str, ours: &Value, theirs: &Value, out: &mut Vec<String>) 
     }
 }
 
+/// The plan is upstream's decoded value, where a command's notice has the source
+/// `command`; on the wire and in the store it is `background_command`.
+fn as_encoded(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            for (key, value) in map {
+                if key == "source" && *value == json!({ "kind": "command" }) {
+                    *value = json!({ "kind": "background_command" });
+                }
+                as_encoded(value);
+            }
+        }
+        Value::Array(list) => list.iter_mut().for_each(as_encoded),
+        _ => {}
+    }
+}
+
 async fn check(name: &str) {
     let answer = answer(name);
     let decided = decide(&answer, services(&answer)).await;
@@ -35,7 +52,11 @@ async fn check(name: &str) {
         (Ok(plan), None) if answer["plan"].is_null() => {
             assert!(plan.events.is_empty() && plan.effects.is_empty(), "{name}");
         }
-        (Ok(plan), None) => differences("plan", &plan_json(plan), &answer["plan"], &mut wrong),
+        (Ok(plan), None) => {
+            let mut theirs = answer["plan"].clone();
+            as_encoded(&mut theirs);
+            differences("plan", &plan_json(plan), &theirs, &mut wrong);
+        }
         (Err(error), Some(theirs)) => {
             let cause = &theirs["cause"];
             // The user is shown the first cause that has words.
@@ -135,6 +156,17 @@ cases! {
     link_notice: "link-notice",
     link_notice_running: "link-notice-running",
     link_notice_behind_queue: "link-notice-behind-queue",
+    notice_command: "notice-command",
+    notice_command_running: "notice-command-running",
+    notice_command_goal: "notice-command-goal",
+    notice_command_goal_paused: "notice-command-goal-paused",
+    notice_command_goal_slash: "notice-command-goal-slash",
+    notice_watch: "notice-watch",
+    notice_watch_running: "notice-watch-running",
+    notice_watch_goal: "notice-watch-goal",
+    notice_monitor_goal: "notice-monitor-goal",
+    notice_task_goal: "notice-task-goal",
+    notice_delegated_running: "notice-delegated-running",
     continue_run: "continue",
     continue_behind_queue: "continue-behind-queue",
     continue_task: "continue-task",

@@ -30,8 +30,6 @@ const POLL: [i64; 3] = [1_000, 2_000, 5_000];
 const TRAILING: [i64; 10] = [
     500, 1_000, 1_500, 2_000, 2_000, 3_000, 4_000, 5_000, 5_000, 6_000,
 ];
-/// The first item of a subagent's thread is the task it was given.
-const FIRST_ORDINAL: i64 = 101;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Phase {
@@ -238,6 +236,7 @@ impl State {
             subagent: &subagent,
             key,
             searched,
+            next: subagent.next_ordinal,
         };
         let mut changed = false;
         let mut seen = HashSet::new();
@@ -275,6 +274,7 @@ impl State {
             }
         }
 
+        let next_ordinal = writer.next;
         let now = now.epoch_millis();
         match follower.phase {
             Phase::Working { quiet } => {
@@ -300,6 +300,8 @@ impl State {
             }
         }
         let learned = Learned {
+            replied: !follower.reply.is_empty(),
+            next_ordinal,
             model: read.model,
             selection: read.model_selection,
             reply: (!subagent.is_working() && !follower.reply.is_empty())
@@ -319,11 +321,12 @@ impl State {
         {
             shown = turn.teach_subagent(emit, task, learned);
         }
-        if let Some(subagent) = self.background.idle_subagent(session, task)
-            && subagent.learn(learned)
-        {
-            // The turn that started it may be over.
-            subagent.write_again(emit, !shown);
+        if let Some(subagent) = self.background.idle_subagent(session, task) {
+            subagent.followed(learned);
+            if subagent.learn(learned) {
+                // The turn that started it may be over.
+                subagent.write_again(emit, !shown);
+            }
         }
     }
 }
@@ -334,6 +337,10 @@ pub(super) struct Learned {
     pub selection: Option<ModelSelection>,
     /// The closing words of one that is over.
     pub reply: Option<String>,
+    /// Its thread has been given a reply from the record.
+    pub replied: bool,
+    /// The place of the thread's next item.
+    pub next_ordinal: i64,
 }
 
 struct Writer<'a> {
@@ -341,6 +348,8 @@ struct Writer<'a> {
     subagent: &'a Subagent,
     key: &'a (String, String),
     searched: &'a dyn Fn(&str) -> bool,
+    /// The place of the next new item of the thread.
+    next: i64,
 }
 
 impl Writer<'_> {
@@ -361,8 +370,12 @@ impl Writer<'_> {
             .started
             .entry(entry.id.clone())
             .or_insert_with(|| entry.created_at.unwrap_or(now));
-        let next = FIRST_ORDINAL + self.follower.ordinals.len() as i64;
-        let ordinal = *self.follower.ordinals.entry(native.clone()).or_insert(next);
+        let next = &mut self.next;
+        let ordinal = self.follower.ordinals.entry(native.clone());
+        let ordinal = *ordinal.or_insert_with(|| {
+            *next += 1;
+            *next - 1
+        });
         let root = emit.names.node(&format!("{task}:child-root"));
         let thread = self.subagent.thread();
         let id = emit.names.item(&native);

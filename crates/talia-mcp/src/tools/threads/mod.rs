@@ -111,6 +111,7 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         launches: app.wants(),
         delegated: app.wants(),
         modes: app.wants(),
+        scratch: app.wants(),
     };
     add_routed(app, services, "t3_thread_launch", Check::Launches, launch);
     let create = create::CreateThreads {

@@ -60,6 +60,7 @@ fn question() -> TextQuestion {
     TextQuestion {
         instance: Value::Null,
         selection: serde_json::from_value(selection).unwrap(),
+        project: None,
         cwd: "/nowhere".to_owned(),
         prompt: "Name it.".to_owned(),
         attachments: Vec::new(),

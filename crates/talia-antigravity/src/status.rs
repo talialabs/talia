@@ -405,6 +405,8 @@ impl ProviderStatus for Status {
                 json!([])
             },
             pending,
+            models: None,
+            models_pending: false,
         })
     }
 }
