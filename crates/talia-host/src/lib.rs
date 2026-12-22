@@ -3,6 +3,7 @@
 mod agent_mcp;
 mod keep_awake;
 mod load;
+mod mounts;
 mod pressure;
 mod processes;
 mod resources;
@@ -149,7 +150,7 @@ impl Feature for HostFeature {
             let server = server.clone();
             async move {
                 let now = env.get().clock.now_millis();
-                tokio::task::spawn_blocking(move || resources.read(now, &server.get().state_dir))
+                tokio::task::spawn_blocking(move || resources.read(now, &server.get().base_dir))
                     .await
                     .map_err(lost)?
             }

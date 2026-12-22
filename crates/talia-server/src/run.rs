@@ -141,7 +141,26 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
         store = &mut opening => opened = Some(joined(store)?),
         _ = migrating.changed() => {}
     }
-    let listener = match listen(options.server.host.as_deref(), options.port).await {
+    let host = options.server.host.as_deref();
+    let listening = async {
+        if options.service {
+            listen_when_there(&*env.clock, host, options.port).await
+        } else {
+            listen(host, options.port).await
+        }
+    };
+    let listener = tokio::select! {
+        listener = listening => listener,
+        () = shutdown.as_mut() => {
+            let store = match opened {
+                Some(store) => store,
+                None => joined(opening.await)?,
+            };
+            store.close().await;
+            return Ok(());
+        }
+    };
+    let listener = match listener {
         Ok(listener) => listener,
         Err(error) => {
             if let Some(store) = opened {
@@ -189,6 +208,7 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
         sockets: TaskTracker::new(),
         log: Arc::new(MethodLog::default()),
         headless: options.headless,
+        service: options.service,
         private_network_only: private,
         publication,
     };
@@ -297,6 +317,36 @@ async fn listen(host: Option<&str>, port: Port) -> Result<Listener, Error> {
     })
 }
 
+/// [`listen`] for a server that starts with the machine, maybe before the
+/// network that `host` belongs to, as with a VPN, or before its name is known.
+async fn listen_when_there(
+    clock: &dyn Clock,
+    host: Option<&str>,
+    port: Port,
+) -> Result<Listener, Error> {
+    const AGAIN: Duration = Duration::from_secs(2);
+    let mut told = false;
+    loop {
+        match listen(host, port).await {
+            Err(Error::Listen { address, source })
+                if source.kind() == std::io::ErrorKind::AddrNotAvailable
+                    // What the system says of a name it cannot look up has no
+                    // number, unlike what it says of an address.
+                    || source.raw_os_error().is_none() =>
+            {
+                if !told {
+                    tracing::warn!(
+                        "waiting for the address {address}: this machine has it not yet"
+                    );
+                    told = true;
+                }
+                clock.sleep(AGAIN).await;
+            }
+            listened => return listened,
+        }
+    }
+}
+
 async fn resolve(host: &str) -> Result<IpAddr, Error> {
     let failed = |source| Error::Listen {
         address: host.to_owned(),
@@ -321,6 +371,7 @@ struct Running {
     sockets: TaskTracker,
     log: Arc<MethodLog>,
     headless: bool,
+    service: bool,
     private_network_only: bool,
     /// `--tailscale-serve`.
     publication: Option<Publication>,
@@ -415,7 +466,8 @@ impl Running {
                 .map(|serving| serving.start(serve_stop.clone()));
             // The way in waits for Tailscale Serve; the late hooks do not.
             let way_in = async {
-                match &pairing {
+                // Nobody reads a service's output but the system's journal.
+                match pairing.as_ref().filter(|_| !self.service) {
                     Some(pairing) => {
                         self.show_the_way_in(&**pairing, origin, serving.as_ref())
                             .await
