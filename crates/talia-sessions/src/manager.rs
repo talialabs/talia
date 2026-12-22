@@ -27,6 +27,7 @@ use indexmap::{IndexMap, IndexSet};
 use talia_app::{Need, Streaming, Want};
 use talia_kernel::*;
 use talia_model::*;
+use talia_provider::failure::UserFacing;
 use talia_provider::*;
 use tokio_util::sync::{CancellationToken, DropGuard};
 use tokio_util::task::TaskTracker;
@@ -56,6 +57,7 @@ pub struct SessionDeps {
     pub session_events: Want<dyn SessionEventStore>,
     pub mcp: Want<dyn McpCredentials>,
     pub command_output: Want<dyn CommandOutput>,
+    pub sign_ins: Want<dyn SignInGate>,
 }
 
 /// `busyTurnKey`: provider thread and run ordinal.
@@ -471,6 +473,16 @@ impl Inner {
                 "No orchestration provider adapter is registered for {instance}."
             )));
         };
+        let refused = |cause| AdapterError::OpenSession {
+            driver: adapter.driver().clone(),
+            session: id.clone(),
+            requires_sign_in: false,
+            cause: Some(cause),
+        };
+        let pass = match self.deps.sign_ins.get() {
+            Some(sign_ins) => sign_ins.admit(&instance).map_err(refused)?,
+            None => SignInPass::default(),
+        };
         let thread_id = input.thread_id.clone();
         // The adapter may read the credential as soon as it opens.
         let opening = async {
@@ -481,6 +493,7 @@ impl Inner {
             biased;
             () = given_up.cancelled() => return Err(fail(INTERRUPTED.into())),
             () = self.stopping.cancelled() => return Err(fail(STOPPING.into())),
+            () = pass.withdrawn() => return Err(refused(cause(UserFacing(SIGNING_IN.into()))).into()),
             opened = opening => opened?,
         };
         let OpenAdapterSession { runtime, events } = opened;
@@ -535,6 +548,8 @@ impl Inner {
             biased;
             () = given_up.cancelled() => Err(None),
             () = self.stopping.cancelled() => Err(None),
+            // Whoever changes the sign-in ends the sessions that are stored.
+            () = pass.withdrawn() => Err(None),
             stored = self.store_opened(&live, &thread_id) => stored.map_err(Some),
         };
         let Err(error) = stored else {
@@ -770,6 +785,7 @@ impl Inner {
 
 const INTERRUPTED: &str = "The provider session start was interrupted.";
 const STOPPING: &str = "The server is shutting down.";
+const SIGNING_IN: &str = "Provider sign-in is changing. Try again after it finishes.";
 
 /// Runs when dropped, unless it was taken out.
 struct Undo<F: FnOnce()>(Option<F>);

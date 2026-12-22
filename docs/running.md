@@ -192,6 +192,8 @@ in what both work with:
 Agents run as you: talia starts the installed `claude` with your login, settings,
 hooks, plugins and MCP servers, and by default a thread has full access. It was tried with the
 real `claude` and a made-up setup of that kind (`docs/design/first-morning.md`).
+Settings > Providers changes a Claude account or signs it out, by `claude auth login` and
+`claude auth logout`: that is the login your terminal uses too.
 
 They also get the environment of the shell that started talia, as with upstream's server.
 What is set there counts, above all these:
