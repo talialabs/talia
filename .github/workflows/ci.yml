@@ -19,7 +19,8 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
 
-# Seven jobs a run, one of them short: the organisation has twenty at once, and three runs are to fit.
+# Seven jobs a run, one of them short: the organisation has twenty at once, and two or three runs are to fit.
+# On main only three: its commits passed all of it on a ci/ branch, so it runs what saves the caches.
 # The Rust caches are saved on main only, which every branch can read: one per branch and new
 # Cargo.lock would not fit into the 10 GB of the repository.
 jobs:
@@ -38,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: ${{ fromJSON(github.ref == 'refs/heads/main' && '[1]' || '[1, 2, 3]') }}
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
@@ -62,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        half: [1, 2]
+        half: ${{ fromJSON(github.ref == 'refs/heads/main' && '[1]' || '[1, 2]') }}
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
@@ -81,6 +82,7 @@ jobs:
           path: ${{ runner.temp }}/walk
           retention-days: 3
   parity:
+    if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
