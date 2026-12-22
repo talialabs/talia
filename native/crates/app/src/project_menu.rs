@@ -148,16 +148,27 @@ fn question(look: &Look, lines: &[String], busy: bool) -> El {
             line.font(SMALL).color(look.muted)
         }
     });
-    let cancel = Button::new("Cancel")
-        .disabled(busy)
-        .on_press(|app: &mut App| {
-            if let Some(main) = app.main_mut() {
-                main.keep_project();
-            }
-        })
-        .build(&look.kit)
-        .key("keep-project")
-        .autofocus();
+    // What was sent cannot be called back, but the window need not wait for the answer.
+    let cancel = if busy {
+        Button::new("Hide")
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.hide_project();
+                }
+            })
+            .build(&look.kit)
+            .key("hide-project")
+    } else {
+        Button::new("Cancel")
+            .on_press(|app: &mut App| {
+                if let Some(main) = app.main_mut() {
+                    main.keep_project();
+                }
+            })
+            .build(&look.kit)
+            .key("keep-project")
+            .autofocus()
+    };
     let words = if busy {
         "Removing…"
     } else {

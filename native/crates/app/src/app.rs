@@ -27,6 +27,7 @@ pub mod project;
 pub mod read_aloud;
 pub mod rewind;
 pub mod right;
+pub mod schedule_form;
 pub mod scheduled;
 pub mod settings;
 pub mod sign_in;

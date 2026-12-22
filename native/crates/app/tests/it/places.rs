@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::thread::Kind;
-use talia_native_client::{Action, Event, NOT_REACHED, Refusal, Store};
+use talia_native_client::{Action, Event, NOT_CONNECTED, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, PATIENCE, Server};
 
 use crate::window::{actions, main_of};
@@ -566,7 +566,15 @@ fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
         }
         open_project(runtime) == Some("beacon-copy")
     });
-    assert!(theirs.join("beacon-copy/.git").is_dir());
+    // The project is there as soon as the clone has begun, and nothing on the screen says when it
+    // is done.
+    until(&mut runtime, "the clone", |_| {
+        let head = std::process::Command::new("git")
+            .args(["rev-parse", "--quiet", "--verify", "HEAD"])
+            .current_dir(theirs.join("beacon-copy"))
+            .output();
+        head.is_ok_and(|head| head.status.success())
+    });
 
     // It gets another name, then goes, with its threads. Its folder stays.
     let project = |runtime: &Runtime<App>, title: &str| {
@@ -708,8 +716,7 @@ fn a_project_is_removed_only_once_the_question_is_answered() {
     settle(&mut runtime);
     // It cannot be called back once it is sent.
     press(&mut runtime, Key::Escape);
-    runtime.click("keep-project");
-    settle(&mut runtime);
+    assert!(runtime.find("keep-project").is_none());
     assert!(runtime.find("project-question").is_some());
     let number = asked(&runtime, "projects.mutate")
         .pop()
@@ -885,4 +892,50 @@ fn a_double_click_on_remove_does_not_answer_the_question() {
     settle(&mut runtime);
     assert_eq!(asked(&runtime, "projects.mutate"), []);
     assert!(runtime.find("project-question").is_some());
+}
+
+#[test]
+fn a_removal_that_is_not_answered_can_be_put_out_of_the_way() {
+    let mut runtime = project_dialog();
+    runtime.click("remove-project");
+    settle(&mut runtime);
+    wait();
+    runtime.click("confirm-remove");
+    settle(&mut runtime);
+    runtime.click("hide-project");
+    settle(&mut runtime);
+    assert!(runtime.find("project-dialog").is_none());
+    let number = asked(&runtime, "projects.mutate")
+        .pop()
+        .expect("a command")
+        .0;
+    let refused = Refusal {
+        tag: "ProjectError".to_owned(),
+        text: "There are new threads.".to_owned(),
+    };
+    reply(&mut runtime, number, Err(refused));
+    let notice = main_of(&runtime).notice.as_deref();
+    assert!(notice.is_some_and(|notice| notice.ends_with("There are new threads.")));
+}
+
+#[test]
+fn a_removal_without_a_connection_says_that_nothing_was_done() {
+    let mut runtime = project_dialog();
+    runtime.click("remove-project");
+    settle(&mut runtime);
+    wait();
+    runtime.click("confirm-remove");
+    settle(&mut runtime);
+    let number = asked(&runtime, "projects.mutate")
+        .pop()
+        .expect("a command")
+        .0;
+    let offline = Refusal {
+        tag: NOT_REACHED.to_owned(),
+        text: NOT_CONNECTED.to_owned(),
+    };
+    reply(&mut runtime, number, Err(offline));
+    let editing = main_of(&runtime).places.editing.as_ref();
+    let said = editing.and_then(|editing| editing.error.as_deref());
+    assert_eq!(said, Some("Not connected; the project was not removed"));
 }
