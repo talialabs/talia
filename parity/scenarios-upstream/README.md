@@ -34,14 +34,11 @@ The list is grouped by cause.
   itself only beside a dev server);
 - the browser signs in with a pairing code from the server's API, not with the
   reusable development token;
-- `t3 thread start` reaches a server with an agent's session, which talia
-  refuses. There the threads a scenario starts from are made with the web app's
-  own calls, and their messages count as the user's; scenarios that run the
-  command themselves fail;
+- for a server that refuses the session `t3 thread start` comes with, the
+  threads a scenario starts from are made with the web app's own calls, and
+  their messages count as the user's;
 - scenarios that import the web app's source in the browser need the dev server
   and are not applicable (`not-applicable.tsv`);
-- talia does not read `T3CODE_ENVIRONMENT_LABEL`, so its machine is named
-  through the `environmentName` setting;
 - before each picture, times, ids, ports and temporary folders are replaced by a
   fixed word and animations are stopped;
 - every scenario gets a server and a home of its own.

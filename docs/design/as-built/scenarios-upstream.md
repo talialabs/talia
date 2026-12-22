@@ -29,8 +29,8 @@ them.
 - `t3 thread start` goes through `/mcp` with an `mcp-client` session, which talia
   refuses. Threads made by the web app's call are the user's, not an agent's, and
   scenarios look for that: seed with the CLI wherever the server takes it.
-- talia does not read `T3CODE_ENVIRONMENT_LABEL`, and many scenarios find the
-  machine by that name; the harness sets `environmentName` instead.
+- Many scenarios find the machine by the name `T3CODE_ENVIRONMENT_LABEL` gives
+  it.
 - A scenario's `.t3/scenarios` home is inside the copy, so two local runs in one
   copy collide.
 - talia names every call it has no answer for in its log, which is the quickest

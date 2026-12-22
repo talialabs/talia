@@ -1,9 +1,8 @@
 //! `ExecutionEnvironmentDescriptor`: who this server is
 //! (`environment/ServerEnvironment.ts`, `ServerEnvironmentLabel.ts`,
-//! `ServerEnvironmentMachine.ts`).
-//!
-//! Upstream's `T3CODE_ENVIRONMENT_LABEL` and `T3CODE_ENVIRONMENT_MACHINE_KIND`
-//! overrides are not read; the `environmentName` setting renames the server.
+//! `ServerEnvironmentMachine.ts`). The `environmentName` setting renames the
+//! server; upstream's variables `T3CODE_ENVIRONMENT_LABEL` and
+//! `T3CODE_ENVIRONMENT_MACHINE_KIND` say what it is where none does.
 
 use std::io;
 use std::sync::Arc;
@@ -12,7 +11,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 use talia_app::{Environment, EnvironmentCapabilities, HookError, Need, ServerOptions, Want};
-use talia_contracts::ExecutionEnvironmentDescriptor;
+use talia_contracts::{EnvironmentMachineKind, ExecutionEnvironmentDescriptor};
 use talia_kernel::{Env, SettingsReader};
 use tokio::sync::OnceCell;
 
@@ -34,6 +33,10 @@ pub struct HostFacts {
     /// `/proc/sys/kernel/osrelease`.
     pub kernel_release: String,
     pub wsl_distro: Option<String>,
+    /// `T3CODE_ENVIRONMENT_LABEL`, instead of the machine's name.
+    pub label_override: Option<String>,
+    /// `T3CODE_ENVIRONMENT_MACHINE_KIND`, instead of what was detected.
+    pub machine_override: Option<String>,
     /// `/etc/machine-info`.
     pub machine_info: String,
     /// `hostnamectl --pretty`, or `scutil --get ComputerName` on macOS.
@@ -74,6 +77,8 @@ impl HostFacts {
         let mut facts = Self {
             os: std::env::consts::OS.to_owned(),
             arch: std::env::consts::ARCH.to_owned(),
+            label_override: std::env::var("T3CODE_ENVIRONMENT_LABEL").ok(),
+            machine_override: std::env::var("T3CODE_ENVIRONMENT_MACHINE_KIND").ok(),
             ..Self::default()
         };
         match facts.os.as_str() {
@@ -116,6 +121,9 @@ impl HostFacts {
     /// The label when no setting names the server.
     #[must_use]
     pub fn label(&self, cwd_base_name: &str) -> String {
+        if let Some(label) = self.label_override.as_deref().and_then(present) {
+            return label;
+        }
         let friendly = match self.os.as_str() {
             "linux" => pretty_from_machine_info(&self.machine_info)
                 .or_else(|| present(&self.pretty_hostname)),
@@ -141,6 +149,13 @@ impl HostFacts {
     /// The kind of machine, which clients draw an icon for.
     #[must_use]
     pub fn machine(&self) -> Option<&'static str> {
+        // One upstream does not know is as if there were none.
+        let named = self.machine_override.as_deref();
+        if let Some(kind) = named.and_then(|kind| {
+            serde_json::from_value::<EnvironmentMachineKind>(Value::from(kind)).ok()
+        }) {
+            return Some(kind.as_str());
+        }
         match self.os.as_str() {
             "macos" => self.mac_model.iter().find_map(|name| apple_kind(name)),
             // WSL 2 looks like a virtual machine in DMI.
