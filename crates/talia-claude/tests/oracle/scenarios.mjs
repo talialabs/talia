@@ -218,6 +218,21 @@ const compactsWell = [
   echo("02", "<local-command-stdout>Compacted </local-command-stdout>", { isReplay: true }),
   compactResult(""),
 ];
+/** The five hour limit is used up. */
+const limited = {
+  type: "rate_limit_event",
+  uuid: "00000000-0000-4000-8000-000000000901",
+  rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: 1791991200 },
+};
+const compactFails = (error, ...before) => [
+  init,
+  ...before,
+  compacting,
+  compacted({ compact_result: "failed", compact_error: error }),
+  compactSays(error),
+  compactResult(""),
+];
+const limitHit = "Error during compaction: You've hit your session limit \u00b7 resets 5:20pm (Europe/Berlin).";
 const noon = [{ key: "time", text: "It is noon." }];
 /** A turn with notes, then `compact`, then the same notes again. */
 const compacts = (name, turn, play, more) => ({
@@ -1459,6 +1474,36 @@ export const scenarios = [
     name: "stop ends a command in the background",
     steps: [hello, { interrupt: { restart: true } }, again()],
     play: [[inBackground("Started.")], [answer(11, "Hi again.")]],
+  },
+  compacts("a compaction that the usage limit stopped", {}, compactFails(limitHit, limited)),
+  compacts("a compaction that fails without a limit", {}, compactFails("Not enough messages to compact.")),
+  compacts("a compaction that works under a limit", {}, [init, limited, ...compactsWell.slice(1)]),
+  {
+    ...base,
+    name: "a compaction of its own that fails under a limit",
+    play: [[[
+      init,
+      limited,
+      compacting,
+      compacted({ compact_result: "failed", compact_error: limitHit }),
+      say(10, "Done."),
+      result(10, "Done."),
+    ]]],
+  },
+  {
+    ...base,
+    name: "custom models named like Claude Code's own",
+    settings: { customModels: ["haiku", "sonnet"] },
+    selection: { model: "claude-haiku-4-5" },
+    steps: [
+      hello,
+      again({ selection: { model: "haiku" } }),
+      again({ selection: { model: "sonnet" } }),
+      again({ selection: { model: "claude-haiku-4-5" } }),
+    ],
+    play: [1, 2, 3, 4].map((run) =>
+      [0, 1, 2, 3].map((n) => answer(run * 10 + n, "Hi.")),
+    ),
   },
   compacts("a compaction", {}, compactsWell),
   compacts("a compaction typed otherwise", { text: " /Compact " }, compactsWell),
