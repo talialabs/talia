@@ -58766,5 +58766,368 @@
     ]
    }
   ]
+ },
+ {
+  "title": "A thread",
+  "selection": {
+   "model": "claude-sonnet-4-6"
+  },
+  "policy": {
+   "runtimeMode": "full-access",
+   "interactionMode": "default"
+  },
+  "steps": [
+   {
+    "turn": {
+     "text": "Hello",
+     "policy": {
+      "workspace": {
+       "folders": [
+        {
+         "name": "api",
+         "path": "/repos/api",
+         "isGitRepository": true
+        }
+       ],
+       "extraRoots": []
+      }
+     }
+    }
+   },
+   {
+    "turn": {
+     "text": "Again"
+    }
+   }
+  ],
+  "play": [
+   [
+    [
+     {
+      "type": "system",
+      "subtype": "init",
+      "cwd": "/work",
+      "model": "claude-sonnet-4-6",
+      "tools": [
+       "Bash",
+       "Read"
+      ],
+      "mcp_servers": [],
+      "permissionMode": "bypassPermissions",
+      "slash_commands": [],
+      "claude_code_version": "2.1.353",
+      "uuid": "00000000-0000-4000-8000-000000000001"
+     },
+     {
+      "type": "assistant",
+      "uuid": "00000000-0000-4000-8000-000000000120",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_20",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-sonnet-4-6",
+       "content": [
+        {
+         "type": "tool_use",
+         "id": "toolu_1",
+         "name": "Bash",
+         "input": {
+          "command": "make",
+          "description": "Build",
+          "run_in_background": true
+         }
+        }
+       ],
+       "stop_reason": null,
+       "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+       }
+      }
+     },
+     {
+      "type": "system",
+      "subtype": "task_started",
+      "uuid": "00000000-0000-4000-8000-000000000501",
+      "task_id": "bk1",
+      "tool_use_id": "toolu_1",
+      "description": "Build",
+      "task_type": "local_bash"
+     },
+     {
+      "type": "system",
+      "subtype": "background_tasks_changed",
+      "uuid": "00000000-0000-4000-8000-000000000502",
+      "tasks": [
+       {
+        "task_id": "bk1",
+        "task_type": "local_bash",
+        "description": "Build"
+       }
+      ]
+     },
+     {
+      "type": "user",
+      "uuid": "00000000-0000-4000-8000-000000000301",
+      "parent_tool_use_id": null,
+      "message": {
+       "role": "user",
+       "content": [
+        {
+         "type": "tool_result",
+         "tool_use_id": "toolu_1",
+         "content": "Command running in background with ID: bk1",
+         "is_error": false
+        }
+       ]
+      },
+      "tool_use_result": {
+       "stdout": "",
+       "stderr": "",
+       "interrupted": false,
+       "backgroundTaskId": "bk1"
+      }
+     },
+     {
+      "type": "assistant",
+      "uuid": "00000000-0000-4000-8000-000000000121",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_21",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-sonnet-4-6",
+       "content": [
+        {
+         "type": "text",
+         "text": "Started."
+        }
+       ],
+       "stop_reason": null,
+       "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+       }
+      }
+     },
+     {
+      "type": "result",
+      "subtype": "success",
+      "uuid": "00000000-0000-4000-8000-000000000220",
+      "is_error": false,
+      "duration_ms": 10,
+      "duration_api_ms": 8,
+      "num_turns": 1,
+      "result": "Started.",
+      "stop_reason": "end_turn",
+      "total_cost_usd": 0.01,
+      "usage": {
+       "input_tokens": 10,
+       "output_tokens": 5
+      },
+      "modelUsage": {},
+      "permission_denials": []
+     }
+    ],
+    [
+     {
+      "type": "system",
+      "subtype": "init",
+      "cwd": "/work",
+      "model": "claude-sonnet-4-6",
+      "tools": [
+       "Bash",
+       "Read"
+      ],
+      "mcp_servers": [],
+      "permissionMode": "bypassPermissions",
+      "slash_commands": [],
+      "claude_code_version": "2.1.353",
+      "uuid": "00000000-0000-4000-8000-000000000001"
+     },
+     {
+      "type": "assistant",
+      "uuid": "00000000-0000-4000-8000-000000000111",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_11",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-sonnet-4-6",
+       "content": [
+        {
+         "type": "text",
+         "text": "Hi again."
+        }
+       ],
+       "stop_reason": null,
+       "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+       }
+      }
+     },
+     {
+      "type": "result",
+      "subtype": "success",
+      "uuid": "00000000-0000-4000-8000-000000000211",
+      "is_error": false,
+      "duration_ms": 10,
+      "duration_api_ms": 8,
+      "num_turns": 1,
+      "result": "Hi again.",
+      "stop_reason": "end_turn",
+      "total_cost_usd": 0.01,
+      "usage": {
+       "input_tokens": 10,
+       "output_tokens": 5
+      },
+      "modelUsage": {},
+      "permission_denials": []
+     }
+    ]
+   ]
+  ],
+  "name": "the project's repositories change beside a command in the background",
+  "runs": [
+   {
+    "argv": [
+     "--output-format",
+     "stream-json",
+     "--verbose",
+     "--input-format",
+     "stream-json",
+     "--thinking=adaptive",
+     "--thinking-display=summarized",
+     "--effort=high",
+     "--model=claude-sonnet-4-6",
+     "--permission-prompt-tool=stdio",
+     "--tools=default",
+     "--permission-mode=bypassPermissions",
+     "--allow-dangerously-skip-permissions",
+     "--include-partial-messages",
+     "--add-dir=<dir>/work",
+     "--add-dir=<dir>/attachments",
+     "--session-id=<id 0>",
+     "--thinking-display",
+     "summarized",
+     "--settings",
+     "{\"showThinkingSummaries\":true}"
+    ],
+    "cwd": "<dir>/work",
+    "lines": [
+     {
+      "request_id": "",
+      "type": "control_request",
+      "request": {
+       "subtype": "initialize",
+       "hooks": {
+        "Stop": [
+         {
+          "hookCallbackIds": [
+           "hook_0"
+          ]
+         }
+        ]
+       },
+       "appendSystemPrompt": "<runtime_info>In case you're asked: you are running in T3 Code through the Claude Code harness. No need to mention this otherwise. You can embed images, video, and audio using Markdown image syntax with absolute file paths. Link every other file you cite or produce by its absolute path, as in [http.ts:42](/abs/path/http.ts:42), so the user can open it in T3 Code's files viewer.</runtime_info>\n\n<pull_request_linking>\nLink each PR you create, take over, or push to: link_pull_request, or link_pull_requests for several, full URL, every stack layer, as your next call. Host tools don't link for you. If linking fails, say so. Skip PRs you only read or review and PRs named only as background. Call watch_pull_request when asked to monitor or babysit, or when work you were asked to do, such as a merge, still waits on checks or reviews, even after an earlier unwatch. Finish any needed branch update and push first, then watch and end your turn. Otherwise act now or hand back. Delegated children never watch, even if the brief says babysit. After PR work, a child's last line is: PR <full URL>, head <SHA>, checks and reviews <state>. Links and watches persist across pushes. For PR waits, no sleep, loops, gh --watch, Monitor or ScheduleWakeup. Before handback, call unwatch_pull_request on any PR you watch. When pull_request_* tools are listed, use them, ci_logs and ci_rerun for PRs and checks, not forge CLIs, unless the user asks. pull_request_create links for you.\nIf available, call link_issue for each issue you take on or file, even via CLI; skip issues you only read.\n</pull_request_linking>\n\n<workspace_folders>\nThis project spans several folders. Each Git repository has its own history and branches: run Git commands inside the repository you change, and commit each one separately.\n- Your working directory: <dir>/work\n- api (Git repository): /repos/api\n</workspace_folders>",
+       "title": "A thread",
+       "promptSuggestions": false,
+       "supportedDialogKinds": [
+        "resume_return"
+       ]
+      }
+     },
+     {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Hello"
+      },
+      "parent_tool_use_id": null,
+      "uuid": "<id 1>"
+     },
+     {
+      "type": "user",
+      "message": {
+       "role": "user",
+       "content": "Again"
+      },
+      "parent_tool_use_id": null,
+      "uuid": "<id 2>"
+     }
+    ],
+    "env": {
+     "CLAUDE_AGENT_SDK_VERSION": "0.3.321",
+     "CLAUDE_CODE_ENTRYPOINT": "t3-code",
+     "CLAUDE_CODE_SDK_READS_SESSION_STATE": "1",
+     "CLAUDE_CODE_TASK_LIST_ID": "thread-1",
+     "HOME": "<dir>/home",
+     "T3CODE_THREAD_ID": "thread-1"
+    }
+   }
+  ],
+  "outcome": [
+   {
+    "events": [
+     "provider_session.updated ready launch",
+     "provider_turn.updated running",
+     "provider_thread.updated active",
+     "provider_session.updated ready",
+     "provider_turn.updated running",
+     "node.updated running",
+     "turn_item.updated command_execution running",
+     "provider_thread.updated active",
+     "provider_thread.updated active",
+     "node.updated completed",
+     "turn_item.updated command_execution completed",
+     "provider_turn.updated running",
+     "node.updated completed",
+     "message.updated",
+     "turn_item.updated assistant_message completed",
+     "provider_turn.updated completed",
+     "provider_thread.updated active",
+     "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
+    ]
+   },
+   {
+    "events": [
+     "provider_turn.updated running",
+     "provider_thread.updated active",
+     "provider_turn.updated running",
+     "node.updated completed",
+     "message.updated",
+     "turn_item.updated assistant_message completed",
+     "provider_turn.updated completed",
+     "provider_thread.updated active",
+     "turn.terminal completed"
+    ],
+    "usage": [
+     {
+      "models": [
+       "claude-sonnet-4-6"
+      ],
+      "usageScope": "main_agent",
+      "hasSubagents": false,
+      "usageStatus": "complete",
+      "inputTokens": 10,
+      "outputTokens": 5
+     }
+    ]
+   }
+  ]
  }
 ]

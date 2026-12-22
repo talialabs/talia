@@ -1377,3 +1377,155 @@ async fn the_session_a_clear_selected_is_the_one_resumed() {
     let resume = "--resume=cleared-twice".to_owned();
     assert!(started[1].args.contains(&resume), "{:?}", started[1].args);
 }
+
+/// A shell task that runs in the background, and the list that names it.
+fn listed_shells(ids: &[&str], session: Option<&str>) -> Vec<Value> {
+    let mut lines: Vec<Value> = ids
+        .iter()
+        .map(|id| {
+            json!({"type": "system", "subtype": "task_started", "uuid": id, "task_id": id,
+                "tool_use_id": format!("toolu-{id}"), "description": "Sleep",
+                "task_type": "local_bash", "is_backgrounded": true})
+        })
+        .collect();
+    let tasks: Vec<Value> = ids
+        .iter()
+        .map(|id| json!({"task_id": id, "task_type": "local_bash", "description": "Sleep"}))
+        .collect();
+    lines.push(
+        json!({"type": "system", "subtype": "background_tasks_changed",
+        "uuid": "l", "tasks": tasks}),
+    );
+    if let Some(session) = session {
+        for line in &mut lines {
+            line["session_id"] = json!(session);
+        }
+    }
+    lines
+}
+
+fn pending(event: &Value) -> usize {
+    let listed = event["providerThread"]["pendingBackgroundTasks"].as_array();
+    listed.map_or(0, Vec::len)
+}
+
+/// Stop between turns also ends what runs under a session id that Claude took
+/// on (upstream's "after init adopts a new session id").
+#[tokio::test]
+async fn a_stop_between_turns_reaches_an_adopted_session() {
+    let temp = tempfile::tempdir().unwrap();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "i", "session_id": "adopted"});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": "Started.", "num_turns": 1, "session_id": "adopted"});
+    let mut first = Script::new().initialize().expect_user().send(init.clone());
+    for line in listed_shells(&["sleep"], Some("adopted")) {
+        first = first.send(line);
+    }
+    let scripts = Scripts::default();
+    scripts.push(first.send(result.clone()));
+    let again = Script::new().initialize().expect_user();
+    scripts.push(again.send(init).send(result));
+
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    session.start(&json!({"text": "Run it"})).await;
+    session.terminal().await;
+    let from = session.events.len();
+    session.interrupt(true).await.unwrap();
+    session
+        .until(|event| event["providerThread"].is_object() && pending(event) == 0)
+        .await;
+    assert!(session.events.len() > from);
+    session.start(&json!({"text": "Go on"})).await;
+    session.terminal().await;
+    let started = session.scripts.played.commands();
+    assert_eq!(started.len(), 2);
+    let resume = "--resume=adopted".to_owned();
+    assert!(started[1].args.contains(&resume), "{:?}", started[1].args);
+}
+
+/// A turn an agent sent asks for no suggestions. The CLI is replaced for the
+/// person's turn, but not beside background work, and what it then suggests
+/// is for a turn nobody typed (upstream's "can safely resume").
+#[tokio::test]
+async fn suggestions_change_only_when_the_query_can_resume() {
+    let temp = tempfile::tempdir().unwrap();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "i"});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": "OK", "num_turns": 1});
+    let scripts = Scripts::default();
+    let first = Script::new().initialize().expect_user();
+    scripts.push(first.send(init.clone()).send(result.clone()));
+    let mut second = Script::new().initialize().expect_user().send(init.clone());
+    for line in listed_shells(&["sleep"], None) {
+        second = second.send(line);
+    }
+    second = second.send(result.clone()).expect_user().send(init);
+    second = second.send(result);
+    second = second.send(json!({"type": "prompt_suggestion", "uuid": "p",
+        "suggestion": "Check the logs"}));
+    for line in listed_shells(&["sleep", "after"], None) {
+        second = second.send(line);
+    }
+    scripts.push(second);
+
+    let setup = Setup {
+        suggestions: true,
+        ..Setup::default()
+    };
+    let mut session = Session::open(temp.path(), setup, scripts).await;
+    let agent = json!({"text": "Review", "createdBy": "agent", "creationSource": "mcp"});
+    session.start(&agent).await;
+    session.terminal().await;
+    session.start(&json!({"text": "Run the tests"})).await;
+    session.terminal().await;
+    session.start(&agent).await;
+    session.terminal().await;
+    session.until(|event| pending(event) == 2).await;
+
+    assert_eq!(session.scripts.played.commands().len(), 2);
+    let lines = session.scripts.played.lines();
+    let asked: Vec<bool> = lines
+        .iter()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|line| line["request"]["subtype"] == "initialize")
+        .map(|line| line["request"]["promptSuggestions"] == true)
+        .collect();
+    assert_eq!(asked, [false, true]);
+    let suggested = session.events.iter();
+    let mut suggested = suggested.filter(|event| event["type"] == "prompt_suggestion.updated");
+    assert_eq!(suggested.next(), None);
+}
+
+/// A CLI that refuses a model, as one the organization restricts, is replaced
+/// and the new one resumes on the pick (upstream's "follows the model").
+#[tokio::test]
+async fn a_refused_model_switch_starts_a_new_cli_on_the_pick() {
+    let temp = tempfile::tempdir().unwrap();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "i"});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": "OK", "num_turns": 1});
+    let scripts = Scripts::default();
+    let first = Script::new().initialize().expect_user();
+    let first = first.send(init.clone()).send(result.clone());
+    let refusal = Step::ReplyError {
+        to: "model".to_owned(),
+        error: "Model is restricted by your organization's settings.".to_owned(),
+    };
+    scripts.push(first.expect_request("set_model", "model").step(refusal));
+    let again = Script::new().initialize().expect_user();
+    scripts.push(again.send(init).send(result));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    let pick = json!({"model": "claude-opus-4-6"});
+    session
+        .start(&json!({"text": "Again", "selection": pick}))
+        .await;
+    assert_eq!(session.terminal().await["status"], "completed");
+    let started = session.scripts.played.commands();
+    assert_eq!(started.len(), 2);
+    let args = &started[1].args;
+    let resumed = args.iter().any(|arg| arg.starts_with("--resume="));
+    let model = args.iter().any(|arg| arg.contains("claude-opus-4-6"));
+    assert!(resumed && model, "{args:?}");
+}
