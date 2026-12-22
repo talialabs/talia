@@ -91,11 +91,14 @@ pub(crate) fn program(
     };
     let downloaded = running.as_ref().is_some_and(|running| running.downloaded);
     let binary = running.map_or(binary, |running| running.path.display().to_string());
+    // An agent's own updater is run in the server's environment.
+    let mut server = host.env.clone();
+    talia_prims::app_image::strip(&mut server);
     Some(Program {
         driver: instance.driver().to_owned(),
         binary,
         env: agent_env(&host.env, &[], &variables, &home),
-        server: host.env.clone(),
+        server,
         home,
         version,
         downloaded,
@@ -144,6 +147,10 @@ impl Instances for Shown {
         self.providers.current()
     }
 
+    async fn refresh(&self) -> Vec<Value> {
+        self.providers.refresh(None).await
+    }
+
     fn show(&self, instances: &[String], state: Option<Value>) {
         self.providers.show_update(instances, state.as_ref());
     }
@@ -162,17 +169,25 @@ impl Instances for Shown {
         };
         sessions.at_work(&ids(instances)).await
     }
+
+    fn incompatible(&self, driver: &str, version: &str) -> bool {
+        let rated = self.providers.compatibility(driver, Some(version));
+        rated.is_some_and(|it| it["status"] == "broken" || it["status"] == "unsupported")
+    }
 }
 
-/// `server.updateProvider`. Built when first called, as the providers are.
-pub(crate) struct Update {
-    pub providers: Source,
+/// The one runner of updates, built when first needed, as the providers are.
+pub(crate) struct Updates {
     pub sessions: Want<dyn Sessions>,
     pub runner: std::sync::OnceLock<Arc<Runner>>,
 }
 
-impl Update {
-    fn runner(&self, maintenance: Arc<Maintenance>, providers: Arc<Providers>) -> &Arc<Runner> {
+impl Updates {
+    pub(crate) fn runner(
+        &self,
+        maintenance: Arc<Maintenance>,
+        providers: Arc<Providers>,
+    ) -> &Arc<Runner> {
         self.runner.get_or_init(|| {
             let clock = providers.clock();
             let shown = Shown {
@@ -182,6 +197,12 @@ impl Update {
             Runner::new(maintenance, Arc::new(shown), clock)
         })
     }
+}
+
+/// `server.updateProvider`.
+pub(crate) struct Update {
+    pub providers: Source,
+    pub updates: Arc<Updates>,
 }
 
 #[async_trait]
@@ -207,7 +228,7 @@ impl Unary for Update {
         if !of_provider {
             return Err(failed(unsupported));
         }
-        let runner = self.runner(maintenance, providers);
+        let runner = self.updates.runner(maintenance, providers);
         let target = payload["targetVersion"].as_str();
         // The update goes on when the client stops waiting.
         let providers = runner.update(instance, target).await.map_err(failed)?;
@@ -254,5 +275,30 @@ mod tests {
         assert_eq!(taken("kept", ran(false)), None);
         assert_eq!(taken("kept", None), None);
         assert_eq!(taken("mine", None), Some(("codex".to_owned(), false)));
+    }
+
+    /// `providerMaintenanceRunner.test.ts`: "runs without AppImage runtime".
+    #[test]
+    fn an_updater_does_not_see_the_appimage_the_server_runs_from() {
+        let mut host = crate::Host::current("/nowhere".into());
+        host.env = [
+            ("HOME", "/nowhere"),
+            ("APPIMAGE", "/nowhere/server.AppImage"),
+            ("APPDIR", "/tmp/.mount_server"),
+            ("PATH", "/tmp/.mount_server/usr/bin:/usr/bin"),
+        ]
+        .map(|(name, value)| (name.into(), value.into()))
+        .into();
+        let settings = serde_json::from_value(json!({})).expect("settings");
+        let instances = crate::config::instances(&settings);
+        let claude = instances.iter().find(|it| it.driver() == CLAUDE);
+        let program = program(&host, claude.expect("an instance"), None, None).expect("a program");
+        for env in [&program.server, &program.env] {
+            assert_eq!(env.get(std::ffi::OsStr::new("APPIMAGE")), None);
+            assert_eq!(env.get(std::ffi::OsStr::new("APPDIR")), None);
+            let path = env[std::ffi::OsStr::new("PATH")].to_string_lossy();
+            assert!(!path.contains(".mount_server"), "{path}");
+        }
+        assert_eq!(program.server[std::ffi::OsStr::new("PATH")], "/usr/bin");
     }
 }

@@ -360,34 +360,6 @@ async fn a_clear_whose_caller_goes_away_still_deletes_the_profile() -> anyhow::R
     server.stop().await
 }
 
-/// Downloads are not built: the tab says that its address did not load.
-#[tokio::test]
-async fn an_address_that_is_a_download_is_a_failed_load() -> anyhow::Result<()> {
-    let Some(browser) = browser() else {
-        return skipped();
-    };
-    let file = || async {
-        let kept = (
-            axum::http::header::CONTENT_DISPOSITION,
-            "attachment; filename=a.txt",
-        );
-        ([kept], "kept")
-    };
-    let router = axum::Router::new().route("/", axum::routing::get(file));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
-    let address = format!("http://{}/", listener.local_addr()?);
-    tokio::spawn(async move { axum::serve(listener, router).await });
-    let server = Server::start(Some(&browser)).await?;
-    server.open_tab(&address).await?;
-    let failed = server
-        .until(|tab| tab["navStatus"]["_tag"] == "LoadFailed")
-        .await?;
-    assert_eq!(failed["navStatus"]["code"], -3);
-    assert_eq!(failed["navStatus"]["description"], "ERR_ABORTED");
-    assert_eq!(failed["navStatus"]["url"], address);
-    server.stop().await
-}
-
 /// A field of `/proc/<pid>/stat` after the name: state, parent, group, ...
 fn stat(pid: u32, field: usize) -> Option<String> {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;

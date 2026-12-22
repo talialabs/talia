@@ -8,6 +8,8 @@ mod error;
 mod exec;
 mod hooks;
 mod host;
+mod pools;
+mod prune;
 mod rpc;
 mod runs;
 mod service;

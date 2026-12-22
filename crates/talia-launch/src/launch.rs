@@ -434,6 +434,7 @@ impl Launcher {
                 for (field, value) in [
                     ("linkOrigin", &link.origin),
                     ("delegatedFrom", &link.delegated_from),
+                    ("workflowRun", &link.workflow_run),
                 ] {
                     if let Some(value) = value {
                         command[field] = value.clone();
@@ -446,6 +447,12 @@ impl Launcher {
             }
             if let Some(overrides) = server.as_ref().and_then(|it| it.tool_overrides.as_ref()) {
                 command["toolOverrides"] = overrides.clone();
+            }
+            if let Some(review) = server
+                .as_ref()
+                .and_then(|it| it.review_pull_request.as_ref())
+            {
+                command["reviewPullRequest"] = review.clone();
             }
             if let Some(group) = input.group.clone().flatten() {
                 command["group"] = json!(group);

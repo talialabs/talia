@@ -1,0 +1,129 @@
+// Writes expected/places.json: what the redesigned web app's own code says about the message field's
+// `@`, `/` and `$`: the trigger at a caret, the link of a path, and how commands and skills rank.
+// Needs `. scripts/upstream-env.sh`, then `node places.mjs`.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const WEB = "6deba9acf37ba113e87354f4cf8d6aadf0370c1e";
+const upstream = process.env.TALIA_UPSTREAM;
+const git = (...args) => execFileSync("git", ["-C", upstream, ...args], { maxBuffer: 1 << 28 });
+const read = (path) => git("show", `${WEB}:${path}`).toString("utf8");
+
+const TEXTS = [
+  "", "@", "@src", "look at @src/ma", "a @", "email@host", "(@src", "请看，@src", "@src，@lib", "@ｓｒｃ",
+  "@table.tsx:266-271", "@terminal-1:12", "@a:1b", "@a:12)", "@:12", "x@:1", "@a::12", "@a:1-", "@a:1-2/",
+  "/", "/mod", "/model now", "say /co", "  /compact", "/src/a.ts", "/usr/bin", "//", "/a\\b",
+  "$", "$rev", "use $re", "$5", "$9.99", "$10k", "$10bn", "$10mn.", "$1,000+", "$5+tax", "$20/month",
+  "$3/1M", "$8/user/month", "$5-10", "$5-", "$20/", "$5e3", "$5e", "($5)", "€rev", "€40", "$.5",
+  "$5%", "$10k…", "$1.2bn)", "#12", "#fix", "a#1", "请用，$review", "a$b", "\n@x", "a\t/b", "line\n$sk",
+  "@a b", "@a\u00a0b", "word", "@@x", "$$x", "@$x", "$@x",
+];
+
+const PATHS = [
+  "src/main.rs", "src", "bin", "src/lib", "Makefile", "README", "readme.md", ".gitignore", ".github",
+  "docs/My Folder", "docs/My Folder/a file.md", "a b.txt", "me@example.com", "@scope/pkg",
+  "posts.$id.tsx", "(group)/[id]/+page.svelte", "a[1].txt", "[id=integer]/x.ts", "{-$locale}/x.ts",
+  "weird*name_.md", "a~b", "a~b/c", "x=y", "x=y/z.ts", "a;b.txt", "a,b.txt", "50%.md", "a#b.md", "q?.md",
+  "back\\slash", "dir/back\\slash", "a:b.txt", "dir/a:12", "c:/temp/x", "/home/u/repo", "/srv/x",
+  "~/x", "./x", "../x", "a/.../b", "a/…/b", "...", "v1.2", "1.2.3", "archive.tar.gz", "no_extension",
+  "café/résumé.pdf", "線性代數/考試.pdf", "a'b.txt", "a!b.txt", "a&b/c.md", "tick`.md", "<x>.md",
+  "trailing.", "-dash.md", "node_modules", "a{b}.txt", "\\$5", "space .md", "d/ e",
+];
+
+const skill = (name, extra = {}) => ({ name, path: `/s/${name}/SKILL.md`, enabled: true, ...extra });
+const SKILLS = [
+  skill("review", { description: "Review the diff for bugs", scope: "user" }),
+  skill("code-review", { displayName: "Code Review", shortDescription: "Looks at a change" }),
+  skill("deploy_app", { description: "Ships the app", scope: "project" }),
+  skill("Review", { description: "Again" }),
+  skill("off", { enabled: false }),
+  skill("agent-only", { userInvocable: false }),
+  skill("résumé", { description: "Writes a CV", scope: "repo" }),
+  skill("docs", { description: "Writes documentation and reviews it" }),
+];
+const SKILL_QUERIES = ["", "r", "rev", "review", "code", "cr", "app", "user", "pro", "bug", "doc", "$re", "zz", "é", "ship"];
+
+const COMMANDS = [
+  { type: "slash-command", command: "model", description: "Switch response model for this thread" },
+  ...["compact", "cost", "init", "review-pr", "security-review", "status"].map((name) => ({
+    type: "provider-slash-command",
+    provider: "claudeAgent",
+    command: { name },
+    description: name === "cost" ? "Show the total cost of the session" : `Run ${name}`,
+  })),
+  ...SKILLS.slice(0, 3).map((one) => ({
+    type: "skill",
+    provider: "claudeAgent",
+    skill: one,
+    description: one.description ?? "",
+  })),
+];
+const SLASH_QUERIES = ["", "m", "mo", "co", "cost", "rev", "review", "run", "skill", "ski", "skill:", "skill:dep", "s", "pr", "/st", "zz", "total"];
+
+const dir = mkdtempSync(join(tmpdir(), "places-"));
+try {
+  for (const path of git("ls-tree", "-r", "--name-only", WEB, "packages/shared/src").toString().split("\n")) {
+    if (!path.endsWith(".ts") || path.endsWith(".test.ts")) continue;
+    const to = join(dir, path);
+    mkdirSync(join(to, ".."), { recursive: true });
+    writeFileSync(to, read(path));
+  }
+  symlinkSync(join(upstream, "packages/shared/node_modules"), join(dir, "packages/shared/node_modules"));
+  writeFileSync(join(dir, "packages/shared/package.json"), '{"type":"module"}');
+  const shared = join(dir, "packages/shared/src");
+
+  const skills = read("packages/client-runtime/src/providerSkills.ts");
+  const helpers = ["providerSkillSearchText", "skillNameKey", "dedupeProviderSkillsByName", "isProviderSkillUserInvocable"]
+    .map((name) => skills.match(new RegExp(`^(export )?function ${name}\\b[\\s\\S]*?\\n}\\n`, "m"))[0].replace(/^export /, ""))
+    .join("");
+  writeFileSync(
+    join(shared, "nativeSkills.ts"),
+    `${helpers}export { providerSkillSearchText, dedupeProviderSkillsByName, isProviderSkillUserInvocable };\n`,
+  );
+  const local = (source) =>
+    source
+      .replaceAll("@t3tools/shared/inlineSkills", "./inlineSkills.ts")
+      .replaceAll("@t3tools/shared/searchRanking", "./searchRanking.ts")
+      .replaceAll("@t3tools/client-runtime/providerSkills", "./nativeSkills.ts")
+      .replaceAll('"../../providerSkillSearch"', '"./nativeSkillSearch.ts"');
+  writeFileSync(join(shared, "nativeSkillSearch.ts"), local(read("apps/web/src/providerSkillSearch.ts")));
+  writeFileSync(join(shared, "nativeSlashSearch.ts"), local(read("apps/web/src/components/chat/composerSlashCommandSearch.ts")));
+
+  const trigger = await import(join(shared, "composerTrigger.ts"));
+  const { searchProviderSkills } = await import(join(shared, "nativeSkillSearch.ts"));
+  const { searchSlashCommandItems } = await import(join(shared, "nativeSlashSearch.ts"));
+
+  const cases = TEXTS.flatMap((text) => [...new Set([text.length, Math.max(0, text.length - 1), Math.min(2, text.length)])].map((cursor) => ({ text, cursor })));
+  const bytes = (text, units) => Buffer.byteLength(text.slice(0, units), "utf8");
+  const triggers = cases.map(({ text, cursor }) => {
+    const found = trigger.detectComposerTrigger(text, cursor);
+    // Offsets as Rust counts them. Pull requests and `:name` are not offered natively.
+    const kept = found && found.kind !== "pull-request" && text[found.rangeStart] !== ":";
+    return {
+      text,
+      cursor: bytes(text, cursor),
+      found: kept
+        ? { kind: found.kind, query: found.query, start: bytes(text, found.rangeStart), end: bytes(text, found.rangeEnd) }
+        : null,
+    };
+  });
+  const answers = {
+    triggers,
+    links: PATHS.map((path) => ({ path, link: trigger.serializeComposerFileLink(path) })),
+    skills: SKILLS,
+    skillSearch: SKILL_QUERIES.map((query) => ({ query, names: searchProviderSkills(SKILLS, query).map((one) => one.name) })),
+    commands: COMMANDS,
+    slashSearch: SLASH_QUERIES.map((query) => ({
+      query,
+      names: searchSlashCommandItems(COMMANDS, query).map((item) =>
+        item.type === "skill" ? `$${item.skill.name}` : typeof item.command === "string" ? item.command : item.command.name,
+      ),
+    })),
+  };
+  mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
+  writeFileSync(new URL("expected/places.json", import.meta.url), `${JSON.stringify(answers, null, 1)}\n`);
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}

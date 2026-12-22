@@ -147,8 +147,10 @@ async fn answer(
                 checkpoint_ref: target("checkpointRef"),
                 fallback_to_head: input["fallbackToHead"] == true,
                 exclude_paths: list(input, "excludePaths"),
+                ..Restore::default()
             })
             .await?
+            .is_some()
         ),
         "diffCheckpoints" => json!(git.diff_checkpoints(&diff_of(cwd, input)).await?),
         "patch" => json!(collapse_binary_format_patches(
@@ -350,6 +352,7 @@ cases!(
     worktree_sparse,
     worktree_remote,
     worktree_remove,
+    worktree_annexed,
     worktree_force_remove,
     worktree_submodules,
     worktree_branches,

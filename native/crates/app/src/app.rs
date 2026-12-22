@@ -2,16 +2,22 @@
 //! methods here. Nothing here waits: the server is on a thread of its own ([`talia_native_client`])
 //! and [`poll`] takes what it has published.
 
+pub mod alerts;
 mod asked;
 mod calls;
 pub mod changes;
+pub mod commits;
 pub mod conversation;
 mod fold;
 mod going;
+pub mod machines;
 mod message;
 pub mod places;
+pub mod right;
 pub mod settings;
+pub mod terminal;
 pub mod threads;
+pub mod turns;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -35,6 +41,8 @@ use crate::thread::SCROLL;
 
 /// The one timer of the window.
 const TIME: WakeKey = WakeKey::new(1);
+/// When the server is next to hear that the open thread is looked at.
+const VISIT: WakeKey = WakeKey::new(2);
 /// How long a chosen answer is shown before the next question, as in the web app.
 const ADVANCE_AFTER: Millis = 200;
 
@@ -45,6 +53,8 @@ pub struct App {
     pub dark: Option<bool>,
     /// Takes what is typed into a field that has just gone.
     pub nowhere: TextEdit,
+    /// Stands for the diff of a screen that has none.
+    pub(crate) no_diff: rune_kit::diff::DiffState,
     /// Read once per change, so that a picture of a scene is always the same.
     pub now: Millis,
     clock: fn() -> Millis,
@@ -125,11 +135,17 @@ pub struct Main {
     /// Who waits for the answers of [`Main::call`] and [`Main::follow`].
     waiting: calls::Waiting,
     /// One part of the app each, so that several people can work on them.
+    pub alerts: alerts::State,
     pub changes: changes::State,
+    pub commits: commits::State,
     pub conversation: conversation::State,
+    pub machines: machines::State,
     pub places: places::State,
+    pub right: right::State,
     pub settings: settings::State,
+    pub terminal: terminal::State,
     pub threads: threads::State,
+    pub turns: turns::State,
 }
 
 /// What was done on an approval card.
@@ -216,8 +232,9 @@ impl App {
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
             looks: [Look::new(false), Look::new(true)],
-            dark: None,
+            dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
+            no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),
             clock,
             store,
@@ -279,6 +296,7 @@ impl App {
             Ok(client) => {
                 let mut main = Main::new(Server::Live(client));
                 main.environment = environment;
+                main.watch_config();
                 Screen::Main(Box::new(main))
             }
             Err(error) => Screen::Pairing(Box::new(Pairing::refused("", &error.to_string()))),
@@ -367,6 +385,11 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         main.advance();
         changed = true;
     }
+    if let Some(main) = app.main_mut()
+        && let Some(due) = main.visit(now)
+    {
+        tx.wake_at_unix_key(VISIT, due);
+    }
     changed |= app.next_change().is_some_and(|due| due <= now);
     if changed {
         app.now = now;
@@ -415,11 +438,17 @@ impl Main {
             asking: None,
             advance_at: None,
             waiting: calls::Waiting::default(),
+            alerts: alerts::State::default(),
             changes: changes::State::default(),
+            commits: commits::State::default(),
             conversation: conversation::State::default(),
+            machines: machines::State::default(),
             places: places::State::default(),
+            right: right::State::default(),
             settings: settings::State::default(),
+            terminal: terminal::State::default(),
             threads: threads::State::default(),
+            turns: turns::State::default(),
         }
     }
 
@@ -460,14 +489,19 @@ impl Main {
         {
             let first = first.id.clone();
             self.open_thread(&first);
+            crate::composer::focus(tx);
         }
     }
 
     /// [`Main::show`] before there is a window.
     pub fn show_at_once(&mut self, view: View) {
         self.view = view;
+        self.forget_started();
+        self.launch_again();
         self.settle_requests();
+        self.load_pictures();
         self.refold();
+        self.follow_diff();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.
@@ -488,11 +522,13 @@ impl Main {
             } => {
                 self.notice = Some(format!("Not sent. {reason}"));
                 self.field.give_back(&thread, message.pictures);
+                self.give_files_back(&thread, message.files);
                 self.put_back(&thread, message.text);
             }
             Event::Failed { reason } => self.notice = Some(reason),
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
+            Event::Fetched { number, file } => self.fetched(number, file),
             Event::NotAnswered {
                 thread,
                 request,
@@ -524,8 +560,11 @@ impl Main {
     /// The open thread as the sidebar lists it.
     #[must_use]
     pub fn thread_row(&self) -> Option<&ThreadRow> {
-        let row = self.view.shell.thread(self.thread_id()?)?;
-        Some(row)
+        let id = self.thread_id()?;
+        match self.view.shell.thread(id) {
+            Some(row) => Some(row),
+            None => self.threads.row(id),
+        }
     }
 
     /// When the open thread's running turn began, unless it waits for the user.
