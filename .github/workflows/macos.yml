@@ -1,0 +1,45 @@
+# The server on macOS: the workspace is built and its tests run. A file of its own, on main and by
+# hand only: a run takes long, and five macOS jobs run at most at once.
+name: macOS
+
+on:
+  push:
+    branches: [main, "ci/**"]
+    # The graphs on main change every half hour.
+    paths-ignore: [README.md, "progress/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: macos-${{ github.ref }}
+  # A run of main finishes: its caches are what the next one starts from.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - run: cargo nextest run --workspace --locked --profile ci --no-tests=pass
+      # glibc's memory setting does not exist here: see crates/talia-server/tests/it/memory.rs.
+      - name: Memory after the list was read ten times
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_PROFILE_RELEASE_LTO: "off"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+        run: >-
+          cargo nextest run -p talia-server --locked --cargo-profile release
+          --run-ignored only --no-capture memory_after
