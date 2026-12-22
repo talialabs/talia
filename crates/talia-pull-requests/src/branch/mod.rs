@@ -485,7 +485,8 @@ fn selectors(context: &HeadContext, owner_selector: Option<String>) -> Vec<Strin
 /// The host and path of the repository a pull request is in
 /// (`pullRequestRepositoryKey`).
 fn repository_key_of(url: &str) -> Option<String> {
-    let (repository, number) = url.rsplit_once("/pull/")?;
+    let split = url.rsplit_once("/-/merge_requests/");
+    let (repository, number) = split.or_else(|| url.rsplit_once("/pull/"))?;
     number.parse::<u64>().ok()?;
     Some(crate::remote::normalize_url(repository))
 }
@@ -636,5 +637,19 @@ impl BranchPullRequests for BranchLookup {
 
     fn forget(&self, cwd: &str) {
         *self.memory().epochs.entry(cwd.to_owned()).or_default() += 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_repository_of_a_request_is_read_off_its_url() {
+        for url in [
+            "https://GitLab.com/group/app/-/merge_requests/4",
+            "https://gitlab.com/group/app/pull/4",
+        ] {
+            let key = super::repository_key_of(url);
+            assert_eq!(key.as_deref(), Some("gitlab.com/group/app"), "{url}");
+        }
     }
 }
