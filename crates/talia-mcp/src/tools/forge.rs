@@ -16,10 +16,13 @@ use serde_json::{Map, Value, json};
 use talia_app::{Registry, Want};
 use talia_contracts::{
     OrchestrationProjectShell, OrchestrationV2AppThreadLineageRelationshipToParent as Relationship,
-    ThreadPullRequestLinkSource as Source,
+    RuntimeMode, ThreadPullRequestLinkSource as Source,
 };
 use talia_fold::{pull_request_key, pull_request_links};
-use talia_kernel::{AgentPullRequest, AgentPullRequests, PullRequestActions, ThreadFolders};
+use talia_kernel::{
+    AgentPullRequest, AgentPullRequests, ManagedCeiling, PullRequestActions, PushHooks,
+    ThreadFolders,
+};
 use talia_model::{Thread, ThreadId};
 use talia_prims::js;
 use talia_settlement::visible;
@@ -76,6 +79,7 @@ struct ForgeTool {
     actions: Want<dyn PullRequestActions>,
     opener: Want<dyn AgentPullRequests>,
     folders: Want<dyn ThreadFolders>,
+    ceiling: Want<dyn ManagedCeiling>,
     which: Which,
 }
 
@@ -83,6 +87,7 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
     let actions = app.wants::<dyn PullRequestActions>();
     let opener = app.wants::<dyn AgentPullRequests>();
     let folders = app.wants::<dyn ThreadFolders>();
+    let ceiling = app.wants::<dyn ManagedCeiling>();
     let each = [
         Which::Create,
         Which::List,
@@ -103,6 +108,7 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
             actions: actions.clone(),
             opener: opener.clone(),
             folders: folders.clone(),
+            ceiling: ceiling.clone(),
             which,
         };
         add_routed_with(app, services, which.name(), check, plain, tool);
@@ -655,10 +661,7 @@ impl ForgeTool {
             base: text("base"),
             draft,
             private: flag("private"),
-            // The repository's push hooks are its owner's code. Below full
-            // access the agent's own commands wait for a person, and nobody
-            // here can be asked.
-            hooks: calling.full_access("", "").is_ok(),
+            hooks: self.push_hooks(caller, &calling),
         };
         let opened = opener.open_for_agent(opening).await.map_err(forge)?;
         let Some(url) = &opened.url else {
@@ -711,6 +714,21 @@ impl ForgeTool {
             result.insert("next".to_owned(), CHILD_REPORT.into());
         }
         Ok(Value::Object(result))
+    }
+
+    /// The repository's push hooks are its owner's code. Below full access,
+    /// by the thread's modes or an administrator's limit, the agent's own
+    /// commands wait for a person, so these do too.
+    fn push_hooks(&self, caller: &Caller, calling: &Calling) -> PushHooks {
+        let limit = self.ceiling.get().and_then(|it| it.runtime_mode());
+        let limited = limit.is_some_and(|it| it.max != RuntimeMode::FullAccess);
+        if !limited && calling.full_access("", "").is_ok() {
+            PushHooks::Run
+        } else if caller.asks_people {
+            PushHooks::NeedApproval
+        } else {
+            PushHooks::Off
+        }
     }
 
     /// Makes the pull request a draft (`draftOpened`), and says why when it is
@@ -1226,16 +1244,12 @@ impl ForgeTool {
     ) -> Result<Value, ToolError> {
         self.writer(caller).await?;
         let located = self.locate(caller, input).await?;
+        // Whether there is a stack, upstream only knows after linking one, so
+        // nothing here may say that there is none.
         if input.get("stack").and_then(Value::as_bool) == Some(true) {
-            let stack = self.ask("stack", located.with(json!({}))).await?;
-            let number = located.target.key.number;
-            return Err(forge(if stack.is_null() {
-                format!(
-                    "PR #{number} has no open PR below it to stack with, or this host has no native stacks. Merge it without stack."
-                )
-            } else {
-                "Merging a stack is not built on this server yet. Nothing was merged. Merge its PRs one by one, the lowest first.".to_owned()
-            }));
+            return Err(forge(
+                "Merging a stack is not built on this server yet. Nothing was merged. Merge its PRs one by one, the lowest first.",
+            ));
         }
         let auto = input.get("auto").and_then(Value::as_bool) == Some(true);
         let mut asked = located.with(json!({

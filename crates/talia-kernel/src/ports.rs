@@ -2169,8 +2169,19 @@ pub struct AgentPullRequest {
     pub base: Option<String>,
     pub draft: bool,
     pub private: bool,
-    /// Whether the repository's push hooks may run.
-    pub hooks: bool,
+    pub hooks: PushHooks,
+}
+
+/// What a push for an agent may do with the repository's push hooks, which are
+/// its owner's code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PushHooks {
+    Run,
+    /// They need a person's yes, which the caller's client can be asked for.
+    /// Nothing asks yet, so a push that would run one is refused.
+    NeedApproval,
+    /// They need a yes and nobody can be asked: they are left out.
+    Off,
 }
 
 #[derive(Clone, Debug)]

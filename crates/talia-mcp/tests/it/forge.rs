@@ -162,7 +162,7 @@ impl AgentPullRequests for Opener {
             "body": input.body,
             "draft": input.draft,
             "private": input.private,
-            "hooks": input.hooks,
+            "hooks": format!("{:?}", input.hooks),
         });
         asked["head"] = json!(input.head);
         asked["base"] = json!(input.base);
@@ -196,7 +196,7 @@ fn opening(recorded: &Value) -> Value {
         "body": recorded["body"],
         "draft": flag("draft"),
         "private": flag("private"),
-        "hooks": recorded.get("pushHooks").is_none(),
+        "hooks": if recorded.get("pushHooks").is_none() { "Run" } else { "Off" },
         "head": recorded["headBranch"],
         "base": recorded["baseBranch"],
     })
@@ -353,6 +353,45 @@ async fn replay(name: &str, skipped: &[&str]) {
             ));
         }
     }
+    // A client that can put the question to a person is not pushed past the
+    // hooks: the opening is told to ask.
+    let thread = recorded["callers"]["limited"]["thread"].as_str().unwrap();
+    let authorization = signed_in[thread].0.authorization.reveal();
+    let create = json!({
+        "name": "pull_request_create",
+        "arguments": { "title": "new", "body": "", "stack": false },
+    });
+    let asked_with = || std::mem::take(&mut *opener.0.lock().unwrap());
+    for (capabilities, hooks) in [
+        (json!({ "elicitation": {} }), "NeedApproval"),
+        (json!({ "elicitation": { "form": {} } }), "NeedApproval"),
+        (json!({ "elicitation": { "url": {} } }), "Off"),
+    ] {
+        let params = create.clone();
+        world
+            .ask_with(authorization, capabilities.clone(), "tools/call", params)
+            .await;
+        assert_eq!(asked_with()[0]["hooks"], hooks, "{capabilities}");
+    }
+    // A request of the newer protocol says for itself what its client can.
+    let mut params = create.clone();
+    params["_meta"] = json!({
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": { "elicitation": {} },
+    });
+    let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params });
+    let request = axum::http::Request::post("/mcp")
+        .header("authorization", authorization)
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .header("mcp-protocol-version", "2026-07-28")
+        .header("mcp-method", "tools/call")
+        .header("mcp-name", "pull_request_create")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let answered = world.send(request).await.text().await;
+    assert_eq!(asked_with()[0]["hooks"], "NeedApproval", "{answered}");
+
     let unknown = github.unknown.lock().unwrap().clone();
     assert!(
         wrong.is_empty(),

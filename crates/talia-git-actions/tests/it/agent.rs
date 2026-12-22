@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use anyhow::{Context as _, Result, ensure};
 use talia_app::{Feature, Registry, Want};
-use talia_kernel::{AgentPullRequest, AgentPullRequests, OpenedForAgent};
+use talia_kernel::{AgentPullRequest, AgentPullRequests, OpenedForAgent, PushHooks};
 
 use crate::fixture::Server;
 
@@ -66,7 +66,7 @@ impl Stack {
             base: None,
             draft: false,
             private: false,
-            hooks: true,
+            hooks: PushHooks::Run,
         }
     }
 
@@ -183,8 +183,34 @@ chmod +x one/.git/hooks/pre-push"#,
     ensure!(stack.pushed("topic")?.is_empty());
     stack.server.sh("rm hook-ran")?;
 
+    // A client that can be asked is not pushed past them.
     let mut limited = stack.asked(Some("topic"));
-    limited.hooks = false;
+    limited.hooks = PushHooks::NeedApproval;
+    let refused = stack.open(limited).await.err().context("it was pushed")?;
+    ensure!(refused.contains("Nothing was pushed"), "{refused}");
+    ensure!(stack.pushed("topic")?.is_empty());
+    stack.server.sh("test ! -e hook-ran")?;
+
+    // Nor past one that only Git's configuration defines.
+    stack.server.sh(
+        "rm one/.git/hooks/pre-push
+git -C one config hook.check.command true
+git -C one config hook.check.event pre-push",
+    )?;
+    let mut limited = stack.asked(Some("topic"));
+    limited.hooks = PushHooks::NeedApproval;
+    let refused = stack.open(limited).await.err().context("it was pushed")?;
+    ensure!(refused.contains("Nothing was pushed"), "{refused}");
+    ensure!(stack.pushed("topic")?.is_empty());
+    // One that a push does not run asks for nothing.
+    stack.server.sh(
+        r#"git -C one config --replace-all hook.check.event pre-commit
+printf '#!/bin/sh\necho ran >> "%s"\nexit 1\n' "$PWD/hook-ran" > one/.git/hooks/pre-push
+chmod +x one/.git/hooks/pre-push"#,
+    )?;
+
+    let mut limited = stack.asked(Some("topic"));
+    limited.hooks = PushHooks::Off;
     let opened = stack.open(limited).await.map_err(anyhow::Error::msg)?;
     ensure!(opened.created && opened.hooks_skipped, "{opened:?}");
     ensure!(!stack.pushed("topic")?.is_empty());

@@ -125,7 +125,7 @@ The path through a running server with the scripted agent is `first_turn/thread_
 - A project on no forge is listed these tools, where upstream hides them (see forge detection below).
 - A merge with `stack` is refused: talia cannot merge a stack. `read_pull_request_guide` and `write_pull_request_guides` are not built (there is no guide service).
 - `pull_request_create` does not join the new pull request to a native stack (`linkStack`), so a result never has `stack`; `stack` is taken and ignored.
-- Below full access, upstream asks the person before the repository's push hooks run. Nobody can be asked here: the hooks stay off and the result says so, as upstream does with a client that cannot ask.
+- Below full access (by the thread's modes or an administrator's `maxRuntimeMode`), upstream asks the person before the repository's push hooks run. talia asks nothing yet. For a client that declares MCP elicitation (Claude does) `pull_request_create` refuses before the push when a push would run such a hook; for one that does not, the hooks stay off and the result says so, as upstream does. To build: the question (`McpClientInput.ts`), which no adapter may answer by itself, not even in full access, and which carries `pushHooks` instead of an app name (upstream `CodexAdapter.ts`, `mcpSessions.findApprovalRequest`).
 
 The worktree tools are `tools/worktrees.rs` over the kernel's `ThreadWorktrees` (`talia-vcs`).
 

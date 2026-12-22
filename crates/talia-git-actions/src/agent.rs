@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use async_trait::async_trait;
 use talia_app::Want;
 use talia_git::{GitDriver, Invoke, LocalStatusOptions, PushedStatus, StatusDetails};
-use talia_kernel::{AgentPullRequest, AgentPullRequests, OpenedForAgent, PullRequestCreation};
+use talia_kernel::{
+    AgentPullRequest, AgentPullRequests, OpenedForAgent, PullRequestCreation, PushHooks,
+};
 use talia_vcs::GitActionHost;
 use tokio_util::sync::CancellationToken;
 
@@ -17,6 +19,7 @@ use crate::pull_request::{Given, Opening};
 use crate::stacked::needs_push;
 
 const OPERATION: &str = "createPullRequest";
+const HOOKS_NEED_APPROVAL: &str = "Nothing was pushed and no pull request was opened: the repository has push hooks, which run its owner's code, and running them needs a person's approval that this server cannot ask for yet. Push with your own command, which asks, then call pull_request_create again, or ask the user to give this thread full access.";
 
 pub(crate) struct Opener {
     pub services: Shared,
@@ -42,12 +45,15 @@ impl AgentPullRequests for Opener {
             None => None,
         };
         let creation = self.creation.get().cloned();
+        let run = input.hooks == PushHooks::Run;
         let checkout = Checkout {
-            hooked: !input.hooks && has_push_hooks(&git, &cwd).await,
-            git: if input.hooks {
+            hooked: !run && has_push_hooks(&git, &cwd).await,
+            needs_approval: input.hooks == PushHooks::NeedApproval,
+            git: if run {
                 git
             } else {
-                git.without_hooks()
+                let off = git.without_hooks_of(&cwd).await;
+                off.map_err(|error| error.to_string())?
             },
             gh: services.has_program("gh"),
             cwd,
@@ -67,6 +73,8 @@ struct Checkout {
     git: GitDriver,
     /// The repository has push hooks that this caller may not run.
     hooked: bool,
+    /// The caller's client can be asked to let them run.
+    needs_approval: bool,
     gh: bool,
     cwd: PathBuf,
     creation: Option<std::sync::Arc<dyn PullRequestCreation>>,
@@ -124,6 +132,11 @@ impl Checkout {
                 self.changes()
                     .ensure_not_base(&forge, &status, branch)
                     .await?;
+                // Pushing past them without the question would take away the
+                // person's say.
+                if self.hooked && self.needs_approval {
+                    return Err(self.refused(HOOKS_NEED_APPROVAL.to_owned()));
+                }
                 Some(self.push(&forge, branch, input.head.as_deref()).await?)
             }
             None => None,
@@ -339,7 +352,6 @@ async fn has_push_hooks(git: &GitDriver, cwd: &Path) -> bool {
             return true;
         }
     }
-    let pattern = r"^hook\..+\.command$";
-    let configured = answered(git, cwd, &["config", "--get-regexp", pattern]).await;
-    configured.is_some_and(|listed| !listed.is_empty())
+    let configured = git.configured_hooks(cwd).await;
+    configured.map_or(true, |hooks| hooks.iter().any(|hook| hook.runs_on_push))
 }
