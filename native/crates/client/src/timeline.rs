@@ -13,6 +13,8 @@ pub enum Row {
     /// Older turns can be loaded, are under way, or failed to load.
     Older(Older),
     Item(Arc<Item>),
+    /// The last thing said in a turn that is over: it has a row to copy it, and its time.
+    Answer(Arc<Item>),
     /// The work of a turn that is over.
     Fold {
         key: String,
@@ -32,7 +34,7 @@ impl Row {
     pub fn key(&self) -> &str {
         match self {
             Self::Older(_) => "older",
-            Self::Item(item) => &item.id,
+            Self::Item(item) | Self::Answer(item) => &item.id,
             Self::Fold { key, .. } => key,
             Self::Working { .. } => "working",
         }
@@ -85,15 +87,19 @@ pub fn rows(thread: &ThreadView, open: &HashSet<String>, asks: bool) -> Vec<Row>
         // The next segment of the same turn, if a word in between began it.
         let goes_on = |item: &Item| item.run == first.run && first.run.is_some();
         let continued = rows.iter().rev().any(|row| match row {
-            Row::Item(item) => goes_on(item) && !matches!(item.kind, Kind::User { .. }),
+            Row::Item(item) | Row::Answer(item) => {
+                goes_on(item) && !matches!(item.kind, Kind::User { .. })
+            }
             _ => false,
         });
         segment_rows(&mut rows, segment, run, latest, continued, open);
     }
     if let Some(run) = latest.filter(|run| run.status == RunStatus::Running) {
         // It heads the turn: under the message that began it, above the work, as in the web app.
-        let of_turn =
-            |row: &Row| matches!(row, Row::Item(item) if item.run.as_ref() == Some(&run.id));
+        let of_turn = |row: &Row| match row {
+            Row::Item(item) | Row::Answer(item) => item.run.as_ref() == Some(&run.id),
+            _ => false,
+        };
         let at = rows.iter().position(of_turn).map(|first| {
             let began =
                 matches!(&rows[first], Row::Item(item) if matches!(item.kind, Kind::User { .. }));
@@ -107,7 +113,40 @@ pub fn rows(thread: &ThreadView, open: &HashSet<String>, asks: bool) -> Vec<Row>
             },
         );
     }
+    mark_answers(&mut rows, thread);
     rows
+}
+
+/// The last thing the agent said in each turn, once the turn no longer runs
+/// (`deriveTerminalAssistantMessageIds`).
+fn mark_answers(rows: &mut [Row], thread: &ThreadView) {
+    let at_work = |run: &str| {
+        let status = thread.runs.iter().rfind(|times| times.id == run);
+        status.is_some_and(|times| matches!(times.status, RunStatus::Running | RunStatus::Held))
+    };
+    // What is met first from the end is the last of its turn. Without a turn, the next message of
+    // the user ends one.
+    let mut seen: HashSet<(Option<&str>, usize)> = HashSet::new();
+    let mut messages = 0;
+    for row in rows.iter_mut().rev() {
+        let Row::Item(item) = row else { continue };
+        match &item.kind {
+            Kind::User { .. } => messages += 1,
+            Kind::Assistant { streaming, .. } => {
+                let run = item.run.as_deref();
+                let turn = thread
+                    .runs
+                    .iter()
+                    .find(|times| Some(times.id.as_str()) == run);
+                let turn = turn.map(|times| times.id.as_str());
+                let last = seen.insert((turn, if turn.is_some() { 0 } else { messages }));
+                if last && !streaming && !run.is_some_and(at_work) {
+                    *row = Row::Answer(Arc::clone(item));
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 fn segment_rows(
@@ -386,5 +425,29 @@ mod tests {
             shown(&over, &[]),
             ["ask", "Worked for 1.6s", "new", "answer"]
         );
+    }
+
+    #[test]
+    fn the_last_answer_of_a_turn_that_is_over_can_be_copied() {
+        let items = vec![
+            user("ask", "a"),
+            answer("first words", "a"),
+            user("also", "a"),
+            answer("answer", "a"),
+            user("next", "b"),
+            answer("so far", "b"),
+        ];
+        let thread = thread(
+            items,
+            &[("a", RunStatus::Completed), ("b", RunStatus::Running)],
+        );
+        let rows = rows(&thread, &HashSet::new(), false);
+        let answers: Vec<&str> = rows
+            .iter()
+            .filter(|row| matches!(row, Row::Answer(_)))
+            .map(Row::key)
+            .collect();
+        // Not the earlier words of the same turn, and none of the turn that still runs.
+        assert_eq!(answers, ["answer"]);
     }
 }

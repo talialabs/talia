@@ -1,0 +1,265 @@
+[
+ {
+  "op": "statusDetailsLocal",
+  "ok": {
+   "isRepo": true,
+   "hasOriginRemote": true,
+   "isDefaultBranch": false,
+   "branch": "feature",
+   "headSha": "b502febafc0b3dc51c38888c8d95d1bab58b4f5d",
+   "upstreamRef": null,
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": "origin/main",
+    "insertions": 3,
+    "deletions": 1
+   },
+   "hasUpstream": false,
+   "aheadCount": 1,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 1
+  }
+ },
+ {
+  "op": "statusDetailsLocal",
+  "ok": {
+   "isRepo": true,
+   "hasOriginRemote": true,
+   "isDefaultBranch": false,
+   "branch": "feature",
+   "headSha": "b502febafc0b3dc51c38888c8d95d1bab58b4f5d",
+   "upstreamRef": null,
+   "hasWorkingTreeChanges": true,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [
+     {
+      "path": "a.txt",
+      "insertions": 2,
+      "deletions": 0
+     },
+     {
+      "path": "new file.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "u/",
+      "insertions": 0,
+      "deletions": 0
+     }
+    ],
+    "insertions": 2,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": "origin/main",
+    "insertions": 9,
+    "deletions": 1
+   },
+   "hasUpstream": false,
+   "aheadCount": 1,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 1
+  }
+ },
+ {
+  "op": "statusDetailsLocal",
+  "ok": {
+   "isRepo": true,
+   "hasOriginRemote": true,
+   "isDefaultBranch": false,
+   "branch": "feature",
+   "headSha": "b502febafc0b3dc51c38888c8d95d1bab58b4f5d",
+   "upstreamRef": null,
+   "hasWorkingTreeChanges": true,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [
+     {
+      "path": "a.txt",
+      "insertions": 0,
+      "deletions": 3
+     },
+     {
+      "path": "new file.txt",
+      "insertions": 0,
+      "deletions": 0
+     },
+     {
+      "path": "staged.txt",
+      "insertions": 1,
+      "deletions": 0
+     },
+     {
+      "path": "u/",
+      "insertions": 0,
+      "deletions": 0
+     }
+    ],
+    "insertions": 1,
+    "deletions": 3
+   },
+   "branchChanges": {
+    "baseRef": "origin/main",
+    "insertions": 8,
+    "deletions": 4
+   },
+   "hasUpstream": false,
+   "aheadCount": 1,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 1
+  }
+ },
+ {
+  "op": "statusDetailsLocal",
+  "ok": {
+   "isRepo": true,
+   "hasOriginRemote": true,
+   "isDefaultBranch": false,
+   "branch": "feature",
+   "headSha": "c2c79102dc4f16c64a899a579ba3cca564610daa",
+   "upstreamRef": null,
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": "origin/main",
+    "insertions": 10,
+    "deletions": 1
+   },
+   "hasUpstream": false,
+   "aheadCount": 2,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 2
+  }
+ },
+ {
+  "op": "statusDetailsLocal",
+  "ok": {
+   "isRepo": true,
+   "hasOriginRemote": true,
+   "isDefaultBranch": true,
+   "branch": "main",
+   "headSha": "cd0f83a7650849647b4ba8fcfbcf03581e88fdf2",
+   "upstreamRef": "origin/main",
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": "origin/main",
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": true,
+   "aheadCount": 0,
+   "behindCount": 1,
+   "aheadOfDefaultCount": 0
+  }
+ },
+ {
+  "op": "statusDetailsLocal",
+  "ok": {
+   "isRepo": true,
+   "hasOriginRemote": true,
+   "isDefaultBranch": true,
+   "branch": "main",
+   "headSha": "a27a7657458d8351956ced27beb9ffa77bb39324",
+   "upstreamRef": "origin/main",
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": "origin/main",
+    "insertions": 1,
+    "deletions": 0
+   },
+   "hasUpstream": true,
+   "aheadCount": 1,
+   "behindCount": 1,
+   "aheadOfDefaultCount": 0
+  }
+ },
+ {
+  "op": "statusDetailsLocal",
+  "ok": {
+   "isRepo": true,
+   "hasOriginRemote": true,
+   "isDefaultBranch": false,
+   "branch": null,
+   "headSha": "a27a7657458d8351956ced27beb9ffa77bb39324",
+   "upstreamRef": null,
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": null,
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0
+  }
+ },
+ {
+  "op": "statusDetailsLocal",
+  "ok": {
+   "isRepo": true,
+   "hasOriginRemote": true,
+   "isDefaultBranch": false,
+   "branch": null,
+   "headSha": "a27a7657458d8351956ced27beb9ffa77bb39324",
+   "upstreamRef": null,
+   "hasWorkingTreeChanges": true,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [
+     {
+      "path": "a.txt",
+      "insertions": 1,
+      "deletions": 0
+     }
+    ],
+    "insertions": 1,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": null,
+    "insertions": 1,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0
+  }
+ },
+ {
+  "op": "snapshot",
+  "ok": "== head\na27a7657458d8351956ced27beb9ffa77bb39324\n== refs\nrefs/heads/feature c2c79102dc4f16c64a899a579ba3cca564610daa\nrefs/heads/main a27a7657458d8351956ced27beb9ffa77bb39324\nrefs/remotes/origin/HEAD 7a3d405ff0533fdbbcf8f5155f4493bba39a8f98\nrefs/remotes/origin/main 7a3d405ff0533fdbbcf8f5155f4493bba39a8f98\n== status\n1 .M N... 100644 100644 100644 c4c7794dfd8c42935f9e9b8e30ff6c170974e96e c4c7794dfd8c42935f9e9b8e30ff6c170974e96e a.txt\n! x.log\n== index\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 c4c7794dfd8c42935f9e9b8e30ff6c170974e96e 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\nH 100644 96cc558853a03c5d901661af837fceb7a81f58f6 0\tlong.txt\nH 100644 1275430f1765c63e539cb0452565563bd6aef6a6 0\tsame.txt\n== files\n32b19f3f92910718  ./.gitignore\n3062ea4ea4e667db  ./a.txt\n0263829989b6fd95  ./dir/b.txt\n02d36ee22aefffbb  ./long.txt\na6328afc76e9db71  ./same.txt\n6d7ebc44c5bc2620  ./x.log\n== leftovers\n== fsck\n"
+ }
+]
