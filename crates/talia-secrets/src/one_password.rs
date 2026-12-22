@@ -179,10 +179,10 @@ impl OnePassword {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .process_group(0)
-            .kill_on_drop(true)
             .spawn()
             .map_err(|_| Failure::Spawn)?;
-        // Ends what was started if the caller stops waiting.
+        // Ends what was started if the caller stops waiting. Not
+        // `kill_on_drop`, which would kill `op` before it had a chance to leave.
         let mut group = Group {
             leader: child
                 .id()
