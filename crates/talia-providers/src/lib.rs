@@ -141,6 +141,8 @@ impl Feature for ProvidersFeature {
         // The server's clock and folders are only there once every feature has
         // registered.
         let built = OnceLock::new();
+        let sessions = app.wants::<dyn Sessions>();
+        let released = sessions.clone();
         let providers: Source = Arc::new(move || {
             Arc::clone(built.get_or_init(|| {
                 let mut host = Host::current(options.get().state_dir.clone());
@@ -159,13 +161,13 @@ impl Feature for ProvidersFeature {
                 );
                 let registry = Arc::new(Https::default());
                 providers.look_for_releases(Arc::new(Maintenance::new(registry, clock)));
+                providers.releases_sessions(released.clone());
                 providers
             }))
         });
         app.provides::<dyn ProviderSnapshots>(Arc::new(Snapshots(Arc::clone(&providers))));
         app.provides::<dyn RateLimitReports>(Arc::new(Reports(Arc::clone(&providers))));
         app.unary(REFRESH, Refresh(Arc::clone(&providers)));
-        let sessions = app.wants::<dyn Sessions>();
         app.unary(
             maintain::UPDATE,
             maintain::Update {

@@ -398,6 +398,51 @@ async fn an_agent_that_stops_ends_its_streams_without_an_error() {
     assert!(!world.is_live(S).await);
 }
 
+/// A rotated secret: the agent holds the old one, in a turn or not.
+#[tokio::test]
+async fn a_reconfigured_instance_loses_its_sessions_busy_ones_too() {
+    let world = World::new();
+    let session = world.open("thread:1", S).await;
+    let mut events = world.events(S).await;
+    session.start_turn(turn("thread:1", P1, 1)).await.unwrap();
+    world.manager.release_reconfigured(&[id("other")]).await;
+    assert!(world.is_live(S).await);
+
+    world.manager.release_reconfigured(&[id("codex")]).await;
+    let Some(Err(AdapterError::EventStream { cause, .. })) = events.recv().await else {
+        panic!("the stream did not fail");
+    };
+    assert_eq!(
+        cause.unwrap().to_string(),
+        "Provider instance codex was reconfigured."
+    );
+    assert!(!world.is_live(S).await);
+    assert_eq!(world.agent(0).closes(), 1);
+    world.open("thread:1", S).await;
+    assert_eq!(world.agents(), 2);
+}
+
+#[tokio::test]
+async fn an_open_that_a_reconfiguration_overtook_fails() {
+    let world = World::new();
+    let gate = CancellationToken::new();
+    world.behave(|behaviour| behaviour.open_gate = Some(gate.clone()));
+    let mut opening_it = std::pin::pin!(world.manager.open(opening("thread:1", S)));
+    assert!(opening_it.as_mut().now_or_never().is_none());
+    world.settle().await;
+    world.manager.release_reconfigured(&[id("codex")]).await;
+    gate.cancel();
+    let Err(error) = opening_it.await else {
+        panic!("it opened with what was configured before");
+    };
+    assert_eq!(
+        told(error),
+        "Provider configuration changed before session start."
+    );
+    assert!(!world.is_live(S).await);
+    assert_eq!(world.agent(0).closes(), 1);
+}
+
 #[tokio::test]
 async fn a_release_while_a_turn_runs_fails_its_stream() {
     let world = World::new();

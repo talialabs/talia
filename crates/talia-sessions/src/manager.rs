@@ -146,6 +146,8 @@ struct State {
     /// The generation that may write the status of an id. It outlives the
     /// entry until that status is written.
     latest_open: HashMap<ProviderSessionId, u64>,
+    /// How often each instance was reconfigured, for an open that began before.
+    reconfigured: HashMap<ProviderInstanceId, u64>,
 }
 
 pub(crate) struct Inner {
@@ -479,6 +481,8 @@ impl Inner {
         }
 
         let instance = input.model_selection.instance_id.clone();
+        // Read before the adapter is taken, to know whether it still holds.
+        let configured = self.state().reconfigured.get(&instance).copied();
         let Some(adapter) = self.deps.catalog.get().get(&instance).await else {
             return Err(fail(format!(
                 "No orchestration provider adapter is registered for {instance}."
@@ -530,12 +534,18 @@ impl Inner {
             runtime,
         });
         let exposed = Arc::new(Exposed::new(Arc::clone(&self), Arc::clone(&live)));
-        let published = {
+        let kept_out = {
             let mut state = self.state();
-            // Checked here, so that a shutdown either sees this entry or keeps
-            // it out.
-            let publish = !self.stopping.is_cancelled();
-            if publish {
+            // Checked here, so that a shutdown or a reconfiguration either sees
+            // this entry or keeps it out.
+            let kept_out = if self.stopping.is_cancelled() {
+                Some(fail(STOPPING.into()))
+            } else if state.reconfigured.get(&instance).copied() != configured {
+                Some(refused(cause(RECONFIGURED)).into())
+            } else {
+                None
+            };
+            if kept_out.is_none() {
                 state.latest_open.insert(id.clone(), live.generation);
                 state.sessions.insert(
                     id.clone(),
@@ -557,12 +567,12 @@ impl Inner {
                     },
                 );
             }
-            publish
+            kept_out
         };
-        if !published {
+        if let Some(error) = kept_out {
             pump::discard(events, &live);
             self.close(&live, false).await;
-            return Err(fail(STOPPING.into()));
+            return Err(error);
         }
 
         let stored = tokio::select! {
@@ -805,6 +815,7 @@ impl Inner {
 }
 
 const INTERRUPTED: &str = "The provider session start was interrupted.";
+const RECONFIGURED: &str = "Provider configuration changed before session start.";
 const STOPPING: &str = "The server is shutting down.";
 const SIGNING_IN: &str = "Provider sign-in is changing. Try again after it finishes.";
 
@@ -1030,6 +1041,30 @@ impl Sessions for SessionManager {
             });
             if let Err(error) = self.0.release(&id, release).await {
                 tracing::warn!(%error, "an idle agent was not stopped for its update");
+            }
+        }
+    }
+
+    async fn release_reconfigured(&self, instances: &[ProviderInstanceId]) {
+        let retired: Vec<(Arc<Live>, ProviderInstanceId)> = {
+            let mut state = self.0.state();
+            for instance in instances {
+                *state.reconfigured.entry(instance.clone()).or_default() += 1;
+            }
+            let of_these = state.sessions.values().filter_map(|entry| {
+                let instance = entry.live.runtime.instance_id();
+                let retired = instances.contains(instance);
+                retired.then(|| (Arc::clone(&entry.live), instance.clone()))
+            });
+            of_these.collect()
+        };
+        for (live, instance) in retired {
+            let instance = instance.as_str();
+            let detail = format!("Provider instance {instance} was reconfigured.");
+            let release = Release::new(ReleaseReason::ManualShutdown, Some(detail));
+            // Not a replacement, which has what is configured now.
+            if let Err(error) = self.0.release(&live.id, release.only(&live)).await {
+                tracing::warn!(%error, "an agent was not stopped for its new configuration");
             }
         }
     }

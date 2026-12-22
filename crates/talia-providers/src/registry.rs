@@ -8,10 +8,14 @@ use std::time::Duration;
 
 use futures_util::StreamExt;
 use futures_util::future::join_all;
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_app::Want;
-use talia_contracts::{ProviderInstanceConfig, SecretReference, ServerProvidersItem};
-use talia_kernel::{ProviderStatus, SecretReader, SettingsReader, unreadable_instance};
+use talia_contracts::{
+    ProviderInstanceConfig, ProviderInstanceId, SecretReference, ServerProvidersItem,
+};
+use talia_kernel::{
+    ProviderStatus, SecretReader, Sessions, SettingsReader, unreadable_instance,
+};
 use talia_maintenance::{Maintenance, Program, installed_version};
 use talia_prims::{Clock, collate};
 use tokio::sync::watch;
@@ -57,6 +61,13 @@ struct Hydrated {
     /// The settings entry with the secrets put in.
     entry: ProviderInstanceConfig,
     status: Arc<dyn ProviderStatus>,
+}
+
+/// What of a hydrated entry an agent is started with: all but what is only shown
+/// (`withoutPresentation`).
+fn started_with(entry: &ProviderInstanceConfig) -> Value {
+    let entry = serde_json::to_value(entry).unwrap_or_default();
+    json!([entry["driver"], entry["environment"], entry["config"]])
 }
 
 struct Slot {
@@ -192,6 +203,10 @@ pub struct Providers {
     clock: Box<dyn Fn() -> Arc<dyn Clock> + Send + Sync>,
     slots: Mutex<Vec<Arc<Slot>>>,
     secrets: Want<dyn SecretReader>,
+    /// Whose sessions are released when a secret changes, once set.
+    sessions: OnceLock<Want<dyn Sessions>>,
+    /// What each instance that names secrets was last started with.
+    started: Mutex<HashMap<ProviderInstanceId, Value>>,
     /// The secret providers' settings as last seen, see [`secrets::vaults`].
     vaults: Mutex<Value>,
     /// Counts the changes to the list.
@@ -230,6 +245,8 @@ impl Providers {
             me: me.clone(),
             maintenance: OnceLock::new(),
             updates: Mutex::default(),
+            sessions: OnceLock::new(),
+            started: Mutex::default(),
         })
     }
 
@@ -237,6 +254,40 @@ impl Providers {
     /// update.
     pub fn look_for_releases(&self, maintenance: Arc<Maintenance>) {
         let _ = self.maintenance.set(maintenance);
+    }
+
+    /// Has the sessions of an instance released when a secret it names changes.
+    pub fn releases_sessions(&self, sessions: Want<dyn Sessions>) {
+        let _ = self.sessions.set(sessions);
+    }
+
+    /// Releases the sessions of an instance that names secrets once it would be
+    /// started with something else (upstream rebuilds it, which retires them).
+    /// Called once the secrets are read, so that a session that opens from here
+    /// on has the new ones.
+    async fn retire_if_changed(&self, slot: &Arc<Slot>) {
+        // A check of a slot the settings have replaced says nothing.
+        if !lock(&self.slots).iter().any(|kept| Arc::ptr_eq(kept, slot)) {
+            return;
+        }
+        let now = match &slot.answers {
+            Answers::Named(held) => lock(held).as_ref().map(|held| started_with(&held.entry)),
+            _ => None,
+        };
+        let id = &slot.instance.id;
+        let before = {
+            let mut started = lock(&self.started);
+            match &now {
+                Some(now) => started.insert(id.clone(), now.clone()),
+                None => started.remove(id),
+            }
+        };
+        if before.is_none() || before == now {
+            return;
+        }
+        if let Some(sessions) = self.sessions.get().and_then(Want::get) {
+            sessions.release_reconfigured(std::slice::from_ref(id)).await;
+        }
     }
 
     pub(crate) fn maintenance(&self) -> Option<Arc<Maintenance>> {
@@ -539,6 +590,7 @@ impl Providers {
             Answers::Named(held) => self.hydrated(slot, held).await,
             _ => slot.status(),
         };
+        self.retire_if_changed(slot).await;
         if let Some(status) = status {
             let now = self.now();
             let reports = lock(&slot.usage).reports();

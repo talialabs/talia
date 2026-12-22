@@ -1,9 +1,12 @@
 //! A variable that names a secret, all the way from 1Password's command line
 //! (a stand-in for it) into the agent's own process.
 
+use talia_contracts_rpc::ServerRefreshProvidersRpc;
+
 use super::*;
 
 const SECRET_VALUE: &str = "made-up-secret-quince";
+const ROTATED: &str = "made-up-secret-medlar";
 
 /// The `op` that `talia-secrets` records upstream with. No real one is run.
 const STAND_IN: &str = concat!(
@@ -100,6 +103,16 @@ async fn a_vault_that_waits_holds_up_only_its_own_instance() {
     server.stop().await;
 }
 
+/// What each session the scripted `claude` started found in `ACCOUNT`.
+fn accounts(config: &Path) -> Vec<String> {
+    let started = std::fs::read_to_string(config.join("sessions.jsonl")).expect("a session");
+    let account = |line| talia_json::parse(line).expect("JSON")["account"].clone();
+    let found = started.lines().map(account);
+    found
+        .map(|found| found.as_str().unwrap_or_default().to_owned())
+        .collect()
+}
+
 #[tokio::test]
 async fn an_agent_reads_the_secret_its_variable_names() {
     let home = Home::new();
@@ -125,29 +138,45 @@ async fn an_agent_reads_the_secret_its_variable_names() {
     let end = watch.ended(&mut path.client, &first).await;
     assert_eq!(end, "completed", "{}", path.trouble());
 
-    let started = std::fs::read_to_string(config.join("sessions.jsonl")).expect("a session");
-    let accounts: Vec<Value> = started
-        .lines()
-        .map(|line| talia_json::parse(line).expect("JSON")["account"].clone())
-        .collect();
-    assert!(!accounts.is_empty());
+    let before = accounts(&config);
+    assert!(!before.is_empty());
     assert!(
-        accounts.iter().all(|read| read == SECRET_VALUE),
-        "{accounts:?}"
+        before.iter().all(|read| read == SECRET_VALUE),
+        "{before:?}"
     );
+
+    // The secret is rotated and read again. The session that holds the old one
+    // ends, so the next turn has the new one.
+    std::fs::write(store.join("secrets/op:__walk_item_field"), ROTATED).expect("a secret");
+    let reload = json!({"instanceId": "claudeAgent", "reloadSecrets": true});
+    path.client
+        .call::<ServerRefreshProvidersRpc>(reload)
+        .await
+        .expect("read again");
+    let second = path.send("second", "and again").await;
+    let end = watch.ended(&mut path.client, &second).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    let after = accounts(&config);
+    assert_eq!(after.last().map(String::as_str), Some(ROTATED), "{after:?}");
+
     let asked = std::fs::read_to_string(store.join("calls")).expect("`op` was run");
-    assert!(!asked.contains(SECRET_VALUE), "{asked}");
+    for value in [SECRET_VALUE, ROTATED] {
+        assert!(!asked.contains(value), "{asked}");
+    }
 
     drop(path);
     let log = server.log.clone();
     server.stop().await;
-    assert!(!log.text().contains(SECRET_VALUE));
+    let log = log.text();
+    assert!(!log.contains(SECRET_VALUE) && !log.contains(ROTATED));
     // The server wrote it nowhere: not into its settings, not into its database.
     for name in ["settings.json", "statev2.sqlite", "statev2.sqlite-wal"] {
         let bytes = std::fs::read(home.state_dir().join(name)).unwrap_or_default();
-        let found = bytes
-            .windows(SECRET_VALUE.len())
-            .any(|window| window == SECRET_VALUE.as_bytes());
-        assert!(!found, "{name}");
+        for value in [SECRET_VALUE, ROTATED] {
+            let found = bytes
+                .windows(value.len())
+                .any(|window| window == value.as_bytes());
+            assert!(!found, "{name}");
+        }
     }
 }
