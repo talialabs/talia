@@ -2136,6 +2136,13 @@ async function pullRequestThreads(walk) {
     await page.waitForURL(/\/draft\//);
     await settle();
     await shoot("pull-request-task");
+    // The chip of the pull request in the composer shows its card when pointed at.
+    await composer(page).getByRole("button", { name: /^Open / }).first().hover();
+    const previewed = () => walk.calls.list.some((c) => c.method === "pullRequests.preview" && c.status === "ok");
+    await waitUntil(previewed, "the card of the pull request is read");
+    await settle();
+    await shoot("pull-request-card");
+    await page.mouse.move(0, 0);
     assert.deepEqual(worktrees(walk).filter((one) => !before.includes(one)), made, "the same worktree");
     await composer(page).click();
     await page.keyboard.press("Control+End");
