@@ -83,8 +83,9 @@ the pinned one.
 - The real Codex download has never been tried, and no real Codex has been
   installed by talia.
 - Upstream does not offer a release that its model manifest has withdrawn.
-- Upstream looks for a newer release as the driver starts and when the settings
-  change. Here it is looked for when somebody watches the installation.
+- Upstream looks for a newer Codex with each check of a kept account. Here it is
+  looked for when the list asks what an update would bring, which follows each
+  check, and when somebody watches the installation; at most hourly, as upstream.
 - macOS: the download has not been tried against Google, nor anywhere against
   Google's real server.
 
