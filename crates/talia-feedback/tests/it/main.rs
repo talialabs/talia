@@ -1,6 +1,8 @@
 //! The cards of feedback reports against what upstream did with the same
 //! steps (`tests/upstream/TaliaFeedback.test.ts`), over a real store and engine.
 
+#![allow(clippy::unwrap_used)]
+
 use std::error::Error as _;
 use std::sync::{Arc, Mutex};
 
@@ -90,14 +92,18 @@ async fn events(store: &Store, sequence: &mut i64) -> Value {
     });
     let rows = read.await.unwrap();
     *sequence = rows.last().map_or(since, |row| row.0);
-    rows.iter().map(|(_, event)| scrub(event)).collect()
+    // Not those the test itself writes, which have no command.
+    let of_commands = rows
+        .iter()
+        .filter(|(_, event)| !event["commandId"].is_null());
+    of_commands.map(|(_, event)| scrub(event)).collect()
 }
 
 /// The newest report in the database.
 async fn last_report(store: &Store) -> Value {
     let read = store.read(|conn| {
         let mut query = conn.prepare("SELECT * FROM agent_feedback ORDER BY rowid DESC LIMIT 1")?;
-        let names: Vec<String> = query.column_names().iter().map(|&n| n.to_owned()).collect();
+        let names: Vec<String> = query.column_names().map(str::to_owned).collect();
         let mut rows = query.query([])?;
         let Some(row) = rows.next()? else {
             return Ok(Value::Null);
@@ -136,9 +142,52 @@ async fn insert(store: &Store, report: &Value) {
               '', 1, :trace, 'mcp', :sent, NULL)",
             rusqlite::named_params! { ":id": id, ":thread": THREAD, ":trace": trace, ":sent": sent },
         )?;
-        Ok::<_, rusqlite::Error>(())
+        Ok::<_, talia_store::Error>(())
     });
     written.await.unwrap();
+}
+
+/// The feature over the thread that upstream's recording starts from.
+struct Server {
+    app: App,
+    world: World,
+    dispatcher: Arc<dyn Dispatcher>,
+    sink: Arc<dyn EventSink>,
+    _directory: tempfile::TempDir,
+}
+
+impl Server {
+    async fn new(recorded: &Value) -> Self {
+        let directory = tempfile::tempdir().unwrap();
+        let store = Store::open(Options::new(StateDir::new(directory.path())));
+        let world = World {
+            store: Arc::new(store.await.unwrap()),
+            settings: Arc::new(Settings(Mutex::new(json!({})))),
+            services: Mutex::default(),
+        };
+        let engine = talia_engine::EngineFeature;
+        let features: [&dyn Feature; 6] = [
+            &world,
+            &LogFeature,
+            &ReadsFeature,
+            &Fold,
+            &engine,
+            &FeedbackFeature,
+        ];
+        let app = talia_app::assemble(&features).expect("they fit");
+        let (dispatcher, sink) = world.services.lock().unwrap().take().unwrap();
+        let (dispatcher, sink) = (Arc::clone(dispatcher.get()), Arc::clone(sink.get()));
+        for event in recorded["seed"].as_array().unwrap() {
+            apply(&*sink, event).await;
+        }
+        Self {
+            app,
+            world,
+            dispatcher,
+            sink,
+            _directory: directory,
+        }
+    }
 }
 
 async fn answer(app: &App, input: &Value) -> Result<Value, RpcError> {
@@ -149,41 +198,24 @@ async fn answer(app: &App, input: &Value) -> Result<Value, RpcError> {
 #[tokio::test]
 async fn cards_are_shown_and_answered_as_upstream_does() {
     let recorded: Value = serde_json::from_str(include_str!("../answers.json")).unwrap();
-    let directory = tempfile::tempdir().unwrap();
-    let store = Store::open(Options::new(StateDir::new(directory.path())));
-    let world = World {
-        store: Arc::new(store.await.unwrap()),
-        settings: Arc::new(Settings(Mutex::new(json!({})))),
-        services: Mutex::default(),
-    };
-    let engine = talia_engine::EngineFeature;
-    let features: [&dyn Feature; 6] = [
-        &world,
-        &LogFeature,
-        &ReadsFeature,
-        &Fold,
-        &engine,
-        &FeedbackFeature,
-    ];
-    let app = talia_app::assemble(&features).expect("they fit");
-    let (dispatcher, sink) = world.services.lock().unwrap().take().unwrap();
-    for event in recorded["seed"].as_array().unwrap() {
-        apply(&**sink.get(), event).await;
-    }
+    let server = Server::new(&recorded).await;
     let mut sequence = 0;
-    events(&world.store, &mut sequence).await;
+    events(&server.world.store, &mut sequence).await;
 
     for step in recorded["steps"].as_array().unwrap() {
         let label = &step["label"];
         let expected = step.get("error");
         if let Some(mode) = step.get("mode") {
-            *world.settings.0.lock().unwrap() = json!({ "agentFeedback": { "mode": mode } });
+            *server.world.settings.0.lock().unwrap() = json!({ "agentFeedback": { "mode": mode } });
         } else if let Some(event) = step.get("event") {
-            apply(&**sink.get(), event).await;
+            apply(&*server.sink, event).await;
         } else if let Some(command) = step.get("record") {
             let command: InternalCommand = serde_json::from_value(command.clone()).unwrap();
             let command = Command::from(command);
-            let done = dispatcher.get().dispatch(command, Default::default()).await;
+            let done = server
+                .dispatcher
+                .dispatch(command, Default::default())
+                .await;
             let error = done.err().map(|error| error.source().unwrap().to_string());
             assert_eq!(
                 error.as_deref(),
@@ -195,17 +227,17 @@ async fn cards_are_shown_and_answered_as_upstream_does() {
                 None => Ok(Value::Null),
                 Some(error) => Err(RpcError::Fail(error.clone())),
             };
-            assert_eq!(answer(&app, input).await, expected, "{label}");
+            assert_eq!(answer(&server.app, input).await, expected, "{label}");
         } else {
-            insert(&world.store, &step["report"]).await;
+            insert(&server.world.store, &step["report"]).await;
         }
         assert_eq!(
-            events(&world.store, &mut sequence).await,
+            events(&server.world.store, &mut sequence).await,
             step["events"],
             "{label}"
         );
         assert_eq!(
-            last_report(&world.store).await,
+            last_report(&server.world.store).await,
             step["lastReport"],
             "{label}"
         );
@@ -215,31 +247,11 @@ async fn cards_are_shown_and_answered_as_upstream_does() {
 #[tokio::test]
 async fn two_answers_at_once_settle_a_card_once() {
     let recorded: Value = serde_json::from_str(include_str!("../answers.json")).unwrap();
-    let directory = tempfile::tempdir().unwrap();
-    let store = Store::open(Options::new(StateDir::new(directory.path())));
-    let world = World {
-        store: Arc::new(store.await.unwrap()),
-        settings: Arc::new(Settings(Mutex::new(json!({})))),
-        services: Mutex::default(),
-    };
-    let engine = talia_engine::EngineFeature;
-    let features: [&dyn Feature; 6] = [
-        &world,
-        &LogFeature,
-        &ReadsFeature,
-        &Fold,
-        &engine,
-        &FeedbackFeature,
-    ];
-    let app = talia_app::assemble(&features).expect("they fit");
-    let (dispatcher, sink) = world.services.lock().unwrap().take().unwrap();
-    for event in recorded["seed"].as_array().unwrap() {
-        apply(&**sink.get(), event).await;
-    }
+    let server = Server::new(&recorded).await;
     let card: InternalCommand =
         serde_json::from_value(recorded["steps"][1]["record"].clone()).unwrap();
-    let shown = dispatcher
-        .get()
+    let shown = server
+        .dispatcher
         .dispatch(Command::from(card), Default::default());
     shown.await.unwrap();
     let input = |given: &str| {
@@ -247,7 +259,7 @@ async fn two_answers_at_once_settle_a_card_once() {
         json!({ "threadId": THREAD, "turnItemId": item, "answer": given })
     };
     let (send, decline) = (input("send"), input("decline"));
-    let (sent, declined) = tokio::join!(answer(&app, &send), answer(&app, &decline));
+    let (sent, declined) = tokio::join!(answer(&server.app, &send), answer(&server.app, &decline));
     let late = json!({ "_tag": "AgentFeedbackRequestError", "reason": "already_answered" });
     let refused = Err(RpcError::Fail(late));
     assert!(

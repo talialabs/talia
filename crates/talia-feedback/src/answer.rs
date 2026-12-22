@@ -3,8 +3,9 @@
 use serde_json::json;
 use talia_app::{Need, RpcError};
 use talia_contracts::{
-    AgentFeedbackMode as Mode, AgentFeedbackPreview, AgentFeedbackRequestStatus as Status,
-    AgentFeedbackTrace, OrchestrationV2TurnItemFeedbackRequest as Card,
+    AgentFeedbackPreview, AgentFeedbackRequestStatus as Status, AgentFeedbackTrace,
+    OrchestrationV2TurnItemFeedbackRequest as Card,
+    ServerSettingsFullWireAgentFeedbackMode as Mode,
 };
 use talia_contracts_rpc::{
     AgentFeedbackAnswerInput, AgentFeedbackAnswerInputAnswer as Answer,
@@ -13,7 +14,7 @@ use talia_contracts_rpc::{
 use talia_kernel::{Dispatcher, Env, Reads, RecordFilter, SettingsReader};
 use talia_model::{Command, CommandId, InternalCommand, NodeId, RecordField, RunId, TurnItem};
 use talia_store::Store;
-use talia_store::rusqlite::{self, OptionalExtension as _, params};
+use talia_store::rusqlite::{OptionalExtension as _, params};
 
 /// What the id of a report's card starts with; the rest is the report's id.
 const CARD_PREFIX: &str = "turn-item:feedback-request:";
@@ -180,7 +181,7 @@ impl Reports {
                     trace
                 ],
             )?;
-            Ok::<_, rusqlite::Error>(())
+            Ok::<_, talia_store::Error>(())
         });
         written.await.map_err(Refused::record)
     }

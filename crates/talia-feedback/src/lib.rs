@@ -12,8 +12,9 @@ mod card;
 use std::sync::Arc;
 
 use serde_json::Value;
-use talia_app::{Feature, Registry, RpcError};
+use talia_app::{Feature, Registry, RpcError, RpcRequest};
 use talia_contracts_rpc::AgentFeedbackAnswerInput;
+use talia_kernel::OrchestrationRegistry;
 
 pub struct FeedbackFeature;
 
@@ -32,7 +33,7 @@ impl Feature for FeedbackFeature {
             settings: app.needs(),
             answering: tokio::sync::Mutex::default(),
         });
-        app.unary("agentFeedback.answerRequest", move |request| {
+        app.unary("agentFeedback.answerRequest", move |request: RpcRequest| {
             let reports = Arc::clone(&reports);
             async move {
                 let input: AgentFeedbackAnswerInput = serde_json::from_value(request.payload)
