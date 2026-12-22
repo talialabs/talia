@@ -10,11 +10,12 @@ use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 use talia_app::{Registry, Want};
 use talia_kernel::{AgentToolFailure, LinkedCall, RemoteTasks};
+use talia_model::{RunId, ThreadId};
 use talia_provider::McpCapability;
 
 use super::access::{Calling, Services, id_argument, unavailable};
 use super::output;
-use super::threads::{started_modes, wait_timeout};
+use super::threads::{Launched, started_modes, wait_timeout};
 use crate::caller::Caller;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput, add_open_tool};
 
@@ -139,6 +140,7 @@ impl<T: Tool> Routed<T> {
         environment: &str,
         mut answer: Value,
     ) -> Result<Value, ToolError> {
+        let services = &self.services;
         // This server's own setting decides whether agents hear of groups.
         let ungroup = |thread: &mut Value| {
             if let Some(thread) = thread.as_object_mut() {
@@ -152,6 +154,22 @@ impl<T: Tool> Routed<T> {
             }
             "t3_thread_read" if !call.caller.thread_groups => {
                 answer.get_mut("thread").into_iter().for_each(ungroup);
+            }
+            "t3_thread_launch"
+                if call.arguments.get("notifyOnCompletion") == Some(&Value::Bool(true)) =>
+            {
+                let ids = (answer["threadId"].as_str(), answer["runId"].as_str());
+                if let (Some(own), (Some(thread), Some(run))) = (call.caller.thread_id(), ids) {
+                    let launched = Launched {
+                        caller: own.clone(),
+                        thread: ThreadId::new(thread).map_err(unavailable)?,
+                        run: RunId::new(run).map_err(unavailable)?,
+                        link: answer["link"].as_str().unwrap_or(thread).to_owned(),
+                    };
+                    let caller = Arc::clone(&call.caller);
+                    let environment = environment.to_owned();
+                    services.notify_when_ended_there(caller, environment, launched);
+                }
             }
             // The parent of the thread there is here, so only this side can
             // make a follow-up a task.

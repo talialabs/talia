@@ -97,8 +97,9 @@ impl Feature for McpFeature {
         });
         app.http(Method::POST, "/mcp", handler);
         // Others link here only when it keeps an agent of theirs to the modes it
-        // has there, and its work within the link (`tools/access.rs`).
-        let kept = ["mcpModeLimitHeader", "linkFence"];
+        // has there, and its work within the link (`tools/access.rs`), and
+        // follows a task here by its run only when a wait keeps to that run.
+        let kept = ["mcpModeLimitHeader", "linkFence", "runScopedThreadWait"];
         app.slot::<EnvironmentCapabilities>().announce(&kept);
         app.on_stop(move || {
             stop.cancel();

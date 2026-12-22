@@ -453,7 +453,10 @@ impl Services {
             ));
         }
         if let Some(linked) = self.linked.get()
-            && linked.find(thread_id).await.is_ok_and(|link| link.is_some())
+            && linked
+                .find(thread_id)
+                .await
+                .is_ok_and(|link| link.is_some())
         {
             return failure(format!(
                 "`{thread_id}` is a linked environment's id, not a thread id. Pass it as `environmentId`, and pass the final segment of `t3-thread://v2/<environmentId>/<threadId>` as `threadId`."

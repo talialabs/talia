@@ -20,6 +20,7 @@ mod update;
 mod wait;
 
 pub(super) use launch::started_modes;
+pub(super) use notice::Launched;
 pub(super) use wait::wait_timeout;
 
 use std::sync::Arc;
