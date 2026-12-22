@@ -255,6 +255,8 @@ fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
     let kind = Kind::User {
         text: text.into(),
         attachments: Vec::new(),
+        context: serde_json::Value::Null,
+        retried: false,
     };
     item(id, run, Status::Done, kind)
 }

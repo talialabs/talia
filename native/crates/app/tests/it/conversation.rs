@@ -1,8 +1,9 @@
 //! What is done with a thread's messages and runs.
 
 use rune::Runtime;
+use serde_json::json;
 use talia_native::app::App;
-use talia_native_client::Action;
+use talia_native_client::{Action, Event};
 
 use crate::window::actions;
 use crate::{scene, settle};
@@ -27,6 +28,17 @@ fn a_failed_run_is_sent_again_once_and_its_strip_can_be_put_away() {
     assert_eq!(call.payload["type"], "message.dispatch");
     assert_eq!(call.payload["retryOfRunId"], "r1");
     assert_eq!(call.payload["text"], "Import last year's tide log.");
+
+    // Taken, but the server has not said yet how the run goes on: still no second press.
+    let &Action::Call { number, .. } = &asked[0] else {
+        unreachable!();
+    };
+    let main = runtime.state.main_mut().expect("the main screen");
+    let answer = Ok(json!({}));
+    main.heard(Event::Answered { number, answer });
+    settle(&mut runtime);
+    click(&mut runtime, "retry");
+    assert_eq!(actions(&runtime).len(), sent + 1);
 
     assert!(runtime.find("failed-run").is_some());
     click(&mut runtime, "dismiss");

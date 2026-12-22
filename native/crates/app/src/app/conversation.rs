@@ -11,7 +11,8 @@ use super::Main;
 pub struct State {
     /// Failures put away, by thread and words.
     dismissed: HashSet<(String, String)>,
-    /// The run that is being sent again.
+    /// The run that was sent again. It stays so until the server says how it goes on, so that a
+    /// slow one gives no second press.
     retrying: Option<String>,
 }
 
@@ -67,8 +68,8 @@ impl Main {
         self.notice = None;
         self.conversation.retrying = Some(failed.run);
         self.call(Call::command(message), |main, answer| {
-            main.conversation.retrying = None;
             if let Err(refusal) = answer {
+                main.conversation.retrying = None;
                 main.notice = Some(format!("Not sent. {}", refusal.text));
             }
         });

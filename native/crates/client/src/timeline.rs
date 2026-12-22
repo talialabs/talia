@@ -90,8 +90,11 @@ pub fn rows(thread: &ThreadView, open: &HashSet<String>, asks: bool) -> Vec<Row>
     // A segment is what follows one message of the user within one turn.
     let mut items = &thread.items[..];
     while let Some(first) = items.first() {
-        if matches!(first.kind, Kind::User { .. }) {
-            rows.push(Row::Item(Arc::clone(first)));
+        if let Kind::User { retried, .. } = &first.kind {
+            // What a retry sends again is above already, under the failed run.
+            if !retried {
+                rows.push(Row::Item(Arc::clone(first)));
+            }
             items = &items[1..];
             continue;
         }
@@ -345,6 +348,8 @@ mod tests {
         let kind = Kind::User {
             text: id.into(),
             attachments: Vec::new(),
+            context: serde_json::Value::Null,
+            retried: false,
         };
         item(id, run, kind)
     }
@@ -403,6 +408,26 @@ mod tests {
                 row => row.key().to_owned(),
             })
             .collect()
+    }
+
+    #[test]
+    fn a_message_sent_again_is_shown_once() {
+        let mut again = Item::clone(&user("again", "b"));
+        let Kind::User { retried, .. } = &mut again.kind else {
+            panic!("a message");
+        };
+        *retried = true;
+        let items = vec![
+            user("ask", "a"),
+            answer("first", "a"),
+            Arc::new(again),
+            answer("second", "b"),
+        ];
+        let runs = [("a", RunStatus::Failed), ("b", RunStatus::Completed)];
+        assert_eq!(
+            shown(&thread(items, &runs), &[]),
+            ["ask", "first", "second"]
+        );
     }
 
     #[test]

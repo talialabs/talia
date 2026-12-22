@@ -13,6 +13,8 @@ pub struct Failed {
     text: String,
     /// The message's pictures and files, as the server stores them.
     attachments: Vec<Value>,
+    /// What else it carried, `null` without.
+    context: Value,
 }
 
 /// The latest turn, if it failed and the message that began it is here.
@@ -32,10 +34,16 @@ pub fn failed(thread: &ThreadView) -> Option<Failed> {
         .filter(of_it)
         .rev()
         .find_map(|item| match &item.kind {
-            Kind::User { text, attachments } => Some(Failed {
+            Kind::User {
+                text,
+                attachments,
+                context,
+                ..
+            } => Some(Failed {
                 run: latest.id.clone(),
                 text: text.clone(),
                 attachments: attachments.clone(),
+                context: context.clone(),
             }),
             _ => None,
         })
@@ -48,6 +56,9 @@ pub fn payload(command: &str, thread: &str, failed: &Failed, model: Option<&Valu
     let mut value = commands::message(command, thread, &failed.text, Delivery::Auto);
     value["retryOfRunId"] = failed.run.clone().into();
     value["attachments"] = failed.attachments.clone().into();
+    if !failed.context.is_null() {
+        value["context"] = failed.context.clone();
+    }
     if let Some(model) = model {
         value["modelSelection"] = model.clone();
     }
@@ -105,6 +116,8 @@ mod tests {
             kind: Kind::User {
                 text: "import the log".into(),
                 attachments: vec![json!({"type": "image", "id": "a1"})],
+                context: json!([{"type": "quote", "text": "line 4182"}]),
+                retried: false,
             },
         };
         ThreadView {
@@ -126,7 +139,7 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_turn_is_sent_again_with_its_pictures() {
+    fn a_failed_turn_is_sent_again_with_all_it_carried() {
         assert_eq!(failed(&thread(RunStatus::Completed)), None);
         let turn = failed(&thread(RunStatus::Failed)).expect("failed");
         let sent = payload("command:2", "t", &turn, None);
@@ -134,6 +147,10 @@ mod tests {
         assert_eq!(sent["retryOfRunId"], "run:1");
         assert_eq!(sent["text"], "import the log");
         assert_eq!(sent["attachments"], json!([{"type": "image", "id": "a1"}]));
+        assert_eq!(
+            sent["context"],
+            json!([{"type": "quote", "text": "line 4182"}])
+        );
         assert_eq!(sent.get("modelSelection"), None);
     }
 
