@@ -43,7 +43,12 @@ works, cancellation, a git that hangs.
 - **Further repositories of a thread** (tracked folders and submodules:
   `repositoryScopes`, `nestedScopePaths`, `captureRepository`). Only the thread's
   own folder is captured and compared; a diff's `repositories` is never there. It needs `dyn ThreadFolders`, which nothing provides yet.
-- Rollback.
+- **Rollback is work in progress: written and compiling, not tested.**
+  `request.rs` (both commands), `isolation.rs`, `rewind.rs` (the records) and
+  `rollback.rs` (the effect) are registered. Upstream's answers are recorded in
+  `tests/upstream/rollback/` (`record.sh`), but no test replays them yet.
+- For rollback also: making a removed worktree again, the lease on the folder
+  while files are put back, task folders and tracked repositories.
 - Of what upstream refreshes after a capture (`RunFinalizationService`): the
   file search's index, the pull request, the repository's identity after a first
   remote was added, and the status of tracked repositories.

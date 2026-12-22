@@ -25,6 +25,7 @@ A case file's default export (or the JSON) is a list of these. It is plain data.
 | `settings`, `managedPolicy` | server settings over the defaults of the harness; a managed policy document |
 | `tables` | names of tables to add to `before` |
 | `reads` | `false` leaves the reads out |
+| `agentCalls` | with `watch`: `true` adds the calls the agent got meanwhile, as upstream's stub describes them |
 
 The steps. After each one, the orchestrator's own reactions (a queued run that starts) have finished.
 

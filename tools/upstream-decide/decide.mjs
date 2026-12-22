@@ -130,8 +130,15 @@ const capabilitiesOf = (driver, overrides = {}) => {
 const runCase = Effect.fn("runCase")(function* (testCase) {
   const quiescence = Quiescence.makeController();
   const turns = new Map();
-  // Every call to an agent succeeds at once.
-  const calls = { suspend: () => Effect.succeed(undefined) };
+  // Every call to an agent succeeds at once. Those made while `log` is set are
+  // written down for a case that asks for them.
+  const agentCalls = [];
+  const calls = {
+    suspend: (call, view) => {
+      if (log !== undefined) agentCalls.push({ call, ...plain(view) });
+      return Effect.succeed(undefined);
+    },
+  };
   const adapters = Object.entries(testCase.providers ?? { claudeAgent: {} }).map(
     ([key, config]) => {
       const driver = config.driver ?? key;
@@ -434,6 +441,7 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
       before: { sequence, threads, ...(testCase.tables === undefined ? {} : { tables }) },
       reads: testCase.reads === false ? undefined : log,
       writes,
+      ...(testCase.agentCalls === true ? { agentCalls } : {}),
       events: yield* rows(EVENTS, `sequence > ${sequence}`),
       effects: (yield* rows(EFFECTS)).filter((row) => !effectsBefore.has(row.effect_id)),
     };
