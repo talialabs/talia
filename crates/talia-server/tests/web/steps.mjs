@@ -3325,7 +3325,7 @@ async function watchedPullRequest(walk) {
     await page.getByPlaceholder("Pull request URL or #42").waitFor({ state: "hidden" });
     await command("Show linked items");
     // The row shows its menu when pointed at.
-    await page.locator('a[href="https://github.com/Acme/App/pull/7"]').last().hover();
+    await page.locator('a[href="https://github.com/Acme/App/pull/7"]').filter({ hasText: PAGE.title }).hover();
     await page.getByRole("button", { name: "Actions for #7" }).click();
     await shoot("pull-request-watch-offered");
     merged = true;
