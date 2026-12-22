@@ -32,6 +32,9 @@ exit 1: something that passed no longer does. The list is grouped by cause.
   itself only beside a dev server);
 - the browser signs in with a pairing code from the server's API, not with the
   reusable development token;
+- threads a scenario starts from are made with the web app's own calls, not with
+  `t3 thread start`, which reaches a server as an agent's session and talia
+  refuses those;
 - before each picture, times, ids, ports and temporary folders are replaced by a
   fixed word and animations are stopped;
 - every scenario gets a server and a home of its own.
@@ -39,3 +42,10 @@ exit 1: something that passed no longer does. The list is grouped by cause.
 The environment of a run is built from nothing: a temporary `HOME`, no
 `XDG_RUNTIME_DIR`, no tailscale, no agent CLIs, and a proxy that refuses every
 outgoing request.
+
+## On GitHub
+
+More than a few scenarios run on GitHub (`.github/workflows/scenarios.yml`): six
+jobs, each a sixth of the list, then one that sums up (`summary.mjs`) into the
+run's summary page. It runs on `main`, by hand, and on the branch
+`ci/scenarios`, which `ci.yml` leaves alone.

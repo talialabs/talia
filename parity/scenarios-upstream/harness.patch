@@ -42,10 +42,21 @@ index f08cf1fd98..5e590fa5cb 100644
      env: {
        PATH: `${path.join(SECOND_HOME, "bin")}:${hostEnvironment.PATH ?? ""}`,
 diff --git a/scripts/scenarios/t3.ts b/scripts/scenarios/t3.ts
-index 7f8d332586..d43011ca17 100644
+index 7f8d332586..1f5f137053 100644
 --- a/scripts/scenarios/t3.ts
 +++ b/scripts/scenarios/t3.ts
-@@ -36,6 +36,7 @@ import { RpcClient, RpcSerialization } from "effect/rpc";
+@@ -8,6 +8,10 @@ import { test as base, type Cookie } from "@e2e-dev/web";
+ import {
+   type ClientSettings,
+   CommandId,
++  MessageId,
++  ORCHESTRATION_V2_WS_METHODS,
++  WS_METHODS,
++  type ThreadId,
+   EnvironmentHttpApi,
+   ORCHESTRATION_PROTOCOL_VERSION,
+   type ProjectMutation,
+@@ -36,6 +40,7 @@ import { RpcClient, RpcSerialization } from "effect/rpc";
  import { Socket } from "effect/socket";
  
  import { APP_DIR, T3_HOME } from "../e2e.config.ts";
@@ -53,7 +64,120 @@ index 7f8d332586..d43011ca17 100644
  import { run, ScenarioError } from "./shell.ts";
  
  export interface T3State {
-@@ -230,8 +231,15 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
+@@ -163,6 +168,7 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
+       );
+   });
+   const projects: Array<ProjectId> = [];
++  const projectsByRoot = new Map<string, ProjectId>();
+ 
+   const project = Effect.fn("scenario.project")(function* (
+     title: string,
+@@ -196,15 +202,104 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
+       workspaceRoot: workspace,
+     });
+     projects.push(created.id);
++    projectsByRoot.set(workspace, created.id);
+     return workspace;
+   });
+ 
++  /**
++   * The same thread through the web app's own calls. Upstream's CLI reaches the server through
++   * its MCP endpoint with an agent's session, which talia does not accept, so where one server
++   * serves the app both servers are seeded this way and their threads come about alike.
++   */
++  const seed = Effect.fn("scenario.seedThread")(function* (
++    projectId: ProjectId,
++    input: {
++      readonly title: string;
++      readonly messages: ReadonlyArray<string>;
++      readonly model?: string;
++    },
++  ) {
++    const { origin } = yield* runtimeState;
++    const client = yield* rpcClient(home, origin);
++    const modelSelection = {
++      instanceId: "devReplay",
++      model: input.model ?? "multi-turn",
++    } as never;
++    // Until its first ACP probe finishes, the replay provider advertises only a placeholder.
++    yield* client[WS_METHODS.serverGetConfig]({}).pipe(
++      Effect.flatMap((config) =>
++        config.providers.some(
++          (provider) =>
++            provider.instanceId === "devReplay" &&
++            provider.models.some((model) => model.slug === (input.model ?? "multi-turn")),
++        )
++          ? Effect.void
++          : Effect.fail(
++              new ScenarioError({
++                message: `${input.model ?? "multi-turn"} is not advertised by provider devReplay`,
++              }),
++            ),
++      ),
++      Effect.retry({ schedule: Schedule.spaced("250 millis"), times: 40 }),
++    );
++    const settled = new Set(["completed", "failed", "cancelled", "interrupted", "rolled_back"]);
++    // Until the run of this message has ended, or the thread waits for an answer.
++    const waitFor = (threadId: ThreadId, messageId: MessageId) =>
++      client[ORCHESTRATION_V2_WS_METHODS.getThreadProjection]({ threadId }).pipe(
++        Effect.flatMap((projection) => {
++          const run = projection.runs.find((candidate) => candidate.userMessageId === messageId);
++          const asks = projection.runtimeRequests.some((request) => request.status === "pending");
++          return asks || (run !== undefined && settled.has(run.status))
++            ? Effect.void
++            : Effect.fail(new ScenarioError({ message: "The turn has not ended." }));
++        }),
++        Effect.retry({
++          schedule: Schedule.spaced("100 millis"),
++          times: 900,
++          while: (error) => error._tag === "ScenarioError",
++        }),
++      );
++    const [first = "Start", ...rest] = input.messages;
++    const firstId = MessageId.make(yield* uuid);
++    const launched = yield* client[ORCHESTRATION_V2_WS_METHODS.launchThread]({
++      commandId: CommandId.make(yield* uuid),
++      creationSource: "mcp",
++      projectId,
++      title: input.title,
++      modelSelection,
++      runtimeMode: "full-access",
++      interactionMode: "default",
++      workspaceStrategy: { type: "root" },
++      initialMessage: { messageId: firstId, text: first, attachments: [] },
++    });
++    yield* waitFor(launched.threadId, firstId);
++    for (const text of rest) {
++      const messageId = MessageId.make(yield* uuid);
++      yield* client[ORCHESTRATION_V2_WS_METHODS.dispatchCommand]({
++        type: "message.dispatch",
++        commandId: CommandId.make(yield* uuid),
++        threadId: launched.threadId,
++        messageId,
++        text,
++        attachments: [],
++        createdBy: "user",
++        creationSource: "mcp",
++      } as never);
++      yield* waitFor(launched.threadId, messageId);
++    }
++    return { threadId: launched.threadId as string } satisfies T3Thread;
++  }, Effect.scoped);
++
+   const thread = Effect.fn("scenario.thread")(function* (input: {
+     readonly project: string;
+     readonly title: string;
+     readonly messages: ReadonlyArray<string>;
+     readonly model?: string;
+   }) {
++    const projectId = projectsByRoot.get(input.project);
++    if (process.env.TALIA_SCN_SERVER !== undefined && projectId !== undefined) {
++      return yield* seed(projectId, input);
++    }
+     // Exit code 2 means the turn waits for an answer, which a scenario may want to start from.
+     const turn = (args: ReadonlyArray<string>) =>
+       cli(["thread", ...args, "--wait", "--json"], [0, 2]);
+@@ -230,8 +325,15 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
      return { threadId } satisfies T3Thread;
    });
  
@@ -69,7 +193,7 @@ index 7f8d332586..d43011ca17 100644
      trackProject: (id: string) => {
        projects.push(ProjectId.make(id));
      },
-@@ -262,10 +270,7 @@ const sameSite = { lax: "Lax", strict: "Strict", none: "None" } as const;
+@@ -262,10 +364,7 @@ const sameSite = { lax: "Lax", strict: "Strict", none: "None" } as const;
   * Signs in the way the pairing page does and returns the session cookies. Opening the page
   * instead races its reload after sign-in against the test's next `app.open`.
   */
@@ -81,7 +205,7 @@ index 7f8d332586..d43011ca17 100644
    const client = yield* HttpApiClient.make(EnvironmentHttpApi, { baseUrl });
    // Only the cookies are read: a proof runs this against a base server whose body may differ.
    const response = yield* client.auth
-@@ -344,9 +349,37 @@ export const rpcClient = Effect.fn("scenario.rpcClient")(function* (home: string
+@@ -344,9 +443,37 @@ export const rpcClient = Effect.fn("scenario.rpcClient")(function* (home: string
    return yield* RpcClient.make(WsRpcGroup).pipe(Effect.provideContext(protocol));
  });
  
@@ -120,7 +244,7 @@ index 7f8d332586..d43011ca17 100644
      await use({
        ...state,
        trackProject,
-@@ -358,7 +391,15 @@ export const test = base.extend<{ t3: T3 }>({
+@@ -358,7 +485,15 @@ export const test = base.extend<{ t3: T3 }>({
            );
          }
          const baseUrl = app.baseUrl ?? "";

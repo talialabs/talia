@@ -3,7 +3,8 @@ name: CI
 on:
   push:
     # Not `rewrite`: each of its commits passed on a ci/ branch before it was pushed.
-    branches: [main, "ci/**"]
+    # ci/scenarios is scenarios.yml's alone, which needs six machines of its own.
+    branches: [main, "ci/**", "!ci/scenarios"]
     # The graphs on main change every half hour.
     paths-ignore: [README.md, "progress/**"]
   pull_request:
