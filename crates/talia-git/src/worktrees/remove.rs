@@ -153,8 +153,7 @@ fn is_aside_of(folder: &Path, aside: &Path) -> bool {
         .as_encoded_bytes()
         .strip_prefix(name.as_encoded_bytes())
         .and_then(|rest| rest.strip_prefix(ASIDE.as_bytes()));
-    aside.parent() == folder.parent()
-        && id.is_some_and(|id| id.len() == 6 && id.iter().all(u8::is_ascii_hexdigit))
+    aside.parent() == folder.parent() && id.is_some_and(|id| !id.is_empty())
 }
 
 /// What a removal that ended half-way had done.

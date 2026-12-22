@@ -206,8 +206,21 @@ impl Services {
         };
         let scratch = self.scratch_root().await;
         let is_scratch = scratch.is_some() && real.parent() == scratch.as_deref();
+        if let Some(reason) = self.not_ours(path, &real, is_scratch).await {
+            return off_limits(reason);
+        }
+        if is_scratch {
+            WorktreePlace::Scratch(real)
+        } else {
+            WorktreePlace::Ours(real)
+        }
+    }
+
+    /// Why nothing at the path, which really is `real`, is this server's to
+    /// remove. Nothing needs to be there.
+    async fn not_ours(&self, path: &Path, real: &Path, is_scratch: bool) -> Option<&'static str> {
         let roots = self.own_worktree_roots().await;
-        let is_below = |root: &PathBuf| real != *root && real.starts_with(root);
+        let is_below = |root: &PathBuf| real != root && real.starts_with(root);
         if !is_scratch && !roots.iter().any(is_below) {
             let roots = self.named_worktree_roots().await;
             let is_made_there = |root: &PathBuf| {
@@ -217,25 +230,22 @@ impl Services {
                     && name.is_some_and(is_own_worktree_name)
             };
             if !roots.iter().any(is_made_there) {
-                return off_limits(OUTSIDE);
+                return Some(OUTSIDE);
             }
-            let names = [path, real.as_path()];
-            if self.neighbours.worktree_of_theirs(&names).await.is_some() {
-                return off_limits("in a folder that T3 Code may use too");
+            if self
+                .neighbours
+                .worktree_of_theirs(&[path, real])
+                .await
+                .is_some()
+            {
+                return Some("in a folder that T3 Code may use too");
             }
         }
-        let shared = self
+        let is_shared = self
             .imported
             .as_ref()
-            .is_some_and(|imported| imported.has_folder(path) || imported.has_folder(&real));
-        if shared {
-            return off_limits("also used by the server that this data was imported from");
-        }
-        if is_scratch {
-            WorktreePlace::Scratch(real)
-        } else {
-            WorktreePlace::Ours(real)
-        }
+            .is_some_and(|imported| imported.has_folder(path) || imported.has_folder(real));
+        is_shared.then_some("also used by the server that this data was imported from")
     }
 
     /// Projects, threads and tasks that have the folder or one inside it.

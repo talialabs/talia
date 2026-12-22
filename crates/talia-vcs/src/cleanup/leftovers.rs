@@ -20,15 +20,13 @@ use tokio::sync::Mutex;
 use crate::at_risk::occupied;
 use crate::feature::Services;
 use crate::restore::real_location;
+use crate::tasks::store;
 
-/// Which file or folder it is, also when another has its name or number later.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-struct Identity {
-    device: u64,
-    inode: u64,
-    /// In nanoseconds, where the file system knows it.
-    born: Option<u64>,
-}
+/// Which file or folder it is, also when another has its name or number later:
+/// device, inode and birth in nanoseconds, where the file system knows it. As
+/// text, since JSON numbers would be rounded.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Identity(String);
 
 /// A worktree as it was right before its removal.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -133,11 +131,9 @@ fn identity(path: &Path) -> io::Result<Option<Identity>> {
     };
     let born = found.created().ok();
     let born = born.and_then(|at| at.duration_since(UNIX_EPOCH).ok());
-    Ok(Some(Identity {
-        device: found.dev(),
-        inode: found.ino(),
-        born: born.and_then(|at| u64::try_from(at.as_nanos()).ok()),
-    }))
+    let born = born.map_or_else(|| "?".to_owned(), |at| at.as_nanos().to_string());
+    let (device, inode) = (found.dev(), found.ino());
+    Ok(Some(Identity(format!("{device}:{inode}:{born}"))))
 }
 
 fn if_there<T>(found: io::Result<T>) -> io::Result<Option<T>> {
@@ -245,7 +241,14 @@ impl Services {
             let _lease = self.leases.undo(&mine.path.to_string_lossy(), true).await;
             let step = match self.step_for(&mine, &removing).await {
                 Ok(step) => step,
-                Err(error) => Step::Stay(error.to_string()),
+                Err(error) => {
+                    finished.push(FinishedRemoval {
+                        entry: note.entry,
+                        outcome: Finishing::Failed,
+                        reason: error.to_string(),
+                    });
+                    continue;
+                }
             };
             let (outcome, reason) = said_of(&step);
             let mut said = outcome.map(|outcome| FinishedRemoval {
@@ -276,11 +279,15 @@ impl Services {
     async fn step_for(&self, mine: &Mine, removing: &Removing) -> io::Result<Step> {
         let folder = mine.path.as_path();
         // Settings can have changed since, and a note can be a copy.
-        let mut roots = self.own_worktree_roots().await;
-        roots.extend(self.named_worktree_roots().await);
-        let real = real_location(folder).await;
-        if real != folder || !roots.iter().any(|it| real != *it && real.starts_with(it)) {
+        let task = store::find_containing(&self.store, &folder.to_string_lossy()).await;
+        let root = task.map_err(io::Error::other)?.map(|task| task.root);
+        let root = root.as_deref().map_or(folder, Path::new);
+        if real_location(folder).await != folder {
             return Ok(Step::Stay(super::OUTSIDE.to_owned()));
+        }
+        let real = real_location(root).await;
+        if let Some(reason) = self.not_ours(root, &real, false).await {
+            return Ok(Step::Stay(reason.to_owned()));
         }
         let aside = look_aside(folder, removing)?;
         if aside != Aside::Gone
@@ -288,7 +295,7 @@ impl Services {
         {
             return Ok(Step::Stay(reason));
         }
-        if identity(folder)? == Some(mine.seen.folder) {
+        if identity(folder)?.as_ref() == Some(&mine.seen.folder) {
             return Ok(match aside {
                 Aside::Gone => Step::Nothing,
                 Aside::Partly | Aside::Whole => Step::PutBack,
@@ -333,7 +340,9 @@ impl Services {
     /// other (`removeLeftover`, which looks only at the last of these). A git
     /// that failed may have deleted some of it.
     async fn is_left_over(&self, folder: &Path, metadata: &Path, seen: &Seen) -> io::Result<bool> {
-        if !is_of_a_linked_worktree(metadata) || identity(metadata)? != Some(seen.metadata) {
+        if !is_of_a_linked_worktree(metadata)
+            || identity(metadata)?.as_ref() != Some(&seen.metadata)
+        {
             return Ok(false);
         }
         if identity(&metadata.join("locked"))?.is_some() {
