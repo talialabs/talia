@@ -62,7 +62,9 @@ impl Streaming for Install {
     async fn run(&self, _: RpcRequest, sink: &mut dyn RpcSink) -> Result<(), RpcError> {
         let (stages, mut reached) = mpsc::unbounded_channel();
         let install = async move {
-            let report = |stage| drop(stages.send(stage));
+            let report = |stage| {
+                let _ = stages.send(stage);
+            };
             self.0.client().install(&report).await
         };
         let tell = async {
