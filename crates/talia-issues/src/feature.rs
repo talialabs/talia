@@ -218,6 +218,7 @@ impl Feature for IssuesFeature {
             "issues",
             "issueLinkedThreads",
             "issueTrackerAccounts",
+            "gitLabIssueSummaries",
         ]);
     }
 }

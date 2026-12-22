@@ -164,7 +164,7 @@ impl Feature for VcsFeature {
 
     fn register(&self, app: &mut Registry) {
         app.slot::<EnvironmentCapabilities>()
-            .announce(&["vcsBranchStatus"]);
+            .announce(&["vcsBranchStatus", "worktreesDirectory"]);
         let needs = Needs {
             environment: self.environment.clone(),
             options: app.needs::<ServerOptions>(),
