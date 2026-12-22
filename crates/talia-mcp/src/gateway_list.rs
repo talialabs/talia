@@ -95,6 +95,12 @@ impl GatewayList {
             None => Vec::new(),
         };
         let found = stream::iter(configured.into_iter().map(|server| async move {
+            if matches!(
+                server.expanded.transport,
+                McpServerTransport::McpHttpTransport(_)
+            ) {
+                self.kept(&server.expanded).await;
+            }
             let icon = self.icon(&server.expanded).await?;
             let name = TrimmedNonEmptyString::try_from(server.saved.name).ok()?;
             Some((name, icon))
@@ -104,6 +110,22 @@ impl GatewayList {
         .collect()
         .await;
         McpServerIcons { icons: found }
+    }
+
+    /// Whether a sign-in was held for the server, and whether it still is. One
+    /// that is held is asked for its token, which renews it when due and keeps
+    /// it renewed from then on: after a restart nothing else does until an agent
+    /// calls the server (`iconOf`).
+    async fn kept(&self, server: &McpServer) -> (bool, bool) {
+        let Some(sign_ins) = self.sign_ins.get() else {
+            return (false, false);
+        };
+        if !sign_ins.holds_token(server).await {
+            return (false, false);
+        }
+        sign_ins.access_token(server, None).await;
+        // The server can turn out to have revoked it.
+        (true, sign_ins.holds_token(server).await)
     }
 
     async fn icon(&self, server: &McpServer) -> Option<String> {
@@ -228,13 +250,15 @@ impl GatewayList {
         let sign_ins = self.sign_ins.get();
         // A grant that is held is a sign-in, through any outage; only without
         // one is the server asked.
-        let holds = match (sign_ins, &url) {
-            (Some(sign_ins), Some(_)) => sign_ins.holds_token(&server.expanded).await,
-            _ => false,
+        let (held, holds) = match &url {
+            Some(_) => self.kept(&server.expanded).await,
+            None => (false, false),
         };
         let mut reach = None;
         let sign_in = if holds {
             McpGatewayServerSignIn::SignedIn
+        } else if held {
+            McpGatewayServerSignIn::SignedOut
         } else if let Some(destination) = &destination {
             let clock = Arc::clone(&self.env.get().clock);
             let asked = async {

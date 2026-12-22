@@ -576,8 +576,7 @@ impl OAuth {
         Box::pin(async move {
             loop {
                 let due = expires_at - REFRESH_MARGIN_MS - self.now_exact();
-                let wait = Duration::from_secs_f64(due.max(BACKGROUND_RETRY_MS) / 1000.0);
-                let sleep = self.host.clock.sleep(wait);
+                let sleep = self.host.clock.sleep(background_wait(due));
                 if stop.run_until_cancelled(sleep).await.is_none() {
                     return;
                 }
@@ -609,8 +608,25 @@ impl OAuth {
     }
 
     /// Forgets the sign-in to the server, and any still waiting for its
-    /// address.
-    pub(crate) async fn sign_out(&self, server: &McpServer) -> Result<(), Failure> {
+    /// address, then does `then`. Both happen in a task of their own: a caller
+    /// that goes away must not leave a rotated grant behind.
+    pub(crate) async fn sign_out(
+        self: &Arc<Self>,
+        server: &McpServer,
+        then: impl FnOnce() + Send + 'static,
+    ) -> Result<(), Failure> {
+        let (this, server) = (Arc::clone(self), server.clone());
+        let name = server.name.clone();
+        let task = self.tasks.spawn(async move {
+            this.drop_grant(&server).await?;
+            then();
+            Ok(())
+        });
+        task.await
+            .unwrap_or_else(|_| Err(fail(format!("Couldn't sign out of {name}."))))
+    }
+
+    async fn drop_grant(&self, server: &McpServer) -> Result<(), Failure> {
         let key = key_of(server);
         let _held = self.locked(&key).await;
         {
@@ -632,6 +648,14 @@ impl OAuth {
         }
         Ok(())
     }
+}
+
+/// How long to wait for a grant due in `due` ms. A server may give any
+/// lifetime; a day is as long as one wait needs to be.
+fn background_wait(due: f64) -> Duration {
+    Duration::try_from_secs_f64(due.max(BACKGROUND_RETRY_MS) / 1000.0)
+        .unwrap_or(Duration::MAX)
+        .min(Duration::from_secs(86_400))
 }
 
 fn unreachable(name: &str) -> Failure {

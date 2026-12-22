@@ -12,7 +12,7 @@ use talia_codex::settings::{Instance, parse_instance};
 use talia_kernel::testing::id;
 use talia_prims::{ManualClock, SystemRandom, UuidSource, Uuids};
 use talia_sign_ins::codex::CodexSignIn;
-use talia_sign_ins::flow::{CallbackMode, Flow, Given, Owner, Refused};
+use talia_sign_ins::flow::{CallbackMode, Controls, Flow, Given, Owner, Refused};
 use tokio::sync::mpsc;
 
 const BROWSER: &str = "https://auth.openai.com/oauth/authorize?state=s";

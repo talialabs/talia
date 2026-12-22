@@ -17,6 +17,8 @@ notify.workspace = true
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+talia-acp = { path = "../talia-acp" }
+talia-antigravity = { path = "../talia-antigravity" }
 talia-app = { path = "../talia-app" }
 talia-claude = { path = "../talia-claude" }
 talia-claude-cli = { path = "../talia-claude-cli" }

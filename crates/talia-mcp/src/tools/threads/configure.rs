@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 use talia_app::Want;
 use talia_contracts::ProviderOptionDescriptor as Descriptor;
-use talia_kernel::ProviderSnapshots;
+use talia_kernel::{ProviderSnapshot, ProviderSnapshots};
 use talia_model::{ModelSelection, RuntimeMode};
 
 use super::{Services, output};
@@ -47,11 +47,20 @@ fn sets_mode(descriptor: &Descriptor, id: &str) -> bool {
     }
 }
 
+/// What each provider instance last said of itself.
+pub(in crate::tools) fn current(providers: &Want<dyn ProviderSnapshots>) -> Vec<ProviderSnapshot> {
+    let providers = providers.get();
+    providers
+        .map(|providers| providers.current())
+        .unwrap_or_default()
+}
+
 /// `refuseAgentModePick`: an agent's own mode can skip the approvals its
 /// runtime mode asks for, so only a full-access caller may pick one. `held` is
-/// what the thread already has.
+/// what the thread already has, `cwd` the folder whose own models count.
 pub(in crate::tools) fn refuse_agent_mode(
-    providers: &Want<dyn ProviderSnapshots>,
+    providers: &[ProviderSnapshot],
+    cwd: Option<&str>,
     caller: RuntimeMode,
     held: Option<&ModelSelection>,
     selection: &ModelSelection,
@@ -59,14 +68,16 @@ pub(in crate::tools) fn refuse_agent_mode(
     if caller == RuntimeMode::FullAccess {
         return Ok(());
     }
-    let providers = providers.get();
-    let providers = providers
-        .map(|providers| providers.current())
-        .unwrap_or_default();
     let descriptors: Vec<&Descriptor> = providers
         .iter()
         .filter(|provider| provider.instance_id == selection.instance_id)
-        .flat_map(|provider| &provider.models)
+        // `withWorkspaceModels`: a folder's own config can add models.
+        .flat_map(|provider| {
+            let mut folders = provider.workspace_snapshots.iter().flatten();
+            let folder = folders.find(|folder| Some(folder.cwd.as_str()) == cwd);
+            let models = folder.and_then(|folder| folder.models.as_ref()?.as_ref());
+            models.unwrap_or(&provider.models)
+        })
         .filter_map(|model| model.capabilities.as_ref())
         .filter_map(|capabilities| capabilities.option_descriptors.as_ref()?.as_ref())
         .flatten()
@@ -118,7 +129,8 @@ impl Configure {
         let calling = services.writing_caller(caller, named).await?;
         let (_, thread) = services.thread(caller, named).await?;
         let held = Some(&thread.model_selection);
-        refuse_agent_mode(&self.providers, calling.runtime_mode, held, &selection)?;
+        let providers = current(&self.providers);
+        refuse_agent_mode(&providers, None, calling.runtime_mode, held, &selection)?;
         let current = json!(thread.provider_instance_id);
         if current != json!(selection.instance_id) {
             return Err(ToolError::orchestrator(

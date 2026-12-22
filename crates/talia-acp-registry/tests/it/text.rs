@@ -21,6 +21,7 @@ async fn a_title_is_what_stands_in_the_agent_messages_at_the_end() {
         _ => Reply::Result(json!({})),
     });
     let writer = Writer {
+        agents: talia_acp_registry::agents::Shared::absent(),
         spawner: Arc::new(agent.clone()),
         clock: Arc::new(ManualClock::default()),
     };
