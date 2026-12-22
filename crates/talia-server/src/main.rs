@@ -167,6 +167,9 @@ fn main() -> ExitCode {
     if let Err(error) = read {
         tracing::warn!(%error, "the login shell's PATH was not taken up");
     }
+    if let Err(error) = talia_server::open_files::raise() {
+        tracing::warn!(%error, "the limit on open files stays as it was");
+    }
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()

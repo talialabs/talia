@@ -8,6 +8,7 @@ mod guard;
 mod handoff;
 mod losses;
 mod neighbours;
+mod repositories;
 mod restore;
 mod scan;
 mod task_launches;
