@@ -40,6 +40,17 @@ impl Totals {
         self.reasoning += other.reasoning;
     }
 
+    fn min(&self, other: &Self) -> Self {
+        Self {
+            input: self.input.min(other.input),
+            cached: self.cached.min(other.cached),
+            created: self.created.min(other.created),
+            created_1h: self.created_1h.min(other.created_1h),
+            output: self.output.min(other.output),
+            reasoning: self.reasoning.min(other.reasoning),
+        }
+    }
+
     /// Claude writes a message once for each of its blocks, with what it had
     /// used so far.
     fn max(&self, other: &Self) -> Self {
@@ -60,6 +71,8 @@ pub(crate) enum Provider {
     Claude,
     Codex,
     Pi,
+    Grok,
+    OpenCode,
 }
 
 impl Provider {
@@ -68,6 +81,28 @@ impl Provider {
             Self::Claude => "claude",
             Self::Codex => "codex",
             Self::Pi => "pi",
+            Self::Grok => "grok",
+            Self::OpenCode => "opencode",
+        }
+    }
+
+    /// Where its sources are listed: transcripts before the agents that keep
+    /// a database.
+    pub(crate) fn rank(self) -> u8 {
+        match self {
+            Self::Claude => 0,
+            Self::Codex => 1,
+            Self::Pi => 2,
+            Self::Grok => 4,
+            Self::OpenCode => 5,
+        }
+    }
+
+    /// The only file name its transcripts have, where they have one.
+    pub(crate) fn file_name(self) -> Option<&'static str> {
+        match self {
+            Self::Grok => Some("updates.jsonl"),
+            _ => None,
         }
     }
 }
@@ -78,6 +113,7 @@ pub(crate) enum Format {
     Codex(Box<crate::codex::State>),
     /// The session's id, from its first line.
     Pi(Arc<str>),
+    Grok,
 }
 
 impl Format {
@@ -86,6 +122,9 @@ impl Format {
             Provider::Claude => Self::Claude,
             Provider::Codex => Self::Codex(Box::default()),
             Provider::Pi => Self::Pi("".into()),
+            Provider::Grok => Self::Grok,
+            // Its usage is in a database, not in lines.
+            Provider::OpenCode => Self::Claude,
         }
     }
 
@@ -99,6 +138,7 @@ impl Format {
             Self::Claude => holds("\"usage\""),
             Self::Codex(_) => crate::codex::MARKERS.iter().any(|marker| holds(marker)),
             Self::Pi(_) => holds("\"usage\"") || holds("\"session\""),
+            Self::Grok => holds("\"turn_completed\""),
         }
     }
 
@@ -107,6 +147,7 @@ impl Format {
             Self::Claude => parse(line, names, records),
             Self::Codex(state) => state.feed(line, names, records),
             Self::Pi(session) => crate::pi::parse(line, session, names, records),
+            Self::Grok => crate::grok::parse(line, names, records),
         }
     }
 
@@ -114,7 +155,7 @@ impl Format {
     pub(crate) fn malformed(self) -> Vec<i64> {
         match self {
             Self::Codex(state) => state.into_malformed(),
-            Self::Claude | Self::Pi(_) => Vec::new(),
+            Self::Claude | Self::Pi(_) | Self::Grok => Vec::new(),
         }
     }
 }
@@ -131,6 +172,8 @@ pub(crate) struct Record {
     /// What the CLI itself says it cost.
     pub cost: Option<f64>,
     pub fast: bool,
+    /// How many requests of the model are summed in it, where that is known.
+    pub calls: u64,
     /// The same for every copy of one message.
     pub key: Option<Box<str>>,
 }
@@ -142,6 +185,21 @@ impl Record {
         self.cost = match (self.cost, copy.cost) {
             (Some(held), Some(copy)) => Some(held.max(copy)),
             (held, copy) => held.or(copy),
+        };
+        self.calls = self.calls.max(copy.calls);
+    }
+
+    /// `smallestGrokCopy`: Grok writes a turn once and whole, so a larger
+    /// copy is one added up wrongly.
+    pub(crate) fn merge_smallest(&mut self, copy: &Self) {
+        self.totals = self.totals.min(&copy.totals);
+        self.cost = match (self.cost, copy.cost) {
+            (Some(held), Some(copy)) => Some(held.min(copy)),
+            (held, copy) => held.or(copy),
+        };
+        self.calls = match (self.calls, copy.calls) {
+            (0, calls) | (calls, 0) => calls,
+            (held, copy) => held.min(copy),
         };
     }
 }
@@ -250,6 +308,7 @@ pub(crate) fn parse(line: &[u8], names: &mut Names, records: &mut Vec<Record>) {
         totals: totals(usage),
         cost: line.cost.as_f64(),
         fast: usage["speed"] == "fast",
+        calls: 0,
         key: key.as_deref().map(Into::into),
     };
     let advisors = usage["iterations"].as_array().into_iter().flatten();

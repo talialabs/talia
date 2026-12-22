@@ -12,6 +12,7 @@ use tokio::sync::{Notify, OnceCell, mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 use super::act::Actions;
+use super::clipboard::Copying;
 use super::control::Control;
 use super::engine::Frames;
 use super::profiles;
@@ -42,6 +43,8 @@ const TITLE_CHANGE: &str = include_str!("../../data/title_change.js");
 const MARK_LIMIT: usize = 256;
 /// How long a page may take to answer before its script counts as stuck.
 const PROBE: Duration = Duration::from_secs(1);
+/// How long a browser has to close a page (`PAGE_CLOSE_GRACE_MS`).
+pub(crate) const CLOSE_GRACE: Duration = Duration::from_secs(5);
 /// The longest result an agent's script may have.
 const MAX_EVALUATION_BYTES: usize = 64_000;
 
@@ -93,8 +96,12 @@ struct State {
     title_watch: Option<(i64, String)>,
     /// The request of the navigation under way, and where it goes.
     navigation: Option<(String, String)>,
+    /// Whether a person stopped that navigation.
+    stopped: bool,
     generation: u64,
     load_error: Option<NavStatus>,
+    /// Why this page took over from one that crashed, until it goes anywhere.
+    crash: Option<NavStatus>,
     last_report: Option<Status>,
     dialog: Option<Dialog>,
     viewers: Vec<Arc<Viewer>>,
@@ -152,6 +159,7 @@ pub struct Tab {
     refs: Mutex<Refs>,
     actions: Mutex<Actions>,
     recording: Mutex<Option<Recording>>,
+    pub(crate) copying: Copying,
     /// Cancelled when the tab closes.
     pub(crate) gone: CancellationToken,
     pub(crate) created: u64,
@@ -205,6 +213,14 @@ pub fn net_error(error_text: &str) -> (i64, String) {
 
 fn shown_url(url: &str) -> String {
     text::cut(&text::without_data_payload(url), 2048).to_owned()
+}
+
+/// What a crashed page's tab says went wrong.
+pub(crate) const CRASHED: &str = "Page crashed";
+
+fn crashed(status: &NavStatus) -> Option<NavStatus> {
+    let was = matches!(status, NavStatus::LoadFailed { description, .. } if description == CRASHED);
+    was.then(|| status.clone())
 }
 
 /// A console argument as the console writes it.
@@ -286,12 +302,14 @@ impl Tab {
             state: Mutex::new(State {
                 setting: snapshot.viewport.clone(),
                 zoom: 1.0,
+                crash: crashed(&snapshot.nav_status),
                 ..State::default()
             }),
             frames: Mutex::default(),
             refs: Mutex::default(),
             actions: Mutex::default(),
             recording: Mutex::default(),
+            copying: Copying::default(),
             gone: CancellationToken::new(),
             created: place.created,
             used_at: AtomicI64::new(now),
@@ -358,6 +376,7 @@ impl Tab {
         }
         self.call("Page.setLifecycleEventsEnabled", json!({ "enabled": true }))
             .await?;
+        self.record_copies().await?;
         let tree = self.call("Page.getFrameTree", json!({})).await?;
         let frame = &tree["frameTree"]["frame"];
         {
@@ -490,6 +509,7 @@ impl Tab {
     }
 
     pub(crate) async fn navigate(&self, url: &str) -> Result<Navigated, CdpError> {
+        self.lock().stopped = false;
         let answer = self.call("Page.navigate", json!({ "url": url })).await?;
         let text = |key: &str| {
             answer[key]
@@ -654,6 +674,9 @@ impl Tab {
     /// Why the tab shows the browser's error page, if it does.
     pub(crate) fn load_error(&self) -> Option<NavStatus> {
         let state = self.lock();
+        if state.crash.is_some() {
+            return state.crash.clone();
+        }
         state
             .url
             .starts_with("chrome-error://")
@@ -703,12 +726,22 @@ impl Tab {
     }
 
     pub(crate) async fn reload(&self, ignore_cache: bool) -> Result<(), CdpError> {
+        // The page that took over from a crashed one has nothing to reload.
+        let crashed = match &self.lock().crash {
+            Some(NavStatus::LoadFailed { url, .. }) => Some(url.clone()),
+            _ => None,
+        };
+        if let Some(url) = crashed {
+            return self.navigate(&url).await.map(drop);
+        }
         self.call("Page.reload", json!({ "ignoreCache": ignore_cache }))
             .await
             .map(drop)
     }
 
     pub(crate) async fn stop_loading(self: &Arc<Self>) -> Result<(), CdpError> {
+        // Before the call: its failed request may be read before its answer.
+        self.lock().stopped = true;
         self.call("Page.stopLoading", json!({})).await?;
         {
             let mut state = self.lock();
@@ -915,6 +948,10 @@ impl Tab {
                     return;
                 }
                 self.navigating.send_replace(false);
+                // The handle of an offered select died with its document.
+                for viewer in self.viewers() {
+                    viewer.withdraw_select_menu(self);
+                }
                 let loading = {
                     let mut state = self.lock();
                     state.main_frame = frame["id"].as_str().unwrap_or_default().to_owned();
@@ -1138,8 +1175,11 @@ impl Tab {
             if main {
                 state.generation += 1;
                 state.navigation = Some((request.to_owned(), url.clone()));
+                // A stop can be read before the first request it was for.
+                state.stopped &= state.generation == 1;
                 state.loading = true;
                 state.load_error = None;
+                state.crash = None;
             }
             main
         };
@@ -1177,9 +1217,19 @@ impl Tab {
                 .map(|(_, url)| url)
                 .unwrap_or_default();
             state.loading = false;
-            // An aborted navigation is a download or a stop, not a failure.
-            if error_text.contains("ERR_ABORTED") {
+            // An aborted navigation is a download or a stop. It leaves the page
+            // that was there; a tab that had none says that it failed.
+            let blank = state.url.is_empty() || state.url == "about:blank";
+            if error_text.contains("ERR_ABORTED") && (state.stopped || !blank) {
                 None
+            } else if error_text.contains("ERR_ABORTED") {
+                Some(NavStatus::LoadFailed {
+                    url: shown_url(&url),
+                    title: String::new(),
+                    code: -3,
+                    description: "ERR_ABORTED".to_owned(),
+                    download: None,
+                })
             } else {
                 let (code, description) = net_error(error_text);
                 let failed = NavStatus::LoadFailed {
@@ -1271,6 +1321,18 @@ impl Tab {
         }
     }
 
+    /// The page's address, as a status gives it.
+    pub(crate) fn address(&self) -> String {
+        shown_url(&self.lock().url)
+    }
+
+    /// Has the viewers leave, to join the page that takes this one's place.
+    pub(crate) fn hand_over(&self) {
+        for viewer in self.viewers() {
+            viewer.push(Output::Reconnect);
+        }
+    }
+
     /// Ends the page and tells its viewers.
     pub(crate) async fn close(&self) {
         self.control.close();
@@ -1279,27 +1341,35 @@ impl Tab {
             viewer.push(Output::Gone);
         }
         let recording = self.recording().take();
-        if let Some(recording) = recording {
-            self.discard(recording).await;
-        }
         let connection = &self.browser.connection;
         connection.forget(&self.session);
-        let closing = connection.send(
-            BROWSER,
-            "Target.closeTarget",
-            json!({ "targetId": self.target }),
-        );
-        let _ = closing.await;
-        if let Some(context) = &self.context
-            && context.pages.fetch_sub(1, Ordering::SeqCst) == 1
-        {
-            let disposing = connection.send(
+        let discarded = async {
+            if let Some(recording) = recording {
+                self.discard(recording).await;
+            }
+        };
+        let closed = async {
+            let closing = connection.send(
                 BROWSER,
-                "Target.disposeBrowserContext",
-                json!({ "browserContextId": context.id }),
+                "Target.closeTarget",
+                json!({ "targetId": self.target }),
             );
-            let _ = disposing.await;
-        }
+            let _ = closing.await;
+            if let Some(context) = &self.context
+                && context.pages.fetch_sub(1, Ordering::SeqCst) == 1
+            {
+                let disposing = connection.send(
+                    BROWSER,
+                    "Target.disposeBrowserContext",
+                    json!({ "browserContextId": context.id }),
+                );
+                let _ = disposing.await;
+            }
+        };
+        // Side by side: a recorder that hangs must not keep the page running.
+        let closed = async { tokio::join!(discarded, closed) };
+        // A browser that does not answer must not hold whoever closes the tab.
+        let _ = timeout(&*self.clock, CLOSE_GRACE, closed).await;
     }
 
     pub(crate) fn console_entries(&self) -> Vec<ConsoleEntry> {

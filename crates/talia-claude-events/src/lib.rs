@@ -56,6 +56,7 @@ pub use output::call_tool_result;
 pub mod shared {
     pub use crate::notification::{Kind, Report, notification};
     pub use crate::present::{
-        dynamic_title, http_url, is_own_server, is_own_tool, normalize, quote_patch_path, words,
+        dynamic_title, http_url, is_own_server, is_own_tool, normalize, quote_patch_path,
+        streamed_field, words,
     };
 }

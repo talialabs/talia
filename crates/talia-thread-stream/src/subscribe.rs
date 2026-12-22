@@ -7,8 +7,10 @@ use std::time::Duration;
 use async_trait::async_trait;
 use futures_util::{FutureExt as _, StreamExt as _};
 use serde_json::{Value, json};
-use talia_app::{Need, RpcError, RpcRequest, RpcSink, Streaming};
-use talia_kernel::{EventFilter, EventSink, EventStream, SinkError, Subscription};
+use talia_app::{Need, RpcError, RpcRequest, RpcSink, Streaming, Want};
+use talia_kernel::{
+    EventFilter, EventSink, EventStream, LegacyTranscripts, SinkError, Subscription,
+};
 use talia_model::{StoredEvent, ThreadId};
 use talia_store::Store;
 use tokio::time::Instant;
@@ -26,6 +28,7 @@ const COALESCE_WINDOW: Duration = Duration::from_millis(50);
 pub struct ThreadStream {
     pub store: Need<Store>,
     pub sink: Need<dyn EventSink>,
+    pub transcripts: Want<dyn LegacyTranscripts>,
 }
 
 /// `OrchestrationV2GetThreadProjectionError`. `cause` is what `Schema.Defect`
@@ -37,6 +40,15 @@ pub(crate) fn failure(thread_id: &ThreadId, message: String, cause: Value) -> Rp
         "message": message,
         "cause": cause,
     }))
+}
+
+/// `LegacyV1ThreadImportError`, of a thread of the old format whose transcript
+/// could not be converted.
+pub(crate) fn unconverted_cause(thread_id: &ThreadId) -> Value {
+    json!({
+        "name": "LegacyV1ThreadImportError",
+        "message": format!("Failed to hydrate transcript for legacy v1 thread {thread_id}."),
+    })
 }
 
 /// Upstream's error for a thread its store does not have.
@@ -82,6 +94,16 @@ impl ThreadStream {
         encoder: &mut Encoder,
     ) -> Result<(Vec<Value>, i64), RpcError> {
         let thread_id = input.thread_id.clone();
+        if let Some(transcripts) = self.transcripts.get() {
+            let ensured = transcripts.ensure_transcript(&thread_id).await;
+            ensured.map_err(|_| {
+                failure(
+                    &thread_id,
+                    format!("Failed to hydrate migrated thread {thread_id}"),
+                    unconverted_cause(&thread_id),
+                )
+            })?;
+        }
         if let Some(after) = input.after_sequence {
             let id = thread_id.clone();
             let found = self
@@ -249,6 +271,7 @@ impl ThreadStream {
         Self {
             store: Need::ready(store),
             sink: Need::ready(sink),
+            transcripts: Want::absent(),
         }
     }
 }

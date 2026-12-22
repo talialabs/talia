@@ -21,7 +21,7 @@ use crate::http::Network;
 use crate::links::{self, IssueCommands, linked_threads};
 use crate::secrets::Credentials;
 use crate::service::IssueService;
-use crate::{host_trackers, standalone_trackers};
+use crate::{forgejo_issues, host_trackers, standalone_trackers};
 
 /// The `issues.*` and `issueTrackers.*` calls and the two commands that link an
 /// issue to a thread.
@@ -138,6 +138,12 @@ impl Feature for IssuesFeature {
             );
             let mut hosts = vec![github_issues(Arc::clone(github.get()))];
             hosts.extend(host_trackers(&(Arc::new(Processes) as Arc<dyn Tools>)));
+            let variables = std::env::vars_os()
+                .filter_map(|(name, value)| {
+                    Some((name.into_string().ok()?, value.into_string().ok()?))
+                })
+                .collect();
+            hosts.push(forgejo_issues(variables, Arc::clone(&env.clock)));
             let service =
                 IssueService::new(Arc::clone(shells.get()), hosts, Arc::clone(&env.clock))
                     .with_bindable(trackers.clone(), store.clone());
@@ -218,6 +224,7 @@ impl Feature for IssuesFeature {
             "issues",
             "issueLinkedThreads",
             "issueTrackerAccounts",
+            "gitLabIssueSummaries",
         ]);
     }
 }

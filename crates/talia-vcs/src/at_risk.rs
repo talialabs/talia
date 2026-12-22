@@ -31,6 +31,8 @@ const SESSION_PROGRAMS: [&str; 5] = [
     "ssh-agent",
     "gnome-keyring-d",
 ];
+/// OpenSSH's part of a session that runs as the user; the second since 9.8.
+const SSH_SERVERS: [&str; 2] = ["sshd", "sshd-session"];
 /// The system tells its own start only in seconds, and clocks are set.
 const START_IS_ABOUT: Duration = Duration::from_secs(60);
 
@@ -65,6 +67,21 @@ fn name_of(process: &Path) -> String {
     name.trim_end().to_owned()
 }
 
+/// The part of an ssh session that runs as the user. It hides its folder, which
+/// is `/`, and what it starts shows its own. A name proves nothing, so its
+/// parent has to be root's part of the session, which no user can start.
+fn is_ssh_session(proc: &Path, process: &Path) -> bool {
+    let is_ssh = |process: &Path| SSH_SERVERS.contains(&name_of(process).as_str());
+    let Some(parent) = stat(process, 1).filter(|_| is_ssh(process)) else {
+        return false;
+    };
+    let parent = proc.join(parent.to_string());
+    let status = std::fs::read_to_string(parent.join("status")).unwrap_or_default();
+    let mut users = status.lines().filter_map(|line| line.strip_prefix("Uid:"));
+    let is_root = |users: &str| users.split_whitespace().eq(["0"; 4]);
+    is_ssh(&parent) && users.next().is_some_and(is_root)
+}
+
 /// Whether a program that hides its folder may be in this one. With every one
 /// of them in the way nothing would ever go: each session has some, and so has
 /// whatever runs under another group (`sg docker`). A program starts where its
@@ -72,7 +89,7 @@ fn name_of(process: &Path) -> String {
 /// command on the way names this folder. Without such a parent it may be here,
 /// except if it is older than the folder.
 fn may_hide_in(proc: &Path, process: &Path, folder: &Path) -> bool {
-    if SESSION_PROGRAMS.contains(&name_of(process).as_str()) {
+    if SESSION_PROGRAMS.contains(&name_of(process).as_str()) || is_ssh_session(proc, process) {
         return false;
     }
     let made = match std::fs::metadata(folder) {
@@ -89,6 +106,11 @@ fn may_hide_in(proc: &Path, process: &Path, folder: &Path) -> bool {
         match stat(&at, 1) {
             Some(parent) if parent > 1 => at = proc.join(parent.to_string()),
             _ => break,
+        }
+        // The files of a session (`sshfs`, editors): it starts in the user's
+        // home, or where its command says.
+        if name_of(process) == "sftp-server" && is_ssh_session(proc, &at) {
+            return false;
         }
         if std::fs::read_link(at.join("cwd")).is_ok() {
             // Were it in the folder, it would have been found itself.
@@ -244,12 +266,22 @@ pub(crate) async fn reason_to_keep(
     worktree: &Path,
     force: bool,
 ) -> Option<String> {
+    reason_to_keep_beside(git, worktree, force, &[]).await
+}
+
+/// [`reason_to_keep`] without what is at `nested`, paths below `worktree`.
+pub(crate) async fn reason_to_keep_beside(
+    git: &GitDriver,
+    worktree: &Path,
+    force: bool,
+    nested: &[PathBuf],
+) -> Option<String> {
     match tokio::fs::symlink_metadata(worktree.join(".git")).await {
         Ok(git) if git.is_dir() => return None,
         Err(error) if error.kind() == ErrorKind::NotFound => return None,
         _ => {}
     }
-    let lost = match what_would_be_lost(git, worktree).await {
+    let lost = match what_would_be_lost_beside(git, worktree, nested).await {
         Ok(_) => return None,
         Err(Loss::Unknown(error)) => {
             return Some(format!(
@@ -385,6 +417,37 @@ mod tests {
         std::fs::remove_dir(&machine.worktree).expect("removed");
         machine.run((8, 1), "node", 5, None);
         assert_eq!(machine.found(), None);
+    }
+
+    #[test]
+    fn an_ssh_session_keeps_no_worktree() {
+        // The part of `user` with this name, and the hidden one that it started.
+        let session = |user: u32, parent: &str, name: &str| {
+            let machine = machine();
+            machine.run((7, 1), parent, 5, None);
+            machine.run((8, 7), name, 5, None);
+            let root = machine.root.path().join("proc/7");
+            let status = format!("Name:\t{parent}\nUid:\t{user}\t{user}\t{user}\t{user}\n");
+            std::fs::write(root.join("status"), status).expect("written");
+            // Others' programs are skipped, which here only a missing folder is.
+            std::fs::remove_file(root.join("cwd")).expect("removed");
+            machine
+        };
+        let found = |user, parent, name| session(user, parent, name).found();
+        for name in SSH_SERVERS {
+            assert_eq!(found(0, name, name), None);
+            // A name alone proves nothing.
+            assert_eq!(found(1000, name, name), Some((8, true)));
+            assert_eq!(found(0, "cron", name), Some((8, true)));
+            assert_eq!(found(0, name, "node"), Some((8, true)));
+
+            let machine = session(0, name, name);
+            machine.run((9, 8), "sftp-server", 5, None);
+            assert_eq!(machine.found(), None);
+            machine.run((10, 8), "node", 5, None);
+            assert_eq!(machine.found(), Some((10, true)));
+        }
+        assert_eq!(found(0, "sshd", "sftp-server"), Some((8, true)));
     }
 
     #[test]

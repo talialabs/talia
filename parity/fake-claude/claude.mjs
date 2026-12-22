@@ -6,6 +6,8 @@
 //   PARITY HOLD    say something, then wait to be interrupted
 //   PARITY DEAF    say something, start a process outside its own group, then
 //                  answer nothing any more, neither Stop nor a signal
+//   PARITY SERVE   start a server that listens on a port in a process group of
+//                  its own, as a dev server a tool left running
 //   PARITY TOOL    ask permission to run a command, then report the answer
 //   PARITY WRITE   write parity.txt in the working directory; with `PARITY
 //                  HOLD` as well, then wait to be interrupted
@@ -162,8 +164,13 @@ let suggestion;
 let initialized = false;
 let held;
 let deaf = false;
-/** The user's MCP servers. How one fares is in its name: `failed-…` and
- * `needs-auth-…` always, `late-failed-…` once it was asked for twice. */
+/** The servers this CLI has signed in to itself, which it remembers beside its
+ * login, as `claude` does. */
+const signedInFile = join(configDir, ".parity-mcp-signed-in");
+const signedInTo = () => (existsSync(signedInFile) ? readFileSync(signedInFile, "utf8").split("\n") : []);
+/** The user's MCP servers. How one fares is in its name: `failed-…` always,
+ * `needs-auth-…` until it is signed in to, `late-failed-…` once it was asked for
+ * twice. */
 let userServers = [];
 /** And what they are given as. */
 let userConfigs = {};
@@ -173,7 +180,7 @@ const mcpServers = () => {
   const status = (name) => {
     if (name.startsWith("late-") && asked < 2) return "pending";
     if (name.includes("failed-")) return "failed";
-    return name.startsWith("needs-auth-") ? "needs-auth" : "connected";
+    return name.startsWith("needs-auth-") && !signedInTo().includes(name) ? "needs-auth" : "connected";
   };
   const own = [["failed-own", "user"], ["claude.ai failed-connector", "claudeai"]];
   const all = [...userServers.map((name) => [name, "dynamic"]), ...own, ["t3-code", "dynamic"]];
@@ -503,7 +510,7 @@ async function turn(prompt) {
   const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(said);
   const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(said);
   const call = /PARITY CALL (\w+) ([\s\S]*)/.exec(said);
-  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT|BACKGROUND|MONITOR|WAKEUP|CRON|ELICIT|APP)\b/.exec(said)?.[1];
+  const word = /PARITY (ASK|SERVE|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT|BACKGROUND|MONITOR|WAKEUP|CRON|ELICIT|APP)\b/.exec(said)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
     const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
@@ -554,6 +561,16 @@ async function turn(prompt) {
     // Set first: a server can stop the turn as soon as it sees the text.
     held = true;
     await text("Holding until interrupted.");
+  } else if (word === "SERVE") {
+    // Its port is beside the log. It ends by itself should nobody end it.
+    const file = JSON.stringify(`${process.env.PARITY_CLAUDE_LOG}.port`);
+    const code = `const server = require("node:net").createServer((socket) => socket.end());
+      server.listen(0, "127.0.0.1", () => require("node:fs").writeFileSync(${file}, String(server.address().port)));
+      setTimeout(() => process.exit(0), 600_000);`;
+    spawn(process.execPath, ["-e", code], { detached: true, stdio: "ignore" }).unref();
+    while (!existsSync(`${process.env.PARITY_CLAUDE_LOG}.port`)) await delay(20);
+    await text("The server is up.");
+    await finish("The server is up.");
   } else if (word === "DEAF") {
     const child = spawn("sleep", ["600"], { detached: true, stdio: "ignore" });
     log({ child: true, pid: child.pid });
@@ -907,6 +924,7 @@ async function control(frame) {
   }
   if (subtype === "mcp_set_servers" && start() === "connects") await beat();
   let response = {};
+  let refusal;
   if (subtype === "initialize") {
     stopHooks = (frame.request.hooks?.Stop ?? []).flatMap((matcher) => matcher.hookCallbackIds ?? []);
     suggests = frame.request.promptSuggestions === true;
@@ -936,6 +954,19 @@ async function control(frame) {
   } else if (subtype === "mcp_status") {
     asked += 1;
     response = { mcpServers: mcpServers() };
+  } else if (subtype === "mcp_authenticate") {
+    // The server's own page, which leads back to a port nothing listens on.
+    const page = new URL("/authorize", userConfigs[frame.request.serverName]?.url);
+    page.searchParams.set("redirect_uri", "http://127.0.0.1:1455/callback");
+    page.searchParams.set("state", "parity");
+    response = signedInTo().includes(frame.request.serverName)
+      ? { requiresUserAction: false }
+      : { authUrl: page.href, requiresUserAction: true };
+  } else if (subtype === "mcp_oauth_callback_url") {
+    if (new URL(frame.request.callbackUrl).searchParams.has("code")) {
+      mkdirSync(configDir, { recursive: true });
+      appendFileSync(signedInFile, `${frame.request.serverName}\n`);
+    } else refusal = "No authorization code in the address";
   } else if (subtype === "mcp_read_resource") {
     response = { contents: [{ uri: frame.request.uri, mimeType: "text/html;profile=mcp-app", text: APP_HTML }] };
   } else if (subtype === "mcp_call") {
@@ -951,7 +982,8 @@ async function control(frame) {
   const users = Object.entries(given ?? {}).filter(([name]) => name !== "t3-code");
   if (given) userConfigs = Object.fromEntries(users);
   log({ control: subtype, ...(users.length > 0 ? { servers: userConfigs } : {}) });
-  const answer = () => send({ type: "control_response", response: { subtype: "success", request_id: frame.request_id, response } });
+  const outcome = refusal ? { subtype: "error", error: refusal } : { subtype: "success", response };
+  const answer = () => send({ type: "control_response", response: { ...outcome, request_id: frame.request_id } });
   // The answer to the stop of a held agent comes after the notice of its end, so
   // that a server has stored what the notice says before it goes on.
   const stopsAgent = subtype === "stop_task" && heldAgent?.task === frame.request.task_id;

@@ -48,7 +48,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 
-const VERSION = "0.177.0";
+const VERSION = process.env.FAKE_CODEX_VERSION ?? "0.177.0";
 const args = process.argv.slice(2);
 if (args.includes("--version")) {
   console.log(`codex-cli ${VERSION}`);
