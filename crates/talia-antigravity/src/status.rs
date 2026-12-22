@@ -18,6 +18,7 @@ use talia_prims::{Clock, clock};
 use crate::catalog::{Catalog, Known};
 use crate::flavor::{DRIVER, client_info, needs_sign_in};
 use crate::launch::Instance;
+use crate::managed::{self, Runtimes};
 use crate::normalize::Reports;
 use crate::version;
 
@@ -34,6 +35,7 @@ pub struct Status {
     pub catalog: Arc<Catalog>,
     pub spawner: Arc<dyn Spawner>,
     pub clock: Arc<dyn Clock>,
+    pub runtimes: Arc<Runtimes>,
     pub found: Mutex<Found>,
 }
 
@@ -45,6 +47,8 @@ pub struct Found {
 }
 
 struct Checked {
+    /// The `agy` on PATH is one that works, so there is nothing to install.
+    on_path: bool,
     installed: bool,
     version: Option<String>,
     error: Option<String>,
@@ -181,6 +185,7 @@ impl Status {
 
     async fn checked(&self, now: i64) -> Checked {
         let failed = |installed: bool, version: Option<String>, error: String| Checked {
+            on_path: false,
             installed,
             version,
             error: Some(error),
@@ -188,13 +193,31 @@ impl Status {
         if let Some(issue) = self.instance.issue() {
             return failed(true, None, issue.to_owned());
         }
-        let program = match self.instance.executable() {
+        let mut program = match self.instance.executable() {
             Ok(program) => program,
             Err(error) => return failed(false, None, error.to_owned()),
         };
-        let found = self.version(&program).await;
+        let mut found = self.version(&program).await;
+        let serves = |version: &Option<String>| {
+            version.as_ref().is_none_or(|version| {
+                version::is_at_least(version::parse(version), version::OPEN_MODEL_ACCESS)
+            })
+        };
+        let on_path = self.instance.on_path();
+        if on_path.as_ref() == Some(&program) {
+            // A PATH program that cannot be used gives way to the managed one.
+            self.runtimes.note(&program, serves(&found));
+            if !serves(&found)
+                && let Ok(other) = self.instance.executable()
+                && other != program
+            {
+                program = other;
+                found = self.version(&program).await;
+            }
+        }
+        let on_path = on_path.is_some_and(|it| self.runtimes.noted(&it) == Some(true));
         if let Some(version) = &found
-            && !version::is_at_least(version::parse(version), version::OPEN_MODEL_ACCESS)
+            && !serves(&found)
         {
             let error = format!(
                 "Antigravity {version} only serves allowlisted editors, not T3 Code. Update the Antigravity executable at {} to 1.5.1 or newer, then retry.",
@@ -223,6 +246,7 @@ impl Status {
             }
         }
         Checked {
+            on_path,
             installed: true,
             version: found,
             error: None,
@@ -257,8 +281,13 @@ impl Status {
             "version": checked.version,
             "status": status,
             "auth": {"status": auth, "type": self.instance.auth_method},
-            // Neither works through this server yet.
-            "setup": {"canAuthenticate": false, "canInstall": false},
+            // Signing in does not work through this server yet.
+            "setup": {
+                "canAuthenticate": false,
+                "canInstall": managed::is_supported()
+                    && self.instance.binary.is_empty()
+                    && !checked.on_path,
+            },
             "models": offered(known.models),
             "slashCommands": offered(known.commands),
             "skills": [],
@@ -279,6 +308,7 @@ impl ProviderStatus for Status {
     fn pending(&self, _now: i64) -> Value {
         let known = self.catalog.known();
         let checked = Checked {
+            on_path: false,
             installed: false,
             version: None,
             error: None,

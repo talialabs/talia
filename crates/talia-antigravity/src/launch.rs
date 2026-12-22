@@ -5,6 +5,7 @@ use std::ffi::OsStr;
 use std::io::ErrorKind;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -15,6 +16,8 @@ use talia_claude::settings::{Variable, set, var};
 use talia_claude_cli::executable::find_on_path;
 use talia_claude_cli::{Command, Env};
 use talia_prims::js::trim;
+
+use crate::managed::{self, Runtimes};
 
 /// Folder below the profile; `agy` joins it to `--gemini-dir`.
 const APP_DATA: &str = "antigravity-acp";
@@ -76,6 +79,8 @@ pub struct Instance {
     env: Env,
     home: PathBuf,
     pub profile: PathBuf,
+    /// The runtime the server installs, where it can.
+    runtime: Option<(PathBuf, Arc<Runtimes>)>,
 }
 
 impl Instance {
@@ -124,7 +129,23 @@ impl Instance {
             env,
             home,
             profile: state_dir.join("providers/antigravity").join(key),
+            runtime: None,
         })
+    }
+
+    /// With the folder of the server's own runtime and what is known of it.
+    #[must_use]
+    pub fn with_runtime(mut self, directory: PathBuf, runtimes: Arc<Runtimes>) -> Self {
+        self.runtime = Some((directory, runtimes));
+        self
+    }
+
+    /// The `agy` on PATH, when the settings name no program.
+    #[must_use]
+    pub fn on_path(&self) -> Option<PathBuf> {
+        (self.binary.is_empty())
+            .then(|| find_on_path("agy", &self.env))
+            .flatten()
     }
 
     /// What the settings lack for their way to sign in.
@@ -148,7 +169,17 @@ impl Instance {
     /// The program to run.
     pub fn executable(&self) -> Result<PathBuf, &'static str> {
         if self.binary.is_empty() {
-            return find_on_path("agy", &self.env).ok_or(NOT_INSTALLED);
+            let on_path = find_on_path("agy", &self.env);
+            // A PATH program that works comes first, then the server's own.
+            if let Some((directory, runtimes)) = &self.runtime
+                && on_path
+                    .as_deref()
+                    .is_none_or(|it| runtimes.noted(it) == Some(false))
+                && let Ok(Some(release)) = managed::active(directory)
+            {
+                return Ok(release.executable);
+            }
+            return on_path.ok_or(NOT_INSTALLED);
         }
         let found = find_on_path(&self.binary, &self.env).ok_or(NOT_THERE)?;
         let is_agy = |path: &Path| {

@@ -21,18 +21,18 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
   works, sleeps or was killed by it, and whether a reply of `agy` is still to come. A
   resumed session is not cancelled while a child works, a turn stays open while one does,
   and a sleeping swarm worker that wakes gets a turn.
+- `managed.rs`: the runtime that the server downloads (`talia-install.md`), used where no
+  `agy` on `PATH` works.
 - `status.rs`: its place in the provider list. `catalog.rs`: models, modes and commands
   learnt from sessions, kept in `<profile>/talia-catalog.json`.
 
 ## What differs from upstream
 
-- **Signing in is not possible in the app**, and neither is installing `agy`. The profile
-  is talia's own, so a login made in T3 Code or in a terminal is not in it. Until there is
+- **Signing in is not possible in the app.** The profile is talia's own, so a login made in T3 Code or in a terminal is not in it. Until there is
   a dialog, sign in with the profile's environment:
   `agy acp --login --gemini-dir <profile> --app-data-dir antigravity-acp`.
 - To know the models without a sign-in dialog, talia opens one session in
   `<profile>/talia-probe` when it knows none. Upstream learns them when the user signs in.
-- Only an `agy` on the `PATH` or named in the settings is used, not upstream's managed one.
 - A version that is too old is refused in the provider list, not when a session starts.
 - MCP servers of the profile and its plugins: their names are not given again
   (`profile_mcp.rs`), but the first prompt does not wait for them.

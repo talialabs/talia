@@ -24,6 +24,8 @@ export function createRoot() {
 }
 
 export function removeRoot(root) {
+  // What a server installs for itself it also makes read-only.
+  execFileSync("chmod", ["-R", "u+w", root]);
   rmSync(root, { recursive: true, force: true, maxRetries: 3 });
 }
 

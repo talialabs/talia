@@ -2483,6 +2483,7 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "tempfile",
+ "thiserror 2.0.21",
  "tokio",
  "tracing",
  "url",
@@ -3079,6 +3080,38 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "talia-install"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-acp",
+ "talia-antigravity",
+ "talia-app",
+ "talia-claude-cli",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-providers",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
 ]
 
 [[package]]
@@ -3698,6 +3731,7 @@ dependencies = [
  "talia-handoff",
  "talia-host",
  "talia-import",
+ "talia-install",
  "talia-issues",
  "talia-json",
  "talia-kernel",

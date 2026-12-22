@@ -1,0 +1,222 @@
+//! All that is fetched from the network: the release manifest and the release
+//! itself (the HTTP part of `AntigravityInstallation.ts`). Nothing here runs,
+//! unpacks or removes anything.
+
+use std::io;
+use std::os::unix::fs::OpenOptionsExt as _;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use http_body_util::{BodyExt as _, Empty};
+use hyper::body::{Bytes, Incoming};
+use hyper::header::{CONTENT_LENGTH, CONTENT_RANGE, LOCATION, RANGE, USER_AGENT};
+use hyper::{Request, Response, StatusCode};
+use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
+use hyper_util::client::legacy::Client;
+use hyper_util::client::legacy::connect::HttpConnector;
+use hyper_util::rt::TokioExecutor;
+use talia_prims::Clock;
+use tokio::io::AsyncWriteExt as _;
+use url::Url;
+
+/// Attempts that bring nothing new before a download is given up.
+const STALLED_RETRIES: u32 = 3;
+const REDIRECTS: usize = 10;
+/// Progress is told this often.
+const PROGRESS_MS: i64 = 250;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Failed {
+    /// The connection was not made or broke off; worth another try.
+    #[error("the transfer broke off: {0}")]
+    Interrupted(String),
+    #[error("the server answered {0}")]
+    Refused(String),
+    #[error("the download is larger than allowed")]
+    TooLarge,
+    #[error(transparent)]
+    Disk(#[from] io::Error),
+}
+
+pub struct Http(Client<HttpsConnector<HttpConnector>, Empty<Bytes>>);
+
+/// Plain HTTP is spoken to this machine only, which is where the tests' server
+/// is.
+#[must_use]
+pub fn may_fetch(url: &Url) -> bool {
+    match url.scheme() {
+        "https" => true,
+        "http" => matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")),
+        _ => false,
+    }
+}
+
+impl Http {
+    /// Nothing if this machine has no TLS roots.
+    #[must_use]
+    #[allow(
+        deprecated,
+        reason = "ring: aws-lc-rs is a C library that takes minutes to build"
+    )]
+    pub fn new() -> Option<Self> {
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let connector = HttpsConnectorBuilder::new()
+            .with_provider_and_native_roots(provider)
+            .ok()?
+            .https_or_http()
+            .enable_http1()
+            .build();
+        Some(Self(Client::builder(TokioExecutor::new()).build(connector)))
+    }
+
+    /// The answer to a `GET`, after its redirects; only a successful one.
+    async fn get(&self, url: &str, range_from: u64) -> Result<Response<Incoming>, Failed> {
+        let mut url = Url::parse(url).map_err(|error| Failed::Refused(error.to_string()))?;
+        for _ in 0..REDIRECTS {
+            if !may_fetch(&url) {
+                return Err(Failed::Refused(format!("with a {} address", url.scheme())));
+            }
+            let mut request = Request::get(url.as_str()).header(USER_AGENT, "talia");
+            if range_from > 0 {
+                request = request.header(RANGE, format!("bytes={range_from}-"));
+            }
+            let request = request
+                .body(Empty::new())
+                .map_err(|error| Failed::Refused(error.to_string()))?;
+            let response = self
+                .0
+                .request(request)
+                .await
+                .map_err(|error| Failed::Interrupted(error.to_string()))?;
+            let status = response.status();
+            if status.is_redirection() {
+                let target = response.headers().get(LOCATION);
+                let target = target.and_then(|it| it.to_str().ok());
+                url = target
+                    .and_then(|it| url.join(it).ok())
+                    .ok_or_else(|| Failed::Refused(format!("HTTP {}", status.as_u16())))?;
+                continue;
+            }
+            if !status.is_success() {
+                return Err(Failed::Refused(format!("HTTP {}", status.as_u16())));
+            }
+            return Ok(response);
+        }
+        Err(Failed::Refused("with too many redirects".to_owned()))
+    }
+
+    /// A small JSON document.
+    ///
+    /// # Errors
+    /// Why it could not be had.
+    pub async fn json(&self, url: &str, limit: usize) -> Result<serde_json::Value, Failed> {
+        let mut body = self.get(url, 0).await?.into_body();
+        let mut text = Vec::new();
+        while let Some(frame) = body.frame().await {
+            let frame = frame.map_err(|error| Failed::Interrupted(error.to_string()))?;
+            if let Ok(data) = frame.into_data() {
+                if text.len() + data.len() > limit {
+                    return Err(Failed::TooLarge);
+                }
+                text.extend_from_slice(&data);
+            }
+        }
+        serde_json::from_slice(&text).map_err(|error| Failed::Refused(error.to_string()))
+    }
+
+    /// Writes what `url` holds into the new file `to`, of at most `limit`
+    /// bytes. A connection that drops is taken up where it broke off while
+    /// bytes keep arriving; attempts that bring nothing back off and are given
+    /// up after three. `progress` hears how much is there and, when the server
+    /// says, how much there will be.
+    ///
+    /// # Errors
+    /// Why it could not be had. What has arrived stays in `to`.
+    pub async fn to_file(
+        &self,
+        url: &str,
+        to: &Path,
+        limit: u64,
+        clock: &dyn Clock,
+        progress: &(dyn Fn(u64, Option<u64>) + Sync),
+    ) -> Result<(), Failed> {
+        let mut downloaded = 0;
+        let mut stalled = 0;
+        let mut told_at = clock.now_millis();
+        loop {
+            let before = downloaded;
+            let attempt = async {
+                let resume_from = match tokio::fs::metadata(to).await {
+                    Ok(info) => info.len(),
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => 0,
+                    Err(error) => return Err(Failed::Disk(error)),
+                };
+                let response = self.get(url, resume_from).await?;
+                let header = |name| {
+                    let value = response.headers().get(name);
+                    value.and_then(|it| it.to_str().ok()).map(str::to_owned)
+                };
+                // A server that ignores Range answers 200 with the whole file.
+                let resumed = resume_from > 0
+                    && response.status() == StatusCode::PARTIAL_CONTENT
+                    && header(CONTENT_RANGE)
+                        .is_some_and(|it| it.starts_with(&format!("bytes {resume_from}-")));
+                downloaded = if resumed { resume_from } else { 0 };
+                let total = header(CONTENT_LENGTH)
+                    .and_then(|it| it.trim().parse::<u64>().ok())
+                    .and_then(|it| it.checked_add(downloaded))
+                    .filter(|it| *it > 0 && *it <= limit);
+                if total.is_some() {
+                    progress(downloaded, total);
+                }
+                let mut file = tokio::fs::OpenOptions::from({
+                    let mut options = std::fs::OpenOptions::new();
+                    options.mode(0o600);
+                    options
+                })
+                .create(true)
+                .write(true)
+                .append(resumed)
+                .truncate(!resumed)
+                .open(to)
+                .await?;
+                let mut body = response.into_body();
+                let ended = loop {
+                    let Some(frame) = body.frame().await else {
+                        break Ok(());
+                    };
+                    let data = match frame {
+                        Ok(frame) => frame.into_data().unwrap_or_default(),
+                        Err(error) => break Err(Failed::Interrupted(error.to_string())),
+                    };
+                    downloaded += data.len() as u64;
+                    if downloaded > limit {
+                        break Err(Failed::TooLarge);
+                    }
+                    file.write_all(&data).await?;
+                    let now = clock.now_millis();
+                    if now - told_at >= PROGRESS_MS {
+                        told_at = now;
+                        progress(downloaded, total);
+                    }
+                };
+                file.flush().await?;
+                ended
+            };
+            match attempt.await {
+                Ok(()) => return Ok(()),
+                Err(Failed::Interrupted(cause)) => {
+                    stalled = if downloaded > before { 0 } else { stalled + 1 };
+                    if stalled > STALLED_RETRIES {
+                        return Err(Failed::Interrupted(cause));
+                    }
+                    clock
+                        .sleep(Duration::from_secs(2_u64.pow(stalled) - 1))
+                        .await;
+                }
+                Err(other) => return Err(other),
+            }
+        }
+    }
+}

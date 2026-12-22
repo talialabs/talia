@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { addCodex } from "../../../../parity/lib/run/sandbox.mjs";
+import { antigravityReleases } from "./releases.mjs";
 import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
 import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github.mjs";
 import { LINEAR, serveLinear } from "../../../talia-issues/tests/upstream/page-linear.mjs";
@@ -33,6 +34,7 @@ const said = (page, text) => page.getByRole("region", { name: "Conversation" }).
 const LOOKS = {
   upstream: {
     openThreads: (page) => page.getByRole("button", { name: "Toggle main sidebar" }).click(),
+    openProvider: (page, name) => page.getByRole("button", { name: `Select ${name}`, exact: true }).click(),
     closePanel: (page) => page.getByRole("button", { name: "Toggle right panel" }).click(),
     chooseNewWorktree: async (page) => {
       await page.getByRole("combobox", { name: "Workspace" }).click();
@@ -74,6 +76,7 @@ const LOOKS = {
     processRows: (page, pid) => page.getByRole("row").filter({ has: page.getByRole("cell", { name: pid, exact: true }) }),
   },
   redesign: {
+    openProvider: (page, name) => page.getByRole("button", { name: `Configure ${name}`, exact: true }).click(),
     /** The panel does not show the button for a new thread; the shortcut works there. */
     openInEditor: (page) => page.keyboard.press("ControlOrMeta+o"),
     /** The settings are a dialog over the thread, whose card may still be loading behind it. */
@@ -1248,6 +1251,45 @@ async function antigravity(walk) {
   await said(page, "This is prompt 3.").waitFor({ timeout: 30_000 });
   await settle();
   await shoot("antigravity-after-stop");
+}
+
+/**
+ * Antigravity installed from its settings, on a machine that has no `agy`, and
+ * removed again. The release comes from a server on this machine.
+ */
+async function installAntigravity(walk) {
+  const { open, settle, shoot, another, look } = walk;
+  const releases = await antigravityReleases();
+  try {
+    const its = await another("installer", {
+      env: { TALIA_ANTIGRAVITY_RELEASES: releases.base },
+      // Added and not turned on: the list shows no Antigravity before that.
+      settings: { providerInstances: { antigravity: { driver: "antigravity" } } },
+    });
+    const page = await open(undefined, its.origin);
+    await page.goto(`${its.origin}/pair#token=${its.token}`);
+    await page.getByRole("button", { name: "Start", exact: true }).waitFor();
+    await page.goto(`${its.origin}/settings/providers`);
+    await LOOKS[look].openProvider(page, "Antigravity");
+    const install = page.getByRole("button", { name: "Install Antigravity", exact: true });
+    await install.click();
+    await page.getByText(/^Installed(\.| on )/).first().waitFor({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Reinstall Antigravity", exact: true }).waitFor();
+    await settle();
+    await shoot("antigravity-installed", page);
+    // Turned on, the installed program is the one that answers for the instance.
+    await page.getByRole("switch", { name: /Antigravity/ }).first().click();
+    await page.getByText(/v?1\.6\.1/).first().waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("antigravity-on", page);
+    await page.getByRole("button", { name: "Remove downloaded runtime", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button").last().click();
+    await install.waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("antigravity-removed", page);
+  } finally {
+    releases.close();
+  }
 }
 
 /**
@@ -2889,6 +2931,7 @@ const STEPS = [
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
+  { name: "Antigravity installed from its settings", run: installAntigravity, ours: true },
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
   // Late: it leaves the app in a project of its own.
   { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
