@@ -6,7 +6,7 @@ import { connect, createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
+import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
 import { PAGE, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
 
 /** What the guard of the real `claude` lets through (`real-claude.mjs`). */
@@ -46,6 +46,13 @@ const LOOKS = {
       await page.getByRole("button", { name: "Commit, push & PR", exact: true }).click();
       await page.getByText("Created PR", { exact: true }).waitFor();
     },
+    /** The open pull request, in a worktree. */
+    checkOut: async (page) => {
+      await page.getByRole("button", { name: "Check out", exact: true }).click();
+      await page.getByRole("menuitem", { name: /^In a separate worktree/ }).click();
+    },
+    /** The composer has this list, and so has the panel beside it. */
+    openBranches: (page) => page.getByRole("combobox", { name: /^Branch: / }).first().click(),
   },
   redesign: {
     openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
@@ -85,6 +92,12 @@ const LOOKS = {
       // Enabled once the push is through.
       await page.getByRole("menuitem", { name: /^Create PR/ }).click();
     },
+    checkOut: async (page) => {
+      await page.getByRole("button", { name: "More pull request actions" }).click();
+      await page.getByRole("menuitem", { name: /^Check out in a worktree/ }).click();
+    },
+    /** One control for the branch and the workspace. */
+    openBranches: (page) => page.getByRole("button", { name: /^Branch and workspace: / }).click(),
   },
 };
 
@@ -1343,6 +1356,125 @@ async function pullRequestsPage(walk) {
   }
 }
 
+/**
+ * A pull request is opened as a thread: from its page in a worktree and with a
+ * task for the agent, and from the branch list of a new thread in the folder.
+ */
+async function pullRequestThreads(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const inFolder = (cwd) => (...args) => execFileSync("git", args, { cwd, env: sandbox.env, encoding: "utf8" }).trim();
+  const git = inFolder(sandbox.project);
+  const github = join(sandbox.dir, "github-threads");
+  mkdirSync(github);
+  const bare = join(github, "app.git");
+  git("init", "-q", "--bare", bare);
+  const socket = join(github, "api.sock");
+  writeGh(sandbox.bin, github, socket);
+  // Whatever host git asks for, it gets the repository above.
+  writeFileSync(join(sandbox.bin, "ssh"), `#!/bin/sh\nfor last; do :; done\nexec \${last%% *} '${bare}'\n`, { mode: 0o755 });
+  if (git("remote").includes("origin")) git("remote", "remove", "origin");
+  git("remote", "add", "origin", "git@github.com:Acme/App.git");
+  git("push", "-q", "origin", "HEAD:main");
+  // Somebody else's branch, which this repository has not seen.
+  const theirs = join(github, "theirs");
+  const elsewhere = inFolder(theirs);
+  git("clone", "-q", "-b", "main", bare, theirs);
+  writeFileSync(join(theirs, "theirs.txt"), "theirs\n");
+  elsewhere("add", "-A");
+  elsewhere("commit", "-q", "-m", "Theirs");
+  elsewhere("push", "-q", "origin", "HEAD:refs/heads/feature/one", "HEAD:refs/pull/7/head");
+  const sha = elsewhere("rev-parse", "HEAD");
+  const pull = node({ number: 7, repo: "Acme/App", title: PAGE.title, head: "feature/one", base: "main", sha });
+  const fake = await servePage(socket, (name) => {
+    if (name === "PullRequestByNumber") return { data: { rateLimit: { cost: 1 }, repository: { pullRequest: pull } } };
+    if (!/^GET \/repos\/acme\/app$/i.test(name)) return undefined;
+    const urls = { html_url: "https://github.com/Acme/App", ssh_url: "git@github.com:Acme/App.git" };
+    return { id: 1, full_name: "Acme/App", default_branch: "main", ...urls };
+  });
+  const isTheirs = (folder) => {
+    assert.equal(inFolder(folder)("branch", "--show-current"), "feature/one", "the branch of the pull request");
+    assert.equal(inFolder(folder)("rev-parse", "HEAD"), sha, "its commit");
+    assert.equal(inFolder(folder)("rev-parse", "--abbrev-ref", "@{upstream}"), "origin/feature/one", "its upstream");
+  };
+  /** The agent of the open thread writes in `folder` and not in `other`. */
+  const works = async (folder, other) => {
+    for (const one of [folder, other]) rmSync(join(one, "parity.txt"), { force: true });
+    await page.getByRole("button", { name: "Submit message" }).click();
+    await said(page, "Wrote parity.txt.").waitFor();
+    await settle();
+    assert.equal(readFileSync(join(folder, "parity.txt"), "utf8"), "parity\n", "the agent works where the pull request is");
+    assert.ok(!existsSync(join(other, "parity.txt")), "and nowhere else");
+  };
+  const openPage = async () => {
+    await page.goto(`${origin}/pull-requests`);
+    await page.getByText(PAGE.row, { exact: true }).first().click();
+    await page.getByText(PAGE.remark, { exact: true }).first().waitFor();
+    await settle();
+  };
+  const from = walk.calls.list.length;
+  try {
+    // Upstream asks `gh` for its socket once, as it starts.
+    await walk.restart();
+    const before = worktrees(walk);
+    const branch = git("branch", "--show-current");
+
+    await openPage();
+    await LOOKS[walk.look].checkOut(page);
+    await page.getByText("Checked out", { exact: true }).waitFor();
+    await page.waitForURL(/\/draft\//);
+    await shoot("pull-request-checked-out");
+    const made = worktrees(walk).filter((folder) => !before.includes(folder));
+    assert.equal(made.length, 1, "one worktree more");
+    const [folder] = made;
+    isTheirs(folder);
+    await composer(page).click();
+    await composer(page).pressSequentially("PARITY WRITE a file");
+    await works(folder, sandbox.project);
+    await shoot("pull-request-worktree");
+
+    await openPage();
+    await page.getByRole("button", { name: "Fix in a thread", exact: true }).first().click();
+    await page.getByText("Checkout ready", { exact: true }).waitFor();
+    await page.waitForURL(/\/draft\//);
+    await settle();
+    await shoot("pull-request-task");
+    assert.deepEqual(worktrees(walk).filter((one) => !before.includes(one)), made, "the same worktree");
+    await composer(page).click();
+    await page.keyboard.press("Control+End");
+    await composer(page).pressSequentially(" PARITY WRITE a file");
+    await works(folder, sandbox.project);
+    await shoot("pull-request-fixed");
+    assert.equal(git("branch", "--show-current"), branch, "the project's folder keeps its branch");
+
+    git("worktree", "remove", "--force", folder);
+    git("branch", "-q", "-D", "feature/one");
+    await newThread(walk);
+    await LOOKS[walk.look].openBranches(page);
+    await page.getByPlaceholder(/^Search refs/).fill("https://github.com/Acme/App/pull/7");
+    // The page drops a pick while it waits for the branches (`isInitialBranchesLoadPending`).
+    await settle();
+    await page.getByRole("option", { name: /pull request/i }).first().click();
+    const dialog = page.getByRole("dialog", { name: /Checkout pull request/ });
+    await dialog.getByText(PAGE.title, { exact: true }).waitFor();
+    await shoot("pull-request-dialog");
+    await dialog.getByRole("button", { name: "Local", exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+    isTheirs(sandbox.project);
+    await composer(page).click();
+    await composer(page).pressSequentially("PARITY WRITE a file");
+    await works(sandbox.project, theirs);
+    await shoot("pull-request-in-the-folder");
+
+    const calls = walk.calls.list
+      .slice(from)
+      .filter(({ method, status }) => method.startsWith("git.") && status !== "ok")
+      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+    assert.deepEqual(calls, [], "every call about the checkout is answered");
+  } finally {
+    fake.close();
+  }
+}
+
 const IMPORTED = [
   { name: "sign in to the imported home", run: enter },
   { name: "an old long thread", run: oldThread, needs: ["sign in to the imported home"] },
@@ -1388,6 +1520,7 @@ const STEPS = [
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
   { name: "a pull request from the git menu", run: pullRequest, needs: ["add a project"] },
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
+  { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
 ];
 
 /** The steps to take: all, or those whose name has one of the words and what they need. */

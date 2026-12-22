@@ -24,7 +24,8 @@ const url = (pull) => `https://github.com/${pull.repo}/pull/${pull.number}`;
 const isMerged = (pull) => pull.state === "MERGED";
 const sha = (pull) => pull.sha ?? "0".repeat(40);
 
-const node = (pull) => ({
+/** A pull request of the state as GraphQL has it. */
+export const node = (pull) => ({
   number: pull.number,
   title: pull.title,
   url: url(pull),
