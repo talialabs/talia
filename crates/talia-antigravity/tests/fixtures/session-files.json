@@ -1,0 +1,498 @@
+[
+ {
+  "name": "the folder of the session",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+    "workspaces": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ],
+    "flat": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ]
+   }
+  ],
+  "meta": null,
+  "cwd": "{root}/checkout",
+  "elsewhere": false
+ },
+ {
+  "name": "another folder",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+    "workspaces": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ],
+    "flat": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ]
+   }
+  ],
+  "meta": null,
+  "cwd": "{root}/worktree",
+  "elsewhere": true
+ },
+ {
+  "name": "one of its folders",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+    "workspaces": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ],
+    "flat": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ]
+   }
+  ],
+  "meta": null,
+  "cwd": "{root}/attachments",
+  "elsewhere": false
+ },
+ {
+  "name": "folders in the nested field only",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+    "workspaces": [
+     "file://{root}/checkout"
+    ],
+    "flat": []
+   }
+  ],
+  "meta": null,
+  "cwd": "{root}/checkout",
+  "elsewhere": false
+ },
+ {
+  "name": "folders in the flat field only",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+    "workspaces": [],
+    "flat": [
+     "file://{root}/checkout"
+    ]
+   }
+  ],
+  "meta": null,
+  "cwd": "{root}/checkout",
+  "elsewhere": false
+ },
+ {
+  "name": "other folders in the flat field only",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+    "workspaces": [],
+    "flat": [
+     "file://{root}/checkout"
+    ]
+   }
+  ],
+  "meta": null,
+  "cwd": "{root}/worktree",
+  "elsewhere": true
+ },
+ {
+  "name": "other fields around them",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+    "workspaces": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ],
+    "flat": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ],
+    "noise": true
+   }
+  ],
+  "meta": null,
+  "cwd": "{root}/worktree",
+  "elsewhere": true
+ },
+ {
+  "name": "a record without the id",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": null,
+    "workspaces": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ],
+    "flat": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ]
+   }
+  ],
+  "meta": null,
+  "cwd": "{root}/worktree",
+  "elsewhere": true
+ },
+ {
+  "name": "a record of another session",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": "another",
+    "workspaces": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ],
+    "flat": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ]
+   }
+  ],
+  "meta": null,
+  "cwd": "{root}/worktree",
+  "elsewhere": false
+ },
+ {
+  "name": "no folders",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+    "workspaces": [],
+    "flat": []
+   }
+  ],
+  "meta": null,
+  "cwd": "{root}/worktree",
+  "elsewhere": false
+ },
+ {
+  "name": "a corrupt record",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "corrupt": true
+   }
+  ],
+  "meta": null,
+  "cwd": "{root}/worktree",
+  "elsewhere": false
+ },
+ {
+  "name": "no record",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [],
+  "meta": null,
+  "cwd": "{root}/worktree",
+  "elsewhere": false
+ },
+ {
+  "name": "two records",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+    "workspaces": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ],
+    "flat": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ]
+   },
+   {
+    "session": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+    "workspaces": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ],
+    "flat": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ]
+   }
+  ],
+  "meta": null,
+  "cwd": "{root}/worktree",
+  "elsewhere": false
+ },
+ {
+  "name": "no database",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": null,
+  "meta": null,
+  "cwd": "{root}/worktree",
+  "elsewhere": false
+ },
+ {
+  "name": "an address that is no file",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+    "workspaces": [],
+    "flat": [
+     "https://example.com/x"
+    ]
+   }
+  ],
+  "meta": null,
+  "cwd": "{root}/worktree",
+  "elsewhere": false
+ },
+ {
+  "name": "one bad address among good ones",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+    "workspaces": [],
+    "flat": [
+     "file://{root}/checkout",
+     "nope"
+    ]
+   }
+  ],
+  "meta": null,
+  "cwd": "{root}/worktree",
+  "elsewhere": false
+ },
+ {
+  "name": "a space in the name",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+    "workspaces": [],
+    "flat": [
+     "file://{root}/with%20space"
+    ]
+   }
+  ],
+  "meta": null,
+  "cwd": "{root}/with space",
+  "elsewhere": false
+ },
+ {
+  "name": "through a link",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+    "workspaces": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ],
+    "flat": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ]
+   }
+  ],
+  "meta": null,
+  "cwd": "{root}/link",
+  "elsewhere": false
+ },
+ {
+  "name": "a slash at the end",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+    "workspaces": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ],
+    "flat": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ]
+   }
+  ],
+  "meta": null,
+  "cwd": "{root}/checkout/",
+  "elsewhere": false
+ },
+ {
+  "name": "a folder that is gone",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+    "workspaces": [],
+    "flat": [
+     "file://{root}/gone"
+    ]
+   }
+  ],
+  "meta": null,
+  "cwd": "{root}/gone",
+  "elsewhere": false
+ },
+ {
+  "name": "not the folder that is gone",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+    "workspaces": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ],
+    "flat": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ]
+   }
+  ],
+  "meta": null,
+  "cwd": "{root}/gone",
+  "elsewhere": true
+ },
+ {
+  "name": "the sidecar names the folder",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": null,
+  "meta": "{\"cwd\":\"{root}/checkout\"}",
+  "cwd": "{root}/checkout",
+  "elsewhere": false
+ },
+ {
+  "name": "the sidecar names another",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+    "workspaces": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ],
+    "flat": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ]
+   }
+  ],
+  "meta": "{\"cwd\":\"{root}/worktree\"}",
+  "cwd": "{root}/checkout",
+  "elsewhere": true
+ },
+ {
+  "name": "the sidecar compares the text",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+    "workspaces": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ],
+    "flat": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ]
+   }
+  ],
+  "meta": "{\"cwd\":\"{root}/link\"}",
+  "cwd": "{root}/checkout",
+  "elsewhere": true
+ },
+ {
+  "name": "a sidecar that does not read",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+    "workspaces": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ],
+    "flat": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ]
+   }
+  ],
+  "meta": "{",
+  "cwd": "{root}/worktree",
+  "elsewhere": false
+ },
+ {
+  "name": "a sidecar without a folder",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+    "workspaces": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ],
+    "flat": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ]
+   }
+  ],
+  "meta": "{\"other\":1}",
+  "cwd": "{root}/worktree",
+  "elsewhere": false
+ },
+ {
+  "name": "a database behind a link",
+  "id": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+  "rows": [
+   {
+    "session": "047c62f6-607b-44db-bfbe-f83b67e9e8b1",
+    "workspaces": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ],
+    "flat": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ]
+   }
+  ],
+  "meta": null,
+  "cwd": "{root}/worktree",
+  "linked": true,
+  "elsewhere": false
+ },
+ {
+  "name": "an id that is none",
+  "id": "s-1",
+  "rows": [
+   {
+    "session": null,
+    "workspaces": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ],
+    "flat": [
+     "file://{root}/checkout",
+     "file://{root}/attachments"
+    ]
+   }
+  ],
+  "meta": null,
+  "cwd": "{root}/worktree",
+  "elsewhere": false
+ }
+]

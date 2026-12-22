@@ -6,7 +6,8 @@
 //
 // <folder> is what `seed.mjs` and `grow.mjs` made; <home> a copy of its
 // origin/base, or for talia what `talia import` made of it. TALIA_WEB_APP is the
-// built web app and TALIA_UPSTREAM upstream's checkout. Prints one line of JSON.
+// built web app and TALIA_UPSTREAM upstream's checkout. Prints one line of JSON,
+// with the server's processor time over all of it and in each step.
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -75,7 +76,10 @@ function processes() {
       if (/fake-claude|^\/bin\/sh /.test(command)) return [];
       const status = readFileSync(`/proc/${pid}/status`, "utf8");
       const read = (name) => Number(new RegExp(`${name}:\\s+(\\d+) kB`).exec(status)?.[1] ?? 0) / 1024;
-      return [{ pid, command: command.slice(0, 80), now: read("VmRSS"), peak: read("VmHWM") }];
+      // Fields 14 and 15, after the name, which may hold spaces; a tick is 10 ms.
+      const times = readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").at(-1).split(" ");
+      const cpu = (Number(times[11]) + Number(times[12])) / 100;
+      return [{ pid, command: command.slice(0, 80), now: read("VmRSS"), peak: read("VmHWM"), cpu }];
     } catch {
       return [];
     }
@@ -85,6 +89,20 @@ const memory = () => {
   const all = processes();
   const sum = (of) => Math.round(all.reduce((total, one) => total + one[of], 0));
   return { now: sum("now"), peak: sum("peak"), processes: all.length };
+};
+/** Processor seconds, of the servers already stopped and the running one. */
+let spent = 0;
+let mark = 0;
+const processorTime = () => spent + processes().reduce((total, one) => total + one.cpu, 0);
+/** What was spent since the last call. */
+const step = (name) => {
+  const now = processorTime();
+  results[`${name}: processor time (s)`] = Math.round((now - mark) * 100) / 100;
+  mark = now;
+};
+const stop = async () => {
+  spent = processorTime();
+  await server.stop();
 };
 
 const results = { server: isUpstream ? "upstream" : "talia" };
@@ -144,8 +162,10 @@ await first.close();
 
 const ready = [];
 const usable = [];
+step("first start and pairing");
+
 for (let time = 0; time < 3; time += 1) {
-  await server.stop();
+  await stop();
   await delay(1_000);
   started = performance.now();
   server = await startServer({ command, upstream, sandbox, port, readyTimeoutMs: 600_000 });
@@ -159,6 +179,7 @@ for (let time = 0; time < 3; time += 1) {
 }
 log("start until the server answers (ms)", median(ready));
 log("start until the thread list shows (ms)", median(usable));
+step("three starts, each with a list");
 
 const lists = [];
 for (let time = 0; time < 3; time += 1) {
@@ -171,6 +192,7 @@ for (let time = 0; time < 3; time += 1) {
   await made.close();
 }
 log("thread list in an open server (ms)", median(lists));
+step("three lists in an open server");
 
 // ---------------------------------------------------------------- one long thread
 
@@ -190,6 +212,7 @@ await page.goto(server.origin);
 await row(page).waitFor();
 await delay(15_000);
 log("memory at rest (MB)", memory().now);
+step("open the app and rest");
 
 const measure = async (name, act, until) => {
   const before = { received, pages: pages.length };
@@ -202,6 +225,7 @@ const measure = async (name, act, until) => {
     log(`${name} (ms)`, `failed: ${error.message.split("\n")[0]}`);
   }
   await delay(1_500);
+  step(name);
   const asked = pages.slice(before.pages);
   results[`${name}: bytes`] = received - before.received + asked.reduce((sum, one) => sum + one.bytes, 0);
   if (asked.length > 0) results[`${name}: history requests`] = asked;
@@ -290,8 +314,10 @@ await delay(5_000);
 const after = memory();
 log("memory after all that (MB)", after.now);
 log("memory at most (MB)", after.peak);
+step("the rest");
+log("processor time (s)", Math.round(processorTime() * 100) / 100);
 
 await browser.close();
-await server.stop();
+await stop();
 console.log(JSON.stringify(results));
 process.exit(0);

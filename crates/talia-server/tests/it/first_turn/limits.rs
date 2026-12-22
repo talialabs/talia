@@ -65,7 +65,10 @@ async fn each_account_shows_what_it_has_left_and_a_turn_moves_it() {
     let (moved, still) = spent(&mut path.client, as_listed()).await;
     assert_eq!(moved["windows"][0]["usedPercent"], 93, "{moved}");
     assert_eq!(moved["windows"][0]["resetsAt"], "2100-01-01T00:00:00.000Z");
-    assert_eq!(still, other);
+    // Its time can be a later one: the check at the start may end during the turn.
+    for field in ["windows", "unavailable"] {
+        assert_eq!(still[field], other[field], "{still}");
+    }
 
     // Read again, the account's own answer is the newer one.
     let asked = path

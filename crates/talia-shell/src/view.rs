@@ -6,7 +6,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde_json::{Map, Value, json};
 
-use crate::shell::Shell;
+use crate::object;
+use crate::shell::{Lineage, Shell, is_live_subagent};
 use crate::wire::Form;
 
 /// A row that changed less than this long ago and says nothing new is not
@@ -60,10 +61,12 @@ impl Item {
     }
 }
 
-/// The rows the client was last sent, the oldest dropped first.
+/// The rows the client was last sent, the oldest dropped first. A row is kept
+/// as its JSON, a fraction of the size of the object, and read back only when
+/// its thread changes.
 #[derive(Default)]
 struct Sent {
-    rows: HashMap<String, (Shell, i64, u64)>,
+    rows: HashMap<String, (Box<[u8]>, i64, u64)>,
     order: BTreeMap<u64, String>,
     next: u64,
 }
@@ -80,12 +83,19 @@ impl Sent {
         }
     }
 
-    fn remember(&mut self, shell: Shell, now: i64) {
-        let id = shell.id().to_owned();
-        self.remove(&id);
+    fn remember(&mut self, row: &Map<String, Value>, now: i64) {
+        let id = row.get("id").and_then(Value::as_str).unwrap_or_default();
+        self.remove(id);
+        // A row that cannot be written is sent whole next time.
+        let Ok(mut json) = talia_json::to_vec(row) else {
+            return;
+        };
+        json.shrink_to_fit();
+        let id = id.to_owned();
         self.next += 1;
         self.order.insert(self.next, id.clone());
-        self.rows.insert(id, (shell, now, self.next));
+        self.rows
+            .insert(id, (json.into_boxed_slice(), now, self.next));
         if self.rows.len() > MAX_TRACKED
             && let Some((_, oldest)) = self.order.pop_first()
         {
@@ -93,8 +103,10 @@ impl Sent {
         }
     }
 
-    fn get(&self, id: &str) -> Option<(&Shell, i64)> {
-        self.rows.get(id).map(|(shell, at, _)| (shell, *at))
+    fn get(&self, id: &str) -> Option<(Map<String, Value>, i64)> {
+        let (json, at, _) = self.rows.get(id)?;
+        let row = serde_json::from_slice(json).ok()?;
+        Some((row, *at))
     }
 }
 
@@ -112,8 +124,8 @@ struct Held {
     absent: HashSet<String>,
 }
 
-fn next_in_walk(row: &Value) -> Option<String> {
-    let lineage = crate::shell::Lineage::of(row.get("lineage"));
+fn next_in_walk(row: &Map<String, Value>) -> Option<String> {
+    let lineage = Lineage::of(row.get("lineage"));
     match lineage.is_listed() {
         true => None,
         false => lineage.parent.map(str::to_owned),
@@ -122,8 +134,8 @@ fn next_in_walk(row: &Value) -> Option<String> {
 
 /// A live child's walk must reach its listed ancestor to show there what it
 /// is doing.
-fn needs_chain(shell: &Shell) -> bool {
-    !shell.lineage().is_listed() && shell.is_live_subagent()
+fn needs_chain(row: &Map<String, Value>) -> bool {
+    !Lineage::of(row.get("lineage")).is_listed() && is_live_subagent(row)
 }
 
 impl Held {
@@ -144,32 +156,48 @@ impl Held {
     fn hold(&mut self, snapshot: &Map<String, Value>) {
         let threads = snapshot.get("threads").and_then(Value::as_array);
         let threads = threads.map_or(&[][..], Vec::as_slice);
+        let threads = threads.iter().filter_map(Value::as_object);
         self.rows = threads
-            .iter()
+            .clone()
             .filter_map(|row| Some((row.get("id")?.as_str()?.to_owned(), next_in_walk(row))))
             .collect();
         self.complete = true;
         self.covered = snapshot.get("snapshotSequence").and_then(Value::as_i64);
         self.absent = threads
-            .iter()
-            .filter_map(|row| row.as_object())
-            .map(|row| Shell(row.clone()))
-            .filter(needs_chain)
-            .filter_map(|shell| self.missing_ancestor(next_in_walk(&shell.to_value())))
+            .filter(|row| needs_chain(row))
+            .filter_map(|row| self.missing_ancestor(next_in_walk(row)))
             .collect();
+    }
+}
+
+/// `shellValuesEqual`. A number read back from the JSON that was sent may be
+/// held as an integer where the row has a double.
+fn equal(left: &Value, right: &Value) -> bool {
+    match (left, right) {
+        (Value::Number(left), Value::Number(right)) => left.as_f64() == right.as_f64(),
+        (Value::Array(left), Value::Array(right)) => {
+            left.len() == right.len() && left.iter().zip(right).all(|(l, r)| equal(l, r))
+        }
+        (Value::Object(left), Value::Object(right)) => {
+            left.len() == right.len()
+                && left
+                    .iter()
+                    .all(|(key, l)| right.get(key).is_some_and(|r| equal(l, r)))
+        }
+        _ => left == right,
     }
 }
 
 /// `diffThreadShell`: the keys that changed, or `None` if the whole row has to
 /// be sent.
-fn diff(previous: &Shell, next: &Shell) -> Option<Map<String, Value>> {
-    let gone = previous.0.keys().any(|key| !next.0.contains_key(key));
+fn diff(previous: &Map<String, Value>, next: &Shell) -> Option<Map<String, Value>> {
+    let gone = previous.keys().any(|key| !next.0.contains_key(key));
     if gone {
         return None;
     }
     let mut patch = Map::new();
     for (key, value) in &next.0 {
-        if key != "id" && previous.0.get(key) != Some(value) {
+        if key != "id" && !previous.get(key).is_some_and(|before| equal(before, value)) {
             if patch.len() == MAX_PATCH_FIELDS {
                 return None;
             }
@@ -179,20 +207,12 @@ fn diff(previous: &Shell, next: &Shell) -> Option<Map<String, Value>> {
     Some(patch)
 }
 
-fn same_but_updated_at(left: &Shell, right: &Shell) -> bool {
-    let count = |shell: &Shell| shell.0.keys().filter(|key| *key != "updatedAt").count();
-    count(left) == count(right)
-        && left
-            .0
-            .iter()
-            .all(|(key, value)| key == "updatedAt" || right.0.get(key) == Some(value))
-}
-
-fn object(value: Value) -> Map<String, Value> {
-    match value {
-        Value::Object(map) => map,
-        _ => Map::new(),
-    }
+fn same_but_updated_at(left: &Shell, right: &Map<String, Value>) -> bool {
+    let count = |row: &Map<String, Value>| row.keys().filter(|key| *key != "updatedAt").count();
+    count(&left.0) == count(right)
+        && left.0.iter().all(|(key, value)| {
+            key == "updatedAt" || right.get(key).is_some_and(|other| equal(value, other))
+        })
 }
 
 /// One subscriber.
@@ -227,7 +247,7 @@ impl View {
         let Item::ThreadUpdated { shell, .. } = item else {
             return false;
         };
-        if !self.trimmed || self.covers(item) || !needs_chain(shell) {
+        if !self.trimmed || self.covers(item) || !needs_chain(&shell.0) {
             return false;
         }
         let row = shell.lineage();
@@ -266,26 +286,32 @@ impl View {
                 self.sent.clear();
                 if self.deltas {
                     let threads = snapshot.get("threads").and_then(Value::as_array);
-                    for row in threads.into_iter().flatten().filter_map(Value::as_object) {
-                        self.sent.remember(Shell(row.clone()), now);
+                    let threads = threads.map_or(&[][..], Vec::as_slice);
+                    // Only the last rows stay tracked.
+                    let dropped = threads.len().saturating_sub(MAX_TRACKED);
+                    for row in threads[dropped..].iter().filter_map(Value::as_object) {
+                        self.sent.remember(row, now);
                     }
                 }
-                form.item(object(json!({ "kind": "snapshot", "snapshot": snapshot })))
+                form.item(object([
+                    ("kind", "snapshot".into()),
+                    ("snapshot", snapshot.into()),
+                ]))
             }
             Item::Identities { snapshot, roots } => return self.identities(snapshot, roots),
             Item::Synchronized(through) => {
-                let mut item = object(json!({ "kind": "synchronized" }));
+                let mut item = object([("kind", "synchronized".into())]);
                 if let Some(through) = through {
                     item.insert("throughSequence".to_owned(), through.into());
                 }
                 Value::Object(item)
             }
             Item::SnapshotRequired => json!({ "kind": "snapshot-required" }),
-            Item::ProjectUpdated { sequence, project } => form.item(object(json!({
-                "kind": "project.updated",
-                "sequence": sequence,
-                "project": project,
-            }))),
+            Item::ProjectUpdated { sequence, project } => form.item(object([
+                ("kind", "project.updated".into()),
+                ("sequence", sequence.into()),
+                ("project", project),
+            ])),
             Item::ProjectRemoved {
                 sequence,
                 project_id,
@@ -337,11 +363,11 @@ impl View {
             return None;
         }
         self.identified.extend(now);
-        Some(self.form.item(object(json!({
-            "kind": "snapshot",
-            "snapshot": snapshot,
-            "resolvedRepositoryIdentityRoots": roots,
-        }))))
+        Some(self.form.item(object([
+            ("kind", "snapshot".into()),
+            ("snapshot", snapshot.into()),
+            ("resolvedRepositoryIdentityRoots", roots.into()),
+        ])))
     }
 
     fn thread_updated(
@@ -352,21 +378,21 @@ impl View {
         now: i64,
     ) -> Option<Value> {
         if self.trimmed {
-            let walk = next_in_walk(&shell.to_value());
+            let walk = next_in_walk(&shell.0);
             self.held.rows.insert(shell.id().to_owned(), walk);
         }
         if let Some((previous, at)) = self.sent.get(shell.id()) {
             let recent = !acknowledges && now - at < RESEND_MS;
             if !self.deltas {
-                if recent && same_but_updated_at(&shell, previous) {
+                if recent && same_but_updated_at(&shell, &previous) {
                     return None;
                 }
-            } else if let Some(patch) = diff(previous, &shell) {
+            } else if let Some(patch) = diff(&previous, &shell) {
                 if recent && patch.keys().all(|key| key == "updatedAt") {
                     return None;
                 }
                 let id = shell.id().to_owned();
-                self.sent.remember(shell, now);
+                self.sent.remember(&shell.0, now);
                 return Some(match patch.is_empty() {
                     true => json!({ "kind": "cursor", "sequence": sequence }),
                     false => json!({
@@ -379,13 +405,44 @@ impl View {
                 });
             }
         }
-        let row = shell.to_value();
-        self.sent.remember(shell, now);
-        Some(self.form.item(object(json!({
-            "kind": "thread.updated",
-            "sequence": sequence,
-            "location": "active",
-            "thread": row,
-        }))))
+        self.sent.remember(&shell.0, now);
+        Some(self.form.item(object([
+            ("kind", "thread.updated".into()),
+            ("sequence", sequence.into()),
+            ("location", "active".into()),
+            ("thread", shell.into_value()),
+        ])))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn row(value: Value) -> Map<String, Value> {
+        match value {
+            Value::Object(row) => row,
+            _ => Map::new(),
+        }
+    }
+
+    #[test]
+    fn a_row_read_back_is_the_row_that_was_sent() {
+        // `2.0` is written `2`, as JavaScript writes it, and read back an integer.
+        let sent = row(json!({
+            "id": "thread:1",
+            "modelSelection": { "options": [{ "value": 2.0 }] },
+            "title": "One",
+        }));
+        let mut tracked = Sent::default();
+        tracked.remember(&sent, 7);
+        let Some((previous, at)) = tracked.get("thread:1") else {
+            panic!("the row is not tracked");
+        };
+        assert_eq!(at, 7);
+        assert_eq!(diff(&previous, &Shell(sent.clone())), Some(Map::new()));
+        assert!(same_but_updated_at(&Shell(sent), &previous));
     }
 }

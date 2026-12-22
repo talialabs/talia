@@ -10,7 +10,7 @@ use talia_store::rusqlite::{Connection, Row, params_from_iter};
 use crate::ReadError;
 use crate::background::Item;
 use crate::shell::{Shell, millis};
-use crate::state::{ThreadRow, shell_from_row};
+use crate::state::{Columns, ThreadRow, shell_from_row};
 
 const THREADS: &str = include_str!("sql/threads.sql");
 const ORDER: &str = "ORDER BY t.updated_at ASC, t.thread_id ASC";
@@ -241,7 +241,10 @@ fn thread_rows(conn: &Connection, select: &Select) -> Result<Vec<ThreadRow>, Rea
     let fixed = statement.parameter_count().saturating_sub(filters.len());
     let mut params = vec!["/compact".to_owned(); fixed];
     params.append(&mut filters);
-    let rows = statement.query_map(params_from_iter(&params), ThreadRow::read)?;
+    let columns = Columns::of(&statement)?;
+    let rows = statement.query_map(params_from_iter(&params), |row| {
+        ThreadRow::read(row, &columns)
+    })?;
     Ok(rows.collect::<talia_store::rusqlite::Result<_>>()?)
 }
 
