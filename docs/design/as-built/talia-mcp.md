@@ -166,7 +166,7 @@ What the machine's and the project's settings name goes to every session when it
 
 ## Signing in to the user's servers
 
-`McpSignInFeature` (`signin.rs`) is `mcpGateway.signIn.start`, `.complete`, `mcpGateway.signOut`, `provider.mcpSignIn.start` and `.complete` (a thread's card) for the servers this one signs in, upstream's `McpSignInNotices` (`notices.rs`, command `mcp_sign_in.notice.record`) and the `McpSignIns` the gateway was waiting for. It is apart from `McpFeature` so that a test can bring its own.
+`McpSignInFeature` (`signin.rs`) is `mcpGateway.signIn.start`, `.complete`, `mcpGateway.signOut`, `provider.mcpSignIn.start` and `.complete` (a thread's card, `signin/card.rs`), upstream's `McpSignInNotices` (`notices.rs`, command `mcp_sign_in.notice.record`) and the `McpSignIns` the gateway was waiting for. It is apart from `McpFeature` so that a test can bring its own.
 
 **The files that store or send a token**, for review: `oauth/mod.rs` (the flow, refreshing, signing out), `oauth/grant.rs` (what is stored and whom a token may go to), `oauth/wire.rs` (every request to an authorization server), and `relay.rs`.
 
@@ -174,15 +174,21 @@ What the machine's and the project's settings name goes to every session when it
 - A refresh, a finished sign-in and their saving run in tasks of their own, which stopping waits for: a caller that goes away loses no rotated token. One lock per grant; a sign-out or a newer start during a slow one wins. A rotated grant that cannot be saved stays in memory and is used.
 - Refreshed 5 min ahead, also while nothing asks (at least 60 s apart), from the first time the grant is used or Settings → Tools reads it: nothing starts that at the server's own start. Only `invalid_grant` forgets a grant.
 - As upstream, every address a server's metadata names (`authorization_servers`, `token_endpoint`, `registration_endpoint`) is asked if it is HTTPS or this machine (`outbound::destination`), so a hostile MCP server can make this server send requests to hosts of its choosing, private ones among them.
-- After a sign-in the server's startup failures are cleared, it leaves `dismissedMcpSignIns` (through `talia_settings::SettingsWriter`) and idle sessions that are offered it are released, so their next turn has it.
+- After a sign-in the server's startup failures are cleared, it leaves `dismissedMcpSignIns` (through `talia_settings::SettingsWriter`) and live sessions that are offered it get it: one that is routed to it reconnects it, another idle one is released, so its next turn has it.
 
 Compared with upstream: `tests/upstream/TaliaMcpOAuth.test.ts` runs upstream's `McpClientOAuth` against a scripted server through the 23 scenarios of `oauth-scenarios.py` and records every request it sends and every answer (`wire/oauth.json`). The words of `McpGateway`'s refusals and of the notices were read, not recorded. In a browser: the walk steps "an MCP server signed in to" and "an MCP server signed in to for a thread".
 
 Not as upstream:
 
-- An idle session is released and opened again, where upstream has a running session reconnect the server.
-- No agent's own sign-in is built (`ProviderAdapterMcpSignIn`): for a server this one does not sign in, or one it cannot, the card answers "This agent can't sign MCP servers in from T3 Code." where upstream has Claude or Codex do it.
 - The icon a signed-in server advertises in `initialize` is not asked for.
+
+## Sign-ins the agent runs
+
+The card asks this server first, for what the gateway serves, and else the live agent (`talia_provider::McpSignIn` on `SessionRuntime::mcp_sign_in`). Who it is is fixed at the start. A server that sends its sign-in somewhere untrusted is not handed to the agent either. After this server's own sign-in, a running session that is routed to the server reconnects it, and has two minutes to.
+
+**The files that see a pasted address**, which holds a code: `talia-mcp/src/signin/card.rs`, `talia-claude/src/session/sign_in.rs` (`mcp_authenticate`, `mcp_oauth_callback_url`), `talia-codex/src/session/sign_in.rs` (`mcpServer/oauth/login`; it asks the loopback address itself, as upstream does, and only `127.0.0.1`, `[::1]` or `localhost`, over HTTP, without following a redirect) and `talia-provider/src/sign_in.rs` (which pasted address answers which sign-in; compared with upstream in `tests/upstream/oauth-callback.json`). Nothing logs the address or repeats what the agent says about it.
+
+Proof: `parity/scenarios/54-mcp-agent-sign-in.mjs` (Claude, the same answers as upstream), `talia-codex` and `talia-claude` `tests/it/sign_in.rs`, and the walk step "an MCP server signed in to by the agent". Codex's sign-in was not played against upstream or a real Codex. OpenCode and ACP agents have none, as upstream.
 
 ## MCP apps
 
@@ -219,7 +225,7 @@ talia-server's `first_turn/agent_tools.rs`.
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
 - The rest of preview; the rest of devices (interaction, recording); review guides.
-- The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills; signing in through an agent's own OAuth.
+- The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills.
 - MCP apps of Codex sessions.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.

@@ -56,7 +56,10 @@ neither, as upstream.
   compatible versions. `canInstallVersion` is false.
 - An update asked from the settings does not look at other servers' leases, as
   upstream's does not.
-- `brew update` is not run before asking Homebrew for its newest release.
+- With Homebrew the refresh (`brew update --auto-update`) runs as the release is
+  asked for, at most once a minute, not only on upstream's provider refresh.
+  `brew upgrade` is run with `HOMEBREW_NO_AUTO_UPDATE=1`, which upstream does not
+  set: without it another release than the checked one could be installed.
 
 ## What surprised us
 

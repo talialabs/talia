@@ -22,6 +22,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use futures_util::FutureExt as _;
 use futures_util::future::join_all;
 use indexmap::{IndexMap, IndexSet};
 use talia_app::{Need, Streaming, Want};
@@ -60,6 +61,7 @@ pub struct SessionDeps {
     pub command_output: Want<dyn CommandOutput>,
     pub sign_ins: Want<dyn SignInGate>,
     pub attachment_texts: Want<dyn AttachmentTexts>,
+    pub agent_servers: Want<dyn AgentServers>,
 }
 
 /// `busyTurnKey`: provider thread and run ordinal.
@@ -166,6 +168,21 @@ pub(crate) struct Inner {
     /// Retries that end with the server.
     finished: CancellationToken,
     pub suggestions: Suggestions,
+}
+
+/// Whether the driver's idle process reads files of its program, so that an
+/// update has to end it (`requiresInstallationWhileRunning`: Codex alone).
+/// The others keep what they loaded, and whatever they run for the user.
+fn reads_its_program(driver: &ProviderDriverKind) -> bool {
+    driver.as_str() == "codex"
+}
+
+/// A process that an update would end, and whose work it has to ask about.
+struct Closed {
+    live: Arc<Live>,
+    attached: Vec<ThreadId>,
+    /// The threads it may still have to archive.
+    idle: Vec<ThreadId>,
 }
 
 fn includes(own: &OwnTurns, (thread, ordinal): &TurnKey) -> bool {
@@ -642,6 +659,27 @@ impl Inner {
         }
     }
 
+    /// The processes of these instances that an update ends when they are
+    /// idle.
+    fn closed_by_an_update(&self, instances: &[ProviderInstanceId]) -> Vec<Closed> {
+        let state = self.state();
+        let closed = state.sessions.values().filter(|entry| {
+            !entry.is_busy()
+                && instances.contains(entry.live.runtime.instance_id())
+                && reads_its_program(entry.live.runtime.driver())
+        });
+        closed
+            .map(|entry| {
+                let idle = entry.idle_threads.values();
+                Closed {
+                    live: Arc::clone(&entry.live),
+                    attached: entry.attached.iter().cloned().collect(),
+                    idle: idle.map(|idle| idle.thread_id.clone()).collect(),
+                }
+            })
+            .collect()
+    }
+
     /// Takes the entry out of the live sessions.
     async fn remove(
         &self,
@@ -1003,32 +1041,47 @@ impl Sessions for SessionManager {
     }
 
     async fn release_idle(&self, instances: &[ProviderInstanceId]) {
-        let idle: Vec<ProviderSessionId> = {
-            let state = self.0.state();
-            let of_these = state.sessions.iter().filter(|(_, entry)| {
-                !entry.is_busy() && instances.contains(entry.live.runtime.instance_id())
-            });
-            of_these.map(|(id, _)| id.clone()).collect()
-        };
-        for id in idle {
+        for Closed {
+            live,
+            attached,
+            idle,
+        } in self.0.closed_by_an_update(instances)
+        {
             let detail = "The provider's program is being updated.".to_owned();
             let mut release = Release::new(ReleaseReason::ManualShutdown, Some(detail));
+            let (inner, kept) = (Arc::clone(&self.0), Arc::clone(&live));
+            release.only = Some(live.generation);
+            release.keep_if = Some(Arc::new(move || {
+                let (inner, live) = (Arc::clone(&inner), Arc::clone(&kept));
+                let (attached, idle) = (attached.clone(), idle.clone());
+                async move { inner.works_on(&live, &attached, &idle).await }.boxed()
+            }));
             // Not one that a turn has taken since.
             release.unless_busy = Some(OwnTurns {
                 provider_thread_ids: Vec::new(),
                 through_run_ordinal: 0,
             });
-            if let Err(error) = self.0.release(&id, release).await {
+            if let Err(error) = self.0.release(&live.id, release).await {
                 tracing::warn!(%error, "an idle agent was not stopped for its update");
             }
         }
     }
 
     async fn at_work(&self, instances: &[ProviderInstanceId]) -> bool {
-        self.0.holds.opening(instances)
-            || self.0.state().sessions.values().any(|entry| {
+        let busy = || {
+            self.0.state().sessions.values().any(|entry| {
                 entry.is_busy() && instances.contains(entry.live.runtime.instance_id())
             })
+        };
+        if self.0.holds.opening(instances) || busy() {
+            return true;
+        }
+        for it in self.0.closed_by_an_update(instances) {
+            if self.0.works_on(&it.live, &it.attached, &it.idle).await {
+                return true;
+            }
+        }
+        false
     }
 
     async fn threads_sharing(&self, id: &ProviderSessionId, thread_id: &ThreadId) -> Vec<ThreadId> {

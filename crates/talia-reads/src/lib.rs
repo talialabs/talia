@@ -19,9 +19,10 @@ mod turn_start;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use talia_app::{Feature, Need, Registry};
+use talia_app::{Feature, Need, Registry, Want};
 use talia_kernel::{
-    FolderUser, ItemTail, ReadError, Reads, RecordFilter, StoredEffect, TurnStartContext,
+    FolderUser, ItemTail, LegacyTranscripts, ReadError, Reads, RecordFilter, StoredEffect,
+    TurnStartContext,
 };
 use talia_model::*;
 use talia_store::Store;
@@ -32,6 +33,7 @@ use crate::error::Failure;
 /// [`Reads`] over the server's database.
 pub struct SqlReads {
     store: Need<Store>,
+    transcripts: Want<dyn LegacyTranscripts>,
 }
 
 /// Provides [`Reads`]; needs the [`Store`].
@@ -44,7 +46,8 @@ impl Feature for ReadsFeature {
 
     fn register(&self, app: &mut Registry) {
         let store = app.needs::<Store>();
-        let reads = Arc::new(SqlReads { store });
+        let transcripts = app.wants();
+        let reads = Arc::new(SqlReads { store, transcripts });
         app.provides::<dyn Reads>(reads.clone());
         app.unary("orchestration.getNativeChildWork", move |request| {
             native_children::work(reads.clone(), request)
@@ -56,6 +59,7 @@ impl SqlReads {
     pub fn new(store: Store) -> Self {
         Self {
             store: Need::ready(Arc::new(store)),
+            transcripts: Want::absent(),
         }
     }
 
@@ -81,6 +85,13 @@ impl Reads for SqlReads {
         fields: &[RecordField],
         filter: RecordFilter,
     ) -> Result<ThreadRecords, ReadError> {
+        let spoken = [RecordField::Messages, RecordField::TurnItems];
+        if let Some(transcripts) = self.transcripts.get()
+            && fields.iter().any(|field| spoken.contains(field))
+        {
+            let ensured = transcripts.ensure_transcript(thread_id).await;
+            ensured.map_err(|cause| ReadError::Failed { cause })?;
+        }
         let thread_id = thread_id.clone();
         let fields = fields.to_vec();
         self.read(move |conn| records::thread_records(conn, &thread_id, &fields, &filter))

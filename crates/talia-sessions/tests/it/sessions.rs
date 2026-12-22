@@ -1016,6 +1016,54 @@ async fn an_instance_whose_turn_runs_keeps_its_process() {
     assert_eq!(world.agent(0).closes(), 0);
 }
 
+/// A dev server or a command left running would end with the process.
+#[tokio::test]
+async fn an_idle_session_with_a_background_command_survives_an_update() {
+    let world = World::new();
+    world.behave(|behaviour| behaviour.process_works = true);
+    world.open("thread:1", S).await;
+    let instances = [id("codex")];
+    let _held = world.manager.hold_instances(&instances);
+    assert!(world.manager.at_work(&instances).await);
+    world.manager.release_idle(&instances).await;
+    assert!(world.is_live(S).await);
+    assert_eq!(world.agent(0).closes(), 0);
+
+    world.behave(|behaviour| behaviour.process_works = false);
+    assert!(!world.manager.at_work(&instances).await);
+    world.manager.release_idle(&instances).await;
+    assert!(!world.is_live(S).await);
+}
+
+#[tokio::test]
+async fn an_idle_session_whose_agent_has_a_server_survives_an_update() {
+    let world = World::new();
+    world.behave(|behaviour| behaviour.servers = vec![id("thread:1")]);
+    world.open("thread:1", S).await;
+    let instances = [id("codex")];
+    assert!(world.manager.at_work(&instances).await);
+    world.manager.release_idle(&instances).await;
+    assert!(world.is_live(S).await);
+}
+
+/// Claude, like the others but Codex, keeps the program it loaded, so that an
+/// update need not end it, nor wait for what it left running.
+#[tokio::test]
+async fn an_update_leaves_the_sessions_of_other_drivers_alone() {
+    let world = World::new();
+    world.behave(|behaviour| {
+        behaviour.driver = Some("claudeAgent");
+        behaviour.process_works = true;
+    });
+    world.open("thread:1", S).await;
+    let instances = [id("codex")];
+    assert!(!world.manager.at_work(&instances).await);
+    world.behave(|behaviour| behaviour.process_works = false);
+    world.manager.release_idle(&instances).await;
+    assert!(world.is_live(S).await);
+    assert_eq!(world.agent(0).closes(), 0);
+}
+
 /// One that was opening when the hold came would outlive the update unseen.
 #[tokio::test]
 async fn a_session_that_is_opening_counts_as_work() {

@@ -74,6 +74,14 @@ fn manual_update(latest: &str, path: Option<&str>) -> String {
     }
 }
 
+/// The version of the program an update replaces. OpenCode behind a server
+/// that somebody else runs has one of its own beside the server's `version`.
+#[must_use]
+pub fn installed_version(snapshot: &Value) -> Option<&str> {
+    let version = snapshot.get("installedVersion");
+    version.unwrap_or(&snapshot["version"]).as_str()
+}
+
 /// A snapshot's `versionAdvisory`.
 #[must_use]
 pub fn advisory(
