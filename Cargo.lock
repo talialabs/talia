@@ -1985,6 +1985,7 @@ dependencies = [
  "talia-projects",
  "talia-providers",
  "talia-reads",
+ "talia-recovery",
  "talia-rpc",
  "talia-run",
  "talia-schema",
