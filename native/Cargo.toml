@@ -12,7 +12,6 @@ repository = "https://github.com/talialabs/talia"
 homepage = "https://talialabs.dev"
 
 [workspace.dependencies]
-anyhow = "1.0.105"
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "sink"] }
 getrandom = "0.4.4"
 http-body-util = "0.1.5"

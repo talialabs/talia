@@ -1,0 +1,157 @@
+//! The open thread: its rows, and under them the message field.
+
+use rune::{El, GrowthSpec, ScrollSpec, col, el, memo, row, text};
+use talia_native_client::thread::Kind;
+use talia_native_client::timeline::Row;
+
+use crate::app::{App, Main};
+use crate::look::{COLUMN, COLUMN_PAD, Look, SMALL, SMALL_MEDIUM};
+use crate::rows::{self, Shown};
+use crate::{composer, sidebar};
+
+/// The key of the scrolled rows.
+pub const SCROLL: &str = "timeline";
+
+pub fn view(app: &App, main: &Main, dark: bool) -> El {
+    let look = app.look(dark);
+    let tab = main.thread_row().map(|thread| {
+        row()
+            .key("tab")
+            .role("heading")
+            .h(36.0)
+            .max_w(320.0)
+            .px(10.0)
+            .gap(7.0)
+            .items_center()
+            .corners([9.0, 9.0, 0.0, 0.0])
+            .fill(look.panel)
+            .child(sidebar::badge(look, &thread.project))
+            .child(
+                text(thread.title.as_str())
+                    .font(SMALL_MEDIUM)
+                    .color(look.text)
+                    .truncate(),
+            )
+    });
+    col()
+        .grow(1.0)
+        .min_w(0.0)
+        .h_full()
+        .pr(8.0)
+        .pb(8.0)
+        .child(row().h(44.0).items_end().window_drag().children(tab))
+        .child(
+            col()
+                .key("panel")
+                .role("main")
+                .grow(1.0)
+                .min_h(0.0)
+                .corners([
+                    if main.thread_row().is_some() {
+                        0.0
+                    } else {
+                        12.0
+                    },
+                    12.0,
+                    12.0,
+                    12.0,
+                ])
+                .fill(look.panel)
+                .clip_rounded(12.0)
+                .child(conversation(app, main, dark))
+                .child(composer::view(app, main, dark)),
+        )
+}
+
+fn conversation(app: &App, main: &Main, dark: bool) -> El {
+    let look = app.look(dark);
+    let Some(thread) = main.thread() else {
+        // Nothing for the moment in which a thread loads: a spinner would only flash.
+        let words = match main.thread_id() {
+            None if main.view.shell.loaded => "Choose a thread.",
+            _ => "",
+        };
+        return hint(look, words);
+    };
+    if let Some(problem) = &thread.problem {
+        return hint(look, problem);
+    }
+    if main.rows.is_empty() {
+        return hint(look, "Nothing here yet. Write the first message.");
+    }
+    let rows = col()
+        .key("rows")
+        .role("log")
+        .label("Conversation")
+        .w_full()
+        .max_w(COLUMN + 2.0 * COLUMN_PAD)
+        .px(COLUMN_PAD)
+        // One selection across messages, as on a page.
+        .selection_group(true)
+        .growth(GrowthSpec::default())
+        .virtual_rows(
+            main.rows.len(),
+            80.0,
+            |app: &App, index| {
+                let entry = app.main().and_then(|main| main.rows.get(index));
+                entry.map_or("", |entry| entry.row.key()).into()
+            },
+            move |app: &App, index| {
+                let Some(main) = app.main() else { return el() };
+                let Some(entry) = main.rows.get(index) else {
+                    return el();
+                };
+                let shown = Shown {
+                    look: app.look(dark),
+                    open: main.open.contains(entry.row.key()),
+                    now: app.now,
+                };
+                // The row of a running turn counts seconds.
+                let now = matches!(entry.row, Row::Working(_)).then_some(app.now / 1_000);
+                memo(entry.row.key(), (entry.version, dark, now), || {
+                    rows::view(&entry.row, &shown)
+                })
+            },
+        )
+        .virtual_rows_version(main.revision)
+        .virtual_row_estimates(|app: &App, index| {
+            let entry = app.main()?.rows.get(index)?;
+            Some(estimate(&entry.row))
+        })
+        .on_visible_rows(|app: &mut App, visible| {
+            visible.start == 0 && app.main_mut().is_some_and(Main::load_older)
+        });
+    col()
+        .key(SCROLL)
+        .grow(1.0)
+        .min_h(0.0)
+        .items_center()
+        .scroll(ScrollSpec { stick_bottom: true })
+        .scroll_anchor_off_top()
+        .child(rows)
+}
+
+/// The height of a row that was never drawn, so that the scroll bar does not jump much.
+fn estimate(row: &Row) -> f32 {
+    let lines = |text: &str, wide: usize| {
+        let lines: usize = text.lines().map(|line| line.len() / wide + 1).sum();
+        f32::from(u16::try_from(lines).unwrap_or(u16::MAX))
+    };
+    match row {
+        Row::Item(item) => match &item.kind {
+            Kind::User { text, .. } => lines(text, 75) * 22.0 + 68.0,
+            Kind::Assistant { text, .. } | Kind::Plan { text, .. } => lines(text, 95) * 26.0 + 12.0,
+            _ => 32.0,
+        },
+        _ => 44.0,
+    }
+}
+
+fn hint(look: &Look, words: &str) -> El {
+    col()
+        .key("hint")
+        .grow(1.0)
+        .center()
+        .px(COLUMN_PAD)
+        .child(text(words).font(SMALL).color(look.muted).wrap())
+}

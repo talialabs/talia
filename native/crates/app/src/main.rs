@@ -1,9 +1,8 @@
-use rune::{AppSpec, Cx, El, col, text};
-fn view(_: &(), _: &mut Cx<()>) -> El {
-    col().child(text("x"))
-}
+//! The native desktop app of talia. `--list-scenes` and `--snap` draw it without a window and
+//! without a server: see `docs/design/native.md`.
+
 fn main() {
-    rune::run(AppSpec::<()> {
-        ..AppSpec::new("Hello", (320.0, 200.0), || (), view)
-    });
+    #[cfg(target_os = "macos")]
+    rune::prewarm_gpu();
+    talia_native::host().run();
 }

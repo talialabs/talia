@@ -23,11 +23,10 @@ default = ["tooling"]
 tooling = ["rune/devtools", "rune/tooling"]
 
 [dependencies]
-anyhow.workspace = true
 rune.workspace = true
 rune-kit.workspace = true
 talia-native-client = { path = "../client" }
-tokio.workspace = true
 
 [dev-dependencies]
-tempfile.workspace = true
+talia-native-testing = { path = "../testing" }
+tokio.workspace = true

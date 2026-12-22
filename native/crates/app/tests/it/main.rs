@@ -1,0 +1,42 @@
+//! The app without a window: made-up threads, and one path through the real server.
+
+use rune::{Env, Key, KeyEvent, Runtime};
+use talia_native::app::App;
+use talia_native::{SIZE, host_with, scenes};
+use talia_native_client::Store;
+
+mod server;
+mod window;
+
+const FRAME: f64 = 1.0 / 60.0;
+
+fn scene(name: &str) -> Runtime<App> {
+    let folder = std::env::temp_dir().join("talia-native-no-session-here");
+    let host = host_with(Store::new(folder), || scenes::NOW);
+    let mut runtime = host.headless_runtime(SIZE, Env::new(false, 1.0));
+    let (_, fill) = { scenes::ALL.iter() }
+        .find(|(scene, _)| *scene == name)
+        .expect("a scene");
+    fill(&mut runtime.state);
+    settle(&mut runtime);
+    runtime
+}
+
+/// Draws until nothing moves any more.
+fn settle(runtime: &mut Runtime<App>) {
+    // The first frame after a change always draws.
+    runtime.update(|_, _| ());
+    for _ in 0..600 {
+        if !runtime.frame(FRAME) {
+            return;
+        }
+    }
+    panic!("the window never comes to rest");
+}
+
+fn enter(runtime: &mut Runtime<App>, text: &str) {
+    for letter in text.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    runtime.key(KeyEvent::from(Key::Enter));
+}

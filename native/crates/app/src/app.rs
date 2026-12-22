@@ -1,0 +1,460 @@
+//! The app's state and everything that changes it. The views only read it; their handlers call the
+//! methods here. Nothing here waits: the server is on a thread of its own ([`talia_native_client`])
+//! and [`poll`] takes what it has published.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+use rune::{Latest, TextEdit, Tx, WakeKey, Waker};
+use talia_native_client::connection::State as Connection;
+use talia_native_client::http::pair_blocking;
+use talia_native_client::shell::ThreadRow;
+use talia_native_client::thread::{Older, ThreadView};
+use talia_native_client::time::{Millis, age_changes_in};
+use talia_native_client::timeline::{Row, rows};
+use talia_native_client::{Action, Client, Event, Session, Store, View};
+
+use crate::look::Look;
+use crate::thread::SCROLL;
+
+/// The one timer of the window.
+const TIME: WakeKey = WakeKey::new(1);
+
+pub struct App {
+    pub screen: Screen,
+    pub looks: [Look; 2],
+    /// Light or dark; none follows the system.
+    pub dark: Option<bool>,
+    /// Takes what is typed into a field that has just gone.
+    pub nowhere: TextEdit,
+    /// Read once per change, so that a picture of a scene is always the same.
+    pub now: Millis,
+    clock: fn() -> Millis,
+    store: Store,
+    waker: Option<Waker>,
+}
+
+pub enum Screen {
+    Pairing(Box<Pairing>),
+    Main(Box<Main>),
+}
+
+/// The first screen, until there is a session.
+#[derive(Default)]
+pub struct Pairing {
+    pub link: TextEdit,
+    pub phase: Phase,
+    answer: Latest<Result<Session, String>>,
+}
+
+#[derive(Default, Debug, PartialEq, Eq)]
+pub enum Phase {
+    #[default]
+    Editing,
+    /// The server is asked.
+    Asking,
+    Refused(String),
+}
+
+/// Where the actions go: to a server, or in scenes and tests into a list.
+pub enum Server {
+    Live(Client),
+    Scripted(Vec<Action>),
+}
+
+pub struct Main {
+    pub server: Server,
+    pub view: View,
+    /// The thread the user chose. The view follows a moment later.
+    selected: Option<String>,
+    pub rows: Vec<Entry>,
+    /// Another one whenever `rows` is.
+    pub revision: u64,
+    /// Folds and tool calls the user has opened, by the key of the row.
+    pub open: HashSet<String>,
+    pub draft: TextEdit,
+    /// Of the threads that are not open.
+    drafts: HashMap<String, String>,
+    pub notice: Option<String>,
+}
+
+/// A row and a number that changes with it, for `memo`.
+pub struct Entry {
+    pub row: Row,
+    pub version: u64,
+}
+
+impl Pairing {
+    /// The form as it looks after a link was refused.
+    #[must_use]
+    pub fn refused(link: &str, reason: &str) -> Self {
+        Self {
+            link: TextEdit::new(link),
+            phase: Phase::Refused(reason.to_owned()),
+            ..Self::default()
+        }
+    }
+}
+
+impl App {
+    #[must_use]
+    pub fn new(store: Store, clock: fn() -> Millis) -> Self {
+        Self {
+            screen: Screen::Pairing(Box::default()),
+            looks: [Look::new(false), Look::new(true)],
+            dark: None,
+            nowhere: TextEdit::new(""),
+            now: clock(),
+            clock,
+            store,
+            waker: None,
+        }
+    }
+
+    #[must_use]
+    pub fn look(&self, dark: bool) -> &Look {
+        &self.looks[usize::from(dark)]
+    }
+
+    #[must_use]
+    pub fn main(&self) -> Option<&Main> {
+        match &self.screen {
+            Screen::Main(main) => Some(main),
+            Screen::Pairing(_) => None,
+        }
+    }
+
+    pub fn main_mut(&mut self) -> Option<&mut Main> {
+        match &mut self.screen {
+            Screen::Main(main) => Some(main),
+            Screen::Pairing(_) => None,
+        }
+    }
+
+    /// After the first frame: goes on with the session of the last time.
+    pub fn resume(&mut self) {
+        if let Some(session) = self.store.load() {
+            self.enter(session);
+        }
+    }
+
+    fn enter(&mut self, session: Session) {
+        let waker = self.waker.clone();
+        let client = Client::start(session, move || {
+            if let Some(waker) = &waker {
+                waker();
+            }
+        });
+        self.screen = match client {
+            Ok(client) => Screen::Main(Box::new(Main::new(Server::Live(client)))),
+            Err(error) => Screen::Pairing(Box::new(Pairing::refused("", &error.to_string()))),
+        };
+    }
+
+    pub fn pair(&mut self) {
+        let waker = self.waker.clone();
+        let Screen::Pairing(pairing) = &mut self.screen else {
+            return;
+        };
+        if pairing.phase == Phase::Asking {
+            return;
+        }
+        pairing.phase = match talia_native_client::Pairing::parse(&pairing.link.text) {
+            Ok(link) => {
+                if let Some(waker) = waker {
+                    pairing.answer.set_waker(waker);
+                }
+                pairing.answer.request(link, |link| {
+                    pair_blocking(&link).map_err(|error| error.to_string())
+                });
+                Phase::Asking
+            }
+            Err(error) => Phase::Refused(error.to_string()),
+        };
+    }
+
+    /// Back to the first screen. The server keeps the old session until it ends by itself.
+    pub fn pair_again(&mut self) {
+        // A file that stays is overwritten by the next session.
+        let _ = self.store.forget();
+        self.screen = Screen::Pairing(Box::default());
+    }
+
+    /// When something drawn changes by itself: the age of a thread, or the length of a running turn.
+    fn next_change(&self) -> Option<Millis> {
+        let main = self.main()?;
+        if matches!(main.server, Server::Scripted(_)) {
+            return None;
+        }
+        let next = |then: Millis| self.now + age_changes_in(then, self.now);
+        let ages = main.view.shell.threads.iter().map(|row| next(row.at)).min();
+        let second = { main.works_since() }.map(|_| self.now - self.now % 1_000 + 1_000);
+        ages.into_iter().chain(second).min()
+    }
+
+    fn take_pairing(&mut self) -> bool {
+        let Screen::Pairing(pairing) = &mut self.screen else {
+            return false;
+        };
+        match pairing.answer.take() {
+            None => return false,
+            Some(Err(reason)) => pairing.phase = Phase::Refused(reason),
+            Some(Ok(session)) => {
+                let kept = self.store.save(&session);
+                self.enter(session);
+                if let (Err(error), Some(main)) = (kept, self.main_mut()) {
+                    main.notice = Some(format!("You will have to pair again: {error}"));
+                }
+            }
+        }
+        true
+    }
+}
+
+pub fn setup(app: &mut App, waker: Waker) {
+    app.waker = Some(waker);
+}
+
+/// Runs when something woke the window. True when there is something new to draw.
+pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
+    let mut changed = app.take_pairing();
+    if let Some(main) = app.main_mut() {
+        changed |= main.take_news(tx);
+    }
+    let now = (app.clock)();
+    changed |= app.next_change().is_some_and(|due| due <= now);
+    if changed {
+        app.now = now;
+    }
+    if let Some(due) = app.next_change() {
+        tx.wake_at_unix_key(TIME, due);
+    }
+    changed
+}
+
+impl Main {
+    #[must_use]
+    pub fn new(server: Server) -> Self {
+        Self {
+            server,
+            view: View {
+                connection: Connection::START,
+                shell: Arc::default(),
+                thread: None,
+            },
+            selected: None,
+            rows: Vec::new(),
+            revision: 0,
+            open: HashSet::new(),
+            draft: TextEdit::new(""),
+            drafts: HashMap::new(),
+            notice: None,
+        }
+    }
+
+    pub fn act(&mut self, action: Action) {
+        match &mut self.server {
+            Server::Live(client) => client.act(action),
+            Server::Scripted(actions) => actions.push(action),
+        }
+    }
+
+    fn take_news(&mut self, tx: &mut Tx) -> bool {
+        let Server::Live(client) = &mut self.server else {
+            return false;
+        };
+        let news = client.news();
+        let events: Vec<Event> = std::iter::from_fn(|| client.event()).collect();
+        let changed = news.is_some() || !events.is_empty();
+        if let Some(view) = news {
+            self.show(view, tx);
+        }
+        for event in events {
+            self.heard(event);
+        }
+        changed
+    }
+
+    /// Draws another view from now on.
+    fn show(&mut self, view: View, tx: &mut Tx) {
+        let was_there = self.thread().is_some();
+        self.show_at_once(view);
+        if !was_there && self.thread().is_some() {
+            // A thread that opens is there at once, at its end.
+            tx.settle();
+            tx.scroll_to_bottom_instant(SCROLL);
+        }
+        if self.selected.is_none()
+            && let Some(first) = self.view.shell.threads.first()
+        {
+            let first = first.id.clone();
+            self.open_thread(&first);
+        }
+    }
+
+    /// [`Main::show`] before there is a window.
+    pub fn show_at_once(&mut self, view: View) {
+        self.view = view;
+        self.refold();
+    }
+
+    /// The chosen thread, once it is loaded or known to be unreadable.
+    #[must_use]
+    pub fn thread(&self) -> Option<&ThreadView> {
+        let thread = self.view.thread.as_deref()?;
+        let is_chosen = Some(&thread.id) == self.selected.as_ref();
+        (is_chosen && (thread.loaded || thread.problem.is_some())).then_some(thread)
+    }
+
+    fn heard(&mut self, event: Event) {
+        match event {
+            Event::NotSent {
+                thread,
+                text,
+                reason,
+            } => {
+                self.notice = Some(format!("Not sent. {reason}"));
+                if self.thread_id() != Some(&thread) {
+                    self.drafts.insert(thread, text);
+                } else if self.draft.text.is_empty() {
+                    self.draft = TextEdit::new(&text);
+                } else {
+                    // What was typed since stays.
+                    self.draft = TextEdit::new(format!("{text}\n\n{}", self.draft.text));
+                }
+            }
+            Event::Failed { reason } => self.notice = Some(reason),
+        }
+    }
+
+    fn refold(&mut self) {
+        let thread = self.thread();
+        let rows = thread.map_or_else(Vec::new, |thread| rows(thread, &self.open));
+        self.revision += 1;
+        let revision = self.revision;
+        let mut before = std::mem::take(&mut self.rows);
+        // Rows are the same up to where something changed; after that, look by key.
+        let mut later: Option<HashMap<String, Entry>> = None;
+        let entries = rows.into_iter().enumerate().map(|(index, row)| {
+            let old = match &mut later {
+                None if before.get(index).is_some_and(|old| same(&old.row, &row)) => {
+                    Some(before[index].version)
+                }
+                None => {
+                    let rest = before.split_off(index.min(before.len()));
+                    let rest = rest.into_iter().map(|old| (old.row.key().to_owned(), old));
+                    later = Some(rest.collect());
+                    None
+                }
+                Some(_) => None,
+            };
+            let old = old.or_else(|| {
+                let old = later.as_ref()?.get(row.key())?;
+                same(&old.row, &row).then_some(old.version)
+            });
+            Entry {
+                version: old.unwrap_or(revision),
+                row,
+            }
+        });
+        self.rows = entries.collect();
+    }
+
+    #[must_use]
+    pub fn thread_id(&self) -> Option<&str> {
+        self.selected.as_deref()
+    }
+
+    /// The open thread as the sidebar lists it.
+    #[must_use]
+    pub fn thread_row(&self) -> Option<&ThreadRow> {
+        let row = self.view.shell.thread(self.thread_id()?)?;
+        Some(row)
+    }
+
+    /// When the open thread's running turn began.
+    #[must_use]
+    pub fn works_since(&self) -> Option<Millis> {
+        match self.rows.last()?.row {
+            Row::Working(since) => since,
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn is_running(&self) -> bool {
+        let listed = self.thread_row().is_some_and(|row| row.state.is_running());
+        listed || matches!(self.rows.last(), Some(entry) if matches!(entry.row, Row::Working(_)))
+    }
+
+    pub fn open_thread(&mut self, id: &str) {
+        if self.thread_id() == Some(id) {
+            return;
+        }
+        let draft = std::mem::replace(
+            &mut self.draft,
+            TextEdit::new(self.drafts.remove(id).unwrap_or_default()),
+        );
+        if let Some(old) = self.thread_id()
+            && !draft.text.is_empty()
+        {
+            let old = old.to_owned();
+            self.drafts.insert(old, draft.text.to_string());
+        }
+        self.notice = None;
+        self.open.clear();
+        self.selected = Some(id.to_owned());
+        self.refold();
+        self.act(Action::Open(Some(id.to_owned())));
+    }
+
+    pub fn send(&mut self, tx: &mut Tx) {
+        let text = self.draft.text.trim().to_owned();
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        if text.is_empty() {
+            return;
+        }
+        self.draft = TextEdit::new("");
+        self.notice = None;
+        self.act(Action::Send { thread, text });
+        tx.scroll_to_bottom(SCROLL);
+    }
+
+    pub fn stop(&mut self) {
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.act(Action::Stop { thread });
+        }
+    }
+
+    /// Opens or closes a fold or a tool call.
+    pub fn toggle(&mut self, key: &str) {
+        if !self.open.remove(key) {
+            self.open.insert(key.to_owned());
+        }
+        self.refold();
+        // A tool's row is the same row, drawn in another way.
+        if let Some(entry) = { self.rows.iter_mut() }.find(|entry| entry.row.key() == key) {
+            entry.version = self.revision;
+        }
+    }
+
+    /// True when it asked for them.
+    pub fn load_older(&mut self) -> bool {
+        let older = self.thread().map(|thread| thread.older);
+        let asks = matches!(older, Some(Older::More | Older::Failed));
+        if asks {
+            self.act(Action::LoadOlder);
+        }
+        asks
+    }
+}
+
+/// Without comparing texts: an item that did not change is the same `Arc`.
+fn same(old: &Row, new: &Row) -> bool {
+    match (old, new) {
+        (Row::Item(old), Row::Item(new)) => Arc::ptr_eq(old, new),
+        (old, new) => old == new,
+    }
+}

@@ -1,0 +1,39 @@
+//! The app's own icons: strokes on a square of 16 points, in the colour of the text around them.
+
+use rune::Icon;
+
+macro_rules! icons {
+    ($($name:ident $body:literal)*) => {$(
+        pub static $name: Icon = Icon {
+            name: concat!("talia-", stringify!($name)),
+            view: 16.0,
+            body: concat!(
+                r#"<g fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">"#,
+                $body,
+                "</g>"
+            ),
+        };
+    )*};
+}
+
+icons! {
+    SEND r#"<path d="M8 13V3M3.75 7.25L8 3l4.25 4.25"/>"#
+    STOP r#"<rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor"/>"#
+    CHEVRON r#"<path d="M6.25 4.25L10 8l-3.75 3.75"/>"#
+    CHEVRON_DOWN r#"<path d="M4.25 6.25L8 10l3.75-3.75"/>"#
+    TERMINAL r#"<rect x="2" y="3" width="12" height="10" rx="1.75"/><path d="M4.75 6.25L6.75 8l-2 1.75M8.5 10h2.5"/>"#
+    PENCIL r#"<path d="M10.75 2.75l2.5 2.5-7.5 7.5-3.25.75.75-3.25zM9.25 4.25l2.5 2.5"/>"#
+    SEARCH r#"<circle cx="7" cy="7" r="4.25"/><path d="M10.25 10.25L13.5 13.5"/>"#
+    GLOBE r#"<circle cx="8" cy="8" r="5.75"/><path d="M2.25 8h11.5M8 2.25c3.25 3.5 3.25 8 0 11.5M8 2.25c-3.25 3.5-3.25 8 0 11.5"/>"#
+    AGENT r#"<rect x="2.75" y="5" width="10.5" height="8" rx="2"/><path d="M8 5V2.75M6 8.5v1M10 8.5v1"/>"#
+    TOOL r#"<path d="M9.75 5.25l3-3a3.75 3.75 0 0 1-4.9 4.9l-4.1 4.1a1.4 1.4 0 0 1-2-2l4.1-4.1a3.75 3.75 0 0 1 4.9-4.9z" transform="translate(.75 1)"/>"#
+    THOUGHT r#"<path d="M5.75 11.25a4.25 4.25 0 1 1 4.5 0v1.25h-4.5zM6.5 14.25h3"/>"#
+    STOPPED r#"<circle cx="8" cy="8" r="5.75"/><rect x="6" y="6" width="4" height="4" rx=".75"/>"#
+    ERROR r#"<circle cx="8" cy="8" r="5.75"/><path d="M8 5v3.5M8 10.9v.1"/>"#
+    NOTICE r#"<circle cx="8" cy="8" r="5.75"/><path d="M8 7.5V11M8 5.1V5"/>"#
+    TODO r#"<path d="M7 4.25h6.5M7 8h6.5M7 11.75h6.5M2.5 4.25l.9.9 1.6-1.8M2.5 8l.9.9 1.6-1.8M2.5 11.75l.9.9 1.6-1.8"/>"#
+    BRANCH r#"<circle cx="4.5" cy="12" r="1.5"/><circle cx="4.5" cy="4" r="1.5"/><circle cx="11.5" cy="4" r="1.5"/><path d="M4.5 5.5v5M11.5 5.5c0 3-7 1.75-7 5"/>"#
+    CLOUD r#"<path d="M4.75 12.5a3 3 0 0 1-.35-5.98 4 4 0 0 1 7.7 1.03 2.5 2.5 0 0 1-.35 4.95z"/>"#
+    OPEN_ACCESS r#"<rect x="3.5" y="7.25" width="9" height="6" rx="1.5"/><path d="M5.5 7.25V5a2.5 2.5 0 0 1 4.8-1"/>"#
+    GUARDED r#"<path d="M8 2.25l4.75 1.75v3.75c0 2.9-2 5-4.75 6-2.75-1-4.75-3.1-4.75-6V4z"/>"#
+}
