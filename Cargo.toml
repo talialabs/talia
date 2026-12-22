@@ -22,6 +22,8 @@ brotli = "8.0.4"
 # Hands the two extra pipes of the Claude process-group launcher to the child.
 command-fds = { version = "0.3.4", features = ["tokio"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "sink"] }
+# The encodings of document parts and RTF runs (talia-documents).
+encoding_rs = "0.8.44"
 fff-query-parser = "=0.11.0"
 # Upstream's file and content search is this engine (`@ff-labs/fff-node`), so
 # ranking is the same by construction.

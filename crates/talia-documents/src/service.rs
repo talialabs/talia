@@ -1,0 +1,187 @@
+//! Extraction on demand (`DocumentText.ts`): one text file per document, two
+//! parses at a time, each off the async threads and stopped after 15 seconds.
+
+use std::collections::HashMap;
+use std::io::Read as _;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use talia_prims::{Clock, timeout};
+use tokio::sync::Semaphore;
+
+use crate::{Cancel, Error, Format, MAX_INPUT, extract, extracted_text_path};
+
+/// A large document takes a few hundred megabytes to read, so two at a time,
+/// however many extractors there are.
+static SLOTS: Semaphore = Semaphore::const_new(2);
+const TIME_LIMIT: Duration = Duration::from_secs(15);
+/// A failure of the machine is tried again after this.
+const RETRY_AFTER: Duration = Duration::from_secs(1);
+const REMEMBERED_FAILURES: usize = 1024;
+
+#[derive(Default)]
+struct State {
+    /// Until when a path is not read again; `None` is for good.
+    failed: indexmap::IndexMap<PathBuf, Option<Duration>>,
+    /// One parse of a path at a time; the others wait for it.
+    running: HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>,
+}
+
+/// Why no text was written.
+enum Failure {
+    /// The document: never read again.
+    Refused,
+    /// The machine or the time limit: tried again later.
+    Passing,
+}
+
+pub struct DocumentText {
+    clock: Arc<dyn Clock>,
+    state: Mutex<State>,
+    /// Makes the unfinished files distinct.
+    attempt: AtomicU64,
+}
+
+/// Stops the parse when its caller goes away.
+struct StopOnDrop(Cancel);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.cancel();
+    }
+}
+
+fn parse(path: &Path, format: Format, pending: &Path, cancel: &Cancel) -> Result<(), Failure> {
+    let file = std::fs::File::open(path).map_err(|_| Failure::Passing)?;
+    let mut data = Vec::new();
+    // The size may have changed since it was looked at.
+    file.take(MAX_INPUT + 1)
+        .read_to_end(&mut data)
+        .map_err(|_| Failure::Passing)?;
+    let text = extract(&data, format, cancel).map_err(|error| match error {
+        Error::Cancelled => Failure::Passing,
+        Error::NoText | Error::Invalid(_) => Failure::Refused,
+    })?;
+    std::fs::write(pending, text).map_err(|_| Failure::Passing)
+}
+
+impl DocumentText {
+    #[must_use]
+    pub fn new(clock: Arc<dyn Clock>) -> Self {
+        Self {
+            clock,
+            state: Mutex::default(),
+            attempt: AtomicU64::new(0),
+        }
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The text of the document at `path`, extracted if it was not yet.
+    /// `None` when the file is no document or none could be had.
+    pub async fn ensure(&self, path: &Path) -> Option<PathBuf> {
+        let format = Format::of(path.extension()?.to_str()?)?;
+        let sidecar = extracted_text_path(path);
+        if exists(&sidecar).await {
+            return Some(sidecar);
+        }
+        if !format.supported() {
+            return None;
+        }
+        let running = Arc::clone(self.state().running.entry(path.to_owned()).or_default());
+        let result = {
+            let _one = running.lock().await;
+            self.make(path, format, &sidecar).await
+        };
+        let mut state = self.state();
+        // Ours and the map's are the last two.
+        if Arc::strong_count(&running) <= 2 {
+            state.running.remove(path);
+        }
+        result
+    }
+
+    async fn make(&self, path: &Path, format: Format, sidecar: &Path) -> Option<PathBuf> {
+        let permit = SLOTS.acquire().await.ok()?;
+        if exists(sidecar).await {
+            return Some(sidecar.to_owned());
+        }
+        match self.state().failed.get(path) {
+            Some(None) => return None,
+            Some(Some(until)) if *until > self.clock.monotonic() => return None,
+            _ => {}
+        }
+        let size = tokio::fs::metadata(path).await.ok()?.len();
+        if size > MAX_INPUT {
+            return None;
+        }
+        let pending = {
+            let mut name = sidecar.as_os_str().to_owned();
+            let attempt = self.attempt.fetch_add(1, Ordering::Relaxed);
+            name.push(format!(".{attempt}.part"));
+            PathBuf::from(name)
+        };
+        let cancel = Cancel::default();
+        let _stop = StopOnDrop(cancel.clone());
+        let task = {
+            let (path, pending, cancel) = (path.to_owned(), pending.clone(), cancel.clone());
+            tokio::task::spawn_blocking(move || {
+                // Held until the parse has really ended, so the bound holds.
+                let _permit = permit;
+                let result = parse(&path, format, &pending, &cancel);
+                // A caller that gave up does not come back for the file.
+                if cancel.check().is_err() {
+                    let _ = std::fs::remove_file(&pending);
+                }
+                result
+            })
+        };
+        let result = match timeout(self.clock.as_ref(), TIME_LIMIT, task).await {
+            Some(Ok(result)) => result,
+            // A panic in the parser is the document's doing.
+            Some(Err(_)) => Err(Failure::Refused),
+            None => {
+                cancel.cancel();
+                Err(Failure::Passing)
+            }
+        };
+        let result = match result {
+            Ok(()) => tokio::fs::rename(&pending, sidecar)
+                .await
+                .map_err(|_| Failure::Passing),
+            Err(failure) => Err(failure),
+        };
+        match result {
+            Ok(()) => Some(sidecar.to_owned()),
+            Err(failure) => {
+                let _ = tokio::fs::remove_file(&pending).await;
+                self.remember(path, &failure);
+                None
+            }
+        }
+    }
+
+    fn remember(&self, path: &Path, failure: &Failure) {
+        let until = match failure {
+            Failure::Refused => None,
+            Failure::Passing => Some(self.clock.monotonic() + RETRY_AFTER),
+        };
+        tracing::warn!(
+            extension = %path.extension().unwrap_or_default().to_string_lossy(),
+            "Document text extraction failed."
+        );
+        let mut state = self.state();
+        if state.failed.len() >= REMEMBERED_FAILURES {
+            state.failed.shift_remove_index(0);
+        }
+        state.failed.insert(path.to_owned(), until);
+    }
+}
+
+async fn exists(path: &Path) -> bool {
+    tokio::fs::try_exists(path).await.unwrap_or(false)
+}

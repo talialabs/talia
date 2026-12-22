@@ -23,6 +23,7 @@ serde_json.workspace = true
 sha2.workspace = true
 talia-app = { path = "../talia-app" }
 talia-contracts = { path = "../talia-contracts" }
+talia-documents = { path = "../talia-documents" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }

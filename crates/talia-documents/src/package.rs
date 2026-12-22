@@ -1,0 +1,314 @@
+//! The parts of an archive held as text, under the limits on what an archive
+//! may expand to (`readArchiveParts`).
+
+use std::collections::HashMap;
+
+use encoding_rs::{UTF_8, UTF_16BE, UTF_16LE};
+
+use crate::parse::{Context, WordStyles, xml};
+use crate::stop::{Cancel, Flow, Stop};
+use crate::word::{ComplexScript, Visibility};
+use crate::xml::tree::{ROOT, Tree};
+use crate::zip::{Archive, Entry};
+use crate::{Format, MAX_EXPANDED};
+
+const MAX_ENTRIES: u64 = 2048;
+const MAX_RATIO: u64 = 200;
+
+fn decode(data: &[u8]) -> String {
+    // A BOM, or the zero byte beside the first `<`, tells UTF-16's two orders.
+    let encoding = match data {
+        [0xff, 0xfe, ..] | [b'<', 0, ..] => UTF_16LE,
+        [0xfe, 0xff, ..] | [0, b'<', ..] => UTF_16BE,
+        _ => UTF_8,
+    };
+    encoding.decode_with_bom_removal(data).0.into_owned()
+}
+
+fn part_name(name: &str) -> bool {
+    name.rsplit_once('.').is_some_and(|(_, extension)| {
+        ["xml", "rels", "xhtml", "xht", "html", "htm", "opf", "svg"]
+            .iter()
+            .any(|it| extension.eq_ignore_ascii_case(it))
+    })
+}
+
+fn fold(name: &str) -> String {
+    name.to_ascii_lowercase()
+}
+
+/// POSIX paths between parts, as `node:path` computes them.
+pub(crate) mod posix {
+    pub fn normalize(path: &str) -> String {
+        let absolute = path.starts_with('/');
+        let mut segments: Vec<&str> = Vec::new();
+        for segment in path.split('/') {
+            match segment {
+                "" | "." => {}
+                ".." if segments.last().is_some_and(|last| *last != "..") => {
+                    segments.pop();
+                }
+                ".." if absolute => {}
+                _ => segments.push(segment),
+            }
+        }
+        let mut out = segments.join("/");
+        if out.is_empty() && !absolute {
+            out.push('.');
+        }
+        if path.ends_with('/') && !segments.is_empty() {
+            out.push('/');
+        }
+        if absolute {
+            out.insert(0, '/');
+        }
+        out
+    }
+
+    pub fn dirname(path: &str) -> String {
+        let trimmed = path.trim_end_matches('/');
+        if trimmed.is_empty() {
+            return if path.starts_with('/') { "/" } else { "." }.to_owned();
+        }
+        match trimmed.rfind('/') {
+            None => ".".to_owned(),
+            Some(0) => "/".to_owned(),
+            Some(at) => trimmed[..at].to_owned(),
+        }
+    }
+
+    pub fn basename(path: &str) -> &str {
+        let trimmed = path.trim_end_matches('/');
+        trimmed.rsplit('/').next().unwrap_or(trimmed)
+    }
+
+    pub fn join(parts: &[&str]) -> String {
+        let joined: Vec<&str> = parts.iter().copied().filter(|it| !it.is_empty()).collect();
+        normalize(&joined.join("/"))
+    }
+
+    /// `resolve` from an absolute directory, without its leading slash.
+    pub fn resolve(directory: &str, target: &str) -> String {
+        let full = if target.starts_with('/') {
+            normalize(target)
+        } else {
+            normalize(&format!("{directory}/{target}"))
+        };
+        full.trim_matches('/').to_owned()
+    }
+}
+
+/// The attributes of a `Relationship` element.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Relationship {
+    pub kind: Option<String>,
+    pub target: Option<String>,
+    pub external: bool,
+}
+
+pub(crate) struct Package<'a> {
+    pub format: Format,
+    pub cancel: &'a Cancel,
+    archive: Archive<'a>,
+    files: HashMap<String, String>,
+    /// Entries of an EPUB that are read only if its package names them.
+    others: HashMap<String, Entry>,
+    /// Part names compare without ASCII case; exact names win.
+    folded: HashMap<String, String>,
+    expanded: u64,
+    /// Said at the end of the text.
+    pub notes: Vec<String>,
+    pub complex_script: Option<ComplexScript>,
+}
+
+impl<'a> Package<'a> {
+    pub fn open(data: &'a [u8], format: Format, cancel: &'a Cancel) -> Flow<Self> {
+        let archive = Archive::open(data)?;
+        if archive.count > MAX_ENTRIES {
+            return Err(Stop::Truncated);
+        }
+        let mut package = Self {
+            format,
+            cancel,
+            archive,
+            files: HashMap::new(),
+            others: HashMap::new(),
+            folded: HashMap::new(),
+            expanded: 0,
+            notes: Vec::new(),
+            complex_script: None,
+        };
+        let mut names = Vec::new();
+        while let Some(entry) = package.archive.next_entry()? {
+            cancel.check()?;
+            if entry.encrypted {
+                return Err(Stop::Invalid("Encrypted archive"));
+            }
+            if part_name(&entry.name) {
+                if !package.files.contains_key(&entry.name) {
+                    names.push(entry.name.clone());
+                }
+                package.load(&entry)?;
+            } else if format == Format::Epub {
+                package.others.insert(entry.name.clone(), entry);
+            }
+        }
+        for name in names {
+            package.folded.entry(fold(&name)).or_insert(name);
+        }
+        Ok(package)
+    }
+
+    fn load(&mut self, entry: &Entry) -> Flow {
+        if entry.uncompressed > 1024.max(entry.compressed.saturating_mul(MAX_RATIO)) {
+            return Err(Stop::Truncated);
+        }
+        self.expanded = self.expanded.saturating_add(entry.uncompressed);
+        if self.expanded > MAX_EXPANDED {
+            return Err(Stop::Truncated);
+        }
+        let data = self.archive.content(entry, self.cancel)?;
+        self.files.insert(entry.name.clone(), decode(&data));
+        Ok(())
+    }
+
+    pub fn part<'n>(&'n self, name: &'n str) -> &'n str {
+        if self.files.contains_key(name) {
+            return name;
+        }
+        self.folded.get(&fold(name)).map_or(name, String::as_str)
+    }
+
+    pub fn has(&self, name: &str) -> bool {
+        self.files.contains_key(self.part(name))
+    }
+
+    pub fn source(&self, name: &str) -> Option<&str> {
+        self.files.get(self.part(name)).map(String::as_str)
+    }
+
+    pub fn skip(&mut self, what: &str) {
+        self.notes.push(format!(
+            "\n[Skipped document part: {what} (missing or invalid XML).]\n"
+        ));
+    }
+
+    /// A part as a tree. One that is missing or broken is noted and read as
+    /// empty.
+    pub fn read_with(
+        &mut self,
+        name: &str,
+        word_styles: WordStyles<'_>,
+        partial: bool,
+    ) -> Flow<Tree> {
+        let mut complex_script = self.complex_script.take();
+        if let Some(complex) = &mut complex_script {
+            complex.next_part();
+        }
+        let result = match self.source(name).filter(|data| !data.is_empty()) {
+            None => Err(Stop::Invalid("Missing document part")),
+            Some(data) => xml(
+                data,
+                &mut Context {
+                    word_styles,
+                    complex_script: complex_script.as_mut(),
+                    partial,
+                    ..Context::new(self.format, self.cancel)
+                },
+            ),
+        };
+        self.complex_script = complex_script;
+        match result {
+            Ok(tree) => Ok(tree),
+            Err(Stop::Truncated | Stop::NodeLimit) => Err(Stop::Truncated),
+            Err(Stop::Cancelled) => Err(Stop::Cancelled),
+            Err(_) => {
+                self.skip(name);
+                Ok(Tree::new(self.cancel.clone()))
+            }
+        }
+    }
+
+    /// A part that decides structure or visibility, which fails whole.
+    pub fn read(&mut self, name: &str) -> Flow<Tree> {
+        self.read_with(name, WordStyles::None, false)
+    }
+
+    /// A part of text: past the node limit, what was read stays.
+    pub fn read_text(&mut self, name: &str, visibility: Option<&mut Visibility>) -> Flow<Tree> {
+        let styles = match visibility {
+            Some(visibility) => {
+                visibility.next_part();
+                WordStyles::Visibility(visibility)
+            }
+            None => WordStyles::None,
+        };
+        self.read_with(name, styles, true)
+    }
+
+    pub fn relationships(&mut self, name: &str) -> Flow<Vec<Relationship>> {
+        let tree = self.read(name)?;
+        Ok(tree
+            .all(ROOT, &["Relationship"], &[])?
+            .into_iter()
+            .map(|it| {
+                let attr = |key| tree.attr(it, key).map(str::to_owned);
+                Relationship {
+                    kind: attr("Type"),
+                    target: attr("Target"),
+                    external: tree.attr(it, "TargetMode") == Some("External"),
+                }
+            })
+            .collect())
+    }
+
+    /// The part the package relationship names as main.
+    pub fn main_part(&mut self, fallback: &str) -> Flow<String> {
+        let target = if self.has("_rels/.rels") {
+            self.relationships("_rels/.rels")?
+                .into_iter()
+                .find(|rel| {
+                    rel.kind
+                        .as_deref()
+                        .is_some_and(|kind| kind.ends_with("/officeDocument"))
+                        && !rel.external
+                })
+                .and_then(|rel| rel.target)
+        } else {
+            None
+        };
+        let main = target
+            .filter(|target| !target.is_empty())
+            .map(|target| posix::normalize(&target))
+            .map(|target| target.strip_prefix('/').unwrap_or(&target).to_owned());
+        Ok(match main {
+            Some(main) if !main.is_empty() && self.has(&main) => main,
+            _ => fallback.to_owned(),
+        })
+    }
+
+    /// The relationships part of a part.
+    pub fn relationships_of(name: &str) -> String {
+        posix::join(&[
+            &posix::dirname(name),
+            "_rels",
+            &format!("{}.rels", posix::basename(name)),
+        ])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::posix;
+
+    #[test]
+    fn paths_between_parts() {
+        assert_eq!(posix::resolve("/word", "../styles.xml"), "styles.xml");
+        assert_eq!(posix::resolve("/.", "slides/a.xml"), "slides/a.xml");
+        assert_eq!(
+            posix::normalize("/word/./document.xml"),
+            "/word/document.xml"
+        );
+        assert_eq!(posix::join(&[".", "_rels", "a.rels"]), "_rels/a.rels");
+    }
+}
