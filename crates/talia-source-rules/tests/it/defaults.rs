@@ -108,7 +108,11 @@ fn no_service_keeps_a_default() {
             }
         }
     }
-    files.retain(|file| !only_tests.contains(file));
+    files.retain(|file| {
+        // A test module can be a folder of files.
+        let inside = |module: &PathBuf| file.starts_with(module.with_extension(""));
+        !only_tests.contains(file) && !only_tests.iter().any(inside)
+    });
     // The default, and the files whose implementation leaves it in place.
     let mut kept: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut built = BTreeSet::new();
