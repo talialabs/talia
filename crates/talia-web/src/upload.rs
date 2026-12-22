@@ -3,6 +3,7 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use axum::body::Body as AxumBody;
 use axum::http::{HeaderMap, StatusCode, header};
@@ -10,8 +11,12 @@ use futures_util::StreamExt as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
-use talia_app::RpcError;
+use talia_app::{BodyDeadline, Route, RpcError};
+use talia_prims::Clock;
+use talia_prims::clock::timeout;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 
 use crate::Web;
 use crate::input::Fields;
@@ -23,10 +28,13 @@ pub(crate) const ROUTE: &str = "/api/attachments/upload/";
 const URL_TTL_MILLIS: i64 = 10 * 60_000;
 pub(crate) const SWEEP_INTERVAL_MILLIS: i64 = 15 * 60_000;
 const MAX_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
-/// The usual cap of a file. Larger ones need a direct connection, which talia
-/// cannot tell yet, so they are refused.
+/// The usual cap of a file. Larger ones need a direct connection.
 pub(crate) const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
 const MAX_DIRECT_FILE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+/// How long a large upload may send nothing before it is given up.
+const STALL: Duration = Duration::from_secs(5 * 60);
+/// How long a stop waits for uploads to clear up after themselves.
+const STOP: Duration = Duration::from_secs(5);
 const IMAGE_TYPES: [&str; 4] = ["image/gif", "image/jpeg", "image/png", "image/webp"];
 
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -166,8 +174,50 @@ async fn claims(web: &Web, token: &str) -> Option<Claims> {
     usable.then_some(claims)
 }
 
+/// The uploads under way, so that a stop can end them and wait until they have
+/// removed what they wrote.
+#[derive(Default)]
+pub(crate) struct Uploads {
+    stop: CancellationToken,
+    running: TaskTracker,
+}
+
+impl Uploads {
+    pub(crate) async fn stop(&self, clock: &dyn Clock) {
+        self.stop.cancel();
+        self.running.close();
+        if timeout(clock, STOP, self.running.wait()).await.is_none() {
+            tracing::warn!("an upload was still being written at the stop");
+        }
+    }
+}
+
+/// How the request of an upload came in.
+pub(crate) struct Incoming<'a> {
+    pub route: Route,
+    /// The server's limit on the time the body takes.
+    pub deadline: Option<&'a BodyDeadline>,
+}
+
+/// A part file that goes with the upload that wrote it, also when the upload is
+/// dropped half way.
+struct Part(PathBuf);
+
+impl Drop for Part {
+    fn drop(&mut self) {
+        // One that was published is another name of the same file, or gone.
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// `POST /api/attachments/upload/<token>`.
-pub(crate) async fn receive(web: &Web, token: &str, headers: &HeaderMap, body: AxumBody) -> Reply {
+pub(crate) async fn receive(
+    web: &Web,
+    token: &str,
+    headers: &HeaderMap,
+    incoming: Incoming<'_>,
+    body: AxumBody,
+) -> Reply {
     if token.is_empty() {
         return Reply::not_found();
     }
@@ -183,7 +233,9 @@ pub(crate) async fn receive(web: &Web, token: &str, headers: &HeaderMap, body: A
             "Content-Length must match the upload size.",
         );
     }
-    if claims.size_bytes > MAX_FILE_BYTES {
+    let large = claims.size_bytes > MAX_FILE_BYTES;
+    // A relay or tunnel has its own limit, and the bytes travel on this request.
+    if large && incoming.route == Route::Relayed {
         return Reply::text(
             StatusCode::PAYLOAD_TOO_LARGE,
             "This connection accepts files up to 50 MB.",
@@ -197,9 +249,36 @@ pub(crate) async fn receive(web: &Web, token: &str, headers: &HeaderMap, body: A
     let directory = web.attachments_dir();
     let file_name = format!("{}{extension}", claims.attachment_id);
     let target = directory.join(&file_name);
+    // Made first, so that a new folder gets its free space checked too.
+    if let Err(error) = tokio::fs::create_dir_all(&directory).await {
+        return failed(&error);
+    }
+    let _room = if large {
+        match web.room.take(&directory, claims.size_bytes).await {
+            Some(claim) => Some(claim),
+            None => {
+                return Reply::text(
+                    StatusCode::INSUFFICIENT_STORAGE,
+                    "Not enough disk space for this file.",
+                );
+            }
+        }
+    } else {
+        None
+    };
+    // Taken: it may now take as long as it takes, while it keeps coming.
+    if let Some(deadline) = incoming.deadline.filter(|_| large) {
+        deadline.lift();
+    }
     let part = directory.join(format!("{file_name}.{}.part", web.env.get().uuids.v4()));
-    let stored = write_and_publish(&directory, &part, &target, claims.size_bytes, body).await;
-    let _ = tokio::fs::remove_file(&part).await;
+    let clock = web.env.get().clock.clone();
+    let limits = Limits {
+        stall: large.then_some((clock.as_ref(), STALL)),
+        stop: &web.uploads.stop,
+    };
+    let running = web.uploads.running.token();
+    let stored = write_and_publish(part, &target, claims.size_bytes, limits, body).await;
+    drop(running);
     match stored {
         Ok(Stored::Done) => {
             // The text of a document is ready before a message names it.
@@ -211,14 +290,16 @@ pub(crate) async fn receive(web: &Web, token: &str, headers: &HeaderMap, body: A
             format!("Body was {received} bytes, expected {}.", claims.size_bytes),
         ),
         Ok(Stored::Other) => Reply::text(StatusCode::CONFLICT, "Attachment already uploaded."),
-        Err(error) => {
-            tracing::error!(%error, "could not store an upload");
-            Reply::text(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Failed to persist upload.",
-            )
-        }
+        Err(error) => failed(&error),
     }
+}
+
+fn failed(error: &io::Error) -> Reply {
+    tracing::error!(%error, "could not store an upload");
+    Reply::text(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "Failed to persist upload.",
+    )
 }
 
 enum Stored {
@@ -229,18 +310,55 @@ enum Stored {
     Other,
 }
 
+/// What ends the reading of a body before its end.
+struct Limits<'a> {
+    /// How long nothing may arrive.
+    stall: Option<(&'a dyn Clock, Duration)>,
+    stop: &'a CancellationToken,
+}
+
+/// The file and its guard are made in one step, so that an upload dropped
+/// meanwhile leaves no empty file behind.
+async fn create_part(path: PathBuf) -> io::Result<(tokio::fs::File, Part)> {
+    let made = tokio::task::spawn_blocking(move || {
+        let file = std::fs::File::create(&path)?;
+        Ok::<_, io::Error>((file, Part(path)))
+    });
+    let (file, part) = made.await.map_err(io::Error::other)??;
+    Ok((tokio::fs::File::from_std(file), part))
+}
+
+/// The body goes to the disk as it arrives, never all of it in memory.
 async fn write_and_publish(
-    directory: &Path,
-    part: &PathBuf,
-    target: &PathBuf,
+    path: PathBuf,
+    target: &Path,
     size: u64,
+    limits: Limits<'_>,
     body: AxumBody,
 ) -> io::Result<Stored> {
-    tokio::fs::create_dir_all(directory).await?;
-    let mut file = tokio::fs::File::create(part).await?;
+    let (mut file, part) = create_part(path).await?;
+    let part = part.0.as_path();
     let mut received: u64 = 0;
     let mut chunks = body.into_data_stream();
-    while let Some(chunk) = chunks.next().await {
+    loop {
+        let arriving = async {
+            match limits.stall {
+                Some((clock, limit)) => timeout(clock, limit, chunks.next())
+                    .await
+                    .ok_or_else(|| io::Error::from(io::ErrorKind::TimedOut)),
+                None => Ok(chunks.next().await),
+            }
+        };
+        let next = tokio::select! {
+            biased;
+            () = limits.stop.cancelled() => {
+                return Err(io::Error::from(io::ErrorKind::Interrupted));
+            }
+            next = arriving => next?,
+        };
+        let Some(chunk) = next else {
+            break;
+        };
         let chunk = chunk.map_err(io::Error::other)?;
         received += chunk.len() as u64;
         if received > size {

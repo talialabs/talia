@@ -40,6 +40,11 @@ pub(crate) fn address(host: Option<&str>, port: u16, lan: bool) -> String {
     connection_string(Reach::of(host, lan), port)
 }
 
+/// [`beyond_this_machine`] for `talia service`.
+pub(crate) fn exposure(host: &str, lan: bool) -> Option<String> {
+    beyond_this_machine(Reach::of(Some(host), lan))
+}
+
 /// The address another device uses.
 fn connection_string(reach: Reach<'_>, port: u16) -> String {
     let host = match reach {

@@ -348,6 +348,10 @@ async fn nobody_gets_in_from_the_internet_without_a_code() {
             "GET /api/preview-stream/download?threadId=a&tabId=b&id=c&wsTicket=wrong",
             "",
         ),
+        (
+            "POST /api/preview-stream/upload?threadId=a&tabId=b&wsTicket=wrong",
+            "",
+        ),
         ("GET /api/device-hub", ""),
         ("GET /api/device-hub/api/devices", ""),
         (
